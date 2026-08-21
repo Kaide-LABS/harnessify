@@ -32,6 +32,7 @@ function baseDriveConfig(dir: string, overrides: Partial<DriveConfig> = {}): Dri
     executor_providers: ["claude-code", "codex-cli"],
     reviewer_provider: null,
     turn_timeout_ms: 1_800_000,
+    build_complete_path: "BUILD_COMPLETE.md",
     ...overrides,
   };
 }
@@ -261,6 +262,31 @@ test("runDrive (D1_RUN_ERRORED) halts and propagates the failing runDispatch()'s
     assert.equal(result.exitCode, 3);
     assert.equal(result.finalStateId, "D1_RUN_ERRORED");
     assert.ok(result.problems[0]?.includes("preflight failed"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("runDrive honors a custom build_complete_path, ignoring an unrelated BUILD_COMPLETE.md at repo root left by another loopr-managed build track", async () => {
+  const dir = await freshRepo();
+  try {
+    // An unrelated build track's own completion marker, already sitting at root before this
+    // driver invocation starts.
+    await writeFile(`${dir}/BUILD_COMPLETE.md`, "unrelated track, already done\n", "utf8");
+    const config = baseDriveConfig(dir, { build_complete_path: "BUILD_COMPLETE_V3.md" });
+    let dispatchCount = 0;
+    const result = await runDrive(config, {
+      runDispatchFn: async () => {
+        dispatchCount += 1;
+        await writeFile(`${dir}/BUILD_COMPLETE_V3.md`, "this track is done\n", "utf8");
+        return okResult();
+      },
+    });
+    // Must not halt on start-incoherence over the unrelated root BUILD_COMPLETE.md.
+    assert.equal(dispatchCount, 1);
+    assert.equal(result.ok, true);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.finalStateId, "D3_BUILD_COMPLETE_PRESENT");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

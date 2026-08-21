@@ -15,14 +15,32 @@ import { checkDriverStartCoherence, classifyDriverState, decideDriverStep } from
 // ---------------------------------------------------------------------------------------------
 
 test("checkDriverStartCoherence returns null when BUILD_COMPLETE.md is not already present", () => {
-  assert.equal(checkDriverStartCoherence({ buildCompleteAlreadyPresent: false, startingPhase: 1 }), null);
+  assert.equal(
+    checkDriverStartCoherence({ buildCompleteAlreadyPresent: false, startingPhase: 1, buildCompletePath: "BUILD_COMPLETE.md" }),
+    null,
+  );
 });
 
 test("checkDriverStartCoherence (FM-D7) returns a non-null, on-point reason when BUILD_COMPLETE.md already exists before any dispatch", () => {
-  const problem = checkDriverStartCoherence({ buildCompleteAlreadyPresent: true, startingPhase: 3 });
+  const problem = checkDriverStartCoherence({
+    buildCompleteAlreadyPresent: true,
+    startingPhase: 3,
+    buildCompletePath: "BUILD_COMPLETE.md",
+  });
   assert.notEqual(problem, null);
   assert.ok(problem?.includes("BUILD_COMPLETE.md"));
   assert.ok(problem?.includes("3"));
+});
+
+test("checkDriverStartCoherence names the configured build_complete_path, not a hardcoded literal, in its reason", () => {
+  const problem = checkDriverStartCoherence({
+    buildCompleteAlreadyPresent: true,
+    startingPhase: 1,
+    buildCompletePath: "BUILD_COMPLETE_V3.md",
+  });
+  assert.notEqual(problem, null);
+  assert.ok(problem?.includes("BUILD_COMPLETE_V3.md"));
+  assert.ok(!problem?.includes('"BUILD_COMPLETE.md"'));
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -77,6 +95,7 @@ const BASE_CTX: DriverDecisionContext = {
   nextSpecCandidatePath: "PHASE_3_SPEC.md",
   runProblems: [],
   runExitCode: null,
+  buildCompletePath: "BUILD_COMPLETE.md",
 };
 
 test("decideDriverStep(D0_NOT_STARTED) dispatches the starting phase", () => {
@@ -138,6 +157,14 @@ test("decideDriverStep(D5_BOTH_PRESENT) halts with DRIVER_HALTED_INCOHERENT (15)
   assert.equal(decision.kind, "halt");
   assert.equal(decision.exitCode, 15);
   assert.ok(decision.reason.toLowerCase().includes("incoherent"));
+});
+
+test("decideDriverStep(D3/D4/D5) name the configured build_complete_path in their reason, not a hardcoded literal", () => {
+  const ctx: DriverDecisionContext = { ...BASE_CTX, buildCompletePath: "BUILD_COMPLETE_V3.md" };
+  for (const stateId of ["D3_BUILD_COMPLETE_PRESENT", "D4_NEITHER_PRESENT", "D5_BOTH_PRESENT"] as const) {
+    const decision = decideDriverStep(stateId, ctx);
+    assert.ok(decision.reason.includes("BUILD_COMPLETE_V3.md"), `${stateId} reason did not name the configured marker: ${decision.reason}`);
+  }
 });
 
 test("every decideDriverStep() decision carries a non-empty reason (FM-D3)", () => {
