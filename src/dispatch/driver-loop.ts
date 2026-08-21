@@ -174,8 +174,9 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
   const entries: DriverLogEntry[] = [];
 
   const startCoherenceProblem = checkDriverStartCoherence({
-    buildCompleteAlreadyPresent: await fileExists(repoRelToAbs(config.repo_dir, "BUILD_COMPLETE.md")),
+    buildCompleteAlreadyPresent: await fileExists(repoRelToAbs(config.repo_dir, config.build_complete_path)),
     startingPhase: config.starting_phase,
+    buildCompletePath: config.build_complete_path,
   });
   if (startCoherenceProblem !== null) {
     const entry = buildLogEntry({
@@ -224,6 +225,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
       nextSpecCandidatePath: pendingNextSpecCandidatePath,
       runProblems: pendingRunProblems,
       runExitCode: lastDispatchedRunExitCode,
+      buildCompletePath: config.build_complete_path,
     };
     const decision = decideDriverStep(stateId, decisionCtx);
 
@@ -269,7 +271,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const nextSpecCandidate = nextPhaseSpecPath(specPath, phase, false);
     const [nextSpecPresent, buildCompletePresent] = await Promise.all([
       fileExists(repoRelToAbs(config.repo_dir, nextSpecCandidate)),
-      fileExists(repoRelToAbs(config.repo_dir, "BUILD_COMPLETE.md")),
+      fileExists(repoRelToAbs(config.repo_dir, config.build_complete_path)),
     ]);
     stateInput = { kind: "run_completed", nextSpecPresent, buildCompletePresent };
     pendingNextSpecCandidatePath = nextSpecCandidate;

@@ -33,6 +33,17 @@ const DriveConfigShape = z.strictObject({
   baby_prd_path: RepoRelPath,
   context_path: RepoRelPath,
   /**
+   * Repo-relative path to the completion marker the driver checks for after every dispatched
+   * phase (and before its very first dispatch, in {@link checkDriverStartCoherence}). Defaults to
+   * `"BUILD_COMPLETE.md"`, so every existing caller/config that omits this field keeps today's
+   * exact behavior unchanged. Exists because a target repository can legitimately host more than
+   * one loopr-managed build track at once, each with its own completion marker (e.g.
+   * `BUILD_COMPLETE.md`, `BUILD_COMPLETE_ANON.md`, `BUILD_COMPLETE_V3.md`) -- the identical problem
+   * loopr's own `kaide-loop` `dispatch --build-complete-path` flag already solves for its own
+   * dispatch loop; this field matches that name for consistency across this project's own tooling.
+   */
+  build_complete_path: RepoRelPath.default("BUILD_COMPLETE.md"),
+  /**
    * The target build's own declared total phase count, from *its own* modernised PRD's phase plan
    * (the same number a human operator manually re-invoking `multi-loopr run` would already have had
    * to know to set `RunConfig.is_final_phase` correctly per dispatch -- see PHASE_6_SPEC.md §6.3 for

@@ -28,6 +28,17 @@ test("DriveConfig accepts a minimal valid config and applies defaults", () => {
   assert.equal(parsed.max_phases, 25);
   assert.equal(parsed.reviewer_provider, null);
   assert.equal(parsed.turn_timeout_ms, 1_800_000);
+  assert.equal(parsed.build_complete_path, "BUILD_COMPLETE.md");
+});
+
+test("DriveConfig accepts an explicit build_complete_path override, for a repo hosting more than one loopr-managed build track", () => {
+  const parsed = DriveConfig.parse(validDriveConfig({ build_complete_path: "BUILD_COMPLETE_V3.md" }));
+  assert.equal(parsed.build_complete_path, "BUILD_COMPLETE_V3.md");
+});
+
+test("DriveConfig rejects an unsafe build_complete_path (absolute path)", () => {
+  const raw = validDriveConfig({ build_complete_path: "/etc/passwd" });
+  assert.equal(DriveConfig.safeParse(raw).success, false);
 });
 
 test("DriveConfig accepts a fully-populated config", () => {

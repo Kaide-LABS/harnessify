@@ -176,6 +176,7 @@ test("DriveConfig type usage (compile-time sanity): a hand-built DriveConfig obj
     executor_providers: ["claude-code", "codex-cli"],
     reviewer_provider: null,
     turn_timeout_ms: 1_800_000,
+    build_complete_path: "BUILD_COMPLETE.md",
   } satisfies DriveConfig;
   assert.equal(config.repo_dir, dir);
 });

@@ -40,6 +40,8 @@ export type DriverStepInput =
 export interface DriverStartFacts {
   readonly buildCompleteAlreadyPresent: boolean;
   readonly startingPhase: number;
+  /** The configured completion-marker path (`DriveConfig.build_complete_path`); named in the halt reason instead of a hardcoded literal -- see {@link DriverDecisionContext.buildCompletePath}. */
+  readonly buildCompletePath: string;
 }
 
 /** Everything {@link decideDriverStep} needs beyond the classified {@link DriverStateId} itself. Implements PHASE_6_SPEC.md §3.7. */
@@ -54,6 +56,15 @@ export interface DriverDecisionContext {
   readonly runProblems: readonly string[];
   /** The just-completed run's own `RunResult.exitCode`, propagated verbatim as this decision's own `exitCode`; only meaningful in the `D1_RUN_ERRORED` branch. */
   readonly runExitCode: number | null;
+  /**
+   * The configured completion-marker path (`DriveConfig.build_complete_path`, default
+   * `"BUILD_COMPLETE.md"`), threaded in purely as data so the D3/D4/D5 reason strings below name
+   * the marker actually being checked -- never hardcoded here. Kept as an opaque string rather than
+   * read from disk or config directly: this file stays zero-I/O and config-agnostic, the same
+   * purity `classifyDriverState`/`decideDriverStep`'s own doc comments already commit to; the
+   * caller (`runDrive()`) is the one place config and filesystem facts meet.
+   */
+  readonly buildCompletePath: string;
 }
 
 /** The pure output of {@link decideDriverStep}. Never thrown, always returned -- PHASE_6_SPEC.md §6.5. */
@@ -78,7 +89,7 @@ export interface DriverDecision {
 export function checkDriverStartCoherence(facts: DriverStartFacts): string | null {
   if (facts.buildCompleteAlreadyPresent) {
     return (
-      `BUILD_COMPLETE.md already exists at the target repository root before this driver ` +
+      `"${facts.buildCompletePath}" already exists at the target repository root before this driver ` +
       `invocation has dispatched anything. Starting phase ${String(facts.startingPhase)} against a ` +
       `target build that already claims to be complete is incoherent -- the driver will not guess ` +
       `whether to resume, restart, or that this is the wrong target repository. A human must decide.`
@@ -177,7 +188,7 @@ export function decideDriverStep(stateId: DriverStateId, ctx: DriverDecisionCont
       return {
         stateId,
         kind: "stop",
-        reason: `Phase ${String(ctx.currentPhase)} completed and produced BUILD_COMPLETE.md. The target build is complete.`,
+        reason: `Phase ${String(ctx.currentPhase)} completed and produced "${ctx.buildCompletePath}". The target build is complete.`,
         nextPhase: null,
         nextSpecPath: null,
         exitCode: ExitCode.OK,
@@ -186,7 +197,7 @@ export function decideDriverStep(stateId: DriverStateId, ctx: DriverDecisionCont
       return {
         stateId,
         kind: "halt",
-        reason: `Phase ${String(ctx.currentPhase)} completed, but neither a next phase spec nor BUILD_COMPLETE.md is present. This is ambiguous; the driver will not guess, retry, or exit as if successful.`,
+        reason: `Phase ${String(ctx.currentPhase)} completed, but neither a next phase spec nor "${ctx.buildCompletePath}" is present. This is ambiguous; the driver will not guess, retry, or exit as if successful.`,
         nextPhase: null,
         nextSpecPath: null,
         exitCode: ExitCode.DRIVER_HALTED_AMBIGUOUS,
@@ -195,7 +206,7 @@ export function decideDriverStep(stateId: DriverStateId, ctx: DriverDecisionCont
       return {
         stateId,
         kind: "halt",
-        reason: `Phase ${String(ctx.currentPhase)} completed, and both a next phase spec and BUILD_COMPLETE.md are present. This is incoherent; the driver will not pick one.`,
+        reason: `Phase ${String(ctx.currentPhase)} completed, and both a next phase spec and "${ctx.buildCompletePath}" are present. This is incoherent; the driver will not pick one.`,
         nextPhase: null,
         nextSpecPath: null,
         exitCode: ExitCode.DRIVER_HALTED_INCOHERENT,
