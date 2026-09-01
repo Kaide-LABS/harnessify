@@ -1,7 +1,7 @@
 {
   "name": "multi-loopr",
-  "version": "0.1.1",
-  "description": "Local, headless harness that runs loopr's spec discipline across Claude Code and Codex CLI.",
+  "version": "0.2.0",
+  "description": "Local, headless harness that runs loopr's spec discipline across Claude Code and Codex CLI, driven by CLI or as a local MCP server.",
   "type": "module",
   "license": "MIT",
   "bin": {
