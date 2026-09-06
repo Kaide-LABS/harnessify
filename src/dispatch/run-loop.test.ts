@@ -6,16 +6,17 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { BoundaryViolationError, InternalError, LooprArtifactBypassError, TurnTimeoutError } from "../domain/errors.ts";
 import type { FileRef, HaltSignal, HandoffRecord } from "../domain/relay.ts";
 import { readHandoffRecord, writeHandoffRecord } from "../domain/relay.ts";
 import type { ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../domain/run.ts";
+import { ChatLogEntry } from "../domain/chat-log.ts";
 import type { AdapterRegistry, Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
 import { acquireRunLock, readRunLock, releaseRunLock } from "../util/lock.ts";
-import { handoffPath } from "../util/paths.ts";
+import { chatLogPath, handoffPath } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { checkC5ArtifactAttestation, verifyContinuation } from "../verify/continuity.ts";
@@ -188,6 +189,21 @@ async function cleanup(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
+/** Reads and parses every line of the chat log at `chatLogPath(dir, chatLogId)`, or `[]` if it does not exist yet. */
+async function readChatLogEntriesForTest(dir: string, chatLogId: string): Promise<ChatLogEntry[]> {
+  let raw: string;
+  try {
+    raw = await readFile(chatLogPath(dir, chatLogId), "utf8");
+  } catch {
+    return [];
+  }
+  return raw
+    .trim()
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => ChatLogEntry.parse(JSON.parse(line) as unknown));
+}
+
 test("runDispatch: clean 3-turn run completes ok, honours model_overrides/timeoutMs/tier per turn, releases the lock", async () => {
   const dir = await freshRepoWithSpec();
   try {
@@ -272,6 +288,74 @@ test("runDispatch: clean 3-turn run completes ok, honours model_overrides/timeou
   }
 });
 
+test("runDispatch (PHASE_10_SPEC.md §8.2 AC2-a) the chat log is appended incrementally: at the exact moment turn N is spawned, the log already contains 2N+1 entries", async () => {
+  // Falsified by any implementation that buffers entries and flushes at the end -- this reads the
+  // log FROM INSIDE the fake runProcessFn, at the moment each turn's process would be spawned,
+  // which is strictly after capture point 1 (the prompt append) but strictly before capture point 2
+  // (the response append) for that same turn. Proves incremental, ordered, before-the-end writing.
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    const observedCountsAtSpawn: number[] = [];
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      observedCountsAtSpawn.push((await readChatLogEntriesForTest(dir, RUN_ID)).length);
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec],
+            artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "turn2");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight });
+
+    assert.equal(result.ok, true);
+    // Turn 0 is spawned with the log empty except its own just-written prompt entry (1); turn 1 is
+    // spawned once turn 0's complete pair (2) plus turn 1's own prompt entry (1) exist (3); turn 2
+    // similarly sees 5.
+    assert.deepStrictEqual(observedCountsAtSpawn, [1, 3, 5]);
+
+    // And by the end, every turn's complete pair is present -- nothing was lost or double-written.
+    const finalEntries = await readChatLogEntriesForTest(dir, RUN_ID);
+    assert.equal(finalEntries.length, 6);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
 test("runDispatch: a continuity failure retries exactly once and succeeds", async () => {
   const dir = await freshRepoWithSpec();
   try {
@@ -346,6 +430,166 @@ test("runDispatch: a continuity failure retries exactly once and succeeds", asyn
         [3, "completed", "CONTINUED", false],
       ],
     );
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch (PHASE_10_SPEC.md §8.3 AC3) a rejected continuity attempt's own real exchange survives resetHard under its own turn_index, and the retry gets a distinct turn_index carrying the RETRY NOTICE", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec],
+            artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else if (step === 1) {
+        // Bad attempt: reverts foo.txt entirely -> C3_NO_REVERT fails all-reverted -> REDO.
+        await commitFile(dir, "foo.txt", "v0\n", "turn1 (bad, reverts turn0)");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 2) {
+        await commitFiles(dir, { "foo.txt": "v1\n", "bar.txt": "v1\n" }, "turn1 retry (good)");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "turn2 (reviewer, turnIndex 3)");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 3, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight });
+
+    assert.equal(result.ok, true);
+    assert.deepStrictEqual(
+      result.turns.map((t) => [t.turnIndex, t.continuityVerdict, t.retried]),
+      [
+        [0, null, false],
+        [1, "REDO", false],
+        [2, "CONTINUED", true],
+        [3, "CONTINUED", false],
+      ],
+    );
+
+    // `resetHard` genuinely discarded the rejected attempt's own commit from git history...
+    const log = await git(dir, ["log", "--oneline", "--all"]);
+    assert.ok(!log.includes("turn1 (bad, reverts turn0)"));
+
+    // ...yet the chat log -- living in an untracked, gitignored directory `resetHard` never
+    // touches -- is the only remaining record of that attempt's real exchange, and it survived.
+    const entries = await readChatLogEntriesForTest(dir, RUN_ID);
+    assert.equal(entries.length, 8); // 4 turn attempts (0, 1 rejected, 2 retry, 3) x 2
+
+    const byTurnIndex = (idx: number): ChatLogEntry[] => entries.filter((e) => e.turn_index === idx);
+
+    const rejected = byTurnIndex(1);
+    assert.equal(rejected.length, 2);
+    const rejectedPrompt = rejected.find((e) => e.entry_kind === "prompt");
+    const rejectedResponse = rejected.find((e) => e.entry_kind === "response");
+    assert.ok(rejectedPrompt !== undefined && rejectedPrompt.transcript.prompt !== null && rejectedPrompt.transcript.prompt.length > 0);
+    assert.ok(rejectedResponse !== undefined && rejectedResponse.outcome !== null && rejectedResponse.outcome.ok === true);
+
+    const retry = byTurnIndex(2);
+    assert.equal(retry.length, 2);
+    const retryPrompt = retry.find((e) => e.entry_kind === "prompt");
+    assert.ok(retryPrompt !== undefined && retryPrompt.transcript.prompt !== null);
+    assert.ok(retryPrompt?.transcript.prompt?.includes("RETRY NOTICE:"));
+    assert.notEqual(retryPrompt?.turn_index, rejectedPrompt?.turn_index);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch (PHASE_10_SPEC.md §8.3 AC3) a halted turn's own real exchange is present in the chat log", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const haltSignal: HaltSignal = { code: "BLOCKED_ON_HUMAN", message: "need operator input" };
+    const artifacts = await looprArtifactRefs(dir);
+
+    const runProcessFn: typeof runProcess = async () => {
+      await commitFile(dir, "foo.txt", "v1\n", "turn0 (halted)");
+      await writeHandoffRecord(
+        handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+        draft({ status: "halted", halt: haltSignal, artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] }),
+      );
+      return { exitCode: 0, signal: null, stdout: "halted stdout", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight });
+    assert.equal(result.ok, false);
+    assert.equal(result.turns[0]?.status, "halted");
+
+    const entries = await readChatLogEntriesForTest(dir, RUN_ID);
+    assert.equal(entries.length, 2);
+    const response = entries.find((e) => e.entry_kind === "response");
+    assert.equal(response?.transcript.stdout, "halted stdout");
+    assert.equal(response?.outcome?.ok, true); // runTurn's own adapter-level outcome; halted is a record-status decision one layer up.
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch (PHASE_10_SPEC.md §8.3 AC3) a failed (timed-out) turn's own real exchange is present in the chat log", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+
+    const runProcessFn: typeof runProcess = async () => ({
+      exitCode: null,
+      signal: null,
+      stdout: "partial output before the timeout",
+      stderr: "",
+      durationMs: 1,
+      timedOut: true,
+    });
+
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight });
+    assert.equal(result.ok, false);
+    assert.equal(result.turns[0]?.status, "failed");
+
+    const entries = await readChatLogEntriesForTest(dir, RUN_ID);
+    assert.equal(entries.length, 2);
+    const response = entries.find((e) => e.entry_kind === "response");
+    assert.equal(response?.outcome?.ok, false);
+    assert.equal(response?.outcome?.timed_out, true);
+    assert.equal(response?.transcript.stdout, "partial output before the timeout");
   } finally {
     await cleanup(dir);
   }

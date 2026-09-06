@@ -708,4 +708,30 @@ test("examples/toy-build/run-config.template.json parses as JSON and, with its t
   assert.equal(config.baby_prd_path, "loopr/baby_prd.md");
   assert.equal(config.context_path, "loopr/context.md");
   assert.equal(config.is_final_phase, true);
+  // PHASE_10_SPEC.md §8.5 AC-U4: this template is deliberately left unmodified by Phase 10, which
+  // proves the two new fields' defaults parse against a real, pre-Phase-10 fixture.
+  assert.equal(config.chat_log_gitignored, true);
+  assert.equal(config.chat_log_id, undefined);
+});
+
+const ROLE_DISPATCH_RUN_CONFIG_TEMPLATE_PATH = fileURLToPath(
+  new URL("../../examples/loopr-role-dispatch/run-config.template.json", import.meta.url),
+);
+
+test("examples/loopr-role-dispatch/run-config.template.json parses as JSON and, with its placeholders filled in, validates against RunConfig with chat_log_gitignored defaulting to true (PHASE_10_SPEC.md §8.5 AC-U4)", async () => {
+  const raw = await readFile(ROLE_DISPATCH_RUN_CONFIG_TEMPLATE_PATH, "utf8");
+  const parsed: unknown = JSON.parse(raw);
+  assert.ok(typeof parsed === "object" && parsed !== null);
+
+  const filled = {
+    ...(parsed as Record<string, unknown>),
+    run_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    repo_dir: process.platform === "win32" ? "C:\\tmp\\role-dispatch-toy-build-target" : "/tmp/role-dispatch-toy-build-target",
+  };
+
+  const config = RunConfig.parse(filled);
+  assert.deepStrictEqual(config.executor_providers, ["claude-code", "codex-cli"]);
+  assert.equal(config.reviewer_provider, "claude-code");
+  assert.equal(config.chat_log_gitignored, true);
+  assert.equal(config.chat_log_id, undefined);
 });
