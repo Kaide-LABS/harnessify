@@ -33,6 +33,7 @@ function baseDriveConfig(dir: string, overrides: Partial<DriveConfig> = {}): Dri
     reviewer_provider: null,
     turn_timeout_ms: 1_800_000,
     build_complete_path: "BUILD_COMPLETE.md",
+    chat_log_gitignored: true,
     ...overrides,
   };
 }

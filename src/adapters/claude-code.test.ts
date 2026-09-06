@@ -33,6 +33,8 @@ function makeTurnRequest(overrides: Partial<TurnRequest> = {}): TurnRequest {
     babyPrdPath: ".claude/loopr/baby_prd.md",
     contextPath: ".claude/loopr/context.md",
     expectedArtifactPath: null,
+    chatLogId: "run-1",
+    chatLogGitignored: true,
     ...overrides,
   };
 }

@@ -67,6 +67,11 @@ const DriveConfigShape = z.strictObject({
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   executor_prompt_path: RepoRelPath.optional(),
   reviewer_prompt_path: RepoRelPath.optional(),
+  /** Same treatment as {@link RunConfig.chat_log_gitignored} -- threaded unchanged into every
+   *  phase's own `RunConfig` by `buildPhaseRunConfig`. Read that field's doc comment: multi-loopr
+   *  does not claim a chat log is safe to commit. `DriveConfig` gets no `chat_log_id` field: a
+   *  drive's log id **is** its `driver_run_id`. Implements PHASE_10_SPEC.md §3.9. */
+  chat_log_gitignored: z.boolean().default(true),
 });
 
 /**

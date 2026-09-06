@@ -3,7 +3,16 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handoffPath, isSafeRepoRelPath, multiLooprDir, runLockPath, toRepoRelPosix } from "./paths.ts";
+import {
+  chatLogDir,
+  chatLogGitignorePath,
+  chatLogPath,
+  handoffPath,
+  isSafeRepoRelPath,
+  multiLooprDir,
+  runLockPath,
+  toRepoRelPosix,
+} from "./paths.ts";
 
 test("toRepoRelPosix converts backslashes to forward slashes", () => {
   const rel = toRepoRelPosix("C:\\repo", "C:\\repo\\src\\domain\\relay.ts");
@@ -59,4 +68,25 @@ test("handoffPath zero-pads turnIndex to 3 digits so lexical order equals numeri
   assert.equal(p9, "/repo/.multi-loopr/runs/run-1/handoff/1/009-executor-claude-code.json");
   assert.equal(p10, "/repo/.multi-loopr/runs/run-1/handoff/1/010-executor-claude-code.json");
   assert.ok([p0, p1, p9, p10].every((p, i, arr) => i === 0 || arr[i - 1]! < p));
+});
+
+// Implements PHASE_10_SPEC.md §4.5, §8 AC-U5 -- the same treatment paths.test.ts already gives
+// handoffPath/driverLogPath, including on a Windows-shaped repoDir input.
+
+test("chatLogDir composes the expected path", () => {
+  assert.equal(chatLogDir("/repo"), "/repo/.multi-loopr/chat-log");
+});
+
+test("chatLogPath composes the expected path", () => {
+  assert.equal(chatLogPath("/repo", "run-1"), "/repo/.multi-loopr/chat-log/run-1.jsonl");
+});
+
+test("chatLogGitignorePath composes the expected path", () => {
+  assert.equal(chatLogGitignorePath("/repo"), "/repo/.multi-loopr/chat-log/.gitignore");
+});
+
+test("chatLogDir/chatLogPath/chatLogGitignorePath behave identically on a Windows-shaped repoDir input", () => {
+  assert.equal(chatLogDir("C:/Users/hp/repo"), "C:/Users/hp/repo/.multi-loopr/chat-log");
+  assert.equal(chatLogPath("C:/Users/hp/repo", "run-1"), "C:/Users/hp/repo/.multi-loopr/chat-log/run-1.jsonl");
+  assert.equal(chatLogGitignorePath("C:/Users/hp/repo"), "C:/Users/hp/repo/.multi-loopr/chat-log/.gitignore");
 });

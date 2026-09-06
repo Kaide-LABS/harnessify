@@ -126,6 +126,7 @@ function baseConfig(dir: string, overrides: Partial<RunConfig> = {}): RunConfig 
     baby_prd_path: "baby_prd.md",
     context_path: "context.md",
     is_final_phase: false,
+    chat_log_gitignored: true,
     ...overrides,
   };
 }

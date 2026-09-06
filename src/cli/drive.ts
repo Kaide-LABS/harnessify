@@ -33,6 +33,7 @@ export const DriveReport = z.strictObject({
       dispatched_run_exit_code: z.number().int().nullable(),
     }),
   ),
+  warnings: z.array(z.string()),
   problems: z.array(z.string()),
 });
 
@@ -111,6 +112,7 @@ export async function runDriveCommand(
       dispatched_run_id: p.dispatched_run_id,
       dispatched_run_exit_code: p.dispatched_run_exit_code,
     })),
+    warnings: [...driveResult.warnings],
     problems: [...driveResult.problems],
   };
 

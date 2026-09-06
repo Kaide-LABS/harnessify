@@ -84,6 +84,7 @@ function validConfigJson(dir: string): string {
     baby_prd_path: "baby_prd.md",
     context_path: "context.md",
     is_final_phase: false,
+    chat_log_gitignored: true,
   };
   return JSON.stringify(config);
 }
@@ -109,6 +110,7 @@ function configJsonWithUnreadableSpecPath(dir: string): string {
     baby_prd_path: "baby_prd.md",
     context_path: "context.md",
     is_final_phase: false,
+    chat_log_gitignored: true,
   };
   return JSON.stringify(config);
 }
@@ -622,6 +624,7 @@ test("runRunCommand (AC3) surfaces reviewerReviewedOwnWork as a non-empty RunRep
       baby_prd_path: "baby_prd.md",
       context_path: "context.md",
       is_final_phase: false,
+      chat_log_gitignored: true,
       // §6.1 worked table row 2: the naive reviewer default collapses onto executor_providers[1],
       // which then reviews the diff it just wrote.
       role_pins: { "claude-code": "executor" },

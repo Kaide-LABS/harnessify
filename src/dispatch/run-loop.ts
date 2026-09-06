@@ -34,6 +34,7 @@ import { readFile } from "node:fs/promises";
 import { handoffPath, repoRelToAbs } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { runProcess } from "../util/exec.ts";
+import { ensureChatLogGitignore } from "./chat-log.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
@@ -230,6 +231,10 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     babyPrdPath: config.baby_prd_path,
     contextPath: config.context_path,
     expectedArtifactPath: slot.archetype === "reviewer" ? input.nextArtifactPath : null,
+    // [DET] PHASE_10_SPEC.md §6.2: `chat_log_id ?? run_id` under `run`; a `drive` unconditionally
+    // sets `chat_log_id` to its own `driver_run_id` so a whole multi-phase drive lands in one file.
+    chatLogId: config.chat_log_id ?? config.run_id,
+    chatLogGitignored: config.chat_log_gitignored,
   };
   const result = await runTurn(req, input.deps);
   return { req, result };
@@ -350,6 +355,15 @@ async function runTurnLoop(config: RunConfig, deps?: RunDispatchDeps): Promise<R
   let prevRecord: HandoffRecord | null = null;
   let firstTurnHeadBefore: string | null = null;
 
+  // PHASE_10_SPEC.md §6.1: exactly once per run, before any turn is dispatched and therefore
+  // before any chat-log file can exist -- a log written before its directory is ignored would be
+  // momentarily visible to `git status`, which confirmed acceptance criterion 4 says must not
+  // occur. Idempotent; under `drive` this runs once per phase, which is correct and harmless.
+  const gitignoreWarning = await ensureChatLogGitignore(config.repo_dir, config.chat_log_gitignored);
+  if (gitignoreWarning !== null) {
+    warnings.push(gitignoreWarning);
+  }
+
   for (const [slotIndex, slot] of plan.entries()) {
     if (slot.archetype === "reviewer" && slot.reviewerReviewedOwnWork) {
       warnings.push(
@@ -379,6 +393,7 @@ async function runTurnLoop(config: RunConfig, deps?: RunDispatchDeps): Promise<R
       retryNote: null,
       roleTaskInstructions: slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer,
     });
+    warnings.push(...result.chatLogWarnings);
 
     if (!result.outcome.ok) {
       turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
@@ -493,6 +508,7 @@ async function runTurnLoop(config: RunConfig, deps?: RunDispatchDeps): Promise<R
       retryNote: buildRetryNote(verdict),
       roleTaskInstructions: slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer,
     });
+    warnings.push(...retryResult.chatLogWarnings);
 
     if (!retryResult.outcome.ok) {
       turns.push(nonCompleteSummary(retryTurnIndex, slot, "failed", true));

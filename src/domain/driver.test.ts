@@ -29,6 +29,7 @@ test("DriveConfig accepts a minimal valid config and applies defaults", () => {
   assert.equal(parsed.reviewer_provider, null);
   assert.equal(parsed.turn_timeout_ms, 1_800_000);
   assert.equal(parsed.build_complete_path, "BUILD_COMPLETE.md");
+  assert.equal(parsed.chat_log_gitignored, true);
 });
 
 test("DriveConfig accepts an explicit build_complete_path override, for a repo hosting more than one loopr-managed build track", () => {

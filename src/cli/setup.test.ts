@@ -352,7 +352,11 @@ test("renderSetupHumanReport never renders 'registered' as working/connected/rea
   assert.ok(rendered.includes("registered"));
 });
 
-test("AC3-c: RunReport/DriveReport/DoctorReport key sets are exactly their literal, unmodified expected sets (scope edge 3)", () => {
+// PHASE_9_SPEC.md scope edge 3 ("no tool-schema change") bound Phase 9 only; PHASE_10_SPEC.md §2.3
+// explicitly authorizes `DriveReport` gaining `warnings` (the driver path would otherwise silently
+// discard every chat-log warning, PRD §9 FM14's anti-silence rule) -- `RunReport` and `DoctorReport`
+// are untouched by Phase 10 and still assert their exact, unmodified key sets.
+test("AC3-c: RunReport/DoctorReport key sets are exactly their literal, unmodified expected sets; DriveReport gains only 'warnings' (PHASE_10_SPEC.md §2.3)", () => {
   assert.deepStrictEqual(
     Object.keys(RunReport.shape).sort(),
     ["schema_version", "generated_at", "run_id", "phase", "ok", "exit_code", "turns", "halt", "problems", "warnings"].sort(),
@@ -370,6 +374,7 @@ test("AC3-c: RunReport/DriveReport/DoctorReport key sets are exactly their liter
       "exit_code",
       "final_state_id",
       "phases",
+      "warnings",
       "problems",
     ].sort(),
   );

@@ -137,6 +137,26 @@ const RunConfigShape = z.strictObject({
   executor_prompt_path: RepoRelPathLike.optional(),
   /** Same treatment as {@link RunConfig.executor_prompt_path}, for loopr's Step 12 (adversarial review + phase advancement) prompt. */
   reviewer_prompt_path: RepoRelPathLike.optional(),
+  /**
+   * Identifies the chat-log FILE this run's turns append to. Set by the driver to its own
+   * `driver_run_id` so a whole multi-phase drive produces ONE ordered log; absent for a standalone
+   * `multi-loopr run`, in which case `run_id` is used. Operators do not normally set this by hand.
+   * Implements PHASE_10_SPEC.md §3.7.
+   */
+  chat_log_id: z.uuid().optional(),
+  /**
+   * Whether multi-loopr keeps the chat-log directory gitignored (the default, `true`). Setting it to
+   * `false` is THE documented override: multi-loopr removes the ignore file it manages, and the log
+   * becomes trackable by git.
+   *
+   * multi-loopr does NOT claim a chat log is safe to commit. It is a verbatim record of everything
+   * the providers actually emitted, and captured stdout is empirically the dominant credential-
+   * leakage channel in agent systems (PRD §9 FM17, §8.9.3). Read the log before you make it
+   * trackable. multi-loopr flags credential-shaped content it recognises as a warning, but that
+   * detector recognises only three token shapes and is explicitly advisory, not a guarantee.
+   * Implements PHASE_10_SPEC.md §3.7.
+   */
+  chat_log_gitignored: z.boolean().default(true),
 });
 
 /**
@@ -219,6 +239,21 @@ export interface TurnRequest {
    * `diff` already uses in `run-loop.ts`'s `BuildPromptInput`. Implements PHASE_4_SPEC.md §1.2.
    */
   readonly expectedArtifactPath: string | null;
+  /**
+   * The chat-log file id this turn's entries belong to (`RunConfig.chat_log_id ?? run_id`).
+   * REQUIRED, deliberately: a required field makes it structurally impossible to construct a turn
+   * that silently logs nowhere (PRD §9 FM15).
+   *
+   * A `ProviderAdapter` must never read this field. It is not part of the invocation. Implements
+   * PHASE_10_SPEC.md §3.8.
+   */
+  readonly chatLogId: string;
+  /**
+   * `RunConfig.chat_log_gitignored`, threaded so `runTurn` can word the FM17 credential warning
+   * correctly. A `ProviderAdapter` must never read this field either. Implements PHASE_10_SPEC.md
+   * §3.8.
+   */
+  readonly chatLogGitignored: boolean;
 }
 
 /** The raw result of spawning a child process, before any provider-specific interpretation. */

@@ -50,6 +50,32 @@ as a live demonstration of the full cross-provider handoff. See `examples/toy-bu
 the exact, copy-pasteable procedure. This README makes no claim that a live toy-build run has been
 performed on any particular machine; whether one has is recorded in `COMPREHENSION.md`.
 
+## Persistent chat log
+
+Every `multi-loopr run` and every `multi-loopr drive` invocation writes a durable,
+appended-as-it-goes, **verbatim** log into the **target** repository: `.multi-loopr/chat-log/<id>.jsonl`,
+one file per standalone `run`, one file per whole `drive` (every phase of one drive shares the same
+file, so it reads in real dispatch order).
+
+Each line is one JSON object: an `entry_kind` of `"prompt"` (the exact constructed prompt, written
+before the provider process is spawned) or `"response"` (the full captured stdout/stderr, written
+immediately after), plus which provider and abstract model tier handled the turn, the operator's
+model override if any, the run id, phase, turn index, role, the turn's own spec reference, and its
+real outcome. **Turns that failed, halted, timed out, or were rejected by the continuity gate are
+logged identically to successful ones** -- multi-loopr never skips or shapes these entries by
+outcome, because they are usually the entries an operator most wants.
+
+The chat-log directory is **gitignored by default**, via a directory-local `.gitignore` multi-loopr
+manages inside `.multi-loopr/chat-log/`. To make it trackable, set `"chat_log_gitignored": false` in
+your `run`/`drive` config and run again -- multi-loopr will remove the managed ignore file and the
+logs become trackable by git.
+
+**multi-loopr does not claim the log is safe to commit.** It is a verbatim record of everything the
+provider CLIs actually emitted, and captured stdout is a known credential-leakage channel. multi-loopr
+flags credential-shaped content it recognises (`sk-`, `ghp_`, `xoxb-` prefixed tokens) as a warning,
+but never redacts, masks, or alters the payload, and that detector is explicitly advisory -- it will
+miss a credential of any other shape. Read a log before you make it trackable.
+
 ## Requirements
 
 - Node.js `>=24.0.0`

@@ -16,7 +16,22 @@ import { sha256File } from "../util/hash.ts";
 import { handoffPath } from "../util/paths.ts";
 import { ATTRIBUTION_PATTERNS, checkCommitNeutrality } from "../verify/commits.ts";
 import { changedPaths, commitMessages } from "../verify/git.ts";
+import { chatLogPath } from "../util/paths.ts";
+import { ChatLogEntry } from "../domain/chat-log.ts";
 import { buildFallbackCommitMessage, runTurn } from "./turn.ts";
+
+async function chatLogEntriesOnDisk(dir: string, chatLogId: string): Promise<ChatLogEntry[]> {
+  let text: string;
+  try {
+    text = await readFile(chatLogPath(dir, chatLogId), "utf8");
+  } catch {
+    return [];
+  }
+  return text
+    .split("\n")
+    .filter((l) => l.length > 0)
+    .map((l) => ChatLogEntry.parse(JSON.parse(l)));
+}
 
 const GIT_TIMEOUT_MS = 30_000;
 
@@ -113,6 +128,8 @@ function baseReq(overrides: Partial<TurnRequest> = {}): TurnRequest {
     babyPrdPath: "baby_prd.md",
     contextPath: "context.md",
     expectedArtifactPath: null,
+    chatLogId: "run-1",
+    chatLogGitignored: true,
     ...overrides,
   };
 }
@@ -627,6 +644,125 @@ test("runTurn: a turn that genuinely changes nothing still reconciles to commits
     assert.equal(result.outcome.ok, false);
     assert.ok(result.outcome.failure instanceof RelaySchemaError);
     assert.equal((await git(dir, ["rev-parse", "HEAD"])).trim(), base);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+let chatLogIdCounter = 0;
+function nextChatLogId(): string {
+  chatLogIdCounter += 1;
+  return `3fa85f64-5717-4562-b3fc-2c963f66a${String(chatLogIdCounter).padStart(3, "0")}`;
+}
+
+// Implements PHASE_10_SPEC.md §7.2 FM15, §1.2 (M7) -- a halted/failed/rejected turn's chat-log
+// entry pair is still written, with its real content, above every return in runTurn.
+
+test("runTurn: a failed (adapter-reported) turn still logs a complete prompt+response entry pair with real content", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const req = baseReq({ repoDir: dir, chatLogId: nextChatLogId() });
+    const fakeRunProcess: typeof runProcess = async () => ({
+      exitCode: 1,
+      signal: null,
+      stdout: "real stdout for the failed turn",
+      stderr: "real stderr for the failed turn",
+      durationMs: 7,
+      timedOut: false,
+    });
+
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, false);
+
+    const entries = await chatLogEntriesOnDisk(dir, req.chatLogId);
+    assert.equal(entries.length, 2);
+    assert.equal(entries[0]?.entry_kind, "prompt");
+    assert.equal(entries[0]?.transcript.prompt, req.prompt);
+    assert.equal(entries[1]?.entry_kind, "response");
+    assert.equal(entries[1]?.transcript.stdout, "real stdout for the failed turn");
+    assert.equal(entries[1]?.transcript.stderr, "real stderr for the failed turn");
+    assert.equal(entries[1]?.outcome?.ok, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: a timed-out turn still logs a complete pair with outcome.timed_out === true", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const req = baseReq({ repoDir: dir, chatLogId: nextChatLogId() });
+    const fakeRunProcess: typeof runProcess = async () => ({
+      exitCode: null,
+      signal: "SIGTERM",
+      stdout: "partial output before timeout",
+      stderr: "",
+      durationMs: req.timeoutMs,
+      timedOut: true,
+    });
+
+    await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+
+    const entries = await chatLogEntriesOnDisk(dir, req.chatLogId);
+    assert.equal(entries.length, 2);
+    assert.equal(entries[1]?.outcome?.timed_out, true);
+    assert.equal(entries[1]?.transcript.stdout, "partial output before timeout");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: a halted turn's chat-log pair is written with its real content, above the return", async () => {
+  const dir = await freshRepo();
+  try {
+    const commit0 = await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir, chatLogId: nextChatLogId() });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+
+    const fakeRunProcess: typeof runProcess = async () => {
+      await commitFile(dir, "foo.txt", "v1\n", "agent's turn");
+      const draft = draftFor(
+        req,
+        { branch: "main", head_before: commit0, head_after: commit0, commits: [] },
+        { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] },
+      );
+      await writeHandoffRecord(path, {
+        ...draft,
+        status: "halted",
+        halt: { code: "SOME_HALT_CODE", message: "the agent halted itself" },
+      });
+      return { exitCode: 0, signal: null, stdout: "halted-turn stdout", stderr: "", durationMs: 3, timedOut: false };
+    };
+
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.equal(result.record?.status, "halted");
+
+    const entries = await chatLogEntriesOnDisk(dir, req.chatLogId);
+    assert.equal(entries.length, 2);
+    assert.equal(entries[1]?.transcript.stdout, "halted-turn stdout");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: every return path carries chatLogWarnings ([] when nothing went wrong)", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const req = baseReq({ repoDir: dir, chatLogId: nextChatLogId() });
+    const fakeRunProcess: typeof runProcess = async () => ({
+      exitCode: 1,
+      signal: null,
+      stdout: "",
+      stderr: "boom",
+      durationMs: 1,
+      timedOut: false,
+    });
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.deepEqual(result.chatLogWarnings, []);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

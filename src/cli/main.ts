@@ -394,6 +394,13 @@ function renderDriveHumanReport(report: DriveReport): string {
   for (const p of report.phases) {
     lines.push(`phase ${String(p.phase)} [${p.state_id}]: ${p.decision_kind} -- ${p.reason}`);
   }
+  if (report.warnings.length > 0) {
+    lines.push("");
+    lines.push("Warnings:");
+    for (const warning of report.warnings) {
+      lines.push(`  - ${warning}`);
+    }
+  }
   if (report.problems.length > 0) {
     lines.push("");
     lines.push("Problems:");

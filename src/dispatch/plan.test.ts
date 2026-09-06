@@ -19,6 +19,7 @@ function baseConfig(overrides: Partial<RunConfig> = {}): RunConfig {
     baby_prd_path: ".claude/loopr/baby_prd.md",
     context_path: ".claude/loopr/context.md",
     is_final_phase: false,
+    chat_log_gitignored: true,
     ...overrides,
   };
 }

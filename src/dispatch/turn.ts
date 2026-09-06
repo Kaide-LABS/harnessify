@@ -9,10 +9,11 @@ import { readHandoffRecord, writeHandoffRecord } from "../domain/relay.ts";
 import { IsolationLeakError, RelaySchemaError } from "../domain/errors.ts";
 import type { ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
-import { MULTI_LOOPR_DIR_NAME, handoffPath } from "../util/paths.ts";
+import { MULTI_LOOPR_DIR_NAME, chatLogPath, handoffPath } from "../util/paths.ts";
 import { assertNeutralCommits } from "../verify/commits.ts";
 import { stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
+import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
 import { captureGroundTruthBefore, reconcileHandoffRecord } from "./record.ts";
 
 /** Dependencies {@link runTurn} needs beyond the pure `TurnRequest`. */
@@ -27,6 +28,19 @@ export interface RunTurnResult {
   readonly outcome: TurnOutcome;
   /** The reconciled record; non-null iff `outcome.ok` and reconciliation succeeded. */
   readonly record: HandoffRecord | null;
+  /**
+   * Non-fatal chat-log problems and credential-detection notices from this turn, in the order they
+   * occurred. Always present, `[]` when nothing went wrong. Never affects control flow. Implements
+   * PHASE_10_SPEC.md §4.6.
+   */
+  readonly chatLogWarnings: readonly string[];
+}
+
+/** Pushes `value` onto `target` iff it is non-null. Module-private helper for accumulating chat-log warnings. */
+function pushIfNonNull(target: string[], value: string | null): void {
+  if (value !== null) {
+    target.push(value);
+  }
 }
 
 /**
@@ -166,13 +180,30 @@ async function captureTurnLeftovers(req: TurnRequest): Promise<string | null> {
  *    guards run before this step, so a bypassed or non-produced-artifact turn's record is never
  *    persisted to `.multi-loopr/runs/**` -- only a turn that cleared every hard invariant ever
  *    reaches disk.
- * Implements PHASE_3_SPEC.md §6.4, PHASE_4_SPEC.md §6.3.
+ * Phase 10 (PHASE_10_SPEC.md §6.4) inserts exactly two chat-log capture points and a local
+ * `chatLogWarnings` accumulator into this otherwise-unchanged lifecycle: capture point 1 sits
+ * immediately before the spawn (step 4), and capture point 2 sits immediately after interpretation
+ * (step 5), above every `return` in this function -- including the `!outcome.ok` early return and
+ * both caught-error returns below. This makes "the turn failed" and "the turn was logged"
+ * non-orderable: there is one code path, and it always appends (PRD §9 FM15). Every `return`
+ * carries `chatLogWarnings`; the field is non-optional, so a `return` that omits it will not
+ * compile.
+ *
+ * Implements PHASE_3_SPEC.md §6.4, PHASE_4_SPEC.md §6.3, PHASE_10_SPEC.md §6.4.
  */
 export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunTurnResult> {
+  const chatLogWarnings: string[] = [];
+  const logPath = chatLogPath(req.repoDir, req.chatLogId);
+
   const ground = await captureGroundTruthBefore(req.repoDir);
   const invocation = deps.adapter.buildInvocation(req);
   const env = { ...filteredProcessEnv(), ...invocation.env };
   const spawn = deps.runProcessFn ?? runProcess;
+
+  // ---- CAPTURE POINT 1 [DET, FM15]: before the spawn (PHASE_10_SPEC.md §6.4). ----
+  const promptEntry = buildPromptEntry({ req });
+  pushIfNonNull(chatLogWarnings, await appendChatLogEntry(logPath, promptEntry));
+  pushIfNonNull(chatLogWarnings, credentialWarningFor(promptEntry, req.chatLogGitignored));
 
   const raw: RawInvocationResult = await spawn({
     command: invocation.command,
@@ -184,8 +215,15 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
   });
 
   const outcome = deps.adapter.interpretResult(raw);
+
+  // ---- CAPTURE POINT 2 [DET, FM15]: immediately after interpretation, before ANY return
+  // (PHASE_10_SPEC.md §6.4). ----
+  const responseEntry = buildResponseEntry({ req, raw, outcome });
+  pushIfNonNull(chatLogWarnings, await appendChatLogEntry(logPath, responseEntry));
+  pushIfNonNull(chatLogWarnings, credentialWarningFor(responseEntry, req.chatLogGitignored));
+
   if (!outcome.ok) {
-    return { outcome, record: null };
+    return { outcome, record: null, chatLogWarnings };
   }
 
   await captureTurnLeftovers(req);
@@ -197,7 +235,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     draft = await readHandoffRecord(path, { draft: true });
   } catch (err) {
     if (err instanceof RelaySchemaError || err instanceof IsolationLeakError) {
-      return { outcome: { ok: false, record: null, failure: err }, record: null };
+      return { outcome: { ok: false, record: null, failure: err }, record: null, chatLogWarnings };
     }
     throw err;
   }
@@ -211,7 +249,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     });
   } catch (err) {
     if (err instanceof RelaySchemaError) {
-      return { outcome: { ok: false, record: null, failure: err }, record: null };
+      return { outcome: { ok: false, record: null, failure: err }, record: null, chatLogWarnings };
     }
     throw err;
   }
@@ -231,5 +269,5 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
   }
 
   await writeHandoffRecord(path, reconciled);
-  return { outcome, record: reconciled };
+  return { outcome, record: reconciled, chatLogWarnings };
 }

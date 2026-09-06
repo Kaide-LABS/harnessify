@@ -78,6 +78,12 @@ export interface DriveResult {
   readonly finalStateId: DriverStateId;
   readonly phases: readonly DriverLogEntry[];
   readonly problems: readonly string[];
+  /**
+   * Warnings collected from every phase's own `RunResult.warnings`, each prefixed with the phase it
+   * came from. Always present, `[]` when there are none. Never affects `ok` or `exitCode`.
+   * Implements PHASE_10_SPEC.md §4.7.
+   */
+  readonly warnings: readonly string[];
 }
 
 /** Input to {@link buildLogEntry}: everything needed to construct one {@link DriverLogEntry}. */
@@ -141,6 +147,11 @@ function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: strin
     baby_prd_path: config.baby_prd_path,
     context_path: config.context_path,
     is_final_phase: isFinalPhase,
+    // PHASE_10_SPEC.md §6.2: unconditional, not a conditional spread -- every phase of one drive
+    // carries the same `chat_log_id` (the driver's own `driver_run_id`), so all of them append to
+    // one file, and `chat_log_gitignored` is always defined post-parse (like `turn_timeout_ms`).
+    chat_log_id: config.driver_run_id,
+    chat_log_gitignored: config.chat_log_gitignored,
     ...(config.model_overrides !== undefined ? { model_overrides: config.model_overrides } : {}),
     ...(config.executor_prompt_path !== undefined ? { executor_prompt_path: config.executor_prompt_path } : {}),
     ...(config.reviewer_prompt_path !== undefined ? { reviewer_prompt_path: config.reviewer_prompt_path } : {}),
@@ -201,6 +212,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
       finalStateId: "D0_NOT_STARTED",
       phases: [entry],
       problems: [startCoherenceProblem],
+      warnings: [],
     };
   }
 
@@ -213,6 +225,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
   // completed with `nextSpecPresent`, classifying to D2 or D5 -- see the doc comment above.
   let pendingNextSpecCandidatePath = "";
   let pendingRunProblems: readonly string[] = [];
+  const warnings: string[] = [];
 
   for (;;) {
     const stateId = classifyDriverState(stateInput);
@@ -247,6 +260,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
         finalStateId: stateId,
         phases: entries,
         problems: decision.kind === "halt" ? [decision.reason] : [],
+        warnings: [...warnings],
       };
     }
 
@@ -257,6 +271,9 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const runConfig = buildPhaseRunConfig(config, phase, specPath, isFinalPhase);
 
     const dispatchResult = await runDispatchFn(runConfig, deps);
+    for (const w of dispatchResult.warnings) {
+      warnings.push(`phase ${String(phase)}: ${w}`);
+    }
     lastDispatchedRunId = runConfig.run_id;
     lastDispatchedRunExitCode = dispatchResult.exitCode;
     currentPhase = phase;

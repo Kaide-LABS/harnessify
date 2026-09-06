@@ -91,3 +91,31 @@ export function handoffPath(
 export function driverLogPath(repoDir: string, driverRunId: string): string {
   return `${multiLooprDir(repoDir)}/runs/${driverRunId}/driver-log.jsonl`;
 }
+
+/**
+ * The repo-root-relative name of the persistent chat log's own directory. A separate directory
+ * from `.multi-loopr/runs/<id>/` (rather than alongside `driver-log.jsonl` and the handoff
+ * records) so its directory-local `.gitignore` (`*`) scopes to exactly the files this feature
+ * creates, never newly ignoring a run's own `HandoffRecord`s. Implements PHASE_10_SPEC.md §4.1.
+ */
+export const CHAT_LOG_DIR_NAME = "chat-log";
+
+/** The `.multi-loopr/chat-log/` directory multi-loopr owns within a repo (PHASE_10_SPEC.md §4.1). */
+export function chatLogDir(repoDir: string): string {
+  return `${multiLooprDir(repoDir)}/${CHAT_LOG_DIR_NAME}`;
+}
+
+/**
+ * The path one invocation's own persistent chat log is appended to:
+ * `<repoDir>/.multi-loopr/chat-log/<chatLogId>.jsonl`. `chatLogId` is `RunConfig.chat_log_id ??
+ * run_id` for a standalone `run`, or `DriveConfig.driver_run_id` for every phase of one `drive`, so
+ * a whole multi-phase drive lands in one ordered file. Implements PHASE_10_SPEC.md §4.1.
+ */
+export function chatLogPath(repoDir: string, chatLogId: string): string {
+  return `${chatLogDir(repoDir)}/${chatLogId}.jsonl`;
+}
+
+/** The managed, directory-local `.gitignore` path for the persistent chat log (PHASE_10_SPEC.md §4.1, §4.3). */
+export function chatLogGitignorePath(repoDir: string): string {
+  return `${chatLogDir(repoDir)}/.gitignore`;
+}
