@@ -38,9 +38,11 @@ DELIVERABLES (TWO -- BOTH REQUIRED, NEITHER OPTIONAL)
 
 
 
-A. Modernised & enhanced PRD -- multi-loopr-PRD.md, updated IN PLACE,
-with a mandatory ## MODERNIZATION CHANGELOG section and every change traced to a primary source
-or marked [UNVERIFIED]. This is now the canonical reference the downstream loop verifies against.
+A. Modernised & enhanced PRD -- multi-loopr-PRD.md (this project's existing single canonical PRD;
+not the template's own default of ULTIMATE_PRD.md -- multi-loopr-PRD.md already exists at repo root
+and has been modernised in place through every prior phase), updated IN PLACE, with a mandatory
+## MODERNIZATION CHANGELOG section and every change traced to a primary source or marked
+[UNVERIFIED]. This is now the canonical reference the downstream loop verifies against.
 
 
 B. PHASE_1_SPEC.md -- the file-by-file Phase 1 blueprint, built FROM the modernised PRD (A),
@@ -83,7 +85,10 @@ The FAILURE-MODE ANALYSIS section of the PRD (from the Step 0 pre-build failure 
 anticipated failure modes, their detection, and their prevention. Phase 1's spec must bake these in.
 
 
-Any existing code/config, to understand current state.
+Any existing code/config, to understand current state -- for this feature specifically: the closed
+PROVIDER_IDS enum and every zod schema/type/CLI-arg-parser/MCP-tool-schema that currently hardcodes
+only "claude-code" and "codex-cli", the ProviderAdapter interface, and the two existing adapters
+(claude-code.ts, codex-cli.ts) that any new adapter must mirror in shape and test coverage.
 
 
 docs/modernization_log.md if present (pinned model strings + dependency versions).
@@ -100,6 +105,10 @@ Before synthesizing or writing EITHER deliverable, ground yourself in current, r
 capability below is used IF AVAILABLE and skipped, visibly, IF NOT -- this step must be able to
 complete on native web search alone (see HALT CONDITIONS). Do not rely on internal weights for
 anything version-, API-, or literature-dependent when a capability could have verified it instead.
+For this feature specifically: do not rely on internal weights or this session's own prior research
+for Antigravity CLI's real install command, flag surface, auth modes, or output shape -- re-verify
+against current official documentation, since it is a brand-new product and any prior knowledge may
+already be stale by the time this step actually runs.
 
 
 EXTERNAL CAPABILITIES: native web search (the floor this step runs on) · /arxiv and /paper-search
@@ -128,10 +137,11 @@ token a practical requirement the moment you read more than a couple of files; i
 missing, invalid, or rate-limited, degrade per HALT CONDITIONS -- do not block on it.
 
 
-Use web search to ground the latest official documentation for every service, SDK, framework, and
-library this project touches (e.g. FastAPI, Pydantic v2, Google GenAI SDK, Next.js, GCP services,
-DuckDB). Ground every API signature, method, and config option in real current docs. Do NOT
-hallucinate syntax; if you can't verify it, say so.
+Use web search to ground the latest official documentation for Google's Antigravity CLI specifically
+(its real install command, its auth modes -- especially the headless Gemini-API-key mode acceptance
+criterion 3 depends on -- its invocation flags, and its stdout/exit-code contract), and for every
+other service, SDK, framework, and library this project touches. Ground every API signature, method,
+and config option in real current docs. Do NOT hallucinate syntax; if you can't verify it, say so.
 
 
 
@@ -155,9 +165,10 @@ For each paper you cite: verify it actually says what you claim. Pull the method
 the abstract. A paper cited for a claim it doesn't make is worse than no citation.
 
 
-If the project has no meaningful research literature (e.g. a straightforward integration build),
-report "no relevant literature found for [RESEARCH FOCUS]" and move on. Do NOT pad with
-tangential papers to look thorough. Null evidence is a valid finding.
+If the project has no meaningful research literature (e.g. a straightforward integration build --
+this feature, adding a third provider adapter to an existing dispatch architecture, is plausibly
+exactly that kind of build), report "no relevant literature found for [RESEARCH FOCUS]" and move
+on. Do NOT pad with tangential papers to look thorough. Null evidence is a valid finding.
 
 
 
@@ -216,48 +227,41 @@ GitHub source.
 
 
 
-NOTE: the four bullets below are kaide-loop's own generic defaults for a different class of project
-(a Python app doing LLM-routed extraction/generation against Google Gemini/Vertex). None of that
-applies here verbatim -- multi-loopr's own implementation language/stack is an open question you are
-resolving in this step (see the seed PRD's §8), and its entire premise is BYOA orchestration across
-Claude Code and Codex CLI specifically, not Google-anything. Determine and state the REAL invariants
-for whatever stack you actually choose, using the spirit of each bullet below, not its letter:
+Zod schemas with strict object validation (z.strictObject, per this project's own established
+pattern -- the confirmed boundary for this feature explicitly names the "zod schema/type" surface
+PROVIDER_IDS/RunConfig/DriveConfig widening must touch) on every config/domain shape, mirroring the
+role Pydantic's extra="forbid" plays in a Python-based loopr project.
 
 
-Type-safety discipline appropriate to the language you choose (e.g. mypy --strict + full type hints
-if Python; strict TypeScript if Node; equivalent for anything else) -- state which, and why.
+The project's own strict typecheck (tsc --strict / this repo's own typecheck script) clean; type
+hints on every signature -- the TypeScript equivalent of a Python project's mypy --strict gate.
 
 
-Determinism where it matters: any correctness-critical check this project depends on (e.g. "did the
-receiving agent genuinely continue the prior agent's phase, not redo or ignore it" -- acceptance
-criterion 1 in the seed PRD) must be verified by deterministic code, never by an LLM's own self-report
-or an agent's say-so. Specify the deterministic layer explicitly, same as the template intends --
-just not via a "rules engine anchoring LLM generation," since multi-loopr does not generate content
-with an LLM the way the template's original target project did.
+Deterministic rules engines anchor any LLM extraction/generation -- the LLM never has the last
+word on anything that must be correct. Specify the deterministic layer explicitly.
 
 
-LLM routing: N/A as stated -- DELETE this bullet's Google/Gemini/Vertex framing entirely, do not
-adapt it. multi-loopr's providers are fixed by the confirmed boundary (Claude Code + Codex CLI, BYOA,
-no hosted routing of any kind); there is no "LLM routing" decision for multi-loopr's own code to make.
+No project-owned LLM routing. multi-loopr never calls a model API directly -- it shells out to each
+provider's own CLI binary (claude-code, codex-cli, and per this feature, antigravity-cli), and that
+CLI owns its own model selection and, for Antigravity specifically, must be driven only through its
+headless Gemini-API-key auth mode per acceptance criterion 3 and the confirmed boundary -- never an
+interactive browser-OAuth or system-keyring flow.
 
 
 Commits stay neutral (no AI attribution).
 
 
-[PROJECT HARD BOUNDARY -- multi-loopr:
-No hosted, closed, or third-party orchestration dependency. multi-loopr must never require a
-hosted account, a proxied or resold provider credential, a closed/signed-binary orchestration
-engine (e.g. Traycer's Host -- see the Traycer spike findings that already ruled this out), or
-any network dependency beyond each provider's own official CLI/API used under the operator's own
-BYOA credentials. This is a permanent architectural rejection made before this build started, not
-a scope deferral to revisit in V2. Concretely, code VIOLATES this boundary if it: imports or
-shells out to a Traycer client/SDK/CLI; requires an interactive browser OAuth flow at any point
-in the normal (post-setup) run path; introduces a hosted multi-loopr service, account, or API key
-multi-loopr itself issues or brokers; or proxies/resells a provider's own credentials rather than
-using the operator's ambient CLI login or API key directly.]
-Specify, at the Phase 1 level, exactly what code would VIOLATE this boundary, so the review agent
-can grep for it and HALT. A modernization "enhancement" that touches this boundary is auto-rejected,
-not applied -- the boundary outranks any newer/better method the research surfaces.
+PROJECT HARD BOUNDARY (personal build): multi-loopr's own established invariant, applied to this
+feature -- (1) never trigger or complete an interactive credential-setup flow for any provider,
+including Antigravity CLI (observe auth only; the new adapter may invoke the CLI with a Gemini API
+key present in the environment, but must never drive a browser sign-in or keyring prompt); (2) never
+call a provider's model HTTP API directly -- only ever shell out to the provider's own CLI binary;
+(3) no concrete model-name literal outside the adapters directory. Specify, at the Phase 1 level,
+exactly what code would VIOLATE this boundary (e.g. an adapter module invoking a browser-launch or
+OAuth-flow API, or an HTTP client call to generativelanguage.googleapis.com or a Vertex endpoint
+instead of a child-process spawn of the antigravity binary), so the review agent can grep for it and
+HALT. A modernization "enhancement" that touches this boundary is auto-rejected, not applied -- the
+boundary outranks any newer/better method the research surfaces.
 
 
 

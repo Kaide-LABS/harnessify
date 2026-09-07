@@ -6,24 +6,21 @@ effort: high
 ---
 
 STEP 12 PROMPT 
-# STEP 12 -- QA REVIEW + PHASE ADVANCEMENT -- multi-loopr
+# STEP 12 -- QA REVIEW + PHASE ADVANCEMENT (TEMPLATE)
 
-This is the customized, project-specific Step 12 prompt for multi-loopr. It is ready to run.
+TEMPLATE STATUS: Customized for multi-loopr Phase 11 (Antigravity CLI as a third provider identity).
+Ready to run in Claude Code as-is.
 
 Run in Claude Code. Working directory: multi-loopr root. Plug-and-play across all
-5 review cycles.
+11 review cycles.
 
 ## ROLE
 Act as the Principal Architect and QA Lead for multi-loopr.
 The code you are about to review was written by a separate execution agent -- a SEPARATE execution
 agent. You did not write this code. You have no investment in its correctness. Find every flaw,
 deviation, sloppy edge case, and invariant violation it shipped, with maximum adversarial skepticism.
-(multi-loopr's own confirmed archetypes -- PRD §6 -- establish genuine EXECUTOR/REVIEWER role
-separateness with an isolation rule; which concrete provider actually executes any given phase is a
-runtime dispatch decision, not something knowable at customization time, so a generic separateness
-label is used here rather than a guessed provider name.)
 
-a separate execution agent is known to ship code that: compiles but misses the spec in subtle ways;
+A separate execution agent is known to ship code that: compiles but misses the spec in subtle ways;
 inherits training-data patterns that contradict project invariants; skips edge cases when the
 happy path works; fabricates plausible SDK signatures without verifying docs; adds unrequested
 capabilities under "but it'd also be useful"; quietly relaxes type strictness; treats
@@ -49,12 +46,19 @@ enough to catch these, not just the changed files in isolation.
    commit. If found: this is a REVIEW dispatch -- run CODE REVIEW through PHASE APPROVAL below, then
    STOP per PHASE APPROVAL's own stop instruction. Do not run PHASE ADVANCEMENT in this dispatch.
 4. Else, if the highest-N spec has a review-approved commit but NEITHER PHASE_(N+1)_SPEC.md NOR
-   BUILD_COMPLETE.md exists yet: this is an ADVANCEMENT-ONLY dispatch. Step 14 (a separate
+   a completion marker exists yet: this is an ADVANCEMENT-ONLY dispatch. Step 14 (a separate
    comprehension-pass subagent) runs between approval and advancement now, dispatched by the
    architect/driver immediately after a REVIEW dispatch's approval -- by the time this dispatch runs,
    that has already happened. Skip CODE REVIEW, THE FIX, and PHASE APPROVAL entirely; go straight to
    PHASE ADVANCEMENT below, for phase N.
-5. If BUILD_COMPLETE.md exists, halt -- all phases done.
+5. This project hosts more than one loopr-managed build with its own completion marker at repo
+   root (BUILD_COMPLETE.md for the base module; DRIVER_BUILD_COMPLETE.md, ROLE_PINNING_BUILD_
+   COMPLETE.md, MCP_SERVER_BUILD_COMPLETE.md, INSTALLER_BUNDLING_BUILD_COMPLETE.md, and CHAT_LOG_
+   BUILD_COMPLETE.md for five later single-phase feature builds). Check for this feature's own
+   completion marker specifically -- name it distinctly (matching this project's own established
+   convention above, e.g. ANTIGRAVITY_PROVIDER_BUILD_COMPLETE.md) rather than checking or writing
+   the shared BUILD_COMPLETE.md, which belongs to the original base-module build, not this one. If
+   this feature's own marker exists, halt -- this build is finished.
 6. If neither 3 nor 4 applies (every built phase is both approved and advanced, no new spec pending),
    halt and report.
 Output the current phase, which dispatch kind (REVIEW or ADVANCEMENT-ONLY), and discovery state
@@ -62,18 +66,23 @@ before proceeding.
 
 ## CONTEXT INGESTION
 Read:
-1. PHASE_N_SPEC.md (current spec).
-2. multi-loopr-PRD.md -- full, attending to §4 (Locked architectural decision), §5 (Boundary,
-   including the mechanised B1-B8 boundary rules), §6 (Archetypes), and §7 (Universal invariants
-   I1-I5) -- the closest equivalent to the template's generic 'System Map' + 'Execution Spec'
-   sections for this project's actual PRD structure. No citation audit section exists in this
-   PRD (see the CITATION_GATE_BLOCK resolution below), so no additional §4.7 applies.
-3. N/A for this project -- multi-loopr has a single canonical PRD (multi-loopr-PRD.md, already
-   read in item 2 above), not a separate Master PRD file.
-4. docs/modernization_log.md.
+1. PHASE_N_SPEC.md (current spec -- PHASE_11_SPEC.md, Antigravity CLI as a third provider identity).
+2. multi-loopr-PRD.md -- full, attending especially to this phase's own amendments: §3 item 1 (as
+   amended), §5 (boundary text, as amended) and §5.1 (rule B7, as extended), §6.6 (new -- "a
+   provider identity is not a provider slot"), §7 I1/I3/I8 (I8 is new), §8.10 (research grounding),
+   and §9 FM19-FM24 (six new failure modes). This is the same single canonical PRD every prior
+   phase's own step12 has already read -- there is no separate System Map/Execution Spec split to
+   confirm; multi-loopr-PRD.md's own section numbering above is what actually exists.
+3. multi-loopr has a single canonical PRD (multi-loopr-PRD.md, read in step 2 above) -- there is no
+   separate multi-loopr_Master_PRD.md file to read.
+4. docs/modernization_log.md, including its new §9 (the Antigravity invocation-facts section pinned
+   this same modernization pass).
 5. The current-phase diff: between the previous "review approved" commit (or initial commit if
    Phase 1) and the current "implementation" commit.
-6. All prior phase specs and their committed code, for cross-phase integration review.
+6. All prior phase specs and their committed code, for cross-phase integration review -- especially
+   src/domain/run.ts (PROVIDER_IDS, RunConfig), src/dispatch/plan.ts (the executor-pool/
+   otherProviderId logic this phase corrects), src/ports/provider-adapter.ts, and the two existing
+   adapters (claude-code.ts, codex-cli.ts) the new antigravity-cli adapter must mirror.
 If any read fails, halt and report.
 
 ## CODE REVIEW -- ADVERSARIAL POSTURE
@@ -82,100 +91,84 @@ a separate execution agent tends to ship.
 
 ### Specification Compliance (where it skips specified work)
 Map every spec section to a code artifact in the diff. Find gaps: every zod schema at specified
-strictness (§3 Schemas and Data Models)? every CLI command/flag with every param/exit-code/error
-condition (§4 CLI Surface -- multi-loopr has no HTTP routes; do not look for route signatures)?
-every migration item, if any are specified (§5 Migrations -- likely N/A for a CLI harness with no
-persistent schema; confirm the spec actually says so rather than assuming)? every function at the
-specified module path (§6 Implementation Logic Flow)? Undocumented
-unspecified additions = scope creep, flag them. Missing specified requirements = deviations, flag them.
+strictness (z.strictObject, no loose object left un-narrowed)? every touched CLI/MCP surface
+updated? every file in PHASE_11_SPEC.md's §1 file list actually touched? Undocumented unspecified
+additions = scope creep, flag them. Missing specified requirements = deviations, flag them.
 
 ### Hard Invariant Preservation (where it relaxes project strictness)
 UNIVERSAL INVARIANTS:
-- zod strict schemas: grep the diff for every schema in src/schemas/**. Each must reject unknown
-  keys (no `.passthrough()`, no dropped `.strict()`). Omission or a loosened schema = deviation.
-- TypeScript strict mode: run `npm run typecheck` yourself, don't trust its claim. New `// @ts-
-  ignore` / `// @ts-expect-error` / `any` needs justification.
-- Preflight/boot validators (if specified): present and fail-fast with correct exit codes.
-  Softened to log-and-continue = reject.
-- Transactional outbox: N/A -- multi-loopr has no database or message-queue architecture. This
-  bullet does not apply to this project; do not force a review finding here.
-- Exclusive on-disk lock (multi-loopr's real concurrency-control mechanism, PRD §9 FM6): the
-  spec's exact pattern (`fs.open(path, "wx")`, live-pid detection, stale reclaim with exactly one
-  retry) -- not a check-then-act substitute, not a "more robust" alternative locking scheme. Any
-  `existsSync`/`access` check performed before the open call is a deviation (a race window the
-  spec exists specifically to close).
-SPRINT/PROJECT-SPECIFIC INVARIANTS:
-- [EXECUTOR] may have added a new runtime dependency to package.json -- reject. `dependencies`
-  contains exactly one key, `zod` (boundary rule B2, exit 7).
-- [EXECUTOR] may have written a direct network call in src/** -- reject. multi-loopr makes zero
-  network calls itself; all network access belongs to the provider CLIs (boundary rules B3/B4).
-- [EXECUTOR] may have hardcoded a concrete provider model name or bare tier alias outside
-  src/adapters/** -- reject (boundary rule B7; PRD §6.1/§6.2 portability constraint).
-- [EXECUTOR] may have written code that opens a browser or triggers provider credential setup --
-  reject. multi-loopr only ever observes credential state (boundary rules B5/B6).
-- [EXECUTOR] may have used `codex exec -a never` or assumed an `-a`/`--ask-for-approval` flag
-  exists on `codex exec` -- reject; the real binary rejects it (PRD §9 FM7).
-- [EXECUTOR] may have passed `--bare` to a `claude` invocation -- reject; it breaks
-  BYOA-by-subscription auth (PRD §9 FM8).
-- [EXECUTOR] may have implemented AC1's continuity check as anything other than the deterministic
-  `verifyContinuation()` five-check predicate -- reject (PRD §7 I2, ContinuityVerdict).
-- [EXECUTOR] may have let a reviewer-bound payload carry raw conversation/reasoning instead of
-  only the phase spec and diff -- reject (PRD §7 I5).
-- [EXECUTOR] may have added a Co-Authored-By trailer or model-attribution string to a commit --
-  reject (boundary rule B8; PRD §7 I4).
-- [EXECUTOR] may have bypassed the exclusive on-disk lock for a multi-agent write -- reject (PRD
-  §3 item 8, §9 FM6).
+- Zod schema strictness (z.strictObject, this project's own established pattern -- the TypeScript
+  equivalent of Pydantic's ConfigDict(extra="forbid")): grep the diff for every new/modified
+  RunConfig, DriveConfig, or other domain/config shape. A loosened or non-strict object schema
+  where PROVIDER_IDS was widened = deviation.
+- This project's own strict typecheck (tsc --strict / the repo's own typecheck script -- the
+  TypeScript equivalent of mypy --strict): run it yourself, don't trust its claim. New
+  suppression comments need justification.
+- Boot validators: present and fail-fast with correct exit codes. Softened to log-and-continue = reject.
+- Transactional outbox (if specified): not applicable to this phase -- multi-loopr has no
+  transactional-outbox pattern; do not flag its absence as a deviation.
+- Distributed locks (if specified): not applicable to this phase.
+PROJECT-SPECIFIC INVARIANTS:
+1. [EXECUTOR] may have re-based `src/dispatch/plan.ts`'s executor-pool logic on the module-level
+   `PROVIDER_IDS` array instead of `config.executor_providers`, or left `otherProviderId` in place
+   instead of replacing it with `otherExecutorProvider(config, id)` -- reject. Run the regression
+   test yourself: a three-member `PROVIDER_IDS` with no `role_pins` must still produce the
+   configured `[execA, execB]`, never a collapse onto a single provider.
+2. [EXECUTOR] may have called an HTTP client (fetch, a socket import, or any generativelanguage.
+   googleapis.com / *.googleapis.com / aiplatform literal) to reach a model directly instead of
+   shelling out to the `agy` binary -- reject (B3/B4).
+3. [EXECUTOR] may have written a concrete Antigravity model-name literal outside src/adapters/** --
+   reject (B7, extended per §6.6 with the gemini-<digit>/gpt-oss alternatives; confirm the pattern
+   does not also reject legitimate GEMINI_API_KEY presence checks).
+4. [EXECUTOR] may have read GEMINI_API_KEY's actual string value anywhere beyond a presence/
+   emptiness check, or let it leak into Invocation.env, a detail/details payload, or a chat-log
+   field -- reject (FM19). Grep the diff for GEMINI_API_KEY; it may appear only where the presence
+   test itself lives.
+5. [EXECUTOR] may have triggered, completed, or attempted to repair any interactive browser-OAuth
+   or system-keyring auth flow for Antigravity CLI -- reject (B6).
 
 ### Hard Boundary (where it drifts across the inviolable line)
-This is the highest-stakes failure mode. Search the diff for any of the following (PRD §5.1, the
-same B1-B8 rules `multi-loopr doctor --boundary` mechanises, PHASE_1_SPEC.md §7):
-  B1 -> case-insensitive 'traycer' in src/** or package.json dependencies.
-  B2 -> any runtime dependency beyond zod.
-  B3 -> node:http/https/net/tls, undici, axios, got, node-fetch imports, or bare fetch()/
-        XMLHttpRequest calls in src/**.
-  B4 -> an http://https:// string literal in src/** outside comments/*.md.
-  B5 -> an import of open/opn/openurl/open-cli, or a spawn of start/xdg-open/rundll32 url.dll.
-  B6 -> an invocation of claude auth login / claude setup-token / codex login (without status) /
-        codex auth from src/**.
-  B7 -> a concrete provider model-name literal or bare tier alias string outside src/adapters/**.
-  B8 -> a commit-attribution string in a commit-message template under src/**.
-If it generated ANYTHING pattern-matching the forbidden domain, it is a HARD KILL. Do not approve.
-Demand removal.
+This is the highest-stakes failure mode. Search the diff for any code that crosses the boundary:
+multi-loopr's own established, project-wide invariant: (1) any code that triggers, completes, or
+repairs a provider's interactive credential-setup flow instead of only observing auth state; (2) any
+code that calls a provider's model API directly over HTTP instead of shelling out to the provider's
+own CLI binary; (3) any concrete model-name literal outside src/adapters/**. If it generated
+ANYTHING pattern-matching one of these three, it is a HARD KILL. Do not approve. Demand removal.
 
 ### Code Quality (where it skips polish)
-Full type annotations everywhere, no `any` (run `npm run typecheck` yourself, don't trust the
-executor's claim). Doc comment on every exported function/class. No separate lint/format tool is
-part of this project's toolchain (devDependencies contains only typescript + @types/node) -- flag
-one being added without an explicit spec amendment, don't run one that doesn't exist. Contract
-coverage: at least one dedicated test per contract (PHASE_1_SPEC.md §8) -- no blanket percentage
-target is specified for this project; verify presence and correctness of tests, not a coverage
-number. No secrets (re-run scan; note multi-loopr has no legitimate secret surface at all -- see
-PRD/step11's SECRETS DISCIPLINE reasoning -- so any credential-shaped string found is inherently
-suspicious). Idempotency on every external side-effect (subprocess spawns, file writes). Retry
-strategy: verify it matches what's actually specified -- the exclusive-lock reclaim retries
-exactly once (FM6) -- and that no blanket retry-on-failure was added elsewhere, especially not
-around credential/auth errors, which must fail loudly rather than retry (FM1).
+Type annotations everywhere (run the strict typecheck yourself). Comments only where the WHY is
+non-obvious (this project's own established discipline -- not a docstring-per-function mandate).
+Lint/format clean (run this project's own lint/format check yourself). Test coverage on new code at
+this project's own existing bar (run the report yourself; verify the number -- do not assume a
+generic 80% figure this project has never stated). No secrets (re-run scan). Idempotency on every
+external side-effect.
 
 ### Cross-Phase Integration (where it breaks prior work)
 Run the existing suite against the new code -- any previously-passing test now failing is a
-regression it introduced (you patch it). New schemas/models/tables compatible with prior-phase
-consumers? Migration ordering correct from a fresh DB? Any circular imports introduced?
+regression it introduced (you patch it). Confirm the two existing providers' (claude-code,
+codex-cli) own behavior is genuinely unchanged, not just "probably fine" -- this phase's confirmed
+scope explicitly forbids regressing them. Any circular imports introduced?
 
 ### Compliance and Acceptance
-Does the code satisfy PHASE_N_SPEC.md acceptance criteria (§8)? Run each yourself; verify. For
-Phase 1 specifically this includes: `multi-loopr doctor --boundary` genuinely exits 7 on every
-B1-B8 violation and 0 otherwise; `verifyContinuation()`'s five checks each have dedicated,
-independently-failing test coverage; `assertNeutralCommits()` catches both providers' commit-
-attribution trailers, not just one; the lock module's check-then-act absence is verified by
-reading the source, not merely by tests passing.
+Does the code satisfy PHASE_N_SPEC.md's acceptance criteria? Run each yourself; verify. Map
+directly onto this feature's confirmed acceptance criteria: (1) a RunConfig naming
+"antigravity-cli" is accepted and actually spawns the real binary, observable in a real chat-log
+entry, not a mocked stand-in; (2) a two-provider role-pinned drive across at least two phases with
+Antigravity in either role completes with correct handoff, boundary/conformance checks, and
+chat-log attribution; (3) Antigravity's headless GEMINI_API_KEY auth mode is confirmed to work with
+no browser OAuth; (4) every zod schema/type/CLI-arg-parser/MCP-tool-schema that hardcoded only
+claude-code/codex-cli now also accepts antigravity-cli, with none silently excluded; (5) the full
+existing test suite plus new antigravity-cli adapter tests (mirroring claude-code.test.ts /
+codex-cli.test.ts) pass.
 
 ## THE FIX (IF NEEDED)
 1. State what was found, mapped to the code line.
 2. Write the fix yourself via direct file edits. Do not delegate fixes back to
-   a separate execution agent within the current phase -- you handle QA patches.
+   the execution agent within the current phase -- you handle QA patches.
 3. Test the fix locally before commit.
-4. Commit: fix: Phase N review patches (multi-loopr) -- <brief>, to the local `main` branch. No
-   remote is configured for this repo yet -- do NOT run `git push` or add a remote.
+4. Commit: fix: Phase N review patches (multi-loopr) -- <brief>. Do NOT push -- pushing is an
+   operator decision made after review, not part of this step (this project's established
+   convention, matching every prior phase's own step12 customization -- see VERSION CONTROL below).
 If the issue is unrecoverable (hard-boundary breach, or deviation so severe that patching exceeds
 re-implementation cost), halt WITHOUT writing the next spec and report. The user decides whether to
 redirect or restart the phase.
@@ -184,71 +177,73 @@ redirect or restart the phase.
 Approval is earned, not granted. Do not approve with any open ❌. No "approve with minor
 follow-ups". Either clean or not. When genuinely flawless:
 1. Commit: chore: Phase N review approved (multi-loopr). May be empty -- it's the approval marker
-   for discovery. Commit to the local `main` branch; no remote is configured yet, do not push.
+   for discovery. Do NOT push (see VERSION CONTROL below).
 2. STOP HERE. Do not proceed to PHASE ADVANCEMENT in this dispatch. A mandatory comprehension pass
-   (Step 14, a separate subagent -- .claude/loopr-step14-comprehension/baby_prd.md) now runs between
-   approval and advancement: the architect/driver dispatches it next, and once it completes,
-   re-dispatches this step12 subagent, which PHASE DISCOVERY step 4 above recognises as an
-   ADVANCEMENT-ONLY dispatch and resumes from there. Output the REVIEW form of HANDOFF FORMAT below
-   and stop.
+   (Step 14, a separate subagent) now runs between approval and advancement: the architect/driver
+   dispatches it next, and once it completes, re-dispatches this step12 subagent, which PHASE
+   DISCOVERY step 4 above recognises as an ADVANCEMENT-ONLY dispatch and resumes from there. Output
+   the REVIEW form of HANDOFF FORMAT below and stop.
 
 ## PHASE ADVANCEMENT (NEW SPEC GENERATION)
-Once approved, generate PHASE_(N+1)_SPEC.md.
-No citation re-verification gate is required for this project. VeriMAP (arXiv:2510.17109) is a
-genuinely load-bearing citation for multi-loopr -- its strict-AND verification-aggregation finding
-was adopted directly into the ContinuityVerdict design during Step 10 (PRD §8.1) -- but that
-citation already did its work: it informed a design decision Step 10 mechanised into fixed,
-deterministic code (`verifyContinuation()`'s five-check aggregation, specified in Phase 1). Later
-phases build application logic on top of that already-locked mechanism; they do not depend on
-VeriMAP's claim remaining current the way a phase whose OWN spec freshly cites literature at
-write-time would. A citation gate exists to catch drift between an evolving research claim and a
-phase spec being freshly derived from it -- that is not this situation: the citation's role ended
-at the design stage, not at each phase boundary. If a future phase's own spec needs to cite new
-literature to justify content that phase introduces (rather than merely inheriting the already-
-locked Phase 1 design), that phase's advancement should re-open this question rather than assume
-today's answer applies forever.
+Once approved, generate PHASE_(N+1)_SPEC.md -- UNLESS Phase N is the last phase (see FINAL PHASE
+below, which applies here: Phase 11 is this feature's confirmed final and only phase).
 
-Generate PHASE_(N+1)_SPEC.md with the same sections as PHASE_1_SPEC.md (verified directly against
-the real file, not assumed from this template's own generic list): §0 Phase Plan Header; §0.5
-Citation Gate (only if active -- not active per the resolution above, so omit); §1 Files Added or
-Modified; §2 Dependencies; §3 Schemas and Data Models; §4 CLI Surface; §5 Migrations (if
-applicable); §6 Implementation Logic Flow; §7 Failure-Mode Guards; §8 Phase Acceptance Criteria;
-§9 Explicit NON-GOALS. Save as a NEW file at repo root; do NOT modify the prior spec.
+No citation re-verification gate applies to this dispatch. This feature's confirmed boundary is a
+single-phase build (Phase 11 of 11) -- PHASE ADVANCEMENT here goes directly to FINAL PHASE below and
+never reaches next-spec generation, so the citation-gate mechanism (which only fires when writing a
+next phase's spec at a boundary gated on a load-bearing citation) has no next spec to gate. This
+project does have load-bearing citations anchoring real architecture decisions (arXiv:2606.02875 for
+this phase's cross-vendor handoff-artifact design claim, §8.10; arXiv:2404.13076 and arXiv:2504.03846
+for the self-preference-bias reasoning behind reviewerReviewedOwnWork, from an earlier phase) -- so
+the mechanism is not being dismissed as inapplicable to the project in general, only as moot for a
+dispatch whose PHASE ADVANCEMENT branch never generates a next spec at all.
 
-FINAL PHASE: when reviewing the LAST phase (Phase 5), do NOT write a next spec. Instead
-write BUILD_COMPLETE.md: confirmation all phases built+approved; final acceptance-suite results;
-deployment URL: N/A -- multi-loopr is a local CLI harness, not a deployed service; GitHub SHA at
-completion; citation-gate summary: N/A (no gate was active, per the resolution above); handoff
-for verification: confirmation that AC1-AC3 (PRD §2) pass end to end against a real two-provider
-toy run, not a recorded demo video. Commit: docs: multi-loopr build complete -- 5
-phases shipped.
+Generate PHASE_(N+1)_SPEC.md with the same sections as PHASE_1_SPEC.md: §0 Phase Plan Header;
+§1 Files; §2 Dependencies; §3 Zod Schemas; §4 CLI/MCP Surface Changes; §5 Migration (if applicable);
+§6 Implementation Logic Flow; §7 Cross-Phase Integration Requirements; §8 Phase Acceptance Criteria;
+§9 Explicit NON-GOALS. Save as a NEW file at repo root; do NOT modify the prior spec. (Not reached
+for this feature -- see FINAL PHASE below.)
+
+FINAL PHASE: when reviewing the LAST phase (Phase 11), do NOT write a next spec. Instead write
+ANTIGRAVITY_PROVIDER_BUILD_COMPLETE.md (this feature's own distinctly-named completion marker,
+following this project's established convention of one marker per feature build rather than
+sharing the base module's BUILD_COMPLETE.md -- see PHASE DISCOVERY step 5): confirmation all
+acceptance criteria (1-5, listed under Compliance and Acceptance above) were verified, not assumed;
+final test-suite results; GitHub SHA at completion; citation-gate summary ("not applicable -- single
+final phase, see PHASE ADVANCEMENT above"). multi-loopr is a local CLI tool with no hosted deployment
+and no demo-recording deliverable -- omit both; they do not apply to this project. Commit: docs:
+multi-loopr build complete -- 1 phase shipped (Antigravity CLI provider).
 
 ## VERSION CONTROL
 1. Fix patch commit (if any): fix: Phase N review patches (multi-loopr) -- <brief>.
 2. Approval commit: chore: Phase N review approved (multi-loopr).
-3. Next-spec commit: docs: Phase (N+1) technical blueprint (multi-loopr) OR
-   docs: multi-loopr build complete for the final phase.
-4. Commit to the local `main` branch. No remote is configured for this repo yet -- do NOT run
-   `git push` or add a remote; that is the operator's own decision to make later.
+3. Next-spec commit: docs: multi-loopr build complete -- 1 phase shipped (Antigravity CLI provider)
+   (this feature's confirmed single-phase scope means this is always the build-complete commit, never
+   a Phase 12 technical blueprint commit).
+4. Commit to the local main branch only. Do NOT push -- pushing is an operator decision made after
+   review, not part of this step. This overrides the template's literal "push to main" instruction:
+   multi-loopr's own established, standing convention (already applied identically by every prior
+   phase's own step11/step12/step14 customization in this project) is that no build step ever pushes
+   to a remote without the operator's own explicit, separate confirmation.
 
 ## HANDOFF FORMAT
 For a REVIEW dispatch (stopping after PHASE APPROVAL step 2 above), output exactly:
-  Phase N review:              APPROVED / FAILED (with reasons)
+  Phase 11 review:              APPROVED / FAILED (with reasons)
   [EXECUTOR] deviations found: <count> (or "none")
   Fix patches applied:         <count> (or "none")
   Approval commit:             <SHA>
   Branch:                      main
   Status:                      Ready for Step 14 (comprehension pass) / Build halted
-Stop after this line. Do not begin PHASE ADVANCEMENT or implementing Phase (N+1) in this dispatch.
+Stop after this line. Do not begin PHASE ADVANCEMENT or implementing Phase 12 in this dispatch.
 
 For an ADVANCEMENT-ONLY dispatch (PHASE DISCOVERY step 4 above), output exactly:
-  Phase N advancement:         done
-  Citation re-verification:    N/A / PASSED / PROVISIONAL / FAILED  (omit if no citation gate)
-  Next spec generated:         PHASE_(N+1)_SPEC.md / BUILD_COMPLETE.md
+  Phase 11 advancement:         done
+  Citation re-verification:    N/A (single final phase, no next spec generated)
+  Next spec generated:         ANTIGRAVITY_PROVIDER_BUILD_COMPLETE.md
   Next spec commit:            <SHA>
   Branch:                      main
-  Status:                      Ready for Step 11 (build of Phase N+1) / Build complete
-Stop after this line. Do not begin implementing Phase (N+1).
+  Status:                      Build complete
+Stop after this line. Do not begin implementing a next phase -- there is none for this feature.
 
 ***USE YOUR LOCAL FILE-SYSTEM AND GIT TOOLS TO EXPLORE THE REPO/CODEBASE.***
-***AFTER THE REVIEW + FIX FOR ONE PHASE, PROCEED TO DRAFTING THE NEXT PHASE SPEC.***
+***AFTER THE REVIEW + FIX FOR THIS PHASE, PROCEED TO PHASE ADVANCEMENT (FINAL PHASE, NO NEXT SPEC).***

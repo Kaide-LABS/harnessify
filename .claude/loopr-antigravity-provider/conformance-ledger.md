@@ -1,0 +1,7 @@
+# conformance-ledger.md
+
+> **Novelty flag:** this classification is a novel mechanism carried by its human-escalation path (CONFLICT -> Gate 3; AMBIGUOUS -> open question), not an application of validated technique. No prior art, labelled dataset, or published baseline exists for convention-vs-cruft discrimination (loopr-PRD.md section 5 A3a).
+
+## Routine calls (applied silently, no gate)
+- **conform** `import:assert`: 25 occurrences across nearly every test file in the touched surface, core/structural (not peripheral), touched 1 day ago, single author (expected for a solo project, not a staleness signal), no deprecation markers, no naming-inconsistency flags. Nothing about the stated outcome, acceptance criteria, or boundary conflicts with the new adapter's tests using the same node:assert convention every existing adapter test already uses -- claude-code.test.ts and codex-cli.test.ts, the direct templates for the new antigravity adapter's own tests, both use it. CONFORM.
+- **conform** `import:type`: 97 occurrences, core/structural, touched 1 day ago, single author (expected for this solo project), no deprecation markers, no naming-inconsistency flags. TypeScript's `import type` convention is orthogonal to the provider-identity work and does not conflict with the stated outcome, acceptance criteria, or boundary -- the new adapter and its schema changes will use the same type-only import style already used throughout every file it touches, including the two direct templates (claude-code.ts, codex-cli.ts). CONFORM.
