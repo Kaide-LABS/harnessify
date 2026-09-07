@@ -261,6 +261,9 @@ test("runPreflight probes every provider identity while requiring only two healt
 });
 
 test("interpretAntigravityAuthInputs observes settings and key presence without exposing key material", () => {
+  assert.equal(interpretAntigravityAuthInputs(null, { GEMINI_API_KEY: "test-key" }).authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs("not-json", { GEMINI_API_KEY: "test-key" }).authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({}), { GEMINI_API_KEY: "test-key" }).authState, "indeterminate");
   assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "gemini" }), {}).authState, "unauthenticated");
   assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "gemini" }), { GEMINI_API_KEY: "test-key" }).authState, "authenticated");
   assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "other" }), { GEMINI_API_KEY: "test-key" }).authState, "unauthenticated");

@@ -43,6 +43,7 @@ function fakeHealthyPreflight(): Promise<PreflightSummary> {
     providers: [
       { provider: "claude-code", cliFound: true, version: "2.1.211", versionInRange: true, authenticated: true, authState: "authenticated", problems: [] },
       { provider: "codex-cli", cliFound: true, version: "0.128.0", versionInRange: true, authenticated: true, authState: "authenticated", problems: [] },
+      { provider: "antigravity-cli", cliFound: true, version: "1.1.20", versionInRange: true, authenticated: true, authState: "authenticated", problems: [] },
     ],
     ok: true,
     problems: [],

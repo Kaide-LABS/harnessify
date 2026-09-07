@@ -267,6 +267,17 @@ async function runExtendedPreflight(
   const problems: string[] = [...summary.problems];
   let ok = summary.ok;
 
+  // Implements PHASE_11_SPEC.md §6.5. Aggregate health permits an unused third identity to be
+  // unhealthy; a run may still only dispatch providers that are healthy for its own two slots.
+  for (const [index, provider] of config.executor_providers.entries()) {
+    const report = summary.providers.find((candidate) => candidate.provider === provider);
+    if (report === undefined || report.problems.length > 0) {
+      ok = false;
+      const detail = report === undefined ? "no preflight report was returned" : report.problems.join(" ");
+      problems.push(`executor_providers[${String(index)}] names ${provider}, which is not healthy: ${detail}`);
+    }
+  }
+
   const readabilityChecks: [string, string][] = [
     ["spec_path", config.spec_path],
     ["baby_prd_path", config.baby_prd_path],
@@ -299,21 +310,24 @@ async function runExtendedPreflight(
  */
 export async function runDispatch(config: RunConfig, deps?: RunDispatchDeps): Promise<RunResult> {
   const preflight = await runExtendedPreflight(config, deps?.preflightFn ?? runPreflight);
+  const inactiveOverrideWarnings = Object.keys(config.model_overrides ?? {})
+    .filter((provider) => !(config.executor_providers as readonly string[]).includes(provider))
+    .map((provider) => `model_overrides.${provider} is inert because ${provider} is not active for this run.`);
   if (!preflight.ok) {
-    return { ok: false, exitCode: ExitCode.PREFLIGHT_FAILED, turns: [], halt: null, problems: preflight.problems, warnings: [] };
+    return { ok: false, exitCode: ExitCode.PREFLIGHT_FAILED, turns: [], halt: null, problems: preflight.problems, warnings: inactiveOverrideWarnings };
   }
 
   try {
     await acquireRunLock(config.repo_dir, config.run_id);
   } catch (err) {
     if (err instanceof LockHeldError) {
-      return { ok: false, exitCode: ExitCode.LOCK_HELD, turns: [], halt: null, problems: [err.message], warnings: [] };
+      return { ok: false, exitCode: ExitCode.LOCK_HELD, turns: [], halt: null, problems: [err.message], warnings: inactiveOverrideWarnings };
     }
     throw err;
   }
 
   try {
-    return await runTurnLoop(config, deps);
+    return await runTurnLoop(config, deps, inactiveOverrideWarnings);
   } finally {
     await releaseRunLock(config.repo_dir, config.run_id);
   }
@@ -340,7 +354,11 @@ async function readRoleTaskInstructions(config: RunConfig): Promise<{ executor: 
   return { executor, reviewer };
 }
 
-async function runTurnLoop(config: RunConfig, deps?: RunDispatchDeps): Promise<RunResult> {
+async function runTurnLoop(
+  config: RunConfig,
+  deps: RunDispatchDeps | undefined,
+  initialWarnings: readonly string[],
+): Promise<RunResult> {
   const adapters = deps?.adapters ?? ADAPTER_REGISTRY;
   const runProcessFn = deps?.runProcessFn;
 
@@ -351,7 +369,7 @@ async function runTurnLoop(config: RunConfig, deps?: RunDispatchDeps): Promise<R
 
   const plan = planTurnSequence(config);
   const turns: TurnAttemptSummary[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = [...initialWarnings];
   let attemptCounter = 0;
   let prevRecord: HandoffRecord | null = null;
   let firstTurnHeadBefore: string | null = null;

@@ -1,7 +1,7 @@
 # multi-loopr
 
-A local, headless harness that runs loopr's spec discipline across two AI coding provider CLIs --
-Claude Code and Codex CLI -- on a single repository, without depending on a hosted or closed
+A local, headless harness that runs loopr's spec discipline across three AI coding provider CLIs --
+Claude Code, Codex CLI, and Antigravity CLI -- on a single repository, without depending on a hosted or closed
 orchestrator. It uses each provider's own existing (BYOA) credentials, runs entirely on the
 operator's own machine, and hands a loopr-disciplined build phase off from one provider's agent
 to the other so the second genuinely continues the first's work.
@@ -16,6 +16,9 @@ via the run config's `role_pins` field, producing clean single-role separation i
 default alternation; an impossible pinning is rejected before any turn is dispatched, and a pinning
 that would force a reviewer to review its own prior work is surfaced plainly in the run's own
 output rather than silently proceeding.
+
+Antigravity CLI requires operator-configured headless authentication (`modelProvider: "gemini"` and
+a non-empty `GEMINI_API_KEY`). multi-loopr only observes that state; it never configures credentials.
 `multi-loopr evidence --repo-dir <path> --run-id <uuid>` independently re-derives PRD AC1 (continuity),
 AC2 (clean completion), and AC3 (artifact reference and production) from a completed run's own
 persisted handoff records, offline and without trusting anything the run itself reported live.
