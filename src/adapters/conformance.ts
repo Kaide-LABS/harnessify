@@ -3,7 +3,7 @@
 // The shared, provider-agnostic adapter conformance suite. `claude-code.test.ts` and
 // `codex-cli.test.ts` each call `assertAdapterConformance()` once, against their own adapter
 // instance and a locally-built `TurnRequest` fixture, so the same contract is verified
-// identically for both providers rather than reimplemented per file -- the drift risk PRD §9 FM9
+// identically for every provider rather than reimplemented per file -- the drift risk PRD §9 FM9
 // already names for production code, applied here to test code (see this file's own listing in
 // PHASE_2_SPEC.md §1.1: "Not itself a *.test.ts file: it is a reusable assertion library,
 // consistent with src/verify/git.ts being a non-test helper consumed by multiple test files").

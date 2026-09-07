@@ -24,9 +24,17 @@ function baseConfig(overrides: Partial<RunConfig> = {}): RunConfig {
   };
 }
 
-test("otherExecutorProvider returns the other member for both PROVIDER_IDS members", () => {
+test("otherExecutorProvider returns the other member of this run's active pair", () => {
   assert.equal(otherExecutorProvider(baseConfig(), "claude-code"), "codex-cli");
   assert.equal(otherExecutorProvider(baseConfig(), "codex-cli"), "claude-code");
+});
+
+test("three known identities do not collapse an unpinned run's two executor slots", () => {
+  const plan = planTurnSequence(baseConfig({ executor_providers: ["claude-code", "antigravity-cli"] }));
+  assert.deepStrictEqual(plan.slice(0, 2), [
+    { archetype: "executor", provider: "claude-code", reviewerReviewedOwnWork: false },
+    { archetype: "executor", provider: "antigravity-cli", reviewerReviewedOwnWork: false },
+  ]);
 });
 
 test("otherExecutorProvider throws InternalError for an unreachable input", () => {

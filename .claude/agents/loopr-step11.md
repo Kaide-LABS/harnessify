@@ -29,7 +29,13 @@ boundary, the deterministic anchors, or the compliance commitments. Those are no
 2. For each, check git log for a commit matching: feat: Phase N implementation (multi-loopr).
    If it exists, that phase is built -- skip it.
 3. The current phase to build is the highest-N spec with NO matching implementation commit.
-4. If BUILD_COMPLETE.md exists at repo root, the build is finished -- halt and report.
+4. This project hosts more than one loopr-managed build, each with its own completion marker at
+   repo root (BUILD_COMPLETE.md belongs to the original base-module build; DRIVER_BUILD_COMPLETE.md,
+   ROLE_PINNING_BUILD_COMPLETE.md, MCP_SERVER_BUILD_COMPLETE.md, INSTALLER_BUNDLING_BUILD_COMPLETE.md,
+   and CHAT_LOG_BUILD_COMPLETE.md belong to five later single-phase feature builds). If this
+   feature's own completion marker, ANTIGRAVITY_PROVIDER_BUILD_COMPLETE.md, exists at repo root, the
+   build is finished -- halt and report. The presence of BUILD_COMPLETE.md or any other feature's own
+   marker is irrelevant to this build and must never halt it.
 If discovery is ambiguous, halt and report rather than guessing. Output the current phase and
 spec filename before proceeding.
 

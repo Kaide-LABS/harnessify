@@ -38,11 +38,9 @@ export interface TurnPlan {
 }
 
 /**
- * [DET] Total over {@link PROVIDER_IDS} (exactly two members): returns the member of
- * `PROVIDER_IDS` that is not `id`. Throws {@link InternalError} if none is found (unreachable
- * given `PROVIDER_IDS`'s two-distinct-member invariant, defended anyway per this codebase's
- * established "exhaustive-over-a-closed-set, defend at runtime" idiom -- `getRole()`, both
- * adapters' `resolveEffort()`).
+ * [DET] Total over this run's two active executor identities: returns the member of
+ * `config.executor_providers` that is not `id`. It intentionally does not consult the global
+ * provider identity registry (PHASE_11_SPEC.md §6.1).
  */
 export function otherExecutorProvider(config: RunConfig, id: ProviderId): ProviderId {
   if (!config.executor_providers.includes(id)) {
@@ -66,7 +64,7 @@ function isPinned(config: RunConfig, provider: ProviderId, role: RolePin): boole
  * run: two executor slots, then one reviewer slot. With no `role_pins` set, this is byte-identical
  * to the pre-Phase-7 behaviour: executor slots ordered exactly as `executor_providers`, reviewer
  * slot defaulting to whichever provider did *not* produce the diff under review
- * (`otherProviderId(executor_providers[1])`) unless the operator set `reviewer_provider`
+ * (`otherExecutorProvider(config, executor_providers[1])`) unless the operator set `reviewer_provider`
  * explicitly (PHASE_7_SPEC.md §6.1 worked table row 1, AC2). A `role_pins` pinning a provider to
  * `"reviewer"` removes it from the executor pool (collapsing both executor slots onto the sole
  * remaining eligible provider, RP1 guarantees this pool is never empty); a `role_pins` pinning a

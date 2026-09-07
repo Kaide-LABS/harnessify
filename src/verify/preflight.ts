@@ -11,6 +11,7 @@
 // the version drift FM9 already tracks.
 
 import type { PreflightReport } from "../ports/provider-adapter.ts";
+import { InternalError } from "../domain/errors.ts";
 import { PROVIDER_IDS } from "../domain/run.ts";
 import type { AuthProbeState, ProviderId, RawInvocationResult } from "../domain/run.ts";
 import { runProcess } from "../util/exec.ts";
@@ -49,7 +50,7 @@ export interface ToolCheck {
 export interface PreflightSummary {
   readonly node: ToolCheck;
   readonly git: ToolCheck;
-  /** Always both providers, in {@link PROVIDER_IDS} order. */
+  /** Every known provider identity, in {@link PROVIDER_IDS} order. */
   readonly providers: readonly PreflightReport[];
   readonly ok: boolean;
   readonly problems: readonly string[];
@@ -121,7 +122,8 @@ const PROVIDER_COMMAND: Readonly<Record<ProviderId, string>> = {
   "antigravity-cli": "agy",
 };
 
-const MIN_HEALTHY_PROVIDERS = 2;
+/** The two-provider handoff requires two healthy identities; extra installed identities are optional. */
+export const MIN_HEALTHY_PROVIDERS = 2;
 
 /**
  * Pure interpretation of a `<cli> --version` invocation's raw result. Exported (alongside the
@@ -294,41 +296,45 @@ export async function checkProviderCli(id: ProviderId): Promise<{ found: boolean
  * predicate exactly as PHASE_1_SPEC.md §6.7 specifies per provider.
  */
 export async function checkProviderAuth(id: ProviderId): Promise<AuthProbeResult> {
-  if (id === "claude-code") {
-    const result = await runProcess({
-      command: PROVIDER_COMMAND["claude-code"],
-      args: ["auth", "status"],
-      cwd: process.cwd(),
-      timeoutMs: CLI_PROBE_TIMEOUT_MS,
-    });
-    return parseClaudeAuthResult(result);
+  switch (id) {
+    case "claude-code": {
+      const result = await runProcess({
+        command: PROVIDER_COMMAND[id],
+        args: ["auth", "status"],
+        cwd: process.cwd(),
+        timeoutMs: CLI_PROBE_TIMEOUT_MS,
+      });
+      return parseClaudeAuthResult(result);
+    }
+    case "codex-cli": {
+      const result = await runProcess({
+        command: PROVIDER_COMMAND[id],
+        args: ["login", "status"],
+        cwd: process.cwd(),
+        timeoutMs: CLI_PROBE_TIMEOUT_MS,
+      });
+      return parseCodexAuthResult(result, process.env);
+    }
+    case "antigravity-cli":
+      return observeAntigravityHeadlessAuth();
+    default:
+      // Implements PHASE_11_SPEC.md §6.3. Keep a future identity from silently taking
+      // another provider's credential path if this exhaustive dispatch is ever widened.
+      throw new InternalError(`checkProviderAuth: unsupported provider "${String(id)}"`, { id });
   }
-  if (id === "antigravity-cli") return observeAntigravityHeadlessAuth();
-  const result = await runProcess({
-    command: PROVIDER_COMMAND["codex-cli"],
-    args: ["login", "status"],
-    cwd: process.cwd(),
-    timeoutMs: CLI_PROBE_TIMEOUT_MS,
-  });
-  return parseCodexAuthResult(result, process.env);
 }
 
-function notFoundRemediation(id: ProviderId): string {
-  if (id === "antigravity-cli") return "Antigravity CLI (`agy`) was not found on PATH. Install it yourself; multi-loopr never installs or signs in on your behalf.";
-  return id === "claude-code"
-    ? "Claude Code CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf."
-    : "Codex CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf.";
-}
+const NOT_FOUND_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
+  "claude-code": "Claude Code CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf.",
+  "codex-cli": "Codex CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf.",
+  "antigravity-cli": "Antigravity CLI (`agy`) was not found on PATH. Install it yourself; multi-loopr never installs or signs in on your behalf.",
+};
 
-function authRemediation(id: ProviderId): string {
-  if (id === "antigravity-cli") return "Antigravity CLI headless mode requires both the modelProvider setting and the GEMINI_API_KEY environment variable. Consult `agy --help` and provider documentation; multi-loopr only observes credential state.";
-  return id === "claude-code"
-    ? "Claude Code CLI is not authenticated. Run `claude --help` yourself to find its own sign-in " +
-        "flow; multi-loopr only observes credential state and never signs you in."
-    : "Codex CLI is not authenticated. Run `codex --help` yourself to find its own sign-in flow, " +
-        "or set CODEX_API_KEY / OPENAI_API_KEY; multi-loopr only observes credential state and " +
-        "never signs you in.";
-}
+const AUTH_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
+  "claude-code": "Claude Code CLI is not authenticated. Run `claude --help` yourself to find its own sign-in flow; multi-loopr only observes credential state and never signs you in.",
+  "codex-cli": "Codex CLI is not authenticated. Run `codex --help` yourself to find its own sign-in flow, or set CODEX_API_KEY / OPENAI_API_KEY; multi-loopr only observes credential state and never signs you in.",
+  "antigravity-cli": "Antigravity CLI headless mode requires both the modelProvider setting and the GEMINI_API_KEY environment variable. Consult `agy --help` and provider documentation; multi-loopr only observes credential state.",
+};
 
 /**
  * The remediation for an `"indeterminate"` probe. Deliberately worded as a *different instruction*
@@ -337,18 +343,11 @@ function authRemediation(id: ProviderId): string {
  * advice, find they are already signed in, and conclude the tool is merely noisy -- which is exactly
  * how the Windows `cmd.exe` quoting defect stayed hidden while `doctor` looked plausible.
  */
-function indeterminateAuthRemediation(id: ProviderId, detail: string): string {
-  if (id === "antigravity-cli") return `Antigravity CLI credential state could NOT be determined (${detail}). This is not the same as being signed out; inspect its settings and \`agy --help\` yourself.`;
-  const cli = id === "claude-code" ? "Claude Code" : "Codex";
-  return (
-    `${cli} CLI's credential state could NOT be determined -- this is not the same as being signed ` +
-    `out, and signing in again will not fix it. The probe failed to produce a conclusive answer ` +
-    `(${detail}). Run \`${PROVIDER_COMMAND[id]} --help\` yourself and invoke that CLI's own status ` +
-    `command directly to see what it actually reports; a probe that fails for an unrelated reason ` +
-    `has previously masked a real defect here. multi-loopr only observes credential state and never ` +
-    `signs you in.`
-  );
-}
+const INDETERMINATE_AUTH_REMEDIATIONS: Readonly<Record<ProviderId, (detail: string) => string>> = {
+  "claude-code": (detail) => `Claude Code CLI's credential state could NOT be determined -- this is not the same as being signed out, and signing in again will not fix it. The probe failed to produce a conclusive answer (${detail}). Run \`claude --help\` yourself and invoke that CLI's own status command directly to see what it actually reports; multi-loopr only observes credential state and never signs you in.`,
+  "codex-cli": (detail) => `Codex CLI's credential state could NOT be determined -- this is not the same as being signed out, and signing in again will not fix it. The probe failed to produce a conclusive answer (${detail}). Run \`codex --help\` yourself and invoke that CLI's own status command directly to see what it actually reports; multi-loopr only observes credential state and never signs you in.`,
+  "antigravity-cli": (detail) => `Antigravity CLI credential state could NOT be determined (${detail}). This is not the same as being signed out; inspect its settings and \`agy --help\` yourself.`,
+};
 
 /**
  * Assembles a single provider's {@link PreflightReport}: CLI presence/version, then (only if the
@@ -372,16 +371,16 @@ export async function buildProviderPreflightReport(id: ProviderId): Promise<Pref
 
   const reportProblems: string[] = [];
   if (!cli.found) {
-    reportProblems.push(notFoundRemediation(id));
+    reportProblems.push(NOT_FOUND_REMEDIATIONS[id]);
   } else if (!versionInRange) {
     reportProblems.push(
       `${id}: version ${cli.version ?? "unknown"} is outside the required range [${range.min}, ${range.maxExclusive}).`,
     );
   }
   if (cli.found && auth.authState === "unauthenticated") {
-    reportProblems.push(authRemediation(id));
+    reportProblems.push(AUTH_REMEDIATIONS[id]);
   } else if (cli.found && auth.authState === "indeterminate") {
-    reportProblems.push(indeterminateAuthRemediation(id, auth.detail));
+    reportProblems.push(INDETERMINATE_AUTH_REMEDIATIONS[id](auth.detail));
   }
 
   return {
@@ -397,7 +396,7 @@ export async function buildProviderPreflightReport(id: ProviderId): Promise<Pref
 
 /**
  * Runs every toolchain and provider check and assembles a {@link PreflightSummary}. Always probes
- * **both** providers, even if the first fails, so a single run reports every problem at once.
+ * every known provider identity, even if the first fails, so a single run reports every problem at once.
  */
 export async function runPreflight(repoDir: string): Promise<PreflightSummary> {
   const node = checkNodeVersion();

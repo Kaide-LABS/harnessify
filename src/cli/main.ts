@@ -26,7 +26,7 @@ const USAGE_TEXT = `Usage: multi-loopr <command> [options]
 Commands:
   multi-loopr --version | -v                Print the version and exit.
   multi-loopr --help | -h                   Print this usage text and exit.
-  multi-loopr doctor [--json]                Full health check: toolchain, both providers,
+  multi-loopr doctor [--json]                Full health check: toolchain, all provider identities,
                                               boundary scan, and a lock smoke test.
   multi-loopr doctor --boundary [--json]     Boundary scan only (fast, no provider probes).
   multi-loopr doctor --providers [--json]    Provider preflight only.

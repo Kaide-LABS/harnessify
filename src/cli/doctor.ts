@@ -149,7 +149,7 @@ function computeExitCode(input: {
 
 /**
  * Runs the checks selected by `opts.only` and assembles a {@link DoctorReport}. `only: "all"` runs
- * every check (toolchain + both providers' preflight, the boundary scan, and the lock smoke test);
+ * every check (toolchain + every known provider's preflight, the boundary scan, and the lock smoke test);
  * `only: "boundary"` runs the boundary scan alone (no provider probes, fast); `only: "providers"`
  * runs preflight alone (which already bundles the toolchain checks). Sections that were not run
  * for a given mode are reported with neutral placeholders that never contribute to `problems` or

@@ -10,6 +10,10 @@ function request(overrides: Partial<TurnRequest> = {}): TurnRequest {
 function raw(overrides: Partial<RawInvocationResult> = {}): RawInvocationResult { return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false, ...overrides }; }
 
 test("AntigravityCliAdapter conforms", () => assertAdapterConformance(new AntigravityCliAdapter(), request()));
+test("preflight reports the Antigravity identity", async () => {
+  const report = await new AntigravityCliAdapter().preflight();
+  assert.equal(report.provider, "antigravity-cli");
+});
 test("buildInvocation uses NDJSON stdin and pinned flags", () => {
   const invocation = new AntigravityCliAdapter().buildInvocation(request());
   assert.deepStrictEqual(invocation.args, ["--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--dangerously-skip-permissions", "--effort", "low", "--print-timeout", "1800000ms", "--print="]);
