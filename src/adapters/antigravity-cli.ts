@@ -2,7 +2,11 @@
 //
 // Drives `agy` only through its print-mode CLI contract. Conversation continuation, interactive
 // prompting, and terminal sandboxing flags are never emitted: turns must remain isolated and able
-// to use git. The stream-json invocation was verified against agy v1.1.20 (PHASE_11 AC-A5).
+// to use git. The stream-json invocation's flag SHAPE was corrected against a live invocation
+// contract rejection from the installed agy v1.1.27 binary (PHASE_11 AC-A5) -- the initial
+// argument order placed `--print` immediately before `--input-format`, which agy's own parser
+// treated as `--print`'s attached value rather than a separate flag. Not yet re-verified
+// end-to-end against a live model response; that remains AC-A5's outstanding requirement.
 
 import { InternalError, TurnTimeoutError } from "../domain/errors.ts";
 import type { ModelTier } from "../domain/tiers.ts";
@@ -50,12 +54,21 @@ export class AntigravityCliAdapter implements ProviderAdapter {
   }
 
   buildInvocation(req: TurnRequest): Invocation {
+    // `--print` must never be immediately followed by another flag: agy's own CLI parser treats
+    // it as taking an attached value (`--print='...'`) and, when given bare, greedily consumes
+    // whatever token comes next on the command line as that value -- even another `--flag` --
+    // rather than treating it as a standalone boolean. Reproduced directly against the installed
+    // `agy` binary (PHASE_11 AC-A5): `agy --print --input-format text` fails with "agy: --print
+    // took \"--input-format\" as its prompt". This adapter supplies the prompt via stdin
+    // (stream-json), never on argv, so `--print` is placed last with nothing after it, and no
+    // value is ever attached to it.
     const args = [
-      "--print", "--input-format", "stream-json", "--output-format", "stream-json",
+      "--input-format", "stream-json", "--output-format", "stream-json",
       "--disable-slash-commands", "--dangerously-skip-permissions", "--effort", this.resolveEffort(req.tier),
       "--print-timeout", `${String(req.timeoutMs)}ms`,
     ];
     if (req.modelOverride !== null) args.push("--model", req.modelOverride);
+    args.push("--print");
     return { command: "agy", args, env: {}, cwd: req.repoDir, stdin: buildStreamJsonStdin(req.prompt) };
   }
 

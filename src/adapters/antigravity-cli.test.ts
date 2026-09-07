@@ -12,7 +12,8 @@ function raw(overrides: Partial<RawInvocationResult> = {}): RawInvocationResult 
 test("AntigravityCliAdapter conforms", () => assertAdapterConformance(new AntigravityCliAdapter(), request()));
 test("buildInvocation uses NDJSON stdin and pinned flags", () => {
   const invocation = new AntigravityCliAdapter().buildInvocation(request());
-  assert.deepStrictEqual(invocation.args, ["--print", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--dangerously-skip-permissions", "--effort", "low", "--print-timeout", "1800000ms"]);
+  assert.deepStrictEqual(invocation.args, ["--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--dangerously-skip-permissions", "--effort", "low", "--print-timeout", "1800000ms", "--print"]);
+  assert.equal(invocation.args.at(-1), "--print", "--print must be the last argument -- agy's parser otherwise consumes the next token as its own value");
   assert.deepStrictEqual(JSON.parse(invocation.stdin as string), { event: "user", message: { content: "/loop\n\"quoted\"\\slash" } });
 });
 test("interpretResult requires SUCCESS result event", () => {
