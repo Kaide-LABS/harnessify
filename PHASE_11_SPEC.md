@@ -307,10 +307,27 @@ stdout contract of the `agy` binary. Every fact below traces to
 
 ### §4.1 The invocation `buildInvocation` must produce
 
+**ARCHITECTURE DECISION -- 2026-09-07, superseding this section's original `--print` shape.** The
+shape below was never executed against the real binary before this phase's own dispatch; the smoke
+test in §8 AC-A5 falsified it. `PHASE_11_OPEN_ARCHITECTURE_QUESTIONS.md` records the full evidence:
+against the installed `agy` v1.1.27, a bare `--print` immediately before another flag is consumed as
+`--print`'s own value (`Error: --print took "--input-format" as its prompt`); FM-P20b's three
+prescribed fallbacks (`--print ""`, `--print -`, `--prompt`) were each tried and each rejected with
+exit code 2 for the same reason or its mirror (`--input-format stream-json` explicitly refuses a
+non-empty command-line prompt value: `Error: --input-format stream-json reads prompts from stdin, so
+a prompt given on the command line would be ignored`). A fourth shape, outside the prescribed ladder
+because FM-P20b was written before this exact rejection text was known, was verified directly against
+the real binary and is the one this section now specifies: `--print=` -- an explicit, attached, EMPTY
+value. This clears agy's argv parser (a real `init` event, exit `0`) because it is neither "no value"
+(which agy rejects: `flag needs an argument: -print`) nor "a value" (which `--input-format stream-json`
+refuses outright) -- it is a third, distinct state agy's own flag library apparently only reaches via
+the attached-empty-string form. This is a spec correction, not an adapter-level improvisation: the
+normative shape below is now `--print=`, and `buildInvocation` conforms to it exactly, the same as it
+would conform to any other version of this section.
+
 ```
 command: "agy"
 args (in exactly this order):
-  --print
   --input-format   stream-json
   --output-format  stream-json
   --disable-slash-commands
@@ -318,6 +335,7 @@ args (in exactly this order):
   --effort         <low|medium|high>
   --print-timeout  <req.timeoutMs>ms
   [--model <req.modelOverride>]        // ONLY when req.modelOverride !== null
+  --print=                              // MUST be last; MUST carry an explicit, empty, attached value
 env:   {}                              // empty object; the additive-overlay contract does the rest
 cwd:   req.repoDir
 stdin: JSON.stringify({ event: "user", message: { content: req.prompt } }) + "\n"
@@ -337,7 +355,7 @@ never pushed inside an `if`. This is the same structural guarantee `claude-code.
 
 | Flag | Why it is there | Averts |
 |---|---|---|
-| `--print` | Print mode is the only non-interactive entry point; there is no `--headless` flag | -- |
+| `--print=` (last, empty attached value) | Print mode is the only non-interactive entry point; there is no `--headless` flag. Must be last and must carry an explicit empty value -- see this section's ARCHITECTURE DECISION above for why neither a bare `--print` nor a non-empty `--print <value>` is accepted by the real binary | FM-P20b |
 | `--input-format stream-json` | The prompt goes on **stdin**, never argv. `agy --help` states verbatim: *"stream-json reads one NDJSON message per line from stdin and runs a turn for each; it requires `--output-format stream-json`"* | FM24b (Windows ~32,767-char argv wall; a reviewer prompt carries Step 12 text + a 20,000-char diff) |
 | `--output-format stream-json` | Required by the line above, and its NDJSON event stream maps onto the line-scanning `interpretResult` pattern `codex-cli.ts` already established | FM20 |
 | `--disable-slash-commands` | multi-loopr prompts embed loopr Step 11/12 text containing literal `/arxiv`, `/paper-search`, `/loop`; `agy` expands slash commands and skills in print mode | FM24a |
