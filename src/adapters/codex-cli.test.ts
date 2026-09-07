@@ -157,11 +157,11 @@ test("interpretResult: non-zero exit with no failure event is a failure (exit-co
   assert.equal(outcome.record, null);
 });
 
-test("interpretResult: exitCode 0 with empty stdout is success, record still null (§8 check #15)", () => {
+test("interpretResult: exitCode 0 with empty stdout is failure, record still null (§8 check #15)", () => {
   const outcome = new CodexCliAdapter().interpretResult(fakeRaw({ exitCode: 0, stdout: "" }));
-  assert.equal(outcome.ok, true);
+  assert.equal(outcome.ok, false);
   assert.equal(outcome.record, null);
-  assert.equal(outcome.failure, null);
+  assert.notEqual(outcome.failure, null);
 });
 
 test("buildProviderPreflightReport('codex-cli') matches runPreflight()'s corresponding array element (§8 check #19)", async () => {

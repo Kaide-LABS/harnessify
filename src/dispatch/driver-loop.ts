@@ -64,7 +64,7 @@ async function fileExists(absPath: string): Promise<boolean> {
  * supplied), mirroring `RunDispatchDeps`'s own three fields exactly one layer up.
  */
 export interface DriveDispatchDeps {
-  readonly adapters?: AdapterRegistry;
+  readonly adapters?: Readonly<Partial<AdapterRegistry>>;
   readonly runProcessFn?: typeof runProcess;
   readonly preflightFn?: typeof runPreflight;
   /** Test seam only, mirroring the other three's own "defaults to the real thing, so the real call site is byte-identical" pattern -- lets driver-loop.test.ts inject a fake `runDispatch` entirely for D1/D2/D3/D4/D5 fixtures that do not need a real per-phase turn dispatch. */

@@ -206,7 +206,7 @@ function buildFixture(prefix: string, configOverrides: Partial<RunConfig> = {}):
     const invocationLog: TurnRequest[] = [];
     const claude = new RecordingFakeAdapter("claude-code", invocationLog);
     const codex = new RecordingFakeAdapter("codex-cli", invocationLog);
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -323,3 +323,6 @@ test("run MCP tool: a thrown UsageError (malformed downstream state) becomes isE
   const result = await handler({ this_is_not_a_valid: "config" });
   assert.equal(result.isError, true);
 });
+
+
+

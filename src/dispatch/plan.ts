@@ -17,7 +17,6 @@
 
 import { InternalError } from "../domain/errors.ts";
 import type { ProviderId, RolePin, RunConfig } from "../domain/run.ts";
-import { PROVIDER_IDS } from "../domain/run.ts";
 
 /**
  * One dispatched turn's role/provider pair. `archetype` is narrowed to exactly the two
@@ -45,13 +44,13 @@ export interface TurnPlan {
  * established "exhaustive-over-a-closed-set, defend at runtime" idiom -- `getRole()`, both
  * adapters' `resolveEffort()`).
  */
-export function otherProviderId(id: ProviderId): ProviderId {
-  if (!PROVIDER_IDS.includes(id)) {
-    throw new InternalError(`otherProviderId: unreachable provider id "${id}"`, { id });
+export function otherExecutorProvider(config: RunConfig, id: ProviderId): ProviderId {
+  if (!config.executor_providers.includes(id)) {
+    throw new InternalError(`otherExecutorProvider: provider "${id}" is not in executor_providers`, { id });
   }
-  const other = PROVIDER_IDS.find((p) => p !== id);
+  const other = config.executor_providers.find((p) => p !== id);
   if (other === undefined) {
-    throw new InternalError(`otherProviderId: unreachable provider id "${id}"`, { id });
+    throw new InternalError(`otherExecutorProvider: no other provider for "${id}"`, { id });
   }
   return other;
 }
@@ -79,7 +78,7 @@ export function planTurnSequence(config: RunConfig): readonly TurnPlan[] {
 
   // Executor pool: every provider NOT pinned "reviewer" is eligible to fill an executor slot. RP1
   // (PHASE_7_SPEC.md §3.3) guarantees this pool is never empty.
-  const executorPool = PROVIDER_IDS.filter((p) => !isPinned(config, p, "reviewer"));
+  const executorPool = config.executor_providers.filter((p) => !isPinned(config, p, "reviewer"));
 
   const [execA, execB]: readonly [ProviderId, ProviderId] =
     executorPool.length === 2
@@ -91,7 +90,7 @@ export function planTurnSequence(config: RunConfig): readonly TurnPlan[] {
   // exactly this slot, PHASE_3_SPEC.md §6.1).
   const diffWriter = execB;
 
-  const pinnedReviewer = PROVIDER_IDS.find((p) => isPinned(config, p, "reviewer")) ?? null;
+  const pinnedReviewer = config.executor_providers.find((p) => isPinned(config, p, "reviewer")) ?? null;
 
   let reviewerProvider: ProviderId;
   if (pinnedReviewer !== null) {
@@ -104,7 +103,7 @@ export function planTurnSequence(config: RunConfig): readonly TurnPlan[] {
     reviewerProvider = config.reviewer_provider;
   } else {
     // Today's existing default: whichever provider did not write the diff under review.
-    const naiveDefault = otherProviderId(diffWriter);
+    const naiveDefault = otherExecutorProvider(config, diffWriter);
     // If the naive default is pinned "executor" it is banned from the reviewer role (§6.3a). With
     // exactly two providers and no provider pinned "reviewer" in this branch (else we would already
     // be in the `pinnedReviewer !== null` branch above), the diff-writer itself is the only

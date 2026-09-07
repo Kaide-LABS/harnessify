@@ -116,12 +116,12 @@ test("doctor --boundary --providers exits 2 (mutually exclusive)", async () => {
   assert.match(stderr, /mutually exclusive/);
 });
 
-test("doctor --json emits a single JSON object on stdout satisfying DoctorReport, with providers.length === 2", async () => {
+test("doctor --json emits a single JSON object on stdout satisfying DoctorReport, with all provider identities", async () => {
   const { stdout, stderr } = await runMain(["doctor", "--json"]);
   assert.equal(stderr, "");
   const parsed: unknown = JSON.parse(stdout);
   const report = DoctorReport.parse(parsed);
-  assert.equal(report.providers.length, 2);
+  assert.equal(report.providers.length, 3);
 });
 
 test("doctor --boundary --json exits 0 on this clean repo and reports zero violations", async () => {

@@ -451,7 +451,7 @@ test("runDrive (PHASE_10_SPEC.md §8.1 AC1-a) a real two-phase drive, dispatched
     const seenRequests: TurnRequest[] = [];
     const claude = new SharedRecordingFakeAdapter("claude-code", seenRequests);
     const codex = new SharedRecordingFakeAdapter("codex-cli", seenRequests);
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
 
     const babyPrdRef: FileRef = { path: "baby_prd.md", sha256: await sha256File(`${dir}/baby_prd.md`) };
     const contextRef: FileRef = { path: "context.md", sha256: await sha256File(`${dir}/context.md`) };
@@ -580,3 +580,6 @@ test("runDrive (PHASE_10_SPEC.md §8.1 AC1-a) a real two-phase drive, dispatched
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+
+

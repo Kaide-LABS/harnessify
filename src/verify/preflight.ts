@@ -14,6 +14,9 @@ import type { PreflightReport } from "../ports/provider-adapter.ts";
 import { PROVIDER_IDS } from "../domain/run.ts";
 import type { AuthProbeState, ProviderId, RawInvocationResult } from "../domain/run.ts";
 import { runProcess } from "../util/exec.ts";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { gitVersion } from "./git.ts";
 
 const CLI_PROBE_TIMEOUT_MS = 15_000;
@@ -22,6 +25,7 @@ const CLI_PROBE_TIMEOUT_MS = 15_000;
 export const PROVIDER_VERSION_RANGES: Readonly<Record<ProviderId, { min: string; maxExclusive: string }>> = {
   "claude-code": { min: "2.1.200", maxExclusive: "3.0.0" },
   "codex-cli": { min: "0.128.0", maxExclusive: "1.0.0" },
+  "antigravity-cli": { min: "1.1.20", maxExclusive: "2.0.0" },
 };
 
 /**
@@ -114,7 +118,10 @@ export async function checkGitAvailable(repoDir: string): Promise<ToolCheck> {
 const PROVIDER_COMMAND: Readonly<Record<ProviderId, string>> = {
   "claude-code": "claude",
   "codex-cli": "codex",
+  "antigravity-cli": "agy",
 };
+
+const MIN_HEALTHY_PROVIDERS = 2;
 
 /**
  * Pure interpretation of a `<cli> --version` invocation's raw result. Exported (alongside the
@@ -251,6 +258,26 @@ export function parseCodexAuthResult(
   );
 }
 
+/** Pure interpretation of Antigravity's headless settings and key presence. */
+export function interpretAntigravityAuthInputs(settingsRaw: string | null, env: Readonly<Record<string, string | undefined>>): AuthProbeResult {
+  if (settingsRaw === null) return authProbeResult("indeterminate", "Antigravity settings file could not be read; credential state not observed");
+  let parsed: unknown;
+  try { parsed = JSON.parse(settingsRaw); } catch { return authProbeResult("indeterminate", "Antigravity settings file could not be parsed; credential state not observed"); }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return authProbeResult("indeterminate", "Antigravity settings file is not an object; credential state not observed");
+  const provider = (parsed as Record<string, unknown>)["modelProvider"];
+  if (provider === undefined) return authProbeResult("indeterminate", "Antigravity modelProvider is absent; credential state not observed");
+  if (provider !== "gemini") return authProbeResult("unauthenticated", "Antigravity is configured for a provider mode other than required headless Gemini mode");
+  return typeof env["GEMINI_API_KEY"] === "string" && env["GEMINI_API_KEY"] !== ""
+    ? authProbeResult("authenticated", "authenticated via headless Gemini API key mode")
+    : authProbeResult("unauthenticated", "Antigravity headless Gemini mode is configured but its required API key is absent");
+}
+
+async function observeAntigravityHeadlessAuth(): Promise<AuthProbeResult> {
+  let raw: string | null = null;
+  try { raw = await readFile(join(homedir(), ".gemini", "antigravity-cli", "settings.json"), "utf8"); } catch { /* observation only */ }
+  return interpretAntigravityAuthInputs(raw, process.env);
+}
+
 /** Runs `<cli> --version` for `id` and reports whether the CLI was found and its raw version banner. */
 export async function checkProviderCli(id: ProviderId): Promise<{ found: boolean; version: string | null }> {
   const result = await runProcess({
@@ -276,6 +303,7 @@ export async function checkProviderAuth(id: ProviderId): Promise<AuthProbeResult
     });
     return parseClaudeAuthResult(result);
   }
+  if (id === "antigravity-cli") return observeAntigravityHeadlessAuth();
   const result = await runProcess({
     command: PROVIDER_COMMAND["codex-cli"],
     args: ["login", "status"],
@@ -286,12 +314,14 @@ export async function checkProviderAuth(id: ProviderId): Promise<AuthProbeResult
 }
 
 function notFoundRemediation(id: ProviderId): string {
+  if (id === "antigravity-cli") return "Antigravity CLI (`agy`) was not found on PATH. Install it yourself; multi-loopr never installs or signs in on your behalf.";
   return id === "claude-code"
     ? "Claude Code CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf."
     : "Codex CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf.";
 }
 
 function authRemediation(id: ProviderId): string {
+  if (id === "antigravity-cli") return "Antigravity CLI headless mode requires both the modelProvider setting and the GEMINI_API_KEY environment variable. Consult `agy --help` and provider documentation; multi-loopr only observes credential state.";
   return id === "claude-code"
     ? "Claude Code CLI is not authenticated. Run `claude --help` yourself to find its own sign-in " +
         "flow; multi-loopr only observes credential state and never signs you in."
@@ -308,6 +338,7 @@ function authRemediation(id: ProviderId): string {
  * how the Windows `cmd.exe` quoting defect stayed hidden while `doctor` looked plausible.
  */
 function indeterminateAuthRemediation(id: ProviderId, detail: string): string {
+  if (id === "antigravity-cli") return `Antigravity CLI credential state could NOT be determined (${detail}). This is not the same as being signed out; inspect its settings and \`agy --help\` yourself.`;
   const cli = id === "claude-code" ? "Claude Code" : "Codex";
   return (
     `${cli} CLI's credential state could NOT be determined -- this is not the same as being signed ` +
@@ -395,6 +426,8 @@ export async function runPreflight(repoDir: string): Promise<PreflightSummary> {
     problems.push(...report.problems);
   }
 
-  const ok = node.inRange && git.inRange && providers.every((p) => p.problems.length === 0);
+  const healthyCount = providers.filter((p) => p.problems.length === 0).length;
+  const ok = node.inRange && git.inRange && healthyCount >= MIN_HEALTHY_PROVIDERS;
+  if (healthyCount < MIN_HEALTHY_PROVIDERS) problems.push(`${String(healthyCount)} providers are usable; at least ${String(MIN_HEALTHY_PROVIDERS)} are required.`);
   return { node, git, providers, ok, problems };
 }

@@ -425,7 +425,7 @@ test("RunConfig.role_pins round-trips every valid pin combination and is absent 
   assert.deepEqual(reviewerOnly.success ? reviewerOnly.data.role_pins : undefined, { "codex-cli": "reviewer" });
 
   const bothOpposite = RunConfig.safeParse(
-    rolePinBase({ role_pins: { "claude-code": "executor", "codex-cli": "reviewer" } }),
+    rolePinBase({ role_pins: { "claude-code": "executor", "codex-cli": "reviewer" } })
   );
   assert.equal(bothOpposite.success, true);
 });
@@ -463,7 +463,7 @@ test("RunConfig (RP3) rejects an explicit reviewer_provider naming a provider ro
 
 test("RunConfig (RP4) rejects an explicit reviewer_provider disagreeing with the provider role_pins has pinned to reviewer", () => {
   const result = RunConfig.safeParse(
-    rolePinBase({ reviewer_provider: "claude-code", role_pins: { "codex-cli": "reviewer" } }),
+    rolePinBase({ reviewer_provider: "claude-code", role_pins: { "codex-cli": "reviewer" } })
   );
   assert.equal(result.success, false);
   if (!result.success) {
@@ -473,7 +473,7 @@ test("RunConfig (RP4) rejects an explicit reviewer_provider disagreeing with the
 
 test("RunConfig accepts an explicit reviewer_provider that agrees with role_pins (RP3/RP4 both satisfied)", () => {
   const result = RunConfig.safeParse(
-    rolePinBase({ reviewer_provider: "codex-cli", role_pins: { "codex-cli": "reviewer" } }),
+    rolePinBase({ reviewer_provider: "codex-cli", role_pins: { "codex-cli": "reviewer" } })
   );
   assert.equal(result.success, true);
 });
@@ -485,7 +485,7 @@ test("RunConfig (FM-P4/AC4) an RP1-triggering config never reaches runDispatch: 
     const config = rolePinBase({
       run_id: RUN_ID,
       repo_dir: dir,
-      role_pins: { "claude-code": "reviewer", "codex-cli": "reviewer" },
+      role_pins: { "claude-code": "reviewer", "codex-cli": "reviewer" }
     });
     await writeFile(configPath, JSON.stringify(config), "utf8");
     await assert.rejects(
@@ -509,7 +509,7 @@ test("RunConfig (FM-P4/AC5) an RP2-triggering config never reaches runDispatch: 
     const config = rolePinBase({
       run_id: RUN_ID,
       repo_dir: dir,
-      role_pins: { "claude-code": "executor", "codex-cli": "executor" },
+      role_pins: { "claude-code": "executor", "codex-cli": "executor" }
     });
     await writeFile(configPath, JSON.stringify(config), "utf8");
     await assert.rejects(
@@ -540,7 +540,7 @@ test("runRunCommand dispatches a valid config and returns a RunReport whose exit
 
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -633,7 +633,7 @@ test("runRunCommand (AC3) surfaces reviewerReviewedOwnWork as a non-empty RunRep
 
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -748,3 +748,6 @@ test("CLI: multi-loopr run --config <path> --json emits a single RunReport-shape
     await cleanup(dir);
   }
 });
+
+
+

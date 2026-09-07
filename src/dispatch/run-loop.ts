@@ -96,7 +96,8 @@ export interface RunResult {
  * literally written.
  */
 export interface RunDispatchDeps {
-  readonly adapters?: AdapterRegistry;
+  /** Test overrides may provide only adapters active in the fixture; production uses the total registry. */
+  readonly adapters?: Readonly<Partial<AdapterRegistry>>;
   readonly runProcessFn?: typeof runProcess;
   readonly preflightFn?: typeof runPreflight;
 }
@@ -372,7 +373,7 @@ async function runTurnLoop(config: RunConfig, deps?: RunDispatchDeps): Promise<R
       );
     }
 
-    const adapter = adapters[slot.provider];
+    const adapter = adapters[slot.provider] ?? ADAPTER_REGISTRY[slot.provider];
 
     let diff: string | null = null;
     if (slot.archetype === "reviewer") {

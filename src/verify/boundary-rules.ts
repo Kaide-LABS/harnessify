@@ -81,7 +81,7 @@ export const BOUNDARY_RULES: readonly BoundaryRule[] = [
       "Any concrete provider model-name literal or bare tier alias string anywhere outside " +
       "src/adapters/** -- tier is an abstract effort-level property the adapter resolves per-provider.",
     kind: "source-pattern",
-    pattern: /claude-(opus|sonnet|haiku|fable)|\bgpt-5[\w.-]*|\bo[34](-mini)?\b|["'](opus|sonnet|haiku|fable)["']/,
+    pattern: /claude-(opus|sonnet|haiku|fable)|\bgpt-5[\w.-]*|\bgpt-oss[\w.-]*|\bgemini-\d[\w.-]*|\bo[34](-mini)?\b|["'](opus|sonnet|haiku|fable)["']/,
     exitCode: 9,
   },
   {

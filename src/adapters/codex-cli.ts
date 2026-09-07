@@ -170,6 +170,9 @@ export class CodexCliAdapter implements ProviderAdapter {
       };
     }
 
+    if (raw.stdout.trim() === "") {
+      return { ok: false, record: null, failure: new InternalError("codex-cli produced no JSONL events", { stdoutExcerpt: "" }) };
+    }
     return { ok: true, record: null, failure: null };
   }
 }

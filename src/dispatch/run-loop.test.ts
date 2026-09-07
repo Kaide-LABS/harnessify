@@ -213,11 +213,11 @@ test("runDispatch: clean 3-turn run completes ok, honours model_overrides/timeou
     // provider is attributed its own distinct value, not the other's or a constant.
     const config = baseConfig(dir, {
       turn_timeout_ms: 60_000,
-      model_overrides: { "claude-code": "operator-chosen-claude-override", "codex-cli": "operator-chosen-codex-override" },
+      model_overrides: { "claude-code": "operator-chosen-claude-override", "codex-cli": "operator-chosen-codex-override" }
     });
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -298,7 +298,7 @@ test("runDispatch (PHASE_10_SPEC.md §8.2 AC2-a) the chat log is appended increm
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     const observedCountsAtSpawn: number[] = [];
@@ -362,7 +362,7 @@ test("runDispatch: a continuity failure retries exactly once and succeeds", asyn
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -441,7 +441,7 @@ test("runDispatch (PHASE_10_SPEC.md §8.3 AC3) a rejected continuity attempt's o
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -536,7 +536,7 @@ test("runDispatch (PHASE_10_SPEC.md §8.3 AC3) a halted turn's own real exchange
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const haltSignal: HaltSignal = { code: "BLOCKED_ON_HUMAN", message: "need operator input" };
     const artifacts = await looprArtifactRefs(dir);
 
@@ -569,7 +569,7 @@ test("runDispatch (PHASE_10_SPEC.md §8.3 AC3) a failed (timed-out) turn's own r
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
 
     const runProcessFn: typeof runProcess = async () => ({
       exitCode: null,
@@ -616,7 +616,7 @@ test("runDispatch: before a retry is dispatched the repo is hard-reset to the la
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     const FOO_V1 = "v1\n";
@@ -728,7 +728,7 @@ test("runDispatch: a continuity failure on both the original and the retry halts
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -796,7 +796,7 @@ test("runDispatch: a HandoffRecord.status of \"halted\" stops the run immediatel
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const haltSignal: HaltSignal = { code: "BLOCKED_ON_HUMAN", message: "need operator input" };
     const artifacts = await looprArtifactRefs(dir);
 
@@ -833,7 +833,7 @@ test("runDispatch: an adapter-reported failure (e.g. a timeout) on the first tur
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
 
     const runProcessFn: typeof runProcess = async () => ({
       exitCode: null,
@@ -870,7 +870,7 @@ test("runDispatch: an unexpected throw (BoundaryViolationError from assertNeutra
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     const runProcessFn: typeof runProcess = async () => {
@@ -911,7 +911,7 @@ test("runDispatch: lock contention returns LOCK_HELD (8) without dispatching any
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
 
     let calls = 0;
     const runProcessFn: typeof runProcess = async () => {
@@ -935,9 +935,9 @@ test("runDispatch: a missing spec_path fails preflight (exitCode 3) before acqui
   const dir = await freshRepoWithSpec();
   try {
     const config = baseConfig(dir, { spec_path: "DOES_NOT_EXIST.md" });
-    const adapters: AdapterRegistry = {
+    const adapters: Partial<AdapterRegistry> = {
       "claude-code": new RecordingFakeAdapter("claude-code"),
-      "codex-cli": new RecordingFakeAdapter("codex-cli"),
+      "codex-cli": new RecordingFakeAdapter("codex-cli")
     };
 
     let calls = 0;
@@ -968,9 +968,9 @@ test("runDispatch: a missing baby_prd_path fails preflight (exitCode 3) before a
   const dir = await freshRepoWithSpec();
   try {
     const config = baseConfig(dir, { baby_prd_path: "DOES_NOT_EXIST_BABY_PRD.md" });
-    const adapters: AdapterRegistry = {
+    const adapters: Partial<AdapterRegistry> = {
       "claude-code": new RecordingFakeAdapter("claude-code"),
-      "codex-cli": new RecordingFakeAdapter("codex-cli"),
+      "codex-cli": new RecordingFakeAdapter("codex-cli")
     };
 
     let calls = 0;
@@ -996,9 +996,9 @@ test("runDispatch: a missing context_path fails preflight (exitCode 3) before ac
   const dir = await freshRepoWithSpec();
   try {
     const config = baseConfig(dir, { context_path: "DOES_NOT_EXIST_CONTEXT.md" });
-    const adapters: AdapterRegistry = {
+    const adapters: Partial<AdapterRegistry> = {
       "claude-code": new RecordingFakeAdapter("claude-code"),
-      "codex-cli": new RecordingFakeAdapter("codex-cli"),
+      "codex-cli": new RecordingFakeAdapter("codex-cli")
     };
 
     let calls = 0;
@@ -1024,9 +1024,9 @@ test("runDispatch: a missing executor_prompt_path fails preflight (exitCode 3) b
   const dir = await freshRepoWithSpec();
   try {
     const config = baseConfig(dir, { executor_prompt_path: "DOES_NOT_EXIST_STEP11.md" });
-    const adapters: AdapterRegistry = {
+    const adapters: Partial<AdapterRegistry> = {
       "claude-code": new RecordingFakeAdapter("claude-code"),
-      "codex-cli": new RecordingFakeAdapter("codex-cli"),
+      "codex-cli": new RecordingFakeAdapter("codex-cli")
     };
 
     let calls = 0;
@@ -1052,9 +1052,9 @@ test("runDispatch: a missing reviewer_prompt_path fails preflight (exitCode 3) b
   const dir = await freshRepoWithSpec();
   try {
     const config = baseConfig(dir, { reviewer_prompt_path: "DOES_NOT_EXIST_STEP12.md" });
-    const adapters: AdapterRegistry = {
+    const adapters: Partial<AdapterRegistry> = {
       "claude-code": new RecordingFakeAdapter("claude-code"),
-      "codex-cli": new RecordingFakeAdapter("codex-cli"),
+      "codex-cli": new RecordingFakeAdapter("codex-cli")
     };
 
     let calls = 0;
@@ -1094,7 +1094,7 @@ test("runDispatch: executor_prompt_path/reviewer_prompt_path content, sanitized,
     const config = baseConfig(dir, { executor_prompt_path: "STEP11.md", reviewer_prompt_path: "STEP12.md" });
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -1167,7 +1167,7 @@ test("runDispatch: is_final_phase: true computes and enforces BUILD_COMPLETE.md 
 
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -1225,7 +1225,7 @@ test("runDispatch: a LooprArtifactBypassError on the first turn propagates uncau
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
 
     let calls = 0;
     const runProcessFn: typeof runProcess = async () => {
@@ -1267,7 +1267,7 @@ test("runDispatch (AC1): role_pins: {A: executor, B: reviewer} produces clean ro
     const config = baseConfig(dir, { role_pins: { "claude-code": "executor", "codex-cli": "reviewer" } });
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -1336,7 +1336,7 @@ test("runDispatch (AC3): a role_pins state that collapses the reviewer onto the 
     const config = baseConfig(dir, { role_pins: { "claude-code": "executor" } });
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -1401,7 +1401,7 @@ test("runDispatch: RunResult.warnings is [] for a config with no role_pins (pre-
     const config = baseConfig(dir);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const adapters: AdapterRegistry = { "claude-code": claude, "codex-cli": codex };
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
     const artifacts = await looprArtifactRefs(dir);
 
     let call = 0;
@@ -1449,3 +1449,6 @@ test("runDispatch: RunResult.warnings is [] for a config with no role_pins (pre-
     await cleanup(dir);
   }
 });
+
+
+

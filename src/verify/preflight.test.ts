@@ -14,6 +14,7 @@ import {
   inRange,
   parseClaudeAuthResult,
   parseCodexAuthResult,
+  interpretAntigravityAuthInputs,
   parseProviderCliVersionResult,
   parseSemverish,
   PROVIDER_VERSION_RANGES,
@@ -56,7 +57,7 @@ test("inRange is false when any operand fails to parse", () => {
 });
 
 test("PROVIDER_VERSION_RANGES and TOOL_VERSION_RANGES are declared in exactly this module", () => {
-  assert.deepStrictEqual(Object.keys(PROVIDER_VERSION_RANGES).sort(), ["claude-code", "codex-cli"]);
+  assert.deepStrictEqual(Object.keys(PROVIDER_VERSION_RANGES).sort(), ["antigravity-cli", "claude-code", "codex-cli"]);
   assert.deepStrictEqual(Object.keys(TOOL_VERSION_RANGES).sort(), ["git", "node"]);
 });
 
@@ -231,17 +232,18 @@ test("both parsers keep the shipped invariant: authenticated === true iff authSt
   }
 });
 
-test("runPreflight always probes both providers, even though on this machine only one is authenticated", async () => {
+test("runPreflight probes every provider identity while requiring only two healthy providers", async () => {
   const dir = await mkdtemp(`${tmpdir()}/multi-loopr-preflight-test-`);
   try {
     const summary = await runPreflight(dir);
-    assert.equal(summary.providers.length, 2);
+    assert.equal(summary.providers.length, 3);
     assert.deepStrictEqual(
       summary.providers.map((p) => p.provider).sort(),
-      ["claude-code", "codex-cli"],
+      ["antigravity-cli", "claude-code", "codex-cli"],
     );
     // This machine's real, currently-reproducible state (PHASE_1_SPEC.md §8 acceptance check #18):
     // Claude Code is authenticated, Codex is not.
+    const antigravity = summary.providers.find((p) => p.provider === "antigravity-cli");
     const claude = summary.providers.find((p) => p.provider === "claude-code");
     const codex = summary.providers.find((p) => p.provider === "codex-cli");
     assert.equal(claude?.authenticated, true);
@@ -250,9 +252,16 @@ test("runPreflight always probes both providers, even though on this machine onl
     // Codex reports its own documented not-signed-in result here, so this is a real claim rather
     // than a failed probe -- the distinction the authState field exists to make.
     assert.equal(codex?.authState, "unauthenticated");
+    assert.equal(antigravity?.authenticated, false);
     assert.equal(summary.ok, false);
     assert.ok(summary.problems.some((p) => p.includes("Codex")));
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+test("interpretAntigravityAuthInputs observes settings and key presence without exposing key material", () => {
+  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "gemini" }), {}).authState, "unauthenticated");
+  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "gemini" }), { GEMINI_API_KEY: "test-key" }).authState, "authenticated");
+  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "other" }), { GEMINI_API_KEY: "test-key" }).authState, "unauthenticated");
 });

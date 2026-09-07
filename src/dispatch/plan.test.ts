@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { InternalError } from "../domain/errors.ts";
 import type { RunConfig } from "../domain/run.ts";
-import { otherProviderId, planTurnSequence } from "./plan.ts";
+import { otherExecutorProvider, planTurnSequence } from "./plan.ts";
 
 function baseConfig(overrides: Partial<RunConfig> = {}): RunConfig {
   return {
@@ -24,15 +24,15 @@ function baseConfig(overrides: Partial<RunConfig> = {}): RunConfig {
   };
 }
 
-test("otherProviderId returns the other member for both PROVIDER_IDS members", () => {
-  assert.equal(otherProviderId("claude-code"), "codex-cli");
-  assert.equal(otherProviderId("codex-cli"), "claude-code");
+test("otherExecutorProvider returns the other member for both PROVIDER_IDS members", () => {
+  assert.equal(otherExecutorProvider(baseConfig(), "claude-code"), "codex-cli");
+  assert.equal(otherExecutorProvider(baseConfig(), "codex-cli"), "claude-code");
 });
 
-test("otherProviderId throws InternalError for an unreachable input", () => {
+test("otherExecutorProvider throws InternalError for an unreachable input", () => {
   assert.throws(
     // @ts-expect-error -- deliberately calling with a value outside ProviderId to exercise the defensive branch.
-    () => otherProviderId("not-a-real-provider"),
+    () => otherExecutorProvider(baseConfig(), "not-a-real-provider"),
     InternalError,
   );
 });
@@ -125,3 +125,4 @@ test("planTurnSequence row 7: {A: reviewer} only, B unpinned, produces the same 
     { archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false },
   ]);
 });
+

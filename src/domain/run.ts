@@ -33,8 +33,8 @@ const RepoRelPathLike = z
   .max(1024)
   .refine(isSafeRepoRelPath, "must be a safe, repo-relative POSIX path (no absolute path, no backslash separators, no upward traversal)");
 
-/** The two provider CLIs multi-loopr V1 drives (PRD §5, fixed pair). */
-export const PROVIDER_IDS = ["claude-code", "codex-cli"] as const;
+/** Provider identities multi-loopr can drive; each run activates exactly two (PHASE_11_SPEC.md §3.1). */
+export const PROVIDER_IDS = ["claude-code", "codex-cli", "antigravity-cli"] as const;
 
 /** A member of {@link PROVIDER_IDS}. */
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -173,13 +173,13 @@ const RunConfigShape = z.strictObject({
  * never rejected at parse time (PHASE_7_SPEC.md §3.3).
  */
 export const RunConfig = RunConfigShape.refine(
-  (c) => PROVIDER_IDS.some((p) => c.role_pins?.[p] !== "reviewer"),
+  (c) => c.executor_providers.some((p) => c.role_pins?.[p] !== "reviewer"),
   {
     message: "role_pins must not pin every provider to reviewer -- no provider would be left eligible for the executor role (RP1)",
     path: ["role_pins"],
   },
 ).refine(
-  (c) => PROVIDER_IDS.some((p) => c.role_pins?.[p] !== "executor"),
+  (c) => c.executor_providers.some((p) => c.role_pins?.[p] !== "executor"),
   {
     message: "role_pins must not pin every provider to executor -- no provider would be left eligible for the reviewer role (RP2)",
     path: ["role_pins"],
@@ -191,11 +191,17 @@ export const RunConfig = RunConfigShape.refine(
     path: ["reviewer_provider"],
   },
 ).refine(
-  (c) => c.reviewer_provider === null || PROVIDER_IDS.every((p) => p === c.reviewer_provider || c.role_pins?.[p] !== "reviewer"),
+  (c) => c.reviewer_provider === null || c.executor_providers.every((p) => p === c.reviewer_provider || c.role_pins?.[p] !== "reviewer"),
   {
     message: "reviewer_provider disagrees with the provider role_pins has pinned to reviewer -- conflicting reviewer configuration (RP4)",
     path: ["reviewer_provider"],
   },
+).refine(
+  (c) => c.reviewer_provider === null || c.executor_providers.includes(c.reviewer_provider),
+  { message: "reviewer_provider must be one of executor_providers -- a run activates exactly two providers, and a reviewer outside that pair would make three (RP5)", path: ["reviewer_provider"] },
+).refine(
+  (c) => c.role_pins === undefined || Object.keys(c.role_pins).every((p) => (c.executor_providers as readonly string[]).includes(p)),
+  { message: "role_pins may only name providers listed in executor_providers -- pinning a role to a provider this run does not activate has no effect and would silently mislead (RP6)", path: ["role_pins"] },
 );
 
 /** The inferred type of {@link RunConfig}. */

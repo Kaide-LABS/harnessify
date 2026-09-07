@@ -12,11 +12,18 @@ import assert from "node:assert/strict";
 import { TurnTimeoutError } from "../domain/errors.ts";
 import { MODEL_TIERS } from "../domain/tiers.ts";
 import { PROVIDER_IDS } from "../domain/run.ts";
-import type { RawInvocationResult, TurnRequest } from "../domain/run.ts";
+import type { ProviderId, RawInvocationResult, TurnRequest } from "../domain/run.ts";
 import type { ProviderAdapter } from "../ports/provider-adapter.ts";
 import { ADAPTER_REGISTRY } from "./registry.ts";
 import { CLAUDE_EFFORT_VALUES } from "./claude-code.ts";
 import { CODEX_EFFORT_VALUES } from "./codex-cli.ts";
+import { ANTIGRAVITY_EFFORT_VALUES } from "./antigravity-cli.ts";
+
+const EFFORT_VALUE_SETS: Readonly<Record<ProviderId, readonly string[]>> = {
+  "claude-code": CLAUDE_EFFORT_VALUES,
+  "codex-cli": CODEX_EFFORT_VALUES,
+  "antigravity-cli": ANTIGRAVITY_EFFORT_VALUES,
+};
 
 /** Reuses PHASE_1_SPEC.md §4.2's own credential-looking-value shape, applied to `Invocation.env`. */
 const CREDENTIAL_LOOKING_PATTERN = /(sk-|ghp_|xoxb-)[A-Za-z0-9_-]+/;
@@ -26,7 +33,7 @@ function deepClone<T>(value: T): T {
 }
 
 function effortValueSetFor(adapter: ProviderAdapter): readonly string[] {
-  return adapter.id === "claude-code" ? CLAUDE_EFFORT_VALUES : CODEX_EFFORT_VALUES;
+  return EFFORT_VALUE_SETS[adapter.id];
 }
 
 function fakeRaw(overrides: Partial<RawInvocationResult> = {}): RawInvocationResult {
@@ -94,6 +101,14 @@ export function assertAdapterConformance(adapter: ProviderAdapter, fixture: Turn
     );
     assert.ok(!first.args.includes("--full-auto"), "codex-cli Invocation.args must never contain --full-auto");
   }
+  if (adapter.id === "antigravity-cli") {
+    for (const flag of ["-c", "--continue", "--conversation", "--sandbox", "-i", "--prompt-interactive"]) {
+      assert.ok(!first.args.includes(flag), `antigravity-cli must not emit ${flag}`);
+    }
+    for (const flag of ["--dangerously-skip-permissions", "--disable-slash-commands", "--print-timeout"]) {
+      assert.ok(first.args.includes(flag), `antigravity-cli must emit ${flag}`);
+    }
+  }
 
   // 6. env is an additive overlay, never a forged credential value.
   for (const value of Object.values(first.env)) {
@@ -116,6 +131,8 @@ export function assertAdapterConformance(adapter: ProviderAdapter, fixture: Turn
   // 8. interpretResult.record is always null, for every fixture this suite constructs.
   const successOutcome = adapter.interpretResult(fakeRaw({ exitCode: 0 }));
   const failureOutcome = adapter.interpretResult(fakeRaw({ exitCode: 1 }));
+  assert.ok(first.args.every((arg) => arg.length <= 1024), "prompt must never be placed on argv");
+  assert.strictEqual(successOutcome.ok, false, "an empty successful process must not be successful");
   assert.strictEqual(successOutcome.record, null);
   assert.strictEqual(failureOutcome.record, null);
 }
