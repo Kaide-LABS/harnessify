@@ -602,8 +602,25 @@ so `tsc --noEmit` fails if the entry is missing -- the type checker is the guard
 **The auth problem, and why it is solved differently here.** `agy` has **no** auth, login, logout, or
 status subcommand [VERIFIED-LOCAL] `agy --help` subcommand list. Credential state cannot be probed by
 shelling out the way `claude auth status` and `codex login status` are. It is observed from
-configuration instead, and **only the headless mode counts** -- because that is the only mode this
-project's no-interactive-prompt design permits (acceptance criterion 3, boundary rule B6).
+configuration instead.
+
+**AMENDMENT (post-ship, operator-confirmed):** this section originally required headless Gemini
+API key mode exclusively -- "only the headless mode counts... because that is the only mode this
+project's no-interactive-prompt design permits" -- and listed any interactive/browser-OAuth or
+system-keyring auth flow as explicitly out of scope (§7's out-of-scope list, item 3; AC-A3). The
+operator explicitly confirmed wanting their own Google Gemini **subscription** recognized too, not
+only a standalone API key, and accepted the risk the original exclusion was written to avoid: a
+subscription session can expire mid-run with no one present to complete a browser re-auth. This is
+a deliberate, confirmed amendment to that exclusion, not a silent loosening -- both modes remain
+strictly *observed*, never established (B6 is untouched), and it is recorded here plus in this
+section's own text below rather than left as a decision a future reader would have to reconstruct
+from a diff. A cached Google account OAuth session is recognized via
+`~/.gemini/oauth_creds.json` carrying a non-empty `refresh_token` -- deliberately not the
+short-lived `access_token`, and deliberately not the credential's own liveness/expiry (checking
+that would mean either a live call, which B3/B4 forbid, or over-probing what B6 permits as a
+presence-only observation). As long as a `refresh_token` is present, `agy`'s own OAuth client
+renews the session silently, which is what keeps this still consistent with the no-interactive-
+prompt design in spirit, if not in the original letter.
 
 **`observeAntigravityHeadlessAuth(): Promise<AuthProbeResult>`** -- the impure shell:
 1. Resolve `join(homedir(), ".gemini", "antigravity-cli", "settings.json")` via `node:os` +
@@ -611,11 +628,17 @@ project's no-interactive-prompt design permits (acceptance criterion 3, boundary
 2. `readFile(..., "utf8")` inside a `try`. On **any** error (missing, unreadable, permission denied) ->
    call the pure interpreter with `settingsRaw: null`.
 3. Read `process.env["GEMINI_API_KEY"]`.
-4. Delegate everything else to the pure interpreter below.
+4. **(Amendment)** Resolve `join(homedir(), ".gemini", "oauth_creds.json")` (one level up from the
+   `antigravity-cli` subdirectory -- shared Google/Gemini CLI credential store) and `readFile(...,
+   "utf8")` inside its own `try`; on any error, `oauthCredsRaw: null`.
+5. Delegate everything else to the pure interpreter below.
 
-**`interpretAntigravityAuthInputs(settingsRaw, env)`. [DET, pure, exported]** -- the unit-testable
-core, exported for exactly the reason `parseClaudeAuthResult`/`parseCodexAuthResult` already are
-("injected fake process results", PHASE_1_SPEC.md §1.6):
+**`interpretAntigravityAuthInputs(settingsRaw, env, oauthCredsRaw)`. [DET, pure, exported]** -- the
+unit-testable core, exported for exactly the reason `parseClaudeAuthResult`/`parseCodexAuthResult`
+already are ("injected fake process results", PHASE_1_SPEC.md §1.6). Internally two independent
+pure checks, either sufficient on its own:
+
+*Headless Gemini API key mode* (`interpretAntigravityHeadlessSettings`):
 
 | Input state | Verdict | `detail` |
 |---|---|---|
@@ -625,18 +648,38 @@ core, exported for exactly the reason `parseClaudeAuthResult`/`parseCodexAuthRes
 | `modelProvider === "gemini"` and the key is unset/empty | `"unauthenticated"` | names that headless mode is configured but the key is absent, and that **both** halves are required |
 | `modelProvider` present but not `"gemini"` | `"unauthenticated"` | names that the configured provider mode is not the headless one multi-loopr requires |
 
+*Subscription (Google account) OAuth mode (Amendment)* (`interpretAntigravityOAuthCreds`):
+
+| Input state | Verdict | `detail` |
+|---|---|---|
+| `oauthCredsRaw === null`, does not `JSON.parse`, or parses to a non-object | `"indeterminate"` | names that the OAuth credentials file could not be read or parsed |
+| parses to an object whose `refresh_token` is absent or an empty string | `"indeterminate"` | names that the file has no usable refresh token |
+| `refresh_token` is a non-empty string | `"authenticated"` | `"authenticated via cached Google account (subscription) OAuth session"` |
+
+*Combined precedence:* headless-authenticated wins outright; else subscription-authenticated wins;
+else a genuine headless `"unauthenticated"` claim (a mode the operator deliberately configured but
+left broken) is preferred over the other check's vague `"indeterminate"`; else whatever the
+subscription check found (always `"indeterminate"` at that point, since its own function never
+returns `"unauthenticated"`). A stale or unrelated `modelProvider` setting must never mask a
+genuinely valid subscription session -- that ordering is a unit-tested requirement, not incidental.
+
 Construct every result through the existing private `authProbeResult(...)` helper so
 `authenticated === (authState === "authenticated")` stays a property of the type rather than a
 convention each branch must remember.
 
-**Both halves are genuinely required by the CLI**, which is why the fourth row is `"unauthenticated"`
-and not `"authenticated"`: `GEMINI_API_KEY` alone has no effect, and `modelProvider: "gemini"` without
-the key prevents startup [VERIFIED-DOC] https://antigravity.google/docs/cli/install/ .
+**Both halves are genuinely required by the CLI** for headless mode specifically, which is why that
+row is `"unauthenticated"` and not `"authenticated"`: `GEMINI_API_KEY` alone has no effect, and
+`modelProvider: "gemini"` without the key prevents startup [VERIFIED-DOC]
+https://antigravity.google/docs/cli/install/ . Subscription mode has no equivalent second
+requirement -- the refresh token alone is the complete, sufficient signal.
 
 **Boundary-critical constraints on this function, all greppable:**
-- It **reads** and never writes. It must never create, edit, or repair `settings.json`, and must never
-  set an environment variable. Writing the operator's provider configuration is establishing state,
-  not observing it (B6).
+- It **reads** and never writes. It must never create, edit, or repair `settings.json` or
+  `oauth_creds.json`, and must never set an environment variable. Writing the operator's provider
+  configuration is establishing state, not observing it (B6).
+- The `refresh_token` value is held to the exact same discipline as `GEMINI_API_KEY` below: only its
+  emptiness is used, and it must never appear in a `detail` string, an `InternalError.details`, a
+  chat-log entry, or `Invocation.env` (FM19, extended by amendment).
 - `GEMINI_API_KEY`'s **value** must never leave this function. Only its emptiness is used. It must
   never appear in a `detail` string, an `InternalError.details`, a chat-log entry, or
   `Invocation.env`. FM19.
@@ -981,18 +1024,23 @@ the reverse) completes at least two target-build phases. Confirm all four:
 4. `verifyContinuation()` returns `CONTINUED` across the cross-provider handoff -- i.e. the handoff
    genuinely worked, which is the whole claim.
 
-### AC-A3 -- headless auth confirmed, and never established by multi-loopr
+### AC-A3 -- auth confirmed, and never established by multi-loopr
 *(baby_prd AC3)*
 
 Two halves, both required:
-1. **The mode works.** `agy` runs headless with no browser OAuth using `modelProvider: "gemini"` +
-   `GEMINI_API_KEY`. Since this machine is **not** currently configured that way (PRD §8.10.2), the
-   operator configures it themselves before AC-A1/AC-A2 are run; record the observed result.
+1. **A recognized mode works.** Originally: `agy` runs headless with no browser OAuth using
+   `modelProvider: "gemini"` + `GEMINI_API_KEY`; since this machine was **not** configured that way
+   (PRD §8.10.2), the operator would configure it themselves before AC-A1/AC-A2 ran. **AMENDMENT
+   (post-ship, operator-confirmed):** the operator instead uses their own Google Gemini
+   subscription, not an API key, and explicitly confirmed wanting that recognized -- see §6.3's own
+   amendment note. Observed result on this machine: subscription mode, via a cached
+   `~/.gemini/oauth_creds.json` refresh token, is what `doctor` reports as `"authenticated"`; the
+   original headless-API-key path remains available and unmodified for an operator who configures it.
 2. **multi-loopr never establishes it.** The preflight probe correctly reports `"authenticated"`,
-   `"unauthenticated"`, and `"indeterminate"` for the five input states in §6.3's table, verified by
-   unit tests on the pure `interpretAntigravityAuthInputs`. And -- checkable by grep --
-   `src/**` never writes `settings.json`, never sets an environment variable, and never invokes a
-   sign-in path. `doctor --boundary` exits `0`.
+   `"unauthenticated"`, and `"indeterminate"` across both recognized modes' input states in §6.3's
+   tables, verified by unit tests on the pure `interpretAntigravityAuthInputs`. And -- checkable by
+   grep -- `src/**` never writes `settings.json` or `oauth_creds.json`, never sets an environment
+   variable, and never invokes a sign-in path. `doctor --boundary` exits `0`.
 
 ### AC-A4 -- the third value is present everywhere the existing two are
 *(baby_prd AC4)*
@@ -1062,8 +1110,14 @@ phase's territory that this phase must not wander into.
 2. **Antigravity's own Agent Skills, Hooks, Subagents, or plugin system.** multi-loopr uses a
    provider's prompt-in/response-out exec contract and never its own orchestration features -- which is
    the same architectural rejection §4's Traycer decision made, applied to a different vendor.
-3. **Any interactive browser-OAuth or system-keyring auth flow.** Headless Gemini-API-key mode only.
-   multi-loopr never triggers, completes, repairs, or writes any credential configuration (B6).
+3. **Any interactive browser-OAuth or system-keyring auth *flow*.** multi-loopr never triggers,
+   completes, repairs, or writes any credential configuration (B6) -- this remains absolute and is
+   unamended. **AMENDMENT (post-ship, operator-confirmed, narrower than this item, not a repeal of
+   it):** *recognizing the presence* of an already-established cached Google account OAuth session
+   (`~/.gemini/oauth_creds.json`'s `refresh_token`) as a second, independently-sufficient
+   `"authenticated"` signal alongside headless Gemini-API-key mode is now in scope -- see §6.3.
+   Multi-loopr still never initiates, refreshes, or repairs that session; it only observes whether
+   one already exists, exactly as it already did for the API-key path.
 4. **Generalizing `role_pins`/`model_overrides` beyond the two-slot executor/reviewer structure.**
    Three or more concurrently active providers stays out of scope, and RP5/RP6 now refuse it
    explicitly. N-provider routing and dynamic provider selection remain out (PRD §3 item 1 as amended).

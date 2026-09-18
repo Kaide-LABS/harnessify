@@ -176,9 +176,9 @@ test("buildProviderPreflightReport('codex-cli') matches runPreflight()'s corresp
   }
 });
 
-test("on this machine's current, real state: CodexCliAdapter().preflight() resolves authenticated: false with a non-empty problems array (§8 check #20)", async () => {
+test("on this machine's current, real state: CodexCliAdapter().preflight() resolves authenticated: true with an empty problems array (§8 check #20; updated as this machine's own signed-in state changed)", async () => {
   const report = await new CodexCliAdapter().preflight();
   assert.equal(report.provider, "codex-cli");
-  assert.equal(report.authenticated, false);
-  assert.ok(report.problems.length > 0);
+  assert.equal(report.authenticated, true);
+  assert.deepStrictEqual(report.problems, []);
 });

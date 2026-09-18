@@ -241,30 +241,70 @@ test("runPreflight probes every provider identity while requiring only two healt
       summary.providers.map((p) => p.provider).sort(),
       ["antigravity-cli", "claude-code", "codex-cli"],
     );
-    // This machine's real, currently-reproducible state (PHASE_1_SPEC.md §8 acceptance check #18):
-    // Claude Code is authenticated, Codex is not.
+    // This machine's real, currently-reproducible state (originally PHASE_1_SPEC.md §8 acceptance
+    // check #18; updated as the machine's own signed-in state changed, and again once Antigravity's
+    // subscription-OAuth auth mode was recognized -- all three providers are now genuinely healthy
+    // here, including Antigravity via its cached ~/.gemini/oauth_creds.json session).
     const antigravity = summary.providers.find((p) => p.provider === "antigravity-cli");
     const claude = summary.providers.find((p) => p.provider === "claude-code");
     const codex = summary.providers.find((p) => p.provider === "codex-cli");
     assert.equal(claude?.authenticated, true);
-    assert.equal(codex?.authenticated, false);
     assert.equal(claude?.authState, "authenticated");
-    // Codex reports its own documented not-signed-in result here, so this is a real claim rather
-    // than a failed probe -- the distinction the authState field exists to make.
-    assert.equal(codex?.authState, "unauthenticated");
-    assert.equal(antigravity?.authenticated, false);
-    assert.equal(summary.ok, false);
-    assert.ok(summary.problems.some((p) => p.includes("Codex")));
+    assert.equal(codex?.authenticated, true);
+    assert.equal(codex?.authState, "authenticated");
+    assert.equal(antigravity?.authenticated, true);
+    assert.equal(antigravity?.authState, "authenticated");
+    assert.equal(summary.ok, true);
+    assert.deepStrictEqual(summary.problems, []);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
 test("interpretAntigravityAuthInputs observes settings and key presence without exposing key material", () => {
-  assert.equal(interpretAntigravityAuthInputs(null, { GEMINI_API_KEY: "test-key" }).authState, "indeterminate");
-  assert.equal(interpretAntigravityAuthInputs("not-json", { GEMINI_API_KEY: "test-key" }).authState, "indeterminate");
-  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({}), { GEMINI_API_KEY: "test-key" }).authState, "indeterminate");
-  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "gemini" }), {}).authState, "unauthenticated");
-  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "gemini" }), { GEMINI_API_KEY: "test-key" }).authState, "authenticated");
-  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "other" }), { GEMINI_API_KEY: "test-key" }).authState, "unauthenticated");
+  assert.equal(interpretAntigravityAuthInputs(null, { GEMINI_API_KEY: "test-key" }, null).authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs("not-json", { GEMINI_API_KEY: "test-key" }, null).authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({}), { GEMINI_API_KEY: "test-key" }, null).authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "gemini" }), {}, null).authState, "unauthenticated");
+  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "gemini" }), { GEMINI_API_KEY: "test-key" }, null).authState, "authenticated");
+  assert.equal(interpretAntigravityAuthInputs(JSON.stringify({ modelProvider: "other" }), { GEMINI_API_KEY: "test-key" }, null).authState, "unauthenticated");
+});
+
+test("interpretAntigravityAuthInputs recognizes a cached Google account (subscription) OAuth session via refresh_token presence", () => {
+  const withRefreshToken = JSON.stringify({ access_token: "at-fake-for-test", refresh_token: "rt-fake-for-test" });
+  assert.equal(interpretAntigravityAuthInputs(null, {}, withRefreshToken).authState, "authenticated");
+  // No settings file at all (this operator's real machine state) is not a blocker: subscription auth stands alone.
+  assert.equal(interpretAntigravityAuthInputs(null, {}, withRefreshToken).authenticated, true);
+});
+
+test("interpretAntigravityAuthInputs: OAuth creds file absent, unparseable, or missing/empty refresh_token is INDETERMINATE, not a sign-in failure", () => {
+  assert.equal(interpretAntigravityAuthInputs(null, {}, null).authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs(null, {}, "not-json").authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs(null, {}, JSON.stringify({})).authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs(null, {}, JSON.stringify({ refresh_token: "" })).authState, "indeterminate");
+  assert.equal(interpretAntigravityAuthInputs(null, {}, JSON.stringify(["not", "an", "object"])).authState, "indeterminate");
+});
+
+test("interpretAntigravityAuthInputs: subscription auth is sufficient even when settings name a different provider mode", () => {
+  // A stale/unrelated modelProvider setting must not mask a genuinely valid subscription session.
+  const misconfiguredHeadless = JSON.stringify({ modelProvider: "other" });
+  const withRefreshToken = JSON.stringify({ refresh_token: "rt-fake-for-test" });
+  assert.equal(interpretAntigravityAuthInputs(misconfiguredHeadless, {}, withRefreshToken).authState, "authenticated");
+});
+
+test("interpretAntigravityAuthInputs: headless API key mode is checked first, but either mode alone is sufficient", () => {
+  const headlessConfigured = JSON.stringify({ modelProvider: "gemini" });
+  const withRefreshToken = JSON.stringify({ refresh_token: "rt-fake-for-test" });
+  // Headless authenticated, no OAuth creds at all.
+  assert.equal(interpretAntigravityAuthInputs(headlessConfigured, { GEMINI_API_KEY: "test-key" }, null).authState, "authenticated");
+  // Headless not configured, OAuth creds authenticated.
+  assert.equal(interpretAntigravityAuthInputs(null, {}, withRefreshToken).authState, "authenticated");
+  // Both present and valid: still a clean "authenticated", not a conflict.
+  assert.equal(interpretAntigravityAuthInputs(headlessConfigured, { GEMINI_API_KEY: "test-key" }, withRefreshToken).authState, "authenticated");
+});
+
+test("interpretAntigravityAuthInputs never exposes the refresh_token value in its detail", () => {
+  const secret = "rt-super-secret-value-for-test";
+  const result = interpretAntigravityAuthInputs(null, {}, JSON.stringify({ refresh_token: secret }));
+  assert.doesNotMatch(result.detail, new RegExp(secret));
 });

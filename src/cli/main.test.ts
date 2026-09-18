@@ -131,16 +131,17 @@ test("doctor --boundary --json exits 0 on this clean repo and reports zero viola
   assert.deepStrictEqual(report.boundary.violations, []);
 });
 
-test("doctor --providers exits 3 on this machine and names Codex specifically with actionable guidance (§8 #18)", async () => {
+test("doctor --providers exits 0 on this machine with all three providers healthy (§8 #18; updated as this machine's own signed-in state changed, and again once Antigravity's subscription-OAuth auth mode was recognized)", async () => {
   const { exitCode, stdout } = await runMain(["doctor", "--providers", "--json"]);
-  assert.equal(exitCode, 3);
+  assert.equal(exitCode, 0);
   const report = DoctorReport.parse(JSON.parse(stdout));
   const claude = report.providers.find((p) => p.provider === "claude-code");
   const codex = report.providers.find((p) => p.provider === "codex-cli");
+  const antigravity = report.providers.find((p) => p.provider === "antigravity-cli");
   assert.equal(claude?.authenticated, true);
-  assert.equal(codex?.authenticated, false);
-  assert.ok(codex && codex.problems.length > 0, "expected codex-cli to carry at least one problem");
-  assert.ok(report.problems.some((p) => p.includes("Codex")), "expected a problem naming Codex specifically");
+  assert.equal(codex?.authenticated, true);
+  assert.equal(antigravity?.authenticated, true);
+  assert.deepStrictEqual(report.problems, []);
 });
 
 /**
@@ -208,9 +209,10 @@ test("doctor's human-readable output distinguishes an indeterminate probe from a
 test("doctor (no flags) runs the full report and exits per §4.3 precedence", async () => {
   const { exitCode, stdout } = await runMain(["doctor"]);
   assert.match(stdout, /^multi-loopr doctor --/);
-  // On this machine Codex is unauthenticated (preflight failure, exit 3) and the boundary scan is
-  // clean, so the only candidate exit code is 3.
-  assert.equal(exitCode, 3);
+  // On this machine every provider is now authenticated (Codex signed in; Antigravity via its
+  // cached subscription-OAuth session) and the boundary scan is clean, so exit 0 is the only
+  // candidate. Updated as this machine's own signed-in state changed.
+  assert.equal(exitCode, 0);
 });
 
 // PHASE_8_SPEC.md §1.2 -- `mcp` subcommand parsing and usage-text additions.

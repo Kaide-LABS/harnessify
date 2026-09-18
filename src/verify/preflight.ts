@@ -260,8 +260,8 @@ export function parseCodexAuthResult(
   );
 }
 
-/** Pure interpretation of Antigravity's headless settings and key presence. */
-export function interpretAntigravityAuthInputs(settingsRaw: string | null, env: Readonly<Record<string, string | undefined>>): AuthProbeResult {
+/** Pure interpretation of Antigravity's headless settings and key presence (one of two recognized auth modes; see {@link interpretAntigravityAuthInputs}). */
+function interpretAntigravityHeadlessSettings(settingsRaw: string | null, env: Readonly<Record<string, string | undefined>>): AuthProbeResult {
   if (settingsRaw === null) return authProbeResult("indeterminate", "Antigravity settings file could not be read; credential state not observed");
   let parsed: unknown;
   try { parsed = JSON.parse(settingsRaw); } catch { return authProbeResult("indeterminate", "Antigravity settings file could not be parsed; credential state not observed"); }
@@ -274,10 +274,58 @@ export function interpretAntigravityAuthInputs(settingsRaw: string | null, env: 
     : authProbeResult("unauthenticated", "Antigravity headless Gemini mode is configured but its required API key is absent");
 }
 
+/**
+ * Pure interpretation of a cached Google account (subscription) OAuth session -- the second
+ * recognized auth mode, see {@link interpretAntigravityAuthInputs}. A `refresh_token` is the
+ * signal, not the short-lived `access_token`: as long as one is present, `agy`'s own OAuth client
+ * silently renews the session without a browser prompt, which is what keeps this observation
+ * consistent with the no-interactive-prompt design. Only the field's presence/emptiness is used --
+ * its value never leaves this function (same discipline as `GEMINI_API_KEY`, FM19).
+ */
+function interpretAntigravityOAuthCreds(oauthCredsRaw: string | null): AuthProbeResult {
+  if (oauthCredsRaw === null) return authProbeResult("indeterminate", "Antigravity OAuth credentials file could not be read; credential state not observed");
+  let parsed: unknown;
+  try { parsed = JSON.parse(oauthCredsRaw); } catch { return authProbeResult("indeterminate", "Antigravity OAuth credentials file could not be parsed; credential state not observed"); }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return authProbeResult("indeterminate", "Antigravity OAuth credentials file is not an object; credential state not observed");
+  const refreshToken = (parsed as Record<string, unknown>)["refresh_token"];
+  return typeof refreshToken === "string" && refreshToken !== ""
+    ? authProbeResult("authenticated", "authenticated via cached Google account (subscription) OAuth session")
+    : authProbeResult("indeterminate", "Antigravity OAuth credentials file has no refresh_token; credential state not observed");
+}
+
+/**
+ * Pure interpretation of Antigravity's credential state across both recognized, mutually
+ * sufficient auth modes: headless Gemini API key mode (`modelProvider: "gemini"` +
+ * `GEMINI_API_KEY`) and a cached Google account (subscription) OAuth session
+ * (`~/.gemini/oauth_creds.json`). Subscription auth was originally out of scope (PHASE_11_SPEC.md
+ * §7's out-of-scope list, item 3) because a session token can expire mid-run with no one present
+ * to complete a browser re-auth; the operator explicitly confirmed accepting that risk to use
+ * their own Google Gemini subscription rather than a standalone API key, so this is a deliberate
+ * amendment, not a relaxation of B6 -- both modes are still only ever observed, never established.
+ *
+ * Either mode being conclusively `"authenticated"` is sufficient. Otherwise, a genuine
+ * `"unauthenticated"` claim (a deliberately-configured mode that is broken) is preferred over a
+ * vague `"indeterminate"` from the other mode, since it is more actionable.
+ */
+export function interpretAntigravityAuthInputs(
+  settingsRaw: string | null,
+  env: Readonly<Record<string, string | undefined>>,
+  oauthCredsRaw: string | null,
+): AuthProbeResult {
+  const headless = interpretAntigravityHeadlessSettings(settingsRaw, env);
+  if (headless.authState === "authenticated") return headless;
+  const subscription = interpretAntigravityOAuthCreds(oauthCredsRaw);
+  if (subscription.authState === "authenticated") return subscription;
+  if (headless.authState === "unauthenticated") return headless;
+  return subscription;
+}
+
 async function observeAntigravityHeadlessAuth(): Promise<AuthProbeResult> {
-  let raw: string | null = null;
-  try { raw = await readFile(join(homedir(), ".gemini", "antigravity-cli", "settings.json"), "utf8"); } catch { /* observation only */ }
-  return interpretAntigravityAuthInputs(raw, process.env);
+  let settingsRaw: string | null = null;
+  try { settingsRaw = await readFile(join(homedir(), ".gemini", "antigravity-cli", "settings.json"), "utf8"); } catch { /* observation only */ }
+  let oauthCredsRaw: string | null = null;
+  try { oauthCredsRaw = await readFile(join(homedir(), ".gemini", "oauth_creds.json"), "utf8"); } catch { /* observation only */ }
+  return interpretAntigravityAuthInputs(settingsRaw, process.env, oauthCredsRaw);
 }
 
 /** Runs `<cli> --version` for `id` and reports whether the CLI was found and its raw version banner. */
@@ -333,7 +381,7 @@ const NOT_FOUND_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
 const AUTH_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
   "claude-code": "Claude Code CLI is not authenticated. Run `claude --help` yourself to find its own sign-in flow; multi-loopr only observes credential state and never signs you in.",
   "codex-cli": "Codex CLI is not authenticated. Run `codex --help` yourself to find its own sign-in flow, or set CODEX_API_KEY / OPENAI_API_KEY; multi-loopr only observes credential state and never signs you in.",
-  "antigravity-cli": "Antigravity CLI headless mode requires both the modelProvider setting and the GEMINI_API_KEY environment variable. Consult `agy --help` and provider documentation; multi-loopr only observes credential state.",
+  "antigravity-cli": "Antigravity CLI is not authenticated via either recognized mode: headless Gemini API key mode (both the modelProvider setting and the GEMINI_API_KEY environment variable) or a cached Google account (subscription) OAuth session (observed from ~/.gemini/oauth_creds.json). Consult `agy --help` and provider documentation; multi-loopr only observes credential state.",
 };
 
 /**
@@ -346,7 +394,7 @@ const AUTH_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
 const INDETERMINATE_AUTH_REMEDIATIONS: Readonly<Record<ProviderId, (detail: string) => string>> = {
   "claude-code": (detail) => `Claude Code CLI's credential state could NOT be determined -- this is not the same as being signed out, and signing in again will not fix it. The probe failed to produce a conclusive answer (${detail}). Run \`claude --help\` yourself and invoke that CLI's own status command directly to see what it actually reports; multi-loopr only observes credential state and never signs you in.`,
   "codex-cli": (detail) => `Codex CLI's credential state could NOT be determined -- this is not the same as being signed out, and signing in again will not fix it. The probe failed to produce a conclusive answer (${detail}). Run \`codex --help\` yourself and invoke that CLI's own status command directly to see what it actually reports; multi-loopr only observes credential state and never signs you in.`,
-  "antigravity-cli": (detail) => `Antigravity CLI credential state could NOT be determined (${detail}). This is not the same as being signed out; inspect its settings and \`agy --help\` yourself.`,
+  "antigravity-cli": (detail) => `Antigravity CLI credential state could NOT be determined (${detail}). This is not the same as being signed out; inspect its settings, ~/.gemini/oauth_creds.json, and \`agy --help\` yourself.`,
 };
 
 /**

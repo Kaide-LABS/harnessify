@@ -25,3 +25,18 @@ mirroring the existing preflight-based discovery approach the other two adapters
 than hardcoding assumptions from docs alone.
 
 No political constraint, no external deadline. This is otherwise a clean slate.
+
+- _stated_ (2026-09-17, mid-Phase-11 implementation): Resolved, not merely surfaced: the operator
+explicitly confirmed wanting Antigravity CLI's own Google Gemini **subscription** auth (a cached
+`~/.gemini/oauth_creds.json` OAuth session) recognized as a valid, independently-sufficient
+`"authenticated"` state, alongside the originally-specified headless `modelProvider: "gemini"` +
+`GEMINI_API_KEY` mode -- not in place of it. This is a deliberate, one-time, explicitly-stated
+amendment to PHASE_11_SPEC.md §7's out-of-scope item 3 ("Any interactive browser-OAuth or
+system-keyring auth flow... Headless Gemini-API-key mode only") and to AC-A3, both updated in the
+spec itself to name the exception explicitly rather than being left silently violated. The
+underlying boundary rule B6 (multi-loopr never establishes credentials, only observes them) holds
+absolutely and is unamended: the change recognizes the *presence* of an already-established
+session (a `refresh_token`'s non-empty presence, never its value or liveness), it does not have
+multi-loopr trigger, complete, or repair any auth flow. Implemented in
+`interpretAntigravityOAuthCreds`/`interpretAntigravityAuthInputs` (`src/verify/preflight.ts`) and
+recorded in PHASE_11_SPEC.md §6.3/§7/AC-A3.

@@ -17,8 +17,10 @@ default alternation; an impossible pinning is rejected before any turn is dispat
 that would force a reviewer to review its own prior work is surfaced plainly in the run's own
 output rather than silently proceeding.
 
-Antigravity CLI requires operator-configured headless authentication (`modelProvider: "gemini"` and
-a non-empty `GEMINI_API_KEY`). multi-loopr only observes that state; it never configures credentials.
+Antigravity CLI requires operator-configured authentication via either headless mode
+(`modelProvider: "gemini"` and a non-empty `GEMINI_API_KEY`) or a signed-in Google account
+(subscription) session (`agy`'s own sign-in flow, observed from `~/.gemini/oauth_creds.json`).
+multi-loopr only observes that state; it never configures credentials.
 `multi-loopr evidence --repo-dir <path> --run-id <uuid>` independently re-derives PRD AC1 (continuity),
 AC2 (clean completion), and AC3 (artifact reference and production) from a completed run's own
 persisted handoff records, offline and without trusting anything the run itself reported live.
