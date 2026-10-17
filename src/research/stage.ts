@@ -27,6 +27,7 @@ import { runGithubLookup } from "./github-lookup.ts";
 import type { PriorArtResult } from "./github-lookup.ts";
 import type { HttpDeps, MinIntervalLimiter } from "./net/http.ts";
 import { buildFields, buildOutline, writeOutlineFiles } from "./outline.ts";
+import { flagsOf, screenUntrusted } from "../osa/untrusted.ts";
 import { compileReport } from "./report.ts";
 import { chooseResearchProviders } from "./routing.ts";
 import type { ResearchRouting } from "./routing.ts";
@@ -183,6 +184,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
 
   // ---- 5. report (written before the check, so artifacts survive a check failure) ----
   let reportMd = compileReport({ outline, outcomes, docs, academic, priorArt, generatedAt: nowIso(), researcher: routing.researcher });
+  reportMd = await screenUntrusted({ text: reportMd, kind: "research report", source: "report.md", events, grow: false });
   await writeFile(`${researchDir}/report.md`, reportMd, "utf8");
   await assertDocsPresent(docs, config.research.docsRequired, events);
 
@@ -194,6 +196,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
       researcher: routing.researcher,
       reviewer: routing.reviewer,
       reviewerHasWebSearch: routing.reviewerHasWebSearch,
+      planted: flagsOf(events),
       textCall: input.textCall,
       cwd: repoDir,
       timeoutMs: config.providers.textTimeoutMs,

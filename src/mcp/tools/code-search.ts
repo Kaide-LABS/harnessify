@@ -9,6 +9,7 @@ import { MultiLooprError } from "../../domain/errors.ts";
 import { updateIndex } from "../../code-index/indexer.ts";
 import type { UpdateResult } from "../../code-index/indexer.ts";
 import { searchIndex } from "../../code-index/search.ts";
+import { CODE_SEARCH_NOTICE, screenHits } from "../../code-index/guard.ts";
 import type { SearchHit } from "../../code-index/search.ts";
 
 export const CodeSearchToolInput = z.strictObject({
@@ -33,6 +34,8 @@ const HitSchema = z.strictObject({
 });
 
 export const CodeSearchToolOutput = z.strictObject({
+  /** Untrusted-text notice (planted instructions in comments are removed, but snippets are data only). */
+  notice: z.string(),
   hits: z.array(HitSchema),
   /** What the refresh did, or `null` when `refresh` was false. */
   index: z.strictObject({ files: z.number().int(), chunks: z.number().int(), added: z.number().int(), changed: z.number().int(), removed: z.number().int() }).nullable(),
@@ -48,8 +51,10 @@ export const CODE_SEARCH_TOOL_DESCRIPTION =
 export async function runCodeSearch(input: CodeSearchToolInput): Promise<CodeSearchToolOutput> {
   let upd: UpdateResult | null = null;
   if (input.refresh) upd = await updateIndex({ repoDir: input.repo_dir });
-  const hits: SearchHit[] = await searchIndex(input.repo_dir, input.query, { k: input.k });
+  const raw: SearchHit[] = await searchIndex(input.repo_dir, input.query, { k: input.k });
+  const hits = [...screenHits(raw).hits];
   return {
+    notice: CODE_SEARCH_NOTICE,
     hits,
     index: upd === null ? null : { files: upd.files, chunks: upd.chunks, added: upd.added, changed: upd.changed, removed: upd.removed },
   };

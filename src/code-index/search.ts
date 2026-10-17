@@ -105,18 +105,5 @@ export function clearSearchCache(): void {
   cache.clear();
 }
 
-/** Markdown block of hits for an agent's context. Pure. */
-export function renderIndexContext(hits: readonly SearchHit[], maxSnippetLines = 4): string {
-  if (hits.length === 0) return "";
-  return [
-    "## Where to look first (code index)",
-    "",
-    "Ranked by a local semantic index of the repository. Open these before grepping; grep remains the fallback.",
-    "",
-    ...hits.map((h) => {
-      const snippet = h.snippet.split("\n").slice(0, maxSnippetLines).map((l) => `    ${l}`).join("\n");
-      return `- \`${h.path}:${String(h.startLine)}-${String(h.endLine)}\`${h.symbol !== null ? ` (${h.symbol})` : ""} score ${h.score.toFixed(2)}\n${snippet}`;
-    }),
-    "",
-  ].join("\n");
-}
+// The agent-context rendering lives in guard.ts, which screens and fences the snippets as untrusted text.
+export { renderIndexContext } from "./guard.ts";

@@ -19,6 +19,8 @@ import { repoRelToAbs } from "../util/paths.ts";
 import { renderBabyPrd } from "./baby-prd.ts";
 import { FileEventSink } from "./events.ts";
 import type { EventSink } from "./events.ts";
+import { InjectionTracker } from "./untrusted.ts";
+import { screenHits } from "../code-index/guard.ts";
 import { runIntake } from "./intake.ts";
 import type { IntakeFile } from "./intake.ts";
 import { assertPrdUnchanged, exitCodeForLockOutcome, lockBabyPrd } from "./lock.ts";
@@ -169,7 +171,8 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   const runId = deps.runId ?? randomUUID();
   const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[] };
   const config = loaded.config;
-  const events: EventSink = deps.events ?? new FileEventSink(opts.repoDir, runId);
+  // Every stage logs through a tracker so planted-instruction evidence (`injection_flagged`) reaches the cross-check and the summary.
+  const events: EventSink = new InjectionTracker(deps.events ?? new FileEventSink(opts.repoDir, runId));
   const warnings: string[] = [...loaded.warnings];
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
 
@@ -414,7 +417,20 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     if (!config.index.enabled) return "";
     try {
       await updateIndex({ repoDir: opts.repoDir, events });
-      return renderIndexContext(await searchIndex(opts.repoDir, queryText.slice(0, 1500), { k: config.index.topK }));
+      const hits = await searchIndex(opts.repoDir, queryText.slice(0, 1500), { k: config.index.topK });
+      const screened = screenHits(hits);
+      if (screened.flags.length > 0) {
+        await events.emit("injection_flagged", {
+          kind: "code snippet",
+          source: "code index (auto-inserted agent context)",
+          removedLines: screened.flags.length,
+          hiddenItems: 0,
+          scrubbed: [],
+          rules: [...new Set(screened.flags.map((f) => f.rule))],
+          flags: screened.flags.slice(0, 5),
+        });
+      }
+      return renderIndexContext(hits);
     } catch (err) {
       warnings.push(`The code index could not be updated (${err instanceof Error ? err.message : String(err)}); agents fall back to grep.`);
       return "";

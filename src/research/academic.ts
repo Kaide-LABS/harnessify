@@ -3,6 +3,7 @@
 // and keep the best. Academic search runs by default, and "nothing relevant" is a *valid result*: it is
 // logged and reported, never an error.
 
+import { screenUntrusted } from "../osa/untrusted.ts";
 import type { EventSink } from "../osa/events.ts";
 import { dedupePapers, fromArxiv, fromOpenAlex, fromS2 } from "./dedupe.ts";
 import type { PaperRecord } from "./dedupe.ts";
@@ -119,7 +120,18 @@ export async function runAcademicSearch(opts: AcademicOptions): Promise<Academic
     notes.push("No academic queries were planned for this project.");
     await opts.events.emit("academic_query", { query: null, skipped: "no academic queries were planned" });
   }
-  const papers = rankPapers(dedupePapers(all)).slice(0, opts.keep ?? 8);
+  const ranked = rankPapers(dedupePapers(all)).slice(0, opts.keep ?? 8);
+  // Titles and abstracts are attacker-controllable (anyone can post to arXiv): strip planted instructions before they are stored,
+  // quoted into a prompt, or listed in the report.
+  const papers: PaperRecord[] = [];
+  for (const p of ranked) {
+    const source = p.url;
+    papers.push({
+      ...p,
+      title: await screenUntrusted({ text: p.title, kind: "paper title", source, events: opts.events, grow: false }),
+      abstract: await screenUntrusted({ text: p.abstract, kind: "paper abstract", source, events: opts.events }),
+    });
+  }
   if (papers.length === 0) notes.push("No relevant academic papers were found; this is a valid result, not a failure.");
   return { queries: reports, papers, noneRelevant: papers.length === 0, notes };
 }
