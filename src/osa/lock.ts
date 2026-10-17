@@ -144,11 +144,17 @@ export async function lockBabyPrd(opts: LockOptions): Promise<LockOutcome> {
   }
 }
 
+/** The hash and path of the PRD as the running process saw them at lock time (never read back from disk). */
+export interface PinnedLock {
+  readonly sha256: string;
+  readonly prd_path: string;
+}
+
 /**
  * Hard-fails if the locked PRD changed (or vanished) since `prd_locked`. Call before every build phase and
  * at the end of the run. The mismatch is {@link PrdLockViolationError}: never retried, never repaired.
  */
-export async function assertPrdUnchanged(repoDir: string, runId: string, where: string, events?: EventSink): Promise<PrdLockRecord> {
+export async function assertPrdUnchanged(repoDir: string, runId: string, where: string, events?: EventSink, pinned?: PinnedLock): Promise<PrdLockRecord> {
   let record: PrdLockRecord;
   try {
     record = PrdLockRecord.parse(JSON.parse(await readFile(prdLockRecordPath(repoDir, runId), "utf8")));
@@ -163,6 +169,20 @@ export async function assertPrdUnchanged(repoDir: string, runId: string, where: 
       runId,
       where,
     });
+  }
+  // The lock record is a file in the repository, beside the PRD it protects -- an agent that rewrites the PRD can rewrite the record
+  // to match. The hash the PROCESS saw at lock time (`pinned`, held in OSA's memory) is the one an agent cannot reach.
+  if (pinned !== undefined && (record.sha256 !== pinned.sha256 || record.prd_path !== pinned.prd_path)) {
+    throw new PrdLockViolationError(
+      `The lock record for run ${runId} no longer matches the hash and path pinned when the PRD was locked (${where}): the record claims sha256 ${record.sha256} at "${record.prd_path}", but the PRD was locked as ${pinned.sha256} at "${pinned.prd_path}". Something rewrote the lock record.`,
+      { runId, where, pinned: pinned.sha256, record: record.sha256 },
+    );
+  }
+  if (pinned !== undefined && actual !== pinned.sha256) {
+    throw new PrdLockViolationError(
+      `The locked PRD "${pinned.prd_path}" changed after it was locked (${where}): pinned sha256 ${pinned.sha256}, found ${actual}. The locked PRD is immutable for the run; later phases may read it but never rewrite it.`,
+      { runId, where, expected: pinned.sha256, actual },
+    );
   }
   if (actual !== record.sha256) {
     throw new PrdLockViolationError(

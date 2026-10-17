@@ -244,6 +244,10 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     };
   }
 
+  // Pin the locked hash in THIS process's memory. The on-disk lock record sits in the repository beside the PRD, so an agent that
+  // rewrites the PRD could rewrite the record to match; only this copy is out of its reach (Suite 4).
+  const pinned = { sha256: outcome.record.sha256, prd_path: outcome.record.prd_path };
+
   // The harness hashes artifacts_read at head_before, so the locked PRD must be committed before dispatch.
   await commitPaths(opts.repoDir, `chore: lock baby PRD for OSA run ${runId} (multi-loopr)`, [prdPath]);
 
@@ -252,7 +256,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   const trimDeps: HandoffDeps = { trimmer: resolved.trimmer, events, defaultBudgetTokens: config.trim.budgetTokens, engineNote: resolved.note };
 
   // ---- research (unattended from here on; the locked PRD is re-verified between every stage) ----
-  await assertPrdUnchanged(opts.repoDir, runId, "before research", events);
+  await assertPrdUnchanged(opts.repoDir, runId, "before research", events, pinned);
   const research: ResearchStageResult = await runResearchStage({
     repoDir: opts.repoDir,
     runId,
@@ -263,7 +267,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     ...(deps.research ?? {}),
   });
   warnings.push(...research.warnings);
-  await assertPrdUnchanged(opts.repoDir, runId, "after research", events);
+  await assertPrdUnchanged(opts.repoDir, runId, "after research", events, pinned);
 
   // ---- spec (research output -> spec input is a trimmed handoff; the PRD itself is passed verbatim) ----
   const prdMarkdown = await readFile(prdAbs, "utf8");
@@ -346,7 +350,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   }
 
   await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId} (multi-loopr)`, [specDirRel(runId)]);
-  await assertPrdUnchanged(opts.repoDir, runId, "after spec", events);
+  await assertPrdUnchanged(opts.repoDir, runId, "after spec", events, pinned);
 
   const researchSummary: NonNullable<OsaRunReport["research"]> = {
     skipped: research.skipped,
@@ -458,13 +462,13 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
 
   const hooks: DrivePhaseHooks = {
     beforePhase: async (ctx) => {
-      await assertPrdUnchanged(opts.repoDir, runId, `before phase ${String(ctx.phase)}`, events);
+      await assertPrdUnchanged(opts.repoDir, runId, `before phase ${String(ctx.phase)}`, events, pinned);
     },
     afterPhase: async (ctx, result) => {
       // A tampered PRD is a hard failure -- but step 14 still reports the phase first, so the person is told.
       let violation: unknown = null;
       try {
-        await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events);
+        await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events, pinned);
       } catch (err) {
         violation = err;
       }
@@ -555,7 +559,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
   });
   await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId} (multi-loopr)`, [summaryPath]);
-  await assertPrdUnchanged(opts.repoDir, runId, "end of run", events);
+  await assertPrdUnchanged(opts.repoDir, runId, "end of run", events, pinned);
 
   await recordMemory({
     outcome: driven.ok && !applicationFailed ? "finished" : "stopped",
