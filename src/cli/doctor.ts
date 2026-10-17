@@ -13,6 +13,8 @@ import { AuthProbeStateSchema, ProviderIdSchema } from "../domain/run.ts";
 import type { PreflightReport } from "../ports/provider-adapter.ts";
 import type { BoundaryViolation } from "../verify/boundary.ts";
 import { listScannedSourceFiles, scanBoundary } from "../verify/boundary.ts";
+import type { BuildFreshness } from "../verify/build-stamp.ts";
+import { checkBuildFreshness } from "../verify/build-stamp.ts";
 import type { ToolCheck } from "../verify/preflight.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
@@ -58,6 +60,17 @@ export const DoctorReport = z.strictObject({
     violations: z.array(BoundaryViolationSchema),
   }),
   lock: z.strictObject({ acquirable: z.boolean(), detail: z.string() }),
+  /** Is the compiled `dist/` (which the MCP server runs) in step with `src/`? Absent for `--providers`. Additive. */
+  build: z
+    .strictObject({
+      status: z.enum(["fresh", "stale", "missing", "process-stale", "not-applicable"]),
+      detail: z.string(),
+      source_hash: z.string().nullable(),
+      dist_hash: z.string().nullable(),
+    })
+    .optional(),
+  /** Non-fatal findings (a stale build). They never change `ok` or the exit code. Additive. */
+  warnings: z.array(z.string()).optional(),
   problems: z.array(z.string()),
 });
 
@@ -158,6 +171,7 @@ function computeExitCode(input: {
 export async function runDoctor(
   repoRoot: string,
   opts: DoctorOptions,
+  deps: { readonly buildCheck?: () => BuildFreshness } = {},
 ): Promise<{ report: DoctorReport; exitCode: number }> {
   const generatedAt = new Date().toISOString();
   const problems: string[] = [];
@@ -189,6 +203,13 @@ export async function runDoctor(
     }
   }
 
+  const warnings: string[] = [];
+  let build: BuildFreshness | undefined;
+  if (runBoundary) {
+    build = (deps.buildCheck ?? checkBuildFreshness)();
+    if (build.status !== "fresh" && build.status !== "not-applicable") warnings.push(`Build is ${build.status}: ${build.detail}`);
+  }
+
   let lockAcquirable = true;
   let lockDetail = "not checked";
   if (runLockSmokeTest) {
@@ -218,6 +239,8 @@ export async function runDoctor(
     providers: providerReports.map((p) => ({ ...p, problems: [...p.problems] })),
     boundary: { filesScanned: boundaryFilesScanned, violations: [...boundaryViolations] },
     lock: { acquirable: lockAcquirable, detail: lockDetail },
+    ...(build !== undefined ? { build } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
     problems,
   };
 

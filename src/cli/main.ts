@@ -450,6 +450,8 @@ export function renderHumanReport(report: DoctorReport): string {
       `${String(report.boundary.violations.length)} violation(s)`,
   );
   lines.push(`lock: ${report.lock.acquirable ? "acquirable" : "not acquirable"} (${report.lock.detail})`);
+  if (report.build !== undefined) lines.push(`build: ${report.build.status} (${report.build.detail})`);
+  for (const w of report.warnings ?? []) lines.push(`WARNING: ${w}`);
   if (report.problems.length > 0) {
     lines.push("");
     lines.push("Problems:");
