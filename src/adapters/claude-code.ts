@@ -178,7 +178,7 @@ export class ClaudeCodeAdapter implements ProviderAdapter, TextCapableAdapter {
     // Read-only by construction: no Edit/Write tool is ever offered. `Bash` is added only for an explicit
     // `execute` call (the application agent), which callers point at a disposable copy of the repository.
     // A call that reaches the open web gets ONLY the web tools: no Read/Glob/Grep, so planted page text cannot make it read a
-    // local file and send it out through a fetch (Suite 2). Repository-reading calls never get the web tools.
+    // local file and send it out through a web request. Repository-reading calls never get the web tools.
     const tools = req.webSearch ? "WebSearch,WebFetch" : ["Read", "Glob", "Grep", ...(req.execute === true ? ["Bash"] : [])].join(",");
     const args: string[] = [
       "-p",
