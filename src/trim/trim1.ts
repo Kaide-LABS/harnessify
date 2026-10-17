@@ -41,8 +41,9 @@ export function parseTrimStderr(stderr: string): { readonly kind: "cut" } | { re
  * into one `… N lines …` marker. Pure; the result contains every protected input line, in original order.
  */
 export function restoreProtectedLines(input: string, engineOutput: string, keep: readonly string[]): { readonly output: string; readonly removedLines: number } {
-  const inLines = input.split("\n");
-  const outLines = engineOutput.split("\n");
+  // The final newline terminates the last line; it does not start an extra empty one (that phantom line was counted as "removed").
+  const inLines = input.replace(/\n$/, "").split("\n");
+  const outLines = engineOutput.replace(/\n$/, "").split("\n");
   const result: string[] = [];
   let j = 0;
   let run = 0;
