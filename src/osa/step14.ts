@@ -157,17 +157,45 @@ export function hasSummaryHeadings(text: string): boolean {
   return SUMMARY_HEADINGS.every((h) => new RegExp(`^##\\s+${h}\\s*$`, "m").test(text));
 }
 
-/** The deterministic fallback summary (used when the model call fails or ignores the format). Pure. */
+/**
+ * True iff `text` contains something a non-engineer should not be shown: a file path, a source/data file name, a git hash, code, a stack
+ * trace or error class, a JSON parse complaint, an exit code, or a command to run. The step-14 note and the run summary are for the
+ * person who asked for the software (OSA_DIRECTIVE.md "Plain-language surfaces"); raw detail belongs under "For engineers". Pure.
+ */
+export function looksTechnical(text: string): boolean {
+  return (
+    /[A-Za-z]:[\x5c/]/.test(text) ||
+    /(?:^|[\s(])(?:\.{0,2}\/)?[\w.-]+\/[\w./-]+\.[A-Za-z0-9]{1,5}\b/.test(text) ||
+    /\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|jsonl|py|md|toml|ya?ml|sh|exe|cmd|lock|txt|csv)\b/.test(text) ||
+    /\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b/i.test(text) ||
+    /```/.test(text) ||
+    /\b(?:ENOENT|EACCES|EEXIST|TypeError|ReferenceError|SyntaxError|RangeError|Traceback|stack trace|Unexpected token|JSON\.parse|at position \d+|exit(?:ed)? (?:with )?(?:code )?\d+|exit code)\b/i.test(text) ||
+    /`[^`\n]+`/.test(text)
+  );
+}
+
+/** `text` if it is fit to show a non-engineer, else `fallback`. Pure. */
+function plainOr(text: string, fallback: string): string {
+  return looksTechnical(text) ? fallback : text;
+}
+
+/** The deterministic fallback summary (used when the model call fails or ignores the format). Never carries raw technical text. Pure. */
 export function deterministicSummary(f: PhaseFacts): string {
-  const built = f.work.length > 0 ? f.work.map((w) => `- ${w.workDone}`) : ["- The agents did not record what they built in this stage."];
+  const work = f.work.map((w) => plainOr(w.workDone, "")).filter((w) => w !== "");
+  const built = work.length > 0 ? work.map((w) => `- ${w}`) : f.work.length > 0 ? ["- The agents did not record what they built in this stage in plain terms."] : ["- The agents did not record what they built in this stage."];
   const decided = f.commitSubjects.length > 0 ? [`- ${String(f.commitSubjects.length)} change(s) were saved to the project's history.`] : ["- No changes were saved to the project's history in this stage."];
   const uncertain: string[] = [];
-  if (!f.ok) uncertain.push(`- This stage did NOT finish${f.haltMessage !== null ? `: ${f.haltMessage}` : "."}`);
-  for (const p of f.problems) uncertain.push(`- ${p}`);
-  for (const q of f.openQuestions) uncertain.push(`- Open question: ${q}`);
-  for (const w of f.warnings) uncertain.push(`- Note: ${w}`);
+  const halt = f.haltMessage === null ? null : plainOr(f.haltMessage, "");
+  if (!f.ok) uncertain.push(`- This stage did NOT finish${halt !== null && halt !== "" ? `: ${halt}` : "."}`);
+  // Plain problems ("continuity failed twice") are shown as written; technical ones (paths, JSON errors, hashes) are only COUNTED here.
+  const plainProblems = f.problems.filter((p) => !looksTechnical(p));
+  for (const p of plainProblems) uncertain.push(`- ${p}`);
+  const technical = f.problems.length - plainProblems.length + f.warnings.filter((w) => looksTechnical(w)).length + (f.haltMessage !== null && halt === "" ? 1 : 0);
+  if (technical > 0) uncertain.push(`- ${String(technical)} technical problem(s) were recorded; the detail is under "For engineers" at the end of the summary.`);
+  for (const q of f.openQuestions) uncertain.push(looksTechnical(q) ? '- An open question was recorded (see "For engineers").' : `- Open question: ${q}`);
+  for (const w of f.warnings) if (!looksTechnical(w)) uncertain.push(`- Note: ${w}`);
   if (uncertain.length === 0) uncertain.push("- Nothing was flagged as uncertain.");
-  return [`## What was built`, ...built, "", `## What was decided`, ...decided, "", `## What is uncertain`, ...uncertain, ""].join("\n");
+  return ["## What was built", ...built, "", "## What was decided", ...decided, "", "## What is uncertain", ...uncertain, ""].join("\n");
 }
 
 /** Inputs of {@link runStep14}. */
@@ -247,7 +275,8 @@ export async function runStep14(input: Step14Input): Promise<Step14Result> {
     },
     `step14-summary-${String(input.phase)}`,
   );
-  if (call.outcome.ok && call.outcome.text !== null && hasSummaryHeadings(call.outcome.text)) {
+  // A model-written note is only used if it has the headings AND carries no raw technical text (the model is fed the raw facts).
+  if (call.outcome.ok && call.outcome.text !== null && hasSummaryHeadings(call.outcome.text) && !looksTechnical(call.outcome.text)) {
     summary = `${call.outcome.text.trim()}\n`;
     source = "model";
   } else {

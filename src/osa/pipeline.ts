@@ -92,6 +92,9 @@ export interface OsaDeps {
   readonly sandboxFactory?: (repoDir: string) => Promise<Sandbox>;
 }
 
+/** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
+const PRD_CHANGED_PLAIN = "The locked PRD file changed after it was locked, so the build was stopped to protect what you approved.";
+
 function defaultCanExecute(p: ProviderId): boolean {
   const a = ADAPTER_REGISTRY[p];
   return isTextCapable(a) && a.textCapabilities.execute;
@@ -493,7 +496,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
         events,
         trim: trimDeps,
         earlier: oneLiners,
-        ...(violation !== null ? { extraProblems: [violation instanceof Error ? violation.message : String(violation)] } : {}),
+        ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
       });
       stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
       phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
