@@ -15,7 +15,7 @@ import { writeTempConfigFile } from "../temp-config.ts";
 /** Tool description surfaced in `tools/list`, per PHASE_8_SPEC.md §4.4. */
 export const DRIVE_TOOL_DESCRIPTION =
   "Dispatch a target build's own phases sequentially, one runDispatch() call per phase, halting on the " +
-  "first ambiguous or incoherent filesystem read. Equivalent to `multi-loopr drive --config <path> --json`.";
+  "first ambiguous or incoherent filesystem read. Equivalent to `osa drive --config <path> --json`.";
 
 /**
  * Translates a `DriveReport` into a successful `CallToolResult`. Pure -- exported for direct unit

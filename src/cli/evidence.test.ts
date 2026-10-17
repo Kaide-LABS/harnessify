@@ -278,7 +278,7 @@ test("CLI: multi-loopr evidence without --json prints a human-readable report me
   try {
     const { exitCode, stdout } = await runMain(["evidence", "--repo-dir", dir, "--run-id", RUN_ID]);
     assert.equal(exitCode, 13);
-    assert.match(stdout, /^multi-loopr evidence --/);
+    assert.match(stdout, /^osa evidence --/);
     assert.match(stdout, /AC1/);
     assert.match(stdout, /AC2/);
     assert.match(stdout, /AC3/);

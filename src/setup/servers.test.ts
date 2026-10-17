@@ -20,7 +20,7 @@ function fail(): RawInvocationResult {
 test("SETUP_SERVERS is exactly the three catalog entries, in order, multi-loopr first", () => {
   assert.deepStrictEqual(
     SETUP_SERVERS.map((s) => s.id),
-    ["multi-loopr", "arxiv-mcp", "paper-search-mcp"],
+    ["osa", "arxiv-mcp", "paper-search-mcp"],
   );
   assert.equal(SETUP_SERVERS[0]?.required, true);
   assert.equal(SETUP_SERVERS[1]?.required, false);

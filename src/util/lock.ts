@@ -114,7 +114,7 @@ export async function reclaimIfStaleOrThrow(lockPath: string, killFn: KillProbeF
 
   const parsed = parseLockInfo(raw);
   if (parsed === null) {
-    process.stderr.write(`multi-loopr: lock file ${lockPath} is corrupt; treating as stale.\n`);
+    process.stderr.write(`osa: lock file ${lockPath} is corrupt; treating as stale.\n`);
   } else {
     const localHost = hostname();
     if (parsed.host !== localHost) {

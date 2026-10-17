@@ -31,7 +31,7 @@ export type DoctorToolInput = z.infer<typeof DoctorToolInput>;
 /** Tool description surfaced in `tools/list`, per PHASE_8_SPEC.md §4.4. */
 export const DOCTOR_TOOL_DESCRIPTION =
   "Full health check (or, with only set, boundary scan or provider preflight alone): toolchain, both " +
-  "providers, the boundary scan, and a lock smoke test. Equivalent to `multi-loopr doctor --json`.";
+  "providers, the boundary scan, and a lock smoke test. Equivalent to `osa doctor --json`.";
 
 /**
  * Translates a `DoctorReport` into a successful `CallToolResult`. Pure -- exported for direct unit

@@ -6,6 +6,7 @@
 // report schema, a function returning `{ report, exitCode }`, and never a call to `process.exit`.
 
 import { z } from "zod";
+import { LEGACY_MCP_SERVER_NAME, MCP_SERVER_NAME } from "../domain/brand.ts";
 import { ExitCode, InternalError } from "../domain/errors.ts";
 import { IsoUtc } from "../domain/relay.ts";
 import { ServerSetupResult } from "../domain/setup.ts";
@@ -106,7 +107,7 @@ function outcomeLabel(outcome: SetupOutcome): string {
 export function renderSetupHumanReport(report: SetupReport): string {
   const lines: string[] = [];
   lines.push(
-    `multi-loopr setup -- ${report.ok ? "OK" : "PROBLEMS FOUND"} (${report.scope} scope, generated ${report.generated_at})`,
+    `osa setup -- ${report.ok ? "OK" : "PROBLEMS FOUND"} (${report.scope} scope, generated ${report.generated_at})`,
   );
   lines.push("");
   lines.push(`claude CLI: ${report.agent_cli.found ? (report.agent_cli.version ?? "unknown") : "not found"}`);
@@ -144,8 +145,8 @@ function optionalNote(id: SetupServerId, result: { readonly outcome: SetupOutcom
             ? "the check was inconclusive"
             : "it was not registered";
   return (
-    `${id} was not registered: ${reason}. multi-loopr does not require it -- every multi-loopr ` +
-    `command works exactly the same without it. To add it later: install it, then re-run \`multi-loopr setup\`.`
+    `${id} was not registered: ${reason}. osa does not require it -- every osa ` +
+    `command works exactly the same without it. To add it later: install it, then re-run \`osa setup\`.`
   );
 }
 
@@ -207,7 +208,7 @@ async function attemptServer(
       command: launch.command,
       args: [...launch.args],
       detail: `claude mcp add exited ${String(addRaw.exitCode)} (signal ${String(addRaw.signal)}): ${addRaw.stderr.slice(0, 2000)}`,
-      remediation: "Check the error above and re-run `multi-loopr setup` once it is resolved.",
+      remediation: "Check the error above and re-run `osa setup` once it is resolved.",
     };
   }
   if (add === "indeterminate") {
@@ -220,7 +221,7 @@ async function attemptServer(
       command: launch.command,
       args: [...launch.args],
       detail: "`claude mcp add` did not produce a conclusive answer (timed out); registration state unknown",
-      remediation: "Re-run `multi-loopr setup` and check `claude mcp get " + def.id + "` directly.",
+      remediation: "Re-run `osa setup` and check `claude mcp get " + def.id + "` directly.",
     };
   }
 
@@ -239,7 +240,7 @@ async function attemptServer(
       outcome === "registered"
         ? "registered and confirmed present in the agent's configuration"
         : "`claude mcp add` reported success, but the post-add `claude mcp get` did not confirm it",
-    remediation: outcome === "registered" ? null : "Re-run `multi-loopr setup`, or run `claude mcp get " + def.id + "` yourself to inspect the entry.",
+    remediation: outcome === "registered" ? null : "Re-run `osa setup`, or run `claude mcp get " + def.id + "` yourself to inspect the entry.",
   };
 }
 
@@ -266,7 +267,7 @@ export async function runSetupCommand(
       command: null,
       args: null,
       detail: "the claude CLI was not found on PATH; nothing was attempted",
-      remediation: "Install the Claude Code CLI and sign in yourself; multi-loopr never installs or signs in on your behalf. Then re-run `multi-loopr setup`.",
+      remediation: "Install the Claude Code CLI and sign in yourself; osa never installs or signs in on your behalf. Then re-run `osa setup`.",
     }));
     const exitCode = computeSetupExitCode({ agentCliFound: false, selfOutcome: "skipped-no-agent-cli" });
     const report: SetupReport = {
@@ -277,7 +278,7 @@ export async function runSetupCommand(
       scope: "user",
       agent_cli: { found: false, version: null },
       servers,
-      problems: ["The claude CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf."],
+      problems: ["The claude CLI was not found on PATH. Install it and sign in yourself; osa never installs or signs in on your behalf."],
       notes: [],
     };
     return { report, exitCode };
@@ -300,7 +301,7 @@ export async function runSetupCommand(
         command: null,
         args: null,
         detail: `unexpected error while attempting registration: ${err instanceof Error ? err.message : String(err)}`,
-        remediation: "Re-run `multi-loopr setup`.",
+        remediation: "Re-run `osa setup`.",
       });
     }
     // The loop never breaks, never returns early -- one server's failure never prevents the
@@ -310,9 +311,9 @@ export async function runSetupCommand(
   const notes: string[] = [];
   const problems: string[] = [];
   for (const result of results) {
-    if (result.id === "multi-loopr") {
+    if (result.id === "osa") {
       if (result.outcome !== "registered" && result.outcome !== "already-registered") {
-        problems.push(`multi-loopr's own server was not successfully registered (${result.outcome}): ${result.detail}`);
+        problems.push(`osa's own server was not successfully registered (${result.outcome}): ${result.detail}`);
       }
       continue;
     }
@@ -322,7 +323,23 @@ export async function runSetupCommand(
     }
   }
 
-  const selfResult = results.find((r) => r.id === "multi-loopr");
+  // The pre-rename MCP server name stays *accepted* for one release: a registration under it launches
+  // the very same `mcp` entry point and keeps working. We never remove it (non-destructive); we only
+  // tell the operator it exists so they can migrate when convenient.
+  try {
+    const legacy = interpretMcpGetResult(await mcpGet(LEGACY_MCP_SERVER_NAME, deps ?? {}));
+    if (legacy === "present") {
+      notes.push(
+        `A legacy MCP registration named "${LEGACY_MCP_SERVER_NAME}" still exists and keeps working for this ` +
+          `release. To finish migrating: \`claude mcp remove ${LEGACY_MCP_SERVER_NAME}\` (the new "${MCP_SERVER_NAME}" ` +
+          `registration above replaces it).`,
+      );
+    }
+  } catch {
+    // Advisory only -- never affects the outcome or exit code.
+  }
+
+  const selfResult = results.find((r) => r.id === "osa");
   const selfOutcome: SetupOutcome = selfResult?.outcome ?? "indeterminate";
   const exitCode = computeSetupExitCode({ agentCliFound: true, selfOutcome });
 

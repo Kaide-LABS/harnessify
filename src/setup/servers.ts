@@ -27,7 +27,7 @@ export interface SetupServerDefinition {
  * go wrong.
  */
 export const SETUP_SERVERS: readonly SetupServerDefinition[] = [
-  { id: "multi-loopr", kind: "self", required: true, pypiName: null, moduleName: null },
+  { id: "osa", kind: "self", required: true, pypiName: null, moduleName: null },
   {
     id: "arxiv-mcp",
     kind: "optional",
@@ -166,8 +166,8 @@ export function resolveServerLaunch(
     if (isUnsafeEntryPath(entryPath)) {
       return {
         kind: "unavailable",
-        reason: `the multi-loopr CLI entry path "${entryPath}" cannot be safely written into a spawned command (not absolute, or contains a quote, or ends in a backslash)`,
-        remediation: "Reinstall multi-loopr so its entry module resolves to a safe absolute path, then re-run `multi-loopr setup`.",
+        reason: `the osa CLI entry path "${entryPath}" cannot be safely written into a spawned command (not absolute, or contains a quote, or ends in a backslash)`,
+        remediation: "Reinstall osa so its entry module resolves to a safe absolute path, then re-run `osa setup`.",
       };
     }
     return facts.nodeOnPath
@@ -188,7 +188,7 @@ export function resolveServerLaunch(
     reason: `neither \`uvx\` nor a Python interpreter that can import \`${def.moduleName ?? "unknown"}\` was found`,
     remediation:
       def.pypiName !== null
-        ? `Install it yourself, e.g. \`uv tool install ${def.pypiName}\` or \`pip install ${def.pypiName}\`, then re-run \`multi-loopr setup\`.`
-        : "Install the required package yourself, then re-run `multi-loopr setup`.",
+        ? `Install it yourself, e.g. \`uv tool install ${def.pypiName}\` or \`pip install ${def.pypiName}\`, then re-run \`osa setup\`.`
+        : "Install the required package yourself, then re-run `osa setup`.",
   };
 }

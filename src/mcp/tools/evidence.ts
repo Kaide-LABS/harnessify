@@ -28,7 +28,7 @@ export type EvidenceToolInput = z.infer<typeof EvidenceToolInput>;
 /** Tool description surfaced in `tools/list`, per PHASE_8_SPEC.md §4.4. */
 export const EVIDENCE_TOOL_DESCRIPTION =
   "Re-derive AC1/AC2/AC3 evidence for a completed run from its persisted handoff records. Equivalent to " +
-  "`multi-loopr evidence --repo-dir <path> --run-id <uuid> [--final-phase] --json`.";
+  "`osa evidence --repo-dir <path> --run-id <uuid> [--final-phase] --json`.";
 
 /**
  * Translates an `EvidenceReport` into a successful `CallToolResult`. Pure -- exported for direct

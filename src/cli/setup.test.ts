@@ -64,17 +64,34 @@ test("AC1-a: one setup run configures all three servers -- exact 6-call argv seq
   // calls are asserted for exact sequence here -- the launcher-probe calls (uvx/node/python) all
   // happen once, up front, before the per-server loop begins.
   const claudeArgvs = recordedCalls.filter((c) => c.command === "claude").map((c) => c.args.join(" "));
-  const expectedNames = ["multi-loopr", "arxiv-mcp", "paper-search-mcp"];
+  const expectedNames = ["osa", "arxiv-mcp", "paper-search-mcp"];
   let i = 0;
   for (const name of expectedNames) {
     assert.ok(claudeArgvs[i]?.startsWith(`mcp add --scope user --transport stdio ${name} --`), `expected add for ${name}, got ${claudeArgvs[i]}`);
     assert.ok(claudeArgvs[i + 1]?.startsWith(`mcp get ${name}`), `expected post-check get for ${name}, got ${claudeArgvs[i + 1]}`);
     i += 2;
   }
-  assert.equal(claudeArgvs.length, 6); // 3 servers x (add, post-check)
+  // 3 servers x (add, post-check), then one advisory probe for the legacy "multi-loopr" registration.
+  assert.equal(claudeArgvs.length, 7);
+  assert.equal(claudeArgvs[6], "mcp get multi-loopr");
+  // That probe reported "present" (the fake answers every get with exit 0), so the migration note appears.
+  assert.ok(report.notes.some((n) => n.includes('legacy MCP registration named "multi-loopr"') && n.includes("claude mcp remove multi-loopr")));
 });
 
-test("AC1-b: multi-loopr's command/args reflect nodeOnPath true/false", async () => {
+test("legacy MCP server name: an absent legacy registration produces no note, and never affects the exit code", async () => {
+  const runProcess = async (o: RunProcessOptions): Promise<RawInvocationResult> => {
+    if (o.command === "claude" && o.args[0] === "mcp" && o.args[1] === "get" && o.args[2] === "multi-loopr") return fakeResult({ exitCode: 1 });
+    return fakeResult({ exitCode: 0 });
+  };
+  const { report, exitCode } = await runSetupCommand(
+    { json: false, entryPath: ENTRY_PATH },
+    { runProcess, checkProviderCli: async () => ({ found: true, version: "2.1.211" }) },
+  );
+  assert.equal(exitCode, ExitCode.OK);
+  assert.ok(!report.notes.some((n) => n.includes("legacy MCP registration")));
+});
+
+test("AC1-b: osa's command/args reflect nodeOnPath true/false", async () => {
   async function run(nodeExitCode: number): Promise<SetupReport> {
     const runProcess = async (o: RunProcessOptions): Promise<RawInvocationResult> => {
       if (o.command === "uvx") return fakeResult({ exitCode: 1 });
@@ -91,12 +108,12 @@ test("AC1-b: multi-loopr's command/args reflect nodeOnPath true/false", async ()
   }
 
   const withNode = await run(0);
-  const selfWithNode = withNode.servers.find((s) => s.id === "multi-loopr");
+  const selfWithNode = withNode.servers.find((s) => s.id === "osa");
   assert.equal(selfWithNode?.command, "node");
   assert.deepStrictEqual(selfWithNode?.args, [ENTRY_PATH, "mcp"]);
 
   const withoutNode = await run(1);
-  const selfWithoutNode = withoutNode.servers.find((s) => s.id === "multi-loopr");
+  const selfWithoutNode = withoutNode.servers.find((s) => s.id === "osa");
   assert.equal(selfWithoutNode?.command, process.execPath);
 });
 
@@ -136,7 +153,7 @@ test("AC2-a: an isolated arxiv-mcp add failure is named, and the other two still
   assert.equal(arxiv?.outcome, "failed");
   assert.ok(arxiv?.detail.includes("1"));
   assert.ok(arxiv?.detail.includes("distinctive-arxiv-failure"));
-  const self = report.servers.find((s) => s.id === "multi-loopr");
+  const self = report.servers.find((s) => s.id === "osa");
   const paper = report.servers.find((s) => s.id === "paper-search-mcp");
   assert.equal(self?.outcome, "registered");
   assert.equal(paper?.outcome, "registered");
@@ -145,7 +162,7 @@ test("AC2-a: an isolated arxiv-mcp add failure is named, and the other two still
   assert.equal(report.problems.length, 0);
 });
 
-test("AC2-b: a multi-loopr add failure is fatal (exit SETUP_FAILED), but both optional servers were still attempted and registered", async () => {
+test("AC2-b: a osa add failure is fatal (exit SETUP_FAILED), but both optional servers were still attempted and registered", async () => {
   const addCalls: string[] = [];
   const runProcess = async (o: RunProcessOptions): Promise<RawInvocationResult> => {
     if (o.command === "uvx") return fakeResult({ exitCode: 0 });
@@ -154,7 +171,7 @@ test("AC2-b: a multi-loopr add failure is fatal (exit SETUP_FAILED), but both op
     if (o.args[1] === "add") {
       const name = o.args[6] as string;
       addCalls.push(name);
-      if (name === "multi-loopr") return fakeResult({ exitCode: 1, stderr: "self-failure" });
+      if (name === "osa") return fakeResult({ exitCode: 1, stderr: "self-failure" });
       return fakeResult({ exitCode: 0 });
     }
     return fakeResult({ exitCode: 1 });
@@ -167,7 +184,7 @@ test("AC2-b: a multi-loopr add failure is fatal (exit SETUP_FAILED), but both op
 
   assert.equal(exitCode, ExitCode.SETUP_FAILED);
   assert.equal(report.ok, false);
-  assert.ok(report.problems.some((p) => p.includes("multi-loopr")));
+  assert.ok(report.problems.some((p) => p.includes("osa")));
   assert.ok(addCalls.includes("arxiv-mcp"));
   assert.ok(addCalls.includes("paper-search-mcp"));
   const arxiv = report.servers.find((s) => s.id === "arxiv-mcp");
@@ -194,13 +211,13 @@ test("AC2-c (FM-I7): computeSetupExitCode reads only the multi-loopr outcome, ne
   }
 });
 
-test("AC2-d (FM-I1): multi-loopr add ok but post-add get fails -> registered-unverified, exit SETUP_FAILED, distinct rendering", async () => {
+test("AC2-d (FM-I1): osa add ok but post-add get fails -> registered-unverified, exit SETUP_FAILED, distinct rendering", async () => {
   const runProcess = async (o: RunProcessOptions): Promise<RawInvocationResult> => {
     if (o.command === "uvx") return fakeResult({ exitCode: 0 });
     if (o.command === "node") return fakeResult({ exitCode: 0 });
     if (o.args[1] === "get") {
       const name = o.args[2] as string;
-      if (name === "multi-loopr") {
+      if (name === "osa") {
         // post-add get fails to confirm.
         return fakeResult({ exitCode: 1 });
       }
@@ -215,12 +232,12 @@ test("AC2-d (FM-I1): multi-loopr add ok but post-add get fails -> registered-unv
     { runProcess, checkProviderCli: async () => ({ found: true, version: "2.1.211" }) },
   );
 
-  const self = report.servers.find((s) => s.id === "multi-loopr");
+  const self = report.servers.find((s) => s.id === "osa");
   assert.equal(self?.outcome, "registered-unverified");
   assert.equal(exitCode, ExitCode.SETUP_FAILED);
 
-  const registeredReport: SetupReport = { ...report, servers: report.servers.map((s) => (s.id === "multi-loopr" ? { ...s, outcome: "registered" as const } : s)) };
-  const failedReport: SetupReport = { ...report, servers: report.servers.map((s) => (s.id === "multi-loopr" ? { ...s, outcome: "failed" as const } : s)) };
+  const registeredReport: SetupReport = { ...report, servers: report.servers.map((s) => (s.id === "osa" ? { ...s, outcome: "registered" as const } : s)) };
+  const failedReport: SetupReport = { ...report, servers: report.servers.map((s) => (s.id === "osa" ? { ...s, outcome: "failed" as const } : s)) };
   const unverifiedRendered = renderSetupHumanReport(report);
   const registeredRendered = renderSetupHumanReport(registeredReport);
   const failedRendered = renderSetupHumanReport(failedReport);
@@ -234,9 +251,10 @@ test("FM-I8: both optional servers skipped-launcher-unavailable -> zero problems
     if (o.command === "node") return fakeResult({ exitCode: 0 });
     if (o.command === "py" || o.command === "python" || o.command === "python3") return fakeResult({ exitCode: 1 });
     if (o.args[1] === "get") {
-      // Only multi-loopr is ever resolved (the two optional servers never reach a `get`/`add` call
-      // at all, since resolveServerLaunch returns "unavailable" for them first).
-      return fakeResult({ exitCode: 0 });
+      // Only osa is ever resolved (the two optional servers never reach a `get`/`add` call at all,
+      // since resolveServerLaunch returns "unavailable" for them first). The advisory legacy-name
+      // probe is answered "absent" so it adds no note here.
+      return fakeResult({ exitCode: o.args[2] === "multi-loopr" ? 1 : 0 });
     }
     if (o.args[1] === "add") return fakeResult({ exitCode: 0 });
     return fakeResult({ exitCode: 1 });
@@ -269,7 +287,7 @@ test("FM-I6: an unexpected throw during one server's attempt converts to that se
   assert.equal(report.servers.length, 3);
   const arxiv = report.servers.find((s) => s.id === "arxiv-mcp");
   assert.equal(arxiv?.outcome, "indeterminate");
-  const self = report.servers.find((s) => s.id === "multi-loopr");
+  const self = report.servers.find((s) => s.id === "osa");
   const paper = report.servers.find((s) => s.id === "paper-search-mcp");
   assert.equal(self?.outcome, "registered");
   assert.equal(paper?.outcome, "registered");
@@ -285,7 +303,7 @@ test("FM-I12: an already-registered server (add fails with the scope-specific 'a
     if (o.command === "node") return fakeResult({ exitCode: 0 });
     if (o.args[1] === "get") {
       getCalls.push(o.args[2] as string);
-      return fakeResult({ exitCode: 0 });
+      return fakeResult({ exitCode: o.args[2] === "multi-loopr" ? 1 : 0 });
     }
     if (o.args[1] === "add") {
       const name = o.args[6] as string;
@@ -297,13 +315,14 @@ test("FM-I12: an already-registered server (add fails with the scope-specific 'a
     { json: false, entryPath: ENTRY_PATH },
     { runProcess, checkProviderCli: async () => ({ found: true, version: "2.1.211" }) },
   );
-  assert.equal(getCalls.length, 0);
+  // No post-check get for any registered server; the only get is the advisory legacy-name probe.
+  assert.deepStrictEqual(getCalls, ["multi-loopr"]);
   assert.deepStrictEqual(
     report.servers.map((s) => s.outcome),
     ["already-registered", "already-registered", "already-registered"],
   );
   assert.equal(exitCode, ExitCode.OK);
-  const self = report.servers.find((s) => s.id === "multi-loopr");
+  const self = report.servers.find((s) => s.id === "osa");
   assert.ok(self?.detail.includes("already exists in user config"));
 });
 
@@ -338,7 +357,7 @@ test("renderSetupHumanReport never renders 'registered' as working/connected/rea
     scope: "user",
     agent_cli: { found: true, version: "2.1.211" },
     servers: [
-      { id: "multi-loopr", required: true, outcome: "registered", launcher: "node", command: "node", args: [ENTRY_PATH, "mcp"], detail: "d", remediation: null },
+      { id: "osa", required: true, outcome: "registered", launcher: "node", command: "node", args: [ENTRY_PATH, "mcp"], detail: "d", remediation: null },
       { id: "arxiv-mcp", required: false, outcome: "registered", launcher: "uvx", command: "uvx", args: ["arxiv-mcp-server"], detail: "d", remediation: null },
       { id: "paper-search-mcp", required: false, outcome: "already-registered", launcher: "uvx", command: "uvx", args: ["paper-search-mcp"], detail: "d", remediation: null },
     ],

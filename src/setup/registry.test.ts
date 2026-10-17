@@ -31,8 +31,8 @@ function fakeResult(overrides: Partial<RawInvocationResult> = {}): RawInvocation
 // ---------------------------------------------------------------------------------------------
 
 test("buildMcpAddArgs emits the exact fixed argv shape, --scope user unconditionally", () => {
-  const args = buildMcpAddArgs("multi-loopr", { kind: "node", command: "node", args: ["/x/main.js", "mcp"] });
-  assert.deepStrictEqual(args, ["mcp", "add", "--scope", "user", "--transport", "stdio", "multi-loopr", "--", "node", "/x/main.js", "mcp"]);
+  const args = buildMcpAddArgs("osa", { kind: "node", command: "node", args: ["/x/main.js", "mcp"] });
+  assert.deepStrictEqual(args, ["mcp", "add", "--scope", "user", "--transport", "stdio", "osa", "--", "node", "/x/main.js", "mcp"]);
 });
 
 test("buildMcpGetArgs emits exactly ['mcp', 'get', name]", () => {
@@ -200,7 +200,7 @@ test("FM-I9: renderOptionalResearchNote's non-null output names each server, say
   assert.ok(text.includes("arxiv-mcp"));
   assert.ok(text.includes("paper-search-mcp"));
   assert.ok(text.includes("does not require"));
-  assert.ok(text.includes("multi-loopr setup"));
+  assert.ok(text.includes("osa setup"));
   for (const word of ["error", "ERROR", "failed", "problem", "missing dependency", "required"]) {
     assert.ok(!text.includes(word), `note must not contain "${word}"`);
   }

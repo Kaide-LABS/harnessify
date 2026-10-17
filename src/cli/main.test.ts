@@ -45,7 +45,7 @@ test("-v is an alias for --version", async () => {
 test("--help prints usage to stdout only and exits 0", async () => {
   const { exitCode, stdout, stderr } = await runMain(["--help"]);
   assert.equal(exitCode, 0);
-  assert.match(stdout, /^Usage: multi-loopr/);
+  assert.match(stdout, /^Usage: osa/);
   assert.equal(stderr, "");
 });
 
@@ -88,13 +88,13 @@ test("renderRunHumanReport omits the 'Warnings:' block entirely when report.warn
 test("no arguments at all behaves like --help", async () => {
   const { exitCode, stdout } = await runMain([]);
   assert.equal(exitCode, 0);
-  assert.match(stdout, /^Usage: multi-loopr/);
+  assert.match(stdout, /^Usage: osa/);
 });
 
 test("-h is an alias for --help", async () => {
   const { exitCode, stdout } = await runMain(["-h"]);
   assert.equal(exitCode, 0);
-  assert.match(stdout, /^Usage: multi-loopr/);
+  assert.match(stdout, /^Usage: osa/);
 });
 
 test("an unknown command prints to stderr only and exits 2", async () => {
@@ -208,7 +208,7 @@ test("doctor's human-readable output distinguishes an indeterminate probe from a
 
 test("doctor (no flags) runs the full report and exits per §4.3 precedence", async () => {
   const { exitCode, stdout } = await runMain(["doctor"]);
-  assert.match(stdout, /^multi-loopr doctor --/);
+  assert.match(stdout, /^osa doctor --/);
   // On this machine every provider is now authenticated (Codex signed in; Antigravity via its
   // cached subscription-OAuth session) and the boundary scan is clean, so exit 0 is the only
   // candidate. Updated as this machine's own signed-in state changed.
@@ -230,9 +230,9 @@ test("any flag passed to mcp is a usage error (exit 2)", async () => {
   assert.match(stderr, /Unknown flag for mcp/);
 });
 
-test("USAGE_TEXT contains a multi-loopr mcp line", async () => {
+test("USAGE_TEXT contains an osa mcp line", async () => {
   const { stdout } = await runMain(["--help"]);
-  assert.match(stdout, /multi-loopr mcp\s+Start a local, stdio-only Model Context Protocol server/);
+  assert.match(stdout, /osa mcp\s+Start a local, stdio-only Model Context Protocol server/);
 });
 
 // PHASE_9_SPEC.md §7 FM-I3 reviewer check (c): "parseSetupArgs rejects --scope as an unknown flag
@@ -251,7 +251,7 @@ test("any unrecognized flag passed to setup is a usage error (exit 2)", async ()
   assert.match(stderr, /Unknown flag for setup/);
 });
 
-test("USAGE_TEXT contains a multi-loopr setup line", async () => {
+test("USAGE_TEXT contains an osa setup line", async () => {
   const { stdout } = await runMain(["--help"]);
-  assert.match(stdout, /multi-loopr setup \[--json\]\s+Register multi-loopr's own MCP server/);
+  assert.match(stdout, /osa setup \[--json\]\s+Register osa's own MCP server/);
 });

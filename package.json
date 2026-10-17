@@ -1,11 +1,12 @@
 {
-  "name": "multi-loopr",
-  "version": "0.2.0",
-  "description": "Local, headless harness that runs loopr's spec discipline across Claude Code and Codex CLI, driven by CLI or as a local MCP server.",
+  "name": "osa",
+  "version": "0.3.0",
+  "description": "OSA -- One-Shot Anything (formerly multi-loopr): a local, headless harness that takes one prompt, locks a baby PRD, and runs a cross-provider build across Claude Code, Codex CLI and Antigravity CLI, driven by CLI or as a local MCP server.",
   "type": "module",
   "license": "MIT",
   "bin": {
-    "multi-loopr": "dist/cli/main.js"
+    "osa": "dist/cli/main.js",
+    "multi-loopr": "dist/cli/legacy-alias.js"
   },
   "engines": {
     "node": ">=24.0.0"

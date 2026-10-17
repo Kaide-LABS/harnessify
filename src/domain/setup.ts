@@ -11,7 +11,7 @@ import { z } from "zod";
  * not a free choice -- PRD §8.8.3 records why: the loopr Step 10 research procedure cites tool
  * identifiers (`mcp__arxiv-mcp__search_papers`, etc.) derived from these exact registered names.
  */
-export const SETUP_SERVER_IDS = ["multi-loopr", "arxiv-mcp", "paper-search-mcp"] as const;
+export const SETUP_SERVER_IDS = ["osa", "arxiv-mcp", "paper-search-mcp"] as const;
 
 /** zod schema for {@link SetupServerId}. */
 export const SetupServerIdSchema = z.enum(SETUP_SERVER_IDS);

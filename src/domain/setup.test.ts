@@ -16,7 +16,7 @@ import {
 } from "./setup.ts";
 
 test("SETUP_SERVER_IDS is exactly the fixed, ordered three-server catalog", () => {
-  assert.deepStrictEqual(SETUP_SERVER_IDS, ["multi-loopr", "arxiv-mcp", "paper-search-mcp"]);
+  assert.deepStrictEqual(SETUP_SERVER_IDS, ["osa", "arxiv-mcp", "paper-search-mcp"]);
   for (const id of SETUP_SERVER_IDS) {
     assert.equal(SetupServerIdSchema.safeParse(id).success, true);
   }
@@ -69,7 +69,7 @@ test("ServerSetupResult accepts a well-formed object and rejects an unknown key 
 
 test("ServerSetupResult rejects an invalid outcome enum value", () => {
   const invalid = {
-    id: "multi-loopr",
+    id: "osa",
     required: true,
     outcome: "working", // not a member of SETUP_OUTCOMES
     launcher: "node",

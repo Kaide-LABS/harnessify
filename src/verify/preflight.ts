@@ -373,15 +373,15 @@ export async function checkProviderAuth(id: ProviderId): Promise<AuthProbeResult
 }
 
 const NOT_FOUND_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
-  "claude-code": "Claude Code CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf.",
-  "codex-cli": "Codex CLI was not found on PATH. Install it and sign in yourself; multi-loopr never installs or signs in on your behalf.",
-  "antigravity-cli": "Antigravity CLI (`agy`) was not found on PATH. Install it yourself; multi-loopr never installs or signs in on your behalf.",
+  "claude-code": "Claude Code CLI was not found on PATH. Install it and sign in yourself; osa never installs or signs in on your behalf.",
+  "codex-cli": "Codex CLI was not found on PATH. Install it and sign in yourself; osa never installs or signs in on your behalf.",
+  "antigravity-cli": "Antigravity CLI (`agy`) was not found on PATH. Install it yourself; osa never installs or signs in on your behalf.",
 };
 
 const AUTH_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
-  "claude-code": "Claude Code CLI is not authenticated. Run `claude --help` yourself to find its own sign-in flow; multi-loopr only observes credential state and never signs you in.",
-  "codex-cli": "Codex CLI is not authenticated. Run `codex --help` yourself to find its own sign-in flow, or set CODEX_API_KEY / OPENAI_API_KEY; multi-loopr only observes credential state and never signs you in.",
-  "antigravity-cli": "Antigravity CLI is not authenticated via either recognized mode: headless Gemini API key mode (both the modelProvider setting and the GEMINI_API_KEY environment variable) or a cached Google account (subscription) OAuth session (observed from ~/.gemini/oauth_creds.json). Consult `agy --help` and provider documentation; multi-loopr only observes credential state.",
+  "claude-code": "Claude Code CLI is not authenticated. Run `claude --help` yourself to find its own sign-in flow; osa only observes credential state and never signs you in.",
+  "codex-cli": "Codex CLI is not authenticated. Run `codex --help` yourself to find its own sign-in flow, or set CODEX_API_KEY / OPENAI_API_KEY; osa only observes credential state and never signs you in.",
+  "antigravity-cli": "Antigravity CLI is not authenticated via either recognized mode: headless Gemini API key mode (both the modelProvider setting and the GEMINI_API_KEY environment variable) or a cached Google account (subscription) OAuth session (observed from ~/.gemini/oauth_creds.json). Consult `agy --help` and provider documentation; osa only observes credential state.",
 };
 
 /**
@@ -392,8 +392,8 @@ const AUTH_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
  * how the Windows `cmd.exe` quoting defect stayed hidden while `doctor` looked plausible.
  */
 const INDETERMINATE_AUTH_REMEDIATIONS: Readonly<Record<ProviderId, (detail: string) => string>> = {
-  "claude-code": (detail) => `Claude Code CLI's credential state could NOT be determined -- this is not the same as being signed out, and signing in again will not fix it. The probe failed to produce a conclusive answer (${detail}). Run \`claude --help\` yourself and invoke that CLI's own status command directly to see what it actually reports; multi-loopr only observes credential state and never signs you in.`,
-  "codex-cli": (detail) => `Codex CLI's credential state could NOT be determined -- this is not the same as being signed out, and signing in again will not fix it. The probe failed to produce a conclusive answer (${detail}). Run \`codex --help\` yourself and invoke that CLI's own status command directly to see what it actually reports; multi-loopr only observes credential state and never signs you in.`,
+  "claude-code": (detail) => `Claude Code CLI's credential state could NOT be determined -- this is not the same as being signed out, and signing in again will not fix it. The probe failed to produce a conclusive answer (${detail}). Run \`claude --help\` yourself and invoke that CLI's own status command directly to see what it actually reports; osa only observes credential state and never signs you in.`,
+  "codex-cli": (detail) => `Codex CLI's credential state could NOT be determined -- this is not the same as being signed out, and signing in again will not fix it. The probe failed to produce a conclusive answer (${detail}). Run \`codex --help\` yourself and invoke that CLI's own status command directly to see what it actually reports; osa only observes credential state and never signs you in.`,
   "antigravity-cli": (detail) => `Antigravity CLI credential state could NOT be determined (${detail}). This is not the same as being signed out; inspect its settings, ~/.gemini/oauth_creds.json, and \`agy --help\` yourself.`,
 };
 

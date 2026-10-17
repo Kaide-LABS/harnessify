@@ -23,7 +23,7 @@ import { registerEvidenceTool } from "./tools/evidence.ts";
  * PHASE_8_SPEC.md §6.1.
  */
 export function buildMcpServer(): McpServer {
-  const server = new McpServer({ name: "multi-loopr", version: pkg.version });
+  const server = new McpServer({ name: "osa", version: pkg.version });
   registerRunTool(server);
   registerDriveTool(server);
   registerDoctorTool(server);

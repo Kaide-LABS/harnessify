@@ -21,28 +21,30 @@ import { runMcpServer } from "../mcp/server.ts";
 import { renderSetupHumanReport, runSetupCommand } from "./setup.ts";
 import { probeOptionalResearchServers, renderOptionalResearchNote } from "../setup/registry.ts";
 
-const USAGE_TEXT = `Usage: multi-loopr <command> [options]
+const USAGE_TEXT = `Usage: osa <command> [options]
+
+OSA -- One-Shot Anything (formerly multi-loopr; the \`multi-loopr\` command still works but is deprecated).
 
 Commands:
-  multi-loopr --version | -v                Print the version and exit.
-  multi-loopr --help | -h                   Print this usage text and exit.
-  multi-loopr doctor [--json]                Full health check: toolchain, all provider identities,
-                                              boundary scan, and a lock smoke test.
-  multi-loopr doctor --boundary [--json]     Boundary scan only (fast, no provider probes).
-  multi-loopr doctor --providers [--json]    Provider preflight only.
-  multi-loopr run --config <path> [--json]   Dispatch one loopr phase's turn sequence. Providers may
-                                              be pinned to a fixed role via the config's role_pins.
-  multi-loopr evidence --repo-dir <path> --run-id <uuid> [--final-phase] [--json]
-                                              Re-derive AC1/AC2/AC3 evidence for a completed run
-                                              from its persisted handoff records.
-  multi-loopr drive --config <path> [--json]  Dispatch a target build's own phases sequentially, one
-                                              runDispatch() call per phase, halting on the first
-                                              ambiguous or incoherent filesystem read.
-  multi-loopr mcp                             Start a local, stdio-only Model Context Protocol server
-                                              exposing run/drive/doctor/evidence as MCP tools.
-  multi-loopr setup [--json]                  Register multi-loopr's own MCP server plus the two
-                                              optional research servers (arxiv-mcp, paper-search-mcp)
-                                              into your Claude Code configuration, at user scope.
+  osa --version | -v                        Print the version and exit.
+  osa --help | -h                           Print this usage text and exit.
+  osa doctor [--json]                       Full health check: toolchain, all provider identities,
+                                            boundary scan, and a lock smoke test.
+  osa doctor --boundary [--json]            Boundary scan only (fast, no provider probes).
+  osa doctor --providers [--json]           Provider preflight only.
+  osa run --config <path> [--json]          Dispatch one loopr phase's turn sequence. Providers may
+                                            be pinned to a fixed role via the config's role_pins.
+  osa evidence --repo-dir <path> --run-id <uuid> [--final-phase] [--json]
+                                            Re-derive AC1/AC2/AC3 evidence for a completed run
+                                            from its persisted handoff records.
+  osa drive --config <path> [--json]        Dispatch a target build's own phases sequentially, one
+                                            runDispatch() call per phase, halting on the first
+                                            ambiguous or incoherent filesystem read.
+  osa mcp                                   Start a local, stdio-only Model Context Protocol server
+                                            exposing run/drive/doctor/evidence as MCP tools.
+  osa setup [--json]                        Register osa's own MCP server plus the two
+                                            optional research servers (arxiv-mcp, paper-search-mcp)
+                                            into your Claude Code configuration, at user scope.
 `;
 
 type Command =
@@ -290,7 +292,7 @@ function renderAuthState(report: DoctorReport["providers"][number]): string {
  */
 export function renderHumanReport(report: DoctorReport): string {
   const lines: string[] = [];
-  lines.push(`multi-loopr doctor -- ${report.ok ? "OK" : "PROBLEMS FOUND"} (generated ${report.generated_at})`);
+  lines.push(`osa doctor -- ${report.ok ? "OK" : "PROBLEMS FOUND"} (generated ${report.generated_at})`);
   lines.push("");
   lines.push(
     `Node.js: ${report.toolchain.node.found ? (report.toolchain.node.version ?? "unknown") : "not found"} ` +
@@ -331,7 +333,7 @@ export function renderHumanReport(report: DoctorReport): string {
 export function renderRunHumanReport(report: RunReport): string {
   const lines: string[] = [];
   lines.push(
-    `multi-loopr run -- ${report.ok ? "OK" : "FAILED"} (phase ${String(report.phase)}, generated ${report.generated_at})`,
+    `osa run -- ${report.ok ? "OK" : "FAILED"} (phase ${String(report.phase)}, generated ${report.generated_at})`,
   );
   lines.push("");
   for (const t of report.turns) {
@@ -363,7 +365,7 @@ export function renderRunHumanReport(report: RunReport): string {
 function renderEvidenceHumanReport(report: EvidenceReport): string {
   const lines: string[] = [];
   lines.push(
-    `multi-loopr evidence -- ${report.ok ? "OK" : "ACCEPTANCE INCOMPLETE"} (run ${report.run_id}, ` +
+    `osa evidence -- ${report.ok ? "OK" : "ACCEPTANCE INCOMPLETE"} (run ${report.run_id}, ` +
       `${String(report.turns_found)} turn(s) found, generated ${report.generated_at})`,
   );
   lines.push("");
@@ -388,7 +390,7 @@ function renderEvidenceHumanReport(report: EvidenceReport): string {
 function renderDriveHumanReport(report: DriveReport): string {
   const lines: string[] = [];
   lines.push(
-    `multi-loopr drive -- ${report.ok ? "OK" : "FAILED"} (driver run ${report.driver_run_id}, generated ${report.generated_at})`,
+    `osa drive -- ${report.ok ? "OK" : "FAILED"} (driver run ${report.driver_run_id}, generated ${report.generated_at})`,
   );
   lines.push("");
   for (const p of report.phases) {

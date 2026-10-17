@@ -30,7 +30,7 @@ export function buildMcpAddArgs(name: SetupServerId, launch: ResolvedLaunch): re
 }
 
 /** Builds the exact argv for `claude mcp get`: `["mcp", "get", name]`. Pure. Implements PHASE_9_SPEC.md §6.2. */
-export function buildMcpGetArgs(name: SetupServerId): readonly string[] {
+export function buildMcpGetArgs(name: string): readonly string[] {
   return ["mcp", "get", name];
 }
 
@@ -168,7 +168,7 @@ export async function mcpAdd(
  * `runProcess`.
  */
 export async function mcpGet(
-  name: SetupServerId,
+  name: string,
   deps?: { readonly runProcess?: RunProcessFn },
 ): Promise<RawInvocationResult> {
   const runProcess = deps?.runProcess ?? runProcessDefault;
@@ -231,7 +231,7 @@ export function renderOptionalResearchNote(probes: readonly OptionalServerProbe[
     return null;
   }
   const lines: string[] = [];
-  lines.push("multi-loopr: optional research server note");
+  lines.push("osa: optional research server note");
   for (const p of nonPresent) {
     const stateSentence =
       p.state === "absent"
@@ -240,8 +240,8 @@ export function renderOptionalResearchNote(probes: readonly OptionalServerProbe[
     lines.push(`  - ${stateSentence}`);
   }
   lines.push(
-    "  multi-loopr does not require these servers -- nothing in this run was skipped or degraded " +
-      "because of them. To add them: run `multi-loopr setup`.",
+    "  osa does not require these servers -- nothing in this run was skipped or degraded " +
+      "because of them. To add them: run `osa setup`.",
   );
   return lines.join("\n") + "\n";
 }
