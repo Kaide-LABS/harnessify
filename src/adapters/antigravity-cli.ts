@@ -28,6 +28,24 @@ function buildStreamJsonStdin(prompt: string): string {
   return `${JSON.stringify({ event: "user", message: { content: prompt } })}\n`;
 }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/**
+ * The fields of a `result` event, whichever shape this `agy` emits. agy 1.1.x put `status` (and `error`)
+ * directly on the event: `{"event":"result","status":"SUCCESS"}`. agy 1.3.x nests them:
+ * `{"event":"result","result":{"status":"SUCCESS","response":"OK
+","conversation_id":...}}`. Reading only the flat
+ * shape made EVERY turn on 1.3.x look failed ("result status undefined") although the CLI had succeeded --
+ * reproduced against the installed 1.3.3 binary on 2026-10-17 (docs/osa/ANTIGRAVITY.md). Both shapes are
+ * accepted; the nested object wins when present.
+ */
+export function resultPayload(event: Record<string, unknown>): Record<string, unknown> {
+  const nested = event["result"];
+  return isRecord(nested) ? { ...event, ...nested } : event;
+}
+
 function parseEvent(line: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(line);
@@ -84,10 +102,11 @@ export class AntigravityCliAdapter implements ProviderAdapter, TextCapableAdapte
       if (event?.["event"] === "result") result = event;
     }
     if (result === null) return { ok: false, record: null, failure: new InternalError("antigravity-cli produced no result event", { stdoutExcerpt: raw.stdout.slice(0, 2000) }) };
-    const status = result["status"];
+    const payload = resultPayload(result);
+    const status = payload["status"];
     if (status !== "SUCCESS") {
       const message = status === "WAITING" ? "antigravity-cli reported WAITING; permission handling stalled despite --dangerously-skip-permissions" : `antigravity-cli reported result status ${String(status)}`;
-      return { ok: false, record: null, failure: new InternalError(message, { status, error: result["error"], exitCode: raw.exitCode, signal: raw.signal }) };
+      return { ok: false, record: null, failure: new InternalError(message, { status, error: payload["error"], exitCode: raw.exitCode, signal: raw.signal }) };
     }
     if (raw.exitCode !== 0) return { ok: false, record: null, failure: new InternalError(`antigravity-cli exited ${String(raw.exitCode)}`, { exitCode: raw.exitCode, signal: raw.signal, stderrExcerpt: raw.stderr.slice(0, 2000) }) };
     return { ok: true, record: null, failure: null };
@@ -110,9 +129,9 @@ export class AntigravityCliAdapter implements ProviderAdapter, TextCapableAdapte
   }
 
   /**
-   * Interprets agy stream-json output. [UNVERIFIED-LOCAL] The `result` event's text field is not
-   * documented, so extraction is tolerant: `result`/`text`/`output`/`response` on the result event, else
-   * the concatenated text of assistant-like events. See docs/osa/ANTIGRAVITY.md.
+   * Interprets agy stream-json output. [VERIFIED-LOCAL, agy 1.3.3] The answer is `result.response`
+   * on the `result` event; older/other shapes fall back to `text`/`output`/`result`, then to the
+   * `agent_response` step deltas. See docs/osa/ANTIGRAVITY.md.
    */
   interpretTextResult(raw: RawInvocationResult): TextOutcome {
     const turn = this.interpretResult(raw);
@@ -126,13 +145,18 @@ export class AntigravityCliAdapter implements ProviderAdapter, TextCapableAdapte
       const event = parseEvent(line);
       if (event === null) continue;
       if (event["event"] === "result") {
-        for (const key of ["result", "text", "output", "response"]) {
-          const v = event[key];
+        const payload = resultPayload(event);
+        for (const key of ["response", "text", "output", "result"]) {
+          const v = payload[key];
           if (typeof v === "string" && v.trim() !== "") {
             resultText = v;
             break;
           }
         }
+      } else if (event["event"] === "step_update" && isRecord(event["step_update"])) {
+        // agy 1.3.x streams the answer as `agent_response` step deltas.
+        const step = event["step_update"];
+        if (step["step_type"] === "agent_response" && typeof step["text_delta"] === "string") assistantParts.push(step["text_delta"]);
       } else if (typeof event["event"] === "string" && /assistant|agent|model|message|text/i.test(event["event"])) {
         const message = event["message"];
         const content = typeof message === "object" && message !== null ? (message as Record<string, unknown>)["content"] : event["content"];

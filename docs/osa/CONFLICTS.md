@@ -160,3 +160,14 @@ an agent and polluting `repo.commits`. Step 14, the lock, research and spec all 
 
 **A-11 -- Token estimate.** Budgets use `ceil(chars / 4)`. It is an estimate, labelled as such everywhere,
 not a tokenizer. *(safe)*
+
+## Added during WS5
+
+**C-17 -- The Antigravity "dispatch failure" was reproducible, and it was not the flag shape.** The git history
+shows two earlier fixes to `agy`'s `--print=` argument. The failure that remained on `agy` 1.3.3 was in
+*interpreting* a successful run: the `result` event moved its fields under a nested `result` object. Fixed in the
+adapter; see `ANTIGRAVITY.md`. *(safe)*
+
+**A-05 (updated) -- Live verification.** The text-call path was verified against the real `agy` 1.3.3; the
+permission-skipping turn path was not run (classifier denial, respected) and is a documented manual step
+(`AGY_LIVE_TURN=1`). *(risky -- residual)*
