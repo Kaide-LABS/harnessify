@@ -4,6 +4,7 @@
 // back-off is handled in `net/http.ts`. Everything fetched is untrusted third-party text and is only ever
 // shown to a model fenced as data.
 
+import { NO_QUESTIONS } from "../osa/prompt-rules.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { UNTRUSTED_RULES, screenUntrusted, wrapUntrusted } from "../osa/untrusted.ts";
@@ -67,6 +68,7 @@ export function buildPriorArtPrompt(prdBrief: string, repos: readonly PriorArtRe
     ].join("\n"),
   );
   return [
+    NO_QUESTIONS,
     "You are reviewing public repositories as PRIOR ART for a build. Summarise PATTERNS WORTH REUSING (structure, libraries, testing approach, pitfalls),",
     "and say what NOT to copy. Be concrete and short (under 300 words). Name the repository each pattern comes from.",
     "Note any licence that would restrict copying code (you may borrow ideas freely; never recommend copying code under an incompatible licence).",

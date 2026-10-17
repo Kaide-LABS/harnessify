@@ -3,6 +3,7 @@
 // impact -- and turns the MATERIAL ones into either acceptance criteria or explicit out-of-scope lines in the
 // SPEC. It never touches the locked PRD. Applying its output is deterministic (no second model call).
 
+import { NO_QUESTIONS } from "../osa/prompt-rules.ts";
 import { z } from "zod";
 import type { ProviderId } from "../domain/run.ts";
 import type { TextCall } from "../ports/text-provider.ts";
@@ -57,6 +58,7 @@ export interface ImplicationResult {
 /** Builds the prompt. Pure. */
 export function buildImplicationPrompt(i: Pick<ImplicationInput, "prdMarkdown" | "contextMarkdown" | "specMarkdown">, retryNote: string | null = null): string {
   const lines = [
+    NO_QUESTIONS,
     "You are the implication reviewer for OSA (One-Shot Anything). The spec below will be built EXACTLY as written by coding agents,",
     "with nobody to ask. Think one step beyond it: if this is built as specified, what follows?",
     "",

@@ -15,6 +15,7 @@
 //   (2) `phase-N-summary.md`  -- a plain-language note for the user: what was built, what was decided,
 //       what is uncertain. Written in layman terms, never trimmed engineering text.
 
+import { NO_QUESTIONS } from "./prompt-rules.ts";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import type { BabyPrd } from "../domain/intake.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
@@ -134,6 +135,7 @@ export const SUMMARY_HEADINGS = ["What was built", "What was decided", "What is 
 /** Builds the layman-summary prompt. Pure. */
 export function buildSummaryPrompt(f: PhaseFacts, prdTldr: readonly string[]): string {
   return [
+    NO_QUESTIONS,
     "Write a short note for a NON-ENGINEER about one stage of a software build. They will read only this.",
     "Plain words: no jargon, no file paths, no commit hashes, no code. Under 200 words.",
     `Use exactly these three headings, in this order, as markdown level-2 headings: ${SUMMARY_HEADINGS.map((h) => `"${h}"`).join(", ")}.`,

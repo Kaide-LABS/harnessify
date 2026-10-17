@@ -8,6 +8,7 @@
 //   3. A criterion the agent did not report on, or could not exercise ("blocked"), is unmet, and an agent that cannot
 //      run at all fails the check loudly: "could not verify" is never reported as "passed".
 
+import { NO_QUESTIONS } from "../osa/prompt-rules.ts";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { z } from "zod";
@@ -107,6 +108,7 @@ export function evaluateEvidence(criteria: readonly Criterion[], report: Applica
 /** Builds the prompt. Pure. The built project's output is untrusted data. */
 export function buildApplicationPrompt(input: { criteria: readonly Criterion[]; contextPath: string; specPath: string; prdPath: string }, retryNote: string | null = null): string {
   const lines = [
+    NO_QUESTIONS,
     "You are the application tester for OSA (One-Shot Anything). A project was just built from the locked PRD. Your working directory is a",
     "DISPOSABLE COPY of the finished repository. Use your shell to exercise the project exactly as a user would: install nothing that needs",
     "the network unless the README requires it, run the program/CLI/tests/endpoints, feed it real inputs, and observe real outputs.",

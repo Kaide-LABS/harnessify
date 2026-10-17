@@ -5,6 +5,7 @@
 // (`StageError`) -- never a silent skip. Turning the check off is only possible through config
 // (`research.crossProviderCheck: false`), and even then the skip is logged and reported.
 
+import { NO_QUESTIONS } from "../osa/prompt-rules.ts";
 import { z } from "zod";
 import { StageError } from "../domain/errors.ts";
 import type { ProviderId } from "../domain/run.ts";
@@ -57,6 +58,7 @@ export interface CrosscheckInput {
 /** Builds the reviewer prompt. Pure. */
 export function buildCrosscheckPrompt(reportMd: string, canBrowse: boolean): string {
   return [
+    NO_QUESTIONS,
     "You are the independent reviewer of a research report. A DIFFERENT AI wrote it; you must not assume it is right.",
     canBrowse
       ? "Use your built-in web tools to OPEN the cited sources and check the report's key claims against them."

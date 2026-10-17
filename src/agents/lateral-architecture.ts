@@ -6,6 +6,7 @@
 // is on -- a planner critiquing its own architecture is self-review. When the default provider would coincide
 // with the planner, it is re-routed to the other provider of the pair; when pinned, it runs with a LOUD warning.
 
+import { NO_QUESTIONS } from "../osa/prompt-rules.ts";
 import { z } from "zod";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import type { ProviderId } from "../domain/run.ts";
@@ -71,6 +72,7 @@ export function chooseLateralProvider(agents: OsaConfig["agents"], pair: readonl
 /** Builds the prompt. Pure. */
 export function buildLateralPrompt(input: { prdMarkdown: string; plannedArchitecture: string; researchDigest: string }, retryNote: string | null = null): string {
   const lines = [
+    NO_QUESTIONS,
     "You are the lateral-architecture reviewer for OSA (One-Shot Anything). A planner chose the architecture below for the locked PRD.",
     "Your job is NOT to polish it. Propose at least ONE architecture that is MATERIALLY DIFFERENT -- different in structure (how data flows,",
     "where state lives, which process or runtime boundaries exist, what depends on what), not the same design with different names.",

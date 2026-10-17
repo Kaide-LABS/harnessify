@@ -160,3 +160,61 @@ test("PIPELINE: a build turn that rewrites the locked PRD AND its lock record en
   );
   assert.equal(tampered, true, "the tampering turn actually ran");
 });
+
+// ---- no run asks a mid-run question ----
+
+test("NO MID-RUN QUESTIONS: exactly one lock prompt per run, no I/O after the lock, and every model prompt tells the model it cannot ask anything", async () => {
+  const repoDir = await tempGitRepo();
+  const model = fakeModel();
+  const calls = { choose: 0, edit: 0, show: 0 };
+  let locked = false;
+  const events = new MemoryEventSink(RUN);
+  const origEmit = events.emit.bind(events);
+  events.emit = async (event, data) => {
+    if (event === "prd_locked") locked = true;
+    await origEmit(event, data);
+  };
+  const showsAfterLock: string[] = [];
+  const report = await runOsaCommand(
+    { prompt: "make a word counter", files: [], repoDir, yes: false, json: false },
+    {
+      events,
+      io: {
+        show: (t) => {
+          calls.show += 1;
+          if (locked) showsAfterLock.push(t);
+        },
+        choose: () => {
+          calls.choose += 1;
+          return Promise.resolve("lock" as const);
+        },
+        edit: () => {
+          calls.edit += 1;
+          return Promise.resolve();
+        },
+      },
+      interactive: true,
+      runId: RUN,
+      config: defaultOsaConfig(),
+      textCall: model.call,
+      research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
+      trimmer: { trimmer: new NoopTrimmer("noop"), note: null },
+      drive: {
+        runDispatchFn: (async (rc: { spec_path: string; phase: number; is_final_phase: boolean }) => {
+          const dir = rc.spec_path.slice(0, rc.spec_path.lastIndexOf("/") + 1);
+          await mkdir(`${repoDir}/${dir}`, { recursive: true });
+          await writeFile(rc.is_final_phase ? `${repoDir}/BUILD_COMPLETE.md` : `${repoDir}/${dir}PHASE_${String(rc.phase + 1)}_SPEC.md`, "x\n", "utf8");
+          return { ok: true, exitCode: 0, turns: [], halt: null, problems: [], warnings: [] };
+        }) as never,
+      },
+    },
+  );
+  assert.equal(report.ok, true);
+  assert.deepEqual(calls, { choose: 1, edit: 0, show: calls.show }, "one Lock confirmation, never an Edit");
+  assert.deepEqual(showsAfterLock, [], "nothing is shown to the user for a decision after the lock");
+  // every prompt after intake carries a no-questions directive
+  const NO_ASK = /NEVER ask|never ask|NO human to ask|no human|do not ask|will NOT answer questions|cannot ask|You cannot|nobody (?:is|will be) (?:asked|available)|do not question it/i;
+  const missing = model.log.filter((l) => l.purpose !== "intake" && !NO_ASK.test(l.req.prompt)).map((l) => l.purpose);
+  assert.deepEqual([...new Set(missing)], [], `these prompts lack a no-questions directive: ${missing.join(", ")}`);
+  assert.ok(model.log.some((l) => l.purpose === "intake" && /do not ask|never ask|NOT ask|no questions/i.test(l.req.prompt)), "intake itself forbids questions");
+});

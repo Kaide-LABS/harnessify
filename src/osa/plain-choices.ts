@@ -4,6 +4,7 @@
 // had, the summary says how many technical decisions were made and points at the "For engineers" section -- it never
 // pastes the raw text into the plain-language part.
 
+import { NO_QUESTIONS } from "./prompt-rules.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 
@@ -13,6 +14,7 @@ export const MAX_PLAIN_CHOICES = 8;
 /** Builds the prompt. Pure. */
 export function buildPlainChoicesPrompt(decisions: readonly string[]): string {
   return [
+    NO_QUESTIONS,
     "Below are technical decisions made while writing the spec for a software project. The reader is NOT an engineer.",
     `Rewrite them as at most ${String(MAX_PLAIN_CHOICES)} short bullet points ("- ...") saying what was chosen on their behalf and, in a few words, why it matters to them.`,
     "Keep only choices a person would care about (how it behaves, what it will and will not do, what it needs to run). Merge related ones.",
