@@ -12,6 +12,7 @@ import { isTextCapable } from "../ports/text-provider.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { runProcess } from "../util/exec.ts";
 import { withoutCredentials, withoutOsaSecrets } from "../util/safe-env.ts";
+import { labelFailure } from "./failure-kind.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import type { EventSink } from "../osa/events.ts";
 
@@ -80,7 +81,8 @@ export function makeTextCall(deps: TextCallDeps = {}): TextCall {
     } finally {
       if (scratch !== null) await rm(scratch, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined);
     }
-    const outcome = adapter.interpretTextResult(raw);
+    const interpreted = adapter.interpretTextResult(raw);
+    const outcome = interpreted.ok || interpreted.failure === null ? interpreted : { ...interpreted, failure: labelFailure(provider, interpreted.failure, raw) };
     const durationMs = Date.now() - started;
     await deps.events?.emit("text_call", {
       provider,
@@ -90,6 +92,7 @@ export function makeTextCall(deps: TextCallDeps = {}): TextCall {
       isolatedCwd: isolated,
       durationMs,
       failure: outcome.failure?.message ?? null,
+      failureKind: (outcome.failure?.details as Record<string, unknown> | undefined)?.["failureKind"] ?? null,
     });
     return { provider, outcome, durationMs };
   };

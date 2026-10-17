@@ -13,6 +13,7 @@ import { MULTI_LOOPR_DIR_NAME, chatLogPath, handoffPath } from "../util/paths.ts
 import { assertNeutralCommits } from "../verify/commits.ts";
 import { stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
 import { withoutOsaSecrets } from "../util/safe-env.ts";
+import { labelFailure } from "./failure-kind.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
 import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
@@ -216,7 +217,8 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     timeoutMs: req.timeoutMs,
   });
 
-  const outcome = deps.adapter.interpretResult(raw);
+  const interpreted = deps.adapter.interpretResult(raw);
+  const outcome = interpreted.ok || interpreted.failure === null ? interpreted : { ...interpreted, failure: labelFailure(deps.adapter.id, interpreted.failure, raw) };
 
   // ---- CAPTURE POINT 2 [DET, FM15]: immediately after interpretation, before ANY return
   // (PHASE_10_SPEC.md §6.4). ----
