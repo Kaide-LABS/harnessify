@@ -7,7 +7,8 @@
 import { readFile } from "node:fs/promises";
 import { loose, queryTerms } from "../query-terms.ts";
 import { probeTerms } from "../grep-probe.ts";
-import { DEFAULT_TUNING, assess, fuse, mergeCandidates, signalsFor } from "../fusion.ts";
+import type { ProbeResult } from "../grep-probe.ts";
+import { DEFAULT_TUNING, assess, fuse, isSpecQuestion, mergeCandidates, signalsFor, wantsTests } from "../fusion.ts";
 import type { Candidate, ChannelName, Tuning } from "../fusion.ts";
 import { SNIPPET_LINES, readLiveSnippet, safeRelPath } from "../engine.ts";
 import type { CodeSearchEngine, EngineAnswer } from "../engine.ts";
@@ -44,6 +45,8 @@ export interface CbmEngineOptions {
   readonly session?: CbmSession;
   /** Per-channel result size. */
   readonly perChannel?: number;
+  /** Fetch every channel once per question and re-use it (the tuning loop re-fuses the same raw results under many settings). */
+  readonly cacheChannels?: boolean;
 }
 
 interface TraceItem {
@@ -80,6 +83,7 @@ export class CbmEngine implements CodeSearchEngine {
   private project = "";
   private shadowDir = "";
   private manifest: ShadowManifest | null = null;
+  private readonly channelCache = new Map<string, readonly [CbmRow[], CbmRow[], CbmRow[][], EngineAnswer | null, ProbeResult | null, TraceItem[]]>();
   private readonly outlineCache = new Map<string, Awaited<ReturnType<CbmClient["outline"]>>>();
   private closed = false;
   /** Set when the shadow changed since the last index (a stale answer was avoided; the next refresh() must re-index). */
@@ -124,7 +128,7 @@ export class CbmEngine implements CodeSearchEngine {
   }
 
   /** Changes the engine's behaviour in place (the eval and the tuning loop try many configurations against one warm index). */
-  configure(patch: Partial<Pick<CbmEngineOptions, "tuning" | "guard" | "channels" | "perChannel">>): void {
+  configure(patch: Partial<Pick<CbmEngineOptions, "tuning" | "guard" | "channels" | "perChannel" | "cacheChannels">>): void {
     this.o = { ...this.o, ...patch };
   }
 
@@ -183,14 +187,29 @@ export class CbmEngine implements CodeSearchEngine {
 
     const codePatterns = [...terms.identifiers, ...terms.words.slice(0, 3)].slice(0, 4);
     const callersOf = use.trace && isCallerQuery(query) ? terms.identifiers[0] ?? null : null;
-    const [bm25Rows, semRows, codeRowSets, lexAnswer, probe, callerItems] = await Promise.all([
-      use.bm25 ? settle("bm25", this.client.bm25(this.project, query, per), [] as CbmRow[]) : Promise.resolve([] as CbmRow[]),
-      use.semantic && semTerms.length > 0 ? settle("semantic", this.client.semantic(this.project, semTerms, per), [] as CbmRow[]) : Promise.resolve([] as CbmRow[]),
-      use.code ? Promise.all(codePatterns.map((p) => settle(`code(${p})`, this.client.code(this.project, p, 8), [] as CbmRow[]))) : Promise.resolve([] as CbmRow[][]),
-      use.lexical ? settle("lexical", this.o.lexical.search(query, { k: per }), null) : Promise.resolve(null),
-      this.o.guard === false ? Promise.resolve(null) : probeTerms(this.shadowDir, probeTermsList),
-      callersOf !== null ? settle("trace", this.callers(callersOf, query), [] as TraceItem[]) : Promise.resolve([] as TraceItem[]),
-    ]);
+    // With the channel cache on (tuning loops), every channel is fetched once per question and re-used; the channel flags then only decide which
+    // lists reach the fusion. Without it, a disabled channel is not even queried.
+    const cacheKey = `${String(per)}|${query}`;
+    const cached = this.o.cacheChannels === true ? this.channelCache.get(cacheKey) : undefined;
+    const all = this.o.cacheChannels === true;
+    const gathered =
+      cached ??
+      (await Promise.all([
+        all || use.bm25 ? settle("bm25", this.client.bm25(this.project, query, per), [] as CbmRow[]) : Promise.resolve([] as CbmRow[]),
+        (all || use.semantic) && semTerms.length > 0 ? settle("semantic", this.client.semantic(this.project, semTerms, per), [] as CbmRow[]) : Promise.resolve([] as CbmRow[]),
+        all || use.code ? Promise.all(codePatterns.map((p) => settle(`code(${p})`, this.client.code(this.project, p, 8), [] as CbmRow[]))) : Promise.resolve([] as CbmRow[][]),
+        all || use.lexical ? settle("lexical", this.o.lexical.search(query, { k: per }), null) : Promise.resolve(null),
+        this.o.guard === false && !all ? Promise.resolve(null) : probeTerms(this.shadowDir, probeTermsList),
+        callersOf !== null && (all || use.trace) ? settle("trace", this.callers(callersOf, query), [] as TraceItem[]) : Promise.resolve([] as TraceItem[]),
+      ] as const));
+    if (this.o.cacheChannels === true && cached === undefined) this.channelCache.set(cacheKey, gathered);
+    const [bm25Rows0, semRows0, codeRowSets0, lexAnswer0, probe0, callerItems0] = gathered;
+    const bm25Rows = use.bm25 ? bm25Rows0 : [];
+    const semRows = use.semantic ? semRows0 : [];
+    const codeRowSets = use.code ? codeRowSets0 : [];
+    const lexAnswer = use.lexical ? lexAnswer0 : null;
+    const callerItems = use.trace ? callerItems0 : [];
+    const probe = this.o.guard === false ? null : probe0;
     if (!this.session.alive) return this.fallback(query, k, t0, "codebase-memory-mcp stopped while answering", problems);
 
     // The text-search channel: one candidate per enclosing symbol, ranked by how many DISTINCT query terms it matched, then call-graph weight.
@@ -213,7 +232,7 @@ export class CbmEngine implements CodeSearchEngine {
       { channel: "lexical", items: (lexAnswer?.hits ?? []).map((h) => ({ file: h.path, startLine: h.startLine, endLine: h.endLine, symbol: h.symbol, label: "" })) },
       { channel: "trace", items: callerItems },
     ];
-    const sorted = fuse(mergeCandidates(lists), probe, tuning);
+    const sorted = fuse(mergeCandidates(lists), probe, tuning, { wantsTests: wantsTests(query), specQuestion: isSpecQuestion(query), fragments: terms.fragments });
 
     // Freshness: drop candidates whose file no longer matches what the index was built from.
     const files = [...new Set(sorted.slice(0, 40).map((c) => c.file))];

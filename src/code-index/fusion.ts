@@ -43,6 +43,14 @@ export interface Tuning {
   readonly agreeTopN: number;
   /** Top files of the grep probe that count as agreeing. */
   readonly grepTopFiles: number;
+  /** Priors (1 = off). Score multiplier for test files unless the question asks for tests. */
+  readonly testPenalty: number;
+  /** Multiplier for definition-like symbols whose name shares a word with the question. */
+  readonly definitionBoost: number;
+  /** Multiplier for prose/spec files when the question asks why / which rule. */
+  readonly docBoost: number;
+  /** Multiplier for prose/spec files otherwise. */
+  readonly docPenalty: number;
 }
 
 export const DEFAULT_TUNING: Tuning = {
@@ -55,6 +63,20 @@ export const DEFAULT_TUNING: Tuning = {
   minCoverage: 0.5,
   agreeTopN: 3,
   grepTopFiles: 5,
+  testPenalty: 1,
+  definitionBoost: 1,
+  docBoost: 1,
+  docPenalty: 1,
+};
+
+/** The winning configuration of the 7f tuning log (docs/osa/TEST_REPORT.md, rows U1-U6): test files demoted, text-search channel weighted up,
+semantic down, flatter fusion, and a high score-margin floor that makes the engine abstain rather than answer when its top two hits are close. */
+export const TUNED_TUNING: Tuning = {
+  ...DEFAULT_TUNING,
+  weights: { ...DEFAULT_TUNING.weights, code: 2.5, semantic: 0.3 },
+  rrfK: 60,
+  testPenalty: 0.35,
+  minMargin: 0.4,
 };
 
 /** Merges overlapping regions of the same file into one candidate, recording each channel's best rank for it. Pure. */
@@ -84,8 +106,39 @@ export function mergeCandidates(lists: readonly { channel: ChannelName; items: r
   return cands;
 }
 
-/** Reciprocal-rank fusion (plus the grep probe's file ranking as a voter); sorts best first. Pure given its inputs. */
-export function fuse(cands: Candidate[], probe: ProbeResult | null, t: Tuning): Candidate[] {
+/** Facts about the question that the priors depend on. */
+export interface FuseContext {
+  /** The question mentions tests ("test", "spec", "fixture"): test files are then a legitimate answer. */
+  readonly wantsTests: boolean;
+  /** The question asks why / which rule / what the requirement is: the answer is probably prose, not code. */
+  readonly specQuestion: boolean;
+  /** Lowercase word fragments of the question (for matching a symbol's name). */
+  readonly fragments: ReadonlySet<string>;
+}
+
+const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec|specs|fixtures?|e2e)\/|\.(?:test|spec)\.[a-z0-9]+$|(?:^|\/)test_[^/]+$|_test\.[a-z0-9]+$/i;
+const DOC_FILE = /\.(?:md|mdx|rst|txt|yaml|yml)$/i;
+const DEFINITION_LABELS = new Set(["Function", "Method", "Class", "Interface", "Type", "Enum", "Struct", "Trait"]);
+
+/** Is `file` a test, spec or fixture file? Pure. */
+export const isTestFile = (file: string): boolean => TEST_FILE.test(file);
+
+/** Does the question ask for rationale or rules (where prose artifacts are the answer)? Pure. */
+export function isSpecQuestion(query: string): boolean {
+  return /\b(?:why|reason|rationale|decision|decided|requirement|requirements|rule|rules|policy|spec|specification|prd|contract|documented|criteria|invariant|convention)\b/i.test(query);
+}
+
+/** Does the question ask for tests? Pure. */
+export function wantsTests(query: string): boolean {
+  return /\b(?:tests?|testing|spec files?|fixtures?|assertions?|coverage)\b/i.test(query);
+}
+
+/**
+ * Reciprocal-rank fusion (plus the grep probe's file ranking as a voter), then the priors; sorts best first. Pure given its inputs.
+ * Priors (each 1 = off): test files are demoted unless the question asks for tests; definition-like symbols whose name shares a word with
+ * the question are boosted; prose files are boosted for "why / which rule" questions and demoted otherwise only if `docPenalty` < 1.
+ */
+export function fuse(cands: Candidate[], probe: ProbeResult | null, t: Tuning, ctx?: FuseContext): Candidate[] {
   const fileRank = new Map<string, number>();
   probe?.files.slice(0, 20).forEach((f, i) => fileRank.set(f.file, i + 1));
   for (const c of cands) {
@@ -93,6 +146,15 @@ export function fuse(cands: Candidate[], probe: ProbeResult | null, t: Tuning): 
     for (const [ch, rank] of c.ranks) s += (t.weights[ch] ?? 0) / (t.rrfK + rank);
     const fr = fileRank.get(c.file);
     if (fr !== undefined) s += t.grepWeight / (t.rrfK + fr);
+    if (ctx !== undefined) {
+      if (!ctx.wantsTests && isTestFile(c.file)) s *= t.testPenalty;
+      if (DEFINITION_LABELS.has(c.label) && c.symbol !== null) {
+        const symTokens = c.symbol.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^A-Za-z0-9]+/).map((x) => loose(x));
+        if (symTokens.some((x) => x.length >= 3 && [...ctx.fragments].some((f) => loose(f) === x))) s *= t.definitionBoost;
+      }
+      if (ctx.specQuestion && DOC_FILE.test(c.file)) s *= t.docBoost;
+      else if (!ctx.specQuestion && DOC_FILE.test(c.file)) s *= t.docPenalty;
+    }
     c.fused = s;
   }
   return [...cands].sort((a, b) => b.fused - a.fused || a.file.localeCompare(b.file) || a.startLine - b.startLine);

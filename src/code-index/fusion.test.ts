@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_TUNING, assess, fuse, marginOf, mergeCandidates, signalsFor } from "./fusion.ts";
+import { DEFAULT_TUNING, assess, fuse, isSpecQuestion, isTestFile, marginOf, mergeCandidates, signalsFor, wantsTests } from "./fusion.ts";
 import type { Candidate } from "./fusion.ts";
 import { queryTerms } from "./query-terms.ts";
 import type { ProbeResult } from "./grep-probe.ts";
@@ -100,4 +100,43 @@ test("when the grep probe cannot run, its absence is NOT held against the hit (a
   const s = signalsFor(sorted[0], sorted, { files: [], coverage: 0, termsTried: 2, available: false }, terms, ok, DEFAULT_TUNING);
   assert.equal(s.grepAgrees, false);
   assert.equal(assess(s, false, DEFAULT_TUNING).abstain, false, "symbol and path still support it");
+});
+
+test("priors: isSpecQuestion / wantsTests / isTestFile classify the question and the file", () => {
+  assert.equal(isSpecQuestion("why does the lock refuse a changed PRD"), true);
+  assert.equal(isSpecQuestion("where is the retry loop"), false);
+  assert.equal(wantsTests("which test covers the lock"), true);
+  assert.equal(wantsTests("where is the lock written"), false);
+  for (const f of ["src/a.test.ts", "tests/x.py", "pkg/test_util.py", "src/__tests__/a.ts", "lib/a_test.go"]) assert.equal(isTestFile(f), true, f);
+  for (const f of ["src/latest.ts", "src/contest.ts", "docs/testing-notes.md"]) assert.equal(isTestFile(f), false, f);
+});
+
+test("priors: test demotion flips a test file that outranked the implementation, unless the question asks for tests", () => {
+  const build = () => mergeCandidates([{ channel: "bm25", items: [item("src/lock.test.ts", 1, 9), item("src/lock.ts", 1, 9)] }]);
+  const off = fuse(build(), null, DEFAULT_TUNING, { wantsTests: false, specQuestion: false, fragments: new Set() });
+  assert.equal(off[0]?.file, "src/lock.test.ts", "priors default to off");
+  const on = { ...DEFAULT_TUNING, testPenalty: 0.35 };
+  assert.equal(fuse(build(), null, on, { wantsTests: false, specQuestion: false, fragments: new Set() })[0]?.file, "src/lock.ts");
+  assert.equal(fuse(build(), null, on, { wantsTests: true, specQuestion: false, fragments: new Set() })[0]?.file, "src/lock.test.ts", "a question about tests keeps tests on top");
+});
+
+test("priors: definition boost needs a definition-like label and a symbol word that the question shares", () => {
+  const build = () =>
+    mergeCandidates([
+      { channel: "bm25", items: [{ ...item("src/use.ts", 1, 3, "callLockTwice"), label: "Variable" }, { ...item("src/lock.ts", 1, 3, "acquireLock"), label: "Function" }] },
+    ]);
+  const t = { ...DEFAULT_TUNING, definitionBoost: 1.6 };
+  const ctx = (words: string[]) => ({ wantsTests: false, specQuestion: false, fragments: new Set(words) });
+  assert.equal(fuse(build(), null, t, ctx(["acquire", "lock"]))[0]?.file, "src/lock.ts");
+  const unrelated = fuse(build(), null, t, ctx(["parse"]));
+  assert.equal(unrelated[0]?.file, "src/use.ts", "no shared word: no boost, order unchanged");
+});
+
+test("priors: prose is boosted for why/rule questions and demoted otherwise, each only when its lever is set", () => {
+  const build = () => mergeCandidates([{ channel: "bm25", items: [item("src/gate.ts", 1, 3), item("docs/GATES.md", 1, 3)] }]);
+  const spec = { wantsTests: false, specQuestion: true, fragments: new Set<string>() };
+  const plain = { wantsTests: false, specQuestion: false, fragments: new Set<string>() };
+  assert.equal(fuse(build(), null, { ...DEFAULT_TUNING, docBoost: 1.8 }, spec)[0]?.file, "docs/GATES.md");
+  assert.equal(fuse(build(), null, DEFAULT_TUNING, spec)[0]?.file, "src/gate.ts", "docBoost 1 is a no-op");
+  assert.equal(fuse(build(), null, { ...DEFAULT_TUNING, docBoost: 1.8, docPenalty: 0.5 }, plain)[0]?.file, "src/gate.ts");
 });
