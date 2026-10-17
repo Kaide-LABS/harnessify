@@ -15,6 +15,7 @@ import { queryTerms } from "./query-terms.ts";
 import { searchIndex } from "./search.ts";
 import type { SearchHit } from "./search.ts";
 import { runProcess } from "../util/exec.ts";
+import type { EventSink } from "../osa/events.ts";
 
 export type Confidence = "high" | "medium" | "low" | "unassessed";
 
@@ -97,14 +98,16 @@ export class LexicalEngine implements CodeSearchEngine {
   readonly name = "lexical";
   private readonly repoDir: string;
   private readonly refreshOnSearch: boolean;
+  private readonly events: EventSink | undefined;
 
-  constructor(repoDir: string, opts: { readonly refreshOnSearch?: boolean } = {}) {
+  constructor(repoDir: string, opts: { readonly refreshOnSearch?: boolean; readonly events?: EventSink } = {}) {
     this.repoDir = repoDir;
     this.refreshOnSearch = opts.refreshOnSearch ?? true;
+    this.events = opts.events;
   }
 
   async refresh(): Promise<void> {
-    await updateIndex({ repoDir: this.repoDir });
+    await updateIndex({ repoDir: this.repoDir, ...(this.events !== undefined ? { events: this.events } : {}) });
   }
 
   async search(query: string, opts: { readonly k?: number } = {}): Promise<EngineAnswer> {

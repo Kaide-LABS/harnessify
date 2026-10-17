@@ -4,6 +4,7 @@
 // Only the stdio transport is ever imported here -- never streamableHttp.js/sse.js or any
 // @modelcontextprotocol/sdk/client/** subpath (§7 FM-M2, the hard-boundary guard for this phase).
 
+import { closeCodeSearchers } from "./tools/code-search.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import pkg from "../../package.json" with { type: "json" };
@@ -47,5 +48,9 @@ export function buildMcpServer(): McpServer {
 export async function runMcpServer(): Promise<void> {
   const server = buildMcpServer();
   const transport = new StdioServerTransport();
+  // A held codebase-memory-mcp session must not keep the process alive after the client goes away.
+  server.server.onclose = () => {
+    void closeCodeSearchers();
+  };
   await server.connect(transport);
 }

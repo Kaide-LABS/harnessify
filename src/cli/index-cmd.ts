@@ -4,6 +4,8 @@
 import { updateIndex } from "../code-index/indexer.ts";
 import type { UpdateResult } from "../code-index/indexer.ts";
 import { renderIndexContext, searchIndex } from "../code-index/search.ts";
+import { caveatFor, createCodeSearcher } from "../code-index/searcher.ts";
+import { loadOsaConfig } from "../util/config-file.ts";
 import type { SearchHit } from "../code-index/search.ts";
 import { ExitCode } from "../domain/errors.ts";
 
@@ -33,6 +35,24 @@ export async function runIndexCommand(opts: IndexCommandOptions): Promise<{ text
 
 /** Searches the index; returns the text to print. Exit 0 even with no hits (an empty answer is an answer). */
 export async function runSearchCommand(opts: SearchCommandOptions): Promise<{ text: string; exitCode: number; hits: SearchHit[] }> {
+  const { config } = await loadOsaConfig(opts.repoDir);
+  if (config.index.engine === "cbm") {
+    const searcher = createCodeSearcher({ repoDir: opts.repoDir, index: config.index });
+    try {
+      const answer = await searcher.search(opts.query, { k: opts.k, purpose: "osa search" });
+      const hits = [...answer.hits];
+      const caveat = caveatFor(answer);
+      const head = `engine: ${answer.engine}, confidence: ${answer.confidence}${answer.abstained ? " (abstained)" : ""} -- ${answer.reason}\n`;
+      const text = opts.json
+        ? `${JSON.stringify({ engine: answer.engine, confidence: answer.confidence, abstained: answer.abstained, reason: answer.reason, hits }, null, 2)}\n`
+        : hits.length === 0
+          ? `${head}No matches. Try different words, or fall back to grep.\n`
+          : `${head}${renderIndexContext(hits, 3, caveat).replace(/^## .*\n\n.*\n/, "")}`;
+      return { text, exitCode: ExitCode.OK, hits };
+    } finally {
+      await searcher.close();
+    }
+  }
   if (opts.refresh) await updateIndex({ repoDir: opts.repoDir });
   const hits = await searchIndex(opts.repoDir, opts.query, { k: opts.k });
   const text = opts.json ? `${JSON.stringify({ hits }, null, 2)}\n` : hits.length === 0 ? "No matches. Try different words, or fall back to grep.\n" : `${renderIndexContext(hits, 3).replace(/^## .*\n\n.*\n\n/, "")}`;

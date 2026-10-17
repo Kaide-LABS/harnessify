@@ -49,11 +49,11 @@ import type { SpecStageResult } from "./spec.ts";
 import { executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
 import { plainChoices } from "./plain-choices.ts";
-import { updateIndex } from "../code-index/indexer.ts";
+import { caveatFor, createCodeSearcher } from "../code-index/searcher.ts";
 import { writeRunMemory } from "../memory/derive.ts";
 import type { PhaseRecord } from "../memory/derive.ts";
 import { readMemoryForPrompt } from "../memory/store.ts";
-import { renderIndexContext, searchIndex } from "../code-index/search.ts";
+import { renderIndexContext } from "../code-index/search.ts";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import type { StageNote } from "./summary.ts";
 
@@ -425,11 +425,12 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   const ctxRel = executorContextRel(runId);
   await mkdir(repoRelToAbs(opts.repoDir, step14DirRel(runId)), { recursive: true });
   // The semantic code index (WS7): refresh it and hand the build agents a ranked "where to look first" list.
+  const searcher = createCodeSearcher({ repoDir: opts.repoDir, index: config.index, events });
   const indexContextFor = async (queryText: string): Promise<string> => {
     if (!config.index.enabled) return "";
     try {
-      await updateIndex({ repoDir: opts.repoDir, events });
-      const hits = await searchIndex(opts.repoDir, queryText.slice(0, 1500), { k: config.index.topK });
+      const answer = await searcher.search(queryText.slice(0, 1500), { k: config.index.topK, purpose: "agent-context" });
+      const hits = answer.hits;
       const screened = screenHits(hits);
       if (screened.flags.length > 0) {
         await events.emit("injection_flagged", {
@@ -442,15 +443,20 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
           flags: screened.flags.slice(0, 5),
         });
       }
-      return renderIndexContext(hits);
+      return renderIndexContext(hits, 4, caveatFor(answer));
     } catch (err) {
       warnings.push(`The code index could not be updated (${err instanceof Error ? err.message : String(err)}); agents fall back to grep.`);
       return "";
     }
   };
-  const firstQuery = `${outcome.prd.tldr.join(" ")} ${await readFile(specAbs, "utf8")}`;
-  await writeFile(repoRelToAbs(opts.repoDir, ctxRel), initialExecutorContext(await indexContextFor(firstQuery)), "utf8");
-  await commitPaths(opts.repoDir, `chore: initial phase context for OSA run ${runId} (multi-loopr)`, [step14DirRel(runId)]);
+  try {
+    const firstQuery = `${outcome.prd.tldr.join(" ")} ${await readFile(specAbs, "utf8")}`;
+    await writeFile(repoRelToAbs(opts.repoDir, ctxRel), initialExecutorContext(await indexContextFor(firstQuery)), "utf8");
+    await commitPaths(opts.repoDir, `chore: initial phase context for OSA run ${runId} (multi-loopr)`, [step14DirRel(runId)]);
+  } catch (err) {
+    await searcher.close();
+    throw err;
+  }
 
   const driveConfig = DriveConfig.parse({
     repo_dir: opts.repoDir,
@@ -513,7 +519,13 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     },
   };
 
-  const driven = await runDrive(driveConfig, { ...(deps.drive ?? {}), runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct), hooks });
+  let driven: Awaited<ReturnType<typeof runDrive>>;
+  try {
+    driven = await runDrive(driveConfig, { ...(deps.drive ?? {}), runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct), hooks });
+  } finally {
+    // The semantic index (when index.engine is "cbm") holds a child process; it never outlives the build.
+    await searcher.close();
+  }
   warnings.push(...driven.warnings);
 
   // ---- application check: only a build that finished can be exercised; unmet criteria FAIL the run ----

@@ -10,6 +10,9 @@ import { updateIndex } from "../../code-index/indexer.ts";
 import type { UpdateResult } from "../../code-index/indexer.ts";
 import { searchIndex } from "../../code-index/search.ts";
 import { CODE_SEARCH_NOTICE, screenHits } from "../../code-index/guard.ts";
+import { createCodeSearcher } from "../../code-index/searcher.ts";
+import type { CodeSearcher } from "../../code-index/searcher.ts";
+import { loadOsaConfig } from "../../util/config-file.ts";
 import type { SearchHit } from "../../code-index/search.ts";
 
 export const CodeSearchToolInput = z.strictObject({
@@ -37,6 +40,12 @@ export const CodeSearchToolOutput = z.strictObject({
   /** Untrusted-text notice (planted instructions in comments are removed, but snippets are data only). */
   notice: z.string(),
   hits: z.array(HitSchema),
+  /** Which engine answered ("lexical", "cbm", or "lexical-fallback" when the configured engine could not be used), how sure it is, and why. */
+  engine: z.string(),
+  confidence: z.enum(["high", "medium", "low", "unassessed"]),
+  /** True when the engine declined to trust its own top answer and handed over to the lexical index. */
+  abstained: z.boolean(),
+  reason: z.string(),
   /** What the refresh did, or `null` when `refresh` was false. */
   index: z.strictObject({ files: z.number().int(), chunks: z.number().int(), added: z.number().int(), changed: z.number().int(), removed: z.number().int() }).nullable(),
 });
@@ -47,8 +56,29 @@ export const CODE_SEARCH_TOOL_DESCRIPTION =
   "Use it FIRST to find where something lives; fall back to grep only if it returns nothing useful. Ranking is a local, offline index " +
   "(identifier-aware, with related-concept expansion) that updates itself incrementally.";
 
+// codebase-memory-mcp sessions are expensive to start, so the server keeps one per repository for as long as it runs (and closes them on exit).
+const searchers = new Map<string, CodeSearcher>();
+
+/** Closes every held engine session. Idempotent. */
+export async function closeCodeSearchers(): Promise<void> {
+  const all = [...searchers.values()];
+  searchers.clear();
+  await Promise.all(all.map((s) => s.close()));
+}
+
 /** Runs the search (shared by the tool handler and the CLI). */
 export async function runCodeSearch(input: CodeSearchToolInput): Promise<CodeSearchToolOutput> {
+  const { config } = await loadOsaConfig(input.repo_dir);
+  if (config.index.engine === "cbm") {
+    const key = `${input.repo_dir}|${JSON.stringify(config.index)}`;
+    let searcher = searchers.get(key);
+    if (searcher === undefined) {
+      searcher = createCodeSearcher({ repoDir: input.repo_dir, index: config.index });
+      searchers.set(key, searcher);
+    }
+    const answer = await searcher.search(input.query, { k: input.k, purpose: "code_search tool" });
+    return { notice: CODE_SEARCH_NOTICE, hits: [...screenHits(answer.hits).hits], engine: answer.engine, confidence: answer.confidence, abstained: answer.abstained, reason: answer.reason, index: null };
+  }
   let upd: UpdateResult | null = null;
   if (input.refresh) upd = await updateIndex({ repoDir: input.repo_dir });
   const raw: SearchHit[] = await searchIndex(input.repo_dir, input.query, { k: input.k });
@@ -56,6 +86,10 @@ export async function runCodeSearch(input: CodeSearchToolInput): Promise<CodeSea
   return {
     notice: CODE_SEARCH_NOTICE,
     hits,
+    engine: "lexical",
+    confidence: "unassessed",
+    abstained: false,
+    reason: "OSA's local index; no independent check",
     index: upd === null ? null : { files: upd.files, chunks: upd.chunks, added: upd.added, changed: upd.changed, removed: upd.removed },
   };
 }

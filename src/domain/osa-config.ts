@@ -87,6 +87,20 @@ const IndexConfig = z.strictObject({
   embedder: z.enum(["local"]).default("local"),
   /** Hits injected into each phase's handoff context ("where to look first"). */
   topK: z.number().int().min(1).max(30).default(8),
+  /**
+   * Which engine ranks the results. "lexical" (default) is OSA's own offline index. "cbm" is codebase-memory-mcp behind OSA's confidence
+   * guard, with the lexical index as the fallback; it is OFF by default because on the 40-query eval it did not meet the confident-wrong
+   * bar (docs/osa/TEST_REPORT.md, suite 7).
+   */
+  engine: z.enum(["lexical", "cbm"]).default("lexical"),
+  /** Where the codebase-memory-mcp binary and its private work directory live (both required for engine "cbm"; docs/osa/CBM_NOTES.md). */
+  cbm: z
+    .strictObject({
+      binaryPath: z.string().default(""),
+      workDir: z.string().default(""),
+      indexMode: z.enum(["full", "moderate"]).default("full"),
+    })
+    .prefault({}),
 });
 
 const MemoryConfig = z.strictObject({
