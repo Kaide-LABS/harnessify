@@ -91,6 +91,10 @@ const IndexConfig = z.strictObject({
 
 const MemoryConfig = z.strictObject({
   enabled: z.boolean().default(true),
+  /** Oldest facts are dropped beyond this many per memory file. */
+  maxFactsPerFile: z.number().int().min(10).max(2000).default(200),
+  /** Cap on the memory block handed to intake / the spec author. */
+  readBudgetChars: z.number().int().min(200).max(20000).default(3000),
 });
 
 const ProvidersConfig = z.strictObject({

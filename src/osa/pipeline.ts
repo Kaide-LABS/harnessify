@@ -45,6 +45,9 @@ import type { SpecStageResult } from "./spec.ts";
 import { executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
 import { updateIndex } from "../code-index/indexer.ts";
+import { writeRunMemory } from "../memory/derive.ts";
+import type { PhaseRecord } from "../memory/derive.ts";
+import { readMemoryForPrompt } from "../memory/store.ts";
 import { renderIndexContext, searchIndex } from "../code-index/search.ts";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import type { StageNote } from "./summary.ts";
@@ -190,7 +193,9 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
 
   const textCall = deps.textCall ?? makeTextCall({ events, ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}) });
   const files = await readAttachments(opts.repoDir, opts.files);
-  const memory = config.memory.enabled && deps.readMemory !== undefined ? await deps.readMemory(opts.repoDir) : null;
+  // Project memory (WS8): read at intake so assumptions follow what this project has already decided.
+  const readMemory = deps.readMemory ?? ((dir: string) => readMemoryForPrompt(dir, config.memory.readBudgetChars));
+  const memory = config.memory.enabled ? await readMemory(opts.repoDir) : null;
 
   // ---- intake ----
   const { prd } = await runIntake(
@@ -266,6 +271,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     reportMarkdown: reportForSpec,
     docs: research.docs,
     flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
+    ...(memory !== null ? { extraSections: [{ title: "Project memory (earlier runs on this project)", body: memory }] } : {}),
     config,
     textCall,
     events,
@@ -363,7 +369,37 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     spec: specSummary,
   };
 
+  // ---- project memory: written from the run's record (never mid-run chatter) at EVERY run end ----
+  const phaseRecords: PhaseRecord[] = [];
+  const recordMemory = async (end: { outcome: "finished" | "stopped"; stoppedBecause: string | null; application: ApplicationVerdict | null }): Promise<void> => {
+    if (!config.memory.enabled) return;
+    try {
+      await writeRunMemory(
+        opts.repoDir,
+        {
+          runId,
+          date: new Date().toISOString().slice(0, 10),
+          prdGenerated: prd,
+          prdLocked: outcome.prd,
+          outcome: end.outcome,
+          stoppedBecause: end.stoppedBecause,
+          specAssumptions: spec.specAssumptions,
+          architecture: architecture !== null ? { chosen: architecture.chosen, why: architecture.why } : null,
+          flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
+          failedResearchItems: research.outcomes.filter((o) => o.status === "failed").map((o) => ({ slug: o.slug, problem: o.problems[0] ?? "unknown" })),
+          phases: phaseRecords,
+          applicationUnmet: end.application?.unmet.map((u) => ({ text: u.text, reason: u.reason })) ?? [],
+          applicationCouldNotRun: end.application?.couldNotRun ?? null,
+        },
+        { maxFacts: config.memory.maxFactsPerFile, events },
+      );
+    } catch (err) {
+      warnings.push(`Project memory could not be written (${err instanceof Error ? err.message : String(err)}); the run itself is unaffected.`);
+    }
+  };
+
   if (opts.build === false) {
+    await recordMemory({ outcome: "finished", stoppedBecause: null, application: null });
     return { ...base, generated_at: new Date().toISOString(), ok: true, exit_code: ExitCode.OK, stage: "spec", build: null, agents: { architecture, implications, application: null }, summary_path: null, warnings, problems: [] };
   }
 
@@ -439,6 +475,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
         ...(violation !== null ? { extraProblems: [violation instanceof Error ? violation.message : String(violation)] } : {}),
       });
       stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
+      phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
       oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
       if (violation !== null) throw violation;
     },
@@ -489,6 +526,12 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   });
   await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId} (multi-loopr)`, [summaryPath]);
   await assertPrdUnchanged(opts.repoDir, runId, "end of run", events);
+
+  await recordMemory({
+    outcome: driven.ok && !applicationFailed ? "finished" : "stopped",
+    stoppedBecause: !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check." : null,
+    application,
+  });
 
   const exitCode = !driven.ok ? driven.exitCode : applicationFailed ? ExitCode.APPLICATION_CHECK_FAILED : ExitCode.OK;
   return {

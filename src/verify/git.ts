@@ -429,3 +429,9 @@ export async function commitPaths(repoDir: string, message: string, paths: reado
   }
   return revParse(repoDir, "HEAD");
 }
+
+/** True iff git ignores `path` (a repo-relative path) in `repoDir` (`git check-ignore -q`: exit 0 = ignored). */
+export async function isPathIgnored(repoDir: string, path: string): Promise<boolean> {
+  const r = await git(repoDir, ["check-ignore", "-q", "--", path]);
+  return r.exitCode === 0;
+}

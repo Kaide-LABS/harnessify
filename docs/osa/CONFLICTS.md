@@ -235,3 +235,29 @@ Incremental by `size + mtime` fast-path then `sha256File`; a touched-but-identic
 **A-18 -- Chunking is regex-based, not a parser.** TS/JS, Python, Go, Rust, Java-family and Markdown get symbol
 boundaries; other text gets overlapping windows. A one-line `constructor(...) {}` is not recognised as a symbol.
 Deliberately dependency-free. *(safe)*
+
+## Added during WS8
+
+**A-19 -- "Written at run end from the run log (not mid-run chatter)."** The facts are derived deterministically by
+`deriveFacts` from the run's *record* -- the locked PRD, what the person changed at the lock (generated vs locked
+PRD), the spec decisions, the recorded architecture decision, per-phase outcomes and retries, the application
+check's unmet requirements, unconfirmed research claims, failed research items -- not from any model's free text
+and not from the chat log. There is no LLM in the memory path, so memory cannot be poisoned by a hallucinated
+"lesson". It is written at *every* run end that got past the lock (finished, stopped, or failed check, and spec-only
+runs); a run that throws before its end (e.g. a PRD-tampering abort) records nothing. *(safe)*
+
+**A-20 -- "Never stores secrets" is enforced, and visibly.** Every fact passes `findSecret` (private keys, sk-/ghp_/
+xox/AKIA/AIza/JWT/Bearer tokens, `password=`/`token=` assignments, URLs with embedded credentials, long
+high-entropy tokens) plus single-line and 300-character limits. A rejected fact is **not stored, not trimmed**; it is
+returned to the caller, counted and reasoned in the `memory_written` event, and (for `memory_append`) in the tool
+result. The filter is biased to false positives. It is a safety net, not a guarantee against a determined adversary
+who controls the text of a fact. *(risky -- residual)*
+
+**A-21 -- Memory is committed by default, and may be git-ignored.** `.osa/memory/` holds shareable project knowledge,
+so the pipeline commits it with a path-scoped commit; if the project ignores that path (`git check-ignore`), it is
+written but left uncommitted. Either way it can never be swept into an agent turn's fallback commit, because it is
+only written after the last build turn. Per-file cap 200 facts (oldest dropped, counted). *(safe)*
+
+**A-22 -- Memory informs intake *and* the spec.** The directive asks for intake only; the spec author also gets the
+block, because conventions and past failures matter at least as much when choosing a stack and a layout. It is
+passed as an extra prompt section; the locked PRD is unaffected. *(safe)*

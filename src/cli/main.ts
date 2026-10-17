@@ -22,6 +22,8 @@ import { renderSetupHumanReport, runSetupCommand } from "./setup.ts";
 import type { OsaCommandOptions } from "../osa/pipeline.ts";
 import { runIndexCommand, runSearchCommand } from "./index-cmd.ts";
 import type { IndexCommandOptions, SearchCommandOptions } from "./index-cmd.ts";
+import { runMemoryCommand } from "./memory-cmd.ts";
+import type { MemoryCommandOptions } from "./memory-cmd.ts";
 import { renderOsaRunReport, runOsaCommand } from "../osa/pipeline.ts";
 
 const USAGE_TEXT = `Usage: osa <command> [options]
@@ -40,6 +42,9 @@ Code index:
   osa index [--repo-dir <path>] [--json]    Build or refresh the local semantic code index (.osa/index, git-ignored).
   osa search "<query>" [-k <n>] [--repo-dir <path>] [--no-refresh] [--json]
                                             Find where something lives: ranked paths + line ranges + snippets.
+
+Project memory:
+  osa memory [--repo-dir <path>] [--json]   Show what OSA remembers about this project (.osa/memory).
 
 Commands:
   osa --version | -v                        Print the version and exit.
@@ -73,6 +78,7 @@ type Command =
   | ({ readonly kind: "osa" } & OsaCommandOptions)
   | ({ readonly kind: "index" } & IndexCommandOptions)
   | ({ readonly kind: "search" } & SearchCommandOptions)
+  | ({ readonly kind: "memory" } & MemoryCommandOptions)
   | { readonly kind: "setup"; readonly json: boolean };
 
 function parseDoctorArgs(rest: readonly string[]): Command {
@@ -303,6 +309,23 @@ function parseIndexArgs(rest: readonly string[]): Command {
   return { kind: "index", repoDir: resolve(repoDir), json };
 }
 
+/** Parses `memory [--repo-dir <path>] [--json]`. */
+function parseMemoryArgs(rest: readonly string[]): Command {
+  let repoDir = process.cwd();
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg === "--json") json = true;
+    else if (arg === "--repo-dir") {
+      const v = rest[i + 1];
+      if (v === undefined) throw new UsageError("memory --repo-dir requires a path argument.", { flag: "--repo-dir" });
+      repoDir = v;
+      i += 1;
+    } else throw new UsageError(`Unknown flag for memory: ${String(arg)}`, { flag: arg });
+  }
+  return { kind: "memory", repoDir: resolve(repoDir), json };
+}
+
 /** Parses `search "<query>" [-k <n>] [--repo-dir <path>] [--no-refresh] [--json]`. */
 function parseSearchArgs(rest: readonly string[]): Command {
   let repoDir = process.cwd();
@@ -369,6 +392,9 @@ export function parseArgs(argv: readonly string[]): Command {
   }
   if (first === "search") {
     return parseSearchArgs(args.slice(1));
+  }
+  if (first === "memory") {
+    return parseMemoryArgs(args.slice(1));
   }
 
   return parsePromptArgs(args, process.cwd());
@@ -583,6 +609,11 @@ export async function main(argv: readonly string[]): Promise<number> {
       }
       case "index": {
         const r = await runIndexCommand(command);
+        await writeFlushed(process.stdout, r.text);
+        return r.exitCode;
+      }
+      case "memory": {
+        const r = await runMemoryCommand(command);
         await writeFlushed(process.stdout, r.text);
         return r.exitCode;
       }

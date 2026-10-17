@@ -12,6 +12,7 @@ import { registerDriveTool } from "./tools/drive.ts";
 import { registerDoctorTool } from "./tools/doctor.ts";
 import { registerEvidenceTool } from "./tools/evidence.ts";
 import { registerCodeSearchTool } from "./tools/code-search.ts";
+import { registerMemoryTools } from "./tools/memory.ts";
 
 /**
  * Constructs an `McpServer` and registers all four multi-loopr tools on it. Pure construction --
@@ -30,6 +31,7 @@ export function buildMcpServer(): McpServer {
   registerDoctorTool(server);
   registerEvidenceTool(server);
   registerCodeSearchTool(server);
+  registerMemoryTools(server);
   return server;
 }
 
