@@ -7,93 +7,141 @@
 > fallback with a deprecation warning. The on-disk data directory is still `.multi-loopr/` (renaming it
 > would orphan existing run data and chat logs).
 
-OSA is a local, headless harness that runs loopr's spec discipline across three AI coding provider CLIs --
-Claude Code, Codex CLI, and Antigravity CLI -- on a single repository, without depending on a hosted or closed
-orchestrator. It uses each provider's own existing (BYOA) credentials, runs entirely on the
-operator's own machine, and hands a loopr-disciplined build phase off from one provider's agent
-to the other so the second genuinely continues the first's work.
+Give OSA **one prompt**. It turns it into a plain-language plan, asks you to confirm **once**, and then runs to
+completion on its own: it researches, writes a spec, builds across two different AI coding tools (so one
+always reviews the other), tests the result like a user would, and hands you a summary you can read without being
+an engineer. It runs entirely on your machine with the AI tools you already have signed in (Claude Code, Codex
+CLI, Antigravity CLI), and uses no paid API of its own.
 
-A `osa run --config <path>` command dispatches one loopr phase's sequential turn sequence.
-`run` mechanically enforces that every turn genuinely references loopr's own `baby_prd.md`/
-`context.md`/phase spec, and that the reviewer turn genuinely produces the next loopr artifact. By
-default, the two configured providers alternate through the executor and reviewer roles, with the
-reviewer defaulting to whichever provider did not produce the diff under review. An operator may
-instead pin either provider exclusively to the executor role or exclusively to the reviewer role
-via the run config's `role_pins` field, producing clean single-role separation instead of the
-default alternation; an impossible pinning is rejected before any turn is dispatched, and a pinning
-that would force a reviewer to review its own prior work is surfaced plainly in the run's own
-output rather than silently proceeding.
+```
+osa "Build a command line tool that counts the words in text files and prints a total"
+```
 
-Antigravity CLI requires operator-configured authentication via either headless mode
-(`modelProvider: "gemini"` and a non-empty `GEMINI_API_KEY`) or a signed-in Google account
-(subscription) session (`agy`'s own sign-in flow, observed from `~/.gemini/oauth_creds.json`).
-osa only observes that state; it never configures credentials.
-`osa evidence --repo-dir <path> --run-id <uuid>` independently re-derives PRD AC1 (continuity),
-AC2 (clean completion), and AC3 (artifact reference and production) from a completed run's own
-persisted handoff records, offline and without trusting anything the run itself reported live.
-`osa mcp` starts a local, stdio-only Model Context Protocol server that exposes the same
-`run`/`drive`/`doctor`/`evidence` capabilities as MCP tools, so an MCP-capable client (Claude Code,
-or any other MCP host) can drive a phased build conversationally without hand-constructing a config
-file and shelling out to the CLI directly. Every tool call does exactly what the equivalent CLI
-invocation would do -- it is a thin translation layer over the same commands, not a second
-orchestration engine.
+## What happens, in order
 
-## Setup
+| # | Stage | What you see / get |
+|---|---|---|
+| 1 | **Intake** | A TL;DR (3-5 plain lines) and a *baby PRD*: problem, who it's for, in/out of scope, falsifiable acceptance criteria, constraints, research plan, and every **assumption** OSA had to make, tagged `[risky]` (would change scope, architecture, data, cost or security if wrong -- listed first) or `[safe]`. No questions are asked. |
+| 2 | **The lock** | The only human touchpoint: **Lock and run / Edit / Cancel.** *Edit* opens the PRD in your editor and re-shows it. On lock, the PRD is hashed (`prd_locked`) and committed. It is immutable from here: any later change is a hard failure (exit 20). |
+| 3 | **Research** | Runs unattended against the **locked** PRD: official documentation for every library/framework/API named (mandatory), arXiv + OpenAlex papers, public prior-art repos on GitHub -- then a **second AI on a different provider** checks the report against its sources. |
+| 4 | **Spec** | `context.md` + `PHASE_1_SPEC.md`, with documentation sources (a spec with none fails the phase). Gaps become logged *spec decisions*, never questions. |
+| 5 | **Agents** | A *lateral architecture* agent (independent provider) proposes a materially different design and the planner records which it chose and why; an *implication* agent turns second-order consequences into extra acceptance criteria / out-of-scope lines **in the spec** (never the PRD). |
+| 6 | **Build** | The cross-provider dispatcher: per phase, executor / executor / reviewer turns across two providers, verified through git, file hashes and continuity checks. Around every phase: the PRD hash is re-verified, and **step 14** writes a trimmed handoff for the next phase plus a plain-language note for you. |
+| 7 | **Application check** | An agent *runs the finished project* in a disposable copy and tries each acceptance criterion. Unmet criteria **fail the run** (exit 24); a "met" without evidence doesn't count. |
+| 8 | **Summary + memory** | `runs/<id>/summary.md` (what was built, what was decided for you, what's uncertain, how it was checked) and facts saved to `.osa/memory/` for next time. |
 
-`osa setup` registers three stdio MCP servers into your Claude Code configuration in one
-non-interactive command: `osa`'s own server, plus two optional research servers,
-`arxiv-mcp` and `paper-search-mcp`, that give loopr's own Step 10 research pass access to arXiv and
-broader academic search. All three are registered at `user` scope, so the registration is not tied
-to any one project directory. Each server is attempted independently and verified afterward with an
-independent `claude mcp get` check -- a registration is only ever reported as "registered" once that
-check confirms it, never from `claude mcp add`'s exit code alone.
+Everything it produces for a run lives in `runs/<run-id>/` in your repo (committed): `baby-prd.md`, `research/`
+(`outline.yaml`, `fields.yaml`, `results/*.json`, `report.md`), `spec/`, `step14/`, `application/`, `summary.md`.
 
-**arXiv and paper-search are optional -- osa works fully without them.** If either cannot be
-installed on your machine (no `uvx` and no importable Python module), `setup` skips it by name with
-a plain-language reason and a copy-pasteable remediation line; it never fails the command, and a
-subsequent `run`/`drive` invocation still completes exactly the same either way. Re-running
-`osa setup` at any time is safe and idempotent: an already-registered server is left alone.
+### Flags
 
-## Examples
+```
+osa "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes] [--spec-only] [--json]
+```
 
-`examples/toy-build/` is a small, real, two-file Node.js CLI build (`wordcount.mjs`) with its own
-loopr artifacts, meant to be driven end to end through `osa run` then `osa evidence`
-as a live demonstration of the full cross-provider handoff. See `examples/toy-build/README.md` for
-the exact, copy-pasteable procedure. This README makes no claim that a live toy-build run has been
-performed on any particular machine; whether one has is recorded in `COMPREHENSION.md`.
+- `--file` attaches a file to the prompt (links in the prompt or files are noted; anything OSA can't open becomes an assumption).
+- `--yes` is **unattended mode**: it locks automatically **only if there are zero `risky` assumptions**; otherwise it
+  stops at the lock and exits **19** with a clear message. Without `--yes` a terminal is required.
+- `--spec-only` stops after research and the spec.
+- The target directory must be a git repository with at least one commit (OSA verifies every phase through git).
 
-## Persistent chat log
+## Configuration -- `osa.config.json`
 
-Every `osa run` and every `osa drive` invocation writes a durable,
-appended-as-it-goes, **verbatim** log into the **target** repository: `.multi-loopr/chat-log/<id>.jsonl`,
-one file per standalone `run`, one file per whole `drive` (every phase of one drive shares the same
-file, so it reads in real dispatch order).
+Every key is optional; these are the defaults. A typo'd key is an error, not silently ignored.
 
-Each line is one JSON object: an `entry_kind` of `"prompt"` (the exact constructed prompt, written
-before the provider process is spawned) or `"response"` (the full captured stdout/stderr, written
-immediately after), plus which provider and abstract model tier handled the turn, the operator's
-model override if any, the run id, phase, turn index, role, the turn's own spec reference, and its
-real outcome. **Turns that failed, halted, timed out, or were rejected by the continuity gate are
-logged identically to successful ones** -- osa never skips or shapes these entries by
-outcome, because they are usually the entries an operator most wants.
+```jsonc
+{
+  "intake":   { "autoLockWhenNoRisky": true },
+  "research": { "enabled": true, "docsRequired": true, "academic": true, "openalexMailto": "",
+                "semanticScholar": false, "githubLookup": true, "crossProviderCheck": true,
+                "maxItems": 8, "batchSize": 4 },
+  "trim":     { "enabled": true, "engine": "trim1", "binaryPath": "", "point": "balanced", "budgetTokens": 6000 },
+  "agents":   { "implication": true, "lateralArchitecture": true, "lateralArchitectureProvider": "codex",
+                "lateralArchitecturePinned": false, "application": true },
+  "index":    { "enabled": true, "embedder": "local", "topK": 8 },
+  "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
+  "providers": { "pair": ["claude-code", "codex-cli"], "turnTimeoutMs": 1800000, "textTimeoutMs": 900000 }
+  // optional: "providers.rolePins", "providers.modelOverrides", "agents.implicationProvider", "agents.applicationProvider"
+}
+```
 
-The chat-log directory is **gitignored by default**, via a directory-local `.gitignore` osa
-manages inside `.multi-loopr/chat-log/`. To make it trackable, set `"chat_log_gitignored": false` in
-your `run`/`drive` config and run again -- osa will remove the managed ignore file and the
-logs become trackable by git.
+Provider names accept `claude`/`codex`/`antigravity` as short aliases. **`providers.modelOverrides`** matters if a
+provider CLI's own default model has gone stale (e.g. `{"codex-cli": "gpt-6-luna"}`): it applies to every OSA call and build turn.
 
-**osa does not claim the log is safe to commit.** It is a verbatim record of everything the
-provider CLIs actually emitted, and captured stdout is a known credential-leakage channel. osa
-flags credential-shaped content it recognises (`sk-`, `ghp_`, `xoxb-` prefixed tokens) as a warning,
-but never redacts, masks, or alters the payload, and that detector is explicitly advisory -- it will
-miss a credential of any other shape. Read a log before you make it trackable.
+Optional environment variables (see `.env.example`; none is required, each feature degrades gracefully):
+`GITHUB_TOKEN` (raises GitHub limits, enables code search), `OPENALEX_API_KEY` (OpenAlex now gives unauthenticated
+callers only a small shared daily budget; `mailto` no longer raises it), `S2_API_KEY` (only with `research.semanticScholar`).
 
-## Requirements
+## Research, without a paid API
 
-- Node.js `>=24.0.0`
+Research runs on **each provider's own built-in web search** (Claude Code `WebSearch`/`WebFetch`, Codex web search); if
+a provider has none (Antigravity, unverified) research is routed to one that does and logged. Academic search uses
+the public **arXiv API** (>= 3 s between calls, one connection) and **OpenAlex**, de-duplicated by DOI, then arXiv id,
+then title; "nothing relevant" is a valid, logged result. Prior art uses the **GitHub REST API** (READMEs and key
+files; rate-limit headers honoured). One research agent runs per outline item, results are validated against
+`fields.yaml` (every field covered, `[uncertain]` values listed), and a re-run skips items that already validate. The
+pattern is adapted from [Deep-Research-skills](https://github.com/Weizhena/Deep-Research-skills) (MIT) with every human
+stop removed -- see `docs/osa/ATTRIBUTION.md`.
 
-## Scripts
+The one place OSA touches the network itself is `src/research/net/` -- the only directory exempt from the old "zero
+network calls" boundary rule, and held to a stricter one (global `fetch` only, no HTTP library, no dependency).
 
-- `npm run typecheck` -- type-checks the project with `tsc -p tsconfig.json`.
-- `npm run test` -- runs the test suite with Node's built-in test runner.
-- `npm run check` -- runs `typecheck`, then `test`, then `doctor --boundary`.
+## Context trimming (optional trim-1)
+
+Handoff text between stages (research -> spec, phase N -> phase N+1) can be shortened by
+[trim-1](https://github.com/caveman-ai/trim-1) (Apache-2.0, ~1 MB, local, no network) if you install it
+(`go install github.com/caveman-ai/trim-1/cmd/trim@latest`, or set `trim.binaryPath`). Without it OSA uses a no-op
+trimmer and logs `trim_skipped` -- nothing is faked. The **locked PRD, the spec, acceptance criteria and `context.md`
+are never trimmed**, and paths, hashes, errors, URLs and test names always survive. Details: `docs/osa/TRIM1_NOTES.md`.
+
+## Code index and project memory
+
+- `osa index` / `osa search "<query>"` and the `code_search` MCP tool: a local, incremental, offline index of your
+  repo (`.osa/index`, git-ignored). It is lexical-semantic (identifier-aware, with related-concept expansion), **not** a neural
+  embedding. Build agents get the ranked "where to look first" list in their context before each phase.
+- `osa memory` and the `memory_read` / `memory_append` MCP tools: `.osa/memory/{decisions,conventions,failures,preferences}.md`,
+  one fact per line, written at the end of each run from its record and read at the next intake. **Secrets are rejected**
+  and reported, never stored.
+
+## Logs, exit codes
+
+Every stage logs a stable event to `.multi-loopr/runs/<run-id>/events.jsonl` (`assumptions_generated`, `prd_locked`,
+`research_item_done`, `research_validated`, `research_crosscheck`, `academic_query`, `github_lookup`, `trim_applied`,
+`trim_skipped`, `implication_done`, `lateral_arch_done`, `application_check`, `index_updated`, `memory_written`, ...).
+New exit codes: `19` stopped at the lock (risky assumptions, unattended), `20` locked PRD changed, `21` intake failed,
+`22` cancelled at the lock, `23` a stage's own contract failed (e.g. zero documentation sources), `24` the application check failed.
+
+## The lower-level commands (unchanged)
+
+`osa run --config <path>` dispatches one phase's turn sequence; `osa drive --config <path>` dispatches phases
+sequentially; `osa evidence --repo-dir <path> --run-id <uuid>` re-derives AC1/AC2/AC3 from persisted records;
+`osa doctor` health-checks toolchain, providers and the boundary scan; `osa mcp` starts the stdio MCP server
+(`run`, `drive`, `doctor`, `evidence`, `code_search`, `memory_read`, `memory_append`); `osa setup` registers it in
+Claude Code at user scope.
+
+Guarantees that were never weakened: executor and reviewer on **different** providers (a pinned self-review is
+loud, never silent); git verification of every commit (neutral messages, no AI attribution trailers); SHA-256
+attestation of every artifact read and written; verbatim JSONL chat logs; resume.
+
+Antigravity CLI requires operator-configured authentication via either headless mode (`modelProvider: "gemini"` and
+a non-empty `GEMINI_API_KEY`) or a signed-in Google account (subscription) session; OSA only observes that state.
+See `docs/osa/ANTIGRAVITY.md` for the status of Antigravity dispatch.
+
+### Persistent chat log
+
+Every `osa run` / `osa drive` invocation appends a verbatim log of each prompt and response to
+`.multi-loopr/chat-log/<id>.jsonl` in the target repo (failed, halted and timed-out turns included), gitignored by
+default via a managed `.gitignore`. Set `"chat_log_gitignored": false` in a `run`/`drive` config to make it trackable --
+but it is a verbatim record of everything the providers emitted and a known credential-leakage channel; OSA flags
+credential-shaped content (`sk-`, `ghp_`, `xoxb-`) as a warning only. Read a log before you make it trackable.
+
+## Documentation
+
+`docs/osa/` -- `CURRENT_STATE.md` (the code as found), `CONFLICTS.md` (every place the directive and the code
+disagreed, and every judgement call), `ATTRIBUTION.md`, `TRIM1_NOTES.md`, `ANTIGRAVITY.md`, `RUN_REPORT.md` (what
+was done per workstream, what was deferred and why, open risks).
+
+## Requirements and scripts
+
+- Node.js `>=24.0.0`; git; at least two of Claude Code / Codex CLI / Antigravity CLI installed and signed in.
+- `npm run typecheck`, `npm test`, `npm run check` (typecheck + test + boundary scan).

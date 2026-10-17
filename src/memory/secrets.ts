@@ -41,8 +41,13 @@ const RULES: readonly Rule[] = [
   },
 ];
 
+/** Canonical UUIDs (run ids, record ids) are identifiers -- 36 characters of hex and hyphens that otherwise look "random". */
+const UUID = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g;
+
 /** The reason `text` looks like it contains a secret, or `null` if it looks clean. Pure. */
 export function findSecret(text: string): string | null {
-  for (const r of RULES) if (r.test(text)) return r.reason;
+  // First live end-to-end run: failure notes carrying a run UUID were rejected as "a long random-looking token".
+  const scanned = text.replace(UUID, "<uuid>");
+  for (const r of RULES) if (r.test(scanned)) return r.reason;
   return null;
 }

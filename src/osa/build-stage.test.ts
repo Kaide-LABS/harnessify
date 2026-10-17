@@ -149,3 +149,18 @@ test("the research report reaches the spec author through the trimmer, while the
   assert.ok(specPrompt.includes(prdOnDisk.trim()), "the locked PRD was passed to the spec author byte-for-byte");
   assert.ok(events.events.some((e) => e.event === "trim_applied" && e.data["label"] === "research-report"));
 });
+
+test("a stopped run's summary says WHY in plain language, with the raw error only under 'For engineers' (found by the first live run)", async () => {
+  const { plainStop } = await import("./pipeline.ts");
+  assert.match(plainStop([], ExitCode.RELAY_SCHEMA_INVALID), /hand-over note .* could not be read/);
+  assert.match(plainStop([], ExitCode.CONTINUITY_FAILED), /could not confirm/);
+  assert.match(plainStop([], ExitCode.RUN_HALTED), /stopped the build on purpose/);
+  assert.match(plainStop([], 999), /stopped before it was finished/);
+  const repoDir = await tempGitRepo();
+  const report = await runOsaCommand(opts(repoDir), deps(repoDir, [], {}, { failPhase: 1 }));
+  const md = await readFile(`${repoDir}/${report.summary_path as string}`, "utf8");
+  const split = md.indexOf("## For engineers (technical detail)");
+  assert.match(md.slice(0, split), /## It did not finish\nThe second AI tool could not confirm/);
+  assert.ok(!md.slice(0, split).includes("runDispatch"));
+  assert.match(md.slice(split), /runDispatch\(\) call did not complete successfully: continuity check failed twice/);
+});

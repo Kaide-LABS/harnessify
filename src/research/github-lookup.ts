@@ -39,6 +39,22 @@ export interface GithubLookupOptions {
   readonly http?: HttpDeps;
 }
 
+const QUERY_NOISE = new Set(["no", "not", "without", "with", "using", "use", "the", "a", "an", "and", "or", "of", "for", "in", "on", "to", "standard", "library", "dependency", "dependencies", "fs", "simple", "tiny", "small", "basic"]);
+
+/**
+ * A shorter, more matchable form of a prior-art query: GitHub repository search ANDs every word, so a seven-word
+ * natural-language query ("node cli word count fs no dependencies") usually matches nothing. Keeps at most `max`
+ * meaningful words. Found by the first live end-to-end run (0 repositories for two such queries). Pure.
+ */
+export function simplifyQuery(query: string, max = 3): string {
+  return query
+    .toLowerCase()
+    .split(/[^a-z0-9+#.-]+/)
+    .filter((w) => w.length > 1 && !QUERY_NOISE.has(w))
+    .slice(0, max)
+    .join(" ");
+}
+
 /** Builds the summary prompt. Pure. */
 export function buildPriorArtPrompt(prdBrief: string, repos: readonly PriorArtRepo[]): string {
   const blocks = repos.map((r) =>
@@ -75,7 +91,14 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
 
   const seen = new Map<string, RepoHit>();
   for (const q of opts.queries) {
-    const r = await searchRepos(q, gh, 5, opts.http);
+    let r = await searchRepos(q, gh, 5, opts.http);
+    if (r.problem === null && r.records.length === 0) {
+      const simpler = simplifyQuery(q);
+      if (simpler !== "" && simpler !== q.toLowerCase().trim()) {
+        r = await searchRepos(simpler, gh, 5, opts.http);
+        notes.push(`No repositories matched "${q}"; retried as "${simpler}".`);
+      }
+    }
     if (r.problem !== null) problems.push(`search "${q}": ${r.problem}`);
     for (const hit of r.records) if (!seen.has(hit.fullName)) seen.set(hit.fullName, hit);
   }

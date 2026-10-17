@@ -522,6 +522,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     ],
     research: { ...researchSummary, degradedCheck: research.crosscheck?.degraded ?? false },
     warnings,
+    technicalDetail: driven.problems,
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
   });
   await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId} (multi-loopr)`, [summaryPath]);
@@ -561,9 +562,40 @@ export function firstBullet(summary: string): string {
   return (m?.[1] ?? "see the stage summary").trim().slice(0, 200);
 }
 
-/** A plain-language reason for a stopped build. Pure. */
-export function plainStop(problems: readonly string[], exitCode: number): string {
-  return problems.length > 0 ? problems.join(" ") : `The build stopped (exit code ${String(exitCode)}) without saying why; see the stage notes above.`;
+/**
+ * A plain-language reason for a stopped build, chosen by what KIND of failure it was (the exit code), never by pasting
+ * the raw error: paths, JSON fragments and stack text belong in the summary's "For engineers" section. Pure.
+ */
+export function plainStop(_problems: readonly string[], exitCode: number): string {
+  switch (exitCode) {
+    case ExitCode.PREFLIGHT_FAILED:
+      return "One of the AI tools needed for the build was not ready (missing, out of date, or not signed in), so nothing could be built.";
+    case ExitCode.RELAY_SCHEMA_INVALID:
+      return "One AI tool's hand-over note to the next could not be read, so the build was stopped rather than carry on from a possibly wrong state.";
+    case ExitCode.ISOLATION_LEAK:
+      return "One AI tool passed along its private reasoning instead of just its results, which the build forbids, so it was stopped.";
+    case ExitCode.CONTINUITY_FAILED:
+      return "The second AI tool could not confirm that the first one's work had been carried on correctly, even after a second try.";
+    case ExitCode.BOUNDARY_VIOLATION:
+      return "A change broke one of the project's hard safety rules, so the build was stopped.";
+    case ExitCode.LOCK_HELD:
+      return "Another build was already running in this folder.";
+    case ExitCode.TURN_TIMEOUT:
+      return "An AI tool took too long on a step and was stopped.";
+    case ExitCode.RUN_HALTED:
+      return "One of the AI tools stopped the build on purpose and said it should not continue.";
+    case ExitCode.LOOPR_ARTIFACT_BYPASSED:
+      return "An AI tool did not actually read the plan it was given, or did not produce the next plan, so the stage was rejected.";
+    case ExitCode.DRIVER_HALTED_AMBIGUOUS:
+    case ExitCode.DRIVER_HALTED_INCOHERENT:
+      return "After a stage finished, the project folder was in a state the build could not interpret, so it stopped instead of guessing.";
+    case ExitCode.DRIVER_HALTED_MAX_PHASES:
+      return "The build used up its allowed number of stages without finishing.";
+    case ExitCode.DRIVER_START_INCOHERENT:
+      return "This folder already looks like a finished build, so a new one was not started on top of it.";
+    default:
+      return "The build stopped before it was finished.";
+  }
 }
 
 /** Plain-language rendering of an {@link OsaRunReport}. */

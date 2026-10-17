@@ -56,3 +56,14 @@ test("writeRunSummary writes runs/<id>/summary.md and returns its relative path"
   assert.equal(rel, "runs/abc/summary.md");
   assert.match(await readFile(`${repoDir}/${rel}`, "utf8"), /^# What OSA built/);
 });
+
+test("raw technical detail appears ONLY under 'For engineers' at the very end; the plain-language sections never carry it", () => {
+  const raw = "Failed to parse C:/Users/x/handoff/1/001.json as JSON: Unexpected token";
+  const md = renderRunSummary(base({ outcome: "stopped", stoppedBecause: "One AI tool's hand-over note to the next could not be read.", technicalDetail: [raw] }));
+  const idx = md.indexOf("## For engineers (technical detail)");
+  assert.ok(idx > 0);
+  assert.ok(md.indexOf(raw) > idx, "the raw text is only below the engineers heading");
+  assert.ok(!md.slice(0, idx).includes(raw));
+  assert.ok(md.indexOf("## What to look at") < idx, "it is the last section");
+  assert.ok(!renderRunSummary(base()).includes("For engineers"), "absent when there is nothing to show");
+});

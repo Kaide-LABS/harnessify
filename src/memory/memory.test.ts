@@ -310,3 +310,21 @@ test("memory.enabled=false: nothing is read at intake and nothing is written", a
   assert.equal((await readFacts(repoDir)).length, 1, "only the pre-existing fact");
   void parseFacts;
 });
+
+// ---- found by the first live end-to-end run ----
+
+test("REGRESSION: UUIDs are identifiers, not secrets -- a failure note carrying a run id is stored (it used to be rejected as a 'long random-looking token')", () => {
+  assert.equal(findSecret("Failed in run 84ef52b0-1811-47d3-80d2-4a1deb763106 at phase 1"), null);
+  assert.notEqual(findSecret("api key 9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a"), null, "hex secrets are still caught");
+  assert.notEqual(findSecret("token=84ef52b0-1811-47d3-80d2-4a1deb763106"), null, "a credential assignment is a secret even when the value is UUID-shaped");
+});
+
+test("derived failure facts are scrubbed of run ids, absolute paths and BOMs so memory stays useful", () => {
+  const bs = String.fromCharCode(92);
+  const winPath = ["C:", "Users", "hp", "AppData", "Local", "Temp", "osa-full-x", ".multi-loopr", "runs", "84ef52b0-1811-47d3-80d2-4a1deb763106", "handoff", "1", "001-executor-codex-cli.json"].join(bs);
+  const nasty = `Failed to parse ${winPath} as JSON: Unexpected token '${String.fromCharCode(0xfeff)}'`;
+  const f = deriveFacts({ ...baseRecord(), phases: [{ phase: 1, ok: false, retriedTurns: 0, problems: [nasty, "see /tmp/osa-x/y.log"] }], flaggedClaims: [], specAssumptions: [] });
+  const line = f.failures.find((x) => x.startsWith("Phase 1 did not complete")) ?? "";
+  assert.equal(line, "Phase 1 did not complete: Failed to parse <path> as JSON: Unexpected token ''");
+  assert.equal(findSecret(line), null);
+});

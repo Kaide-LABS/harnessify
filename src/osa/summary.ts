@@ -29,6 +29,8 @@ export interface RunSummaryInput {
   readonly warnings: readonly string[];
   /** Application-check lines (WS6), if any. */
   readonly applicationNotes?: readonly string[];
+  /** Raw technical problems (paths, error text). Rendered ONLY in a clearly labelled section at the very end. */
+  readonly technicalDetail?: readonly string[];
 }
 
 /** Renders the summary. Pure. */
@@ -71,6 +73,9 @@ export function renderRunSummary(i: RunSummaryInput): string {
   }
   if (i.applicationNotes !== undefined && i.applicationNotes.length > 0) L.push("", "## Does it actually work?", ...i.applicationNotes.map((n) => `- ${n}`));
   L.push("", "## What to look at", ...(i.warnings.length === 0 ? ["- Nothing was flagged."] : i.warnings.map((w) => `- ${w}`)));
+  if (i.technicalDetail !== undefined && i.technicalDetail.length > 0) {
+    L.push("", "## For engineers (technical detail)", "", "_Everything above is written for non-engineers; this is the raw detail behind it._", "", ...i.technicalDetail.map((t) => `- \`${t.replace(/`/g, "'").replace(/\s+/g, " ").slice(0, 600)}\``));
+  }
   L.push("");
   return L.join("\n");
 }

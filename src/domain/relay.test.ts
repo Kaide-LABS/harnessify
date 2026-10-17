@@ -271,6 +271,23 @@ test("writeHandoffRecord -> readHandoffRecord round-trips through the filesystem
   }
 });
 
+test("REGRESSION: readHandoffRecord accepts a UTF-8 BOM (Codex CLI on Windows writes one) -- it used to fail 'Unexpected token' at char 0", async () => {
+  const dir = await mkdtemp(`${tmpdir()}/multi-loopr-relay-test-`);
+  try {
+    const rec: HandoffRecord = parseHandoffRecord(validRecord());
+    const filePath = `${dir}/bom.json`;
+    const { writeFile } = await import("node:fs/promises");
+    const { serialiseHandoffRecord } = await import("./relay.ts");
+    await writeFile(filePath, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(serialiseHandoffRecord(rec), "utf8")]));
+    assert.deepStrictEqual(await readHandoffRecord(filePath), rec);
+    // a BOM is only forgiven at the very start: garbage after it is still a schema error
+    await writeFile(filePath, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("{ nope", "utf8")]));
+    await assert.rejects(() => readHandoffRecord(filePath), RelaySchemaError);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test("readHandoffRecord surfaces a JSON parse failure as RelaySchemaError, not InternalError", async () => {
   const dir = await mkdtemp(`${tmpdir()}/multi-loopr-relay-test-`);
   try {

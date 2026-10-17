@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { OsaConfig, defaultOsaConfig } from "../domain/osa-config.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
 import { writeHandoffRecord } from "../domain/relay.ts";
@@ -169,7 +169,9 @@ test("earlier phases are carried as one-liners in the executor context", async (
 test("facts are gathered from real persisted handoff records and git history", async () => {
   const repoDir = await tempGitRepo();
   const before = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir }).toString().trim();
-  execFileSync("sh", ["-c", "echo hi > a.txt && git add a.txt && git -c user.email=t@e.com -c user.name=t commit -q -m 'feat: add a'"], { cwd: repoDir });
+  await writeFile(`${repoDir}/a.txt`, "hi\n", "utf8");
+  execFileSync("git", ["add", "a.txt"], { cwd: repoDir });
+  execFileSync("git", ["-c", "user.email=t@e.com", "-c", "user.name=t", "commit", "-q", "-m", "feat: add a"], { cwd: repoDir });
   const after = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir }).toString().trim();
   const rec: HandoffRecord = {
     schema_version: 1,

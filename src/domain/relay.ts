@@ -317,7 +317,10 @@ export async function readHandoffRecord(
   absPath: string,
   options: ParseHandoffRecordOptions = {},
 ): Promise<HandoffRecord> {
-  const text = await readFile(absPath, "utf8");
+  // Codex CLI on Windows writes files through PowerShell, which prefixes UTF-8 JSON with a byte-order mark; JSON.parse
+  // rejects a BOM, so a perfectly good record was refused ("Unexpected token" at the first character). Found by the
+  // first live end-to-end OSA run (docs/osa/CONFLICTS.md C-20). A BOM carries no information, so it is dropped.
+  const text = (await readFile(absPath, "utf8")).replace(/^\uFEFF/, "");
   let raw: unknown;
   try {
     raw = JSON.parse(text);

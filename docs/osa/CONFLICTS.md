@@ -261,3 +261,29 @@ only written after the last build turn. Per-file cap 200 facts (oldest dropped, 
 **A-22 -- Memory informs intake *and* the spec.** The directive asks for intake only; the spec author also gets the
 block, because conventions and past failures matter at least as much when choosing a stack and a layout. It is
 passed as an extra prompt section; the locked PRD is unaffected. *(safe)*
+
+## Found by the first live end-to-end run (real Claude Code + Codex CLI + real research APIs, 2026-10-17)
+
+The full pipeline was run once against the real providers in a throwaway repo. Intake, lock, research (cross-checked by
+Codex, which contested 5 claims), the lateral architecture review and the planner's recorded decision, the implication
+review, the spec, a real **Claude Code executor turn that wrote the project and committed it**, and a Codex executor turn
+all ran. The run then **stopped honestly** -- and in doing so exposed four defects, all fixed with regression tests:
+
+**C-20 -- Codex CLI on Windows writes handoff JSON with a UTF-8 BOM.** `JSON.parse` rejects a BOM, so a valid record was
+refused (`Unexpected token` at character 0). This is a defect in the *pre-existing* harness (`readHandoffRecord`), not in
+the OSA additions; it would have bitten any Codex turn on Windows. `readHandoffRecord` now drops a leading BOM
+(`src/domain/relay.ts`). *(safe)*
+
+**C-21 -- The secret filter false-positived on UUIDs.** Failure notes carrying a run id were rejected as "a long
+random-looking token" (2 of 29 memory facts in that run). Canonical UUIDs are now exempt from the scan; a `token=<uuid>`
+assignment, hex keys and everything else are still caught. Derived failure facts are also scrubbed of run ids, absolute
+machine paths and BOMs (`<id>`, `<path>`), because "Failed to parse C:\Users\...\84ef52b0-...json" is junk the next run
+cannot use. *(safe)*
+
+**C-22 -- A stopped run's summary leaked engineering text.** The "It did not finish" section pasted a Windows path and a
+JSON error. The reason is now chosen from the *kind* of failure (`plainStop`, by exit code) and the raw problems appear only
+under a clearly labelled last section, "For engineers (technical detail)". *(safe)*
+
+**C-23 -- GitHub prior-art returned nothing for long queries.** Repository search ANDs every word; two seven-word queries
+matched nothing. A query that matches nothing is now retried once with at most three meaningful words
+(`simplifyQuery`), and the retry is noted in the report. *(safe)*

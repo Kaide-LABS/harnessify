@@ -40,8 +40,17 @@ export interface RunRecord {
 /** Facts per category. */
 export type DerivedFacts = Readonly<Record<MemoryCategory, readonly string[]>>;
 
+const UUID_RE = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g;
+// An absolute Windows (C:\...) or POSIX (/home/..., /tmp/...) path: machine-specific noise in a project's memory.
+const ABS_PATH_RE = /(?:[A-Za-z]:[\\/]|(?<![\w.])\/(?:home|tmp|var|Users|private|mnt)\/)[^\s'"`)]+/g;
+
+/**
+ * One memory-ready line: run ids and machine-specific absolute paths scrubbed (a failure note that says
+ * "Failed to parse C:\Users\x\...\84ef52b0-....json" is junk the next run cannot use), byte-order marks dropped,
+ * whitespace collapsed, length bounded. Pure.
+ */
 function clip(s: string, max = 280): string {
-  const one = s.replace(/\s+/g, " ").trim();
+  const one = s.replace(/\uFEFF/g, "").replace(UUID_RE, "<id>").replace(ABS_PATH_RE, "<path>").replace(/\s+/g, " ").trim();
   return one.length > max ? `${one.slice(0, max - 3)}...` : one;
 }
 
