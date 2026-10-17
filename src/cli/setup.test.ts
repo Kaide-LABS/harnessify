@@ -176,6 +176,9 @@ test("renderSetupHumanReport never renders 'registered' as working/connected/rea
 // explicitly authorizes `DriveReport` gaining `warnings` (the driver path would otherwise silently
 // discard every chat-log warning, PRD §9 FM14's anti-silence rule) -- `RunReport` and `DoctorReport`
 // are untouched by Phase 10 and still assert their exact, unmodified key sets.
+// osa/test-hardening (TEST_REPORT.md, judgement call J-02): the operator explicitly asked for a doctor check that warns
+// when dist/ is stale, so `DoctorReport` gains exactly two OPTIONAL keys, `build` and `warnings`. The assertion stays an
+// exact-set equality; it was extended, not loosened.
 test("AC3-c: RunReport/DoctorReport key sets are exactly their literal, unmodified expected sets; DriveReport gains only 'warnings' (PHASE_10_SPEC.md §2.3)", () => {
   assert.deepStrictEqual(
     Object.keys(RunReport.shape).sort(),
@@ -200,6 +203,6 @@ test("AC3-c: RunReport/DoctorReport key sets are exactly their literal, unmodifi
   );
   assert.deepStrictEqual(
     Object.keys(DoctorReport.shape).sort(),
-    ["schema_version", "generated_at", "ok", "exit_code", "toolchain", "providers", "boundary", "lock", "problems"].sort(),
+    ["schema_version", "generated_at", "ok", "exit_code", "toolchain", "providers", "boundary", "lock", "build", "warnings", "problems"].sort(),
   );
 });

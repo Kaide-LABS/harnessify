@@ -97,7 +97,7 @@ export class Trim1Trimmer implements ContextTrimmer {
   }
 
   private async runOnce(input: string, query: string, point: TrimPoint): Promise<{ raw: RawInvocationResult; summary: ReturnType<typeof parseTrimStderr> }> {
-    const raw = await this.spawn({ command: this.command, args: ["--query", query, "--point", point], cwd: this.cwd, stdin: input, timeoutMs: TRIM_TIMEOUT_MS });
+    const raw = await this.spawn({ command: this.command, args: ["--query", query, "--point", point], cwd: this.cwd, stdin: input, timeoutMs: TRIM_TIMEOUT_MS, noShellFallback: true });
     return { raw, summary: parseTrimStderr(raw.stderr) };
   }
 
@@ -164,7 +164,7 @@ export async function resolveTrimmer(trim: OsaConfig["trim"], deps: ResolveTrimm
   if (trim.engine === "noop") return { trimmer: new NoopTrimmer("trim.engine is noop"), note: "trim.engine is noop" };
   const command = trim.binaryPath !== "" ? trim.binaryPath : "trim";
   const spawn = deps.runProcessFn ?? runProcess;
-  const probe = await spawn({ command, args: ["--query", "probe"], cwd: deps.cwd ?? process.cwd(), stdin: "probe\n", timeoutMs: 15_000 });
+  const probe = await spawn({ command, args: ["--query", "probe"], cwd: deps.cwd ?? process.cwd(), stdin: "probe\n", timeoutMs: 15_000, noShellFallback: true });
   const genuine = probe.exitCode === 0 && parseTrimStderr(probe.stderr).kind !== "unknown";
   if (!genuine) {
     const note = `trim-1 is not available (\`${command}\` was not found or is not trim-1); install it with \`go install github.com/caveman-ai/trim-1/cmd/trim@latest\` or set trim.binaryPath`;

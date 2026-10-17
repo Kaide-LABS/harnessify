@@ -68,6 +68,11 @@ export interface RunProcessOptions {
   readonly timeoutMs: number;
   /** Default 10_000_000 bytes, applied independently to stdout and stderr. */
   readonly maxOutputBytes?: number;
+  /**
+   * Never relaunch through `cmd.exe` when the command is not found. For native executables at a fixed path (trim-1,
+   * codebase-memory-mcp): there is no `.cmd` shim to resolve, and "no shell, ever" is then literally true.
+   */
+  readonly noShellFallback?: boolean;
 }
 
 const DEFAULT_MAX_OUTPUT_BYTES = 10_000_000;
@@ -338,7 +343,7 @@ function spawnOnce(
  * `timedOut: true` regardless of what exit code the process eventually reports.
  */
 export function runProcess(o: RunProcessOptions): Promise<RawInvocationResult> {
-  return spawnOnce(o, o.command, o.args, true);
+  return spawnOnce(o, o.command, o.args, o.noShellFallback !== true);
 }
 
 /**

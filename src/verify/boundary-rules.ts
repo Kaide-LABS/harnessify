@@ -6,7 +6,7 @@
 
 /** A single mechanised boundary rule. */
 export interface BoundaryRule {
-  readonly id: "B1" | "B2" | "B3" | "B4" | "B5" | "B6" | "B7" | "B8" | "B9";
+  readonly id: "B1" | "B2" | "B3" | "B4" | "B5" | "B6" | "B7" | "B8" | "B9" | "B10" | "B11" | "B12";
   readonly description: string;
   readonly kind: "source-pattern" | "manifest";
   /** Present only for `kind === "source-pattern"`. */
@@ -95,6 +95,34 @@ export const BOUNDARY_RULES: readonly BoundaryRule[] = [
     kind: "source-pattern",
     pattern:
       /\bfrom\s+["']node:(http|https|net|tls)["']|\brequire\(["']node:(http|https|net|tls)["']|\bfrom\s+["'](undici|axios|got|node-fetch)["']|XMLHttpRequest/,
+    exitCode: 7,
+  },
+  {
+    id: "B10",
+    description:
+      "Any import of node:child_process (static, require or dynamic) outside src/util/exec.ts, the one sanctioned " +
+      "child-process wrapper. Every external program (provider CLIs, trim-1, codebase-memory-mcp, git) is launched " +
+      "through runProcess: an argument array, no shell, a fixed binary path.",
+    kind: "source-pattern",
+    pattern: /\b(?:from|import|require)\s*\(?\s*["'](?:node:)?child_process["']/,
+    exitCode: 7,
+  },
+  {
+    id: "B11",
+    description:
+      "Any `shell: true` option, or a call to exec/execSync/execFile/execFileSync/spawnSync, outside src/util/exec.ts " +
+      "-- a command line handed to a shell is a command-injection surface.",
+    kind: "source-pattern",
+    pattern: /\bshell\s*:\s*true\b|(?<![.\w])(?:exec|execSync|execFile|execFileSync|spawnSync)\s*\(/,
+    exitCode: 7,
+  },
+  {
+    id: "B12",
+    description:
+      "A spawned `command:` built by string interpolation or concatenation (a template literal with ${...}, or \"..\" + x). " +
+      "The binary is a fixed path from config or a literal; only the argument array carries variable data.",
+    kind: "source-pattern",
+    pattern: /\bcommand\s*:\s*(?:`[^`]*\$\{|["'][^"']*["']\s*\+)/,
     exitCode: 7,
   },
   {

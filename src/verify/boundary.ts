@@ -24,6 +24,9 @@ export interface BoundaryViolation {
  */
 export const NETWORK_EXEMPT_PREFIX = "src/research/net/";
 
+/** The one sanctioned child-process wrapper: exempt from B10/B11 (it is the thing those rules funnel everything into). */
+export const EXEC_WRAPPER_PATH = "src/util/exec.ts";
+
 /** The one file excluded by name (it contains every forbidden pattern by construction). */
 const EXCLUDED_EXACT_REPO_REL_PATH = "src/verify/boundary-rules.ts";
 
@@ -130,9 +133,12 @@ async function scanSourceFile(absPath: string, repoRelPath: string): Promise<rea
     if (rule.id === "B9" && !inNetworkExemptDir) {
       continue;
     }
+    if ((rule.id === "B10" || rule.id === "B11") && repoRelPath === EXEC_WRAPPER_PATH) {
+      continue;
+    }
     const pattern = rule.pattern;
     lines.forEach((rawLine, index) => {
-      const testLine = rule.id === "B4" ? stripLineComment(rawLine) : rawLine;
+      const testLine = rule.id === "B4" || rule.id === "B10" || rule.id === "B11" || rule.id === "B12" ? stripLineComment(rawLine) : rawLine;
       if (pattern.test(testLine)) {
         violations.push({ rule: rule.id, file: repoRelPath, line: index + 1, excerpt: rawLine });
       }
