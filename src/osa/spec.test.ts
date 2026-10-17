@@ -101,3 +101,20 @@ test("a malformed reply is retried once with the problem quoted; two bad replies
   assert.equal(r.totalPhases, 2);
   await assert.rejects(runSpecStage({ ...base(), repoDir, textCall: scriptedTextCall(["nope", "still nope"]).call }), StageError);
 });
+
+test("REGRESSION (first live run): a spec must split the phase into Part A and Part B -- otherwise the second executor has nothing to commit and the harness's R3 rule rejects its turn", async () => {
+  const { assertTwoParts } = await import("./spec.ts");
+  assert.doesNotThrow(() => assertTwoParts("## Part A (first agent)\nx\n## Part B (second agent)\ny"));
+  assert.throws(() => assertTwoParts("# Phase 1\nbuild everything"), (e: unknown) => e instanceof StageError && /Part A.*Part B/.test(e.message));
+  assert.throws(() => assertTwoParts("## Part A\nonly one half"), StageError);
+  assert.match(buildSpecPrompt({ prdMarkdown: "P", reportMarkdown: "R", docs, flaggedClaims: [] }), /EXECUTION MODEL: each build phase is carried out by TWO coding agents[\s\S]*Part A[\s\S]*Part B/);
+
+  // a reply without the parts is retried once with the problem quoted; two such replies fail loudly
+  const noParts = FAKE_SPEC_REPLY.replace(/## Part A[\s\S]*?(?=## Documentation sources)/, "");
+  const repoDir = await tempGitRepo();
+  const s = scriptedTextCall([noParts, FAKE_SPEC_REPLY]);
+  await runSpecStage({ ...base(), repoDir, textCall: s.call });
+  assert.equal(s.requests.length, 2);
+  assert.match(s.requests[1]?.req.prompt ?? "", /YOUR PREVIOUS REPLY WAS REJECTED[\s\S]*Part A/);
+  await assert.rejects(runSpecStage({ ...base(), repoDir, textCall: scriptedTextCall([noParts, noParts]).call }), (e: unknown) => e instanceof StageError && /Part A/.test(e.message));
+});

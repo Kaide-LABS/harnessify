@@ -86,6 +86,12 @@ export const FAKE_SPEC_REPLY = [
   "# Phase 1",
   "Build the counter.",
   "",
+  "## Part A (first agent)",
+  "Implement countWords and the CLI entry point.",
+  "",
+  "## Part B (second agent)",
+  "Add edge-case tests, error handling for missing files, and the README.",
+  "",
   "## Documentation sources",
   "- https://example.org/docs-node-js",
 ].join("\n");

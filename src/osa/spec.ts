@@ -78,12 +78,17 @@ export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "rep
     "- Every documentation URL you cite must come from the research report's documentation sources. Never invent URLs.",
     "- The spec must be concrete enough that an agent with no other context can implement Phase 1: exact files, interfaces, behaviour, tests.",
     "- Map every PRD acceptance criterion to the phase that satisfies it, and to a concrete check.",
+    "- EXECUTION MODEL: each build phase is carried out by TWO coding agents in sequence (they cannot talk to each other; the second",
+    "  continues from the first's commits) and then reviewed by a third pass. EVERY agent must finish with at least one real commit, so",
+    "  the Phase 1 spec MUST be split into '## Part A (first agent)' and '## Part B (second agent)', each with its own concrete deliverables",
+    "  and tests. Put the core implementation in Part A; put what depends on it in Part B (edge cases and their tests, error handling,",
+    "  integration or end-to-end tests, README/usage docs). Even for a tiny project, Part B must contain genuinely separate work.",
     "",
     "Reply with EXACTLY these four sections, each starting with its marker on its own line, and nothing before the first marker:",
     "=== TOTAL_PHASES ===        a single integer 1-" + String(MAX_PLANNED_PHASES) + ": how many build phases the whole project needs (keep it as small as honestly possible)",
     "=== SPEC_ASSUMPTIONS ===    bullet list, one decision/assumption per line (or the single line '- none')",
     "=== CONTEXT.MD ===          markdown: stack and why, repo layout, conventions, constraints, glossary, a one-paragraph research digest, the phase plan (what each phase delivers), and a REQUIRED '## Planned architecture' section (the architecture you chose and why, in 1-3 paragraphs -- an independent reviewer will challenge it)",
-    "=== PHASE_1_SPEC.MD ===     markdown: Goal; Scope; Files to create/change; Interfaces and behaviour; Tests; Acceptance-criteria mapping; '## Documentation sources' (bulleted URLs); 'Out of scope for this phase'",
+    "=== PHASE_1_SPEC.MD ===     markdown: Goal; Scope; '## Part A (first agent)' and '## Part B (second agent)' (each: files, interfaces and behaviour, tests); Acceptance-criteria mapping; '## Documentation sources' (bulleted URLs); 'Out of scope for this phase'",
     "",
     "=== LOCKED BABY PRD (verbatim) ===",
     input.prdMarkdown.trim(),
@@ -124,6 +129,18 @@ export function parseSpecReply(text: string): ParsedSpecReply {
     .map((l) => l.replace(/^\s*[-*]\s*/, "").trim())
     .filter((l) => l !== "" && l.toLowerCase() !== "none");
   return { totalPhases: total, assumptions, contextMd: found.get("CONTEXT.MD") as string, specMd: found.get("PHASE_1_SPEC.MD") as string };
+}
+
+/**
+ * The harness runs two executor turns per phase and rejects a "completed" turn with no commit (rule R3). A spec that does not
+ * split the phase into a Part A and a Part B leaves the second agent with nothing to do -- found by the first live end-to-end
+ * run, where Claude built the whole tiny project and Codex honestly verified it and had nothing to commit. Pure.
+ */
+export function assertTwoParts(specMd: string): void {
+  const has = (re: RegExp): boolean => re.test(specMd);
+  if (!has(/^#{1,4}\s*Part A\b/im) || !has(/^#{1,4}\s*Part B\b/im)) {
+    throw new StageError("The Phase 1 spec must contain '## Part A (first agent)' and '## Part B (second agent)' sections, each with its own deliverables and tests: two coding agents build every phase in sequence and each must commit real work.");
+  }
 }
 
 const URL_RE = /https?:\/\/[^\s)>\]"']+/g;
@@ -183,7 +200,9 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
     }
     try {
       parsed = parseSpecReply(call.outcome.text);
+      assertTwoParts(parsed.specMd);
     } catch (err) {
+      parsed = null;
       lastError = err instanceof Error ? err.message : String(err);
       note = lastError;
     }
@@ -252,7 +271,7 @@ export function buildDecisionPrompt(i: Pick<ArchitectureDecisionInput, "prdMarkd
     "=== ARCHITECTURE_DECISION ===   first line exactly 'Chosen: planned' OR 'Chosen: <the alternative's name>'; then 'Why: ...' (2-5 sentences naming the deciding trade-off)",
     "=== CONTEXT.MD ===               REQUIRED only if you adopt an alternative: the full revised context.md; otherwise omit this section",
     "=== PHASE_1_SPEC.MD ===          REQUIRED only if you adopt an alternative: the full revised Phase 1 spec; otherwise omit this section",
-    "The locked PRD is immutable. Keep every documentation URL already in the spec.",
+    "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the '## Part A (first agent)' / '## Part B (second agent)' structure (two agents build each phase in sequence; each must commit real work).",
     "",
     "=== LOCKED BABY PRD ===",
     i.prdMarkdown.trim(),
@@ -295,6 +314,7 @@ export function parseDecisionReply(text: string, alternativeNames: readonly stri
   if (!planned && (contextMd === null || contextMd === "" || specMd === null || specMd === "")) {
     throw new StageError("Adopting an alternative requires the full revised CONTEXT.MD and PHASE_1_SPEC.MD sections.");
   }
+  if (!planned && specMd !== null) assertTwoParts(specMd);
   return { chosen: planned ? "planned" : (alternativeNames.find((n) => n.toLowerCase() === chosenLine.toLowerCase()) ?? chosenLine), why, contextMd: planned ? null : contextMd, specMd: planned ? null : specMd };
 }
 

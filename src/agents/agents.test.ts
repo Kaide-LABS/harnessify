@@ -148,10 +148,10 @@ test("extractPlannedArchitecture takes just that section (to the next heading of
 test("decision parsing: 'planned' needs no revision; adopting an alternative needs both revised files; unknown names are rejected", () => {
   const names = ["Streaming", "Worker pool"];
   assert.deepEqual(parseDecisionReply("=== ARCHITECTURE_DECISION ===\nChosen: planned\nWhy: simple.", names), { chosen: "planned", why: "simple.", contextMd: null, specMd: null });
-  const adopt = ["=== ARCHITECTURE_DECISION ===", "Chosen: streaming", "Why: big files.", "=== CONTEXT.MD ===", "# New ctx", "=== PHASE_1_SPEC.MD ===", "# New spec"].join("\n");
+  const adopt = ["=== ARCHITECTURE_DECISION ===", "Chosen: streaming", "Why: big files.", "=== CONTEXT.MD ===", "# New ctx", "=== PHASE_1_SPEC.MD ===", "# New spec\n## Part A (first agent)\na\n## Part B (second agent)\nb"].join("\n");
   const d = parseDecisionReply(adopt, names);
   assert.equal(d.chosen, "Streaming");
-  assert.equal(d.specMd, "# New spec");
+  assert.match(d.specMd ?? "", /^# New spec/);
   assert.throws(() => parseDecisionReply("=== ARCHITECTURE_DECISION ===\nChosen: Streaming\nWhy: x", names), (e: unknown) => e instanceof StageError && /requires the full revised/.test(e.message));
   assert.throws(() => parseDecisionReply("=== ARCHITECTURE_DECISION ===\nChosen: Quantum\nWhy: x", names), (e: unknown) => e instanceof StageError && /neither "planned" nor/.test(e.message));
   assert.throws(() => parseDecisionReply("no sections", names), StageError);
@@ -173,7 +173,7 @@ test("the planner RECORDS which architecture was chosen and why in context.md; a
   assert.match(ctx, /An independent reviewer proposed: Streaming\./);
   assert.ok(events.events.some((e) => e.event === "spec_assumption" && /kept the planned architecture/.test(String(e.data["text"]))));
 
-  const adoptReply = ["=== ARCHITECTURE_DECISION ===", "Chosen: Streaming", "Why: files can be huge.", "=== CONTEXT.MD ===", "# Ctx v2", "=== PHASE_1_SPEC.MD ===", "# Spec v2 with no links"].join("\n");
+  const adoptReply = ["=== ARCHITECTURE_DECISION ===", "Chosen: Streaming", "Why: files can be huge.", "=== CONTEXT.MD ===", "# Ctx v2", "=== PHASE_1_SPEC.MD ===", "# Spec v2 with no links\n## Part A (first agent)\na\n## Part B (second agent)\nb"].join("\n");
   const adopted = await runArchitectureDecision({ ...base, textCall: scriptedTextCall([adoptReply]).call });
   assert.equal(adopted.revised, true);
   const spec = await readFile(`${repoDir}/spec/PHASE_1_SPEC.md`, "utf8");

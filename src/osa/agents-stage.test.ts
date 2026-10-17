@@ -176,7 +176,7 @@ test("lateral independence: re-routed away from the planner by default; pinned t
 
 test("when the planner adopts the alternative, the spec the build reads is the revised one and still carries its documentation sources", async () => {
   const repoDir = await tempGitRepo();
-  const decision = ["=== ARCHITECTURE_DECISION ===", "Chosen: Streaming pipeline", "Why: inputs may be huge.", "=== CONTEXT.MD ===", "# Context v2", "=== PHASE_1_SPEC.MD ===", "# Phase 1 v2 (streams)\nBuild it with streams."].join("\n");
+  const decision = ["=== ARCHITECTURE_DECISION ===", "Chosen: Streaming pipeline", "Why: inputs may be huge.", "=== CONTEXT.MD ===", "# Context v2", "=== PHASE_1_SPEC.MD ===", "# Phase 1 v2 (streams)\nBuild it with streams.\n## Part A (first agent)\na\n## Part B (second agent)\nb"].join("\n");
   const report = await runOsaCommand(opts(repoDir, false), deps(repoDir, { textCall: fakeModel({ decision }).call }));
   assert.equal(report.agents?.architecture?.chosen, "Streaming pipeline");
   const spec = await readFile(`${repoDir}/runs/${RUN_ID}/spec/PHASE_1_SPEC.md`, "utf8");

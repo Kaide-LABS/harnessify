@@ -287,3 +287,14 @@ under a clearly labelled last section, "For engineers (technical detail)". *(saf
 **C-23 -- GitHub prior-art returned nothing for long queries.** Repository search ANDs every word; two seven-word queries
 matched nothing. A query that matches nothing is now retried once with at most three meaningful words
 (`simplifyQuery`), and the retry is noted in the report. *(safe)*
+
+**C-24 -- (second live run) A tiny project leaves the second executor with nothing to commit.** With the BOM fixed, the
+run reached a harder, legitimate wall: Claude (executor A) built the whole word counter in one commit; Codex (executor B)
+honestly verified it ("9 tests passed") and reported *completed* with no commit; the harness rejected the turn under rule
+**R3** ("completed implies at least one commit"). R3 is a core guarantee and was **not** weakened. The cause is upstream:
+the harness always runs executor A, executor B, then the reviewer, but the spec gave B nothing to do. Fix: the spec prompt now
+states the execution model and **requires** `## Part A (first agent)` / `## Part B (second agent)` sections (Part B = what
+depends on A: edge cases and their tests, error handling, integration tests, usage docs); a spec without both is rejected
+and retried (`assertTwoParts`; also enforced on an architecture rewrite); and every build turn's context now opens with
+"Turn rules" ("if the earlier agent seems finished, check against the acceptance criteria and your Part, add the missing tests,
+edge cases or documentation, and commit that; never an empty or cosmetic commit"). *(safe)*

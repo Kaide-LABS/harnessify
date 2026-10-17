@@ -215,3 +215,15 @@ test("OsaConfig trim.enabled=false does not skip step 14 (it only degrades the t
   assert.ok(events.names().includes("step14_done"));
   void FAKE_SPEC_REPLY;
 });
+
+test("REGRESSION (first live run): every executor context carries the turn rules -- two agents per phase, and never report 'nothing to do' without a real commit", async () => {
+  const { TURN_RULES, initialExecutorContext } = await import("./step14.ts");
+  assert.match(TURN_RULES, /one of two coding agents[\s\S]*Part A[\s\S]*Part B/);
+  assert.match(TURN_RULES, /at least one real commit[\s\S]*do not report "nothing to do"[\s\S]*Never make an empty or cosmetic commit/);
+  assert.ok(initialExecutorContext().includes(TURN_RULES), "the first phase gets the rules");
+  assert.ok(initialExecutorContext("## Where to look first (code index)\n- x").includes("Where to look first"));
+  const repoDir = await tempGitRepo();
+  const { args } = await input(repoDir);
+  const r = await runStep14(args);
+  assert.ok((await readFile(`${repoDir}/${r.executorContextPath}`, "utf8")).includes(TURN_RULES), "later phases get them too");
+});
