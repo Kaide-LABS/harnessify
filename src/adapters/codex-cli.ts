@@ -66,7 +66,7 @@ function tryParseJsonlEvent(line: string): Record<string, unknown> | null {
  */
 export class CodexCliAdapter implements ProviderAdapter, TextCapableAdapter {
   readonly id: ProviderId = "codex-cli";
-  readonly textCapabilities: TextCapabilities = { webSearch: true };
+  readonly textCapabilities: TextCapabilities = { webSearch: true, execute: true };
 
   /** Delegates to the single, already-verified preflight assembly (FM9; PHASE_2_SPEC.md §1.5). */
   preflight(): Promise<PreflightReport> {
@@ -191,7 +191,9 @@ export class CodexCliAdapter implements ProviderAdapter, TextCapableAdapter {
       "-c",
       `approval_policy="never"`,
       "--sandbox",
-      "read-only",
+      // `execute` (application agent, in a disposable copy) needs a writable scratch area for the program's own
+      // temp files; every other text call stays read-only.
+      req.execute === true ? "workspace-write" : "read-only",
       "-c",
       `model_reasoning_effort="${this.resolveEffort(req.tier)}"`,
     ];

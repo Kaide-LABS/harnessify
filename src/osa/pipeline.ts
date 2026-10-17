@@ -32,8 +32,15 @@ import type { HandoffDeps } from "../trim/handoff.ts";
 import { resolveTrimmer } from "../trim/trim1.ts";
 import type { ResolvedTrimmer } from "../trim/trim1.ts";
 import { briefOf, runResearchStage } from "../research/stage.ts";
+import { chooseLateralProvider, renderAlternatives, runLateralArchitectureAgent } from "../agents/lateral-architecture.ts";
+import { runImplicationAgent } from "../agents/implication.ts";
+import { applicationNotes, chooseApplicationProvider, runApplicationAgent, writeApplicationReport } from "../agents/application.ts";
+import type { ApplicationVerdict, Sandbox } from "../agents/application.ts";
+import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
+import { isTextCapable } from "../ports/text-provider.ts";
+import type { ProviderId } from "../domain/run.ts";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
-import { runSpecStage, specDirRel } from "./spec.ts";
+import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
@@ -70,10 +77,19 @@ export interface OsaDeps {
   readonly trimmer?: ResolvedTrimmer;
   /** Test seams for the build driver (fake dispatch, adapters, preflight). */
   readonly drive?: Omit<DriveDispatchDeps, "hooks">;
+  /** Whether a provider can run commands in a text call (default: the adapter registry's declared capability). */
+  readonly canExecute?: (p: ProviderId) => boolean;
+  /** Test seam: replaces the git-clone sandbox of the application check. */
+  readonly sandboxFactory?: (repoDir: string) => Promise<Sandbox>;
+}
+
+function defaultCanExecute(p: ProviderId): boolean {
+  const a = ADAPTER_REGISTRY[p];
+  return isTextCapable(a) && a.textCapabilities.execute;
 }
 
 /** How far the pipeline got. */
-export type OsaStage = "intake" | "lock" | "research" | "spec" | "build" | "done";
+export type OsaStage = "intake" | "lock" | "research" | "spec" | "build" | "verify" | "done";
 
 /** The result of {@link runOsaCommand}. */
 export interface OsaRunReport {
@@ -93,6 +109,12 @@ export interface OsaRunReport {
   readonly spec: { readonly spec_path: string; readonly context_path: string; readonly total_phases: number; readonly assumptions: number } | null;
   /** Build summary, `null` until the build stage has run (or when `--spec-only`). */
   readonly build: { readonly ok: boolean; readonly exit_code: number; readonly phases_run: number; readonly final_state: string } | null;
+  /** What the agents between spec and build, and the application check, did; `null` until they have run. */
+  readonly agents: {
+    readonly architecture: { readonly chosen: string; readonly why: string; readonly provider: string } | null;
+    readonly implications: { readonly acceptanceAdded: number; readonly outOfScopeAdded: number } | null;
+    readonly application: { readonly passed: boolean; readonly met: number; readonly unmet: number; readonly could_not_run: string | null } | null;
+  } | null;
   /** Repo-relative path of the plain-language run summary, or `null`. */
   readonly summary_path: string | null;
   readonly warnings: readonly string[];
@@ -203,6 +225,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
       research: null,
       spec: null,
       build: null,
+      agents: null,
       summary_path: null,
       warnings,
       problems: outcome.kind === "refused" ? [outcome.message] : ["Cancelled at the lock; nothing was run."],
@@ -244,6 +267,71 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     textCall,
     events,
   });
+  let architecture: { chosen: string; why: string; provider: string } | null = null;
+  let implications: { acceptanceAdded: number; outOfScopeAdded: number } | null = null;
+  // ---- agents between spec and build (each config-gated; a failure of an ADVISORY agent is warned, never silent) ----
+  const specAbs = repoRelToAbs(opts.repoDir, spec.specPath);
+  const contextAbs = repoRelToAbs(opts.repoDir, spec.contextPath);
+  const agentTimeout = config.providers.textTimeoutMs;
+  const planner = config.providers.pair[0];
+
+  if (config.agents.lateralArchitecture) {
+    const choice = chooseLateralProvider(config.agents, config.providers.pair);
+    if (choice.warning !== null) warnings.push(choice.warning);
+    const lateral = await runLateralArchitectureAgent({
+      prdMarkdown,
+      contextMarkdown: await readFile(contextAbs, "utf8"),
+      researchDigest: reportForSpec,
+      choice,
+      textCall,
+      events,
+      cwd: opts.repoDir,
+      timeoutMs: agentTimeout,
+      modelOverride: config.providers.modelOverrides?.[choice.provider] ?? null,
+    });
+    if (lateral.report !== null) {
+      const decision = await runArchitectureDecision({
+        repoDir: opts.repoDir,
+        runId,
+        prdMarkdown,
+        contextMarkdown: await readFile(contextAbs, "utf8"),
+        specMarkdown: await readFile(specAbs, "utf8"),
+        alternativesText: renderAlternatives(lateral.report),
+        alternativeNames: lateral.report.alternatives.map((a) => a.name),
+        docs: research.docs,
+        config,
+        textCall,
+        events,
+        specPath: spec.specPath,
+        contextPath: spec.contextPath,
+      });
+      architecture = { chosen: decision.chosen, why: decision.why, provider: choice.provider };
+    } else {
+      warnings.push(`The independent architecture review (${choice.provider}) could not be completed (${lateral.failure ?? "unknown reason"}); ${planner}'s plan was not challenged.`);
+    }
+  }
+
+  if (config.agents.implication) {
+    const provider = config.agents.implicationProvider ?? config.providers.pair[1];
+    const implication = await runImplicationAgent({
+      prdMarkdown,
+      contextMarkdown: await readFile(contextAbs, "utf8"),
+      specMarkdown: await readFile(specAbs, "utf8"),
+      provider,
+      textCall,
+      events,
+      cwd: opts.repoDir,
+      timeoutMs: agentTimeout,
+      modelOverride: config.providers.modelOverrides?.[provider] ?? null,
+    });
+    if (implication.ok) {
+      await writeFile(specAbs, implication.specMarkdown, "utf8");
+      implications = { acceptanceAdded: implication.acceptanceAdded, outOfScopeAdded: implication.outOfScopeAdded };
+    } else {
+      warnings.push(`The implication review (${provider}) could not be completed (${implication.failure ?? "unknown reason"}); the spec was built without it.`);
+    }
+  }
+
   await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId} (multi-loopr)`, [specDirRel(runId)]);
   await assertPrdUnchanged(opts.repoDir, runId, "after spec", events);
 
@@ -273,7 +361,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   };
 
   if (opts.build === false) {
-    return { ...base, generated_at: new Date().toISOString(), ok: true, exit_code: ExitCode.OK, stage: "spec", build: null, summary_path: null, warnings, problems: [] };
+    return { ...base, generated_at: new Date().toISOString(), ok: true, exit_code: ExitCode.OK, stage: "spec", build: null, agents: { architecture, implications, application: null }, summary_path: null, warnings, problems: [] };
   }
 
   // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
@@ -336,29 +424,68 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   const driven = await runDrive(driveConfig, { ...(deps.drive ?? {}), hooks });
   warnings.push(...driven.warnings);
 
+  // ---- application check: only a build that finished can be exercised; unmet criteria FAIL the run ----
+  let application: ApplicationVerdict | null = null;
+  if (driven.ok && config.agents.application) {
+    const canExecute = deps.canExecute ?? defaultCanExecute;
+    const provider = chooseApplicationProvider(config.agents, config.providers.pair, canExecute);
+    application = await runApplicationAgent({
+      repoDir: opts.repoDir,
+      prd: outcome.prd,
+      specMarkdown: await readFile(specAbs, "utf8"),
+      prdPath,
+      specPath: spec.specPath,
+      contextPath: spec.contextPath,
+      provider,
+      textCall,
+      events,
+      timeoutMs: agentTimeout,
+      modelOverride: config.providers.modelOverrides?.[provider] ?? null,
+      ...(deps.sandboxFactory !== undefined ? { sandboxFactory: deps.sandboxFactory } : {}),
+    });
+    const appDir = await writeApplicationReport(opts.repoDir, runId, application);
+    await commitPaths(opts.repoDir, `chore: application check for OSA run ${runId} (multi-loopr)`, [appDir]);
+  } else if (driven.ok) {
+    warnings.push("The application check is switched off (agents.application is false): nobody ran the finished project against the acceptance criteria.");
+  }
+  const applicationFailed = application !== null && !application.passed;
+
   const summaryPath = await writeRunSummary(opts.repoDir, runId, {
     prd: outcome.prd,
-    outcome: driven.ok ? "finished" : "stopped",
-    stoppedBecause: driven.ok ? null : plainStop(driven.problems, driven.exitCode),
+    outcome: driven.ok && !applicationFailed ? "finished" : "stopped",
+    stoppedBecause: !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
     stages: stageNotes,
     lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
-    specDecisions: spec.specAssumptions,
+    specDecisions: [
+      ...spec.specAssumptions,
+      ...(architecture !== null ? [`Architecture: ${architecture.chosen === "planned" ? "kept the original plan" : `switched to "${architecture.chosen}"`} after an independent review -- ${architecture.why}`] : []),
+    ],
     research: { ...researchSummary, degradedCheck: research.crosscheck?.degraded ?? false },
     warnings,
+    ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
   });
   await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId} (multi-loopr)`, [summaryPath]);
   await assertPrdUnchanged(opts.repoDir, runId, "end of run", events);
 
+  const exitCode = !driven.ok ? driven.exitCode : applicationFailed ? ExitCode.APPLICATION_CHECK_FAILED : ExitCode.OK;
   return {
     ...base,
     generated_at: new Date().toISOString(),
-    ok: driven.ok,
-    exit_code: driven.exitCode,
-    stage: driven.ok ? "done" : "build",
+    ok: driven.ok && !applicationFailed,
+    exit_code: exitCode,
+    stage: !driven.ok ? "build" : applicationFailed ? "verify" : "done",
     build: { ok: driven.ok, exit_code: driven.exitCode, phases_run: new Set(driven.phases.map((p) => p.dispatched_run_id).filter((id): id is string => id !== null)).size, final_state: driven.finalStateId },
+    agents: {
+      architecture,
+      implications,
+      application:
+        application === null
+          ? null
+          : { passed: application.passed, met: application.results.filter((r) => r.status === "met").length, unmet: application.unmet.length, could_not_run: application.couldNotRun },
+    },
     summary_path: summaryPath,
     warnings,
-    problems: driven.problems,
+    problems: !driven.ok ? driven.problems : applicationFailed ? applicationNotes(application as ApplicationVerdict) : [],
   };
 }
 
@@ -396,7 +523,19 @@ export function renderOsaRunReport(report: OsaRunReport): string {
     );
   }
   if (report.spec !== null) lines.push(`Spec: ${report.spec.spec_path} (${String(report.spec.total_phases)} build phase(s) planned, ${String(report.spec.assumptions)} spec decision(s) logged)`);
+  if (report.agents?.architecture != null) {
+    const a = report.agents.architecture;
+    lines.push(`Architecture: ${a.chosen === "planned" ? "kept the original plan" : `switched to "${a.chosen}"`} after an independent review by ${a.provider}`);
+  }
+  if (report.agents?.implications != null) {
+    const m = report.agents.implications;
+    lines.push(`Spec review: ${String(m.acceptanceAdded)} extra requirement(s) and ${String(m.outOfScopeAdded)} out-of-scope line(s) added to the spec`);
+  }
   if (report.build !== null) lines.push(`Build: ${report.build.ok ? "finished" : "STOPPED"} after ${String(report.build.phases_run)} phase(s) (${report.build.final_state})`);
+  if (report.agents?.application != null) {
+    const a = report.agents.application;
+    lines.push(a.could_not_run !== null ? `Final check: COULD NOT RUN (${a.could_not_run})` : a.passed ? `Final check: passed (${String(a.met)} requirement(s) seen working)` : `Final check: FAILED (${String(a.unmet)} requirement(s) not met)`);
+  }
   if (report.summary_path !== null) lines.push(`Summary for you: ${report.summary_path}`);
   if (report.warnings.length > 0) lines.push("", "Warnings:", ...report.warnings.map((w) => `  - ${w}`));
   if (report.problems.length > 0) lines.push("", "Problems:", ...report.problems.map((p) => `  - ${p}`));

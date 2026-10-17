@@ -115,7 +115,7 @@ export interface Recorded {
   req: TextRequest;
 }
 
-export function fakeModel(opts: { docsType?: "official-docs" | "article"; crosscheck?: unknown; failPurposes?: Set<string>; prd?: BabyPrd; spec?: string } = {}): { call: TextCall; log: Recorded[] } {
+export function fakeModel(opts: { docsType?: "official-docs" | "article"; crosscheck?: unknown; failPurposes?: Set<string>; prd?: BabyPrd; spec?: string; lateral?: unknown; decision?: string; implication?: unknown; application?: "pass" | "unmet" | "no-evidence" | "missing" } = {}): { call: TextCall; log: Recorded[] } {
   const log: Recorded[] = [];
   const call: TextCall = (provider, req, purpose) => {
     log.push({ provider, purpose, req });
@@ -140,6 +140,28 @@ export function fakeModel(opts: { docsType?: "official-docs" | "article"; crossc
     }
     if (purpose === "intake") return ok(JSON.stringify(opts.prd ?? samplePrd()));
     if (purpose === "spec") return ok(opts.spec ?? FAKE_SPEC_REPLY);
+    if (purpose === "lateral-architecture") {
+      return ok(JSON.stringify(opts.lateral ?? { alternatives: [{ name: "Streaming pipeline", summary: "Process files as streams.", howItDiffers: "Streams data instead of reading whole files.", pros: ["low memory"], cons: ["more code"], betterWhen: "files are huge" }], leaning: "keep-planned", note: "" }));
+    }
+    if (purpose === "architecture-decision") {
+      return ok(opts.decision ?? ["=== ARCHITECTURE_DECISION ===", "Chosen: planned", "Why: Files are small, so reading whole files is simpler and meets the criteria."].join("\n"));
+    }
+    if (purpose === "implication") {
+      return ok(JSON.stringify(opts.implication ?? { consequences: [{ area: "user-impact", consequence: "A missing file could abort the whole run.", material: true, action: "acceptance-criterion", text: "A missing file prints an error and the remaining files are still counted." }, { area: "maintenance", consequence: "Tests need fixtures.", material: false, action: "note", text: "Fixtures are created in a temp directory." }] }));
+    }
+    if (purpose === "application") {
+      const ids = [...req.prompt.matchAll(/^- ((?:AC|S)\d+):/gm)].map((m) => m[1] as string);
+      const mode = opts.application ?? "pass";
+      const criteria = ids
+        .filter((id) => !(mode === "missing" && id === ids[ids.length - 1]))
+        .map((id, idx) => ({
+          id,
+          status: mode === "unmet" && idx === 0 ? "unmet" : "met",
+          summary: `Checked ${id}.`,
+          evidence: mode === "no-evidence" ? [] : [{ command: `node wordcount.js sample-${id}.txt`, exit_code: 0, output_excerpt: "sample: 5\ntotal: 5" }],
+        }));
+      return ok(JSON.stringify({ criteria, notes: "" }));
+    }
     if (purpose === "github-lookup-summary") return ok("Reuse the CLI layout from o/wc.");
     if (purpose === "research-crosscheck") {
       return ok(JSON.stringify(opts.crosscheck ?? { verdict: "pass", summary: "All good.", claims: [{ claim: "a finding", status: "supported", note: "" }] }));

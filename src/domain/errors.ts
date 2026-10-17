@@ -44,6 +44,8 @@ export const ExitCode = {
   LOCK_CANCELLED: 22,
   /** A pipeline stage's own precondition failed (e.g. a spec with zero documentation sources) (OSA WS3). */
   STAGE_FAILED: 23,
+  /** The application agent found unmet acceptance criteria, or could not verify them (OSA WS6). */
+  APPLICATION_CHECK_FAILED: 24,
 } as const;
 
 /** The type of a value in {@link ExitCode}. */

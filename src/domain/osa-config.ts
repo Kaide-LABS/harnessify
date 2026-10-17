@@ -62,11 +62,23 @@ const TrimConfig = z.strictObject({
 });
 
 const AgentsConfig = z.strictObject({
+  /** After the spec, before build: second-order consequences -> acceptance criteria / out-of-scope lines in the SPEC. */
   implication: z.boolean().default(true),
+  /** Default: the other provider of the pair (an independent read of the spec). */
+  implicationProvider: ProviderRefSchema.optional(),
+  /** Proposes a materially different architecture; the planner records which was chosen and why. */
   lateralArchitecture: z.boolean().default(true),
-  /** Must differ from the planner's provider unless explicitly pinned equal (loud warning). */
+  /** Must differ from the planner's provider (`providers.pair[0]`) unless `lateralArchitecturePinned`. */
   lateralArchitectureProvider: ProviderRefSchema.default("codex-cli"),
+  /**
+   * Explicitly allow the lateral agent to run on the SAME provider as the planner. Off by default: a planner
+   * critiquing its own architecture is self-review. When on, the run proceeds with a loud warning.
+   */
+  lateralArchitecturePinned: z.boolean().default(false),
+  /** After build: exercises the result against the acceptance criteria; unmet criteria fail the run. */
   application: z.boolean().default(true),
+  /** Default: the provider of the pair that can run commands, preferring `providers.pair[1]`. */
+  applicationProvider: ProviderRefSchema.optional(),
 });
 
 const IndexConfig = z.strictObject({

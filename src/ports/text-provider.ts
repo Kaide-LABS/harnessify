@@ -21,6 +21,12 @@ export interface TextRequest {
   readonly webSearch: boolean;
   /** Operator model override (`RunConfig.model_overrides` semantics); `null` = the CLI's own default. */
   readonly modelOverride: string | null;
+  /**
+   * Let the provider RUN commands (a shell) in `cwd`, in addition to the read-only tools -- used only by the
+   * application agent, which exercises the built project. Never grants a file-edit tool; callers must point
+   * `cwd` at a disposable copy of the repository. Callers must check {@link TextCapabilities.execute} first.
+   */
+  readonly execute?: boolean;
 }
 
 /** The result of interpreting a text call. `ok` iff `text` is non-null. */
@@ -34,6 +40,8 @@ export interface TextOutcome {
 export interface TextCapabilities {
   /** The provider CLI exposes a built-in web search / fetch tool in print mode. */
   readonly webSearch: boolean;
+  /** The provider CLI can run shell commands in print mode when asked ({@link TextRequest.execute}). */
+  readonly execute: boolean;
 }
 
 /** An adapter that can also serve text calls. All three shipped adapters implement it. */

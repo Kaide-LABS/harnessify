@@ -82,7 +82,7 @@ export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "rep
     "Reply with EXACTLY these four sections, each starting with its marker on its own line, and nothing before the first marker:",
     "=== TOTAL_PHASES ===        a single integer 1-" + String(MAX_PLANNED_PHASES) + ": how many build phases the whole project needs (keep it as small as honestly possible)",
     "=== SPEC_ASSUMPTIONS ===    bullet list, one decision/assumption per line (or the single line '- none')",
-    "=== CONTEXT.MD ===          markdown: stack and why, repo layout, conventions, constraints, glossary, a one-paragraph research digest, and the phase plan (what each phase delivers)",
+    "=== CONTEXT.MD ===          markdown: stack and why, repo layout, conventions, constraints, glossary, a one-paragraph research digest, the phase plan (what each phase delivers), and a REQUIRED '## Planned architecture' section (the architecture you chose and why, in 1-3 paragraphs -- an independent reviewer will challenge it)",
     "=== PHASE_1_SPEC.MD ===     markdown: Goal; Scope; Files to create/change; Interfaces and behaviour; Tests; Acceptance-criteria mapping; '## Documentation sources' (bulleted URLs); 'Out of scope for this phase'",
     "",
     "=== LOCKED BABY PRD (verbatim) ===",
@@ -205,4 +205,143 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
   await writeFile(repoRelToAbs(input.repoDir, contextPath), `${parsed.contextMd.trim()}\n`, "utf8");
   await input.events.emit("spec_written", { specPath, contextPath, totalPhases: parsed.totalPhases, assumptions: parsed.assumptions.length, docSources: withDocs.cited });
   return { specPath, contextPath, totalPhases: parsed.totalPhases, specAssumptions: parsed.assumptions, docSourceCount: withDocs.cited };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Architecture decision (WS6.2): the planner weighs the lateral agent's alternatives and RECORDS which was chosen
+// and why. The record lands in context.md as an "Architecture decision" section.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The planner's decision. */
+export interface ArchitectureDecision {
+  /** `planned` or the alternative's name. */
+  readonly chosen: string;
+  readonly why: string;
+  /** The planner revised context.md and the spec to adopt an alternative. */
+  readonly revised: boolean;
+}
+
+/** Inputs of {@link runArchitectureDecision}. */
+export interface ArchitectureDecisionInput {
+  readonly repoDir: string;
+  readonly runId: string;
+  readonly prdMarkdown: string;
+  readonly contextMarkdown: string;
+  readonly specMarkdown: string;
+  /** `renderAlternatives(report)` from the lateral agent. */
+  readonly alternativesText: string;
+  /** Names of the alternatives, for the record. */
+  readonly alternativeNames: readonly string[];
+  /** The documentation sources found by research: the revised spec must still carry them. */
+  readonly docs: DocsReport;
+  readonly config: OsaConfig;
+  readonly textCall: TextCall;
+  readonly events: EventSink;
+  readonly specPath: string;
+  readonly contextPath: string;
+}
+
+/** Builds the decision prompt. Pure. */
+export function buildDecisionPrompt(i: Pick<ArchitectureDecisionInput, "prdMarkdown" | "contextMarkdown" | "specMarkdown" | "alternativesText">, retryNote: string | null = null): string {
+  const lines = [
+    "You are the planner who wrote the context and Phase 1 spec below. An independent reviewer proposed alternative architecture(s).",
+    "Weigh them HONESTLY against the locked PRD (scope, constraints, acceptance criteria) and the research. Keeping your plan is a fine outcome if it is the better fit;",
+    "adopting an alternative is right only if it is clearly better for THIS project. Never ask a question; decide.",
+    "",
+    "Reply with these sections (each marker on its own line):",
+    "=== ARCHITECTURE_DECISION ===   first line exactly 'Chosen: planned' OR 'Chosen: <the alternative's name>'; then 'Why: ...' (2-5 sentences naming the deciding trade-off)",
+    "=== CONTEXT.MD ===               REQUIRED only if you adopt an alternative: the full revised context.md; otherwise omit this section",
+    "=== PHASE_1_SPEC.MD ===          REQUIRED only if you adopt an alternative: the full revised Phase 1 spec; otherwise omit this section",
+    "The locked PRD is immutable. Keep every documentation URL already in the spec.",
+    "",
+    "=== LOCKED BABY PRD ===",
+    i.prdMarkdown.trim(),
+    "",
+    "=== YOUR CONTEXT.MD ===",
+    i.contextMarkdown.trim(),
+    "",
+    "=== YOUR PHASE 1 SPEC ===",
+    i.specMarkdown.trim(),
+    "",
+    "=== THE REVIEWER'S ALTERNATIVES ===",
+    i.alternativesText.trim(),
+  ];
+  if (retryNote !== null) lines.push("", "=== YOUR PREVIOUS REPLY WAS REJECTED ===", retryNote, "Reply again with the sections exactly as specified.");
+  return lines.join("\n");
+}
+
+/** Parses the decision reply. Throws {@link StageError} naming the problem. Pure. */
+export function parseDecisionReply(text: string, alternativeNames: readonly string[]): { chosen: string; why: string; contextMd: string | null; specMd: string | null } {
+  const sections = new Map<string, string>();
+  const re = /^=== ([A-Z0-9_.]+) ===[^\n]*$/gm;
+  const hits = [...text.matchAll(re)].filter((m) => ["ARCHITECTURE_DECISION", "CONTEXT.MD", "PHASE_1_SPEC.MD"].includes(m[1] ?? ""));
+  hits.forEach((m, idx) => {
+    const start = (m.index ?? 0) + m[0].length;
+    sections.set(m[1] as string, text.slice(start, hits[idx + 1]?.index ?? text.length).trim());
+  });
+  const decision = sections.get("ARCHITECTURE_DECISION") ?? "";
+  const chosenLine = decision.match(/^\s*Chosen:\s*(.+?)\s*$/im)?.[1];
+  const why = decision.match(/^\s*Why:\s*([\s\S]+)$/im)?.[1]?.trim();
+  if (chosenLine === undefined || why === undefined || why === "") {
+    throw new StageError("The architecture decision must contain a 'Chosen:' line and a 'Why:' explanation.");
+  }
+  const planned = /^planned$/i.test(chosenLine);
+  const names = alternativeNames.map((n) => n.toLowerCase());
+  if (!planned && !names.includes(chosenLine.toLowerCase())) {
+    throw new StageError(`"Chosen: ${chosenLine}" is neither "planned" nor one of the alternatives (${alternativeNames.join(", ")}).`);
+  }
+  const contextMd = sections.get("CONTEXT.MD") ?? null;
+  const specMd = sections.get("PHASE_1_SPEC.MD") ?? null;
+  if (!planned && (contextMd === null || contextMd === "" || specMd === null || specMd === "")) {
+    throw new StageError("Adopting an alternative requires the full revised CONTEXT.MD and PHASE_1_SPEC.MD sections.");
+  }
+  return { chosen: planned ? "planned" : (alternativeNames.find((n) => n.toLowerCase() === chosenLine.toLowerCase()) ?? chosenLine), why, contextMd: planned ? null : contextMd, specMd: planned ? null : specMd };
+}
+
+/** The "Architecture decision" section appended to context.md. Pure. */
+export function renderDecisionSection(chosen: string, why: string, alternativeNames: readonly string[]): string {
+  return ["## Architecture decision", "", `An independent reviewer proposed: ${alternativeNames.join("; ")}.`, "", `**Chosen:** ${chosen === "planned" ? "the planned architecture" : chosen}`, "", `**Why:** ${why}`, ""].join("\n");
+}
+
+/**
+ * Runs the planner's decision call (one retry on a malformed reply), applies a revision if an alternative was
+ * adopted, appends the decision record to context.md, and rewrites the spec files. Throws {@link StageError} loudly
+ * if the planner cannot produce a valid decision -- recording the choice is the whole point of this step.
+ */
+export async function runArchitectureDecision(i: ArchitectureDecisionInput): Promise<ArchitectureDecision & { contextMarkdown: string; specMarkdown: string }> {
+  const planner = i.config.providers.pair[0];
+  let note: string | null = null;
+  let last = "no attempt was made";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const call = await i.textCall(
+      planner,
+      {
+        prompt: buildDecisionPrompt(i, note),
+        cwd: i.repoDir,
+        timeoutMs: i.config.providers.textTimeoutMs,
+        tier: "research-grade",
+        webSearch: false,
+        modelOverride: i.config.providers.modelOverrides?.[planner] ?? null,
+      },
+      "architecture-decision",
+    );
+    if (!call.outcome.ok || call.outcome.text === null) {
+      last = call.outcome.failure?.message ?? "the provider returned no text";
+      note = null;
+      continue;
+    }
+    try {
+      const d = parseDecisionReply(call.outcome.text, i.alternativeNames);
+      const contextMarkdown = `${(d.contextMd ?? i.contextMarkdown).trimEnd()}\n\n${renderDecisionSection(d.chosen, d.why, i.alternativeNames)}`;
+      const specMarkdown = ensureDocSources(d.specMd ?? i.specMarkdown, i.docs).specMd;
+      await writeFile(repoRelToAbs(i.repoDir, i.contextPath), contextMarkdown, "utf8");
+      await writeFile(repoRelToAbs(i.repoDir, i.specPath), specMarkdown, "utf8");
+      await i.events.emit("spec_assumption", { text: `Architecture decision: ${d.chosen === "planned" ? "kept the planned architecture" : `adopted "${d.chosen}"`} -- ${d.why}` });
+      return { chosen: d.chosen, why: d.why, revised: d.specMd !== null, contextMarkdown, specMarkdown };
+    } catch (err) {
+      last = err instanceof Error ? err.message : String(err);
+      note = last;
+    }
+  }
+  throw new StageError(`The planner could not record an architecture decision: ${last}`);
 }

@@ -171,3 +171,39 @@ adapter; see `ANTIGRAVITY.md`. *(safe)*
 **A-05 (updated) -- Live verification.** The text-call path was verified against the real `agy` 1.3.3; the
 permission-skipping turn path was not run (classifier denial, respected) and is a documented manual step
 (`AGY_LIVE_TURN=1`). *(risky -- residual)*
+
+## Added during WS6
+
+**C-18 -- "Each agent: own prompt file."** The package ships `dist/` only (`package.json` `files`), so `.md`
+prompt files under `prompts/` would not reach an installed copy. Each agent therefore has its own **module**
+holding its prompt and schema (`src/agents/implication.ts`, `lateral-architecture.ts`, `application.ts`), plus a
+declaration of its inputs, outputs, config gate, provider key and event in `src/agents/spec.ts`. *(safe)*
+
+**A-12 -- "Must not run on the same provider as the planner unless explicitly pinned (loud warning)."** The
+default `agents.lateralArchitectureProvider` is `codex`, so "explicitly pinned" cannot be read off a defaulted
+value. Added `agents.lateralArchitecturePinned` (default false): when the configured provider equals the planner
+(`providers.pair[0]`) and it is **not** pinned, the agent is re-routed to the pair's other provider and the
+reroute is warned; when pinned, it runs on the planner's provider with a `LOUD WARNING` in the run report. *(safe)*
+
+**A-13 -- Where the planner's "which was chosen and why" lives.** The lateral agent needs a *planned*
+architecture to differ from, so the spec author must now write a `## Planned architecture` section in
+`context.md`. After the lateral review the planner is called once more (`architecture-decision`) and must
+answer `Chosen: planned | <alternative>` + `Why:`; if it adopts an alternative it must return the full revised
+`context.md` and Phase 1 spec (documentation sources are re-guaranteed). The record is appended to `context.md`
+as `## Architecture decision` and logged as a `spec_assumption`. An invalid decision is a loud `StageError`. *(safe)*
+
+**A-14 -- Application agent: sandbox, evidence, and what "fails the run" means.** It runs in a disposable
+`git clone --local` of the finished repo (committed state only), with a shell but **no file-edit tool**
+(`TextRequest.execute`), so it cannot fix the project to make a check pass. A criterion is met only with
+evidence (a command **and** observed output); a bare "met" is downgraded (`downgraded` in the event);
+unreported or `blocked` criteria are unmet; an agent that cannot answer fails the check ("could not verify"
+is never "passed"). Exit code **24**, stage `verify`. Checked criteria are the PRD's (`AC<n>`) plus the spec's
+implication criteria (`S<n>`). **Screenshots are not captured** (the directive says "where possible"): the
+default targets are CLIs/libraries/APIs; a UI would need a browser tool no provider print-mode exposes
+verifiably. *(risky -- scope)*
+
+**A-15 -- Live verification of the application check.** Against the real CLIs, in a throwaway repo with one
+correct and one deliberately buggy project: Claude Code (19 s / 20 s) and Codex CLI with `gpt-6-luna` (34 s /
+26 s) both **passed the correct project and failed the buggy one for the right reason, with real evidence**.
+Antigravity is declared `execute: false` (unverified; the classifier blocked the permission-skipping mode),
+so the check routes to a provider that can. *(safe)*

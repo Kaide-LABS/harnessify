@@ -67,7 +67,7 @@ const ALLOWED_TOOLS = "Bash,Edit,Write,Read,Glob,Grep";
  */
 export class ClaudeCodeAdapter implements ProviderAdapter, TextCapableAdapter {
   readonly id: ProviderId = "claude-code";
-  readonly textCapabilities: TextCapabilities = { webSearch: true };
+  readonly textCapabilities: TextCapabilities = { webSearch: true, execute: true };
 
   /** Delegates to the single, already-verified preflight assembly (FM9; PHASE_2_SPEC.md §1.5). */
   preflight(): Promise<PreflightReport> {
@@ -175,7 +175,9 @@ export class ClaudeCodeAdapter implements ProviderAdapter, TextCapableAdapter {
    * cannot modify the repository. Pure. (OSA WS2/WS3.)
    */
   buildTextInvocation(req: TextRequest): Invocation {
-    const tools = req.webSearch ? "Read,Glob,Grep,WebSearch,WebFetch" : "Read,Glob,Grep";
+    // Read-only by construction: no Edit/Write tool is ever offered. `Bash` is added only for an explicit
+    // `execute` call (the application agent), which callers point at a disposable copy of the repository.
+    const tools = ["Read", "Glob", "Grep", ...(req.execute === true ? ["Bash"] : []), ...(req.webSearch ? ["WebSearch", "WebFetch"] : [])].join(",");
     const args: string[] = [
       "-p",
       "--output-format",

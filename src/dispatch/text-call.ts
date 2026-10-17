@@ -45,6 +45,10 @@ export function makeTextCall(deps: TextCallDeps = {}): TextCall {
       };
       return { provider, outcome, durationMs: 0 };
     }
+    if (req.execute === true && !adapter.textCapabilities.execute) {
+      const outcome = { ok: false, text: null, failure: new InternalError(`${provider} cannot run commands in a text call; route this call to a provider that can`, { provider }) };
+      return { provider, outcome, durationMs: 0 };
+    }
     const effective = req.modelOverride === null ? { ...req, modelOverride: deps.modelOverrides?.[provider] ?? null } : req;
     const invocation = adapter.buildTextInvocation(effective);
     const started = Date.now();
