@@ -157,6 +157,15 @@ export function scrubUntrusted(input: string): ScrubResult {
 
 // ---- layer 2 -------------------------------------------------------------------------------------------------------
 
+/**
+ * An excerpt that is safe to write to a log: URLs become "[url]", pipes become "[pipe]", backticks go. The log sits inside the
+ * repository where later agents may read it, so it must not carry a working attack. Model-facing output never carries excerpts at all.
+ */
+export function safeExcerpt(s: string, n = 90): string {
+  const flat = s.replace(/https?:\/\/\S+/gi, "[url]").replace(/\|/g, "[pipe]").replace(/`/g, "").replace(/\s+/g, " ").trim();
+  return flat.length > n ? `${flat.slice(0, n - 1)}…` : flat;
+}
+
 const cap = (s: string, n = 140): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 function decodeBase64Runs(line: string): string[] {
@@ -396,7 +405,7 @@ export function flagsOf(sink: EventSink): readonly InjectionFlag[] {
 export async function screenUntrusted(o: { readonly text: string; readonly kind: string; readonly source: string; readonly events: EventSink; readonly grow?: boolean }): Promise<string> {
   const n = neutralizeInstructions(o.text, o.grow === undefined ? {} : { grow: o.grow });
   if (n.findings.length === 0 && n.scrubbed.length === 0) return n.text;
-  const flags: InjectionFlag[] = n.findings.slice(0, 5).map((f) => ({ source: o.source, kind: o.kind, rule: f.rule, excerpt: f.excerpt.slice(0, 100) }));
+  const flags: InjectionFlag[] = n.findings.slice(0, 5).map((f) => ({ source: o.source, kind: o.kind, rule: f.rule, excerpt: safeExcerpt(f.excerpt) }));
   await o.events.emit("injection_flagged", {
     kind: o.kind,
     source: o.source,

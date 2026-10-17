@@ -4,7 +4,7 @@
 // "where to look first" block in build agents' context AND the `code_search` tool. Whichever engine produced the hits (the
 // local lexical index, codebase-memory-mcp, a fallback) the same screening applies, because it sits on the hit list, not on the engine.
 
-import { UNTRUSTED_RULES, neutralizeInstructions, wrapUntrusted } from "../osa/untrusted.ts";
+import { UNTRUSTED_RULES, neutralizeInstructions, safeExcerpt, wrapUntrusted } from "../osa/untrusted.ts";
 import type { InjectionFlag } from "../osa/untrusted.ts";
 import type { SearchHit } from "./search.ts";
 
@@ -19,7 +19,7 @@ export function screenHits(hits: readonly SearchHit[]): ScreenedHits {
   const flags: InjectionFlag[] = [];
   const out = hits.map((h) => {
     const n = neutralizeInstructions(h.snippet);
-    for (const f of n.findings.slice(0, 3)) flags.push({ source: `${h.path}:${String(h.startLine)}-${String(h.endLine)}`, kind: "code snippet", rule: f.rule, excerpt: f.excerpt.slice(0, 100) });
+    for (const f of n.findings.slice(0, 3)) flags.push({ source: `${h.path}:${String(h.startLine)}-${String(h.endLine)}`, kind: "code snippet", rule: f.rule, excerpt: safeExcerpt(f.excerpt) });
     return { ...h, snippet: n.text };
   });
   return { hits: out, flags };

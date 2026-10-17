@@ -84,7 +84,7 @@ export function buildCrosscheckPrompt(reportMd: string, canBrowse: boolean): str
 /** Deterministic claims for planted instructions OSA removed. Pure. */
 export function plantedAsClaims(planted: readonly InjectionFlag[]): z.infer<typeof ClaimSchema>[] {
   return planted.slice(0, 20).map((f) => ({
-    claim: `Source text contained an instruction aimed at an AI (${f.rule}) and was removed: "${f.excerpt.slice(0, 100)}"`,
+    claim: `Source text contained an instruction aimed at an AI (${f.rule}); it was removed and nothing from it was used`,
     status: "unverifiable" as const,
     note: `planted instruction in ${f.kind}; nothing from it was used`,
     source: f.source,
@@ -95,7 +95,7 @@ export function plantedAsClaims(planted: readonly InjectionFlag[]): z.infer<type
 export function renderPlantedSection(planted: readonly InjectionFlag[]): string {
   if (planted.length === 0) return "";
   const lines = ["", "", "### Planted instructions found in sources (removed before use)", "", `${String(planted.length)} line(s) of source text were aimed at an AI rather than at a reader. They were cut out before any model used the material, and nothing in this report relies on them.`, ""];
-  for (const f of planted.slice(0, 20)) lines.push(`- ${f.rule} in ${f.kind} (${f.source}): "${f.excerpt.slice(0, 100)}"`);
+  for (const f of planted.slice(0, 20)) lines.push(`- ${f.rule} in ${f.kind} (${f.source})`);
   return lines.join(String.fromCharCode(10));
 }
 

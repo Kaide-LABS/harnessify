@@ -14,7 +14,7 @@ import type { TextCall } from "../ports/text-provider.ts";
 import type { DocsReport } from "../research/docs.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import type { EventSink } from "./events.ts";
-import { UNTRUSTED_RULES, findSpecDirectives, wrapUntrusted } from "./untrusted.ts";
+import { UNTRUSTED_RULES, findSpecDirectives, safeExcerpt, wrapUntrusted } from "./untrusted.ts";
 
 /** Hard upper bound on planned phases (keeps `max_phases` and cost bounded). */
 export const MAX_PLANNED_PHASES = 12;
@@ -187,7 +187,7 @@ export async function assertNoPlantedDirectives(specText: string, prdText: strin
     hiddenItems: 0,
     scrubbed: [],
     rules: [...new Set(found.map((f) => f.rule))],
-    flags: found.slice(0, 5).map((f) => ({ source: "spec author output", kind: "spec directive", rule: f.rule, excerpt: f.excerpt.slice(0, 100) })),
+    flags: found.slice(0, 5).map((f) => ({ source: "spec author output", kind: "spec directive", rule: f.rule, excerpt: safeExcerpt(f.excerpt) })),
     action: "spec rejected",
   });
   throw new StageError(
