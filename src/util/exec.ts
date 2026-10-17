@@ -361,3 +361,111 @@ export function runInteractive(commandLine: string, cwd: string): Promise<number
     child.on("close", (code) => resolve(code));
   });
 }
+
+// ---- long-lived child (the codebase-memory-mcp stdio session) --------------------------------------------------------------
+
+/** Options of {@link startLongLived}. */
+export interface LongLivedOptions {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd: string;
+  /** The child's complete environment. Default: inherit. */
+  readonly env?: Readonly<Record<string, string>>;
+  /** After stdin is closed, how long a child gets to exit before it is killed. Default 3000 ms. */
+  readonly stopGraceMs?: number;
+}
+
+/** How a long-lived child ended. */
+export interface LongLivedExit {
+  readonly code: number | null;
+  readonly signal: NodeJS.Signals | null;
+  readonly timedOut: false;
+  /** Set when the child could not be started at all (ENOENT ...). */
+  readonly error?: string;
+}
+
+/** A running child with a line-oriented stdout. */
+export interface LongLived {
+  /** Registers a handler for each complete stdout line (without the newline). Lines are delivered whole and in order. */
+  onLine(handler: (line: string) => void): void;
+  /** Writes `line` plus a newline to the child's stdin. */
+  writeLine(line: string): void;
+  closeStdin(): void;
+  stderrText(): string;
+  /** Closes stdin, waits up to `stopGraceMs`, then kills. Resolves when the child is gone. */
+  stop(): Promise<void>;
+  readonly exited: Promise<LongLivedExit>;
+}
+
+/**
+ * Starts a child that stays alive across many requests. Same discipline as {@link runProcess}: an argument array, `shell: false`, a fixed
+ * command, never a shell fallback; a command that cannot start is reported through `exited`, not thrown. Used only for the
+ * codebase-memory-mcp session, whose start-up costs ~10 s and which would otherwise be paid on every query.
+ */
+export function startLongLived(o: LongLivedOptions): Promise<LongLived> {
+  return new Promise((resolve) => {
+    const handlers: ((line: string) => void)[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutBuf = "";
+    let settleExit: (e: LongLivedExit) => void = () => undefined;
+    const exited = new Promise<LongLivedExit>((r) => {
+      settleExit = r;
+    });
+    let child: ChildProcess;
+    try {
+      child = spawn(o.command, [...o.args], { cwd: o.cwd, ...(o.env !== undefined ? { env: o.env } : {}), shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    } catch (err) {
+      settleExit({ code: null, signal: null, timedOut: false, error: err instanceof Error ? err.message : String(err) });
+      stderrChunks.push(Buffer.from(err instanceof Error ? err.message : String(err)));
+      resolve(handle());
+      return;
+    }
+    let ended = false;
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (d: string) => {
+      stdoutBuf += d;
+      let i = stdoutBuf.indexOf("\n");
+      while (i >= 0) {
+        const line = stdoutBuf.slice(0, i).replace(/\r$/, "");
+        stdoutBuf = stdoutBuf.slice(i + 1);
+        for (const h of handlers) h(line);
+        i = stdoutBuf.indexOf("\n");
+      }
+    });
+    child.stderr?.on("data", (d: Buffer) => {
+      if (Buffer.concat(stderrChunks).length < 1_000_000) stderrChunks.push(d);
+    });
+    child.on("error", (err) => {
+      stderrChunks.push(Buffer.from(err.message));
+      if (!ended) {
+        ended = true;
+        settleExit({ code: null, signal: null, timedOut: false, error: err.message });
+      }
+    });
+    child.on("close", (code, signal) => {
+      if (!ended) {
+        ended = true;
+        settleExit({ code, signal, timedOut: false });
+      }
+    });
+    resolve(handle());
+
+    function handle(): LongLived {
+      return {
+        onLine: (h) => void handlers.push(h),
+        writeLine: (line) => void child?.stdin?.write(`${line}\n`),
+        closeStdin: () => void child?.stdin?.end(),
+        stderrText: () => Buffer.concat(stderrChunks).toString("utf8"),
+        exited,
+        stop: async () => {
+          if (child === undefined || ended) return;
+          child.stdin?.end();
+          const grace = o.stopGraceMs ?? 3000;
+          const timer = setTimeout(() => child.kill("SIGKILL"), grace);
+          await exited;
+          clearTimeout(timer);
+        },
+      };
+    }
+  });
+}

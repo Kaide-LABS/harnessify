@@ -9,6 +9,7 @@ import { runProcess } from "../util/exec.ts";
 import { chunkFile, INDEXED_EXTENSIONS, extensionOf } from "./chunker.ts";
 import { INDEX_VERSION, readRawIndex, writeIndex } from "./store.ts";
 import type { FileMeta, IndexMeta, StoredChunk } from "./store.ts";
+import { isSecretPath, isSpecArtifact, listSpecArtifacts } from "./spec-artifacts.ts";
 import { LocalHashEmbedder } from "./tokenize.ts";
 import type { Embedder } from "./tokenize.ts";
 
@@ -92,7 +93,9 @@ export async function updateIndex(opts: UpdateOptions): Promise<UpdateResult> {
   const oldFiles: Record<string, FileMeta> = rebuildAll ? {} : (existing.meta as IndexMeta).files;
   const oldLines = rebuildAll ? new Map<string, string[]>() : existing.linesByPath;
 
-  const candidates = (await (opts.listFiles ?? ((d) => listCandidateFiles(d)))(opts.repoDir)).filter(isIndexable).sort();
+  // Spec artifacts are ALWAYS candidates (gitignore and the built-in skip lists hide exactly the files the discipline depends on); secrets never are.
+  const listed = await (opts.listFiles ?? ((d) => listCandidateFiles(d)))(opts.repoDir);
+  const candidates = [...new Set([...listed.filter(isIndexable), ...(await listSpecArtifacts(opts.repoDir))])].filter((p) => !isSecretPath(p) && (isSpecArtifact(p) || isIndexable(p))).sort();
   const files: Record<string, FileMeta> = {};
   const lines = new Map<string, string[]>();
   let added = 0;
