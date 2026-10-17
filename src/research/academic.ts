@@ -115,6 +115,10 @@ export async function runAcademicSearch(opts: AcademicOptions): Promise<Academic
     await opts.events.emit("academic_query", { ...report });
   }
 
+  if (opts.queries.length === 0) {
+    notes.push("No academic queries were planned for this project.");
+    await opts.events.emit("academic_query", { query: null, skipped: "no academic queries were planned" });
+  }
   const papers = rankPapers(dedupePapers(all)).slice(0, opts.keep ?? 8);
   if (papers.length === 0) notes.push("No relevant academic papers were found; this is a valid result, not a failure.");
   return { queries: reports, papers, noneRelevant: papers.length === 0, notes };

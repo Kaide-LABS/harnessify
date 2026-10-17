@@ -138,3 +138,25 @@ so an injected instruction cannot modify the repository. *(risky -- residual)*
 **A-10 -- Boundary-scan hygiene.** Writing the research code tripped B4 (URL literals) in three files outside
 `src/research/net/`; they were fixed by moving URL construction into `net/urls.ts` and removing a scheme
 literal from a prompt string, **not** by widening the exemption. *(safe)*
+
+## Added during WS4
+
+**C-14 -- Where "relay handoffs between providers/agents" are trimmed.** The existing in-phase relay (the
+`HandoffRecord` passed from executor to reviewer, plus the reviewer's diff) is deliberately NOT trimmed: the
+records are small and structured, and a reviewer must see the real diff ("the diff alone", PRD §6). Trimming
+applies to the *free-text* handoffs OSA adds: research -> spec, and phase N -> phase N+1 (step 14). *(safe)*
+
+**C-15 -- Injecting phase N's output into phase N+1.** `drive` builds a fresh `RunConfig` per phase and reads
+`executor_prompt_path` / `reviewer_prompt_path` anew each time. OSA points both at
+`runs/<id>/step14/executor-context.md` and has step 14 rewrite it after every phase, so the next phase's
+turns receive the trimmed handoff without changing any dispatch code. The existing sanitiser prepends a
+generic "this is the project's methodology prompt" notice to it; the file therefore opens by saying it is
+background, not instructions, and that the locked PRD / context / spec remain the authority. *(safe)*
+
+**C-16 -- Step 14 must be committed.** Anything OSA writes between phases and leaves untracked would be swept
+into the next agent turn's *fallback commit* (`captureTurnLeftovers`), wrongly attributing harness output to
+an agent and polluting `repo.commits`. Step 14, the lock, research and spec all commit their own paths with
+`commitPaths` (a path-scoped commit; `stageAllAndCommit` is not used). *(safe)*
+
+**A-11 -- Token estimate.** Budgets use `ceil(chars / 4)`. It is an estimate, labelled as such everywhere,
+not a tokenizer. *(safe)*

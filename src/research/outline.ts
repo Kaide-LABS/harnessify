@@ -16,6 +16,7 @@ export const RESERVED_RESULT_SLUGS: readonly string[] = ["academic-papers", "pri
 /** Slug for a documentation target, e.g. "Python 3 argparse module" -> "python-3-argparse-module". */
 export function slugify(text: string): string {
   const s = text
+    .replace(/https?:\/\/\S+/g, " ")
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()

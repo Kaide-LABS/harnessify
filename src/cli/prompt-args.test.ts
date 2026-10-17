@@ -42,3 +42,10 @@ test("existing commands still win over the prompt form", () => {
   assert.equal(parseArgs(argv("--version")).kind, "version");
   assert.equal(parseArgs(argv()).kind, "help");
 });
+
+test("--spec-only turns the build off; the default builds", () => {
+  const spec = parseArgs(argv("build a thing", "--spec-only"));
+  const full = parseArgs(argv("build a thing"));
+  assert.equal(spec.kind === "osa" && spec.build, false);
+  assert.equal(full.kind === "osa" && full.build, true);
+});

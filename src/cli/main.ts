@@ -27,11 +27,12 @@ const USAGE_TEXT = `Usage: osa <command> [options]
 OSA -- One-Shot Anything (formerly multi-loopr; the \`multi-loopr\` command still works but is deprecated).
 
 One-shot:
-  osa "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes] [--json]
+  osa "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes] [--spec-only] [--json]
                                             Turn one prompt into a TL;DR + baby PRD with tagged
                                             assumptions, confirm once at the lock (Lock / Edit /
                                             Cancel), then run to completion with no further questions.
                                             --yes locks automatically only when no assumption is risky.
+                                            --spec-only stops after research and the spec (no build).
 
 Commands:
   osa --version | -v                        Print the version and exit.
@@ -246,12 +247,15 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   let repoDir = repoDirDefault;
   let yes = false;
   let json = false;
+  let build = true;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string;
     if (arg === "--yes" || arg === "-y") {
       yes = true;
     } else if (arg === "--json") {
       json = true;
+    } else if (arg === "--spec-only") {
+      build = false;
     } else if (arg === "--file" || arg === "--repo-dir") {
       const value = args[i + 1];
       if (value === undefined) {
@@ -270,7 +274,7 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   if (prompt === "" || (words.length === 1 && !/\s/.test(prompt))) {
     throw new UsageError(`Unknown command: ${args.join(" ")}`, { argv: args });
   }
-  return { kind: "osa", prompt, files, repoDir: resolve(repoDir), yes, json };
+  return { kind: "osa", prompt, files, repoDir: resolve(repoDir), yes, json, build };
 }
 
 /** Parses `argv` (the full `process.argv`-shaped array; `argv.slice(2)` is the user's own args). */

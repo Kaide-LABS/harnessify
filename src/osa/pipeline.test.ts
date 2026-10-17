@@ -5,6 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { ExitCode, PrdLockViolationError, StageError, UsageError } from "../domain/errors.ts";
 import { defaultOsaConfig } from "../domain/osa-config.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
+import { NoopTrimmer } from "../trim/trimmer.ts";
 import { MemoryEventSink } from "./events.ts";
 import type { OsaEventName } from "./events.ts";
 import { runOsaCommand, renderOsaRunReport } from "./pipeline.ts";
@@ -27,6 +28,10 @@ function deps(over: Partial<OsaDeps> = {}): OsaDeps {
     runId: RUN_ID,
     config: defaultOsaConfig(),
     research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
+    trimmer: { trimmer: new NoopTrimmer("noop in tests"), note: null },
+    // Safety net: a test that reaches the build stage without providing its own fake dispatch fails loudly
+    // instead of spawning a real provider CLI.
+    drive: { runDispatchFn: () => Promise.reject(new Error("this test must not reach the build stage")) },
     ...over,
   };
 }
@@ -37,7 +42,7 @@ test("osa '<prompt>' --yes (no risky assumptions): intake -> auto-lock -> resear
   const repoDir = await tempGitRepo();
   const model = fakeModel();
   const events = new MemoryEventSink(RUN_ID);
-  const report = await runOsaCommand({ prompt: "make me a word counter", files: [], repoDir, yes: true, json: false }, deps({ textCall: model.call, events }));
+  const report = await runOsaCommand({ prompt: "make me a word counter", files: [], repoDir, yes: true, json: false, build: false }, deps({ textCall: model.call, events }));
   assert.equal(report.ok, true);
   assert.equal(report.exit_code, ExitCode.OK);
   assert.equal(report.stage, "spec");
@@ -74,7 +79,7 @@ test("osa --yes with a risky assumption: stops at the lock (exit 19); no researc
   const repoDir = await tempGitRepo();
   const before = git(repoDir, "rev-parse", "HEAD");
   const model = fakeModel({ prd: samplePrd({ risky: true }) });
-  const report = await runOsaCommand({ prompt: "make me a word counter", files: [], repoDir, yes: true, json: false }, deps({ textCall: model.call }));
+  const report = await runOsaCommand({ prompt: "make me a word counter", files: [], repoDir, yes: true, json: false, build: false }, deps({ textCall: model.call }));
   assert.equal(report.ok, false);
   assert.equal(report.lock, "refused");
   assert.equal(report.exit_code, ExitCode.PRD_LOCK_REFUSED);
@@ -89,11 +94,11 @@ test("osa --yes with a risky assumption: stops at the lock (exit 19); no researc
 test("interactive: Cancel -> exit 22, nothing committed; Lock with a risky assumption (a knowing human choice) -> proceeds", async () => {
   const repoDir = await tempGitRepo();
   const prd = samplePrd({ risky: true });
-  const cancelled = await runOsaCommand({ prompt: "x y", files: [], repoDir, yes: false, json: false }, deps({ textCall: fakeModel({ prd }).call, interactive: true, io: io(["cancel"]) }));
+  const cancelled = await runOsaCommand({ prompt: "x y", files: [], repoDir, yes: false, json: false, build: false }, deps({ textCall: fakeModel({ prd }).call, interactive: true, io: io(["cancel"]) }));
   assert.equal(cancelled.exit_code, ExitCode.LOCK_CANCELLED);
   assert.equal(cancelled.spec, null);
   const locked = await runOsaCommand(
-    { prompt: "x y", files: [], repoDir, yes: false, json: false },
+    { prompt: "x y", files: [], repoDir, yes: false, json: false, build: false },
     deps({ textCall: fakeModel({ prd }).call, interactive: true, io: io(["lock"]), runId: "22222222-2222-4222-8222-222222222222" }),
   );
   assert.equal(locked.lock, "locked");
@@ -104,7 +109,7 @@ test("interactive: Cancel -> exit 22, nothing committed; Lock with a risky assum
 test("without --yes and without a terminal, the run is refused BEFORE any model call", async () => {
   const repoDir = await tempGitRepo();
   const { call, requests } = scriptedTextCall(["{}"]);
-  await assert.rejects(runOsaCommand({ prompt: "a b", files: [], repoDir, yes: false, json: false }, deps({ textCall: call })), (e: unknown) => e instanceof UsageError && /--yes/.test(e.message));
+  await assert.rejects(runOsaCommand({ prompt: "a b", files: [], repoDir, yes: false, json: false, build: false }, deps({ textCall: call })), (e: unknown) => e instanceof UsageError && /--yes/.test(e.message));
   assert.equal(requests.length, 0);
 });
 
@@ -113,29 +118,29 @@ test("a directory that is not a git repo is refused with a plain explanation, be
   const { tmpdir } = await import("node:os");
   const dir = await mkdtemp(`${tmpdir()}/osa-nogit-`);
   const { call, requests } = scriptedTextCall(["{}"]);
-  await assert.rejects(runOsaCommand({ prompt: "a b", files: [], repoDir: dir, yes: true, json: false }, deps({ textCall: call })), (e: unknown) => e instanceof UsageError && /git init/.test(e.message));
+  await assert.rejects(runOsaCommand({ prompt: "a b", files: [], repoDir: dir, yes: true, json: false, build: false }, deps({ textCall: call })), (e: unknown) => e instanceof UsageError && /git init/.test(e.message));
   assert.equal(requests.length, 0);
 });
 
 test("--file contents reach intake; an unreadable --file is a UsageError", async () => {
   const repoDir = await tempGitRepo();
   const model = fakeModel();
-  await runOsaCommand({ prompt: "use the notes", files: ["README.md"], repoDir, yes: true, json: false }, deps({ textCall: model.call }));
+  await runOsaCommand({ prompt: "use the notes", files: ["README.md"], repoDir, yes: true, json: false, build: false }, deps({ textCall: model.call }));
   assert.match(model.log.find((l) => l.purpose === "intake")?.req.prompt ?? "", /ATTACHED FILE: README\.md[\s\S]*# fixture/);
-  await assert.rejects(runOsaCommand({ prompt: "use the notes", files: ["nope.md"], repoDir, yes: true, json: false }, deps({ textCall: model.call })), UsageError);
+  await assert.rejects(runOsaCommand({ prompt: "use the notes", files: ["nope.md"], repoDir, yes: true, json: false, build: false }, deps({ textCall: model.call })), UsageError);
 });
 
 test("project memory, when provided and enabled, is passed to intake", async () => {
   const repoDir = await tempGitRepo();
   const model = fakeModel();
-  await runOsaCommand({ prompt: "a b", files: [], repoDir, yes: true, json: false }, deps({ textCall: model.call, readMemory: () => Promise.resolve("- always use pnpm") }));
+  await runOsaCommand({ prompt: "a b", files: [], repoDir, yes: true, json: false, build: false }, deps({ textCall: model.call, readMemory: () => Promise.resolve("- always use pnpm") }));
   assert.match(model.log.find((l) => l.purpose === "intake")?.req.prompt ?? "", /always use pnpm/);
 });
 
 test("a spec stage that cannot find documentation fails the run loudly (exit 23) -- and the locked PRD is untouched", async () => {
   const repoDir = await tempGitRepo();
   const model = fakeModel({ docsType: "article" });
-  await assert.rejects(runOsaCommand({ prompt: "a b", files: [], repoDir, yes: true, json: false }, deps({ textCall: model.call })), (e: unknown) => e instanceof StageError && e.exitCode === ExitCode.STAGE_FAILED);
+  await assert.rejects(runOsaCommand({ prompt: "a b", files: [], repoDir, yes: true, json: false, build: false }, deps({ textCall: model.call })), (e: unknown) => e instanceof StageError && e.exitCode === ExitCode.STAGE_FAILED);
 });
 
 test("if anything rewrites the locked PRD during research, the run hard-fails (PrdLockViolationError, exit 20)", async () => {
@@ -147,5 +152,5 @@ test("if anything rewrites the locked PRD during research, the run hard-fails (P
     }
     return base.call(provider, req, purpose);
   };
-  await assert.rejects(runOsaCommand({ prompt: "a b", files: [], repoDir, yes: true, json: false }, deps({ textCall: tamper })), (e: unknown) => e instanceof PrdLockViolationError && e.exitCode === ExitCode.PRD_LOCK_VIOLATION);
+  await assert.rejects(runOsaCommand({ prompt: "a b", files: [], repoDir, yes: true, json: false, build: false }, deps({ textCall: tamper })), (e: unknown) => e instanceof PrdLockViolationError && e.exitCode === ExitCode.PRD_LOCK_VIOLATION);
 });

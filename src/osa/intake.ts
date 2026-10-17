@@ -59,7 +59,7 @@ const SCHEMA_DESCRIPTION = `{
     "topic": "string",
     "timeRange": "e.g. last 3 years",
     "items": [{ "slug": "kebab-case", "title": "string", "question": "what must be learned for the build", "modules": [${RESEARCH_MODULES.map((m) => `"${m}"`).join(" | ")}] }],
-    "docsTargets": ["every library, framework, API or service named or clearly implied -- each gets its official docs read"],
+    "docsTargets": ["every library, framework, API or service named or clearly implied -- NAMES ONLY, no URLs; each gets its official docs read"],
     "academicQueries": ["search strings for papers; [] if academic literature is not relevant"],
     "priorArtQueries": ["search strings for public repositories with reference implementations; [] if none"]
   },

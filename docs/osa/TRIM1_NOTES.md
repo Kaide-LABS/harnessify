@@ -54,3 +54,33 @@ Closest alternatives if trim-1 is later unsuitable (from the same verification p
 LLMLingua-2 (MIT / Apache-2.0 weights; token-level, Python + torch, not query-conditioned, no Node path);
 Selective Context (**no licence** -- do not use). A hand-rolled BM25 line filter in TS is an unverified
 fallback idea only.
+
+## 7. Integration status (as built in WS4) and observed behaviour
+
+Built from source into a scratch directory with `go install github.com/caveman-ai/trim-1/cmd/trim@latest`
+(Go 1.26.3, Windows; module `v0.1.0`; a 4.6 MB `trim.exe`; **nothing is installed into this repository**).
+Everything below was observed by running it, not read from the card:
+
+- **CLI contract confirmed.** `trim --query "<ask>" [--point conservative|balanced|aggressive]`, context on stdin.
+  stdout = kept lines in original order with one `… N lines …` marker per removed run; stderr = one summary
+  line, either `trim: kept K lines, removed R, A -> B bytes` or `trim: unchanged (<reason>)`. A blank query
+  prints usage. Reasons seen: `cut below the minimum`, `context below the minimum size`.
+- **It fails closed often.** On a 158-line varied document, `conservative` and `balanced` returned the input
+  unchanged ("cut below the minimum"); only `aggressive` cut (137 of 158 lines, 11,915 -> 1,751 bytes), and it
+  kept the `ERROR:` and `FAIL` lines. On a uniform log it cut nothing at any point. On a document where every
+  line contains the query's words it cut nothing. So trim-1 helps most on long, heterogeneous text, and the
+  query must discriminate. This is why the wrapper steps the operating point up until the budget is met and
+  reports `metBudget` honestly.
+- **No keep-lines knob** (confirmed), so `src/trim/trim1.ts` re-inserts every protected line the engine
+  dropped (`restoreProtectedLines`, patterns in `src/trim/protected.ts`). That guarantee is the wrapper's,
+  and is tested with both a fake engine and (opt-in) the real binary.
+- **Availability probe.** `resolveTrimmer` runs `trim --query probe` on a one-line input and requires exit 0 and
+  a `trim:`-prefixed stderr line, so an unrelated executable named `trim` is never mistaken for it. If absent,
+  `NoopTrimmer` is used and `trim_skipped` carries the install hint. `trim.binaryPath` overrides PATH lookup.
+- **Where it runs (WS4.2):** research report -> spec input; each phase's output -> the next phase's
+  `executor-context.md` (step 14). **Where it never runs (WS4.3):** the locked PRD, the spec, acceptance
+  criteria, `context.md` -- `NEVER_TRIM_LABELS` makes marking them trimmable an `InternalError`, and
+  protected parts are never even shown to the engine.
+- **Not done, deliberately:** no TypeScript port of the model, no bundled binary, no auto-install. Reviewer
+  diffs are not trimmed (a reviewer must see the real diff).
+- **Opt-in live test:** `TRIM1_BIN=/path/to/trim node --test src/trim/trim.test.ts` runs the real-binary case.

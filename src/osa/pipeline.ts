@@ -24,10 +24,20 @@ import type { IntakeFile } from "./intake.ts";
 import { assertPrdUnchanged, exitCodeForLockOutcome, lockBabyPrd } from "./lock.ts";
 import type { LockIO, LockOutcome } from "./lock.ts";
 import { makeTerminalLockIO } from "./terminal.ts";
-import { runResearchStage } from "../research/stage.ts";
+import { runDrive } from "../dispatch/driver-loop.ts";
+import type { DriveDispatchDeps, DrivePhaseHooks } from "../dispatch/driver-loop.ts";
+import { DriveConfig } from "../domain/driver.ts";
+import { trimText } from "../trim/handoff.ts";
+import type { HandoffDeps } from "../trim/handoff.ts";
+import { resolveTrimmer } from "../trim/trim1.ts";
+import type { ResolvedTrimmer } from "../trim/trim1.ts";
+import { briefOf, runResearchStage } from "../research/stage.ts";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runSpecStage, specDirRel } from "./spec.ts";
 import type { SpecStageResult } from "./spec.ts";
+import { executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
+import { writeRunSummary } from "./summary.ts";
+import type { StageNote } from "./summary.ts";
 
 /** Flags of `osa "<prompt>"`. */
 export interface OsaCommandOptions {
@@ -38,6 +48,8 @@ export interface OsaCommandOptions {
   /** `--yes`: unattended; auto-lock only with zero risky assumptions. */
   readonly yes: boolean;
   readonly json: boolean;
+  /** `false` (`--spec-only`) stops after the spec; default is to build. */
+  readonly build?: boolean;
 }
 
 /** Collaborators; every field defaults to the real thing. */
@@ -54,10 +66,14 @@ export interface OsaDeps {
   readonly config?: OsaConfig;
   /** Test seams for the research stage (fake HTTP, limiter, environment, capability table). */
   readonly research?: Partial<Pick<ResearchStageInput, "http" | "arxivLimiter" | "env" | "hasWebSearch" | "nowIso">>;
+  /** Trimmer override (tests); default: resolved from `trim` config (trim-1 if installed, else no-op). */
+  readonly trimmer?: ResolvedTrimmer;
+  /** Test seams for the build driver (fake dispatch, adapters, preflight). */
+  readonly drive?: Omit<DriveDispatchDeps, "hooks">;
 }
 
 /** How far the pipeline got. */
-export type OsaStage = "intake" | "lock" | "research" | "spec" | "done";
+export type OsaStage = "intake" | "lock" | "research" | "spec" | "build" | "done";
 
 /** The result of {@link runOsaCommand}. */
 export interface OsaRunReport {
@@ -75,6 +91,10 @@ export interface OsaRunReport {
   readonly research: { readonly skipped: boolean; readonly items: number; readonly docSources: number; readonly papers: number; readonly repos: number; readonly crossChecked: boolean } | null;
   /** Spec artifacts, `null` until the spec stage has run. */
   readonly spec: { readonly spec_path: string; readonly context_path: string; readonly total_phases: number; readonly assumptions: number } | null;
+  /** Build summary, `null` until the build stage has run (or when `--spec-only`). */
+  readonly build: { readonly ok: boolean; readonly exit_code: number; readonly phases_run: number; readonly final_state: string } | null;
+  /** Repo-relative path of the plain-language run summary, or `null`. */
+  readonly summary_path: string | null;
   readonly warnings: readonly string[];
   readonly problems: readonly string[];
 }
@@ -182,6 +202,8 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
       assumptions: counts(prd),
       research: null,
       spec: null,
+      build: null,
+      summary_path: null,
       warnings,
       problems: outcome.kind === "refused" ? [outcome.message] : ["Cancelled at the lock; nothing was run."],
     };
@@ -189,6 +211,10 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
 
   // The harness hashes artifacts_read at head_before, so the locked PRD must be committed before dispatch.
   await commitPaths(opts.repoDir, `chore: lock baby PRD for OSA run ${runId} (multi-loopr)`, [prdPath]);
+
+  // ---- trimming engine, resolved once: used for every handoff from here on ----
+  const resolved = deps.trimmer ?? (await resolveTrimmer(config.trim, { cwd: opts.repoDir }));
+  const trimDeps: HandoffDeps = { trimmer: resolved.trimmer, events, defaultBudgetTokens: config.trim.budgetTokens, engineNote: resolved.note };
 
   // ---- research (unattended from here on; the locked PRD is re-verified between every stage) ----
   await assertPrdUnchanged(opts.repoDir, runId, "before research", events);
@@ -204,12 +230,14 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   warnings.push(...research.warnings);
   await assertPrdUnchanged(opts.repoDir, runId, "after research", events);
 
-  // ---- spec ----
+  // ---- spec (research output -> spec input is a trimmed handoff; the PRD itself is passed verbatim) ----
+  const prdMarkdown = await readFile(prdAbs, "utf8");
+  const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
   const spec: SpecStageResult = await runSpecStage({
     repoDir: opts.repoDir,
     runId,
-    prdMarkdown: await readFile(prdAbs, "utf8"),
-    reportMarkdown: research.reportMd,
+    prdMarkdown,
+    reportMarkdown: reportForSpec,
     docs: research.docs,
     flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
     config,
@@ -219,29 +247,130 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId} (multi-loopr)`, [specDirRel(runId)]);
   await assertPrdUnchanged(opts.repoDir, runId, "after spec", events);
 
-  return {
-    schema_version: 1,
-    generated_at: new Date().toISOString(),
+  const researchSummary: NonNullable<OsaRunReport["research"]> = {
+    skipped: research.skipped,
+    items: research.outcomes.length,
+    docSources: research.docs.sources.length,
+    papers: research.academic?.papers.length ?? 0,
+    repos: research.priorArt?.repos.length ?? 0,
+    crossChecked: research.crosscheck !== null,
+  };
+  const specSummary: NonNullable<OsaRunReport["spec"]> = {
+    spec_path: spec.specPath,
+    context_path: spec.contextPath,
+    total_phases: spec.totalPhases,
+    assumptions: spec.specAssumptions.length,
+  };
+  const base = {
+    schema_version: 1 as const,
     run_id: runId,
-    ok: true,
-    exit_code: ExitCode.OK,
-    stage: "spec",
-    lock: "locked",
+    lock: "locked" as const,
     prd_path: prdPath,
     prd_sha256: outcome.record.sha256,
     assumptions: counts(outcome.prd),
-    research: {
-      skipped: research.skipped,
-      items: research.outcomes.length,
-      docSources: research.docs.sources.length,
-      papers: research.academic?.papers.length ?? 0,
-      repos: research.priorArt?.repos.length ?? 0,
-      crossChecked: research.crosscheck !== null,
-    },
-    spec: { spec_path: spec.specPath, context_path: spec.contextPath, total_phases: spec.totalPhases, assumptions: spec.specAssumptions.length },
-    warnings,
-    problems: [],
+    research: researchSummary,
+    spec: specSummary,
   };
+
+  if (opts.build === false) {
+    return { ...base, generated_at: new Date().toISOString(), ok: true, exit_code: ExitCode.OK, stage: "spec", build: null, summary_path: null, warnings, problems: [] };
+  }
+
+  // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
+  const stageNotes: StageNote[] = [];
+  const oneLiners: string[] = [];
+  const ctxRel = executorContextRel(runId);
+  await mkdir(repoRelToAbs(opts.repoDir, step14DirRel(runId)), { recursive: true });
+  await writeFile(repoRelToAbs(opts.repoDir, ctxRel), initialExecutorContext(), "utf8");
+  await commitPaths(opts.repoDir, `chore: initial phase context for OSA run ${runId} (multi-loopr)`, [step14DirRel(runId)]);
+
+  const driveConfig = DriveConfig.parse({
+    repo_dir: opts.repoDir,
+    driver_run_id: randomUUID(),
+    starting_phase: 1,
+    starting_spec_path: spec.specPath,
+    baby_prd_path: prdPath,
+    context_path: spec.contextPath,
+    target_total_phases: spec.totalPhases,
+    executor_providers: config.providers.pair,
+    turn_timeout_ms: config.providers.turnTimeoutMs,
+    executor_prompt_path: ctxRel,
+    reviewer_prompt_path: ctxRel,
+    ...(config.providers.rolePins !== undefined ? { role_pins: config.providers.rolePins } : {}),
+    ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
+  });
+
+  const hooks: DrivePhaseHooks = {
+    beforePhase: async (ctx) => {
+      await assertPrdUnchanged(opts.repoDir, runId, `before phase ${String(ctx.phase)}`, events);
+    },
+    afterPhase: async (ctx, result) => {
+      // A tampered PRD is a hard failure -- but step 14 still reports the phase first, so the person is told.
+      let violation: unknown = null;
+      try {
+        await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events);
+      } catch (err) {
+        violation = err;
+      }
+      const s14 = await runStep14({
+        repoDir: opts.repoDir,
+        runId,
+        phaseRunId: ctx.runConfig.run_id,
+        phase: ctx.phase,
+        isFinalPhase: ctx.isFinalPhase,
+        result,
+        prd: outcome.prd,
+        config,
+        textCall,
+        events,
+        trim: trimDeps,
+        earlier: oneLiners,
+        ...(violation !== null ? { extraProblems: [violation instanceof Error ? violation.message : String(violation)] } : {}),
+      });
+      stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
+      oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
+      if (violation !== null) throw violation;
+    },
+  };
+
+  const driven = await runDrive(driveConfig, { ...(deps.drive ?? {}), hooks });
+  warnings.push(...driven.warnings);
+
+  const summaryPath = await writeRunSummary(opts.repoDir, runId, {
+    prd: outcome.prd,
+    outcome: driven.ok ? "finished" : "stopped",
+    stoppedBecause: driven.ok ? null : plainStop(driven.problems, driven.exitCode),
+    stages: stageNotes,
+    lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
+    specDecisions: spec.specAssumptions,
+    research: { ...researchSummary, degradedCheck: research.crosscheck?.degraded ?? false },
+    warnings,
+  });
+  await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId} (multi-loopr)`, [summaryPath]);
+  await assertPrdUnchanged(opts.repoDir, runId, "end of run", events);
+
+  return {
+    ...base,
+    generated_at: new Date().toISOString(),
+    ok: driven.ok,
+    exit_code: driven.exitCode,
+    stage: driven.ok ? "done" : "build",
+    build: { ok: driven.ok, exit_code: driven.exitCode, phases_run: new Set(driven.phases.map((p) => p.dispatched_run_id).filter((id): id is string => id !== null)).size, final_state: driven.finalStateId },
+    summary_path: summaryPath,
+    warnings,
+    problems: driven.problems,
+  };
+}
+
+/** First bullet of a summary's "What was built" section, trimmed, for one-line phase recaps. Pure. */
+export function firstBullet(summary: string): string {
+  const m = summary.match(/^##\s+What was built\s*\r?\n+\s*(?:[-*]\s*)?(.+)$/m);
+  return (m?.[1] ?? "see the stage summary").trim().slice(0, 200);
+}
+
+/** A plain-language reason for a stopped build. Pure. */
+export function plainStop(problems: readonly string[], exitCode: number): string {
+  return problems.length > 0 ? problems.join(" ") : `The build stopped (exit code ${String(exitCode)}) without saying why; see the stage notes above.`;
 }
 
 /** Plain-language rendering of an {@link OsaRunReport}. */
@@ -267,6 +396,8 @@ export function renderOsaRunReport(report: OsaRunReport): string {
     );
   }
   if (report.spec !== null) lines.push(`Spec: ${report.spec.spec_path} (${String(report.spec.total_phases)} build phase(s) planned, ${String(report.spec.assumptions)} spec decision(s) logged)`);
+  if (report.build !== null) lines.push(`Build: ${report.build.ok ? "finished" : "STOPPED"} after ${String(report.build.phases_run)} phase(s) (${report.build.final_state})`);
+  if (report.summary_path !== null) lines.push(`Summary for you: ${report.summary_path}`);
   if (report.warnings.length > 0) lines.push("", "Warnings:", ...report.warnings.map((w) => `  - ${w}`));
   if (report.problems.length > 0) lines.push("", "Problems:", ...report.problems.map((p) => `  - ${p}`));
   return lines.join("\n") + "\n";

@@ -18,7 +18,7 @@ import type { AdapterRegistry } from "../ports/provider-adapter.ts";
 import type { DriveConfig, DriverLogEntry, DriverStateId } from "../domain/driver.ts";
 import { ExitCode, InternalError } from "../domain/errors.ts";
 import type { RunConfig } from "../domain/run.ts";
-import type { RunDispatchDeps } from "./run-loop.ts";
+import type { RunDispatchDeps, RunResult } from "./run-loop.ts";
 import { runDispatch } from "./run-loop.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { runProcess } from "../util/exec.ts";
@@ -58,6 +58,26 @@ async function fileExists(absPath: string): Promise<boolean> {
   }
 }
 
+/** What a {@link DrivePhaseHooks} callback is told about the phase it wraps. */
+export interface PhaseHookContext {
+  readonly phase: number;
+  readonly specPath: string;
+  readonly isFinalPhase: boolean;
+  readonly runConfig: RunConfig;
+}
+
+/**
+ * Optional before/after callbacks around every dispatched phase (OSA WS2/WS4). `beforePhase` runs before the
+ * phase's `runDispatch` (OSA: verify the locked PRD hash); `afterPhase` runs after it -- whether the phase
+ * succeeded or not -- with its `RunResult` (OSA: step 14). A hook that throws aborts the drive: the throw
+ * propagates unmodified, which is exactly what a hard invariant (`PrdLockViolationError`) needs. A hook that
+ * wants to survive its own recoverable errors must catch them itself.
+ */
+export interface DrivePhaseHooks {
+  beforePhase?(ctx: PhaseHookContext): Promise<void>;
+  afterPhase?(ctx: PhaseHookContext, result: RunResult): Promise<void>;
+}
+
 /**
  * Dependencies {@link runDrive} needs beyond `DriveConfig` itself. `adapters`/`runProcessFn`/
  * `preflightFn` are threaded straight through to `runDispatch()` (or `runDispatchFn`, when
@@ -69,6 +89,8 @@ export interface DriveDispatchDeps {
   readonly preflightFn?: typeof runPreflight;
   /** Test seam only, mirroring the other three's own "defaults to the real thing, so the real call site is byte-identical" pattern -- lets driver-loop.test.ts inject a fake `runDispatch` entirely for D1/D2/D3/D4/D5 fixtures that do not need a real per-phase turn dispatch. */
   readonly runDispatchFn?: typeof runDispatch;
+  /** OSA: callbacks around every dispatched phase. Absent => behaviour is byte-identical to before. */
+  readonly hooks?: DrivePhaseHooks;
 }
 
 /** The result of {@link runDrive}. */
@@ -270,7 +292,10 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const isFinalPhase = phase >= config.target_total_phases;
     const runConfig = buildPhaseRunConfig(config, phase, specPath, isFinalPhase);
 
+    const hookCtx: PhaseHookContext = { phase, specPath, isFinalPhase, runConfig };
+    await deps?.hooks?.beforePhase?.(hookCtx);
     const dispatchResult = await runDispatchFn(runConfig, deps);
+    await deps?.hooks?.afterPhase?.(hookCtx, dispatchResult);
     for (const w of dispatchResult.warnings) {
       warnings.push(`phase ${String(phase)}: ${w}`);
     }
