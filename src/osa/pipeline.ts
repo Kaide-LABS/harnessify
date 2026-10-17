@@ -44,6 +44,7 @@ import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
+import { plainChoices } from "./plain-choices.ts";
 import { updateIndex } from "../code-index/indexer.ts";
 import { writeRunMemory } from "../memory/derive.ts";
 import type { PhaseRecord } from "../memory/derive.ts";
@@ -510,19 +511,31 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   }
   const applicationFailed = application !== null && !application.passed;
 
+  // The spec's decisions are engineering text: rewrite the ones that matter to the person in plain words, and keep the raw
+  // list for the summary's "For engineers" section only.
+  const rawDecisions = [
+    ...spec.specAssumptions,
+    ...(architecture !== null ? [`Architecture: ${architecture.chosen === "planned" ? "kept the original plan" : `switched to "${architecture.chosen}"`} after an independent review -- ${architecture.why}`] : []),
+  ];
+  const plain = await plainChoices({
+    decisions: rawDecisions,
+    textCall,
+    provider: planner,
+    cwd: opts.repoDir,
+    timeoutMs: agentTimeout,
+    modelOverride: config.providers.modelOverrides?.[planner] ?? null,
+  });
+
   const summaryPath = await writeRunSummary(opts.repoDir, runId, {
     prd: outcome.prd,
     outcome: driven.ok && !applicationFailed ? "finished" : "stopped",
     stoppedBecause: !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
     stages: stageNotes,
     lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
-    specDecisions: [
-      ...spec.specAssumptions,
-      ...(architecture !== null ? [`Architecture: ${architecture.chosen === "planned" ? "kept the original plan" : `switched to "${architecture.chosen}"`} after an independent review -- ${architecture.why}`] : []),
-    ],
+    specDecisions: plain.rewritten ? plain.bullets : [`${String(rawDecisions.length)} technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.`],
     research: { ...researchSummary, degradedCheck: research.crosscheck?.degraded ?? false },
     warnings,
-    technicalDetail: driven.problems,
+    technicalDetail: [...driven.problems, ...rawDecisions.map((d) => `decision: ${d}`)],
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
   });
   await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId} (multi-loopr)`, [summaryPath]);

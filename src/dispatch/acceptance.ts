@@ -9,7 +9,7 @@
 // for directory/file enumeration -- no `runProcess`, no `node:child_process` -- and never mutates the
 // target repo.
 
-import { readdir } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import type { HandoffRecord } from "../domain/relay.ts";
 import { readHandoffRecord } from "../domain/relay.ts";
 import { LooprArtifactBypassError } from "../domain/errors.ts";
@@ -242,6 +242,22 @@ function findBasenameElsewhere(record: HandoffRecord, derivedPath: string, basen
 }
 
 /**
+ * If `specPath` is an OSA spec (`runs/<osa-run-id>/spec/...`), the repo-relative path of that run's locked baby PRD, read
+ * from its `prd.lock.json`; otherwise `null` (the caller falls back to the loopr convention). Never throws.
+ */
+export async function resolveOsaPrdPath(repoDir: string, specPath: string): Promise<string | null> {
+  const m = specPath.match(/^runs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/spec\//i);
+  if (m?.[1] === undefined) return null;
+  try {
+    const rec: unknown = JSON.parse(await readFile(`${repoDir}/.multi-loopr/runs/${m[1]}/prd.lock.json`, "utf8"));
+    const p = typeof rec === "object" && rec !== null ? (rec as Record<string, unknown>)["prd_path"] : undefined;
+    return typeof p === "string" && p !== "" ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * [DET, DECISION Phase 5] AC3 (reference and production) re-derivation. Derives `baby_prd.md`/
  * `context.md`'s expected repo-relative paths once, from the reviewer turn's own persisted
  * `spec_ref.path` directory prefix (this module's own documented assumption -- a target build whose
@@ -278,7 +294,9 @@ async function assessAc3(
 
   const lastSlash = reviewerRecord.spec_ref.path.lastIndexOf("/");
   const dir = lastSlash === -1 ? "" : reviewerRecord.spec_ref.path.slice(0, lastSlash + 1);
-  const babyPrdPath = `${dir}baby_prd.md`;
+  // OSA runs keep the locked PRD at runs/<id>/baby-prd.md, not beside the spec; its lock record names the real path
+  // (found by the first live run: this command wrongly reported AC3 unsatisfied for a build whose live guard passed).
+  const babyPrdPath = (await resolveOsaPrdPath(repoDir, reviewerRecord.spec_ref.path)) ?? `${dir}baby_prd.md`;
   const contextPath = `${dir}context.md`;
 
   const references: AcceptanceReferenceEntry[] = [];

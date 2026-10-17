@@ -168,6 +168,7 @@ export function fakeModel(opts: { docsType?: "official-docs" | "article"; crossc
         }));
       return ok(JSON.stringify({ criteria, notes: "" }));
     }
+    if (purpose === "plain-choices") return ok(["- Words are counted by splitting on spaces.", "- A missing file is reported but never stops the other files."].join("\n"));
     if (purpose === "github-lookup-summary") return ok("Reuse the CLI layout from o/wc.");
     if (purpose === "research-crosscheck") {
       return ok(JSON.stringify(opts.crosscheck ?? { verdict: "pass", summary: "All good.", claims: [{ claim: "a finding", status: "supported", note: "" }] }));
