@@ -72,7 +72,8 @@ test("codex text call: read-only sandbox; web_search only when asked; last agent
   assert.ok(isTextCapable(a));
   const plain = a.buildTextInvocation(req());
   assert.equal(plain.args[plain.args.indexOf("--sandbox") + 1], "read-only");
-  assert.ok(!plain.args.some((x) => x.startsWith("web_search")));
+  // Suite 5 / J-09: a call that did not ask for the web says so EXPLICITLY (Codex otherwise gives it web access by default).
+  assert.ok(plain.args.includes('web_search="disabled"') && !plain.args.includes('web_search="live"'));
   assert.ok(a.buildTextInvocation(req({ webSearch: true })).args.includes('web_search="live"'));
   const stdout = [
     JSON.stringify({ type: "thread.started" }),

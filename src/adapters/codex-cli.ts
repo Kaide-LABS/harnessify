@@ -197,9 +197,9 @@ export class CodexCliAdapter implements ProviderAdapter, TextCapableAdapter {
       "-c",
       `model_reasoning_effort="${this.resolveEffort(req.tier)}"`,
     ];
-    if (req.webSearch) {
-      args.push("-c", `web_search="live"`);
-    }
+    // Codex 0.160 gives every `exec` call a built-in web tool UNLESS told otherwise (live-verified: a call made with no web flag still
+    // looked up a release published that week). A call that did not ask for the web must therefore say "disabled" explicitly.
+    args.push("-c", req.webSearch ? `web_search="live"` : `web_search="disabled"`);
     if (req.modelOverride !== null) {
       args.push("-c", `model="${req.modelOverride}"`);
     }

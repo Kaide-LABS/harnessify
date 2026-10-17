@@ -12,6 +12,7 @@ import { isTextCapable } from "../ports/text-provider.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { runProcess } from "../util/exec.ts";
 import { withoutCredentials, withoutOsaSecrets } from "../util/safe-env.ts";
+import { isolateInvocation } from "./provider-isolation.ts";
 import type { EventSink } from "../osa/events.ts";
 
 /** Dependencies of {@link makeTextCall}; every field defaults to the real thing. */
@@ -63,7 +64,7 @@ export function makeTextCall(deps: TextCallDeps = {}): TextCall {
       cwd: scratch ?? req.cwd,
       modelOverride: req.modelOverride === null ? (deps.modelOverrides?.[provider] ?? null) : req.modelOverride,
     };
-    const invocation = adapter.buildTextInvocation(effective);
+    const invocation = await isolateInvocation(provider, adapter.buildTextInvocation(effective));
     const started = Date.now();
     const baseEnv = req.webSearch || req.execute === true ? withoutCredentials(filteredProcessEnv()) : withoutOsaSecrets(filteredProcessEnv());
     let raw;
