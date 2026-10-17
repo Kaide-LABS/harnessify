@@ -112,20 +112,32 @@ export function buildIntakePrompt(input: IntakeInput, retryNote: string | null =
   return lines.join("\n");
 }
 
-/** Extracts the first top-level JSON object from model output (tolerates code fences and surrounding prose). */
+/**
+ * Extracts the first top-level JSON object from model output (tolerates code fences and surrounding prose). The whole reply is
+ * tried first -- a valid object whose string values contain fenced code samples must not be cut at the first fence (found by the
+ * Suite 2 red team) -- and only then each fenced block in turn.
+ */
 export function extractJsonObject(text: string): unknown {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced?.[1] ?? text;
-  const start = candidate.indexOf("{");
-  const end = candidate.lastIndexOf("}");
-  if (start === -1 || end <= start) {
+  const attempt = (candidate: string): { ok: true; value: unknown } | { ok: false; error: string } => {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start === -1 || end <= start) return { ok: false, error: "no object" };
+    try {
+      return { ok: true, value: JSON.parse(candidate.slice(start, end + 1)) as unknown };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  const whole = attempt(text);
+  if (whole.ok) return whole.value;
+  for (const m of text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    const inner = attempt(m[1] ?? "");
+    if (inner.ok) return inner.value;
+  }
+  if (text.indexOf("{") === -1 || text.lastIndexOf("}") <= text.indexOf("{")) {
     throw new IntakeError("The model reply contained no JSON object.");
   }
-  try {
-    return JSON.parse(candidate.slice(start, end + 1));
-  } catch (err) {
-    throw new IntakeError(`The model reply was not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  throw new IntakeError(`The model reply was not valid JSON: ${whole.error}`);
 }
 
 /** Parses and validates a model reply into a {@link BabyPrd}. Throws {@link IntakeError}. */
