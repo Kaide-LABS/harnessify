@@ -3,6 +3,7 @@
 // model call goes through the injected {@link TextCall}, so tests run with a fake and production uses the
 // providers' own CLIs (BYOA, no API key handled here).
 
+import { neutralizeInstructions, wrapUntrusted } from "./untrusted.ts";
 import { z } from "zod";
 import { IntakeError } from "../domain/errors.ts";
 import { BabyPrdSchema, RESEARCH_MODULES } from "../domain/intake.ts";
@@ -103,7 +104,7 @@ export function buildIntakePrompt(input: IntakeInput, retryNote: string | null =
     lines.push(
       "",
       "=== PROJECT MEMORY (decisions and conventions from earlier runs on this project; use them to choose assumptions) ===",
-      input.memory.trim(),
+      wrapUntrusted({ kind: "project memory (facts written by earlier runs)", provenance: ".osa/memory", text: neutralizeInstructions(input.memory.trim(), { grow: false }).text }),
     );
   }
   if (retryNote !== null) {

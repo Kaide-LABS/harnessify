@@ -7,6 +7,7 @@
 // it only when it is not ignored, so it can never be swept into an agent's fallback commit as an untracked file.
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { detectInjection } from "../osa/untrusted.ts";
 import { findSecret } from "./secrets.ts";
 
 export const MEMORY_CATEGORIES = ["decisions", "conventions", "failures", "preferences"] as const;
@@ -100,7 +101,10 @@ export function rejectReason(text: string): string | null {
   if (/[\r\n]/.test(t)) return "a fact must be a single line";
   if (t.length > MAX_FACT_CHARS) return `longer than ${String(MAX_FACT_CHARS)} characters`;
   const secret = findSecret(t);
-  return secret === null ? null : `looks like it contains ${secret}; memory never stores secrets`;
+  if (secret !== null) return `looks like it contains ${secret}; memory never stores secrets`;
+  // Memory is read into the NEXT run's intake prompt, so it is a persistent injection channel: facts only, never instructions to an AI.
+  const injected = detectInjection(t)[0];
+  return injected === undefined ? null : `looks like an instruction aimed at an AI (${injected.rule}); memory stores facts, not instructions`;
 }
 
 async function atomicWrite(path: string, content: string): Promise<void> {
