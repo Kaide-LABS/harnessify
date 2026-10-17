@@ -37,6 +37,7 @@ export const OSA_EVENT_NAMES = [
   "spec_written",
   "step14_done",
   "injection_flagged",
+  "http_rate_limited",
   "run_finished",
 ] as const;
 

@@ -3,6 +3,7 @@
 // and keep the best. Academic search runs by default, and "nothing relevant" is a *valid result*: it is
 // logged and reported, never an error.
 
+import { loggingHttp } from "./http-events.ts";
 import { screenUntrusted } from "../osa/untrusted.ts";
 import type { EventSink } from "../osa/events.ts";
 import { dedupePapers, fromArxiv, fromOpenAlex, fromS2 } from "./dedupe.ts";
@@ -84,9 +85,10 @@ export async function runAcademicSearch(opts: AcademicOptions): Promise<Academic
   const all: PaperRecord[] = [];
   const reports: AcademicQueryReport[] = [];
 
+  const lh = loggingHttp(opts.http, opts.events);
   for (const query of opts.queries) {
     const [ax, oa, s2] = await Promise.all([
-      searchArxiv(query, { maxResults: perSource, ...(opts.arxivLimiter !== undefined ? { limiter: opts.arxivLimiter } : {}) }, opts.http),
+      searchArxiv(query, { maxResults: perSource, ...(opts.arxivLimiter !== undefined ? { limiter: opts.arxivLimiter } : {}) }, lh.http),
       searchOpenAlex(
         query,
         {
@@ -94,9 +96,9 @@ export async function runAcademicSearch(opts: AcademicOptions): Promise<Academic
           ...(opts.openalexMailto !== undefined ? { mailto: opts.openalexMailto } : {}),
           ...(env["OPENALEX_API_KEY"] !== undefined ? { apiKey: env["OPENALEX_API_KEY"] } : {}),
         },
-        opts.http,
+        lh.http,
       ),
-      s2Active ? searchSemanticScholar(query, s2Key, perSource, opts.http) : Promise.resolve(null),
+      s2Active ? searchSemanticScholar(query, s2Key, perSource, lh.http) : Promise.resolve(null),
     ]);
     const found = [...ax.records.map(fromArxiv), ...oa.records.map(fromOpenAlex), ...(s2?.records.map(fromS2) ?? [])];
     const merged = dedupePapers(found);
@@ -120,6 +122,7 @@ export async function runAcademicSearch(opts: AcademicOptions): Promise<Academic
     notes.push("No academic queries were planned for this project.");
     await opts.events.emit("academic_query", { query: null, skipped: "no academic queries were planned" });
   }
+  await lh.flush();
   const ranked = rankPapers(dedupePapers(all)).slice(0, opts.keep ?? 8);
   // Titles and abstracts are attacker-controllable (anyone can post to arXiv): strip planted instructions before they are stored,
   // quoted into a prompt, or listed in the report.

@@ -25,6 +25,21 @@ export interface HttpDeps {
   readonly sleepFn?: SleepFn;
   /** Monotonic-ish clock in ms; default `Date.now`. */
   readonly nowFn?: () => number;
+  /** Told about every rate-limit back-off and give-up, so the caller can log it. */
+  readonly onEvent?: (e: HttpEvent) => void;
+}
+
+/** A rate-limit notice from {@link httpGet}. */
+export interface HttpEvent {
+  readonly host: string;
+  readonly status: number;
+  /** The attempt that was just rate limited (1-based). */
+  readonly attempt: number;
+  readonly maxAttempts: number;
+  /** How long it will wait before retrying; `null` when giving up. */
+  readonly waitMs: number | null;
+  readonly action: "retrying" | "gave-up";
+  readonly reason: string;
 }
 
 /** The outcome of a GET. */
@@ -191,7 +206,16 @@ export async function httpGet(url: string, opts: HttpGetOptions = {}, deps: Http
     last = opts.limiter !== undefined ? await opts.limiter.schedule(once) : await once();
     if (last.kind !== "rate_limited") return last;
     const wait = last.retryAfterMs ?? Math.min(2000 * 2 ** (attempt - 1), maxBackoffMs);
-    if (wait > maxBackoffMs || attempt === maxAttempts) return last;
+    const notice = { host: hostOf(url), status: last.status, attempt, maxAttempts };
+    if (wait > maxBackoffMs) {
+      deps.onEvent?.({ ...notice, waitMs: null, action: "gave-up", reason: `the server asked for ${String(Math.round(wait / 1000))}s, longer than the ${String(Math.round(maxBackoffMs / 1000))}s cap` });
+      return last;
+    }
+    if (attempt === maxAttempts) {
+      deps.onEvent?.({ ...notice, waitMs: null, action: "gave-up", reason: "attempts exhausted" });
+      return last;
+    }
+    deps.onEvent?.({ ...notice, waitMs: wait, action: "retrying", reason: "rate limited" });
     await sleep(wait);
   }
   return last;

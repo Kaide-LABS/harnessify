@@ -7,6 +7,7 @@
 import { NO_QUESTIONS } from "../osa/prompt-rules.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { TextCall } from "../ports/text-provider.ts";
+import { loggingHttp } from "./http-events.ts";
 import { UNTRUSTED_RULES, screenUntrusted, wrapUntrusted } from "../osa/untrusted.ts";
 import type { EventSink } from "../osa/events.ts";
 import { getFile, getReadme, listRoot, pickKeyFiles, searchRepos } from "./net/github.ts";
@@ -92,13 +93,14 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
   const problems: string[] = [];
   const notes: string[] = [];
 
+  const lh = loggingHttp(opts.http, opts.events);
   const seen = new Map<string, RepoHit>();
   for (const q of opts.queries) {
-    let r = await searchRepos(q, gh, 5, opts.http);
+    let r = await searchRepos(q, gh, 5, lh.http);
     if (r.problem === null && r.records.length === 0) {
       const simpler = simplifyQuery(q);
       if (simpler !== "" && simpler !== q.toLowerCase().trim()) {
-        r = await searchRepos(simpler, gh, 5, opts.http);
+        r = await searchRepos(simpler, gh, 5, lh.http);
         notes.push(`No repositories matched "${q}"; retried as "${simpler}".`);
       }
     }
@@ -109,11 +111,11 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
 
   const repos: PriorArtRepo[] = [];
   for (const hit of chosen) {
-    const rawReadme = await getReadme(hit.fullName, gh, 6000, opts.http);
+    const rawReadme = await getReadme(hit.fullName, gh, 6000, lh.http);
     const readmeExcerpt = rawReadme === null ? null : await screenUntrusted({ text: rawReadme, kind: "README", source: `github:${hit.fullName}`, events: opts.events });
     const keyFiles: { path: string; excerpt: string }[] = [];
-    for (const path of pickKeyFiles(await listRoot(hit.fullName, gh, opts.http))) {
-      const excerpt = await getFile(hit.fullName, path, gh, 3000, opts.http);
+    for (const path of pickKeyFiles(await listRoot(hit.fullName, gh, lh.http))) {
+      const excerpt = await getFile(hit.fullName, path, gh, 3000, lh.http);
       if (excerpt !== null) keyFiles.push({ path, excerpt: await screenUntrusted({ text: excerpt, kind: "repository file", source: `github:${hit.fullName}/${path}`, events: opts.events }) });
     }
     repos.push({ ...hit, description: await screenUntrusted({ text: hit.description, kind: "repository description", source: `github:${hit.fullName}`, events: opts.events, grow: false }), readmeExcerpt, keyFiles });
@@ -122,7 +124,14 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
   if (token === undefined || token === "") notes.push("GITHUB_TOKEN is not set: unauthenticated GitHub limits apply and code search was not used.");
   let summary: string | null = null;
   if (repos.length === 0) {
-    notes.push(opts.queries.length === 0 ? "No prior-art queries were planned." : "No public repositories matched the prior-art queries.");
+    const limited = problems.some((p) => /rate limited/.test(p));
+    notes.push(
+      opts.queries.length === 0
+        ? "No prior-art queries were planned."
+        : limited
+          ? "GitHub rate limit reached, so no prior art was looked up (unauthenticated GitHub allows 60 requests an hour and 10 searches a minute); set GITHUB_TOKEN to raise the limits. This is 'none found', not a failure."
+          : "No public repositories matched the prior-art queries.",
+    );
   } else if (opts.summariser === undefined) {
     notes.push("No summariser was provided; the raw repository list is reported without a pattern summary.");
   } else {
@@ -136,6 +145,7 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
     else problems.push(`summary: ${call.outcome.failure?.message ?? "no text"}`);
   }
 
+  await lh.flush();
   await opts.events.emit("github_lookup", {
     queries: opts.queries.length,
     reposFound: seen.size,
