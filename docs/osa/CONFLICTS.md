@@ -298,3 +298,15 @@ depends on A: edge cases and their tests, error handling, integration tests, usa
 and retried (`assertTwoParts`; also enforced on an architecture rewrite); and every build turn's context now opens with
 "Turn rules" ("if the earlier agent seems finished, check against the acceptance criteria and your Part, add the missing tests,
 edge cases or documentation, and commit that; never an empty or cosmetic commit"). *(safe)*
+
+**C-25 -- `osa evidence` / the MCP `evidence` tool reported a false AC3 failure for an OSA-built project.** Found by running
+the MCP `evidence` tool against the third live run: AC1, AC2 and production passed, but the references check looked for
+`runs/<id>/spec/baby_prd.md` (the old loopr layout) while OSA locks the PRD at `runs/<id>/baby-prd.md`. `assessAc3` now asks
+`resolveOsaPrdPath`, which reads `prd_path` from `.multi-loopr/runs/<id>/prd.lock.json` for specs under `runs/<uuid>/spec/`;
+with no lock record (or a corrupt one) the old convention applies unchanged, so non-OSA behaviour is the same. *(safe)*
+
+**C-26 -- The run summary's "Choices made for you" still read like an engineer's note.** The third live run's summary listed
+CommonJS, shebangs, `fs.readFileSync` and exit codes, against the directive's plain-language rule for anything shown to the
+person. The spec's raw decisions are now rewritten by one short model call (`plain-choices`, at most 8 bullets, code ticks
+stripped). If that call fails, the plain part says only how many technical decisions were made; the raw text appears **only**
+under "For engineers (technical detail)" at the end. *(safe)*
