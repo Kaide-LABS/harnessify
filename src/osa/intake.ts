@@ -1,0 +1,228 @@
+// One-shot intake (OSA_DIRECTIVE.md WS2.1): a single prompt in, a tagged TL;DR + baby PRD out. Never asks
+// the operator anything -- missing information is *inferred* and recorded as a tagged assumption. The
+// model call goes through the injected {@link TextCall}, so tests run with a fake and production uses the
+// providers' own CLIs (BYOA, no API key handled here).
+
+import { z } from "zod";
+import { IntakeError } from "../domain/errors.ts";
+import { BabyPrdSchema, RESEARCH_MODULES } from "../domain/intake.ts";
+import type { BabyPrd } from "../domain/intake.ts";
+import type { ProviderId } from "../domain/run.ts";
+import type { TextCall } from "../ports/text-provider.ts";
+import { applyRiskBackstop } from "./baby-prd.ts";
+import type { EventSink } from "./events.ts";
+
+/** A file the operator handed to intake (`--file`). */
+export interface IntakeFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+/** What intake works from. */
+export interface IntakeInput {
+  readonly prompt: string;
+  readonly files: readonly IntakeFile[];
+  /** Project memory block (WS8), or `null`. */
+  readonly memory: string | null;
+  /** Cap on research items (`research.maxItems`). */
+  readonly maxItems: number;
+}
+
+/** Collaborators of {@link runIntake}. */
+export interface IntakeDeps {
+  readonly textCall: TextCall;
+  readonly provider: ProviderId;
+  readonly cwd: string;
+  readonly timeoutMs: number;
+  readonly events: EventSink;
+}
+
+/** Hard cap on one file's inlined content, so a huge attachment cannot blow the prompt. */
+const MAX_FILE_CHARS = 40_000;
+
+const URL_RE = /\bhttps?:\/\/[^\s)>\]"']+/g;
+
+/** The distinct URLs in `text`, in first-seen order. */
+export function extractLinks(text: string): string[] {
+  return [...new Set(text.match(URL_RE) ?? [])];
+}
+
+const SCHEMA_DESCRIPTION = `{
+  "tldr": ["3 to 5 short plain-language lines: what will be built and how the person will know it works"],
+  "problem": "string",
+  "users": "string -- who it is for",
+  "inScope": ["string"],
+  "outOfScope": ["string"],
+  "acceptanceCriteria": ["falsifiable, checkable statements; each can be answered yes/no by running or inspecting the result"],
+  "constraints": ["stack, deadlines, data rules"],
+  "researchPlan": {
+    "topic": "string",
+    "timeRange": "e.g. last 3 years",
+    "items": [{ "slug": "kebab-case", "title": "string", "question": "what must be learned for the build", "modules": [${RESEARCH_MODULES.map((m) => `"${m}"`).join(" | ")}] }],
+    "docsTargets": ["every library, framework, API or service named or clearly implied -- each gets its official docs read"],
+    "academicQueries": ["search strings for papers; [] if academic literature is not relevant"],
+    "priorArtQueries": ["search strings for public repositories with reference implementations; [] if none"]
+  },
+  "assumptions": [{ "text": "string", "risk": "safe | risky" }]
+}`;
+
+/** Builds the intake prompt. Pure. */
+export function buildIntakePrompt(input: IntakeInput, retryNote: string | null = null): string {
+  const links = extractLinks([input.prompt, ...input.files.map((f) => f.content)].join("\n"));
+  const lines: string[] = [
+    "You are the intake stage of OSA (One-Shot Anything). A person gave ONE prompt and will not answer follow-up questions.",
+    "Turn it into a TL;DR and a baby PRD. Reply with a single JSON object and nothing else (no prose, no code fences).",
+    "",
+    "Rules:",
+    "- NEVER ask a question. Where information is missing, infer a sensible answer and record it as an assumption.",
+    "- Every inference you made is an assumption. Tag each one:",
+    '  "safe"  = reversible, low-impact, a conventional default;',
+    '  "risky" = would change scope, architecture, data handling, cost, or security if wrong.',
+    "- When unsure whether something is safe or risky, tag it risky.",
+    "- The TL;DR is for a non-engineer: no jargon, 3 to 5 lines.",
+    "- Acceptance criteria must be falsifiable (answerable yes/no by running or inspecting the result); avoid vague words like 'fast' or 'nice'.",
+    "  Do NOT write numbers or bullets at the start of any list item: numbering is added for you.",
+    `- Research plan: at most ${String(input.maxItems)} items. This plan is settled NOW; nothing will be asked later, so choose the outline,`,
+    "  the time range and the modules yourself. Always list the official-docs targets for every named technology.",
+    "- Links in the prompt that you cannot open are NOT to be guessed at: record an assumption saying so.",
+    "",
+    "JSON shape:",
+    SCHEMA_DESCRIPTION,
+    "",
+    "=== THE PERSON'S PROMPT ===",
+    input.prompt.trim(),
+  ];
+  for (const f of input.files) {
+    const body = f.content.length > MAX_FILE_CHARS ? `${f.content.slice(0, MAX_FILE_CHARS)}\n...[truncated]` : f.content;
+    lines.push("", `=== ATTACHED FILE: ${f.path} ===`, body);
+  }
+  if (links.length > 0) {
+    lines.push("", "=== LINKS PROVIDED ===", ...links.map((l) => `- ${l}`));
+  }
+  if (input.memory !== null && input.memory.trim() !== "") {
+    lines.push(
+      "",
+      "=== PROJECT MEMORY (decisions and conventions from earlier runs on this project; use them to choose assumptions) ===",
+      input.memory.trim(),
+    );
+  }
+  if (retryNote !== null) {
+    lines.push("", "=== YOUR PREVIOUS REPLY WAS REJECTED ===", retryNote, "Fix every problem and reply with the corrected JSON object only.");
+  }
+  return lines.join("\n");
+}
+
+/** Extracts the first top-level JSON object from model output (tolerates code fences and surrounding prose). */
+export function extractJsonObject(text: string): unknown {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced?.[1] ?? text;
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end <= start) {
+    throw new IntakeError("The model reply contained no JSON object.");
+  }
+  try {
+    return JSON.parse(candidate.slice(start, end + 1));
+  } catch (err) {
+    throw new IntakeError(`The model reply was not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** Parses and validates a model reply into a {@link BabyPrd}. Throws {@link IntakeError}. */
+export function parseIntakeReply(text: string): BabyPrd {
+  const json = extractJsonObject(text);
+  const result = BabyPrdSchema.safeParse(json);
+  if (!result.success) {
+    throw new IntakeError(`The reply did not match the required shape:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}
+
+/** The result of {@link runIntake}. */
+export interface IntakeResult {
+  readonly prd: BabyPrd;
+  /** Assumptions the model tagged `safe` that the deterministic backstop upgraded to `risky`. */
+  readonly upgraded: readonly string[];
+}
+
+/** Leading "1.", "2)", "-", "*" markers a model may put on list items; numbering/bullets are rendered, never stored. */
+const LEADING_MARKER = /^\s*(?:\d+[.)]|[-*•])\s+/;
+
+/** Removes one leading list marker from `s`. */
+export function stripListMarker(s: string): string {
+  return s.replace(LEADING_MARKER, "").trim();
+}
+
+/** Makes slugs unique, strips stray list markers, and enforces the research-item cap (truncation becomes a safe assumption). */
+function normalisePlan(raw: BabyPrd, maxItems: number): BabyPrd {
+  const prd: BabyPrd = {
+    ...raw,
+    tldr: raw.tldr.map(stripListMarker),
+    inScope: raw.inScope.map(stripListMarker),
+    outOfScope: raw.outOfScope.map(stripListMarker),
+    acceptanceCriteria: raw.acceptanceCriteria.map(stripListMarker),
+    constraints: raw.constraints.map(stripListMarker),
+  };
+  const seen = new Set<string>();
+  const items = prd.researchPlan.items.map((it) => {
+    let slug = it.slug;
+    let n = 2;
+    while (seen.has(slug)) slug = `${it.slug}-${String(n++)}`;
+    seen.add(slug);
+    return { ...it, slug };
+  });
+  if (items.length <= maxItems) return { ...prd, researchPlan: { ...prd.researchPlan, items } };
+  return {
+    ...prd,
+    researchPlan: { ...prd.researchPlan, items: items.slice(0, maxItems) },
+    assumptions: [
+      ...prd.assumptions,
+      { text: `Research was limited to the first ${String(maxItems)} of ${String(items.length)} planned items (research.maxItems).`, risk: "safe" },
+    ],
+  };
+}
+
+/**
+ * Runs intake: one model call, one retry that quotes the validation errors back, then {@link IntakeError}.
+ * Emits `assumptions_generated`. Never asks the operator anything.
+ */
+export async function runIntake(input: IntakeInput, deps: IntakeDeps): Promise<IntakeResult> {
+  let retryNote: string | null = null;
+  let lastError = "no attempt was made";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const call = await deps.textCall(
+      deps.provider,
+      {
+        prompt: buildIntakePrompt(input, retryNote),
+        cwd: deps.cwd,
+        timeoutMs: deps.timeoutMs,
+        tier: "research-grade",
+        webSearch: false,
+        modelOverride: null,
+      },
+      "intake",
+    );
+    if (!call.outcome.ok || call.outcome.text === null) {
+      lastError = call.outcome.failure?.message ?? "the provider returned no text";
+      // A provider failure is not the model's formatting mistake; retrying with a "fix your JSON" note would mislead it.
+      retryNote = null;
+      continue;
+    }
+    try {
+      const parsed = parseIntakeReply(call.outcome.text);
+      const { prd: tagged, upgraded } = applyRiskBackstop(normalisePlan(parsed, input.maxItems));
+      await deps.events.emit("assumptions_generated", {
+        total: tagged.assumptions.length,
+        risky: tagged.assumptions.filter((a) => a.risk === "risky").length,
+        safe: tagged.assumptions.filter((a) => a.risk === "safe").length,
+        upgradedByBackstop: upgraded.length,
+        provider: deps.provider,
+      });
+      return { prd: tagged, upgraded };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      retryNote = lastError;
+    }
+  }
+  throw new IntakeError(`Intake could not produce a valid baby PRD after 2 attempts: ${lastError}`, { provider: deps.provider });
+}

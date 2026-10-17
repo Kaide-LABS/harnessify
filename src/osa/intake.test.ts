@@ -1,0 +1,89 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { InternalError, IntakeError } from "../domain/errors.ts";
+import { MemoryEventSink } from "./events.ts";
+import { buildIntakePrompt, extractJsonObject, extractLinks, runIntake } from "./intake.ts";
+import { samplePrd, scriptedTextCall } from "./fixtures.test.ts";
+
+const input = {
+  prompt: "build a word counter, see https://example.org/spec",
+  files: [{ path: "notes.md", content: "must run offline" }],
+  memory: null,
+  maxItems: 8,
+};
+
+function deps(call: ReturnType<typeof scriptedTextCall>["call"], events = new MemoryEventSink()) {
+  return { textCall: call, provider: "claude-code" as const, cwd: "/tmp", timeoutMs: 1000, events };
+}
+
+test("buildIntakePrompt forbids questions, defines safe/risky, inlines files, lists links and memory", () => {
+  const p = buildIntakePrompt({ ...input, memory: "- prefers pnpm" });
+  assert.match(p, /NEVER ask a question/);
+  assert.match(p, /"safe"\s+= reversible/);
+  assert.match(p, /"risky" = would change scope, architecture, data handling, cost, or security/);
+  assert.match(p, /ATTACHED FILE: notes\.md/);
+  assert.match(p, /must run offline/);
+  assert.match(p, /LINKS PROVIDED[\s\S]*https:\/\/example\.org\/spec/);
+  assert.match(p, /PROJECT MEMORY[\s\S]*prefers pnpm/);
+});
+
+test("extractLinks / extractJsonObject tolerate fences and surrounding prose", () => {
+  assert.deepEqual(extractLinks("a https://x.io/a b https://x.io/a c http://y.io"), ["https://x.io/a", "http://y.io"]);
+  assert.deepEqual(extractJsonObject('Sure!\n```json\n{"a":1}\n```'), { a: 1 });
+  assert.throws(() => extractJsonObject("no json here"), IntakeError);
+});
+
+test("intake with missing info yields tagged assumptions and emits assumptions_generated (WS2.4 test 1)", async () => {
+  const { call, requests } = scriptedTextCall([JSON.stringify(samplePrd({ risky: true }))]);
+  const events = new MemoryEventSink();
+  const r = await runIntake(input, deps(call, events));
+  assert.ok(r.prd.assumptions.length >= 2);
+  assert.ok(r.prd.assumptions.every((a) => a.risk === "safe" || a.risk === "risky"));
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.purpose, "intake");
+  assert.equal(requests[0]?.req.webSearch, false);
+  const ev = events.events.find((e) => e.event === "assumptions_generated");
+  assert.equal(ev?.data["risky"], 1);
+  assert.equal(ev?.data["safe"], 1);
+});
+
+test("intake retries once with the validation errors quoted, then succeeds", async () => {
+  const { call, requests } = scriptedTextCall(['{"tldr": []}', JSON.stringify(samplePrd())]);
+  const r = await runIntake(input, deps(call));
+  assert.equal(requests.length, 2);
+  assert.match(requests[1]?.req.prompt ?? "", /YOUR PREVIOUS REPLY WAS REJECTED/);
+  assert.equal(r.prd.researchPlan.topic, "Word counting CLI");
+});
+
+test("intake fails loudly (IntakeError) after two bad replies, and on provider failure", async () => {
+  await assert.rejects(runIntake(input, deps(scriptedTextCall(["nope", "still nope"]).call)), IntakeError);
+  await assert.rejects(
+    runIntake(input, deps(scriptedTextCall([new InternalError("boom")]).call)),
+    (e: unknown) => e instanceof IntakeError && /boom/.test(e.message),
+  );
+});
+
+test("the deterministic backstop upgrades a safe-tagged password assumption during intake", async () => {
+  const prd = { ...samplePrd(), assumptions: [{ text: "Users log in with a password.", risk: "safe" as const }] };
+  const r = await runIntake(input, deps(scriptedTextCall([JSON.stringify(prd)]).call));
+  assert.equal(r.prd.assumptions[0]?.risk, "risky");
+  assert.equal(r.upgraded.length, 1);
+});
+
+test("research items beyond research.maxItems are truncated and the truncation is recorded as an assumption", async () => {
+  const base = samplePrd();
+  const items = Array.from({ length: 5 }, (_, i) => ({ slug: `item-${String(i)}`, title: `T${String(i)}`, question: "q", modules: ["general-web" as const] }));
+  const prd = { ...base, researchPlan: { ...base.researchPlan, items } };
+  const r = await runIntake({ ...input, maxItems: 3 }, deps(scriptedTextCall([JSON.stringify(prd)]).call));
+  assert.equal(r.prd.researchPlan.items.length, 3);
+  assert.ok(r.prd.assumptions.some((a) => /limited to the first 3 of 5/.test(a.text)));
+});
+
+test("stray list markers a model puts on items are stripped so rendering never doubles them ('1. 1. ...')", async () => {
+  const prd = { ...samplePrd(), acceptanceCriteria: ["1. First thing works.", "2) Second thing works.", "- Third thing works."], inScope: ["* Do the thing"] };
+  const r = await runIntake(input, deps(scriptedTextCall([JSON.stringify(prd)]).call));
+  assert.deepEqual(r.prd.acceptanceCriteria, ["First thing works.", "Second thing works.", "Third thing works."]);
+  assert.deepEqual(r.prd.inScope, ["Do the thing"]);
+  const { renderBabyPrd } = await import("./baby-prd.ts");
+  assert.match(renderBabyPrd(r.prd), /^1\. First thing works\.$/m);
+});

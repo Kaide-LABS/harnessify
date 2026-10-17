@@ -20,10 +20,19 @@ import { runDriveCommand } from "./drive.ts";
 import { runMcpServer } from "../mcp/server.ts";
 import { renderSetupHumanReport, runSetupCommand } from "./setup.ts";
 import { probeOptionalResearchServers, renderOptionalResearchNote } from "../setup/registry.ts";
+import type { OsaCommandOptions } from "../osa/pipeline.ts";
+import { renderOsaRunReport, runOsaCommand } from "../osa/pipeline.ts";
 
 const USAGE_TEXT = `Usage: osa <command> [options]
 
 OSA -- One-Shot Anything (formerly multi-loopr; the \`multi-loopr\` command still works but is deprecated).
+
+One-shot:
+  osa "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes] [--json]
+                                            Turn one prompt into a TL;DR + baby PRD with tagged
+                                            assumptions, confirm once at the lock (Lock / Edit /
+                                            Cancel), then run to completion with no further questions.
+                                            --yes locks automatically only when no assumption is risky.
 
 Commands:
   osa --version | -v                        Print the version and exit.
@@ -55,6 +64,7 @@ type Command =
   | ({ readonly kind: "evidence" } & EvidenceCommandOptions)
   | ({ readonly kind: "drive" } & DriveCommandOptions)
   | { readonly kind: "mcp" }
+  | ({ readonly kind: "osa" } & OsaCommandOptions)
   | { readonly kind: "setup"; readonly json: boolean };
 
 function parseDoctorArgs(rest: readonly string[]): Command {
@@ -227,8 +237,46 @@ function parseSetupArgs(rest: readonly string[]): Command {
   return { kind: "setup", json };
 }
 
+/**
+ * Parses the one-shot form `osa "<prompt>" [--file <path>]... [--repo-dir <path>] [--yes] [--json]`.
+ * Every non-flag token is part of the prompt. A *single* whitespace-free token is not accepted as a prompt:
+ * it is far more likely a mistyped command (`osa doctr`), and a mistyped command must stay a usage error.
+ */
+function parsePromptArgs(args: readonly string[], repoDirDefault: string): Command {
+  const words: string[] = [];
+  const files: string[] = [];
+  let repoDir = repoDirDefault;
+  let yes = false;
+  let json = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === "--yes" || arg === "-y") {
+      yes = true;
+    } else if (arg === "--json") {
+      json = true;
+    } else if (arg === "--file" || arg === "--repo-dir") {
+      const value = args[i + 1];
+      if (value === undefined) {
+        throw new UsageError(`${arg} requires a path argument.`, { flag: arg });
+      }
+      if (arg === "--file") files.push(value);
+      else repoDir = value;
+      i += 1;
+    } else if (arg.startsWith("-")) {
+      throw new UsageError(`Unknown flag: ${arg}`, { flag: arg });
+    } else {
+      words.push(arg);
+    }
+  }
+  const prompt = words.join(" ").trim();
+  if (prompt === "" || (words.length === 1 && !/\s/.test(prompt))) {
+    throw new UsageError(`Unknown command: ${args.join(" ")}`, { argv: args });
+  }
+  return { kind: "osa", prompt, files, repoDir: resolve(repoDir), yes, json };
+}
+
 /** Parses `argv` (the full `process.argv`-shaped array; `argv.slice(2)` is the user's own args). */
-function parseArgs(argv: readonly string[]): Command {
+export function parseArgs(argv: readonly string[]): Command {
   const args = argv.slice(2);
 
   if (args.length === 0) {
@@ -261,7 +309,7 @@ function parseArgs(argv: readonly string[]): Command {
     return parseSetupArgs(args.slice(1));
   }
 
-  throw new UsageError(`Unknown command: ${args.join(" ")}`, { argv: args });
+  return parsePromptArgs(args, process.cwd());
 }
 
 /**
@@ -531,6 +579,11 @@ export async function main(argv: readonly string[]): Promise<number> {
       case "mcp": {
         await runMcpServer();
         return ExitCode.OK;
+      }
+      case "osa": {
+        const report = await runOsaCommand(command);
+        await writeFlushed(process.stdout, command.json ? JSON.stringify(report, null, 2) + "\n" : renderOsaRunReport(report));
+        return report.exit_code;
       }
       case "setup": {
         const { report, exitCode } = await runSetupCommand({

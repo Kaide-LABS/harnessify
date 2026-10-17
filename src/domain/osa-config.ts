@@ -87,6 +87,12 @@ const ProvidersConfig = z.strictObject({
     .default(["claude-code", "codex-cli"]),
   /** Optional exclusive-role pins, same semantics as RunConfig.role_pins. */
   rolePins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
+  /**
+   * Per-provider model override (same semantics as RunConfig.model_overrides), applied to every OSA text
+   * call and every build turn. Needed when a provider CLI's own configured default is unusable -- e.g. a
+   * Codex default the account no longer supports.
+   */
+  modelOverrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   /** Per-turn timeout for build-phase turns. */
   turnTimeoutMs: z.number().int().min(1000).max(7_200_000).default(1_800_000),
   /** Timeout for intake / research / agent text calls. */

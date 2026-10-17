@@ -12,6 +12,7 @@ import { InternalError, TurnTimeoutError } from "../domain/errors.ts";
 import type { ModelTier } from "../domain/tiers.ts";
 import type { ProviderId, RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
+import type { TextCapabilities, TextCapableAdapter, TextOutcome, TextRequest } from "../ports/text-provider.ts";
 import { buildProviderPreflightReport } from "../verify/preflight.ts";
 
 /**
@@ -63,8 +64,9 @@ function tryParseJsonlEvent(line: string): Record<string, unknown> | null {
  * Drives the `codex exec` CLI in non-interactive mode. Implements {@link ProviderAdapter} for
  * `codex-cli`. Implements PHASE_2_SPEC.md §6.2.
  */
-export class CodexCliAdapter implements ProviderAdapter {
+export class CodexCliAdapter implements ProviderAdapter, TextCapableAdapter {
   readonly id: ProviderId = "codex-cli";
+  readonly textCapabilities: TextCapabilities = { webSearch: true };
 
   /** Delegates to the single, already-verified preflight assembly (FM9; PHASE_2_SPEC.md §1.5). */
   preflight(): Promise<PreflightReport> {
@@ -174,5 +176,60 @@ export class CodexCliAdapter implements ProviderAdapter {
       return { ok: false, record: null, failure: new InternalError("codex-cli produced no JSONL events", { stdoutExcerpt: "" }) };
     }
     return { ok: true, record: null, failure: null };
+  }
+
+  /**
+   * Builds a read-only text call: `codex exec --sandbox read-only`, with the native web search tool
+   * enabled through the `web_search` config key when `req.webSearch`. [UNVERIFIED-LOCAL] The `web_search`
+   * key name follows the Codex config reference; if an installed build ignores it, the call still
+   * succeeds but without live search -- which the research stage detects through its own doc-source
+   * requirement rather than trusting this flag. Pure. (OSA WS2/WS3.)
+   */
+  buildTextInvocation(req: TextRequest): Invocation {
+    const args: string[] = [
+      "exec",
+      "-c",
+      `approval_policy="never"`,
+      "--sandbox",
+      "read-only",
+      "-c",
+      `model_reasoning_effort="${this.resolveEffort(req.tier)}"`,
+    ];
+    if (req.webSearch) {
+      args.push("-c", `web_search="live"`);
+    }
+    if (req.modelOverride !== null) {
+      args.push("-c", `model="${req.modelOverride}"`);
+    }
+    args.push("--json", "-C", req.cwd, "-");
+    return { command: "codex", args, env: {}, cwd: req.cwd, stdin: req.prompt };
+  }
+
+  /** Interprets `codex exec --json`: the answer is the last `agent_message` item's text. */
+  interpretTextResult(raw: RawInvocationResult): TextOutcome {
+    const turn = this.interpretResult(raw);
+    if (!turn.ok) {
+      return { ok: false, text: null, failure: turn.failure };
+    }
+    let last: string | null = null;
+    for (const line of raw.stdout.split("\n")) {
+      if (line.trim() === "") continue;
+      const event = tryParseJsonlEvent(line);
+      const item = event?.["item"];
+      if (event?.["type"] === "item.completed" && typeof item === "object" && item !== null) {
+        const rec = item as Record<string, unknown>;
+        if (rec["type"] === "agent_message" && typeof rec["text"] === "string" && rec["text"].trim() !== "") {
+          last = rec["text"];
+        }
+      }
+    }
+    if (last === null) {
+      return {
+        ok: false,
+        text: null,
+        failure: new InternalError("codex-cli text call produced no agent_message", { stdoutExcerpt: raw.stdout.slice(0, 2000) }),
+      };
+    }
+    return { ok: true, text: last, failure: null };
   }
 }

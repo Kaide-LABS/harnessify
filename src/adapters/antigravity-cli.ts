@@ -11,6 +11,7 @@ import { InternalError, TurnTimeoutError } from "../domain/errors.ts";
 import type { ModelTier } from "../domain/tiers.ts";
 import type { ProviderId, RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
+import type { TextCapabilities, TextCapableAdapter, TextOutcome, TextRequest } from "../ports/text-provider.ts";
 import { buildProviderPreflightReport } from "../verify/preflight.ts";
 
 /** `agy --effort` accepted values. */
@@ -37,8 +38,10 @@ function parseEvent(line: string): Record<string, unknown> | null {
 }
 
 /** Provider adapter for Antigravity CLI print mode. */
-export class AntigravityCliAdapter implements ProviderAdapter {
+export class AntigravityCliAdapter implements ProviderAdapter, TextCapableAdapter {
   readonly id: ProviderId = "antigravity-cli";
+  /** No verified headless web-search tool exists for `agy` (docs/osa/CONFLICTS.md C-08); research routes elsewhere. */
+  readonly textCapabilities: TextCapabilities = { webSearch: false };
 
   preflight(): Promise<PreflightReport> {
     return buildProviderPreflightReport("antigravity-cli");
@@ -88,5 +91,62 @@ export class AntigravityCliAdapter implements ProviderAdapter {
     }
     if (raw.exitCode !== 0) return { ok: false, record: null, failure: new InternalError(`antigravity-cli exited ${String(raw.exitCode)}`, { exitCode: raw.exitCode, signal: raw.signal, stderrExcerpt: raw.stderr.slice(0, 2000) }) };
     return { ok: true, record: null, failure: null };
+  }
+
+  /**
+   * Builds a text call. Unlike a build turn it deliberately omits `--dangerously-skip-permissions`: a text
+   * call needs no tool permissions, and a call that tries to use a tool stalls as `WAITING` (reported as a
+   * failure) instead of silently running with approvals skipped. Pure. (OSA WS2.)
+   */
+  buildTextInvocation(req: TextRequest): Invocation {
+    const args = [
+      "--input-format", "stream-json", "--output-format", "stream-json",
+      "--disable-slash-commands", "--effort", this.resolveEffort(req.tier),
+      "--print-timeout", `${String(req.timeoutMs)}ms`,
+    ];
+    if (req.modelOverride !== null) args.push("--model", req.modelOverride);
+    args.push("--print=");
+    return { command: "agy", args, env: {}, cwd: req.cwd, stdin: buildStreamJsonStdin(req.prompt) };
+  }
+
+  /**
+   * Interprets agy stream-json output. [UNVERIFIED-LOCAL] The `result` event's text field is not
+   * documented, so extraction is tolerant: `result`/`text`/`output`/`response` on the result event, else
+   * the concatenated text of assistant-like events. See docs/osa/ANTIGRAVITY.md.
+   */
+  interpretTextResult(raw: RawInvocationResult): TextOutcome {
+    const turn = this.interpretResult(raw);
+    if (!turn.ok) {
+      return { ok: false, text: null, failure: turn.failure };
+    }
+    let resultText: string | null = null;
+    const assistantParts: string[] = [];
+    for (const line of raw.stdout.split("\n")) {
+      if (line.trim() === "") continue;
+      const event = parseEvent(line);
+      if (event === null) continue;
+      if (event["event"] === "result") {
+        for (const key of ["result", "text", "output", "response"]) {
+          const v = event[key];
+          if (typeof v === "string" && v.trim() !== "") {
+            resultText = v;
+            break;
+          }
+        }
+      } else if (typeof event["event"] === "string" && /assistant|agent|model|message|text/i.test(event["event"])) {
+        const message = event["message"];
+        const content = typeof message === "object" && message !== null ? (message as Record<string, unknown>)["content"] : event["content"];
+        if (typeof content === "string" && content.trim() !== "") assistantParts.push(content);
+      }
+    }
+    const text = resultText ?? (assistantParts.length > 0 ? assistantParts.join("") : null);
+    if (text === null) {
+      return {
+        ok: false,
+        text: null,
+        failure: new InternalError("antigravity-cli text call produced no recognisable answer text", { stdoutExcerpt: raw.stdout.slice(0, 2000) }),
+      };
+    }
+    return { ok: true, text, failure: null };
   }
 }

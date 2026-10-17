@@ -27,6 +27,7 @@ import { InternalError, TurnTimeoutError } from "../domain/errors.ts";
 import type { ModelTier } from "../domain/tiers.ts";
 import type { ProviderId, RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
+import type { TextCapabilities, TextCapableAdapter, TextOutcome, TextRequest } from "../ports/text-provider.ts";
 import { buildProviderPreflightReport } from "../verify/preflight.ts";
 
 /**
@@ -64,8 +65,9 @@ const ALLOWED_TOOLS = "Bash,Edit,Write,Read,Glob,Grep";
  * Drives the `claude` CLI in headless (`-p`) mode. Implements {@link ProviderAdapter} for
  * `claude-code`. Implements PHASE_2_SPEC.md §6.1.
  */
-export class ClaudeCodeAdapter implements ProviderAdapter {
+export class ClaudeCodeAdapter implements ProviderAdapter, TextCapableAdapter {
   readonly id: ProviderId = "claude-code";
+  readonly textCapabilities: TextCapabilities = { webSearch: true };
 
   /** Delegates to the single, already-verified preflight assembly (FM9; PHASE_2_SPEC.md §1.5). */
   preflight(): Promise<PreflightReport> {
@@ -165,5 +167,51 @@ export class ClaudeCodeAdapter implements ProviderAdapter {
       };
     }
     return { ok: true, record: null, failure: null };
+  }
+
+  /**
+   * Builds a read-only text call: `claude -p` restricted via `--tools` to read-only repo tools, plus the
+   * built-in `WebSearch`/`WebFetch` when `req.webSearch`. No write tool is ever offered, so a text call
+   * cannot modify the repository. Pure. (OSA WS2/WS3.)
+   */
+  buildTextInvocation(req: TextRequest): Invocation {
+    const tools = req.webSearch ? "Read,Glob,Grep,WebSearch,WebFetch" : "Read,Glob,Grep";
+    const args: string[] = [
+      "-p",
+      "--output-format",
+      "json",
+      "--effort",
+      this.resolveEffort(req.tier),
+      "--permission-mode",
+      "bypassPermissions",
+      "--setting-sources",
+      "project",
+      "--strict-mcp-config",
+      "--tools",
+      tools,
+    ];
+    if (req.modelOverride !== null) {
+      args.push("--model", req.modelOverride);
+    }
+    return { command: "claude", args, env: {}, cwd: req.cwd, stdin: req.prompt };
+  }
+
+  /** Interprets `claude -p --output-format json`: the answer is the `result` string of the result object. */
+  interpretTextResult(raw: RawInvocationResult): TextOutcome {
+    const turn = this.interpretResult(raw);
+    if (!turn.ok) {
+      return { ok: false, text: null, failure: turn.failure };
+    }
+    const parsed: unknown = JSON.parse(raw.stdout);
+    const obj = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+    const result = obj?.["result"];
+    if (obj?.["is_error"] === true || typeof result !== "string" || result.trim() === "") {
+      return {
+        ok: false,
+        text: null,
+        failure: new InternalError("claude-code text call returned an error or an empty result", { stdoutExcerpt: raw.stdout.slice(0, 2000) }),
+      };
+    }
+    return { ok: true, text: result, failure: null };
   }
 }

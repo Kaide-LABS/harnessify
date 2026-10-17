@@ -401,3 +401,31 @@ export async function commitMessages(repoDir: string, oids: readonly string[]): 
   }
   return messages;
 }
+
+/**
+ * Stages exactly `paths` (new or modified) and commits exactly them, leaving every other staged or
+ * unstaged change alone -- unlike {@link stageAllAndCommit}, which sweeps the whole tree. Returns the
+ * resulting HEAD; when `paths` introduce no change relative to HEAD, nothing is committed and the
+ * current HEAD is returned. Used by OSA to commit its own artifacts (locked PRD, research, spec) so the
+ * dispatch layer can attest them as read at `head_before`.
+ */
+export async function commitPaths(repoDir: string, message: string, paths: readonly string[]): Promise<string> {
+  const added = await git(repoDir, ["add", "--", ...paths]);
+  if (added.exitCode !== 0) {
+    throw new InternalError(`git add failed in ${repoDir}: ${added.stderr.trim()}`, { repoDir, paths, stderr: added.stderr });
+  }
+  const unchanged = await git(repoDir, ["diff", "--cached", "--quiet", "--", ...paths]);
+  if (unchanged.exitCode === 0) {
+    return revParse(repoDir, "HEAD");
+  }
+  const committed = await git(repoDir, ["commit", "--quiet", "-m", message, "--", ...paths]);
+  if (committed.exitCode !== 0) {
+    throw new InternalError(`git commit failed in ${repoDir}: ${committed.stderr.trim() || committed.stdout.trim()}`, {
+      repoDir,
+      paths,
+      stderr: committed.stderr,
+      stdout: committed.stdout,
+    });
+  }
+  return revParse(repoDir, "HEAD");
+}

@@ -77,3 +77,34 @@ Windows/macOS/Linux, no native/vector extension). *(safe)*
 to launch `agy ... --dangerously-skip-permissions`; no live `agy` turn was run. Antigravity findings are
 therefore from `--help`, the git history of the adapter, and the unit contract, with a documented manual
 smoke test. See `ANTIGRAVITY.md`. *(risky)*
+
+## Added during WS2
+
+**C-09 -- WS3.3 says "Remove/do not add any arxiv or paper-search skill or MCP server", but `osa setup`
+(Phase 9, "installer bundling") registers `arxiv-mcp` and `paper-search-mcp`.** *Resolution:* WS3 removes
+both from the setup catalog and from the run/drive "optional research servers" note; research uses the
+built-in HTTP clients instead. The earlier memory entry that filed bundling for a future phase is superseded
+by the directive. Reversible via git history. *(risky -- removes a shipped feature, by the directive's order.)*
+
+**C-10 -- No "dispatch function is the lock" seam existed.** `runDispatch`/`runDrive` start immediately.
+*Resolution:* the lock is the OSA pipeline's own gate (`src/osa/lock.ts`) *before* anything is dispatched;
+the existing dispatch functions are untouched. To enforce "PRD immutable for the run", WS2 adds the
+`assertPrdUnchanged` check; the drive loop calls it via a generic before/after-phase hook added in WS4/6.
+*(safe)*
+
+**A-06 -- Codex's configured default model is unusable on this machine.** `~/.codex/config.toml` pins
+`model = "gpt-5.5"`, which the Codex CLI 0.160.0 rejects for this ChatGPT account ("not supported when using
+Codex with a ChatGPT account"; it is also absent from `codex debug models`, whose catalogue is
+gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol/terra/luna). Not an OSA defect and the user's
+config was **not** edited. OSA's answer is `providers.modelOverrides` in `osa.config.json` (e.g.
+`{"codex-cli": "gpt-6-luna"}`), which applies to every text call and build turn. Live-verified: a Codex text
+call succeeds with the override. Any real Codex dispatch on this machine needs it. *(risky -- run-blocking)*
+
+**A-07 -- Test fixtures are named `*.test.ts`** (`src/osa/fixtures.test.ts`) so the boundary scan and the
+publish build, which both exclude `*.test.ts`, never ship or scan test-only helpers. The test runner reports
+it as an empty passing file. *(safe)*
+
+**A-08 -- Live-verified vs. not.** Verified against the real CLIs on this machine: Claude text call (OK),
+Codex text call with model override (OK), and a full live `osa "<prompt>" --yes` intake with Claude. Not
+verified live: Antigravity (see A-05), Codex `web_search="live"` honouring, Claude `WebSearch`/`WebFetch`
+quality of results.

@@ -34,6 +34,16 @@ export const ExitCode = {
   DRIVER_START_INCOHERENT: 17,
   /** `claude` CLI was found, but `multi-loopr`'s own server ended in a non-success outcome (PHASE_9_SPEC.md §4.2). */
   SETUP_FAILED: 18,
+  /** Unattended (`--yes`) intake produced at least one `risky` assumption, so the run stopped at the lock (OSA WS2). */
+  PRD_LOCK_REFUSED: 19,
+  /** The locked baby PRD's SHA-256 changed after `prd_locked` -- the locked PRD is immutable for the run (OSA WS2). */
+  PRD_LOCK_VIOLATION: 20,
+  /** Intake could not produce a valid TL;DR + baby PRD (provider failure or unparseable output) (OSA WS2). */
+  INTAKE_FAILED: 21,
+  /** The operator chose Cancel at the lock; nothing was dispatched (OSA WS2). Not a fault. */
+  LOCK_CANCELLED: 22,
+  /** A pipeline stage's own precondition failed (e.g. a spec with zero documentation sources) (OSA WS3). */
+  STAGE_FAILED: 23,
 } as const;
 
 /** The type of a value in {@link ExitCode}. */
@@ -156,6 +166,24 @@ export class LooprArtifactBypassError extends MultiLooprError {
 export class SetupError extends MultiLooprError {
   readonly exitCode = ExitCode.SETUP_FAILED;
   readonly code = "SETUP_FAILED";
+}
+
+/** The locked baby PRD no longer matches the SHA-256 recorded at `prd_locked`. Hard fail; never retried (OSA WS2). */
+export class PrdLockViolationError extends MultiLooprError {
+  readonly exitCode = ExitCode.PRD_LOCK_VIOLATION;
+  readonly code = "PRD_LOCK_VIOLATION";
+}
+
+/** Intake could not produce a valid TL;DR + baby PRD (OSA WS2). */
+export class IntakeError extends MultiLooprError {
+  readonly exitCode = ExitCode.INTAKE_FAILED;
+  readonly code = "INTAKE_FAILED";
+}
+
+/** A pipeline stage's own contract failed (OSA WS3+): zero doc sources, self-review config, etc. Loud, never silent. */
+export class StageError extends MultiLooprError {
+  readonly exitCode = ExitCode.STAGE_FAILED;
+  readonly code = "STAGE_FAILED";
 }
 
 /**
