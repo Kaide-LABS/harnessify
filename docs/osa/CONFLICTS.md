@@ -1,0 +1,79 @@
+# OSA -- Directive vs. Code Conflicts and Judgement Calls
+
+Per Ground Rule 0: on *facts* the code wins; each conflict records the reading chosen (closest to the
+directive's intent). Per the run instructions, judgement calls are recorded here as assumptions and the
+work continues without asking. Format: **ID -- what conflicts -- resolution -- (assumption tag)**.
+
+## Conflicts (directive assumes something the code contradicts)
+
+**C-01 -- "Network access."** WS3 requires HTTP clients for arXiv, OpenAlex and GitHub. Boundary rules
+**B3** (no `node:http(s)`/`fetch`/`undici`/...) and **B4** (no `http(s)://` literal in `src/**`) encode
+the original product invariant "multi-loopr itself makes zero network calls".
+*Resolution:* amend B3/B4 with a narrowly-scoped, named exemption: network code may live **only** under
+`src/research/net/` and may use only global `fetch`; the exemption is a single path-prefix constant in
+`boundary.ts` (greppable, tested), every other path keeps B3/B4 exactly as before, and `src/research/net/`
+may still not import `node:http(s)/net/tls`, `undici`, `axios`, `got`, `node-fetch`. No new dependency.
+*(risky -- changes a stated invariant; user explicitly authorised "two plain HTTP clients" in WS3.3.)*
+
+**C-02 -- "Spec phase" and "step 14" are not in this codebase.** They are loopr Steps 10 and 14, Claude
+Code subagents (`.claude/agents/loopr-step10.md`, `loopr-step14.md`) run by a human; `drive` only
+dispatches Steps 11/12. There is nothing to "fix so it always runs".
+*Resolution:* OSA gains its own first-class pipeline stages in code: `spec` (research + spec authoring)
+before the first dispatch, and a `step14` post-phase hook the driver runs after **every** approved phase
+(not skippable by config except `trim.enabled`, which only degrades to the no-op trimmer, never skips the
+plain-language summary). Why it "did not run during the PAU hostel build" is answered in WS4: the harness
+never invoked it -- it only ran if the human launched the subagent. *(safe)*
+
+**C-03 -- "Config: read `osa.config.*`; fall back to the old config filename."** No project-level config
+file ever existed under the old name; only per-run `--config <path>` JSON existed.
+*Resolution:* new project config `osa.config.json` (JSON only -- no YAML/JS loader, because B2 forbids a
+parser dependency); legacy fallback `multi-loopr.config.json` with a deprecation warning (speculative:
+never shipped, but harmless and honours the directive); `run`/`drive --config` are unchanged. *(safe)*
+
+**C-04 -- `runs/<run-id>/...` and `research/...` paths.** The existing on-disk layout is
+`.multi-loopr/runs/<id>/...`, and `.multi-loopr/` is untracked. But the harness hashes `artifacts_read`
+at `head_before`, so the locked PRD, research and spec **must be committed** to be attestable.
+*Resolution:* OSA writes its human-facing artifacts to a **tracked** top-level `runs/<run-id>/` in the
+target repo (`baby-prd.md`, `research/outline.yaml`, `research/fields.yaml`, `research/results/*.json`,
+`research/report.md`, `spec/...`, `summary.md`), committed before dispatch; machine bookkeeping stays in
+`.multi-loopr/`. The directive's literal paths are honoured as relative to `runs/<run-id>/`. *(safe)*
+
+**C-05 -- `validate_json.py` equivalent: "port to TS or keep Python if already a dep".** Python is not
+a dependency of this repo. *Resolution:* ported to TS (`src/research/validate.ts`). *(safe)*
+
+**C-06 -- `agents.lateralArchitectureProvider: "codex"`.** Provider ids in this code are `codex-cli`,
+`claude-code`, `antigravity-cli`. *Resolution:* config accepts the short aliases `codex`, `claude`,
+`antigravity` and normalises them; canonical ids are used internally. *(safe)*
+
+**C-07 -- "the existing spec-discipline interrogation (six stopping conditions)."** That interrogation
+is loopr's, outside this repo. *Resolution:* OSA's post-lock gap resolution is implemented as a spec-stage
+rule: gaps found during spec authoring become logged `spec_assumption` entries and are never surfaced as
+questions. The six loopr stopping conditions are not re-implemented. *(safe)*
+
+**C-08 -- "Antigravity equivalent" of web search.** No verified headless web-search tool for `agy`
+exists in its `--help`. *Resolution:* `antigravity-cli` is declared `webSearch: false` in the capability
+table (overridable by config); research routes to a provider that has it and logs
+`research_routed`. *(safe)*
+
+## Judgement calls / assumptions
+
+**A-01 -- Branching.** One branch per workstream, *stacked* (each cut from the previous), named
+`osa/wsN-<slug>`; nothing is merged to `main`, pushed, or published. The tip branch contains everything.
+*(safe)*
+
+**A-02 -- Product rename scope.** Rename user-facing surfaces (binary, MCP server name, help text, log
+prefixes, README). Keep: git repo directory, npm package `name` field is changed to `osa` **only in the
+manifest, not published**; `.multi-loopr/` data directory name (renaming would orphan existing run data
+and chat logs -- legacy name kept, `.osa/` used only for new memory per WS8). *(risky: package name.)*
+
+**A-03 -- Embeddings (WS7).** No new dependency and no network: the default embedder is a local
+deterministic feature-hashing TF-IDF vector over identifier-split tokens; a provider-embedding backend is
+config-selectable but off by default. *(safe)*
+
+**A-04 -- Index storage (WS7).** Flat JSON-lines file index in `.osa/index/` (portable on
+Windows/macOS/Linux, no native/vector extension). *(safe)*
+
+**A-05 -- Live provider verification.** The auto-mode permission classifier in this environment refused
+to launch `agy ... --dangerously-skip-permissions`; no live `agy` turn was run. Antigravity findings are
+therefore from `--help`, the git history of the adapter, and the unit contract, with a documented manual
+smoke test. See `ANTIGRAVITY.md`. *(risky)*
