@@ -133,23 +133,6 @@ export function renderSetupHumanReport(report: SetupReport): string {
   return lines.join("\n") + "\n";
 }
 
-function optionalNote(id: SetupServerId, result: { readonly outcome: SetupOutcome; readonly remediation: string | null }): string {
-  const reason =
-    result.outcome === "skipped-launcher-unavailable"
-      ? (result.remediation ?? "no runnable launcher was found")
-      : result.outcome === "failed"
-        ? "the registration attempt failed"
-        : result.outcome === "registered-unverified"
-          ? "the registration could not be verified"
-          : result.outcome === "indeterminate"
-            ? "the check was inconclusive"
-            : "it was not registered";
-  return (
-    `${id} was not registered: ${reason}. osa does not require it -- every osa ` +
-    `command works exactly the same without it. To add it later: install it, then re-run \`osa setup\`.`
-  );
-}
-
 /**
  * Attempts to register one server: add / verify (bugfix; formerly pre-check / add / verify per
  * PHASE_9_SPEC.md §6.5 -- see {@link decideServerOutcome}'s doc comment for why the pre-check was
@@ -311,15 +294,8 @@ export async function runSetupCommand(
   const notes: string[] = [];
   const problems: string[] = [];
   for (const result of results) {
-    if (result.id === "osa") {
-      if (result.outcome !== "registered" && result.outcome !== "already-registered") {
-        problems.push(`osa's own server was not successfully registered (${result.outcome}): ${result.detail}`);
-      }
-      continue;
-    }
-    // Optional servers: never enter `problems` (PRD §9 FM12(b), FM-I8).
-    if (result.outcome !== "registered" && result.outcome !== "already-registered") {
-      notes.push(optionalNote(result.id, result));
+    if (result.id === "osa" && result.outcome !== "registered" && result.outcome !== "already-registered") {
+      problems.push(`osa's own server was not successfully registered (${result.outcome}): ${result.detail}`);
     }
   }
 

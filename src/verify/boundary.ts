@@ -17,6 +17,13 @@ export interface BoundaryViolation {
   readonly excerpt: string;
 }
 
+/**
+ * The single directory exempt from B3/B4 (and held to B9 instead): OSA's free-public-API research clients
+ * (OSA_DIRECTIVE.md WS3.3/3.4, docs/osa/CONFLICTS.md C-01). A path *prefix*, declared once, so the exemption
+ * is one greppable fact and cannot silently widen to a sibling directory.
+ */
+export const NETWORK_EXEMPT_PREFIX = "src/research/net/";
+
 /** The one file excluded by name (it contains every forbidden pattern by construction). */
 const EXCLUDED_EXACT_REPO_REL_PATH = "src/verify/boundary-rules.ts";
 
@@ -113,6 +120,14 @@ async function scanSourceFile(absPath: string, repoRelPath: string): Promise<rea
     // (Phase 2+); this exclusion is written now even though src/adapters/ does not exist in
     // Phase 1, so the scanner does not need to change when it is added.
     if (rule.id === "B7" && repoRelPath.startsWith("src/adapters/")) {
+      continue;
+    }
+    // The network exemption: B3/B4 do not apply under NETWORK_EXEMPT_PREFIX, and B9 applies *only* there.
+    const inNetworkExemptDir = repoRelPath.startsWith(NETWORK_EXEMPT_PREFIX);
+    if ((rule.id === "B3" || rule.id === "B4") && inNetworkExemptDir) {
+      continue;
+    }
+    if (rule.id === "B9" && !inNetworkExemptDir) {
       continue;
     }
     const pattern = rule.pattern;

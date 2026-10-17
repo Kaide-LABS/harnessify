@@ -21,9 +21,13 @@ import { FileEventSink } from "./events.ts";
 import type { EventSink } from "./events.ts";
 import { runIntake } from "./intake.ts";
 import type { IntakeFile } from "./intake.ts";
-import { exitCodeForLockOutcome, lockBabyPrd } from "./lock.ts";
+import { assertPrdUnchanged, exitCodeForLockOutcome, lockBabyPrd } from "./lock.ts";
 import type { LockIO, LockOutcome } from "./lock.ts";
 import { makeTerminalLockIO } from "./terminal.ts";
+import { runResearchStage } from "../research/stage.ts";
+import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
+import { runSpecStage, specDirRel } from "./spec.ts";
+import type { SpecStageResult } from "./spec.ts";
 
 /** Flags of `osa "<prompt>"`. */
 export interface OsaCommandOptions {
@@ -48,10 +52,12 @@ export interface OsaDeps {
   readonly readMemory?: (repoDir: string) => Promise<string | null>;
   /** Config override (tests); default: loaded from `osa.config.json`. */
   readonly config?: OsaConfig;
+  /** Test seams for the research stage (fake HTTP, limiter, environment, capability table). */
+  readonly research?: Partial<Pick<ResearchStageInput, "http" | "arxivLimiter" | "env" | "hasWebSearch" | "nowIso">>;
 }
 
 /** How far the pipeline got. */
-export type OsaStage = "intake" | "lock" | "done";
+export type OsaStage = "intake" | "lock" | "research" | "spec" | "done";
 
 /** The result of {@link runOsaCommand}. */
 export interface OsaRunReport {
@@ -65,6 +71,10 @@ export interface OsaRunReport {
   readonly prd_path: string | null;
   readonly prd_sha256: string | null;
   readonly assumptions: { readonly risky: number; readonly safe: number };
+  /** Research summary, `null` until the research stage has run. */
+  readonly research: { readonly skipped: boolean; readonly items: number; readonly docSources: number; readonly papers: number; readonly repos: number; readonly crossChecked: boolean } | null;
+  /** Spec artifacts, `null` until the spec stage has run. */
+  readonly spec: { readonly spec_path: string; readonly context_path: string; readonly total_phases: number; readonly assumptions: number } | null;
   readonly warnings: readonly string[];
   readonly problems: readonly string[];
 }
@@ -170,6 +180,8 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
       prd_path: prdPath,
       prd_sha256: null,
       assumptions: counts(prd),
+      research: null,
+      spec: null,
       warnings,
       problems: outcome.kind === "refused" ? [outcome.message] : ["Cancelled at the lock; nothing was run."],
     };
@@ -178,17 +190,55 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   // The harness hashes artifacts_read at head_before, so the locked PRD must be committed before dispatch.
   await commitPaths(opts.repoDir, `chore: lock baby PRD for OSA run ${runId} (multi-loopr)`, [prdPath]);
 
+  // ---- research (unattended from here on; the locked PRD is re-verified between every stage) ----
+  await assertPrdUnchanged(opts.repoDir, runId, "before research", events);
+  const research: ResearchStageResult = await runResearchStage({
+    repoDir: opts.repoDir,
+    runId,
+    prd: outcome.prd,
+    config,
+    textCall,
+    events,
+    ...(deps.research ?? {}),
+  });
+  warnings.push(...research.warnings);
+  await assertPrdUnchanged(opts.repoDir, runId, "after research", events);
+
+  // ---- spec ----
+  const spec: SpecStageResult = await runSpecStage({
+    repoDir: opts.repoDir,
+    runId,
+    prdMarkdown: await readFile(prdAbs, "utf8"),
+    reportMarkdown: research.reportMd,
+    docs: research.docs,
+    flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
+    config,
+    textCall,
+    events,
+  });
+  await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId} (multi-loopr)`, [specDirRel(runId)]);
+  await assertPrdUnchanged(opts.repoDir, runId, "after spec", events);
+
   return {
     schema_version: 1,
     generated_at: new Date().toISOString(),
     run_id: runId,
     ok: true,
     exit_code: ExitCode.OK,
-    stage: "lock",
+    stage: "spec",
     lock: "locked",
     prd_path: prdPath,
     prd_sha256: outcome.record.sha256,
     assumptions: counts(outcome.prd),
+    research: {
+      skipped: research.skipped,
+      items: research.outcomes.length,
+      docSources: research.docs.sources.length,
+      papers: research.academic?.papers.length ?? 0,
+      repos: research.priorArt?.repos.length ?? 0,
+      crossChecked: research.crosscheck !== null,
+    },
+    spec: { spec_path: spec.specPath, context_path: spec.contextPath, total_phases: spec.totalPhases, assumptions: spec.specAssumptions.length },
     warnings,
     problems: [],
   };
@@ -208,6 +258,15 @@ export function renderOsaRunReport(report: OsaRunReport): string {
   lines.push(`osa run -- ${report.ok ? "OK" : "STOPPED"} (${state}, run ${report.run_id})`);
   if (report.prd_path !== null) lines.push(`PRD: ${report.prd_path}${report.prd_sha256 !== null ? ` (sha256 ${report.prd_sha256.slice(0, 12)}...)` : ""}`);
   lines.push(`Assumptions: ${String(report.assumptions.risky)} risky, ${String(report.assumptions.safe)} safe`);
+  if (report.research !== null) {
+    const r = report.research;
+    lines.push(
+      r.skipped
+        ? "Research: skipped (disabled in the configuration)"
+        : `Research: ${String(r.items)} topic(s) investigated, ${String(r.docSources)} documentation source(s), ${String(r.papers)} academic paper(s), ${String(r.repos)} prior-art repo(s)${r.crossChecked ? ", independently checked by a second AI" : ", NOT independently checked"}`,
+    );
+  }
+  if (report.spec !== null) lines.push(`Spec: ${report.spec.spec_path} (${String(report.spec.total_phases)} build phase(s) planned, ${String(report.spec.assumptions)} spec decision(s) logged)`);
   if (report.warnings.length > 0) lines.push("", "Warnings:", ...report.warnings.map((w) => `  - ${w}`));
   if (report.problems.length > 0) lines.push("", "Problems:", ...report.problems.map((p) => `  - ${p}`));
   return lines.join("\n") + "\n";

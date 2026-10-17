@@ -7,11 +7,11 @@
 import { z } from "zod";
 
 /**
- * The three servers `multi-loopr setup` registers, in catalog order. Fixed, not configurable, and
- * not a free choice -- PRD §8.8.3 records why: the loopr Step 10 research procedure cites tool
- * identifiers (`mcp__arxiv-mcp__search_papers`, etc.) derived from these exact registered names.
+ * The servers `osa setup` registers: OSA's own only. (Pre-OSA this was a three-server catalog that also
+ * registered `arxiv-mcp` and `paper-search-mcp`; the directive replaced them with built-in HTTP clients --
+ * docs/osa/CONFLICTS.md C-09.)
  */
-export const SETUP_SERVER_IDS = ["osa", "arxiv-mcp", "paper-search-mcp"] as const;
+export const SETUP_SERVER_IDS = ["osa"] as const;
 
 /** zod schema for {@link SetupServerId}. */
 export const SetupServerIdSchema = z.enum(SETUP_SERVER_IDS);
@@ -19,8 +19,8 @@ export const SetupServerIdSchema = z.enum(SETUP_SERVER_IDS);
 /** The type of a value in {@link SETUP_SERVER_IDS}. */
 export type SetupServerId = (typeof SETUP_SERVER_IDS)[number];
 
-/** The three launcher shapes `resolveServerLaunch` can resolve to. */
-export const SETUP_LAUNCHER_KINDS = ["node", "uvx", "python-module"] as const;
+/** The launcher shapes `resolveServerLaunch` can resolve to. */
+export const SETUP_LAUNCHER_KINDS = ["node"] as const;
 
 /** zod schema for {@link SetupLauncherKind}. */
 export const SetupLauncherKindSchema = z.enum(SETUP_LAUNCHER_KINDS);
@@ -79,7 +79,7 @@ export type OptionalServerState = (typeof OPTIONAL_SERVER_STATES)[number];
  */
 export const ServerSetupResult = z.strictObject({
   id: SetupServerIdSchema,
-  /** True only for "multi-loopr". The two research servers are false, permanently. */
+  /** True for "osa" (the only server since OSA WS3; the optional research servers were removed). */
   required: z.boolean(),
   outcome: SetupOutcomeSchema,
   /** The launcher kind actually resolved, or null when none was (or when nothing was attempted). */

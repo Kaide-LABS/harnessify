@@ -108,3 +108,33 @@ it as an empty passing file. *(safe)*
 Codex text call with model override (OK), and a full live `osa "<prompt>" --yes` intake with Claude. Not
 verified live: Antigravity (see A-05), Codex `web_search="live"` honouring, Claude `WebSearch`/`WebFetch`
 quality of results.
+
+## Added during WS3
+
+**C-11 -- OpenAlex no longer has a mailto "polite pool".** The directive says to send `mailto` "for the polite
+pool". Live-verified 2026-10-17: an unauthenticated response carries a notice that requests share one small
+free daily budget (about $0.10, ~$0.001 per search) per IP, that `mailto` does **not** raise it, and that a
+free `api_key` has its own larger budget. *Resolution:* `research.openalexMailto` is still sent when set
+(harmless, identifies the client), `OPENALEX_API_KEY` is read from the environment when present, and a
+budget/rate failure degrades to an empty result with the reason logged (`academic_query.problems`), never a
+crash. Documented in `.env.example`. *(safe)*
+
+**C-12 -- GitHub code search needs authentication.** Verified live: `GET /search/code` returns 401 without a
+token; repository search, README and contents work unauthenticated (60 core requests/hour). *Resolution:* the
+prior-art lookup uses repository search + README + key files (default 3 repos, within the hourly budget) and
+notes in the report when `GITHUB_TOKEN` is absent. Code search is not used. *(safe)*
+
+**C-13 -- The upstream skill files were read, not assumed.** `Weizhena/Deep-Research-skills` default branch is
+`master`; its `research` skill's five human stops are `AskUserQuestion` calls (framework confirmation, time
+range, existing fields, batch size, items-per-agent). `fields.yaml` upstream is category-grouped with
+`detail_level`; OSA's is a typed flat schema (`string | string[] | sources`) with `required`, because OSA
+validates results mechanically rather than by coverage percentage. See `ATTRIBUTION.md`. *(safe)*
+
+**A-09 -- Untrusted text.** Everything fetched from the network (abstracts, READMEs, web pages the agents
+read) is third-party text. Prompts fence it as DATA and tell the model to ignore instructions inside it. This
+reduces, not eliminates, prompt-injection risk; research agents run with read-only tools only (no Bash/Write)
+so an injected instruction cannot modify the repository. *(risky -- residual)*
+
+**A-10 -- Boundary-scan hygiene.** Writing the research code tripped B4 (URL literals) in three files outside
+`src/research/net/`; they were fixed by moving URL construction into `net/urls.ts` and removing a scheme
+literal from a prompt string, **not** by widening the exemption. *(safe)*

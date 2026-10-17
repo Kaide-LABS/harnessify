@@ -1,8 +1,8 @@
 // Implements PHASE_9_SPEC.md §6.1, §6.2, §6.5, §6.7
 //
 // The `claude mcp` interaction layer: pure argv builders, pure raw-result interpreters, the pure
-// outcome decision, the two thin I/O wrappers that call them, and the optional-research-server
-// availability probe plus its pure note renderer.
+// outcome decision, and the two thin I/O wrappers that call them. (The optional-research-server
+// probe and note were removed with the servers themselves: docs/osa/CONFLICTS.md C-09.)
 
 import type { OptionalServerState, SetupOutcome, SetupServerId } from "../domain/setup.ts";
 import type { ResolvedLaunch } from "./servers.ts";
@@ -10,13 +10,11 @@ import type { RawInvocationResult } from "../domain/run.ts";
 import type { RunProcessOptions } from "../util/exec.ts";
 import { InternalError } from "../domain/errors.ts";
 import { runProcess as runProcessDefault } from "../util/exec.ts";
-import { checkProviderCli as checkProviderCliDefault } from "../verify/preflight.ts";
 
 const MCP_GET_TIMEOUT_MS = 60_000;
 const MCP_ADD_TIMEOUT_MS = 60_000;
 
 type RunProcessFn = (o: RunProcessOptions) => ReturnType<typeof runProcessDefault>;
-type CheckProviderCliFn = typeof checkProviderCliDefault;
 
 /**
  * Builds the exact argv for `claude mcp add`:
@@ -173,75 +171,4 @@ export async function mcpGet(
 ): Promise<RawInvocationResult> {
   const runProcess = deps?.runProcess ?? runProcessDefault;
   return runProcess({ command: "claude", args: [...buildMcpGetArgs(name)], cwd: process.cwd(), timeoutMs: MCP_GET_TIMEOUT_MS });
-}
-
-/** One optional research server's observed presence state, from {@link probeOptionalResearchServers}. */
-export interface OptionalServerProbe {
-  readonly id: SetupServerId;
-  readonly state: OptionalServerState;
-  readonly detail: string;
-}
-
-const OPTIONAL_RESEARCH_SERVER_IDS: readonly SetupServerId[] = ["arxiv-mcp", "paper-search-mcp"];
-
-/**
- * Probes `arxiv-mcp` and `paper-search-mcp`'s presence in the operator's Claude Code config,
- * concurrently, at most once per call and never retried. Returns `[]` immediately if the `claude`
- * CLI itself was not found. Never throws in any branch -- the whole body is wrapped so an
- * unexpected error yields two `indeterminate` probes rather than propagating (PRD §9 FM13).
- * Implements PHASE_9_SPEC.md §6.7.
- */
-export async function probeOptionalResearchServers(deps?: {
-  readonly runProcess?: RunProcessFn;
-  readonly checkProviderCli?: CheckProviderCliFn;
-}): Promise<readonly OptionalServerProbe[]> {
-  try {
-    const checkProviderCli = deps?.checkProviderCli ?? checkProviderCliDefault;
-    const cli = await checkProviderCli("claude-code");
-    if (!cli.found) {
-      return [];
-    }
-    const runProcess = deps?.runProcess ?? runProcessDefault;
-    const results = await Promise.all(
-      OPTIONAL_RESEARCH_SERVER_IDS.map(async (id) => {
-        const raw = await runProcess({ command: "claude", args: [...buildMcpGetArgs(id)], cwd: process.cwd(), timeoutMs: MCP_GET_TIMEOUT_MS });
-        const state = interpretMcpGetResult(raw);
-        return { id, state, detail: raw.stdout.trim().slice(0, 400) };
-      }),
-    );
-    return results;
-  } catch (err) {
-    return OPTIONAL_RESEARCH_SERVER_IDS.map((id) => ({
-      id,
-      state: "indeterminate" as const,
-      detail: `probe failed unexpectedly: ${err instanceof Error ? err.message : String(err)}`,
-    }));
-  }
-}
-
-/**
- * Pure rendering of {@link OptionalServerProbe}s into a stderr note, or `null` when there is
- * nothing to say (the array is empty, or every probe is `present`). Never claims a server is
- * absent when its state is merely `indeterminate`; never uses failure-connotation words. Implements
- * PHASE_9_SPEC.md §6.7.
- */
-export function renderOptionalResearchNote(probes: readonly OptionalServerProbe[]): string | null {
-  const nonPresent = probes.filter((p) => p.state !== "present");
-  if (probes.length === 0 || nonPresent.length === 0) {
-    return null;
-  }
-  const lines: string[] = [];
-  lines.push("osa: optional research server note");
-  for (const p of nonPresent) {
-    const stateSentence =
-      p.state === "absent"
-        ? `${p.id} is not registered in your Claude Code MCP config.`
-        : `${p.id}'s registration state could not be determined (the check was inconclusive).`;
-    lines.push(`  - ${stateSentence}`);
-  }
-  lines.push(
-    "  osa does not require these servers -- nothing in this run was skipped or degraded " +
-      "because of them. To add them: run `osa setup`.",
-  );
-  return lines.join("\n") + "\n";
 }

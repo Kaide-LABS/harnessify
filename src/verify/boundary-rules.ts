@@ -6,7 +6,7 @@
 
 /** A single mechanised boundary rule. */
 export interface BoundaryRule {
-  readonly id: "B1" | "B2" | "B3" | "B4" | "B5" | "B6" | "B7" | "B8";
+  readonly id: "B1" | "B2" | "B3" | "B4" | "B5" | "B6" | "B7" | "B8" | "B9";
   readonly description: string;
   readonly kind: "source-pattern" | "manifest";
   /** Present only for `kind === "source-pattern"`. */
@@ -42,7 +42,9 @@ export const BOUNDARY_RULES: readonly BoundaryRule[] = [
     id: "B3",
     description:
       "Any import of node:http/https/net/tls, undici, axios, got, or node-fetch, or a call to " +
-      "global fetch()/XMLHttpRequest, in src/**. multi-loopr itself makes zero network calls.",
+      "global fetch()/XMLHttpRequest, in src/**. osa makes zero network calls -- with exactly ONE exemption " +
+      "(OSA WS3, docs/osa/CONFLICTS.md C-01): src/research/net/**, the free public research APIs (arXiv, " +
+      "OpenAlex, GitHub), which is held to B9 instead.",
     kind: "source-pattern",
     pattern:
       /\bfrom\s+["']node:(http|https|net|tls)["']|\brequire\(["']node:(http|https|net|tls)["']|\bfrom\s+["'](undici|axios|got|node-fetch)["']|(?<![.\w])fetch\s*\(|XMLHttpRequest/,
@@ -52,7 +54,7 @@ export const BOUNDARY_RULES: readonly BoundaryRule[] = [
     id: "B4",
     description:
       "Any http:// or https:// string literal in src/** (comments and *.md excluded) -- catches a " +
-      "URL smuggled into a spawn argument.",
+      "URL smuggled into a spawn argument. Exempt only under src/research/net/** (the API clients' own base URLs).",
     kind: "source-pattern",
     pattern: /https?:\/\//,
     exitCode: 7,
@@ -83,6 +85,17 @@ export const BOUNDARY_RULES: readonly BoundaryRule[] = [
     kind: "source-pattern",
     pattern: /claude-(opus|sonnet|haiku|fable)|\bgpt-5[\w.-]*|\bgpt-oss[\w.-]*|\bgemini-\d[\w.-]*|\bo[34](-mini)?\b|["'](opus|sonnet|haiku|fable)["']/,
     exitCode: 9,
+  },
+  {
+    id: "B9",
+    description:
+      "Inside the one network-exempt directory (src/research/net/**): any import of node:http/https/net/tls, " +
+      "undici, axios, got or node-fetch, or XMLHttpRequest. Only the platform's global fetch() is allowed there, " +
+      "so the exemption cannot grow into a general HTTP stack or a new dependency.",
+    kind: "source-pattern",
+    pattern:
+      /\bfrom\s+["']node:(http|https|net|tls)["']|\brequire\(["']node:(http|https|net|tls)["']|\bfrom\s+["'](undici|axios|got|node-fetch)["']|XMLHttpRequest/,
+    exitCode: 7,
   },
   {
     id: "B8",

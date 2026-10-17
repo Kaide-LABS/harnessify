@@ -15,16 +15,16 @@ import {
   SetupServerIdSchema,
 } from "./setup.ts";
 
-test("SETUP_SERVER_IDS is exactly the fixed, ordered three-server catalog", () => {
-  assert.deepStrictEqual(SETUP_SERVER_IDS, ["osa", "arxiv-mcp", "paper-search-mcp"]);
+test("SETUP_SERVER_IDS is exactly OSA's own server (the optional research servers were removed)", () => {
+  assert.deepStrictEqual(SETUP_SERVER_IDS, ["osa"]);
   for (const id of SETUP_SERVER_IDS) {
     assert.equal(SetupServerIdSchema.safeParse(id).success, true);
   }
-  assert.equal(SetupServerIdSchema.safeParse("arxiv").success, false);
+  assert.equal(SetupServerIdSchema.safeParse("arxiv-mcp").success, false);
 });
 
 test("SETUP_LAUNCHER_KINDS and SETUP_OUTCOMES are exactly the specified closed sets", () => {
-  assert.deepStrictEqual(SETUP_LAUNCHER_KINDS, ["node", "uvx", "python-module"]);
+  assert.deepStrictEqual(SETUP_LAUNCHER_KINDS, ["node"]);
   assert.deepStrictEqual(SETUP_OUTCOMES, [
     "registered",
     "registered-unverified",
@@ -51,12 +51,12 @@ test("OPTIONAL_SERVER_STATES is exactly the three-state precedent", () => {
 
 test("ServerSetupResult accepts a well-formed object and rejects an unknown key (strict, extra=forbid)", () => {
   const valid = {
-    id: "arxiv-mcp",
-    required: false,
+    id: "osa",
+    required: true,
     outcome: "registered",
-    launcher: "uvx",
-    command: "uvx",
-    args: ["arxiv-mcp-server"],
+    launcher: "node",
+    command: "node",
+    args: ["/abs/main.js", "mcp"],
     detail: "registered and confirmed present",
     remediation: null,
   };

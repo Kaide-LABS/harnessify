@@ -1,12 +1,11 @@
 // Implements PHASE_9_SPEC.md §1.5
 // Covers buildMcpAddArgs/buildMcpGetArgs (pure argv, FM-I3/FM-I5), interpretMcpGetResult/
-// interpretMcpAddResult, decideServerOutcome's totality table (AC-D1), and
-// probeOptionalResearchServers/renderOptionalResearchNote (AC3, FM-I9).
+// interpretMcpAddResult, and decideServerOutcome's totality table (AC-D1). The optional-research-server
+// probe/note tests were removed with the servers (OSA WS3, docs/osa/CONFLICTS.md C-09).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RawInvocationResult } from "../domain/run.ts";
-import type { RunProcessOptions } from "../util/exec.ts";
 import type { OptionalServerState, SetupServerId } from "../domain/setup.ts";
 import { SETUP_SERVER_IDS, SETUP_OUTCOMES } from "../domain/setup.ts";
 import { SETUP_SERVERS, resolveServerLaunch } from "./servers.ts";
@@ -18,8 +17,6 @@ import {
   decideServerOutcome,
   interpretMcpAddResult,
   interpretMcpGetResult,
-  probeOptionalResearchServers,
-  renderOptionalResearchNote,
 } from "./registry.ts";
 
 function fakeResult(overrides: Partial<RawInvocationResult> = {}): RawInvocationResult {
@@ -36,28 +33,17 @@ test("buildMcpAddArgs emits the exact fixed argv shape, --scope user uncondition
 });
 
 test("buildMcpGetArgs emits exactly ['mcp', 'get', name]", () => {
-  assert.deepStrictEqual(buildMcpGetArgs("arxiv-mcp"), ["mcp", "get", "arxiv-mcp"]);
+  assert.deepStrictEqual(buildMcpGetArgs("osa"), ["mcp", "get", "osa"]);
 });
 
 const FORBIDDEN_TOKENS = ["http", "sse", "--transport http", "--transport sse", "--header", "--client-id", "--client-secret", "--callback-port", "-e", "--env", "login", "logout", "://"];
 
 test("FM-I5: every (server, LaunchResolution) argv the catalog can produce contains none of the forbidden tokens", () => {
-  const facts: LauncherProbeFacts = {
-    platform: "linux",
-    uvxAvailable: true,
-    nodeOnPath: true,
-    nodeExecPath: "/usr/bin/node",
-    pythonForModule: { "arxiv-mcp": "python3", "paper-search-mcp": "python3" },
-  };
-  const factsVariants: LauncherProbeFacts[] = [
-    facts,
-    { ...facts, uvxAvailable: false },
-    { ...facts, uvxAvailable: false, pythonForModule: {} },
-    { ...facts, nodeOnPath: false },
-  ];
+  const facts: LauncherProbeFacts = { platform: "linux", nodeOnPath: true, nodeExecPath: "/usr/bin/node" };
+  const factsVariants: LauncherProbeFacts[] = [facts, { ...facts, nodeOnPath: false }];
   for (const f of factsVariants) {
     for (const def of SETUP_SERVERS) {
-      const resolution = resolveServerLaunch(def, f, "/home/op/multi-loopr/dist/cli/main.js");
+      const resolution = resolveServerLaunch(def, f, "/home/op/osa/dist/cli/main.js");
       if (resolution.kind !== "resolved") continue;
       const addArgs = buildMcpAddArgs(def.id, resolution.launch).join(" ");
       const getArgs = buildMcpGetArgs(def.id).join(" ");
@@ -142,74 +128,3 @@ test("FM-I1: registered and registered-unverified are genuinely distinct outcome
 // ---------------------------------------------------------------------------------------------
 // probeOptionalResearchServers / renderOptionalResearchNote
 // ---------------------------------------------------------------------------------------------
-
-test("probeOptionalResearchServers returns [] immediately when the claude CLI is not found", async () => {
-  const probes = await probeOptionalResearchServers({
-    checkProviderCli: async () => ({ found: false, version: null }),
-    runProcess: async () => fakeResult({ exitCode: 0 }),
-  });
-  assert.deepStrictEqual(probes, []);
-});
-
-test("probeOptionalResearchServers probes both optional servers concurrently and interprets each", async () => {
-  const calledArgs: string[][] = [];
-  const probes = await probeOptionalResearchServers({
-    checkProviderCli: async () => ({ found: true, version: "2.1.211" }),
-    runProcess: async (o: RunProcessOptions) => {
-      calledArgs.push([...o.args]);
-      const name = o.args[o.args.length - 1] as SetupServerId;
-      return fakeResult({ exitCode: name === "arxiv-mcp" ? 0 : 1 });
-    },
-  });
-  assert.equal(probes.length, 2);
-  const byId = new Map(probes.map((p) => [p.id, p.state]));
-  assert.equal(byId.get("arxiv-mcp"), "present");
-  assert.equal(byId.get("paper-search-mcp"), "absent");
-  assert.ok(calledArgs.some((a) => a.join(" ") === "mcp get arxiv-mcp"));
-  assert.ok(calledArgs.some((a) => a.join(" ") === "mcp get paper-search-mcp"));
-});
-
-test("probeOptionalResearchServers never throws -- an unexpected error yields two indeterminate probes", async () => {
-  const probes = await probeOptionalResearchServers({
-    checkProviderCli: async () => {
-      throw new Error("boom");
-    },
-  });
-  assert.equal(probes.length, 2);
-  assert.ok(probes.every((p) => p.state === "indeterminate"));
-});
-
-test("FM-I9: renderOptionalResearchNote returns null when empty or every probe is present", () => {
-  assert.equal(renderOptionalResearchNote([]), null);
-  assert.equal(
-    renderOptionalResearchNote([
-      { id: "arxiv-mcp", state: "present", detail: "" },
-      { id: "paper-search-mcp", state: "present", detail: "" },
-    ]),
-    null,
-  );
-});
-
-test("FM-I9: renderOptionalResearchNote's non-null output names each server, says 'does not require', and gives the re-run line, with no failure-connotation words", () => {
-  const note = renderOptionalResearchNote([
-    { id: "arxiv-mcp", state: "absent", detail: "" },
-    { id: "paper-search-mcp", state: "absent", detail: "" },
-  ]);
-  assert.notEqual(note, null);
-  const text = note ?? "";
-  assert.ok(text.includes("arxiv-mcp"));
-  assert.ok(text.includes("paper-search-mcp"));
-  assert.ok(text.includes("does not require"));
-  assert.ok(text.includes("osa setup"));
-  for (const word of ["error", "ERROR", "failed", "problem", "missing dependency", "required"]) {
-    assert.ok(!text.includes(word), `note must not contain "${word}"`);
-  }
-});
-
-test("FM-I9: an indeterminate probe's rendered note does not claim the server is absent", () => {
-  const note = renderOptionalResearchNote([{ id: "arxiv-mcp", state: "indeterminate", detail: "" }]);
-  assert.notEqual(note, null);
-  const text = note ?? "";
-  assert.ok(!text.includes("is not registered"));
-  assert.ok(text.includes("could not be determined"));
-});

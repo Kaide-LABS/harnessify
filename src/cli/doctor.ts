@@ -39,7 +39,7 @@ const PreflightReportSchema = z.strictObject({
 });
 
 const BoundaryViolationSchema = z.strictObject({
-  rule: z.enum(["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"]),
+  rule: z.enum(["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9"]),
   file: z.string(),
   line: z.number().int(),
   excerpt: z.string(),

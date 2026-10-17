@@ -1,0 +1,208 @@
+// The spec-authoring stage (the "spec phase" of OSA_DIRECTIVE.md WS3): turn the LOCKED baby PRD plus the
+// cross-checked research report into `context.md` and `PHASE_1_SPEC.md` -- the artifacts the build phases
+// attest they read. Rules, all mechanical:
+//   - it never asks the operator anything: gaps found while writing become logged `spec_assumption`s;
+//   - it never touches the locked PRD (the caller re-verifies the PRD hash after this stage);
+//   - the spec MUST contain documentation sources (a spec with zero doc sources fails the phase) -- the
+//     section is appended deterministically from the research when the model omitted it, and the stage
+//     fails when the research itself has none and documentation is required.
+
+import { mkdir, writeFile } from "node:fs/promises";
+import { StageError } from "../domain/errors.ts";
+import type { OsaConfig } from "../domain/osa-config.ts";
+import type { TextCall } from "../ports/text-provider.ts";
+import type { DocsReport } from "../research/docs.ts";
+import { repoRelToAbs } from "../util/paths.ts";
+import type { EventSink } from "./events.ts";
+
+/** Hard upper bound on planned phases (keeps `max_phases` and cost bounded). */
+export const MAX_PLANNED_PHASES = 12;
+
+/** Optional extra material the spec author must take into account (e.g. WS6 architecture proposals). */
+export interface SpecExtraSection {
+  readonly title: string;
+  readonly body: string;
+}
+
+/** Inputs of {@link runSpecStage}. */
+export interface SpecStageInput {
+  readonly repoDir: string;
+  readonly runId: string;
+  /** The locked baby-prd.md text, verbatim. */
+  readonly prdMarkdown: string;
+  /** The research report (already trimmed/cross-checked), or a stub when research was disabled. */
+  readonly reportMarkdown: string;
+  readonly docs: DocsReport;
+  /** Claims the cross-provider check did not confirm; the author must not rely on them. */
+  readonly flaggedClaims: readonly string[];
+  readonly extraSections?: readonly SpecExtraSection[];
+  readonly config: OsaConfig;
+  readonly textCall: TextCall;
+  readonly events: EventSink;
+}
+
+/** What the stage produced. */
+export interface SpecStageResult {
+  readonly specPath: string;
+  readonly contextPath: string;
+  readonly totalPhases: number;
+  readonly specAssumptions: readonly string[];
+  readonly docSourceCount: number;
+}
+
+/** The parsed model reply. */
+export interface ParsedSpecReply {
+  readonly totalPhases: number;
+  readonly assumptions: readonly string[];
+  readonly contextMd: string;
+  readonly specMd: string;
+}
+
+const MARKERS = ["TOTAL_PHASES", "SPEC_ASSUMPTIONS", "CONTEXT.MD", "PHASE_1_SPEC.MD"] as const;
+
+/** Directory (repo-relative) holding a run's spec artifacts. */
+export function specDirRel(runId: string): string {
+  return `runs/${runId}/spec`;
+}
+
+/** Builds the spec-author prompt. Pure. */
+export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "reportMarkdown" | "flaggedClaims" | "extraSections" | "docs">): string {
+  const lines: string[] = [
+    "You are the spec author for OSA (One-Shot Anything). A human locked the baby PRD below and will NOT answer questions.",
+    "Write the project context and the PHASE 1 implementation spec that coding agents will build from.",
+    "",
+    "Hard rules:",
+    "- NEVER ask a question. If something is unclear, decide, and list the decision under SPEC_ASSUMPTIONS (one per line).",
+    "- The locked PRD is immutable. Do not contradict it, restate it as changed, or tell anyone to edit it.",
+    "- Base technical choices on the research report. Do not rely on any claim listed under 'UNCONFIRMED CLAIMS'.",
+    "- Every documentation URL you cite must come from the research report's documentation sources. Never invent URLs.",
+    "- The spec must be concrete enough that an agent with no other context can implement Phase 1: exact files, interfaces, behaviour, tests.",
+    "- Map every PRD acceptance criterion to the phase that satisfies it, and to a concrete check.",
+    "",
+    "Reply with EXACTLY these four sections, each starting with its marker on its own line, and nothing before the first marker:",
+    "=== TOTAL_PHASES ===        a single integer 1-" + String(MAX_PLANNED_PHASES) + ": how many build phases the whole project needs (keep it as small as honestly possible)",
+    "=== SPEC_ASSUMPTIONS ===    bullet list, one decision/assumption per line (or the single line '- none')",
+    "=== CONTEXT.MD ===          markdown: stack and why, repo layout, conventions, constraints, glossary, a one-paragraph research digest, and the phase plan (what each phase delivers)",
+    "=== PHASE_1_SPEC.MD ===     markdown: Goal; Scope; Files to create/change; Interfaces and behaviour; Tests; Acceptance-criteria mapping; '## Documentation sources' (bulleted URLs); 'Out of scope for this phase'",
+    "",
+    "=== LOCKED BABY PRD (verbatim) ===",
+    input.prdMarkdown.trim(),
+    "",
+    "=== RESEARCH REPORT ===",
+    input.reportMarkdown.trim(),
+    "",
+    "=== DOCUMENTATION SOURCES FOUND (you may cite these) ===",
+    ...(input.docs.sources.length === 0 ? ["(none)"] : input.docs.sources.map((d) => `- ${d.title}: ${d.url}`)),
+  ];
+  if (input.flaggedClaims.length > 0) {
+    lines.push("", "=== UNCONFIRMED CLAIMS (a second provider could not confirm these; do not rely on them) ===", ...input.flaggedClaims.map((c) => `- ${c}`));
+  }
+  for (const s of input.extraSections ?? []) lines.push("", `=== ${s.title.toUpperCase()} ===`, s.body.trim());
+  return lines.join("\n");
+}
+
+/** Parses the four-section reply. Throws {@link StageError} naming what is wrong. Pure. */
+export function parseSpecReply(text: string): ParsedSpecReply {
+  const found = new Map<string, string>();
+  const re = /^=== ([A-Z0-9_.]+) ===[^\n]*$/gm;
+  const hits = [...text.matchAll(re)].filter((m) => (MARKERS as readonly string[]).includes(m[1] ?? ""));
+  hits.forEach((m, i) => {
+    const start = (m.index ?? 0) + m[0].length;
+    const end = hits[i + 1]?.index ?? text.length;
+    found.set(m[1] as string, text.slice(start, end).trim());
+  });
+  const missing = MARKERS.filter((k) => (found.get(k) ?? "") === "");
+  if (missing.length > 0) {
+    throw new StageError(`The spec author's reply is missing section(s): ${missing.join(", ")}.`, { missing });
+  }
+  const total = Number((found.get("TOTAL_PHASES") ?? "").match(/\d+/)?.[0]);
+  if (!Number.isInteger(total) || total < 1 || total > MAX_PLANNED_PHASES) {
+    throw new StageError(`TOTAL_PHASES must be an integer from 1 to ${String(MAX_PLANNED_PHASES)}; got "${found.get("TOTAL_PHASES") ?? ""}".`, { got: found.get("TOTAL_PHASES") });
+  }
+  const assumptions = (found.get("SPEC_ASSUMPTIONS") ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*[-*]\s*/, "").trim())
+    .filter((l) => l !== "" && l.toLowerCase() !== "none");
+  return { totalPhases: total, assumptions, contextMd: found.get("CONTEXT.MD") as string, specMd: found.get("PHASE_1_SPEC.MD") as string };
+}
+
+const URL_RE = /https?:\/\/[^\s)>\]"']+/g;
+
+/** The documentation-sources section, rendered deterministically from the research. Pure. */
+export function renderDocSourcesSection(docs: DocsReport): string {
+  return ["## Documentation sources", "", ...docs.sources.map((d) => `- [${d.title}](${d.url})`)].join("\n");
+}
+
+/**
+ * Guarantees the spec carries documentation sources. If the model's spec cites none of the research's
+ * documentation URLs, the deterministic section is appended. Returns the (possibly extended) spec and the
+ * number of research doc URLs it cites. Pure.
+ */
+export function ensureDocSources(specMd: string, docs: DocsReport): { specMd: string; cited: number } {
+  const known = new Set(docs.sources.map((d) => d.url));
+  const cited = new Set((specMd.match(URL_RE) ?? []).filter((u) => known.has(u.replace(/[.,;]+$/, ""))));
+  if (cited.size > 0 || docs.sources.length === 0) return { specMd, cited: cited.size };
+  return { specMd: `${specMd.trimEnd()}\n\n${renderDocSourcesSection(docs)}\n`, cited: docs.sources.length };
+}
+
+/** Appends the logged spec assumptions to the spec so they are visible to every build agent. Pure. */
+export function appendSpecAssumptions(specMd: string, assumptions: readonly string[]): string {
+  if (assumptions.length === 0) return specMd;
+  return `${specMd.trimEnd()}\n\n## Spec assumptions\n\nGaps found while writing this spec were resolved as follows (nobody was asked):\n\n${assumptions.map((a) => `- ${a}`).join("\n")}\n`;
+}
+
+/**
+ * Runs the stage: one author call (one retry on a malformed reply), then deterministic fix-ups and checks,
+ * then writes `context.md` and `PHASE_1_SPEC.md` under `runs/<id>/spec/`. Throws {@link StageError} loudly.
+ */
+export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResult> {
+  if (input.config.research.docsRequired && input.config.research.enabled && input.docs.sources.length === 0) {
+    throw new StageError("Cannot write a spec: the research found zero official-documentation sources and documentation is required (research.docsRequired).");
+  }
+  let note: string | null = null;
+  let parsed: ParsedSpecReply | null = null;
+  let lastError = "no attempt was made";
+  for (let attempt = 1; attempt <= 2 && parsed === null; attempt++) {
+    const base = buildSpecPrompt(input);
+    const call = await input.textCall(
+      input.config.providers.pair[0],
+      {
+        prompt: note === null ? base : `${base}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\n${note}\nReply again with all four sections exactly as specified.`,
+        cwd: input.repoDir,
+        timeoutMs: input.config.providers.textTimeoutMs,
+        tier: "research-grade",
+        webSearch: false,
+        modelOverride: input.config.providers.modelOverrides?.[input.config.providers.pair[0]] ?? null,
+      },
+      "spec",
+    );
+    if (!call.outcome.ok || call.outcome.text === null) {
+      lastError = call.outcome.failure?.message ?? "the provider returned no text";
+      note = null;
+      continue;
+    }
+    try {
+      parsed = parseSpecReply(call.outcome.text);
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      note = lastError;
+    }
+  }
+  if (parsed === null) throw new StageError(`The spec could not be written: ${lastError}`);
+
+  const withDocs = ensureDocSources(parsed.specMd, input.docs);
+  if (input.config.research.docsRequired && input.config.research.enabled && withDocs.cited === 0) {
+    throw new StageError("The spec cites zero documentation sources; a spec without any fails the phase.");
+  }
+  const specMd = appendSpecAssumptions(withDocs.specMd, parsed.assumptions);
+  for (const a of parsed.assumptions) await input.events.emit("spec_assumption", { text: a });
+
+  const dir = specDirRel(input.runId);
+  const specPath = `${dir}/PHASE_1_SPEC.md`;
+  const contextPath = `${dir}/context.md`;
+  await mkdir(repoRelToAbs(input.repoDir, dir), { recursive: true });
+  await writeFile(repoRelToAbs(input.repoDir, specPath), specMd, "utf8");
+  await writeFile(repoRelToAbs(input.repoDir, contextPath), `${parsed.contextMd.trim()}\n`, "utf8");
+  await input.events.emit("spec_written", { specPath, contextPath, totalPhases: parsed.totalPhases, assumptions: parsed.assumptions.length, docSources: withDocs.cited });
+  return { specPath, contextPath, totalPhases: parsed.totalPhases, specAssumptions: parsed.assumptions, docSourceCount: withDocs.cited };
+}

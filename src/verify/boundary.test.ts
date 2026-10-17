@@ -246,3 +246,48 @@ test("scanBoundary(process.cwd()) on multi-loopr's own real src tree reports zer
   const violations = await scanBoundary(process.cwd());
   assert.deepStrictEqual(violations, []);
 });
+
+test("network exemption: fetch() and https:// literals are allowed ONLY under src/research/net/ (B3/B4 exempt)", async () => {
+  const code = 'export async function go() { const r = await fetch("https://api.example.org/x"); return r.text(); }\n';
+  const inside = await fixtureRepo({ "src/research/net/client.ts": code });
+  try {
+    const v = await scanBoundary(inside.dir);
+    assert.ok(!hasRule(v, "B3") && !hasRule(v, "B4") && !hasRule(v, "B9"), JSON.stringify(v));
+  } finally {
+    await inside.cleanup();
+  }
+  for (const where of ["src/research/client.ts", "src/research/netx/client.ts", "src/other/client.ts"]) {
+    const outside = await fixtureRepo({ [where]: code });
+    try {
+      const v = await scanBoundary(outside.dir);
+      assert.ok(hasRule(v, "B3") && hasRule(v, "B4"), `${where} must still violate B3/B4`);
+    } finally {
+      await outside.cleanup();
+    }
+  }
+});
+
+test("B9: inside the exempt directory only global fetch is allowed -- no node:https, undici, axios, got, node-fetch, XMLHttpRequest", async () => {
+  for (const line of ['import https from "node:https";', 'import { fetch } from "undici";', 'import axios from "axios";', 'import got from "got";', "const x = new XMLHttpRequest();"]) {
+    const f = await fixtureRepo({ "src/research/net/client.ts": `${line}\n` });
+    try {
+      assert.ok(hasRule(await scanBoundary(f.dir), "B9"), line);
+    } finally {
+      await f.cleanup();
+    }
+  }
+  const clean = await fixtureRepo({ "src/research/net/client.ts": "export const ok = 1;\n" });
+  try {
+    assert.ok(!hasRule(await scanBoundary(clean.dir), "B9"));
+  } finally {
+    await clean.cleanup();
+  }
+  // B9 is meaningless outside the exempt dir (B3 already covers it there): it must not double-report.
+  const outside = await fixtureRepo({ "src/fixture.ts": 'import https from "node:https";\n' });
+  try {
+    const v = await scanBoundary(outside.dir);
+    assert.ok(hasRule(v, "B3") && !hasRule(v, "B9"));
+  } finally {
+    await outside.cleanup();
+  }
+});
