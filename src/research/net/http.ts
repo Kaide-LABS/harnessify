@@ -33,6 +33,28 @@ export type HttpResult =
   | { readonly kind: "rate_limited"; readonly status: number; readonly retryAfterMs: number | null; readonly message: string }
   | { readonly kind: "error"; readonly status: number | null; readonly message: string };
 
+/**
+ * The ONLY hosts OSA's own code may contact (the free research APIs). Provider-native web search is not here: it is
+ * performed by the provider CLIs OSA spawns, never by OSA's `fetch`. `api.semanticscholar.org` is optional and used only
+ * when the operator sets `S2_API_KEY`. Enforced at runtime by {@link isAllowedUrl} on every request AND every redirect hop,
+ * as defence in depth behind the static boundary scan (B3/B4/B9).
+ */
+export const ALLOWED_HOSTS: readonly string[] = ["export.arxiv.org", "api.openalex.org", "api.github.com", "api.semanticscholar.org"];
+
+/** Redirect hops followed per request (each hop is re-checked against {@link ALLOWED_HOSTS}). */
+const MAX_REDIRECTS = 3;
+
+/** True iff `url` is https, on an allowlisted host, with no embedded credentials and the default port. Pure. */
+export function isAllowedUrl(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return u.protocol === "https:" && u.username === "" && u.password === "" && u.port === "" && ALLOWED_HOSTS.includes(u.hostname.toLowerCase());
+}
+
 /** Default real sleep. */
 export const realSleep: SleepFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -81,6 +103,14 @@ export interface HttpGetOptions {
   readonly limiter?: MinIntervalLimiter;
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "(unparseable url)";
+  }
+}
+
 /** Parses `Retry-After` (seconds or an HTTP date) / `X-RateLimit-Reset` (epoch seconds) into a wait in ms, or `null`. */
 export function parseWaitMs(headers: Headers, nowMs: number): number | null {
   const retryAfter = headers.get("retry-after");
@@ -118,8 +148,24 @@ export async function httpGet(url: string, opts: HttpGetOptions = {}, deps: Http
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const init: RequestInit = { method: "GET", signal: controller.signal, ...(opts.headers !== undefined ? { headers: { ...opts.headers } } : {}) };
-      const res = await fetchFn(url, init);
+      const init: RequestInit = { method: "GET", redirect: "manual", signal: controller.signal, ...(opts.headers !== undefined ? { headers: { ...opts.headers } } : {}) };
+      let target = url;
+      let res: Response | null = null;
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        if (!isAllowedUrl(target)) {
+          return { kind: "error", status: null, message: `refused: ${hostOf(target)} is not on the research host allowlist` };
+        }
+        res = await fetchFn(target, init);
+        const location = res.headers.get("location");
+        if (res.status >= 300 && res.status < 400 && location !== null) {
+          await res.text().catch(() => "");
+          target = new URL(location, target).toString();
+          res = null;
+          continue;
+        }
+        break;
+      }
+      if (res === null) return { kind: "error", status: null, message: "too many redirects" };
       const text = await res.text();
       if (isRateLimit(res.status, res.headers)) {
         return {

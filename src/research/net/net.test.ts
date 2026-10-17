@@ -62,7 +62,7 @@ const ARXIV_XML = `<?xml version='1.0' encoding='UTF-8'?>
 
 test("httpGet: ok result carries status, text and headers", async () => {
   const { fetchFn } = fakeFetch(() => ({ body: "hello", headers: { "x-test": "1" } }));
-  const r = await httpGet("https://x.test/a", {}, { fetchFn });
+  const r = await httpGet("https://api.github.com/a", {}, { fetchFn });
   assert.equal(r.kind, "ok");
   if (r.kind === "ok") {
     assert.equal(r.text, "hello");
@@ -74,7 +74,7 @@ test("httpGet: 429 with Retry-After backs off for that long, then retries and su
   const vt = virtualTime();
   let n = 0;
   const { fetchFn, calls } = fakeFetch(() => (++n === 1 ? { status: 429, headers: { "retry-after": "2" } } : { body: "fine" }));
-  const r = await httpGet("https://x.test/a", {}, { ...vt.deps, fetchFn });
+  const r = await httpGet("https://api.github.com/a", {}, { ...vt.deps, fetchFn });
   assert.equal(r.kind, "ok");
   assert.deepEqual(vt.sleeps, [2000]);
   assert.equal(calls.length, 2);
@@ -83,7 +83,7 @@ test("httpGet: 429 with Retry-After backs off for that long, then retries and su
 test("httpGet: a rate limit asking for longer than the back-off cap is returned, not slept through", async () => {
   const vt = virtualTime();
   const { fetchFn, calls } = fakeFetch(() => ({ status: 429, headers: { "retry-after": "600" } }));
-  const r = await httpGet("https://x.test/a", { maxBackoffMs: 30_000 }, { ...vt.deps, fetchFn });
+  const r = await httpGet("https://api.github.com/a", { maxBackoffMs: 30_000 }, { ...vt.deps, fetchFn });
   assert.equal(r.kind, "rate_limited");
   if (r.kind === "rate_limited") assert.equal(r.retryAfterMs, 600_000);
   assert.deepEqual(vt.sleeps, []);
@@ -95,16 +95,16 @@ test("httpGet: GitHub 403 with X-RateLimit-Remaining 0 waits until X-RateLimit-R
   let n = 0;
   const resetEpochSecs = Math.floor(vt.now() / 1000) + 5;
   const { fetchFn } = fakeFetch(() => (++n === 1 ? { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(resetEpochSecs) } } : { body: "{}" }));
-  const r = await httpGet("https://api.github.test/x", {}, { ...vt.deps, fetchFn });
+  const r = await httpGet("https://api.github.com/x", {}, { ...vt.deps, fetchFn });
   assert.equal(r.kind, "ok");
   assert.equal(vt.sleeps.length, 1);
   assert.ok((vt.sleeps[0] ?? 0) >= 4000 && (vt.sleeps[0] ?? 0) <= 5000, `slept ${String(vt.sleeps[0])}`);
 });
 
 test("httpGet: a plain 403 (not a rate limit) is an error, not a retry; a thrown fetch is an error result, never a throw", async () => {
-  const a = await httpGet("https://x.test/a", {}, { fetchFn: fakeFetch(() => ({ status: 403, body: "forbidden" })).fetchFn });
+  const a = await httpGet("https://api.github.com/a", {}, { fetchFn: fakeFetch(() => ({ status: 403, body: "forbidden" })).fetchFn });
   assert.equal(a.kind, "error");
-  const b = await httpGet("https://x.test/a", {}, { fetchFn: fakeFetch(() => new Error("ECONNRESET")).fetchFn });
+  const b = await httpGet("https://api.github.com/a", {}, { fetchFn: fakeFetch(() => new Error("ECONNRESET")).fetchFn });
   assert.deepEqual(b, { kind: "error", status: null, message: "ECONNRESET" });
 });
 
