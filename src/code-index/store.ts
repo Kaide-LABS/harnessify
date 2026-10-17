@@ -73,6 +73,10 @@ async function atomicWrite(path: string, content: string): Promise<void> {
   await rename(tmp, path);
 }
 
+/** Bumped by every {@link writeIndex} in this process, so a cache keyed by {@link indexStamp} can never miss an update made here. */
+const generations = new Map<string, number>();
+const genKey = (repoDir: string): string => repoDir.split(String.fromCharCode(92)).join("/").replace(/\/+$/, "").toLowerCase();
+
 /** Writes the whole index (chunks first, then meta, each atomically) and its `.gitignore`. */
 export async function writeIndex(repoDir: string, meta: IndexMeta, linesByPath: ReadonlyMap<string, readonly string[]>): Promise<void> {
   const dir = indexDir(repoDir);
@@ -82,17 +86,22 @@ export async function writeIndex(repoDir: string, meta: IndexMeta, linesByPath: 
   for (const p of [...linesByPath.keys()].sort()) lines.push(...(linesByPath.get(p) ?? []));
   await atomicWrite(`${dir}/chunks.jsonl`, lines.length === 0 ? "" : `${lines.join("\n")}\n`);
   await atomicWrite(`${dir}/meta.json`, JSON.stringify(meta, null, 2) + "\n");
+  generations.set(genKey(repoDir), (generations.get(genKey(repoDir)) ?? 0) + 1);
 }
 
-/** `mtimeMs` of the two index files, as a cache key (`-1` when absent). */
+/**
+ * A cache key for the two index files: mtime AND size of each, plus this process's write counter. mtime alone is not enough -- two updates in
+ * one filesystem timestamp tick (~16 ms on Windows) share an mtime, and the cache then served the previous index (a stale read).
+ */
 export async function indexStamp(repoDir: string): Promise<string> {
   const dir = indexDir(repoDir);
-  const m = async (f: string): Promise<number> => {
+  const m = async (f: string): Promise<string> => {
     try {
-      return (await stat(`${dir}/${f}`)).mtimeMs;
+      const st = await stat(`${dir}/${f}`);
+      return `${String(st.mtimeMs)}/${String(st.size)}`;
     } catch {
-      return -1;
+      return "-1";
     }
   };
-  return `${String(await m("meta.json"))}:${String(await m("chunks.jsonl"))}`;
+  return `${await m("meta.json")}:${await m("chunks.jsonl")}:g${String(generations.get(genKey(repoDir)) ?? 0)}`;
 }

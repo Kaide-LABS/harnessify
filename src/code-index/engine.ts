@@ -10,7 +10,7 @@
 
 import { readFile } from "node:fs/promises";
 import { updateIndex } from "./indexer.ts";
-import { probeTerms } from "./grep-probe.ts";
+import { excludeSpecs, probeTerms } from "./grep-probe.ts";
 import { queryTerms } from "./query-terms.ts";
 import { searchIndex } from "./search.ts";
 import type { SearchHit } from "./search.ts";
@@ -153,7 +153,24 @@ export class GrepEngine implements CodeSearchEngine {
     const terms = [...new Set([...q.identifiers.map((i) => i.toLowerCase()), ...q.words])].slice(0, 8);
     const probe = await probeTerms(this.repoDir, terms, { spawn: this.spawn, maxTerms: 8 });
     const hits: SearchHit[] = [];
-    for (const f of probe.files.slice(0, k)) {
+    // A careful engineer greps for the DEFINITION of any identifier in the question first ("function X", "class X", "def X"), then falls back to counting words.
+    const defFiles = new Set<string>();
+    for (const ident of q.identifiers.filter((i) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(i)).slice(0, 3)) {
+      const r = await this.spawn({
+        command: "git",
+        args: ["grep", "--no-index", "-I", "-n", "-E", `(function|class|def|interface|type|const|let|var|enum|fn|struct)[[:space:]]+${ident}([^A-Za-z0-9_]|$)`, ...excludeSpecs()],
+        cwd: this.repoDir,
+        timeoutMs: 20_000,
+        noShellFallback: true,
+      });
+      for (const g of parseGrepLines(r.stdout)) {
+        if (defFiles.has(g.file) || /\.(?:test|spec)\./.test(g.file)) continue;
+        defFiles.add(g.file);
+        const live = await readLiveSnippet(this.repoDir, g.file, g.line, g.line + SNIPPET_LINES - 1);
+        if (live !== null) hits.push({ path: g.file, startLine: g.line, endLine: Math.min(live.lineCount, g.line + SNIPPET_LINES - 1), symbol: ident, score: 100, snippet: live.snippet });
+      }
+    }
+    for (const f of probe.files.filter((x) => !defFiles.has(x.file)).slice(0, Math.max(0, k - hits.length))) {
       // densest window: the line (over all terms) with the most distinct terms within the next SNIPPET_LINES lines
       const lineHits: { line: number; term: string }[] = [];
       for (const t of f.terms) {
