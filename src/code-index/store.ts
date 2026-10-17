@@ -1,0 +1,98 @@
+// On-disk format of the codebase index: two flat files under `<repo>/.osa/index/` -- portable on Windows / macOS /
+// Linux, no database, no native extension. The directory carries its own `.gitignore` (`*`), so the index can never be
+// committed and, crucially, can never be swept into an agent turn's fallback commit as an untracked file.
+//
+//   meta.json    { version, embedder, files: { <path>: { sha256, size, mtimeMs, chunks } } }
+//   chunks.jsonl one chunk per line: { p, s, e, sym, k, snip, v: [[bucket, weight], ...] }
+
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { z } from "zod";
+
+export const INDEX_VERSION = 1;
+
+/** Repo-relative directory of the index. */
+export const INDEX_DIR_REL = ".osa/index";
+
+export const FileMetaSchema = z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().min(0), mtimeMs: z.number(), chunks: z.number().int().min(0) });
+export type FileMeta = z.infer<typeof FileMetaSchema>;
+
+export const IndexMetaSchema = z.strictObject({
+  version: z.literal(INDEX_VERSION),
+  embedder: z.string().min(1),
+  updated_at: z.string().min(1),
+  files: z.record(z.string(), FileMetaSchema),
+});
+export type IndexMeta = z.infer<typeof IndexMetaSchema>;
+
+/** One stored chunk. */
+export const StoredChunkSchema = z.strictObject({
+  p: z.string(),
+  s: z.number().int().min(1),
+  e: z.number().int().min(1),
+  sym: z.string().nullable(),
+  k: z.enum(["symbol", "preamble", "window"]),
+  snip: z.string(),
+  v: z.array(z.tuple([z.number().int().min(0), z.number()])),
+});
+export type StoredChunk = z.infer<typeof StoredChunkSchema>;
+
+export function indexDir(repoDir: string): string {
+  return `${repoDir}/${INDEX_DIR_REL}`;
+}
+
+/** The loaded index: metadata plus the raw JSON line of every chunk, grouped by file (so unchanged files are never re-parsed or re-serialised). */
+export interface RawIndex {
+  readonly meta: IndexMeta | null;
+  readonly linesByPath: Map<string, string[]>;
+}
+
+/** Reads the index; any problem (missing, corrupt, wrong version) yields an empty one, i.e. a full rebuild. */
+export async function readRawIndex(repoDir: string): Promise<RawIndex> {
+  const dir = indexDir(repoDir);
+  try {
+    const meta = IndexMetaSchema.parse(JSON.parse(await readFile(`${dir}/meta.json`, "utf8")));
+    const linesByPath = new Map<string, string[]>();
+    const text = await readFile(`${dir}/chunks.jsonl`, "utf8");
+    for (const line of text.split("\n")) {
+      if (line === "") continue;
+      const p = (JSON.parse(line) as { p?: unknown }).p;
+      if (typeof p !== "string") throw new Error("chunk line without a path");
+      const arr = linesByPath.get(p) ?? [];
+      arr.push(line);
+      linesByPath.set(p, arr);
+    }
+    return { meta, linesByPath };
+  } catch {
+    return { meta: null, linesByPath: new Map() };
+  }
+}
+
+async function atomicWrite(path: string, content: string): Promise<void> {
+  const tmp = `${path}.${String(process.pid)}.tmp`;
+  await writeFile(tmp, content, "utf8");
+  await rename(tmp, path);
+}
+
+/** Writes the whole index (chunks first, then meta, each atomically) and its `.gitignore`. */
+export async function writeIndex(repoDir: string, meta: IndexMeta, linesByPath: ReadonlyMap<string, readonly string[]>): Promise<void> {
+  const dir = indexDir(repoDir);
+  await mkdir(dir, { recursive: true });
+  await writeFile(`${dir}/.gitignore`, "# OSA code index -- derived data, never committed.\n*\n", "utf8");
+  const lines: string[] = [];
+  for (const p of [...linesByPath.keys()].sort()) lines.push(...(linesByPath.get(p) ?? []));
+  await atomicWrite(`${dir}/chunks.jsonl`, lines.length === 0 ? "" : `${lines.join("\n")}\n`);
+  await atomicWrite(`${dir}/meta.json`, JSON.stringify(meta, null, 2) + "\n");
+}
+
+/** `mtimeMs` of the two index files, as a cache key (`-1` when absent). */
+export async function indexStamp(repoDir: string): Promise<string> {
+  const dir = indexDir(repoDir);
+  const m = async (f: string): Promise<number> => {
+    try {
+      return (await stat(`${dir}/${f}`)).mtimeMs;
+    } catch {
+      return -1;
+    }
+  };
+  return `${String(await m("meta.json"))}:${String(await m("chunks.jsonl"))}`;
+}

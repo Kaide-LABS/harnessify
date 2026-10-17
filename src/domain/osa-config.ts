@@ -85,6 +85,8 @@ const IndexConfig = z.strictObject({
   enabled: z.boolean().default(true),
   /** "local" = built-in hashed-TF-IDF embedder (no network, no dependency). */
   embedder: z.enum(["local"]).default("local"),
+  /** Hits injected into each phase's handoff context ("where to look first"). */
+  topK: z.number().int().min(1).max(30).default(8),
 });
 
 const MemoryConfig = z.strictObject({

@@ -40,10 +40,10 @@ function reflect(server: ReturnType<typeof buildMcpServer>): ReflectedMcpServer 
   return server as unknown as ReflectedMcpServer;
 }
 
-test("buildMcpServer registers exactly four tools named run, drive, doctor, evidence", () => {
+test("buildMcpServer registers exactly the OSA tools: run, drive, doctor, evidence, code_search", () => {
   const server = buildMcpServer();
   const tools = reflect(server)._registeredTools;
-  assert.deepStrictEqual(new Set(Object.keys(tools)), new Set(["run", "drive", "doctor", "evidence"]));
+  assert.deepStrictEqual(new Set(Object.keys(tools)), new Set(["run", "drive", "doctor", "evidence", "code_search"]));
 });
 
 test("the run/drive tools' inputSchema/outputSchema is the exact RunConfig/DriveConfig/RunReport/DriveReport object identity", () => {

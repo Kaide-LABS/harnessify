@@ -20,6 +20,8 @@ import { runDriveCommand } from "./drive.ts";
 import { runMcpServer } from "../mcp/server.ts";
 import { renderSetupHumanReport, runSetupCommand } from "./setup.ts";
 import type { OsaCommandOptions } from "../osa/pipeline.ts";
+import { runIndexCommand, runSearchCommand } from "./index-cmd.ts";
+import type { IndexCommandOptions, SearchCommandOptions } from "./index-cmd.ts";
 import { renderOsaRunReport, runOsaCommand } from "../osa/pipeline.ts";
 
 const USAGE_TEXT = `Usage: osa <command> [options]
@@ -33,6 +35,11 @@ One-shot:
                                             Cancel), then run to completion with no further questions.
                                             --yes locks automatically only when no assumption is risky.
                                             --spec-only stops after research and the spec (no build).
+
+Code index:
+  osa index [--repo-dir <path>] [--json]    Build or refresh the local semantic code index (.osa/index, git-ignored).
+  osa search "<query>" [-k <n>] [--repo-dir <path>] [--no-refresh] [--json]
+                                            Find where something lives: ranked paths + line ranges + snippets.
 
 Commands:
   osa --version | -v                        Print the version and exit.
@@ -64,6 +71,8 @@ type Command =
   | ({ readonly kind: "drive" } & DriveCommandOptions)
   | { readonly kind: "mcp" }
   | ({ readonly kind: "osa" } & OsaCommandOptions)
+  | ({ readonly kind: "index" } & IndexCommandOptions)
+  | ({ readonly kind: "search" } & SearchCommandOptions)
   | { readonly kind: "setup"; readonly json: boolean };
 
 function parseDoctorArgs(rest: readonly string[]): Command {
@@ -277,6 +286,51 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   return { kind: "osa", prompt, files, repoDir: resolve(repoDir), yes, json, build };
 }
 
+/** Parses `index [--repo-dir <path>] [--json]`. */
+function parseIndexArgs(rest: readonly string[]): Command {
+  let repoDir = process.cwd();
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg === "--json") json = true;
+    else if (arg === "--repo-dir") {
+      const v = rest[i + 1];
+      if (v === undefined) throw new UsageError("index --repo-dir requires a path argument.", { flag: "--repo-dir" });
+      repoDir = v;
+      i += 1;
+    } else throw new UsageError(`Unknown flag for index: ${String(arg)}`, { flag: arg });
+  }
+  return { kind: "index", repoDir: resolve(repoDir), json };
+}
+
+/** Parses `search "<query>" [-k <n>] [--repo-dir <path>] [--no-refresh] [--json]`. */
+function parseSearchArgs(rest: readonly string[]): Command {
+  let repoDir = process.cwd();
+  let json = false;
+  let refresh = true;
+  let k = 8;
+  const words: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] as string;
+    if (arg === "--json") json = true;
+    else if (arg === "--no-refresh") refresh = false;
+    else if (arg === "--repo-dir" || arg === "-k") {
+      const v = rest[i + 1];
+      if (v === undefined) throw new UsageError(`search ${arg} requires a value.`, { flag: arg });
+      if (arg === "-k") {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 1 || n > 50) throw new UsageError("search -k must be an integer from 1 to 50.", { flag: arg });
+        k = n;
+      } else repoDir = v;
+      i += 1;
+    } else if (arg.startsWith("-")) throw new UsageError(`Unknown flag for search: ${arg}`, { flag: arg });
+    else words.push(arg);
+  }
+  const query = words.join(" ").trim();
+  if (query === "") throw new UsageError('search requires a query: osa search "where is the session token verified"', { argv: rest });
+  return { kind: "search", repoDir: resolve(repoDir), query, k, json, refresh };
+}
+
 /** Parses `argv` (the full `process.argv`-shaped array; `argv.slice(2)` is the user's own args). */
 export function parseArgs(argv: readonly string[]): Command {
   const args = argv.slice(2);
@@ -309,6 +363,12 @@ export function parseArgs(argv: readonly string[]): Command {
   }
   if (first === "setup") {
     return parseSetupArgs(args.slice(1));
+  }
+  if (first === "index") {
+    return parseIndexArgs(args.slice(1));
+  }
+  if (first === "search") {
+    return parseSearchArgs(args.slice(1));
   }
 
   return parsePromptArgs(args, process.cwd());
@@ -520,6 +580,16 @@ export async function main(argv: readonly string[]): Promise<number> {
       case "mcp": {
         await runMcpServer();
         return ExitCode.OK;
+      }
+      case "index": {
+        const r = await runIndexCommand(command);
+        await writeFlushed(process.stdout, r.text);
+        return r.exitCode;
+      }
+      case "search": {
+        const r = await runSearchCommand(command);
+        await writeFlushed(process.stdout, r.text);
+        return r.exitCode;
       }
       case "osa": {
         const report = await runOsaCommand(command);

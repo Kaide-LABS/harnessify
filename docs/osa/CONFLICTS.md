@@ -207,3 +207,31 @@ correct and one deliberately buggy project: Claude Code (19 s / 20 s) and Codex 
 26 s) both **passed the correct project and failed the buggy one for the right reason, with real evidence**.
 Antigravity is declared `execute: false` (unverified; the classifier blocked the permission-skipping mode),
 so the check routes to a provider that can. *(safe)*
+
+## Added during WS7
+
+**C-19 -- "Agents use `code_search` first" cannot be done by exposing an MCP tool alone.** Build turns run provider
+CLIs headlessly, and the Claude adapter passes `--strict-mcp-config` (no MCP servers at all); wiring an MCP server
+into three different CLIs' headless modes is invasive and was not verifiable here. *Resolution:* (1) the
+`code_search` MCP tool exists for any MCP host that has `osa` registered; (2) more importantly, the pipeline
+**injects the ranked hits into the build agents' context** -- `runs/<id>/step14/executor-context.md`, which every
+turn already receives -- before phase 1 (query: the PRD's TL;DR + the Phase 1 spec) and after every phase (query:
+the PRD's TL;DR + the next phase's spec), telling them to open those first and grep only as a fallback. *(safe)*
+
+**A-16 -- The "embedding" is lexical-semantic, not neural, and is labelled as such.** No dependency and no network are
+allowed, and no provider CLI exposes an embeddings call. The default embedder is a hashed sub-word TF-IDF with
+identifier splitting, light stemming and a small concept table that expands *queries*
+(`src/code-index/tokenize.ts`). `index.embedder` currently accepts only `"local"`; `Embedder` is the seam for a real
+model. Measured: fixture repo 11/11 queries with the right file in the top 3 (including ones with no literal
+overlap, e.g. "where do we check the user's password when signing in"); this repository (203 files, 2,306 chunks)
+9/9 after fixing a real stemming bug found by the first run (8/9); first build ~1.1 s, no-op refresh ~0.2 s,
+query ~0.1-0.2 s. Honest limit: it will not bridge vocabulary the concept table lacks. *(safe)*
+
+**A-17 -- Index storage.** Flat `meta.json` + `chunks.jsonl` under `.osa/index/` with its own `.gitignore` (`*`).
+No SQLite / vector extension (the lightest thing that works on all three OSes; `node:sqlite` is still
+experimental). The directory is never committable, which also keeps it out of the harness's fallback commits.
+Incremental by `size + mtime` fast-path then `sha256File`; a touched-but-identical file is not re-chunked. *(safe)*
+
+**A-18 -- Chunking is regex-based, not a parser.** TS/JS, Python, Go, Rust, Java-family and Markdown get symbol
+boundaries; other text gets overlapping windows. A one-line `constructor(...) {}` is not recognised as a symbol.
+Deliberately dependency-free. *(safe)*

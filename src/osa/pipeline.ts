@@ -44,6 +44,9 @@ import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
+import { updateIndex } from "../code-index/indexer.ts";
+import { renderIndexContext, searchIndex } from "../code-index/search.ts";
+import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import type { StageNote } from "./summary.ts";
 
 /** Flags of `osa "<prompt>"`. */
@@ -369,7 +372,19 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   const oneLiners: string[] = [];
   const ctxRel = executorContextRel(runId);
   await mkdir(repoRelToAbs(opts.repoDir, step14DirRel(runId)), { recursive: true });
-  await writeFile(repoRelToAbs(opts.repoDir, ctxRel), initialExecutorContext(), "utf8");
+  // The semantic code index (WS7): refresh it and hand the build agents a ranked "where to look first" list.
+  const indexContextFor = async (queryText: string): Promise<string> => {
+    if (!config.index.enabled) return "";
+    try {
+      await updateIndex({ repoDir: opts.repoDir, events });
+      return renderIndexContext(await searchIndex(opts.repoDir, queryText.slice(0, 1500), { k: config.index.topK }));
+    } catch (err) {
+      warnings.push(`The code index could not be updated (${err instanceof Error ? err.message : String(err)}); agents fall back to grep.`);
+      return "";
+    }
+  };
+  const firstQuery = `${outcome.prd.tldr.join(" ")} ${await readFile(specAbs, "utf8")}`;
+  await writeFile(repoRelToAbs(opts.repoDir, ctxRel), initialExecutorContext(await indexContextFor(firstQuery)), "utf8");
   await commitPaths(opts.repoDir, `chore: initial phase context for OSA run ${runId} (multi-loopr)`, [step14DirRel(runId)]);
 
   const driveConfig = DriveConfig.parse({
@@ -400,7 +415,15 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
       } catch (err) {
         violation = err;
       }
+      let nextSpecText = "";
+      try {
+        nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
+      } catch {
+        // final phase, or the reviewer wrote no next spec: query by the PRD alone
+      }
+      const indexContext = await indexContextFor(`${outcome.prd.tldr.join(" ")} ${nextSpecText}`);
       const s14 = await runStep14({
+        indexContext,
         repoDir: opts.repoDir,
         runId,
         phaseRunId: ctx.runConfig.run_id,
