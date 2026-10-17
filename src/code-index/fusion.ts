@@ -1,0 +1,150 @@
+// Rank fusion and the confidence guard (Suite 7c/7f). Channels (CBM BM25, CBM embeddings, CBM text search, OSA's lexical index) each rank
+// candidate code regions; reciprocal-rank fusion combines them with tunable weights; then the guard asks whether anything INDEPENDENT of
+// the fused ranking supports the winner. No signal is trusted on its own: the prior spike's disqualifier was an engine that returned a
+// plausible wrong file with a real-looking score and nothing to indicate it was wrong. A top hit is "high" only when separate channels
+// agree on it AND a plain text probe, the query's own words, or the symbol/path names point the same way AND the file still matches the index.
+
+import type { Confidence, Signals } from "./engine.ts";
+import { rangesOverlap } from "./engine.ts";
+import type { ProbeResult } from "./grep-probe.ts";
+import { loose } from "./query-terms.ts";
+import type { QueryTerms } from "./query-terms.ts";
+
+export type ChannelName = "bm25" | "semantic" | "code" | "lexical" | "trace";
+
+/** A candidate code region, with the rank each channel gave it (1 = best). */
+export interface Candidate {
+  readonly file: string;
+  startLine: number;
+  endLine: number;
+  readonly symbol: string | null;
+  readonly label: string;
+  readonly ranks: Map<ChannelName, number>;
+  /** How many distinct query terms the text-search channel matched in this region. */
+  codeTerms: number;
+  fused: number;
+}
+
+/** The tunables of fusion and of the guard (the 7f levers). */
+export interface Tuning {
+  readonly weights: Readonly<Record<ChannelName, number>>;
+  /** Reciprocal-rank constant: larger flattens the difference between ranks. */
+  readonly rrfK: number;
+  /** Weight of the grep probe's file ranking as an extra voter. */
+  readonly grepWeight: number;
+  /** Minimum independent channels agreeing on the top hit for "high" / "medium". */
+  readonly minChannelsHigh: number;
+  readonly minChannelsMedium: number;
+  /** Minimum relative margin between hit 1 and hit 2 for a margin-only "medium". */
+  readonly minMargin: number;
+  /** Below this share of query words existing anywhere in the tree, the query is about something this codebase does not mention: abstain. */
+  readonly minCoverage: number;
+  /** A hit counts as "in a channel's top N". */
+  readonly agreeTopN: number;
+  /** Top files of the grep probe that count as agreeing. */
+  readonly grepTopFiles: number;
+}
+
+export const DEFAULT_TUNING: Tuning = {
+  weights: { bm25: 1, semantic: 1, code: 1.2, lexical: 1, trace: 3 },
+  rrfK: 20,
+  grepWeight: 0.6,
+  minChannelsHigh: 2,
+  minChannelsMedium: 2,
+  minMargin: 0.12,
+  minCoverage: 0.5,
+  agreeTopN: 3,
+  grepTopFiles: 5,
+};
+
+/** Merges overlapping regions of the same file into one candidate, recording each channel's best rank for it. Pure. */
+export function mergeCandidates(lists: readonly { channel: ChannelName; items: readonly { file: string; startLine: number; endLine: number; symbol: string | null; label?: string; codeTerms?: number }[] }[]): Candidate[] {
+  const cands: Candidate[] = [];
+  for (const { channel, items } of lists) {
+    items.forEach((it, i) => {
+      const rank = i + 1;
+      const hit = cands.find((c) => c.file === it.file && rangesOverlap(c, it));
+      if (hit === undefined) {
+        cands.push({ file: it.file, startLine: it.startLine, endLine: it.endLine, symbol: it.symbol, label: it.label ?? "", ranks: new Map([[channel, rank]]), codeTerms: it.codeTerms ?? 0, fused: 0 });
+        return;
+      }
+      const prev = hit.ranks.get(channel);
+      if (prev === undefined || rank < prev) hit.ranks.set(channel, rank);
+      // keep the TIGHTEST range that still covers what channels agree on
+      if (it.endLine - it.startLine < hit.endLine - hit.startLine && it.endLine - it.startLine >= 0) {
+        hit.startLine = it.startLine;
+        hit.endLine = it.endLine;
+      }
+      if (hit.symbol === null && it.symbol !== null) {
+        (hit as { symbol: string | null }).symbol = it.symbol;
+      }
+      hit.codeTerms = Math.max(hit.codeTerms, it.codeTerms ?? 0);
+    });
+  }
+  return cands;
+}
+
+/** Reciprocal-rank fusion (plus the grep probe's file ranking as a voter); sorts best first. Pure given its inputs. */
+export function fuse(cands: Candidate[], probe: ProbeResult | null, t: Tuning): Candidate[] {
+  const fileRank = new Map<string, number>();
+  probe?.files.slice(0, 20).forEach((f, i) => fileRank.set(f.file, i + 1));
+  for (const c of cands) {
+    let s = 0;
+    for (const [ch, rank] of c.ranks) s += (t.weights[ch] ?? 0) / (t.rrfK + rank);
+    const fr = fileRank.get(c.file);
+    if (fr !== undefined) s += t.grepWeight / (t.rrfK + fr);
+    c.fused = s;
+  }
+  return [...cands].sort((a, b) => b.fused - a.fused || a.file.localeCompare(b.file) || a.startLine - b.startLine);
+}
+
+/** The relative gap between the best and second-best fused score (1 when there is only one candidate). Pure. */
+export function marginOf(sorted: readonly Candidate[]): number {
+  const a = sorted[0]?.fused ?? 0;
+  const b = sorted[1]?.fused ?? 0;
+  return a <= 0 ? 0 : (a - b) / a;
+}
+
+/** What `assess` needs to know about the live file. */
+export interface Consistency {
+  /** The hit's file exists, the range lies inside it, and (if the hit names a symbol) the symbol appears in that range. */
+  readonly consistent: boolean;
+  readonly why: string;
+}
+
+/** Computes the guard's signals for the top candidate. Pure. */
+export function signalsFor(top: Candidate | undefined, sorted: readonly Candidate[], probe: ProbeResult | null, terms: QueryTerms, consistency: Consistency, t: Tuning): Signals {
+  const none: Signals = { coverage: probe?.coverage ?? 0, grepAgrees: false, symbolAgrees: false, pathAgrees: false, channels: 0, channelNames: [], margin: 0, consistent: false };
+  if (top === undefined) return none;
+  const channelNames = [...top.ranks.entries()].filter(([, r]) => r <= t.agreeTopN).map(([c]) => c);
+  const queryLoose = new Set([...terms.fragments].map(loose));
+  const symTokens = (top.symbol ?? "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^A-Za-z0-9]+/).filter((x) => x.length >= 2).map(loose);
+  const pathTokens = top.file.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^A-Za-z0-9]+/).filter((x) => x.length >= 2).map(loose);
+  const grepTop = new Set(probe?.files.slice(0, t.grepTopFiles).map((f) => f.file) ?? []);
+  return {
+    coverage: probe?.coverage ?? 0,
+    // when the probe could not run, the signal is NOT held against the hit (it is simply absent)
+    grepAgrees: probe !== null && probe.available ? grepTop.has(top.file) : false,
+    symbolAgrees: symTokens.some((s) => queryLoose.has(s)),
+    pathAgrees: pathTokens.some((s) => queryLoose.has(s) && s.length >= 3),
+    channels: channelNames.length,
+    channelNames,
+    margin: marginOf(sorted),
+    consistent: consistency.consistent,
+  };
+}
+
+/** The verdict. `fallback: true` means "do not answer with this engine's hits; use the fallback". Pure. */
+export function assess(s: Signals, probeAvailable: boolean, t: Tuning): { confidence: Confidence; abstain: boolean; reason: string } {
+  const failed: string[] = [];
+  if (!s.consistent) failed.push("the top hit does not match the live file");
+  if (probeAvailable && s.coverage < t.minCoverage) failed.push(`only ${String(Math.round(s.coverage * 100))}% of the query's words occur anywhere in the code`);
+  const textual = s.grepAgrees || s.symbolAgrees || s.pathAgrees;
+  if (!textual) failed.push("no query word appears in the hit's symbol, path or (by plain text search) its file");
+  if (s.channels < t.minChannelsMedium && s.margin < t.minMargin) failed.push(`only ${String(s.channels)} independent channel(s) agree and the lead over the runner-up is thin`);
+  if (failed.length > 0) return { confidence: "low", abstain: true, reason: `Low confidence: ${failed.join("; ")}.` };
+  if (s.channels >= t.minChannelsHigh && textual && s.consistent) {
+    return { confidence: "high", abstain: false, reason: `High confidence: ${s.channelNames.join(" + ")} agree and the query's words point at the same place.` };
+  }
+  return { confidence: "medium", abstain: false, reason: "Medium confidence: the hit is consistent and supported by the text, but few channels agree." };
+}
