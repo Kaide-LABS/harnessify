@@ -81,6 +81,11 @@ function defaultHasWebSearch(p: ProviderId): boolean {
   return isTextCapable(a) && a.textCapabilities.webSearch;
 }
 
+function defaultNoFileAccess(p: ProviderId): boolean {
+  const a = ADAPTER_REGISTRY[p];
+  return isTextCapable(a) && a.textCapabilities.webContainment === "no-file-access";
+}
+
 /** Runs the research stage. Throws {@link StageError} for the loud failures the directive names. */
 export async function runResearchStage(input: ResearchStageInput): Promise<ResearchStageResult> {
   const { repoDir, runId, prd, config, events } = input;
@@ -108,7 +113,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
 
   const warnings: string[] = [];
   const hasWeb = input.hasWebSearch ?? defaultHasWebSearch;
-  const routing = chooseResearchProviders(config.providers.pair, hasWeb);
+  const routing = chooseResearchProviders(config.providers.pair, hasWeb, input.hasWebSearch === undefined ? defaultNoFileAccess : () => false);
   if (routing.routedAway) await events.emit("research_routed", { to: routing.researcher, reason: routing.reason });
 
   const researchDir = repoRelToAbs(repoDir, researchDirRel);

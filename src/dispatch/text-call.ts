@@ -2,6 +2,8 @@
 // way `runTurn` does (`{ ...process.env, ...invocation.env }`), spawn through the one sanctioned
 // `runProcess`, interpret. A provider that cannot do text calls is a modelled failure, not a throw.
 
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { InternalError } from "../domain/errors.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { AdapterRegistry } from "../ports/provider-adapter.ts";
@@ -9,6 +11,7 @@ import type { TextCall, TextCallResult } from "../ports/text-provider.ts";
 import { isTextCapable } from "../ports/text-provider.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { runProcess } from "../util/exec.ts";
+import { withoutCredentials, withoutOsaSecrets } from "../util/safe-env.ts";
 import type { EventSink } from "../osa/events.ts";
 
 /** Dependencies of {@link makeTextCall}; every field defaults to the real thing. */
@@ -49,17 +52,33 @@ export function makeTextCall(deps: TextCallDeps = {}): TextCall {
       const outcome = { ok: false, text: null, failure: new InternalError(`${provider} cannot run commands in a text call; route this call to a provider that can`, { provider }) };
       return { provider, outcome, durationMs: 0 };
     }
-    const effective = req.modelOverride === null ? { ...req, modelOverride: deps.modelOverrides?.[provider] ?? null } : req;
+    // CONTAINMENT (Suite 2). A call that can reach the open web reads attacker-controlled pages, so it must hold nothing
+    // worth stealing and nothing it could damage: it runs in a fresh EMPTY directory (not the repository, so no .env or
+    // source to read and send out), and with a credential-free environment. The adapters also drop the file-reading tools
+    // for such a call (Claude) or run it in a read-only sandbox (Codex).
+    const isolated = req.webSearch;
+    const scratch = isolated ? await mkdtemp(`${tmpdir()}/osa-web-`) : null;
+    const effective = {
+      ...req,
+      cwd: scratch ?? req.cwd,
+      modelOverride: req.modelOverride === null ? (deps.modelOverrides?.[provider] ?? null) : req.modelOverride,
+    };
     const invocation = adapter.buildTextInvocation(effective);
     const started = Date.now();
-    const raw = await spawn({
-      command: invocation.command,
-      args: invocation.args,
-      cwd: invocation.cwd,
-      env: { ...filteredProcessEnv(), ...invocation.env },
-      stdin: invocation.stdin,
-      timeoutMs: req.timeoutMs,
-    });
+    const baseEnv = req.webSearch || req.execute === true ? withoutCredentials(filteredProcessEnv()) : withoutOsaSecrets(filteredProcessEnv());
+    let raw;
+    try {
+      raw = await spawn({
+        command: invocation.command,
+        args: invocation.args,
+        cwd: invocation.cwd,
+        env: { ...baseEnv, ...invocation.env },
+        stdin: invocation.stdin,
+        timeoutMs: req.timeoutMs,
+      });
+    } finally {
+      if (scratch !== null) await rm(scratch, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined);
+    }
     const outcome = adapter.interpretTextResult(raw);
     const durationMs = Date.now() - started;
     await deps.events?.emit("text_call", {
@@ -67,6 +86,7 @@ export function makeTextCall(deps: TextCallDeps = {}): TextCall {
       purpose,
       ok: outcome.ok,
       webSearch: req.webSearch,
+      isolatedCwd: isolated,
       durationMs,
       failure: outcome.failure?.message ?? null,
     });

@@ -12,6 +12,7 @@ import { runProcess } from "../util/exec.ts";
 import { MULTI_LOOPR_DIR_NAME, chatLogPath, handoffPath } from "../util/paths.ts";
 import { assertNeutralCommits } from "../verify/commits.ts";
 import { stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
+import { withoutOsaSecrets } from "../util/safe-env.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
 import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
 import { captureGroundTruthBefore, reconcileHandoffRecord } from "./record.ts";
@@ -197,7 +198,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
 
   const ground = await captureGroundTruthBefore(req.repoDir);
   const invocation = deps.adapter.buildInvocation(req);
-  const env = { ...filteredProcessEnv(), ...invocation.env };
+  const env = { ...withoutOsaSecrets(filteredProcessEnv()), ...invocation.env };
   const spawn = deps.runProcessFn ?? runProcess;
 
   // ---- CAPTURE POINT 1 [DET, FM15]: before the spawn (PHASE_10_SPEC.md §6.4). ----

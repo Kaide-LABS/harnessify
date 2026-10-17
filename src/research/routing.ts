@@ -21,12 +21,19 @@ export interface ResearchRouting {
  * neither provider has web search (research would be unverifiable) or when the pair is not two distinct
  * providers (a same-provider "cross check" is a self-review, which OSA never does silently).
  */
-export function chooseResearchProviders(pair: readonly [ProviderId, ProviderId], hasWebSearch: (p: ProviderId) => boolean): ResearchRouting {
+export function chooseResearchProviders(
+  pair: readonly [ProviderId, ProviderId],
+  hasWebSearch: (p: ProviderId) => boolean,
+  /** True for a provider whose web-enabled call has NO file access at all (the researcher reads the most untrusted pages). */
+  hasNoFileAccess: (p: ProviderId) => boolean = () => false,
+): ResearchRouting {
   const [first, second] = pair;
   if (first === second) {
     throw new StageError(`Research needs two different providers (researcher and reviewer); got ${first} twice.`, { pair });
   }
-  const researcher = hasWebSearch(first) ? first : hasWebSearch(second) ? second : null;
+  const withWeb = [first, second].filter((p) => hasWebSearch(p));
+  // Prefer the provider that cannot read local files: it is the one fetching many attacker-controllable pages.
+  const researcher = withWeb.find((p) => hasNoFileAccess(p)) ?? withWeb[0] ?? null;
   if (researcher === null) {
     throw new StageError(
       `Neither ${first} nor ${second} has a built-in web search tool, so research cannot be done on a verifiable footing. ` +
@@ -41,6 +48,10 @@ export function chooseResearchProviders(pair: readonly [ProviderId, ProviderId],
     reviewer,
     routedAway,
     reviewerHasWebSearch: hasWebSearch(reviewer),
-    reason: routedAway ? `${first} has no built-in web search; research routed to ${second}.` : `${researcher} has built-in web search.`,
+    reason: routedAway
+      ? hasWebSearch(first)
+        ? `${second} researches because ${first} can read local files while browsing; ${second} cannot.`
+        : `${first} has no built-in web search; research routed to ${second}.`
+      : `${researcher} has built-in web search.`,
   };
 }

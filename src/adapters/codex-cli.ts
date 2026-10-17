@@ -66,7 +66,7 @@ function tryParseJsonlEvent(line: string): Record<string, unknown> | null {
  */
 export class CodexCliAdapter implements ProviderAdapter, TextCapableAdapter {
   readonly id: ProviderId = "codex-cli";
-  readonly textCapabilities: TextCapabilities = { webSearch: true, execute: true };
+  readonly textCapabilities: TextCapabilities = { webSearch: true, execute: true, webContainment: "read-only-files" };
 
   /** Delegates to the single, already-verified preflight assembly (FM9; PHASE_2_SPEC.md §1.5). */
   preflight(): Promise<PreflightReport> {
@@ -203,6 +203,8 @@ export class CodexCliAdapter implements ProviderAdapter, TextCapableAdapter {
     if (req.modelOverride !== null) {
       args.push("-c", `model="${req.modelOverride}"`);
     }
+    // A web-enabled call runs in an empty scratch directory (see makeTextCall), which is not a git repository.
+    if (req.webSearch) args.push("--skip-git-repo-check");
     args.push("--json", "-C", req.cwd, "-");
     return { command: "codex", args, env: {}, cwd: req.cwd, stdin: req.prompt };
   }

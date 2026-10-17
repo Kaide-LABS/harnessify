@@ -56,7 +56,10 @@ test("claude text call: read-only tools; web tools only when asked; prompt on st
   assert.equal(plain.stdin, "PROMPT-TEXT");
   assert.equal(plain.args[plain.args.indexOf("--tools") + 1], "Read,Glob,Grep");
   const web = a.buildTextInvocation(req({ webSearch: true, modelOverride: "m-x" }));
-  assert.equal(web.args[web.args.indexOf("--tools") + 1], "Read,Glob,Grep,WebSearch,WebFetch");
+  // Suite 2 / J-08: a web-enabled call gets ONLY the web tools (it used to also get Read,Glob,Grep, which let planted page text
+  // read a local file and send it out through a fetch). Contract tightened, not loosened.
+  assert.equal(web.args[web.args.indexOf("--tools") + 1], "WebSearch,WebFetch");
+  assert.ok(!/Read|Glob|Grep|Bash|Write|Edit/.test(web.args[web.args.indexOf("--tools") + 1] ?? ""));
   assert.equal(web.args[web.args.indexOf("--model") + 1], "m-x");
   assert.deepEqual(a.interpretTextResult(raw({ stdout: JSON.stringify({ type: "result", result: "hello" }) })), { ok: true, text: "hello", failure: null });
   assert.equal(a.interpretTextResult(raw({ stdout: JSON.stringify({ result: "x", is_error: true }) })).ok, false);

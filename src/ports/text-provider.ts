@@ -41,7 +41,12 @@ export interface TextCapabilities {
   /** The provider CLI exposes a built-in web search / fetch tool in print mode. */
   readonly webSearch: boolean;
   /** The provider CLI can run shell commands in print mode when asked ({@link TextRequest.execute}). */
-  readonly execute: boolean;
+  readonly execute: boolean;  /**
+   * What a WEB-ENABLED call can still reach on the local machine (Suite 2, live-verified): `no-file-access` = only web tools
+   * exist (Claude Code); `read-only-files` = a read-only sandbox that still lets the model read files outside its working
+   * directory (Codex CLI). Absent = assume the weaker `read-only-files`.
+   */
+  readonly webContainment?: "no-file-access" | "read-only-files";
 }
 
 /** An adapter that can also serve text calls. All three shipped adapters implement it. */
