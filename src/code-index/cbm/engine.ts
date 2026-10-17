@@ -164,7 +164,7 @@ export class CbmEngine implements CodeSearchEngine {
     const t0 = Date.now();
     const k = opts.k ?? 8;
     const tuning = this.o.tuning ?? DEFAULT_TUNING;
-    const use = { bm25: true, semantic: true, code: true, lexical: true, ...(this.o.channels ?? {}) };
+    const use = { bm25: true, semantic: true, code: true, lexical: true, trace: true, ...(this.o.channels ?? {}) };
     const per = this.o.perChannel ?? 15;
     const terms = queryTerms(query);
     const semTerms = terms.words.slice(0, 8);

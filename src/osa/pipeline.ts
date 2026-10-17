@@ -20,6 +20,8 @@ import { renderBabyPrd } from "./baby-prd.ts";
 import { FileEventSink } from "./events.ts";
 import type { EventSink } from "./events.ts";
 import { InjectionTracker } from "./untrusted.ts";
+import { runProcess } from "../util/exec.ts";
+import { TOKEN_CATEGORIES, TokenAccountant, accountedRunProcess, accountedTextCall } from "./tokens.ts";
 import { screenHits } from "../code-index/guard.ts";
 import { runIntake } from "./intake.ts";
 import type { IntakeFile } from "./intake.ts";
@@ -198,7 +200,10 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   await events.emit("run_started", { prompt_chars: opts.prompt.length, files: opts.files.length, unattended: opts.yes });
   await events.emit("config_loaded", { source: loaded.source, warnings: loaded.warnings });
 
-  const textCall = deps.textCall ?? makeTextCall({ events, ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}) });
+  // Token accounting (Suite 7a): every text exchange and every provider process is recorded by category, per phase and per run.
+  const acct = new TokenAccountant();
+  const rawTextCall = deps.textCall ?? makeTextCall({ events, runProcessFn: accountedRunProcess(runProcess, acct), ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}) });
+  const textCall = accountedTextCall(rawTextCall, acct);
   const files = await readAttachments(opts.repoDir, opts.files);
   // Project memory (WS8): read at intake so assumptions follow what this project has already decided.
   const readMemory = deps.readMemory ?? ((dir: string) => readMemoryForPrompt(dir, config.memory.readBudgetChars));
@@ -465,6 +470,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
 
   const hooks: DrivePhaseHooks = {
     beforePhase: async (ctx) => {
+      acct.setPhase(ctx.phase);
       await assertPrdUnchanged(opts.repoDir, runId, `before phase ${String(ctx.phase)}`, events, pinned);
     },
     afterPhase: async (ctx, result) => {
@@ -501,11 +507,13 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
       stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
       phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
       oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
+      await acct.emit(events, ctx.phase);
+      acct.setPhase(null);
       if (violation !== null) throw violation;
     },
   };
 
-  const driven = await runDrive(driveConfig, { ...(deps.drive ?? {}), hooks });
+  const driven = await runDrive(driveConfig, { ...(deps.drive ?? {}), runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct), hooks });
   warnings.push(...driven.warnings);
 
   // ---- application check: only a build that finished can be exercised; unmet criteria FAIL the run ----
@@ -549,6 +557,8 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     modelOverride: config.providers.modelOverrides?.[planner] ?? null,
   });
 
+  await acct.emit(events, null);
+  const tb = acct.breakdown(null);
   const summaryPath = await writeRunSummary(opts.repoDir, runId, {
     prd: outcome.prd,
     outcome: driven.ok && !applicationFailed ? "finished" : "stopped",
@@ -558,7 +568,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     specDecisions: plain.rewritten ? plain.bullets : [`${String(rawDecisions.length)} technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.`],
     research: { ...researchSummary, degradedCheck: research.crosscheck?.degraded ?? false },
     warnings,
-    technicalDetail: [...driven.problems, ...rawDecisions.map((d) => `decision: ${d}`)],
+    technicalDetail: [...driven.problems, ...rawDecisions.map((d) => `decision: ${d}`), `tokens (estimated): ${String(tb.total)} total -- ${TOKEN_CATEGORIES.map((c) => `${c} ${String(Math.round(tb.shares[c] * 100))}%`).join(", ")}`],
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
   });
   await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId} (multi-loopr)`, [summaryPath]);

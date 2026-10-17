@@ -47,6 +47,20 @@ test("no terms means an empty, available result; a git failure is reported as un
 test("only the first maxTerms (default 6) distinct terms are probed", async () => {
   const dir = await tree();
   const seen: string[] = [];
-  await probeTerms(dir, ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a7"], { spawn: (o) => { seen.push(o.args[o.args.length - 1] as string); return Promise.resolve({ exitCode: 1, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false }); } });
+  await probeTerms(dir, ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a7"], { spawn: (o) => { seen.push(o.args[o.args.indexOf("-e") + 1] as string); return Promise.resolve({ exitCode: 1, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false }); } });
   assert.deepEqual(seen.sort(), ["a1", "a2", "a3", "a4", "a5", "a6"]);
+});
+
+test("REGRESSION (first eval run): the index's own storage, dependency/build output and chat transcripts are never probed -- the index file contains every word of the codebase and used to be the top 'match' for every query", async () => {
+  const dir = await tree();
+  await mkdir(`${dir}/.osa/index`, { recursive: true });
+  await mkdir(`${dir}/node_modules/dep`, { recursive: true });
+  await mkdir(`${dir}/.multi-loopr/chat-log`, { recursive: true });
+  const everything = "lockNow hashPrd sha256String lock hash prd\n".repeat(50);
+  await writeFile(`${dir}/.osa/index/chunks.jsonl`, everything, "utf8");
+  await writeFile(`${dir}/node_modules/dep/index.js`, everything, "utf8");
+  await writeFile(`${dir}/.multi-loopr/chat-log/a.jsonl`, everything, "utf8");
+  const r = await probeTerms(dir, ["hash", "prd", "lock"]);
+  assert.equal(r.files[0]?.file, "src/lock.ts");
+  assert.ok(!r.files.some((f) => /^(?:\.osa|node_modules|\.multi-loopr)\//.test(f.file)), r.files.map((f) => f.file).join(", "));
 });

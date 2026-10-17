@@ -4,6 +4,17 @@
 
 import { runProcess } from "../util/exec.ts";
 
+/**
+ * Never searched: the index's own storage (it contains every word of the codebase, so it would "match" every query -- found by the first eval run,
+ * where it made the grep baseline return the index file first for 40 of 40 queries), dependency and build output, and raw chat transcripts.
+ */
+export const PROBE_EXCLUDES: readonly string[] = [".osa/index", ".git", "node_modules", "dist", "build", ".multi-loopr/chat-log", ".venv", "__pycache__"];
+
+/** `git grep` pathspec arguments that exclude {@link PROBE_EXCLUDES}. Pure. */
+export function excludeSpecs(): string[] {
+  return ["--", ".", ...PROBE_EXCLUDES.map((p) => `:(exclude)${p}`)];
+}
+
 /** A file the probe found terms in. */
 export interface ProbeFile {
   readonly file: string;
@@ -52,7 +63,7 @@ export async function probeTerms(dir: string, terms: readonly string[], opts: Pr
   let available = true;
   const results = await Promise.all(
     used.map(async (t) => {
-      const r = await spawn({ command: "git", args: ["grep", "--no-index", "-I", "-i", "-F", "-c", "-e", t], cwd: dir, timeoutMs: 20_000, noShellFallback: true });
+      const r = await spawn({ command: "git", args: ["grep", "--no-index", "-I", "-i", "-F", "-c", "-e", t, ...excludeSpecs()], cwd: dir, timeoutMs: 20_000, noShellFallback: true });
       return { t, r };
     }),
   );
