@@ -50,8 +50,13 @@ test("the shadow mirrors code AND gitignored spec artifacts, and NEVER secrets, 
   const repoDir = await fixture();
   const work = await mkdtemp(`${tmpdir()}/osa-shadow-`);
   const r = await syncShadow(repoDir, work);
-  const files = await listAll(shadowDirOf(work, repoDir));
+  // The shadow keeps its OWN private git history (snapshots, for CBM's detect_changes); that .git is not a mirrored file and is checked separately.
+  const files = (await listAll(shadowDirOf(work, repoDir))).filter((f) => !f.startsWith(".git/"));
   assert.deepEqual(files, [`.multi-loopr/runs/${RUN}/prd.lock.json`, "README.md", `runs/${RUN}/spec/PHASE_1_SPEC.md`, "src/app.ts"]);
+  const tracked = execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD"], { cwd: shadowDirOf(work, repoDir), encoding: "utf8" }).split(/\r?\n/).filter((l) => l !== "").sort();
+  assert.deepEqual(tracked, files, "the snapshot repository holds exactly the mirrored files: no secret, no ignore file, nothing of the user's .git");
+  assert.equal(typeof r.snapshot.head, "string");
+  assert.equal(r.snapshot.previous, null, "the first sync is the first snapshot");
   assert.equal(r.copied, 4);
   assert.equal(r.files, 4);
   assert.equal(await readFile(`${shadowDirOf(work, repoDir)}/src/app.ts`, "utf8"), "export const app = 1;\n");
@@ -91,4 +96,18 @@ test("staleAgainstManifest: a live edit is stale, a touch without a content chan
   assert.deepEqual(await staleAgainstManifest(repoDir, r.manifest, ["src/never-mirrored.ts"]), ["src/never-mirrored.ts"]);
   await rm(`${repoDir}/runs/${RUN}/spec/PHASE_1_SPEC.md`);
   assert.deepEqual(await staleAgainstManifest(repoDir, r.manifest, [`runs/${RUN}/spec/PHASE_1_SPEC.md`]), [`runs/${RUN}/spec/PHASE_1_SPEC.md`]);
+});
+
+test("snapshots: an unchanged sync adds no commit; an edit adds one and reports the previous snapshot; a git failure means null snapshots, never an error", async () => {
+  const repoDir = await fixture();
+  const work = await mkdtemp(`${tmpdir()}/osa-shadow-`);
+  const first = await syncShadow(repoDir, work);
+  const same = await syncShadow(repoDir, work);
+  assert.equal(same.snapshot.head, first.snapshot.head, "nothing changed: no new commit");
+  await writeFile(`${repoDir}/src/app.ts`, "export const app = 3;\n", "utf8");
+  const edit = await syncShadow(repoDir, work);
+  assert.notEqual(edit.snapshot.head, first.snapshot.head);
+  assert.equal(edit.snapshot.previous, first.snapshot.head, "the previous snapshot is the one before the edit");
+  const none = await syncShadow(repoDir, `${work}-nogit`, { spawn: () => Promise.resolve({ exitCode: 1, signal: null, stdout: "", stderr: "git: not found", durationMs: 1, timedOut: false }) });
+  assert.deepEqual(none.snapshot, { head: null, previous: null });
 });

@@ -19,7 +19,7 @@ import type { CbmRow } from "./client.ts";
 import { CbmSession } from "./session.ts";
 import type { CbmPaths } from "./session.ts";
 import { staleAgainstManifest, syncShadow } from "./shadow.ts";
-import type { ShadowManifest } from "./shadow.ts";
+import type { ShadowManifest, ShadowSnapshot } from "./shadow.ts";
 
 /** Why CBM could not be used (the caller falls back to the lexical engine and says so). */
 export class CbmUnavailableError extends Error {
@@ -83,6 +83,7 @@ export class CbmEngine implements CodeSearchEngine {
   private project = "";
   private shadowDir = "";
   private manifest: ShadowManifest | null = null;
+  private snapshot: ShadowSnapshot = { head: null, previous: null };
   private readonly channelCache = new Map<string, readonly [CbmRow[], CbmRow[], CbmRow[][], EngineAnswer | null, ProbeResult | null, TraceItem[]]>();
   private readonly outlineCache = new Map<string, Awaited<ReturnType<CbmClient["outline"]>>>();
   private closed = false;
@@ -118,6 +119,7 @@ export class CbmEngine implements CodeSearchEngine {
     const sync = await syncShadow(this.o.repoDir, this.o.paths.workDir);
     this.shadowDir = sync.shadowDir;
     this.manifest = sync.manifest;
+    this.snapshot = sync.snapshot;
     if (this.project === "" || sync.copied > 0 || sync.removed > 0 || this.needsReindex) {
       const idx = await this.client.index(sync.shadowDir, this.o.indexMode ?? "full");
       this.project = idx.project;
@@ -130,6 +132,20 @@ export class CbmEngine implements CodeSearchEngine {
   /** Changes the engine's behaviour in place (the eval and the tuning loop try many configurations against one warm index). */
   configure(patch: Partial<Pick<CbmEngineOptions, "tuning" | "guard" | "channels" | "perChannel" | "cacheChannels">>): void {
     this.o = { ...this.o, ...patch };
+  }
+
+  /** CBM's overview of the project: node and edge counts by kind, languages, packages, entry points (`get_architecture`). */
+  async architecture(): Promise<Record<string, unknown>> {
+    return this.client.architecture(this.project);
+  }
+
+  /**
+   * What changed between the last two index snapshots and what depends on it (`detect_changes`). CBM diffs git history, and the repository it
+   * indexes is OSA's shadow copy, so OSA keeps a private snapshot history there (one commit per refresh that changed something).
+   */
+  async changes(scope: "files" | "impact" | "tests" = "impact"): Promise<{ readonly since: string | null; readonly result: Record<string, unknown>; readonly note: string | null }> {
+    if (this.snapshot.previous === null) return { since: null, result: {}, note: "only one snapshot of the project has been indexed so far, so there is nothing to compare yet" };
+    return { since: this.snapshot.previous, result: await this.client.detectChanges(this.project, scope, this.snapshot.previous), note: null };
   }
 
   get projectName(): string {

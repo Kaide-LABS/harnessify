@@ -24,6 +24,10 @@ export const CodeSearchToolInput = z.strictObject({
   k: z.number().int().min(1).max(50).default(8),
   /** Bring the index up to date first (incremental; default true). Set false to search the index as it is. */
   refresh: z.boolean().default(true),
+  /** "search" (default) ranks code for `query`. "architecture" and "changes" are the graph views of the codebase-memory-mcp engine (index.engine "cbm"): the project overview, and what changed since the previous index with what depends on it. */
+  view: z.enum(["search", "architecture", "changes"]).default("search"),
+  /** For view "changes": the changed files, the symbols that depend on them ("impact"), or the tests to run. */
+  scope: z.enum(["files", "impact", "tests"]).default("impact"),
 });
 export type CodeSearchToolInput = z.infer<typeof CodeSearchToolInput>;
 
@@ -46,6 +50,8 @@ export const CodeSearchToolOutput = z.strictObject({
   /** True when the engine declined to trust its own top answer and handed over to the lexical index. */
   abstained: z.boolean(),
   reason: z.string(),
+  /** The graph view asked for (`view` other than "search"): `available` says whether the engine could answer, `note` why not. */
+  structure: z.strictObject({ available: z.boolean(), engine: z.string(), note: z.string().nullable(), data: z.unknown() }).optional(),
   /** What the refresh did, or `null` when `refresh` was false. */
   index: z.strictObject({ files: z.number().int(), chunks: z.number().int(), added: z.number().int(), changed: z.number().int(), removed: z.number().int() }).nullable(),
 });
@@ -67,15 +73,24 @@ export async function closeCodeSearchers(): Promise<void> {
 }
 
 /** Runs the search (shared by the tool handler and the CLI). */
-export async function runCodeSearch(input: CodeSearchToolInput): Promise<CodeSearchToolOutput> {
+export async function runCodeSearch(rawInput: z.input<typeof CodeSearchToolInput>): Promise<CodeSearchToolOutput> {
+  const input = CodeSearchToolInput.parse(rawInput);
   const { config } = await loadOsaConfig(input.repo_dir);
-  if (config.index.engine === "cbm") {
+  const searcherFor = (): CodeSearcher => {
     const key = `${input.repo_dir}|${JSON.stringify(config.index)}`;
     let searcher = searchers.get(key);
     if (searcher === undefined) {
       searcher = createCodeSearcher({ repoDir: input.repo_dir, index: config.index });
       searchers.set(key, searcher);
     }
+    return searcher;
+  };
+  if (input.view !== "search") {
+    const s = await searcherFor().structure(input.view, input.scope);
+    return { notice: CODE_SEARCH_NOTICE, hits: [], engine: s.engine, confidence: "unassessed", abstained: false, reason: s.note ?? `${input.view} view from the ${s.engine} engine`, index: null, structure: { available: s.available, engine: s.engine, note: s.note, data: s.data } };
+  }
+  if (config.index.engine === "cbm") {
+    const searcher = searcherFor();
     const answer = await searcher.search(input.query, { k: input.k, purpose: "code_search tool" });
     return { notice: CODE_SEARCH_NOTICE, hits: [...screenHits(answer.hits).hits], engine: answer.engine, confidence: answer.confidence, abstained: answer.abstained, reason: answer.reason, index: null };
   }

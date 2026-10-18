@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { isIndexable, listCandidateFiles } from "../indexer.ts";
 import { isSecretPath, isSpecArtifact, listSpecArtifacts } from "../spec-artifacts.ts";
 import { sha256File } from "../../util/hash.ts";
+import { runProcess } from "../../util/exec.ts";
 
 /** Per-file bookkeeping. */
 export interface ShadowFile {
@@ -38,6 +39,35 @@ export interface SyncResult {
   /** Paths copied or removed (for the index to refresh). */
   readonly changedPaths: readonly string[];
   readonly manifest: ShadowManifest;
+  /** The shadow's own git history (so CBM's `detect_changes` has something to diff): the commit now, and the one before it. Null when git is unavailable. */
+  readonly snapshot: ShadowSnapshot;
+}
+
+/** The shadow tree's two most recent snapshot commits. */
+export interface ShadowSnapshot {
+  readonly head: string | null;
+  readonly previous: string | null;
+}
+
+/**
+ * Commits the shadow's current content to the shadow's own private git repository (created on first use), but only when something changed since the
+ * last snapshot. The repository lives inside the shadow under CBM's allowed root, never in the user's project. Never throws: no git means no snapshots.
+ */
+export async function snapshotShadow(shadowDir: string, spawn: typeof runProcess = runProcess): Promise<ShadowSnapshot> {
+  const git = async (...args: string[]): Promise<{ ok: boolean; out: string }> => {
+    const r = await spawn({ command: "git", args: ["-c", "user.name=osa", "-c", "user.email=osa@localhost", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", ...args], cwd: shadowDir, timeoutMs: 60_000, noShellFallback: true });
+    return { ok: r.exitCode === 0, out: r.stdout.trim() };
+  };
+  const exists = await stat(`${shadowDir}/.git`).then(() => true, () => false);
+  if (!exists && !(await git("init", "-q", "-b", "main")).ok) return { head: null, previous: null };
+  if (!(await git("add", "-A")).ok) return { head: null, previous: null };
+  const before = await git("rev-parse", "--verify", "-q", "HEAD");
+  const dirty = !before.ok || !(await git("diff", "--cached", "--quiet")).ok;
+  if (dirty && !(await git("commit", "-q", "-m", "osa shadow snapshot", "--allow-empty")).ok) return { head: before.ok ? before.out : null, previous: null };
+  const head = await git("rev-parse", "--verify", "-q", "HEAD");
+  if (!head.ok) return { head: null, previous: null };
+  const previous = await git("rev-parse", "--verify", "-q", "HEAD~1");
+  return { head: head.out, previous: previous.ok ? previous.out : null };
 }
 
 /** Largest file mirrored (CBM has its own cap; this keeps the copy small). */
@@ -103,6 +133,8 @@ async function pruneEmptyDirs(root: string, rel: string): Promise<boolean> {
 export interface SyncOptions {
   readonly listFiles?: (repoDir: string) => Promise<string[]>;
   readonly maxBytes?: number;
+  /** Test seam for the git calls. */
+  readonly spawn?: typeof runProcess;
 }
 
 /** Brings the shadow in line with the repository (copy changed, remove vanished) and rewrites the manifest. */
@@ -158,7 +190,8 @@ export async function syncShadow(repoDir: string, workDir: string, opts: SyncOpt
   if (removed > 0) await pruneEmptyDirs(shadowDir, "");
   const manifest: ShadowManifest = { version: 1, repoDir, files, syncedAt: new Date().toISOString() };
   await writeFile(manifestPath, JSON.stringify(manifest), "utf8");
-  return { shadowDir, copied, removed, unchanged, files: Object.keys(files).length, changedPaths, manifest };
+  const snapshot = await snapshotShadow(shadowDir, opts.spawn);
+  return { shadowDir, copied, removed, unchanged, files: Object.keys(files).length, changedPaths, manifest, snapshot };
 }
 
 /** Which of `paths` no longer match the manifest (changed, deleted, or never mirrored)? Reads the LIVE files. */

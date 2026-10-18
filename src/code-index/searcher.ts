@@ -18,9 +18,19 @@ export interface SearchProvenance {
   readonly reason: string;
 }
 
+/** The answer to a structure question; `available` is false when the CBM engine is not the one configured or could not start. */
+export interface StructureAnswer {
+  readonly available: boolean;
+  readonly engine: string;
+  readonly note: string | null;
+  readonly data: unknown;
+}
+
 /** A search engine chosen by config, opened lazily on the first search. */
 export interface CodeSearcher {
   search(query: string, opts: { readonly k: number; readonly purpose: string }): Promise<EngineAnswer>;
+  /** The graph views only the CBM engine has: the project overview, and what changed since the previous index with what depends on it. */
+  structure(view: "architecture" | "changes", scope?: "files" | "impact" | "tests"): Promise<StructureAnswer>;
   close(): Promise<void>;
 }
 
@@ -102,6 +112,23 @@ export function createCodeSearcher(o: CodeSearcherOptions): CodeSearcher {
         purpose,
       });
       return answer;
+    },
+    async structure(view, scope = "impact") {
+      if (o.index.engine !== "cbm") return { available: false, engine: "lexical", note: "the architecture and change views need index.engine \"cbm\" (docs/osa/CBM_NOTES.md)", data: null };
+      const engine = await openCbm();
+      if (engine === null) return { available: false, engine: "lexical-fallback", note: `codebase-memory-mcp is not available (${unavailable ?? "unknown"})`, data: null };
+      const graph = engine as unknown as Partial<Pick<CbmEngine, "architecture" | "changes">>;
+      try {
+        await engine.refresh();
+        if (view === "architecture" && graph.architecture !== undefined) return { available: true, engine: "cbm", note: null, data: await graph.architecture() };
+        if (view === "changes" && graph.changes !== undefined) {
+          const c = await graph.changes(scope);
+          return { available: true, engine: "cbm", note: c.note, data: { since: c.since, scope, ...c.result } };
+        }
+        return { available: false, engine: "cbm", note: "this engine has no such view", data: null };
+      } catch (err) {
+        return { available: false, engine: "cbm", note: `the ${view} view failed: ${err instanceof Error ? err.message : String(err)}`, data: null };
+      }
     },
     async close() {
       const engine = cbm === null ? null : await cbm;

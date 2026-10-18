@@ -126,3 +126,29 @@ test("auto-inserted agent context carries the confidence: nothing is said when h
   assert.match(ctx, /Confidence: LOW/);
   assert.doesNotMatch(renderIndexContext(hits, 4, ""), /Confidence:/);
 });
+
+test("structure views (architecture, changes): unavailable without the cbm engine, passed through from it when configured, and a failure is an answer, not an error", async () => {
+  const dir = await repo();
+  const lexicalOnly = createCodeSearcher({ repoDir: dir, index: index() });
+  const none = await lexicalOnly.structure("architecture");
+  assert.equal(none.available, false);
+  assert.match(none.note ?? "", /index\.engine "cbm"/);
+
+  const graph = { ...fakeEngine(fakeAnswer()), architecture: () => Promise.resolve({ total_nodes: 15 }), changes: (scope: string) => Promise.resolve({ since: "abc", result: { changed_files: ["src/a.ts"], scope }, note: null }) };
+  const cfg = index({ engine: "cbm", cbm: { binaryPath: "b", workDir: "w" } });
+  const s = createCodeSearcher({ repoDir: dir, index: cfg, openCbm: () => Promise.resolve(graph as unknown as CodeSearchEngine) });
+  const arch = await s.structure("architecture");
+  assert.deepEqual([arch.available, arch.engine, (arch.data as { total_nodes: number }).total_nodes], [true, "cbm", 15]);
+  const ch = await s.structure("changes", "files");
+  assert.deepEqual(ch.data, { since: "abc", scope: "files", changed_files: ["src/a.ts"] });
+
+  const broken = createCodeSearcher({ repoDir: dir, index: cfg, openCbm: () => Promise.resolve({ ...graph, architecture: () => Promise.reject(new Error("pipe closed")) } as unknown as CodeSearchEngine) });
+  const failed = await broken.structure("architecture");
+  assert.equal(failed.available, false);
+  assert.match(failed.note ?? "", /pipe closed/);
+
+  const down = createCodeSearcher({ repoDir: dir, index: cfg, openCbm: () => Promise.reject(new Error("binary missing")) });
+  const unavailable = await down.structure("changes");
+  assert.equal(unavailable.available, false);
+  assert.match(unavailable.note ?? "", /not available.*binary missing/);
+});

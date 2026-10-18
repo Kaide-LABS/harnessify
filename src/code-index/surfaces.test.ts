@@ -132,3 +132,15 @@ test("pipeline: the build agents' context carries the ranked 'where to look firs
   assert.equal(off.ok, true);
   await assert.rejects(readFile(`${repoDir2}/.osa/index/meta.json`, "utf8"), "index.enabled=false builds no index");
 });
+
+test("code_search tool, view=architecture|changes: with the default (lexical) engine it says plainly that the graph views need index.engine \"cbm\" and returns no hits; the output still validates", async () => {
+  const repoDir = await tempGitRepo();
+  for (const view of ["architecture", "changes"] as const) {
+    const out = await runCodeSearch({ repo_dir: repoDir, query: "unused", view });
+    CodeSearchToolOutput.parse(out);
+    assert.deepEqual(out.hits, []);
+    assert.equal(out.structure?.available, false);
+    assert.match(out.structure?.note ?? "", /index\.engine "cbm"/);
+    assert.equal(out.engine, "lexical");
+  }
+});

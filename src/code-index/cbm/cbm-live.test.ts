@@ -128,3 +128,28 @@ test("LIVE 7c: stale reads -- edit, rename and delete are never served from the 
     await engine.close();
   }
 });
+
+test("LIVE 7e: architecture and change views -- the project overview works, and after an edit detect_changes names the changed file and the symbols (and tests) that depend on it", { skip, timeout: 300_000 }, async () => {
+  const repo = await tempGitRepo();
+  await put(repo, "src/core.ts", "export function computeTotal(items: number[]): number {\n  return items.reduce((a, b) => a + b, 0);\n}\n");
+  await put(repo, "src/report.ts", "import { computeTotal } from './core.ts';\nexport function renderReport(items: number[]): string {\n  return `total=${computeTotal(items)}`;\n}\n");
+  await put(repo, "src/report.test.ts", "import { renderReport } from './report.ts';\nexport function testReport(): boolean {\n  return renderReport([1, 2]) === 'total=3';\n}\n");
+  execFileSync("git", ["add", "-A"], { cwd: repo, stdio: "ignore" });
+  execFileSync("git", ["commit", "-q", "-m", "fixture"], { cwd: repo, stdio: "ignore" });
+  const engine = await openEngine(repo);
+  try {
+    const arch = await engine.architecture();
+    assert.ok(Number(arch["total_nodes"]) >= 6, "the overview counts the indexed symbols");
+    const first = await engine.changes("impact");
+    assert.equal(first.since, null, "one snapshot: nothing to compare");
+    await writeFile(`${repo}/src/core.ts`, "export function computeTotal(items: number[]): number {\n  return items.reduce((a, b) => a + b, 0) * 1;\n}\n", "utf8");
+    await engine.refresh();
+    const c = await engine.changes("impact");
+    assert.notEqual(c.since, null);
+    assert.deepEqual(c.result["changed_files"], ["src/core.ts"]);
+    const impacted = (c.result["impacted"] as { file: string }[]).map((i) => i.file).sort();
+    assert.deepEqual(impacted, ["src/report.test.ts", "src/report.ts"], "the caller and the test that calls the caller");
+  } finally {
+    await engine.close();
+  }
+});
