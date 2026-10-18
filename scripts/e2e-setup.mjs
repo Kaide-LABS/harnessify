@@ -13,6 +13,8 @@ const variants = {
   "cli-notrim": { index: CBM, trim: NOTRIM },
   "cli-neither": { index: { engine: "lexical" }, trim: NOTRIM },
   "app-full": { index: CBM, trim: TRIM },
+  "cli-nocbm2": { index: { engine: "lexical" }, trim: TRIM }, // rerun of cli-nocbm after the C5 fix stopped the first one
+  "cli-verify": { index: CBM, trim: TRIM }, // run 1 again after the verbatim-request fix
 };
 for (const [name, extra] of Object.entries(variants)) {
   const dir = `${root}/${name}`;
