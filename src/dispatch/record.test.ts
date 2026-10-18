@@ -15,7 +15,7 @@ import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
 import { checkC5ArtifactAttestation } from "../verify/continuity.ts";
 import { assertLooprArtifactsReferenced } from "./artifacts.ts";
-import { captureGroundTruthBefore, reconcileHandoffRecord } from "./record.ts";
+import { acceptCommitOnlyBlock, captureGroundTruthBefore, reconcileHandoffRecord } from "./record.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
 
@@ -468,4 +468,15 @@ test("C5 under core.autocrlf: a file the turn wrote with CRLF is attested in the
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+test("a 'blocked' turn whose only problem is that it could not run git commit is accepted as completed once OSA has committed its work -- and nothing else is (found by two live builds with 17 passing tests that stopped with D1_RUN_ERRORED)", () => {
+  const blocked = (over: Partial<HandoffRecord> = {}): HandoffRecord => draftRecord({ status: "blocked", halt: null, work_done: "Completed Part B; all 17 tests pass. Git staging and commit were attempted but git could not create .git/index.lock: permission denied.", next_steps: ["Commit the staged changes when git write access is available."], ...over });
+  const ok = acceptCommitOnlyBlock(blocked(), true);
+  assert.equal(ok.status, "completed");
+  assert.match(ok.work_done, /OSA note: this turn could not run git commit/);
+  assert.equal(acceptCommitOnlyBlock(blocked(), false).status, "blocked", "nothing was committed by OSA: still a block");
+  assert.equal(acceptCommitOnlyBlock(blocked({ halt: { code: "X", message: "stop" } }), true).status, "blocked", "an explicit halt signal is never overridden");
+  assert.equal(acceptCommitOnlyBlock(blocked({ work_done: "I could not finish Part B because the spec contradicts itself.", next_steps: ["Ask the author."] }), true).status, "blocked", "a block about something else still halts the run");
+  assert.equal(acceptCommitOnlyBlock(draftRecord({ status: "completed" }), true).status, "completed");
 });

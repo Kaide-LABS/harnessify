@@ -17,7 +17,7 @@ import { labelFailure } from "./failure-kind.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
 import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
-import { captureGroundTruthBefore, reconcileHandoffRecord } from "./record.ts";
+import { acceptCommitOnlyBlock, captureGroundTruthBefore, reconcileHandoffRecord } from "./record.ts";
 
 /** Dependencies {@link runTurn} needs beyond the pure `TurnRequest`. */
 export interface RunTurnDeps {
@@ -230,13 +230,13 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     return { outcome, record: null, chatLogWarnings };
   }
 
-  await captureTurnLeftovers(req);
+  const leftovers = await captureTurnLeftovers(req);
 
   const path = handoffPath(req.repoDir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
 
   let draft: HandoffRecord;
   try {
-    draft = await readHandoffRecord(path, { draft: true });
+    draft = acceptCommitOnlyBlock(await readHandoffRecord(path, { draft: true }), leftovers !== null);
   } catch (err) {
     if (err instanceof RelaySchemaError || err instanceof IsolationLeakError) {
       return { outcome: { ok: false, record: null, failure: err }, record: null, chatLogWarnings };

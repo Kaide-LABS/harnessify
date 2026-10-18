@@ -200,3 +200,19 @@ export async function reconcileHandoffRecord(
   }
   return result.data;
 }
+
+const COMMIT_BLOCK = /\b(?:git\s+(?:add|commit|index|staging)|index\.lock|\.git\b|could not (?:create a )?commit|unable to commit|commit(?:s|ting)?\s+(?:was|were|is|are)?\s*(?:blocked|denied|failed|not possible)|staging and commit)/i;
+
+/**
+ * A turn that did all its work but could not run `git commit` in its sandbox (Codex's workspace-write sandbox on Windows makes `.git` unwritable;
+ * the agent reports `blocked`, "git could not create .git/index.lock: permission denied") has not failed: OSA's own leftover capture has already
+ * committed the working tree. Such a turn is accepted as `completed`, with a note saying so. Only when ALL hold: the agent reports `blocked` with no
+ * halt signal, OSA captured and committed leftovers, and the agent's own words are about committing. Any other block still halts the run. Found by
+ * the live e2e runs: two finished builds (17 passing tests each) stopped with D1_RUN_ERRORED for exactly this. Pure.
+ */
+export function acceptCommitOnlyBlock(draft: HandoffRecord, leftoversCommitted: boolean): HandoffRecord {
+  if (draft.status !== "blocked" || draft.halt !== null || !leftoversCommitted) return draft;
+  const said = [draft.work_done, ...draft.next_steps, ...draft.open_questions].join("\n");
+  if (!COMMIT_BLOCK.test(said)) return draft;
+  return { ...draft, status: "completed", work_done: `${draft.work_done} (OSA note: this turn could not run git commit in its sandbox; OSA committed its working-tree changes for it.)` };
+}
