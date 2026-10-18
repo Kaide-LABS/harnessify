@@ -37,6 +37,11 @@ The brief said the spike's raw logs were unavailable. They are partly available:
 
 Coverage of spec-artifact kinds by CBM channel, measured on a fixture with every kind (`runs/<id>/…`, `.multi-loopr/runs/…`, `.osa/memory`, `docs/osa`, root `PHASE_N_SPEC.md`): the text-search channel (`search_code`) found **14 of 15**; the graph channel (`search_graph`) found 9 of 15 and missed YAML, hidden directories and lock/evidence JSON; `.jsonl` was found by neither. OSA's lexical index (which now indexes all of them) completes the coverage, and the engine always includes it as a channel.
 
-## 5. Open items
+## 5. Outcome and where the numbers are
 
-See `TEST_REPORT.md`: guard thresholds and the tuning log, the 7h pass-bar verdict, the stale-read verdict, the CBM + trim-1 measurements.
+- **Verdict: ships behind `index.engine: "cbm"`, default OFF.** Best tuned configuration: confident-wrong 10.0 % (bar 2 %) with 65 % abstentions; about 2x fewer tokens than grep + read at a 10-15 point accuracy cost; on greenfield builds the run-level saving is about 0. Tables, the full tuning log, the stale-read verdict and the comparison with the spike are in `TEST_REPORT.md`, Suite 7.
+- **Stale-read verdict (spike finding vi):** true of CBM alone, neutralised by OSA's hash check (zero stale reads served; the stale file is reported and a re-index scheduled).
+- **Shadow history:** since the architecture/change views were added, the shadow tree keeps its own private git history (one commit per refresh that changed something) so CBM's `detect_changes` has something to diff. It lives under the allowed root, never in the project.
+- **Footprint and install:** v0.12.1, 333,716,480-byte binary, 10-13 MB idle working set, 4-18 MB index databases, private cache under `C:osa-cbm`; `install.ps1` / `cbm install` were never run.
+- **To enable:** see `TEST_REPORT.md` section 5, item 5.
+
