@@ -80,3 +80,15 @@ out.push("What the guard's label means for the answer (CBM-alone arm):", "", "| 
 for (const [k, v] of Object.entries(split)) out.push(`| ${k} | ${String(v.n)} | ${String(v.correct)} | ${String(v.wrong)} | ${String(v.nf)} |`);
 out.push("");
 process.stdout.write(out.join("\n") + "\n");
+
+// Optional 5th argument: comma-separated tuning-run tags, printed as the 7f tuning log (one row per configuration tried, in order).
+if (process.argv[6] !== undefined) {
+  const lines = [];
+  for (const tag of process.argv[6].split(",")) {
+    const r = load(tag);
+    lines.push(`##### ${tag}`, "", "| configuration | recall@5 | MRR | top-1 | **CONFIDENT-WRONG** | abstains | recall when answered |", "|---|---:|---:|---:|---:|---:|---:|");
+    for (const o of r.overall) lines.push(`| ${o.config} | ${pct(o.agg.recallFile)} | ${o.agg.mrrFile.toFixed(3)} | ${pct(o.agg.top1File)} | **${pct(o.agg.confidentWrongRate)}** | ${pct(o.agg.abstainRate)} | ${pct(o.agg.recallWhenAnswered)} |`);
+    lines.push("");
+  }
+  process.stdout.write(lines.join("\n") + "\n");
+}

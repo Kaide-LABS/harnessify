@@ -67,10 +67,31 @@ export async function readRawIndex(repoDir: string): Promise<RawIndex> {
   }
 }
 
+/**
+ * Renames `from` onto `to`, retrying a few times when Windows says the target is momentarily in use (EPERM, EBUSY or EACCES: another process --
+ * the MCP server, the CLI, a virus scanner -- has the old file open). Found by two eval processes updating one index at once, which crashed
+ * with EPERM on the rename. Gives up after ~1.5 s and throws the last error. The sleep and the rename are injectable for the test.
+ */
+export async function renameWithRetry(from: string, to: string, deps: { readonly rename?: typeof rename; readonly sleep?: (ms: number) => Promise<void>; readonly attempts?: number } = {}): Promise<void> {
+  const doRename = deps.rename ?? rename;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const attempts = deps.attempts ?? 10;
+  for (let i = 1; ; i++) {
+    try {
+      await doRename(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (i >= attempts || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) throw err;
+      await sleep(25 * i);
+    }
+  }
+}
+
 async function atomicWrite(path: string, content: string): Promise<void> {
   const tmp = `${path}.${String(process.pid)}.tmp`;
   await writeFile(tmp, content, "utf8");
-  await rename(tmp, path);
+  await renameWithRetry(tmp, path);
 }
 
 /** Bumped by every {@link writeIndex} in this process, so a cache keyed by {@link indexStamp} can never miss an update made here. */

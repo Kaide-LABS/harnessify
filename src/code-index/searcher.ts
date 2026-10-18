@@ -6,7 +6,7 @@
 import { CbmEngine } from "./cbm/engine.ts";
 import { LexicalEngine } from "./engine.ts";
 import type { CodeSearchEngine, EngineAnswer } from "./engine.ts";
-import { TUNED_TUNING } from "./fusion.ts";
+import { TUNED_PER_CHANNEL, TUNED_TUNING } from "./fusion.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import type { EventSink } from "../osa/events.ts";
 
@@ -71,6 +71,7 @@ export function createCodeSearcher(o: CodeSearcherOptions): CodeSearcher {
               paths: { binaryPath: o.index.cbm.binaryPath, workDir: o.index.cbm.workDir },
               indexMode: o.index.cbm.indexMode,
               tuning: TUNED_TUNING,
+              perChannel: TUNED_PER_CHANNEL,
               lexical,
             });
       } catch (err) {

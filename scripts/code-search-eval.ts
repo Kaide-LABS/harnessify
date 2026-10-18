@@ -4,7 +4,7 @@
 //   node scripts/code-search-eval.ts --configs grep,lexical,cbm-bm25,cbm-semantic,cbm-guarded --out <dir> [--tag name] [--tuning file.json] [--ids osa-01,osa-02] [--k 5]
 //   node scripts/code-search-eval.ts --tunings tunings.json --out <dir> --tag tuning-1      (the tuning loop; see below)
 //
-// A tunings file is a JSON array of { "name": "...", "config": "cbm-guarded" (default), "tuning": { ...partial Tuning, "weights": { ... } } }.
+// A tunings file is a JSON array of { "name": "...", "config": "cbm-guarded" (default), "tuning": { ...partial Tuning, "weights": { ... } }, "per": per-channel result size }.
 // Each entry is one row of the tuning log; the raw CBM channel results are fetched ONCE per question and re-fused under every entry, so changing
 // one lever and re-running costs seconds. Entries run in order and each is a complete configuration (nothing carries over from the one before).
 //
@@ -36,6 +36,7 @@ const tag = arg("tag", new Date().toISOString().replace(/[:.]/g, "-"));
 const k = Number(arg("k", "5"));
 const cbmWork = arg("cbm-work", "C:/osa-cbm");
 const idFilter = arg("ids", "") === "" ? null : new Set(arg("ids", "").split(","));
+const globalPer = Number(arg("per", "15"));
 const globalTuning = merge(arg("tuning", "") === "" ? {} : (JSON.parse(readFileSync(arg("tuning", ""), "utf8")) as TuningPatch));
 
 const ALL: Record<ChannelName, boolean> = { bm25: true, semantic: true, code: true, lexical: true, trace: true };
@@ -53,12 +54,14 @@ interface Run {
   readonly label: string;
   readonly base: string;
   readonly tuning: Tuning;
+  /** Per-channel result size (the "result cap" lever); default is the engine's. */
+  readonly per?: number;
 }
 let runs: Run[];
 const tuningsFile = arg("tunings", "");
 if (tuningsFile !== "") {
-  const entries = JSON.parse(readFileSync(tuningsFile, "utf8")) as { name: string; config?: string; tuning?: TuningPatch }[];
-  runs = entries.map((e) => ({ label: e.name, base: e.config ?? "cbm-guarded", tuning: merge(e.tuning ?? {}) }));
+  const entries = JSON.parse(readFileSync(tuningsFile, "utf8")) as { name: string; config?: string; tuning?: TuningPatch; per?: number }[];
+  runs = entries.map((e) => ({ label: e.name, base: e.config ?? "cbm-guarded", tuning: merge(e.tuning ?? {}), ...(e.per !== undefined ? { per: e.per } : {}) }));
 } else {
   runs = arg("configs", "grep,lexical,cbm-bm25,cbm-semantic,cbm-guarded").split(",").filter((c) => c !== "").map((c) => ({ label: c, base: c, tuning: globalTuning }));
 }
@@ -85,7 +88,7 @@ for (const repo of repos) {
     if (run.base === "grep") engine = grep;
     else if (run.base === "lexical") engine = lexical;
     else if (cbm !== null && CBM_CONFIGS[run.base] !== undefined) {
-      cbm.configure({ ...(CBM_CONFIGS[run.base] as Pick<CbmEngineOptions, "guard" | "channels">), tuning: run.tuning });
+      cbm.configure({ ...(CBM_CONFIGS[run.base] as Pick<CbmEngineOptions, "guard" | "channels">), tuning: run.tuning, perChannel: run.per ?? globalPer });
       engine = cbm;
     } else throw new Error(`unknown config ${run.base}`);
     for (const label of labels.filter((l) => l.repo === repo)) {

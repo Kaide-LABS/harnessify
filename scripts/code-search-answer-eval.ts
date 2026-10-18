@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { runProcess } from "../src/util/exec.ts";
 import { CbmEngine } from "../src/code-index/cbm/engine.ts";
 import { GrepEngine, LexicalEngine } from "../src/code-index/engine.ts";
-import { TUNED_TUNING } from "../src/code-index/fusion.ts";
+import { TUNED_PER_CHANNEL, TUNED_TUNING } from "../src/code-index/fusion.ts";
 import type { Label } from "../src/code-index/eval-score.ts";
 import { OsaConfig } from "../src/domain/osa-config.ts";
 import { estimateTokens } from "../src/trim/trimmer.ts";
@@ -94,7 +94,7 @@ for (const repo of [...new Set(labels.map((l) => l.repo))]) {
   const root = `${snapshots}/${repo}`;
   const lexical = new LexicalEngine(root);
   const grep = new GrepEngine(root);
-  const cbm = ARMS.some((a) => a.startsWith("cbm")) ? await CbmEngine.open({ repoDir: root, paths: { binaryPath: "C:/osa-cbm/bin/codebase-memory-mcp.exe", workDir: "C:/osa-cbm" }, lexical, tuning: TUNED_TUNING }) : null;
+  const cbm = ARMS.some((a) => a.startsWith("cbm")) ? await CbmEngine.open({ repoDir: root, paths: { binaryPath: "C:/osa-cbm/bin/codebase-memory-mcp.exe", workDir: "C:/osa-cbm" }, lexical, tuning: TUNED_TUNING, perChannel: TUNED_PER_CHANNEL }) : null;
   for (const label of labels.filter((l) => l.repo === repo)) {
     // Build every arm's context sequentially (the CBM session is single-threaded); the provider calls then run in parallel.
     const contexts = new Map<string, { text: string; engine: string }>();

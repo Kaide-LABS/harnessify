@@ -69,8 +69,9 @@ export const DEFAULT_TUNING: Tuning = {
   docPenalty: 1,
 };
 
-/** The winning configuration of the 7f tuning log (docs/osa/TEST_REPORT.md, rows U1-U6): test files demoted, text-search channel weighted up,
-semantic down, flatter fusion, and a high score-margin floor that makes the engine abstain rather than answer when its top two hits are close. */
+/** The winning configuration of the 7f tuning log (docs/osa/TEST_REPORT.md, rows U1-U6 and V2): test files demoted, text-search channel weighted up,
+semantic down, flatter fusion, and a high score-margin floor that makes the engine abstain rather than answer when its top two hits are close.
+Used with {@link TUNED_PER_CHANNEL} results per channel. */
 export const TUNED_TUNING: Tuning = {
   ...DEFAULT_TUNING,
   weights: { ...DEFAULT_TUNING.weights, code: 2.5, semantic: 0.3 },
@@ -78,6 +79,9 @@ export const TUNED_TUNING: Tuning = {
   testPenalty: 0.35,
   minMargin: 0.4,
 };
+
+/** How many results each CBM channel contributes to the fusion in the tuned configuration (the engine's own default is 15). */
+export const TUNED_PER_CHANNEL = 25;
 
 /** Merges overlapping regions of the same file into one candidate, recording each channel's best rank for it. Pure. */
 export function mergeCandidates(lists: readonly { channel: ChannelName; items: readonly { file: string; startLine: number; endLine: number; symbol: string | null; label?: string; codeTerms?: number }[] }[]): Candidate[] {

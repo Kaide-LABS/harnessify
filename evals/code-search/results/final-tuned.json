@@ -1,0 +1,2406 @@
+{
+ "tag": "final-tuned",
+ "at": "2026-10-18T03:32:32.338Z",
+ "k": 5,
+ "runs": [
+  {
+   "label": "cbm-guarded",
+   "base": "cbm-guarded",
+   "tuning": {
+    "weights": {
+     "bm25": 1,
+     "semantic": 0.3,
+     "code": 2.5,
+     "lexical": 1,
+     "trace": 3
+    },
+    "rrfK": 60,
+    "grepWeight": 0.6,
+    "minChannelsHigh": 2,
+    "minChannelsMedium": 2,
+    "minMargin": 0.4,
+    "minCoverage": 0.5,
+    "agreeTopN": 3,
+    "grepTopFiles": 5,
+    "testPenalty": 0.35,
+    "definitionBoost": 1.4,
+    "docBoost": 1,
+    "docPenalty": 1
+   }
+  }
+ ],
+ "queries": 40,
+ "overall": [
+  {
+   "config": "cbm-guarded",
+   "agg": {
+    "n": 40,
+    "recallFile": 0.55,
+    "recallStrict": 0.45,
+    "mrrFile": 0.41,
+    "mrrStrict": 0.3375,
+    "top1File": 0.325,
+    "wrongTopRate": 0.675,
+    "confidentWrongRate": 0.15,
+    "abstainRate": 0.625,
+    "recallWhenAnswered": 0.8666666666666667,
+    "answeredRate": 0.375,
+    "tokensMean": 617.575,
+    "msMedian": 1809
+   }
+  }
+ ],
+ "byKind": {
+  "exact-name": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 8,
+     "recallFile": 1,
+     "recallStrict": 1,
+     "mrrFile": 1,
+     "mrrStrict": 1,
+     "top1File": 1,
+     "wrongTopRate": 0,
+     "confidentWrongRate": 0,
+     "abstainRate": 0,
+     "recallWhenAnswered": 1,
+     "answeredRate": 1,
+     "tokensMean": 647,
+     "msMedian": 1683
+    }
+   }
+  ],
+  "paraphrase": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 8,
+     "recallFile": 0.375,
+     "recallStrict": 0.25,
+     "mrrFile": 0.14583333333333331,
+     "mrrStrict": 0.08333333333333333,
+     "top1File": 0,
+     "wrongTopRate": 1,
+     "confidentWrongRate": 0.25,
+     "abstainRate": 0.75,
+     "recallWhenAnswered": 1,
+     "answeredRate": 0.25,
+     "tokensMean": 583,
+     "msMedian": 1543.5
+    }
+   }
+  ],
+  "concept": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 6,
+     "recallFile": 0.16666666666666666,
+     "recallStrict": 0.16666666666666666,
+     "mrrFile": 0.05555555555555555,
+     "mrrStrict": 0.05555555555555555,
+     "top1File": 0,
+     "wrongTopRate": 1,
+     "confidentWrongRate": 0.16666666666666666,
+     "abstainRate": 0.8333333333333334,
+     "recallWhenAnswered": 0,
+     "answeredRate": 0.16666666666666666,
+     "tokensMean": 630.6666666666666,
+     "msMedian": 1718
+    }
+   }
+  ],
+  "call-path": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 7,
+     "recallFile": 0.5714285714285714,
+     "recallStrict": 0.42857142857142855,
+     "mrrFile": 0.38571428571428573,
+     "mrrStrict": 0.2857142857142857,
+     "top1File": 0.2857142857142857,
+     "wrongTopRate": 0.7142857142857143,
+     "confidentWrongRate": 0.42857142857142855,
+     "abstainRate": 0.42857142857142855,
+     "recallWhenAnswered": 0.75,
+     "answeredRate": 0.5714285714285714,
+     "tokensMean": 620,
+     "msMedian": 1790
+    }
+   }
+  ],
+  "cross-file": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 6,
+     "recallFile": 0.3333333333333333,
+     "recallStrict": 0.16666666666666666,
+     "mrrFile": 0.3333333333333333,
+     "mrrStrict": 0.16666666666666666,
+     "top1File": 0.3333333333333333,
+     "wrongTopRate": 0.6666666666666666,
+     "confidentWrongRate": 0,
+     "abstainRate": 1,
+     "recallWhenAnswered": null,
+     "answeredRate": 0,
+     "tokensMean": 631.6666666666666,
+     "msMedian": 1991.5
+    }
+   }
+  ],
+  "spec-artifact": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 5,
+     "recallFile": 0.8,
+     "recallStrict": 0.6,
+     "mrrFile": 0.44000000000000006,
+     "mrrStrict": 0.3,
+     "top1File": 0.2,
+     "wrongTopRate": 0.8,
+     "confidentWrongRate": 0,
+     "abstainRate": 1,
+     "recallWhenAnswered": null,
+     "answeredRate": 0,
+     "tokensMean": 589.8,
+     "msMedian": 2077
+    }
+   }
+  ]
+ },
+ "byRepo": {
+  "osa": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 14,
+     "recallFile": 0.7142857142857143,
+     "recallStrict": 0.6428571428571429,
+     "mrrFile": 0.5952380952380952,
+     "mrrStrict": 0.48809523809523814,
+     "top1File": 0.5,
+     "wrongTopRate": 0.5,
+     "confidentWrongRate": 0.14285714285714285,
+     "abstainRate": 0.5714285714285714,
+     "recallWhenAnswered": 0.8333333333333334,
+     "answeredRate": 0.42857142857142855,
+     "tokensMean": 523,
+     "msMedian": 1840.5
+    }
+   }
+  ],
+  "hostel": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 13,
+     "recallFile": 0.46153846153846156,
+     "recallStrict": 0.38461538461538464,
+     "mrrFile": 0.33333333333333337,
+     "mrrStrict": 0.2948717948717949,
+     "top1File": 0.23076923076923078,
+     "wrongTopRate": 0.7692307692307693,
+     "confidentWrongRate": 0.23076923076923078,
+     "abstainRate": 0.5384615384615384,
+     "recallWhenAnswered": 0.8333333333333334,
+     "answeredRate": 0.46153846153846156,
+     "tokensMean": 650.6923076923077,
+     "msMedian": 1169
+    }
+   }
+  ],
+  "hms": [
+   {
+    "config": "cbm-guarded",
+    "agg": {
+     "n": 13,
+     "recallFile": 0.46153846153846156,
+     "recallStrict": 0.3076923076923077,
+     "mrrFile": 0.2871794871794872,
+     "mrrStrict": 0.21794871794871795,
+     "top1File": 0.23076923076923078,
+     "wrongTopRate": 0.7692307692307693,
+     "confidentWrongRate": 0.07692307692307693,
+     "abstainRate": 0.7692307692307693,
+     "recallWhenAnswered": 1,
+     "answeredRate": 0.23076923076923078,
+     "tokensMean": 686.3076923076923,
+     "msMedian": 3265
+    }
+   }
+  ]
+ },
+ "scores": [
+  {
+   "id": "osa-01",
+   "repo": "osa",
+   "kind": "exact-name",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 378,
+   "ms": 3295,
+   "returned": [
+    "src/research/routing.ts:24-25",
+    "src/agents/lateral-architecture.ts:50-53",
+    "src/research/stage.ts:85-213",
+    "src/agents/application.ts:162-162",
+    "src/osa/terminal.ts:30-32"
+   ]
+  },
+  {
+   "id": "osa-02",
+   "repo": "osa",
+   "kind": "exact-name",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 425,
+   "ms": 1653,
+   "returned": [
+    "src/verify/commits.ts:57-58",
+    "src/dispatch/turn.ts:86-104",
+    "src/dispatch/artifacts.ts:89-94",
+    "multi-loopr-PRD.md:576-577",
+    "src/dispatch/artifacts.ts:56-62"
+   ]
+  },
+  {
+   "id": "osa-03",
+   "repo": "osa",
+   "kind": "exact-name",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 237,
+   "ms": 1713,
+   "returned": [
+    "src/verify/preflight.ts:234-237",
+    "src/verify/preflight.ts:346-346",
+    "src/adapters/codex-cli.ts:211-212",
+    "src/adapters/codex-cli.ts:127-127",
+    "src/verify/git.ts:26-37"
+   ]
+  },
+  {
+   "id": "osa-04",
+   "repo": "osa",
+   "kind": "paraphrase",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 3,
+   "strictRank": 3,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 471,
+   "ms": 1030,
+   "returned": [
+    "src/code-index/tokenize.ts:78-79",
+    "src/osa/baby-prd.ts:29-78",
+    "src/osa/lock.ts:151-166",
+    "src/osa/lock.ts:39-41",
+    "src/util/hash.ts:15-29"
+   ]
+  },
+  {
+   "id": "osa-05",
+   "repo": "osa",
+   "kind": "paraphrase",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 419,
+   "ms": 1853,
+   "returned": [
+    "src/dispatch/driver-state.ts:89-89",
+    "src/code-index/tokenize.ts:1-53",
+    "src/osa/terminal.ts:25-26",
+    "src/dispatch/driver-state.ts:40-47",
+    "docs/osa/CURRENT_STATE.md:123-127"
+   ]
+  },
+  {
+   "id": "osa-06",
+   "repo": "osa",
+   "kind": "paraphrase",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 765,
+   "ms": 2089,
+   "returned": [
+    "src/mcp/tools/run.ts:61-77",
+    "src/mcp/tools/run.ts:36-48",
+    "PHASE_11_SPEC.md:1015-1025",
+    "docs/osa/CONFLICTS.md:265-312",
+    "src/mcp/tools/run.ts:49-60"
+   ]
+  },
+  {
+   "id": "osa-07",
+   "repo": "osa",
+   "kind": "concept",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 665,
+   "ms": 2254,
+   "returned": [
+    "src/mcp/tools/code-search.ts:40-47",
+    "src/mcp/tools/code-search.ts:59-62",
+    "src/mcp/tools/code-search.ts:24-39",
+    "src/mcp/tools/code-search.ts:48-58",
+    ".claude/agents/loopr-step14.md:72-94"
+   ]
+  },
+  {
+   "id": "osa-08",
+   "repo": "osa",
+   "kind": "concept",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 798,
+   "ms": 1091,
+   "returned": [
+    "src/util/paths.ts:78-88",
+    "src/osa/lock.ts:151-176",
+    "multi-loopr-PRD.md:2450-2461",
+    "src/osa/baby-prd.ts:29-78",
+    "src/dispatch/artifacts.ts:89-113"
+   ]
+  },
+  {
+   "id": "osa-09",
+   "repo": "osa",
+   "kind": "call-path",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 1,
+   "strictRank": 2,
+   "topFileOk": true,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 530,
+   "ms": 2069,
+   "returned": [
+    "src/verify/preflight.ts:409-420",
+    "src/adapters/antigravity-cli.ts:64-66",
+    "src/ports/provider-adapter.ts:35-58",
+    "src/dispatch/turn.test.ts:97-99",
+    "examples/toy-build/loopr/baby_prd.md:15-22"
+   ]
+  },
+  {
+   "id": "osa-10",
+   "repo": "osa",
+   "kind": "call-path",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 674,
+   "ms": 1125,
+   "returned": [
+    "src/osa/pipeline.ts:413-422",
+    "src/cli/index-cmd.ts:35-40",
+    "src/mcp/tools/code-search.ts:48-56",
+    "src/code-index/search.ts:71-78",
+    "src/code-index/search.ts:109-122"
+   ]
+  },
+  {
+   "id": "osa-11",
+   "repo": "osa",
+   "kind": "cross-file",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 1,
+   "strictRank": null,
+   "topFileOk": true,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 328,
+   "ms": 2209,
+   "returned": [
+    "src/osa/lock.ts:36-38",
+    "src/osa/lock.ts:39-43",
+    "src/osa/lock.ts:98-99",
+    "multi-loopr-PRD.md:532-554",
+    "src/util/lock.ts:225-227"
+   ]
+  },
+  {
+   "id": "osa-12",
+   "repo": "osa",
+   "kind": "cross-file",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 574,
+   "ms": 1774,
+   "returned": [
+    "src/memory/derive.ts:115-117",
+    "src/cli/memory-cmd.ts:13-17",
+    "src/mcp/tools/memory.ts:56-59",
+    "src/memory/derive.ts:103-114",
+    "docs/osa/CURRENT_STATE.md:42-75"
+   ]
+  },
+  {
+   "id": "osa-13",
+   "repo": "osa",
+   "kind": "spec-artifact",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 2,
+   "strictRank": 2,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 722,
+   "ms": 1828,
+   "returned": [
+    "src/adapters/antigravity-cli.ts:59-62",
+    "docs/osa/ANTIGRAVITY.md:40-47",
+    "multi-loopr-PRD.md:3102-3124",
+    "PHASE_11_SPEC.md:403-425",
+    "PHASE_11_SPEC.md:520-592"
+   ]
+  },
+  {
+   "id": "osa-14",
+   "repo": "osa",
+   "kind": "spec-artifact",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 2,
+   "strictRank": 2,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 336,
+   "ms": 2077,
+   "returned": [
+    "src/osa/lock.ts:64-67",
+    "README.md:106-112",
+    "src/osa/lock.ts:36-38",
+    "src/osa/lock.ts:39-43",
+    "src/osa/lock.ts:98-99"
+   ]
+  },
+  {
+   "id": "hostel-01",
+   "repo": "hostel",
+   "kind": "exact-name",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 780,
+   "ms": 782,
+   "returned": [
+    "engine/retention.py:10-25",
+    "app/mock.py:233-237",
+    "app/audit.py:9-34",
+    "app/mock.py:124-208",
+    "engine/explain.py:40-61"
+   ]
+  },
+  {
+   "id": "hostel-02",
+   "repo": "hostel",
+   "kind": "exact-name",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 962,
+   "ms": 693,
+   "returned": [
+    "policy/compile.py:201-215",
+    "policy/compile.py:181-198",
+    "policy/compile.py:242-267",
+    "policy/AUDIT.md:5-21",
+    "app/main.py:221-233"
+   ]
+  },
+  {
+   "id": "hostel-03",
+   "repo": "hostel",
+   "kind": "exact-name",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 716,
+   "ms": 1027,
+   "returned": [
+    "app/audit.py:37-42",
+    "app/view.py:78-83",
+    "app/main.py:321-328",
+    "app/audit.py:9-34",
+    "engine/allocate.py:18-163"
+   ]
+  },
+  {
+   "id": "hostel-04",
+   "repo": "hostel",
+   "kind": "paraphrase",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 694,
+   "ms": 1234,
+   "returned": [
+    "app/test_app.py:126-136",
+    "app/test_app.py:139-157",
+    "tests/test_engine.py:152-159",
+    "tests/test_engine.py:506-530",
+    "app/test_app.py:588-596"
+   ]
+  },
+  {
+   "id": "hostel-05",
+   "repo": "hostel",
+   "kind": "paraphrase",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 3,
+   "strictRank": 3,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 316,
+   "ms": 880,
+   "returned": [
+    "policy/prompts.py:50-51",
+    "policy/prompts.py:54-61",
+    "policy/compile.py:288-294",
+    "policy/compile.py:81-84",
+    "policy/compile.py:270-279"
+   ]
+  },
+  {
+   "id": "hostel-06",
+   "repo": "hostel",
+   "kind": "paraphrase",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 2,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 692,
+   "ms": 1176,
+   "returned": [
+    "tests/test_engine.py:463-487",
+    "engine/allocate.py:264-270",
+    "specs/session-c-prd.md:139-146",
+    "tests/test_engine.py:601-621",
+    "shared/models.py:17-27"
+   ]
+  },
+  {
+   "id": "hostel-07",
+   "repo": "hostel",
+   "kind": "concept",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 517,
+   "ms": 1182,
+   "returned": [
+    "CONTRACT.md:5-7",
+    "shared/models.py:70-76",
+    "app/main.py:140-141",
+    "specs/session-a-prd.md:7-9",
+    "tests/test_engine.py:162-177"
+   ]
+  },
+  {
+   "id": "hostel-08",
+   "repo": "hostel",
+   "kind": "concept",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 378,
+   "ms": 1169,
+   "returned": [
+    "tests/test_policy.py:229-232",
+    "tests/test_policy.py:221-228",
+    "app/test_app.py:126-136",
+    "app/main.py:87-93",
+    "app/test_app.py:337-339"
+   ]
+  },
+  {
+   "id": "hostel-09",
+   "repo": "hostel",
+   "kind": "call-path",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 2,
+   "strictRank": 2,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 338,
+   "ms": 660,
+   "returned": [
+    "engine/explain.py:64-67",
+    "engine/allocate.py:273-311",
+    "tests/test_engine.py:193-196",
+    "policy/prompts.py:50-51",
+    "tests/test_engine.py:90-113"
+   ]
+  },
+  {
+   "id": "hostel-10",
+   "repo": "hostel",
+   "kind": "call-path",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 835,
+   "ms": 724,
+   "returned": [
+    "app/audit.py:37-42",
+    "app/test_app.py:407-413",
+    "app/test_app.py:46-58",
+    "app/test_app.py:78-84",
+    "app/test_app.py:556-566"
+   ]
+  },
+  {
+   "id": "hostel-11",
+   "repo": "hostel",
+   "kind": "cross-file",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 713,
+   "ms": 1379,
+   "returned": [
+    "app/test_app.py:126-136",
+    "tests/test_engine.py:152-159",
+    "tests/test_engine.py:162-177",
+    "specs/session-c-prd.md:11-23",
+    "specs/session-c-prd.md:110-119"
+   ]
+  },
+  {
+   "id": "hostel-12",
+   "repo": "hostel",
+   "kind": "cross-file",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 769,
+   "ms": 1361,
+   "returned": [
+    "app/test_app.py:556-566",
+    "app/test_app.py:322-334",
+    "app/test_app.py:78-84",
+    "tests/test_engine.py:306-318",
+    "specs/session-a-prd.md:85-93"
+   ]
+  },
+  {
+   "id": "hostel-13",
+   "repo": "hostel",
+   "kind": "spec-artifact",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 749,
+   "ms": 1272,
+   "returned": [
+    "engine/allocate.py:199-206",
+    "tests/test_engine.py:506-530",
+    "tests/test_engine.py:19-52",
+    "tests/test_engine.py:463-487",
+    "app/test_app.py:139-157"
+   ]
+  },
+  {
+   "id": "hms-01",
+   "repo": "hms",
+   "kind": "exact-name",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 877,
+   "ms": 2240,
+   "returned": [
+    "mizan/purification/attribution.py:95-160",
+    "mizan/purification/ledger.py:306-382",
+    "mizan/purification/ledger.py:285-303",
+    "mizan/screening/financial_ratios.py:114-129",
+    "mizan/screening/financial_ratios.py:164-193"
+   ]
+  },
+  {
+   "id": "hms-02",
+   "repo": "hms",
+   "kind": "exact-name",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 801,
+   "ms": 2137,
+   "returned": [
+    "mizan/backtest/clock.py:115-136",
+    "mizan/backtest/clock.py:317-376",
+    "mizan/backtest/compliance_state.py:114-219",
+    "mizan/purification/ledger.py:117-130",
+    "mizan/purification/ledger.py:133-147"
+   ]
+  },
+  {
+   "id": "hms-03",
+   "repo": "hms",
+   "kind": "paraphrase",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 694,
+   "ms": 4004,
+   "returned": [
+    "tests/test_backtest_portfolio.py:157-160",
+    "tests/test_cli_ingest.py:301-315",
+    "tests/test_screening_verdict.py:435-449",
+    "BUILD_COMPLETE.md:78-131",
+    "tests/test_cli_report.py:514-547"
+   ]
+  },
+  {
+   "id": "hms-04",
+   "repo": "hms",
+   "kind": "paraphrase",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 613,
+   "ms": 4067,
+   "returned": [
+    "tests/test_screening_business_activity.py:380-384",
+    ".claude/agents/loopr-step12.md:147-150",
+    "PHASE_6_SPEC.md:612-654",
+    ".claude/agents/loopr-step12.md:82-86",
+    "COMPREHENSION.md:62-121"
+   ]
+  },
+  {
+   "id": "hms-05",
+   "repo": "hms",
+   "kind": "concept",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 754,
+   "ms": 3031,
+   "returned": [
+    "mizan/screening/financial_ratios.py:75-83",
+    "tests/test_screening_financial_ratios.py:137-154",
+    "tests/test_screening_financial_ratios.py:108-119",
+    "tests/test_screening_financial_ratios.py:122-134",
+    "mizan/screening/financial_ratios.py:164-193"
+   ]
+  },
+  {
+   "id": "hms-06",
+   "repo": "hms",
+   "kind": "concept",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 3,
+   "strictRank": 3,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 672,
+   "ms": 3687,
+   "returned": [
+    "MASTER_PRD.md:342-364",
+    "tests/test_fiqh_params.py:178-189",
+    "mizan/config/fiqh_params.py:71-114",
+    "mizan/config/fiqh_params.py:117-176",
+    "tests/test_fiqh_params.py:22-25"
+   ]
+  },
+  {
+   "id": "hms-07",
+   "repo": "hms",
+   "kind": "call-path",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 717,
+   "ms": 3310,
+   "returned": [
+    "tests/test_backtest_compliance_state.py:235-245",
+    "mizan/backtest/compliance_state.py:58-83",
+    "PHASE_5_SPEC.md:312-371",
+    "mizan/backtest/compliance_state.py:38-46",
+    "MASTER_PRD.md:226-249"
+   ]
+  },
+  {
+   "id": "hms-08",
+   "repo": "hms",
+   "kind": "call-path",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "medium",
+   "abstained": false,
+   "fileRank": 5,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 624,
+   "ms": 1790,
+   "returned": [
+    "tests/test_screening_verdict.py:70-88",
+    "tests/test_cli_screen.py:139-142",
+    "tests/test_screening_verdict.py:625-636",
+    "mizan/screening/verdict.py:312-440",
+    "mizan/purification/ledger.py:306-382"
+   ]
+  },
+  {
+   "id": "hms-09",
+   "repo": "hms",
+   "kind": "call-path",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 622,
+   "ms": 3023,
+   "returned": [
+    "tests/test_cli_backtest.py:486-496",
+    "tests/test_cli_backtest.py:425-434",
+    "tests/test_cli_backtest.py:444-453",
+    "tests/test_cli_report.py:335-346",
+    "tests/test_cli_backtest.py:399-415"
+   ]
+  },
+  {
+   "id": "hms-10",
+   "repo": "hms",
+   "kind": "cross-file",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 771,
+   "ms": 3621,
+   "returned": [
+    "tests/test_backtest_compliance_state.py:85-98",
+    "PHASE_5_SPEC.md:866-886",
+    "tests/test_backtest_compliance_state.py:59-69",
+    "PHASE_5_SPEC.md:1023-1070",
+    "tests/test_backtest_compliance_state.py:72-82"
+   ]
+  },
+  {
+   "id": "hms-11",
+   "repo": "hms",
+   "kind": "cross-file",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 635,
+   "ms": 3265,
+   "returned": [
+    "tests/test_backtest_compliance_state.py:72-82",
+    "tests/test_backtest_compliance_state.py:59-69",
+    "tests/test_screening_verdict.py:168-174",
+    "tests/test_screening_verdict.py:144-152",
+    "tests/test_screening_verdict.py:155-165"
+   ]
+  },
+  {
+   "id": "hms-12",
+   "repo": "hms",
+   "kind": "spec-artifact",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 5,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 491,
+   "ms": 3067,
+   "returned": [
+    "tests/test_backtest_portfolio.py:84-91",
+    "tests/test_backtest_portfolio.py:49-50",
+    "tests/test_backtest_portfolio.py:72-75",
+    "tests/test_backtest_portfolio.py:217-222",
+    "MASTER_PRD.md:114-127"
+   ]
+  },
+  {
+   "id": "hms-13",
+   "repo": "hms",
+   "kind": "spec-artifact",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 1,
+   "strictRank": 2,
+   "topFileOk": true,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 651,
+   "ms": 3443,
+   "returned": [
+    "mizan/screening/business_activity.py:127-136",
+    "docs/modernization_log.md:330-350",
+    "mizan/screening/business_activity.py:139-146",
+    "PHASE_4_SPEC.md:271-346",
+    "tests/test_screening_business_activity.py:54-58"
+   ]
+  }
+ ],
+ "details": [
+  {
+   "id": "osa-01",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.30281957853970487,
+    "consistent": true
+   },
+   "returned": [
+    "src/research/routing.ts:24-25",
+    "src/agents/lateral-architecture.ts:50-53",
+    "src/research/stage.ts:85-213",
+    "src/agents/application.ts:162-162",
+    "src/osa/terminal.ts:30-32"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 3295
+  },
+  {
+   "id": "osa-02",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + semantic + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 4,
+    "channelNames": [
+     "bm25",
+     "semantic",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.29382694017504946,
+    "consistent": true
+   },
+   "returned": [
+    "src/verify/commits.ts:57-58",
+    "src/dispatch/turn.ts:86-104",
+    "src/dispatch/artifacts.ts:89-94",
+    "multi-loopr-PRD.md:576-577",
+    "src/dispatch/artifacts.ts:56-62"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 1653
+  },
+  {
+   "id": "osa-03",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 2,
+    "channelNames": [
+     "bm25",
+     "lexical"
+    ],
+    "margin": 0.16534239754053992,
+    "consistent": true
+   },
+   "returned": [
+    "src/verify/preflight.ts:234-237",
+    "src/verify/preflight.ts:346-346",
+    "src/adapters/codex-cli.ts:211-212",
+    "src/adapters/codex-cli.ts:127-127",
+    "src/verify/git.ts:26-37"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 1713
+  },
+  {
+   "id": "osa-04",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 2,
+    "channelNames": [
+     "bm25",
+     "lexical"
+    ],
+    "margin": 0.04747477124118589,
+    "consistent": true
+   },
+   "returned": [
+    "src/code-index/tokenize.ts:78-79",
+    "src/osa/baby-prd.ts:29-78",
+    "src/osa/lock.ts:151-166",
+    "src/osa/lock.ts:39-41",
+    "src/util/hash.ts:15-29"
+   ],
+   "fileRank": 3,
+   "strictRank": 3,
+   "ms": 1030
+  },
+  {
+   "id": "osa-05",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": false,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.03769243841336074,
+    "consistent": true
+   },
+   "returned": [
+    "src/dispatch/driver-state.ts:89-89",
+    "src/code-index/tokenize.ts:1-53",
+    "src/osa/terminal.ts:25-26",
+    "src/dispatch/driver-state.ts:40-47",
+    "docs/osa/CURRENT_STATE.md:123-127"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 1853
+  },
+  {
+   "id": "osa-06",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 1,
+    "channelNames": [
+     "lexical"
+    ],
+    "margin": 0.03307524695841452,
+    "consistent": true
+   },
+   "returned": [
+    "src/mcp/tools/run.ts:61-77",
+    "src/mcp/tools/run.ts:36-48",
+    "PHASE_11_SPEC.md:1015-1025",
+    "docs/osa/CONFLICTS.md:265-312",
+    "src/mcp/tools/run.ts:49-60"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 2089
+  },
+  {
+   "id": "osa-07",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.339223323384946,
+    "consistent": true
+   },
+   "returned": [
+    "src/mcp/tools/code-search.ts:40-47",
+    "src/mcp/tools/code-search.ts:59-62",
+    "src/mcp/tools/code-search.ts:24-39",
+    "src/mcp/tools/code-search.ts:48-58",
+    ".claude/agents/loopr-step14.md:72-94"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 2254
+  },
+  {
+   "id": "osa-08",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 2,
+    "channelNames": [
+     "bm25",
+     "code"
+    ],
+    "margin": 0.2508021390374331,
+    "consistent": true
+   },
+   "returned": [
+    "src/util/paths.ts:78-88",
+    "src/osa/lock.ts:151-176",
+    "multi-loopr-PRD.md:2450-2461",
+    "src/osa/baby-prd.ts:29-78",
+    "src/dispatch/artifacts.ts:89-113"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 1091
+  },
+  {
+   "id": "osa-09",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 1,
+    "channelNames": [
+     "lexical"
+    ],
+    "margin": 0.014648947327904529,
+    "consistent": true
+   },
+   "returned": [
+    "src/verify/preflight.ts:409-420",
+    "src/adapters/antigravity-cli.ts:64-66",
+    "src/ports/provider-adapter.ts:35-58",
+    "src/dispatch/turn.test.ts:97-99",
+    "examples/toy-build/loopr/baby_prd.md:15-22"
+   ],
+   "fileRank": 1,
+   "strictRank": 2,
+   "ms": 2069
+  },
+  {
+   "id": "osa-10",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: code + trace agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 2,
+    "channelNames": [
+     "code",
+     "trace"
+    ],
+    "margin": 0.039371031977356315,
+    "consistent": true
+   },
+   "returned": [
+    "src/osa/pipeline.ts:413-422",
+    "src/cli/index-cmd.ts:35-40",
+    "src/mcp/tools/code-search.ts:48-56",
+    "src/code-index/search.ts:71-78",
+    "src/code-index/search.ts:109-122"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 1125
+  },
+  {
+   "id": "osa-11",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.02380907347834125,
+    "consistent": true
+   },
+   "returned": [
+    "src/osa/lock.ts:36-38",
+    "src/osa/lock.ts:39-43",
+    "src/osa/lock.ts:98-99",
+    "multi-loopr-PRD.md:532-554",
+    "src/util/lock.ts:225-227"
+   ],
+   "fileRank": 1,
+   "strictRank": null,
+   "ms": 2209
+  },
+  {
+   "id": "osa-12",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.08620222209013642,
+    "consistent": true
+   },
+   "returned": [
+    "src/memory/derive.ts:115-117",
+    "src/cli/memory-cmd.ts:13-17",
+    "src/mcp/tools/memory.ts:56-59",
+    "src/memory/derive.ts:103-114",
+    "docs/osa/CURRENT_STATE.md:42-75"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 1774
+  },
+  {
+   "id": "osa-13",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.12475568004979781,
+    "consistent": true
+   },
+   "returned": [
+    "src/adapters/antigravity-cli.ts:59-62",
+    "docs/osa/ANTIGRAVITY.md:40-47",
+    "multi-loopr-PRD.md:3102-3124",
+    "PHASE_11_SPEC.md:403-425",
+    "PHASE_11_SPEC.md:520-592"
+   ],
+   "fileRank": 2,
+   "strictRank": 2,
+   "ms": 1828
+  },
+  {
+   "id": "osa-14",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.13752796620266414,
+    "consistent": true
+   },
+   "returned": [
+    "src/osa/lock.ts:64-67",
+    "README.md:106-112",
+    "src/osa/lock.ts:36-38",
+    "src/osa/lock.ts:39-43",
+    "src/osa/lock.ts:98-99"
+   ],
+   "fileRank": 2,
+   "strictRank": 2,
+   "ms": 2077
+  },
+  {
+   "id": "hostel-01",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + semantic + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 4,
+    "channelNames": [
+     "bm25",
+     "semantic",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.13730429104663466,
+    "consistent": true
+   },
+   "returned": [
+    "engine/retention.py:10-25",
+    "app/mock.py:233-237",
+    "app/audit.py:9-34",
+    "app/mock.py:124-208",
+    "engine/explain.py:40-61"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 782
+  },
+  {
+   "id": "hostel-02",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.4144995414435885,
+    "consistent": true
+   },
+   "returned": [
+    "policy/compile.py:201-215",
+    "policy/compile.py:181-198",
+    "policy/compile.py:242-267",
+    "policy/AUDIT.md:5-21",
+    "app/main.py:221-233"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 693
+  },
+  {
+   "id": "hostel-03",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.3923437861739578,
+    "consistent": true
+   },
+   "returned": [
+    "app/audit.py:37-42",
+    "app/view.py:78-83",
+    "app/main.py:321-328",
+    "app/audit.py:9-34",
+    "engine/allocate.py:18-163"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 1027
+  },
+  {
+   "id": "hostel-04",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.028046721699271672,
+    "consistent": true
+   },
+   "returned": [
+    "app/test_app.py:126-136",
+    "app/test_app.py:139-157",
+    "tests/test_engine.py:152-159",
+    "tests/test_engine.py:506-530",
+    "app/test_app.py:588-596"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 1234
+  },
+  {
+   "id": "hostel-05",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.09237973232222915,
+    "consistent": true
+   },
+   "returned": [
+    "policy/prompts.py:50-51",
+    "policy/prompts.py:54-61",
+    "policy/compile.py:288-294",
+    "policy/compile.py:81-84",
+    "policy/compile.py:270-279"
+   ],
+   "fileRank": 3,
+   "strictRank": 3,
+   "ms": 880
+  },
+  {
+   "id": "hostel-06",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.08691359046148253,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_engine.py:463-487",
+    "engine/allocate.py:264-270",
+    "specs/session-c-prd.md:139-146",
+    "tests/test_engine.py:601-621",
+    "shared/models.py:17-27"
+   ],
+   "fileRank": 2,
+   "strictRank": null,
+   "ms": 1176
+  },
+  {
+   "id": "hostel-07",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 1,
+    "channelNames": [
+     "lexical"
+    ],
+    "margin": 0.08462866085154475,
+    "consistent": true
+   },
+   "returned": [
+    "CONTRACT.md:5-7",
+    "shared/models.py:70-76",
+    "app/main.py:140-141",
+    "specs/session-a-prd.md:7-9",
+    "tests/test_engine.py:162-177"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 1182
+  },
+  {
+   "id": "hostel-08",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.09560043037866804,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_policy.py:229-232",
+    "tests/test_policy.py:221-228",
+    "app/test_app.py:126-136",
+    "app/main.py:87-93",
+    "app/test_app.py:337-339"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 1169
+  },
+  {
+   "id": "hostel-09",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.14334071095492323,
+    "consistent": true
+   },
+   "returned": [
+    "engine/explain.py:64-67",
+    "engine/allocate.py:273-311",
+    "tests/test_engine.py:193-196",
+    "policy/prompts.py:50-51",
+    "tests/test_engine.py:90-113"
+   ],
+   "fileRank": 2,
+   "strictRank": 2,
+   "ms": 660
+  },
+  {
+   "id": "hostel-10",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.2336222860677821,
+    "consistent": true
+   },
+   "returned": [
+    "app/audit.py:37-42",
+    "app/test_app.py:407-413",
+    "app/test_app.py:46-58",
+    "app/test_app.py:78-84",
+    "app/test_app.py:556-566"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 724
+  },
+  {
+   "id": "hostel-11",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.1471321693612307,
+    "consistent": true
+   },
+   "returned": [
+    "app/test_app.py:126-136",
+    "tests/test_engine.py:152-159",
+    "tests/test_engine.py:162-177",
+    "specs/session-c-prd.md:11-23",
+    "specs/session-c-prd.md:110-119"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 1379
+  },
+  {
+   "id": "hostel-12",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.24085561497326183,
+    "consistent": true
+   },
+   "returned": [
+    "app/test_app.py:556-566",
+    "app/test_app.py:322-334",
+    "app/test_app.py:78-84",
+    "tests/test_engine.py:306-318",
+    "specs/session-a-prd.md:85-93"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 1361
+  },
+  {
+   "id": "hostel-13",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.3505821969636011,
+    "consistent": true
+   },
+   "returned": [
+    "engine/allocate.py:199-206",
+    "tests/test_engine.py:506-530",
+    "tests/test_engine.py:19-52",
+    "tests/test_engine.py:463-487",
+    "app/test_app.py:139-157"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 1272
+  },
+  {
+   "id": "hms-01",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.41829457484938787,
+    "consistent": true
+   },
+   "returned": [
+    "mizan/purification/attribution.py:95-160",
+    "mizan/purification/ledger.py:306-382",
+    "mizan/purification/ledger.py:285-303",
+    "mizan/screening/financial_ratios.py:114-129",
+    "mizan/screening/financial_ratios.py:164-193"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 2240
+  },
+  {
+   "id": "hms-02",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 2,
+    "channelNames": [
+     "bm25",
+     "code"
+    ],
+    "margin": 0.3453152261094091,
+    "consistent": true
+   },
+   "returned": [
+    "mizan/backtest/clock.py:115-136",
+    "mizan/backtest/clock.py:317-376",
+    "mizan/backtest/compliance_state.py:114-219",
+    "mizan/purification/ledger.py:117-130",
+    "mizan/purification/ledger.py:133-147"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 2137
+  },
+  {
+   "id": "hms-03",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.169609059883705,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_backtest_portfolio.py:157-160",
+    "tests/test_cli_ingest.py:301-315",
+    "tests/test_screening_verdict.py:435-449",
+    "BUILD_COMPLETE.md:78-131",
+    "tests/test_cli_report.py:514-547"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 4004
+  },
+  {
+   "id": "hms-04",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: the top hit does not match the live file; only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": true,
+    "symbolAgrees": false,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.014864428738944424,
+    "consistent": false
+   },
+   "returned": [
+    "tests/test_screening_business_activity.py:380-384",
+    ".claude/agents/loopr-step12.md:147-150",
+    "PHASE_6_SPEC.md:612-654",
+    ".claude/agents/loopr-step12.md:82-86",
+    "COMPREHENSION.md:62-121"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 4067
+  },
+  {
+   "id": "hms-05",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.370261787175625,
+    "consistent": true
+   },
+   "returned": [
+    "mizan/screening/financial_ratios.py:75-83",
+    "tests/test_screening_financial_ratios.py:137-154",
+    "tests/test_screening_financial_ratios.py:108-119",
+    "tests/test_screening_financial_ratios.py:122-134",
+    "mizan/screening/financial_ratios.py:164-193"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 3031
+  },
+  {
+   "id": "hms-06",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.16342204614132402,
+    "consistent": true
+   },
+   "returned": [
+    "MASTER_PRD.md:342-364",
+    "tests/test_fiqh_params.py:178-189",
+    "mizan/config/fiqh_params.py:71-114",
+    "mizan/config/fiqh_params.py:117-176",
+    "tests/test_fiqh_params.py:22-25"
+   ],
+   "fileRank": 3,
+   "strictRank": 3,
+   "ms": 3687
+  },
+  {
+   "id": "hms-07",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "lexical"
+    ],
+    "margin": 0.14815188416095268,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_backtest_compliance_state.py:235-245",
+    "mizan/backtest/compliance_state.py:58-83",
+    "PHASE_5_SPEC.md:312-371",
+    "mizan/backtest/compliance_state.py:38-46",
+    "MASTER_PRD.md:226-249"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 3310
+  },
+  {
+   "id": "hms-08",
+   "config": "cbm-guarded",
+   "engine": "cbm",
+   "confidence": "medium",
+   "abstained": false,
+   "reason": "Medium confidence: the hit is consistent and supported by the text, but few channels agree.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.49770501994003247,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_screening_verdict.py:70-88",
+    "tests/test_cli_screen.py:139-142",
+    "tests/test_screening_verdict.py:625-636",
+    "mizan/screening/verdict.py:312-440",
+    "mizan/purification/ledger.py:306-382"
+   ],
+   "fileRank": 5,
+   "strictRank": null,
+   "ms": 1790
+  },
+  {
+   "id": "hms-09",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.3354165441524827,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_cli_backtest.py:486-496",
+    "tests/test_cli_backtest.py:425-434",
+    "tests/test_cli_backtest.py:444-453",
+    "tests/test_cli_report.py:335-346",
+    "tests/test_cli_backtest.py:399-415"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 3023
+  },
+  {
+   "id": "hms-10",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 1,
+    "channelNames": [
+     "lexical"
+    ],
+    "margin": 0.1626187928538274,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_backtest_compliance_state.py:85-98",
+    "PHASE_5_SPEC.md:866-886",
+    "tests/test_backtest_compliance_state.py:59-69",
+    "PHASE_5_SPEC.md:1023-1070",
+    "tests/test_backtest_compliance_state.py:72-82"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 3621
+  },
+  {
+   "id": "hms-11",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.2789501382549384,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_backtest_compliance_state.py:72-82",
+    "tests/test_backtest_compliance_state.py:59-69",
+    "tests/test_screening_verdict.py:168-174",
+    "tests/test_screening_verdict.py:144-152",
+    "tests/test_screening_verdict.py:155-165"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 3265
+  },
+  {
+   "id": "hms-12",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.09380422878048933,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_backtest_portfolio.py:84-91",
+    "tests/test_backtest_portfolio.py:49-50",
+    "tests/test_backtest_portfolio.py:72-75",
+    "tests/test_backtest_portfolio.py:217-222",
+    "MASTER_PRD.md:114-127"
+   ],
+   "fileRank": 5,
+   "strictRank": null,
+   "ms": 3067
+  },
+  {
+   "id": "hms-13",
+   "config": "cbm-guarded",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: the top hit does not match the live file; only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.03890509934694999,
+    "consistent": false
+   },
+   "returned": [
+    "mizan/screening/business_activity.py:127-136",
+    "docs/modernization_log.md:330-350",
+    "mizan/screening/business_activity.py:139-146",
+    "PHASE_4_SPEC.md:271-346",
+    "tests/test_screening_business_activity.py:54-58"
+   ],
+   "fileRank": 1,
+   "strictRank": 2,
+   "ms": 3443
+  }
+ ]
+}
