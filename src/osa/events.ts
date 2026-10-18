@@ -22,6 +22,7 @@ export const OSA_EVENT_NAMES = [
   "implication_done",
   "lateral_arch_done",
   "application_check",
+  "application_sandbox_leftover",
   "index_updated",
   "memory_written",
   // additions

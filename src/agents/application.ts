@@ -241,7 +241,14 @@ export async function runApplicationAgent(i: ApplicationInput): Promise<Applicat
     }
     return await emitDone({ passed: false, results: [], unmet: [], downgraded: [], couldNotRun: last, notes: "" });
   } finally {
-    await sandbox.cleanup();
+    // Removing the temporary copy is housekeeping: on Windows the Codex sandbox identity can leave a folder (.pytest_cache) the operator's
+    // account may not even list, so the removal can fail with EPERM. That must never cost the run its verdict (found by the live e2e run, where
+    // it crashed the whole build after the final check had passed) -- it is reported and the folder is left for the operator.
+    try {
+      await sandbox.cleanup();
+    } catch (err) {
+      await i.events.emit("application_sandbox_leftover", { dir: sandbox.dir, reason: err instanceof Error ? err.message : String(err) });
+    }
   }
 }
 

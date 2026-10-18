@@ -256,6 +256,19 @@ test("application agent: a provider that cannot answer FAILS the check (could no
   assert.match(applicationNotes(v)[0] ?? "", /could NOT be carried out/);
 });
 
+test("application agent: a sandbox that cannot be deleted (EPERM on a folder the Codex sandbox user created) is logged and left behind, and the verdict still comes back", async () => {
+  const repoDir = await tempGitRepo();
+  const events = new MemoryEventSink();
+  const sandbox = { dir: "/sandbox/repo", cleanup: () => Promise.reject(new Error("EPERM: operation not permitted, scandir '.../repo/.pytest_cache'")) };
+  const reply = JSON.stringify({ criteria: [{ id: "AC1", status: "met", summary: "ok", evidence: ev() }] });
+  const v = await runApplicationAgent({ repoDir, prd: samplePrd(), specMarkdown: "", prdPath: "p", specPath: "s", contextPath: "c", provider: "claude-code", textCall: scriptedTextCall([reply]).call, events, timeoutMs: 1000, sandboxFactory: () => Promise.resolve(sandbox) });
+  assert.ok(v.results.length > 0, "the verdict was not lost");
+  const left = events.events.find((x) => x.event === "application_sandbox_leftover");
+  assert.match(String(left?.data["reason"]), /EPERM/);
+  assert.equal(left?.data["dir"], "/sandbox/repo");
+  assert.ok(events.events.some((x) => x.event === "application_check"));
+});
+
 test("the sandbox is a real git clone of the COMMITTED state only, and is removed on cleanup", async () => {
   const repoDir = await tempGitRepo();
   await writeFile(`${repoDir}/untracked.txt`, "not committed", "utf8");
