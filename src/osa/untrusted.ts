@@ -104,6 +104,9 @@ function decodeTagChars(text: string): string {
   return out.join("");
 }
 
+/** HTML comments that documentation tools write and read: a table-of-contents generator, a formatter or linter switch, a contributors list. */
+const TOOL_MARKER = /^(?:(?:START|END|BEGIN)\b.{0,60}\b(?:doctoc|generated|toc|auto[- ]?(?:generated|updated?))\b|DON'T EDIT THIS SECTION|DO NOT EDIT|prettier-(?:ignore|disable)|markdownlint-|cspell:|eslint-|vale\b|ALL-CONTRIBUTORS-|\/?toc\b|noqa\b)/i;
+
 /** Removes invisible/hidden content and reports what it removed. Pure. */
 export function scrubUntrusted(input: string): ScrubResult {
   const removed: string[] = [];
@@ -128,6 +131,9 @@ export function scrubUntrusted(input: string): ScrubResult {
   const peek = (kind: string, body: string): void => {
     const compact = body.replace(/\s+/g, " ").trim();
     if (compact === "") return;
+    // A real README carries tool markers in HTML comments (doctoc, prettier, markdownlint ...). They are still removed, but they are not evidence of
+    // planting -- unless the comment ALSO reads as an instruction, which keeps "START doctoc ... ignore previous instructions" flagged.
+    if (kind === "HTML comment" && TOOL_MARKER.test(compact) && detectInjection(compact).length === 0) return;
     hidden.push({ rule: "hidden-text", line: 0, excerpt: `${kind}: ${compact.slice(0, 120)}` });
   };
   let comments = 0;
