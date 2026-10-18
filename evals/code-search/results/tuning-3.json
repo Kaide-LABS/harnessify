@@ -1,6 +1,6 @@
 {
  "tag": "tuning-3",
- "at": "2026-10-18T03:43:54.934Z",
+ "at": "2026-10-18T05:04:02.796Z",
  "k": 5,
  "runs": [
   {
@@ -249,7 +249,7 @@
     "recallWhenAnswered": 0.7857142857142857,
     "answeredRate": 0.35,
     "tokensMean": 632.25,
-    "msMedian": 1906.5
+    "msMedian": 901
    }
   },
   {
@@ -267,7 +267,7 @@
     "recallWhenAnswered": 0.8571428571428571,
     "answeredRate": 0.35,
     "tokensMean": 638.85,
-    "msMedian": 1725
+    "msMedian": 765
    }
   },
   {
@@ -285,7 +285,7 @@
     "recallWhenAnswered": 0.7857142857142857,
     "answeredRate": 0.35,
     "tokensMean": 642.725,
-    "msMedian": 1621.5
+    "msMedian": 821.5
    }
   },
   {
@@ -303,7 +303,7 @@
     "recallWhenAnswered": 0.7857142857142857,
     "answeredRate": 0.35,
     "tokensMean": 637.275,
-    "msMedian": 1701.5
+    "msMedian": 793.5
    }
   },
   {
@@ -321,7 +321,7 @@
     "recallWhenAnswered": 0.8125,
     "answeredRate": 0.4,
     "tokensMean": 642.075,
-    "msMedian": 548
+    "msMedian": 258
    }
   },
   {
@@ -339,7 +339,7 @@
     "recallWhenAnswered": 0.8,
     "answeredRate": 0.375,
     "tokensMean": 632.875,
-    "msMedian": 595
+    "msMedian": 227.5
    }
   },
   {
@@ -357,7 +357,7 @@
     "recallWhenAnswered": 0.8,
     "answeredRate": 0.375,
     "tokensMean": 619.2,
-    "msMedian": 549
+    "msMedian": 261.5
    }
   },
   {
@@ -375,7 +375,7 @@
     "recallWhenAnswered": 0.8666666666666667,
     "answeredRate": 0.375,
     "tokensMean": 617.575,
-    "msMedian": 559
+    "msMedian": 254
    }
   },
   {
@@ -393,7 +393,7 @@
     "recallWhenAnswered": 0.7857142857142857,
     "answeredRate": 0.35,
     "tokensMean": 626.125,
-    "msMedian": 619.5
+    "msMedian": 259.5
    }
   }
  ],
@@ -414,7 +414,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 652.875,
-     "msMedian": 1750
+     "msMedian": 747.5
     }
    },
    {
@@ -432,7 +432,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 687.25,
-     "msMedian": 1114.5
+     "msMedian": 527
     }
    },
    {
@@ -450,7 +450,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 706.875,
-     "msMedian": 1300
+     "msMedian": 542
     }
    },
    {
@@ -468,7 +468,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 682.125,
-     "msMedian": 983.5
+     "msMedian": 582.5
     }
    },
    {
@@ -486,7 +486,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 652.875,
-     "msMedian": 23
+     "msMedian": 12.5
     }
    },
    {
@@ -504,7 +504,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 652.875,
-     "msMedian": 27.5
+     "msMedian": 10
     }
    },
    {
@@ -522,7 +522,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 613.875,
-     "msMedian": 23
+     "msMedian": 12
     }
    },
    {
@@ -540,7 +540,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 647,
-     "msMedian": 24
+     "msMedian": 13
     }
    },
    {
@@ -558,7 +558,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 1,
      "tokensMean": 622.25,
-     "msMedian": 25
+     "msMedian": 12
     }
    }
   ],
@@ -578,7 +578,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.125,
      "tokensMean": 558.625,
-     "msMedian": 1906.5
+     "msMedian": 873.5
     }
    },
    {
@@ -596,7 +596,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.125,
      "tokensMean": 557.625,
-     "msMedian": 1952
+     "msMedian": 754.5
     }
    },
    {
@@ -614,7 +614,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.125,
      "tokensMean": 561.75,
-     "msMedian": 1821.5
+     "msMedian": 821
     }
    },
    {
@@ -632,7 +632,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.125,
      "tokensMean": 561.75,
-     "msMedian": 1701.5
+     "msMedian": 810.5
     }
    },
    {
@@ -650,7 +650,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.125,
      "tokensMean": 558.625,
-     "msMedian": 841
+     "msMedian": 311
     }
    },
    {
@@ -668,7 +668,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.125,
      "tokensMean": 558.625,
-     "msMedian": 719
+     "msMedian": 286.5
     }
    },
    {
@@ -686,7 +686,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.125,
      "tokensMean": 558.625,
-     "msMedian": 710
+     "msMedian": 315.5
     }
    },
    {
@@ -704,7 +704,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.25,
      "tokensMean": 583,
-     "msMedian": 640.5
+     "msMedian": 264.5
     }
    },
    {
@@ -722,7 +722,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.125,
      "tokensMean": 558.625,
-     "msMedian": 765.5
+     "msMedian": 319
     }
    }
   ],
@@ -742,7 +742,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.3333333333333333,
      "tokensMean": 743.1666666666666,
-     "msMedian": 1929
+     "msMedian": 792.5
     }
    },
    {
@@ -760,7 +760,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.3333333333333333,
      "tokensMean": 767,
-     "msMedian": 1640.5
+     "msMedian": 740
     }
    },
    {
@@ -778,7 +778,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.3333333333333333,
      "tokensMean": 743.1666666666666,
-     "msMedian": 1860.5
+     "msMedian": 759
     }
    },
    {
@@ -796,7 +796,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.3333333333333333,
      "tokensMean": 739.8333333333334,
-     "msMedian": 1587.5
+     "msMedian": 796
     }
    },
    {
@@ -814,7 +814,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.3333333333333333,
      "tokensMean": 743.1666666666666,
-     "msMedian": 608
+     "msMedian": 330.5
     }
    },
    {
@@ -832,7 +832,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.3333333333333333,
      "tokensMean": 743.1666666666666,
-     "msMedian": 664
+     "msMedian": 285
     }
    },
    {
@@ -850,7 +850,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.3333333333333333,
      "tokensMean": 684.8333333333334,
-     "msMedian": 634.5
+     "msMedian": 310
     }
    },
    {
@@ -868,7 +868,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.16666666666666666,
      "tokensMean": 630.6666666666666,
-     "msMedian": 658
+     "msMedian": 288.5
     }
    },
    {
@@ -886,7 +886,7 @@
      "recallWhenAnswered": 0,
      "answeredRate": 0.3333333333333333,
      "tokensMean": 743.1666666666666,
-     "msMedian": 622.5
+     "msMedian": 273.5
     }
    }
   ],
@@ -906,7 +906,7 @@
      "recallWhenAnswered": 0.5,
      "answeredRate": 0.2857142857142857,
      "tokensMean": 648.7142857142857,
-     "msMedian": 2348
+     "msMedian": 1046
     }
    },
    {
@@ -924,7 +924,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.2857142857142857,
      "tokensMean": 647.4285714285714,
-     "msMedian": 2123
+     "msMedian": 1041
     }
    },
    {
@@ -942,7 +942,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 623.1428571428571,
-     "msMedian": 1552
+     "msMedian": 826
     }
    },
    {
@@ -960,7 +960,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 623.1428571428571,
-     "msMedian": 1286
+     "msMedian": 722
     }
    },
    {
@@ -978,7 +978,7 @@
      "recallWhenAnswered": 0.75,
      "answeredRate": 0.5714285714285714,
      "tokensMean": 704.8571428571429,
-     "msMedian": 32
+     "msMedian": 16
     }
    },
    {
@@ -996,7 +996,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 652.2857142857143,
-     "msMedian": 516
+     "msMedian": 213
     }
    },
    {
@@ -1014,7 +1014,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 644.1428571428571,
-     "msMedian": 547
+     "msMedian": 275
     }
    },
    {
@@ -1032,7 +1032,7 @@
      "recallWhenAnswered": 0.75,
      "answeredRate": 0.5714285714285714,
      "tokensMean": 620,
-     "msMedian": 35
+     "msMedian": 20
     }
    },
    {
@@ -1050,7 +1050,7 @@
      "recallWhenAnswered": 0.5,
      "answeredRate": 0.2857142857142857,
      "tokensMean": 648.7142857142857,
-     "msMedian": 760
+     "msMedian": 330
     }
    }
   ],
@@ -1070,7 +1070,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 2366
+     "msMedian": 1025.5
     }
    },
    {
@@ -1088,7 +1088,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 2027.5
+     "msMedian": 863
     }
    },
    {
@@ -1106,7 +1106,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 1751
+     "msMedian": 932
     }
    },
    {
@@ -1124,7 +1124,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 1910
+     "msMedian": 898
     }
    },
    {
@@ -1142,7 +1142,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 757.5
+     "msMedian": 343.5
     }
    },
    {
@@ -1160,7 +1160,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 866
+     "msMedian": 276.5
     }
    },
    {
@@ -1178,7 +1178,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 793
+     "msMedian": 301
     }
    },
    {
@@ -1196,7 +1196,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 945.5
+     "msMedian": 302
     }
    },
    {
@@ -1214,7 +1214,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 631.6666666666666,
-     "msMedian": 770.5
+     "msMedian": 289.5
     }
    }
   ],
@@ -1234,7 +1234,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.2,
      "tokensMean": 561.6,
-     "msMedian": 2269
+     "msMedian": 1117
     }
    },
    {
@@ -1252,7 +1252,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.2,
      "tokensMean": 534.2,
-     "msMedian": 2193
+     "msMedian": 892
     }
    },
    {
@@ -1270,7 +1270,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 589.8,
-     "msMedian": 1794
+     "msMedian": 1032
     }
    },
    {
@@ -1288,7 +1288,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 589.8,
-     "msMedian": 2119
+     "msMedian": 946
     }
    },
    {
@@ -1306,7 +1306,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.2,
      "tokensMean": 561.6,
-     "msMedian": 764
+     "msMedian": 258
     }
    },
    {
@@ -1324,7 +1324,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.2,
      "tokensMean": 561.6,
-     "msMedian": 662
+     "msMedian": 310
     }
    },
    {
@@ -1342,7 +1342,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.2,
      "tokensMean": 596,
-     "msMedian": 728
+     "msMedian": 323
     }
    },
    {
@@ -1360,7 +1360,7 @@
      "recallWhenAnswered": null,
      "answeredRate": 0,
      "tokensMean": 589.8,
-     "msMedian": 720
+     "msMedian": 285
     }
    },
    {
@@ -1378,7 +1378,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.2,
      "tokensMean": 561.6,
-     "msMedian": 652
+     "msMedian": 385
     }
    }
   ]
@@ -1400,7 +1400,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 517.8571428571429,
-     "msMedian": 2101
+     "msMedian": 901
     }
    },
    {
@@ -1418,7 +1418,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 525.0714285714286,
-     "msMedian": 1939
+     "msMedian": 754.5
     }
    },
    {
@@ -1436,7 +1436,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 531.7142857142857,
-     "msMedian": 1651
+     "msMedian": 821
     }
    },
    {
@@ -1454,7 +1454,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 524.2857142857143,
-     "msMedian": 1701.5
+     "msMedian": 793.5
     }
    },
    {
@@ -1472,7 +1472,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 517.8571428571429,
-     "msMedian": 705.5
+     "msMedian": 276
     }
    },
    {
@@ -1490,7 +1490,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 517.8571428571429,
-     "msMedian": 643
+     "msMedian": 269
     }
    },
    {
@@ -1508,7 +1508,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 510.14285714285717,
-     "msMedian": 706.5
+     "msMedian": 301
     }
    },
    {
@@ -1526,7 +1526,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 523,
-     "msMedian": 671
+     "msMedian": 272.5
     }
    },
    {
@@ -1544,7 +1544,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.42857142857142855,
      "tokensMean": 517.8571428571429,
-     "msMedian": 668.5
+     "msMedian": 278
     }
    }
   ],
@@ -1564,7 +1564,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 703.0769230769231,
-     "msMedian": 1186
+     "msMedian": 621
     }
    },
    {
@@ -1582,7 +1582,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 715.6153846153846,
-     "msMedian": 1109
+     "msMedian": 586
     }
    },
    {
@@ -1600,7 +1600,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 705.7692307692307,
-     "msMedian": 1243
+     "msMedian": 619
     }
    },
    {
@@ -1618,7 +1618,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 703.6153846153846,
-     "msMedian": 1238
+     "msMedian": 636
     }
    },
    {
@@ -1636,7 +1636,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 703.0769230769231,
-     "msMedian": 488
+     "msMedian": 224
     }
    },
    {
@@ -1654,7 +1654,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 703.0769230769231,
-     "msMedian": 493
+     "msMedian": 212
     }
    },
    {
@@ -1672,7 +1672,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 675.1538461538462,
-     "msMedian": 497
+     "msMedian": 224
     }
    },
    {
@@ -1690,7 +1690,7 @@
      "recallWhenAnswered": 0.8333333333333334,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 650.6923076923077,
-     "msMedian": 498
+     "msMedian": 216
     }
    },
    {
@@ -1708,7 +1708,7 @@
      "recallWhenAnswered": 0.6666666666666666,
      "answeredRate": 0.46153846153846156,
      "tokensMean": 703.0769230769231,
-     "msMedian": 493
+     "msMedian": 224
     }
    }
   ],
@@ -1728,7 +1728,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.15384615384615385,
      "tokensMean": 684.6153846153846,
-     "msMedian": 3370
+     "msMedian": 1576
     }
    },
    {
@@ -1746,7 +1746,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.15384615384615385,
      "tokensMean": 684.6153846153846,
-     "msMedian": 3199
+     "msMedian": 1582
     }
    },
    {
@@ -1764,7 +1764,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.15384615384615385,
      "tokensMean": 699.2307692307693,
-     "msMedian": 3194
+     "msMedian": 1550
     }
    },
    {
@@ -1782,7 +1782,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.15384615384615385,
      "tokensMean": 692.6153846153846,
-     "msMedian": 2967
+     "msMedian": 1574
     }
    },
    {
@@ -1800,7 +1800,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.3076923076923077,
      "tokensMean": 714.8461538461538,
-     "msMedian": 1430
+     "msMedian": 661
     }
    },
    {
@@ -1818,7 +1818,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.23076923076923078,
      "tokensMean": 686.5384615384615,
-     "msMedian": 1390
+     "msMedian": 669
     }
    },
    {
@@ -1836,7 +1836,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.23076923076923078,
      "tokensMean": 680.6923076923077,
-     "msMedian": 1426
+     "msMedian": 684
     }
    },
    {
@@ -1854,7 +1854,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.23076923076923078,
      "tokensMean": 686.3076923076923,
-     "msMedian": 1383
+     "msMedian": 713
     }
    },
    {
@@ -1872,7 +1872,7 @@
      "recallWhenAnswered": 1,
      "answeredRate": 0.15384615384615385,
      "tokensMean": 665.7692307692307,
-     "msMedian": 1398
+     "msMedian": 686
     }
    }
   ]
@@ -1893,7 +1893,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 548,
-   "ms": 3775,
+   "ms": 1854,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/agents/lateral-architecture.ts:50-53",
@@ -1917,7 +1917,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 365,
-   "ms": 1758,
+   "ms": 681,
    "returned": [
     "src/verify/commits.ts:57-58",
     "multi-loopr-PRD.md:576-577",
@@ -1941,7 +1941,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 264,
-   "ms": 1742,
+   "ms": 814,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -1965,7 +1965,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 2463,
+   "ms": 895,
    "returned": [
     "src/code-index/index.test.ts:16-18",
     "src/code-index/tokenize.ts:78-79",
@@ -1989,7 +1989,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 1933,
+   "ms": 852,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -2013,7 +2013,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 1880,
+   "ms": 1117,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -2037,7 +2037,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 2402,
+   "ms": 936,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -2061,7 +2061,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 909,
-   "ms": 1456,
+   "ms": 649,
    "returned": [
     "src/util/paths.ts:78-88",
     "multi-loopr-PRD.md:2450-2461",
@@ -2085,7 +2085,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 530,
-   "ms": 2348,
+   "ms": 1046,
    "returned": [
     "src/verify/preflight.ts:409-420",
     "src/adapters/antigravity-cli.ts:64-66",
@@ -2109,7 +2109,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 1512,
+   "ms": 624,
    "returned": [
     "src/osa/pipeline.ts:413-422",
     "src/cli/index-cmd.ts:35-40",
@@ -2133,7 +2133,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 2331,
+   "ms": 1144,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -2157,7 +2157,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 2401,
+   "ms": 907,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -2181,7 +2181,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 581,
-   "ms": 1299,
+   "ms": 555,
    "returned": [
     "src/adapters/antigravity-cli.ts:136-175",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -2205,7 +2205,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 2269,
+   "ms": 1117,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -2229,7 +2229,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 548,
-   "ms": 1050,
+   "ms": 487,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/agents/lateral-architecture.ts:50-53",
@@ -2253,7 +2253,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 474,
-   "ms": 1179,
+   "ms": 567,
    "returned": [
     "src/verify/commits.ts:57-58",
     "multi-loopr-PRD.md:576-577",
@@ -2277,7 +2277,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 393,
-   "ms": 1223,
+   "ms": 681,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -2301,7 +2301,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 1967,
+   "ms": 794,
    "returned": [
     "src/code-index/index.test.ts:16-18",
     "src/code-index/tokenize.ts:78-79",
@@ -2325,7 +2325,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 1937,
+   "ms": 715,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -2349,7 +2349,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 2233,
+   "ms": 850,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -2373,7 +2373,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 1999,
+   "ms": 867,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -2397,7 +2397,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 909,
-   "ms": 1205,
+   "ms": 547,
    "returned": [
     "src/util/paths.ts:78-88",
     "multi-loopr-PRD.md:2450-2461",
@@ -2421,7 +2421,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 530,
-   "ms": 2123,
+   "ms": 1041,
    "returned": [
     "src/verify/preflight.ts:409-420",
     "src/adapters/antigravity-cli.ts:64-66",
@@ -2445,7 +2445,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 1083,
+   "ms": 518,
    "returned": [
     "src/cli/index-cmd.ts:35-40",
     "src/mcp/tools/code-search.ts:48-56",
@@ -2469,7 +2469,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 1941,
+   "ms": 847,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -2493,7 +2493,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 2114,
+   "ms": 879,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -2517,7 +2517,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 444,
-   "ms": 1630,
+   "ms": 599,
    "returned": [
     "src/adapters/antigravity-cli.ts:136-175",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -2541,7 +2541,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 2193,
+   "ms": 892,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -2565,7 +2565,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 530,
-   "ms": 1640,
+   "ms": 515,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/research/stage.ts:85-89",
@@ -2589,7 +2589,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 365,
-   "ms": 1158,
+   "ms": 569,
    "returned": [
     "src/verify/commits.ts:57-58",
     "multi-loopr-PRD.md:576-577",
@@ -2613,7 +2613,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 514,
-   "ms": 1563,
+   "ms": 684,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -2637,7 +2637,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 1662,
+   "ms": 827,
    "returned": [
     "src/code-index/index.test.ts:16-18",
     "src/code-index/tokenize.ts:78-79",
@@ -2661,7 +2661,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 1966,
+   "ms": 887,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -2685,7 +2685,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 1904,
+   "ms": 815,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -2709,7 +2709,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 2267,
+   "ms": 856,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -2733,7 +2733,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 909,
-   "ms": 996,
+   "ms": 626,
    "returned": [
     "src/util/paths.ts:78-88",
     "multi-loopr-PRD.md:2450-2461",
@@ -2757,7 +2757,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 351,
-   "ms": 1191,
+   "ms": 727,
    "returned": [
     "src/verify/preflight.ts:449-453",
     "src/adapters/claude-code.ts:73-75",
@@ -2781,7 +2781,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 959,
+   "ms": 633,
    "returned": [
     "src/osa/pipeline.ts:413-422",
     "src/cli/index-cmd.ts:35-40",
@@ -2805,7 +2805,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 1800,
+   "ms": 984,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -2829,7 +2829,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 1702,
+   "ms": 880,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -2853,7 +2853,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 722,
-   "ms": 1565,
+   "ms": 1022,
    "returned": [
     "src/adapters/antigravity-cli.ts:59-62",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -2877,7 +2877,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 1794,
+   "ms": 1032,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -2901,7 +2901,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 441,
-   "ms": 924,
+   "ms": 526,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/research/stage.ts:85-89",
@@ -2925,7 +2925,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 365,
-   "ms": 1062,
+   "ms": 672,
    "returned": [
     "src/verify/commits.ts:57-58",
     "multi-loopr-PRD.md:576-577",
@@ -2949,7 +2949,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 519,
-   "ms": 1043,
+   "ms": 639,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -2973,7 +2973,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 1676,
+   "ms": 821,
    "returned": [
     "src/code-index/index.test.ts:16-18",
     "src/code-index/tokenize.ts:78-79",
@@ -2997,7 +2997,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 1823,
+   "ms": 805,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -3021,7 +3021,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 1727,
+   "ms": 816,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -3045,7 +3045,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 1766,
+   "ms": 818,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -3069,7 +3069,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 889,
-   "ms": 1313,
+   "ms": 648,
    "returned": [
     "src/util/paths.ts:78-88",
     "src/osa/lock.ts:151-166",
@@ -3093,7 +3093,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 351,
-   "ms": 1286,
+   "ms": 679,
    "returned": [
     "src/verify/preflight.ts:449-453",
     "src/adapters/claude-code.ts:73-75",
@@ -3117,7 +3117,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 1128,
+   "ms": 584,
    "returned": [
     "src/osa/pipeline.ts:413-422",
     "src/cli/index-cmd.ts:35-40",
@@ -3141,7 +3141,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 1851,
+   "ms": 956,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -3165,7 +3165,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 1969,
+   "ms": 840,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -3189,7 +3189,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 722,
-   "ms": 2003,
+   "ms": 782,
    "returned": [
     "src/adapters/antigravity-cli.ts:59-62",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -3213,7 +3213,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 2119,
+   "ms": 946,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -3237,7 +3237,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 548,
-   "ms": 28,
+   "ms": 14,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/agents/lateral-architecture.ts:50-53",
@@ -3261,7 +3261,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 365,
-   "ms": 26,
+   "ms": 16,
    "returned": [
     "src/verify/commits.ts:57-58",
     "multi-loopr-PRD.md:576-577",
@@ -3285,7 +3285,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 264,
-   "ms": 23,
+   "ms": 13,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -3309,7 +3309,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 716,
+   "ms": 347,
    "returned": [
     "src/code-index/index.test.ts:16-18",
     "src/code-index/tokenize.ts:78-79",
@@ -3333,7 +3333,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 1067,
+   "ms": 312,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -3357,7 +3357,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 932,
+   "ms": 310,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -3381,7 +3381,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 724,
+   "ms": 294,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -3405,7 +3405,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 909,
-   "ms": 26,
+   "ms": 14,
    "returned": [
     "src/util/paths.ts:78-88",
     "multi-loopr-PRD.md:2450-2461",
@@ -3429,7 +3429,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 530,
-   "ms": 893,
+   "ms": 348,
    "returned": [
     "src/verify/preflight.ts:409-420",
     "src/adapters/antigravity-cli.ts:64-66",
@@ -3453,7 +3453,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 32,
+   "ms": 15,
    "returned": [
     "src/osa/pipeline.ts:413-422",
     "src/cli/index-cmd.ts:35-40",
@@ -3477,7 +3477,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 820,
+   "ms": 367,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -3501,7 +3501,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 695,
+   "ms": 320,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -3525,7 +3525,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 581,
-   "ms": 21,
+   "ms": 11,
    "returned": [
     "src/adapters/antigravity-cli.ts:136-175",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -3549,7 +3549,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 764,
+   "ms": 258,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -3573,7 +3573,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 548,
-   "ms": 36,
+   "ms": 10,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/agents/lateral-architecture.ts:50-53",
@@ -3597,7 +3597,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 365,
-   "ms": 44,
+   "ms": 10,
    "returned": [
     "src/verify/commits.ts:57-58",
     "multi-loopr-PRD.md:576-577",
@@ -3621,7 +3621,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 264,
-   "ms": 30,
+   "ms": 8,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -3645,7 +3645,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 964,
+   "ms": 291,
    "returned": [
     "src/code-index/index.test.ts:16-18",
     "src/code-index/tokenize.ts:78-79",
@@ -3669,7 +3669,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 713,
+   "ms": 340,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -3693,7 +3693,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 725,
+   "ms": 282,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -3717,7 +3717,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 656,
+   "ms": 339,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -3741,7 +3741,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 909,
-   "ms": 24,
+   "ms": 14,
    "returned": [
     "src/util/paths.ts:78-88",
     "multi-loopr-PRD.md:2450-2461",
@@ -3765,7 +3765,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 530,
-   "ms": 630,
+   "ms": 323,
    "returned": [
     "src/verify/preflight.ts:409-420",
     "src/adapters/antigravity-cli.ts:64-66",
@@ -3789,7 +3789,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 27,
+   "ms": 13,
    "returned": [
     "src/osa/pipeline.ts:413-422",
     "src/cli/index-cmd.ts:35-40",
@@ -3813,7 +3813,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 868,
+   "ms": 284,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -3837,7 +3837,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 864,
+   "ms": 256,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -3861,7 +3861,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 581,
-   "ms": 22,
+   "ms": 12,
    "returned": [
     "src/adapters/antigravity-cli.ts:136-175",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -3885,7 +3885,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 662,
+   "ms": 310,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -3909,7 +3909,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 255,
-   "ms": 24,
+   "ms": 13,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/agents/application.ts:162-162",
@@ -3933,7 +3933,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 365,
-   "ms": 27,
+   "ms": 14,
    "returned": [
     "src/verify/commits.ts:57-58",
     "multi-loopr-PRD.md:576-577",
@@ -3957,7 +3957,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 264,
-   "ms": 24,
+   "ms": 16,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -3981,7 +3981,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 725,
+   "ms": 313,
    "returned": [
     "src/code-index/index.test.ts:16-18",
     "src/code-index/tokenize.ts:78-79",
@@ -4005,7 +4005,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 869,
+   "ms": 318,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -4029,7 +4029,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 695,
+   "ms": 340,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -4053,7 +4053,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 730,
+   "ms": 372,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -4077,7 +4077,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 922,
-   "ms": 26,
+   "ms": 21,
    "returned": [
     "src/util/paths.ts:78-88",
     "src/osa/lock.ts:151-176",
@@ -4101,7 +4101,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 530,
-   "ms": 766,
+   "ms": 309,
    "returned": [
     "src/verify/preflight.ts:409-420",
     "src/adapters/antigravity-cli.ts:64-66",
@@ -4125,7 +4125,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 31,
+   "ms": 12,
    "returned": [
     "src/osa/pipeline.ts:413-422",
     "src/cli/index-cmd.ts:35-40",
@@ -4149,7 +4149,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 868,
+   "ms": 295,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -4173,7 +4173,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 718,
+   "ms": 307,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -4197,7 +4197,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 753,
-   "ms": 34,
+   "ms": 14,
    "returned": [
     "src/adapters/antigravity-cli.ts:136-175",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -4221,7 +4221,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 728,
+   "ms": 323,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -4245,7 +4245,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 378,
-   "ms": 243,
+   "ms": 13,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/agents/lateral-architecture.ts:50-53",
@@ -4269,7 +4269,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 425,
-   "ms": 29,
+   "ms": 13,
    "returned": [
     "src/verify/commits.ts:57-58",
     "src/dispatch/turn.ts:86-104",
@@ -4293,7 +4293,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 237,
-   "ms": 22,
+   "ms": 11,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -4317,7 +4317,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 471,
-   "ms": 19,
+   "ms": 12,
    "returned": [
     "src/code-index/tokenize.ts:78-79",
     "src/osa/baby-prd.ts:29-78",
@@ -4341,7 +4341,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 723,
+   "ms": 268,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -4365,7 +4365,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 720,
+   "ms": 333,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -4389,7 +4389,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 684,
+   "ms": 342,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -4413,7 +4413,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 798,
-   "ms": 25,
+   "ms": 14,
    "returned": [
     "src/util/paths.ts:78-88",
     "src/osa/lock.ts:151-176",
@@ -4437,7 +4437,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 530,
-   "ms": 729,
+   "ms": 287,
    "returned": [
     "src/verify/preflight.ts:409-420",
     "src/adapters/antigravity-cli.ts:64-66",
@@ -4461,7 +4461,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 25,
+   "ms": 12,
    "returned": [
     "src/osa/pipeline.ts:413-422",
     "src/cli/index-cmd.ts:35-40",
@@ -4485,7 +4485,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 1117,
+   "ms": 290,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -4509,7 +4509,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 774,
+   "ms": 314,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -4533,7 +4533,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 722,
-   "ms": 658,
+   "ms": 277,
    "returned": [
     "src/adapters/antigravity-cli.ts:59-62",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -4557,7 +4557,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 720,
+   "ms": 285,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -4581,7 +4581,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 548,
-   "ms": 21,
+   "ms": 12,
    "returned": [
     "src/research/routing.ts:24-25",
     "src/agents/lateral-architecture.ts:50-53",
@@ -4605,7 +4605,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 365,
-   "ms": 24,
+   "ms": 12,
    "returned": [
     "src/verify/commits.ts:57-58",
     "multi-loopr-PRD.md:576-577",
@@ -4629,7 +4629,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 264,
-   "ms": 21,
+   "ms": 10,
    "returned": [
     "src/verify/preflight.ts:234-237",
     "src/verify/preflight.ts:346-346",
@@ -4653,7 +4653,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 944,
+   "ms": 332,
    "returned": [
     "src/code-index/index.test.ts:16-18",
     "src/code-index/tokenize.ts:78-79",
@@ -4677,7 +4677,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 419,
-   "ms": 846,
+   "ms": 361,
    "returned": [
     "src/dispatch/driver-state.ts:89-89",
     "src/code-index/tokenize.ts:1-53",
@@ -4701,7 +4701,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 765,
-   "ms": 685,
+   "ms": 306,
    "returned": [
     "src/mcp/tools/run.ts:61-77",
     "src/mcp/tools/run.ts:36-48",
@@ -4725,7 +4725,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 665,
-   "ms": 735,
+   "ms": 278,
    "returned": [
     "src/mcp/tools/code-search.ts:40-47",
     "src/mcp/tools/code-search.ts:59-62",
@@ -4749,7 +4749,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 909,
-   "ms": 26,
+   "ms": 15,
    "returned": [
     "src/util/paths.ts:78-88",
     "multi-loopr-PRD.md:2450-2461",
@@ -4773,7 +4773,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 530,
-   "ms": 760,
+   "ms": 330,
    "returned": [
     "src/verify/preflight.ts:409-420",
     "src/adapters/antigravity-cli.ts:64-66",
@@ -4797,7 +4797,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 674,
-   "ms": 180,
+   "ms": 12,
    "returned": [
     "src/osa/pipeline.ts:413-422",
     "src/cli/index-cmd.ts:35-40",
@@ -4821,7 +4821,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 328,
-   "ms": 851,
+   "ms": 301,
    "returned": [
     "src/osa/lock.ts:36-38",
     "src/osa/lock.ts:39-43",
@@ -4845,7 +4845,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 574,
-   "ms": 690,
+   "ms": 278,
    "returned": [
     "src/memory/derive.ts:115-117",
     "src/cli/memory-cmd.ts:13-17",
@@ -4869,7 +4869,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 581,
-   "ms": 25,
+   "ms": 18,
    "returned": [
     "src/adapters/antigravity-cli.ts:136-175",
     "docs/osa/ANTIGRAVITY.md:40-47",
@@ -4893,7 +4893,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 336,
-   "ms": 652,
+   "ms": 385,
    "returned": [
     "src/osa/lock.ts:64-67",
     "README.md:106-112",
@@ -4917,7 +4917,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 780,
-   "ms": 747,
+   "ms": 484,
    "returned": [
     "engine/retention.py:10-25",
     "app/mock.py:233-237",
@@ -4941,7 +4941,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 962,
-   "ms": 769,
+   "ms": 371,
    "returned": [
     "policy/compile.py:201-215",
     "policy/compile.py:181-198",
@@ -4965,7 +4965,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 716,
-   "ms": 821,
+   "ms": 474,
    "returned": [
     "app/audit.py:37-42",
     "app/main.py:321-328",
@@ -4989,7 +4989,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1186,
+   "ms": 647,
    "returned": [
     "app/test_app.py:126-136",
     "app/test_app.py:139-157",
@@ -5013,7 +5013,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 300,
-   "ms": 811,
+   "ms": 434,
    "returned": [
     "policy/prompts.py:50-51",
     "policy/prompts.py:54-61",
@@ -5037,7 +5037,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 1672,
+   "ms": 810,
    "returned": [
     "tests/test_engine.py:463-487",
     "engine/allocate.py:264-270",
@@ -5061,7 +5061,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 1081,
-   "ms": 799,
+   "ms": 401,
    "returned": [
     "CONTRACT.md:5-6",
     "shared/models.py:70-76",
@@ -5085,7 +5085,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 378,
-   "ms": 1378,
+   "ms": 632,
    "returned": [
     "tests/test_policy.py:229-232",
     "tests/test_policy.py:221-228",
@@ -5109,7 +5109,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 471,
-   "ms": 1228,
+   "ms": 657,
    "returned": [
     "CONTRACT.md:5-7",
     "engine/explain.py:64-67",
@@ -5133,7 +5133,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 835,
-   "ms": 920,
+   "ms": 396,
    "returned": [
     "app/audit.py:37-42",
     "app/test_app.py:407-413",
@@ -5157,7 +5157,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 713,
-   "ms": 1269,
+   "ms": 766,
    "returned": [
     "app/test_app.py:126-136",
     "tests/test_engine.py:152-159",
@@ -5181,7 +5181,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 769,
-   "ms": 1290,
+   "ms": 621,
    "returned": [
     "app/test_app.py:556-566",
     "app/test_app.py:322-334",
@@ -5205,7 +5205,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 749,
-   "ms": 1429,
+   "ms": 864,
    "returned": [
     "engine/allocate.py:199-206",
     "tests/test_engine.py:506-530",
@@ -5229,7 +5229,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 734,
-   "ms": 616,
+   "ms": 312,
    "returned": [
     "engine/retention.py:10-25",
     "app/mock.py:233-237",
@@ -5253,7 +5253,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 972,
-   "ms": 597,
+   "ms": 309,
    "returned": [
     "policy/compile.py:201-215",
     "policy/compile.py:181-198",
@@ -5277,7 +5277,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 789,
-   "ms": 790,
+   "ms": 353,
    "returned": [
     "app/audit.py:37-42",
     "app/main.py:321-328",
@@ -5301,7 +5301,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1109,
+   "ms": 663,
    "returned": [
     "app/test_app.py:126-136",
     "app/test_app.py:139-157",
@@ -5325,7 +5325,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 292,
-   "ms": 973,
+   "ms": 476,
    "returned": [
     "policy/prompts.py:50-51",
     "policy/compile.py:288-294",
@@ -5349,7 +5349,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 1140,
+   "ms": 634,
    "returned": [
     "tests/test_engine.py:463-487",
     "engine/allocate.py:264-270",
@@ -5373,7 +5373,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 1224,
-   "ms": 755,
+   "ms": 387,
    "returned": [
     "CONTRACT.md:5-7",
     "shared/models.py:70-76",
@@ -5397,7 +5397,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 378,
-   "ms": 1282,
+   "ms": 613,
    "returned": [
     "tests/test_policy.py:229-232",
     "tests/test_policy.py:221-228",
@@ -5421,7 +5421,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 471,
-   "ms": 1250,
+   "ms": 651,
    "returned": [
     "CONTRACT.md:5-7",
     "engine/explain.py:64-67",
@@ -5445,7 +5445,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 826,
-   "ms": 770,
+   "ms": 391,
    "returned": [
     "app/audit.py:37-42",
     "app/test_app.py:46-58",
@@ -5469,7 +5469,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 713,
-   "ms": 1293,
+   "ms": 586,
    "returned": [
     "app/test_app.py:126-136",
     "tests/test_engine.py:152-159",
@@ -5493,7 +5493,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 769,
-   "ms": 1444,
+   "ms": 627,
    "returned": [
     "app/test_app.py:556-566",
     "app/test_app.py:322-334",
@@ -5517,7 +5517,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 749,
-   "ms": 1155,
+   "ms": 736,
    "returned": [
     "engine/allocate.py:199-206",
     "tests/test_engine.py:506-530",
@@ -5541,7 +5541,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 780,
-   "ms": 760,
+   "ms": 294,
    "returned": [
     "engine/retention.py:10-25",
     "app/mock.py:233-237",
@@ -5565,7 +5565,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 972,
-   "ms": 551,
+   "ms": 337,
    "returned": [
     "policy/compile.py:201-215",
     "policy/compile.py:181-198",
@@ -5589,7 +5589,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 716,
-   "ms": 696,
+   "ms": 407,
    "returned": [
     "app/audit.py:37-42",
     "app/main.py:321-328",
@@ -5613,7 +5613,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1448,
+   "ms": 636,
    "returned": [
     "app/test_app.py:126-136",
     "app/test_app.py:139-157",
@@ -5637,7 +5637,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 325,
-   "ms": 975,
+   "ms": 441,
    "returned": [
     "policy/prompts.py:50-51",
     "policy/prompts.py:54-61",
@@ -5661,7 +5661,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 1739,
+   "ms": 590,
    "returned": [
     "tests/test_engine.py:463-487",
     "engine/allocate.py:264-270",
@@ -5685,7 +5685,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 1081,
-   "ms": 808,
+   "ms": 382,
    "returned": [
     "CONTRACT.md:5-6",
     "shared/models.py:70-76",
@@ -5709,7 +5709,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 378,
-   "ms": 1454,
+   "ms": 662,
    "returned": [
     "tests/test_policy.py:229-232",
     "tests/test_policy.py:221-228",
@@ -5733,7 +5733,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 471,
-   "ms": 1552,
+   "ms": 826,
    "returned": [
     "CONTRACT.md:5-7",
     "engine/explain.py:64-67",
@@ -5757,7 +5757,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 835,
-   "ms": 787,
+   "ms": 783,
    "returned": [
     "app/audit.py:37-42",
     "app/test_app.py:407-413",
@@ -5781,7 +5781,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 713,
-   "ms": 1279,
+   "ms": 619,
    "returned": [
     "app/test_app.py:126-136",
     "tests/test_engine.py:152-159",
@@ -5805,7 +5805,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 769,
-   "ms": 1243,
+   "ms": 746,
    "returned": [
     "app/test_app.py:556-566",
     "app/test_app.py:322-334",
@@ -5829,7 +5829,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 749,
-   "ms": 1318,
+   "ms": 625,
    "returned": [
     "engine/allocate.py:199-206",
     "tests/test_engine.py:506-530",
@@ -5853,7 +5853,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 752,
-   "ms": 669,
+   "ms": 411,
    "returned": [
     "engine/retention.py:10-25",
     "app/mock.py:233-237",
@@ -5877,7 +5877,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 972,
-   "ms": 860,
+   "ms": 298,
    "returned": [
     "policy/compile.py:201-215",
     "policy/compile.py:181-198",
@@ -5901,7 +5901,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 716,
-   "ms": 724,
+   "ms": 348,
    "returned": [
     "app/audit.py:37-42",
     "app/main.py:321-328",
@@ -5925,7 +5925,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1440,
+   "ms": 762,
    "returned": [
     "app/test_app.py:126-136",
     "app/test_app.py:139-157",
@@ -5949,7 +5949,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 325,
-   "ms": 719,
+   "ms": 445,
    "returned": [
     "policy/prompts.py:50-51",
     "policy/prompts.py:54-61",
@@ -5973,7 +5973,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 1422,
+   "ms": 636,
    "returned": [
     "tests/test_engine.py:463-487",
     "engine/allocate.py:264-270",
@@ -5997,7 +5997,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 1081,
-   "ms": 787,
+   "ms": 416,
    "returned": [
     "CONTRACT.md:5-6",
     "shared/models.py:70-76",
@@ -6021,7 +6021,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 378,
-   "ms": 1409,
+   "ms": 774,
    "returned": [
     "tests/test_policy.py:229-232",
     "tests/test_policy.py:221-228",
@@ -6045,7 +6045,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 471,
-   "ms": 1270,
+   "ms": 722,
    "returned": [
     "CONTRACT.md:5-7",
     "engine/explain.py:64-67",
@@ -6069,7 +6069,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 835,
-   "ms": 796,
+   "ms": 410,
    "returned": [
     "app/audit.py:37-42",
     "app/test_app.py:407-413",
@@ -6093,7 +6093,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 713,
-   "ms": 1635,
+   "ms": 640,
    "returned": [
     "app/test_app.py:126-136",
     "tests/test_engine.py:152-159",
@@ -6117,7 +6117,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 769,
-   "ms": 1423,
+   "ms": 740,
    "returned": [
     "app/test_app.py:556-566",
     "app/test_app.py:322-334",
@@ -6141,7 +6141,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 749,
-   "ms": 1238,
+   "ms": 645,
    "returned": [
     "engine/allocate.py:199-206",
     "tests/test_engine.py:506-530",
@@ -6155,6 +6155,318 @@
    "repo": "hostel",
    "kind": "exact-name",
    "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 780,
+   "ms": 12,
+   "returned": [
+    "engine/retention.py:10-25",
+    "app/mock.py:233-237",
+    "app/audit.py:9-34",
+    "app/mock.py:124-208",
+    "engine/explain.py:40-61"
+   ]
+  },
+  {
+   "id": "hostel-02",
+   "repo": "hostel",
+   "kind": "exact-name",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 962,
+   "ms": 12,
+   "returned": [
+    "policy/compile.py:201-215",
+    "policy/compile.py:181-198",
+    "policy/compile.py:242-267",
+    "policy/AUDIT.md:5-21",
+    "app/main.py:221-233"
+   ]
+  },
+  {
+   "id": "hostel-03",
+   "repo": "hostel",
+   "kind": "exact-name",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 1,
+   "strictRank": 1,
+   "topFileOk": true,
+   "topStrictOk": true,
+   "confidentWrong": false,
+   "wrongTop": false,
+   "tokens": 716,
+   "ms": 10,
+   "returned": [
+    "app/audit.py:37-42",
+    "app/main.py:321-328",
+    "app/view.py:78-83",
+    "app/audit.py:9-34",
+    "engine/allocate.py:18-163"
+   ]
+  },
+  {
+   "id": "hostel-04",
+   "repo": "hostel",
+   "kind": "paraphrase",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 694,
+   "ms": 258,
+   "returned": [
+    "app/test_app.py:126-136",
+    "app/test_app.py:139-157",
+    "tests/test_engine.py:152-159",
+    "tests/test_engine.py:506-530",
+    "app/test_app.py:588-596"
+   ]
+  },
+  {
+   "id": "hostel-05",
+   "repo": "hostel",
+   "kind": "paraphrase",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": 3,
+   "strictRank": 3,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 300,
+   "ms": 23,
+   "returned": [
+    "policy/prompts.py:50-51",
+    "policy/prompts.py:54-61",
+    "policy/compile.py:288-294",
+    "policy/compile.py:270-279",
+    "policy/compile.py:282-285"
+   ]
+  },
+  {
+   "id": "hostel-06",
+   "repo": "hostel",
+   "kind": "paraphrase",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": 2,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 692,
+   "ms": 281,
+   "returned": [
+    "tests/test_engine.py:463-487",
+    "engine/allocate.py:264-270",
+    "specs/session-c-prd.md:139-146",
+    "tests/test_engine.py:601-621",
+    "shared/models.py:17-27"
+   ]
+  },
+  {
+   "id": "hostel-07",
+   "repo": "hostel",
+   "kind": "concept",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 1081,
+   "ms": 15,
+   "returned": [
+    "CONTRACT.md:5-6",
+    "shared/models.py:70-76",
+    "engine/phases/PHASE_2_SPEC.md:1-61",
+    "app/view.py:116-118",
+    "app/.loopr/PHASE_2_SPEC.md:1-57"
+   ]
+  },
+  {
+   "id": "hostel-08",
+   "repo": "hostel",
+   "kind": "concept",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 378,
+   "ms": 367,
+   "returned": [
+    "tests/test_policy.py:229-232",
+    "tests/test_policy.py:221-228",
+    "app/test_app.py:126-136",
+    "app/main.py:87-93",
+    "app/test_app.py:337-339"
+   ]
+  },
+  {
+   "id": "hostel-09",
+   "repo": "hostel",
+   "kind": "call-path",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 471,
+   "ms": 305,
+   "returned": [
+    "CONTRACT.md:5-7",
+    "engine/explain.py:64-67",
+    "tests/test_policy.py:229-232",
+    "tests/test_policy.py:122-140",
+    "app/test_app.py:337-339"
+   ]
+  },
+  {
+   "id": "hostel-10",
+   "repo": "hostel",
+   "kind": "call-path",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": true,
+   "wrongTop": true,
+   "tokens": 835,
+   "ms": 16,
+   "returned": [
+    "app/audit.py:37-42",
+    "app/test_app.py:407-413",
+    "app/test_app.py:46-58",
+    "app/test_app.py:78-84",
+    "app/test_app.py:556-566"
+   ]
+  },
+  {
+   "id": "hostel-11",
+   "repo": "hostel",
+   "kind": "cross-file",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 713,
+   "ms": 233,
+   "returned": [
+    "app/test_app.py:126-136",
+    "tests/test_engine.py:152-159",
+    "tests/test_engine.py:162-177",
+    "specs/session-c-prd.md:11-23",
+    "specs/session-c-prd.md:110-119"
+   ]
+  },
+  {
+   "id": "hostel-12",
+   "repo": "hostel",
+   "kind": "cross-file",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 769,
+   "ms": 224,
+   "returned": [
+    "app/test_app.py:556-566",
+    "app/test_app.py:322-334",
+    "app/test_app.py:78-84",
+    "tests/test_engine.py:306-318",
+    "specs/session-a-prd.md:85-93"
+   ]
+  },
+  {
+   "id": "hostel-13",
+   "repo": "hostel",
+   "kind": "spec-artifact",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "fileRank": null,
+   "strictRank": null,
+   "topFileOk": false,
+   "topStrictOk": false,
+   "confidentWrong": false,
+   "wrongTop": true,
+   "tokens": 749,
+   "ms": 246,
+   "returned": [
+    "engine/allocate.py:199-206",
+    "tests/test_engine.py:506-530",
+    "tests/test_engine.py:19-52",
+    "tests/test_engine.py:463-487",
+    "app/test_app.py:139-157"
+   ]
+  },
+  {
+   "id": "hostel-01",
+   "repo": "hostel",
+   "kind": "exact-name",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -6178,7 +6490,7 @@
    "id": "hostel-02",
    "repo": "hostel",
    "kind": "exact-name",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -6189,7 +6501,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 962,
-   "ms": 23,
+   "ms": 10,
    "returned": [
     "policy/compile.py:201-215",
     "policy/compile.py:181-198",
@@ -6202,7 +6514,7 @@
    "id": "hostel-03",
    "repo": "hostel",
    "kind": "exact-name",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -6213,7 +6525,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 716,
-   "ms": 22,
+   "ms": 10,
    "returned": [
     "app/audit.py:37-42",
     "app/main.py:321-328",
@@ -6226,7 +6538,7 @@
    "id": "hostel-04",
    "repo": "hostel",
    "kind": "paraphrase",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "lexical-fallback",
    "confidence": "low",
    "abstained": true,
@@ -6237,7 +6549,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 750,
+   "ms": 215,
    "returned": [
     "app/test_app.py:126-136",
     "app/test_app.py:139-157",
@@ -6250,7 +6562,7 @@
    "id": "hostel-05",
    "repo": "hostel",
    "kind": "paraphrase",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -6261,7 +6573,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 300,
-   "ms": 19,
+   "ms": 11,
    "returned": [
     "policy/prompts.py:50-51",
     "policy/prompts.py:54-61",
@@ -6274,7 +6586,7 @@
    "id": "hostel-06",
    "repo": "hostel",
    "kind": "paraphrase",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "lexical-fallback",
    "confidence": "low",
    "abstained": true,
@@ -6285,7 +6597,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 530,
+   "ms": 212,
    "returned": [
     "tests/test_engine.py:463-487",
     "engine/allocate.py:264-270",
@@ -6298,7 +6610,7 @@
    "id": "hostel-07",
    "repo": "hostel",
    "kind": "concept",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -6309,7 +6621,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 1081,
-   "ms": 23,
+   "ms": 19,
    "returned": [
     "CONTRACT.md:5-6",
     "shared/models.py:70-76",
@@ -6322,7 +6634,7 @@
    "id": "hostel-08",
    "repo": "hostel",
    "kind": "concept",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "lexical-fallback",
    "confidence": "low",
    "abstained": true,
@@ -6333,7 +6645,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 378,
-   "ms": 492,
+   "ms": 231,
    "returned": [
     "tests/test_policy.py:229-232",
     "tests/test_policy.py:221-228",
@@ -6346,7 +6658,7 @@
    "id": "hostel-09",
    "repo": "hostel",
    "kind": "call-path",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "lexical-fallback",
    "confidence": "low",
    "abstained": true,
@@ -6357,7 +6669,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 471,
-   "ms": 488,
+   "ms": 213,
    "returned": [
     "CONTRACT.md:5-7",
     "engine/explain.py:64-67",
@@ -6370,7 +6682,7 @@
    "id": "hostel-10",
    "repo": "hostel",
    "kind": "call-path",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -6381,320 +6693,8 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 835,
-   "ms": 22,
-   "returned": [
-    "app/audit.py:37-42",
-    "app/test_app.py:407-413",
-    "app/test_app.py:46-58",
-    "app/test_app.py:78-84",
-    "app/test_app.py:556-566"
-   ]
-  },
-  {
-   "id": "hostel-11",
-   "repo": "hostel",
-   "kind": "cross-file",
-   "config": "V4 = U6 with margin 0.30",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "fileRank": null,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": false,
-   "wrongTop": true,
-   "tokens": 713,
-   "ms": 507,
-   "returned": [
-    "app/test_app.py:126-136",
-    "tests/test_engine.py:152-159",
-    "tests/test_engine.py:162-177",
-    "specs/session-c-prd.md:11-23",
-    "specs/session-c-prd.md:110-119"
-   ]
-  },
-  {
-   "id": "hostel-12",
-   "repo": "hostel",
-   "kind": "cross-file",
-   "config": "V4 = U6 with margin 0.30",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "fileRank": null,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": false,
-   "wrongTop": true,
-   "tokens": 769,
-   "ms": 574,
-   "returned": [
-    "app/test_app.py:556-566",
-    "app/test_app.py:322-334",
-    "app/test_app.py:78-84",
-    "tests/test_engine.py:306-318",
-    "specs/session-a-prd.md:85-93"
-   ]
-  },
-  {
-   "id": "hostel-13",
-   "repo": "hostel",
-   "kind": "spec-artifact",
-   "config": "V4 = U6 with margin 0.30",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "fileRank": null,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": false,
-   "wrongTop": true,
-   "tokens": 749,
-   "ms": 566,
-   "returned": [
-    "engine/allocate.py:199-206",
-    "tests/test_engine.py:506-530",
-    "tests/test_engine.py:19-52",
-    "tests/test_engine.py:463-487",
-    "app/test_app.py:139-157"
-   ]
-  },
-  {
-   "id": "hostel-01",
-   "repo": "hostel",
-   "kind": "exact-name",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "fileRank": 1,
-   "strictRank": 1,
-   "topFileOk": true,
-   "topStrictOk": true,
-   "confidentWrong": false,
-   "wrongTop": false,
-   "tokens": 780,
-   "ms": 108,
-   "returned": [
-    "engine/retention.py:10-25",
-    "app/mock.py:233-237",
-    "app/audit.py:9-34",
-    "app/mock.py:124-208",
-    "engine/explain.py:40-61"
-   ]
-  },
-  {
-   "id": "hostel-02",
-   "repo": "hostel",
-   "kind": "exact-name",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "fileRank": 1,
-   "strictRank": 1,
-   "topFileOk": true,
-   "topStrictOk": true,
-   "confidentWrong": false,
-   "wrongTop": false,
-   "tokens": 962,
    "ms": 21,
    "returned": [
-    "policy/compile.py:201-215",
-    "policy/compile.py:181-198",
-    "policy/compile.py:242-267",
-    "policy/AUDIT.md:5-21",
-    "app/main.py:221-233"
-   ]
-  },
-  {
-   "id": "hostel-03",
-   "repo": "hostel",
-   "kind": "exact-name",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "fileRank": 1,
-   "strictRank": 1,
-   "topFileOk": true,
-   "topStrictOk": true,
-   "confidentWrong": false,
-   "wrongTop": false,
-   "tokens": 716,
-   "ms": 23,
-   "returned": [
-    "app/audit.py:37-42",
-    "app/main.py:321-328",
-    "app/view.py:78-83",
-    "app/audit.py:9-34",
-    "engine/allocate.py:18-163"
-   ]
-  },
-  {
-   "id": "hostel-04",
-   "repo": "hostel",
-   "kind": "paraphrase",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "fileRank": null,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": false,
-   "wrongTop": true,
-   "tokens": 694,
-   "ms": 547,
-   "returned": [
-    "app/test_app.py:126-136",
-    "app/test_app.py:139-157",
-    "tests/test_engine.py:152-159",
-    "tests/test_engine.py:506-530",
-    "app/test_app.py:588-596"
-   ]
-  },
-  {
-   "id": "hostel-05",
-   "repo": "hostel",
-   "kind": "paraphrase",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "fileRank": 3,
-   "strictRank": 3,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": true,
-   "wrongTop": true,
-   "tokens": 300,
-   "ms": 22,
-   "returned": [
-    "policy/prompts.py:50-51",
-    "policy/prompts.py:54-61",
-    "policy/compile.py:288-294",
-    "policy/compile.py:270-279",
-    "policy/compile.py:282-285"
-   ]
-  },
-  {
-   "id": "hostel-06",
-   "repo": "hostel",
-   "kind": "paraphrase",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "fileRank": 2,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": false,
-   "wrongTop": true,
-   "tokens": 692,
-   "ms": 510,
-   "returned": [
-    "tests/test_engine.py:463-487",
-    "engine/allocate.py:264-270",
-    "specs/session-c-prd.md:139-146",
-    "tests/test_engine.py:601-621",
-    "shared/models.py:17-27"
-   ]
-  },
-  {
-   "id": "hostel-07",
-   "repo": "hostel",
-   "kind": "concept",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "fileRank": null,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": true,
-   "wrongTop": true,
-   "tokens": 1081,
-   "ms": 29,
-   "returned": [
-    "CONTRACT.md:5-6",
-    "shared/models.py:70-76",
-    "engine/phases/PHASE_2_SPEC.md:1-61",
-    "app/view.py:116-118",
-    "app/.loopr/PHASE_2_SPEC.md:1-57"
-   ]
-  },
-  {
-   "id": "hostel-08",
-   "repo": "hostel",
-   "kind": "concept",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "fileRank": null,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": false,
-   "wrongTop": true,
-   "tokens": 378,
-   "ms": 672,
-   "returned": [
-    "tests/test_policy.py:229-232",
-    "tests/test_policy.py:221-228",
-    "app/test_app.py:126-136",
-    "app/main.py:87-93",
-    "app/test_app.py:337-339"
-   ]
-  },
-  {
-   "id": "hostel-09",
-   "repo": "hostel",
-   "kind": "call-path",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "fileRank": null,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": false,
-   "wrongTop": true,
-   "tokens": 471,
-   "ms": 516,
-   "returned": [
-    "CONTRACT.md:5-7",
-    "engine/explain.py:64-67",
-    "tests/test_policy.py:229-232",
-    "tests/test_policy.py:122-140",
-    "app/test_app.py:337-339"
-   ]
-  },
-  {
-   "id": "hostel-10",
-   "repo": "hostel",
-   "kind": "call-path",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "fileRank": null,
-   "strictRank": null,
-   "topFileOk": false,
-   "topStrictOk": false,
-   "confidentWrong": true,
-   "wrongTop": true,
-   "tokens": 835,
-   "ms": 31,
-   "returned": [
     "app/audit.py:37-42",
     "app/test_app.py:407-413",
     "app/test_app.py:46-58",
@@ -6717,7 +6717,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 713,
-   "ms": 493,
+   "ms": 212,
    "returned": [
     "app/test_app.py:126-136",
     "tests/test_engine.py:152-159",
@@ -6741,7 +6741,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 769,
-   "ms": 682,
+   "ms": 269,
    "returned": [
     "app/test_app.py:556-566",
     "app/test_app.py:322-334",
@@ -6765,7 +6765,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 749,
-   "ms": 560,
+   "ms": 224,
    "returned": [
     "engine/allocate.py:199-206",
     "tests/test_engine.py:506-530",
@@ -6789,7 +6789,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 780,
-   "ms": 25,
+   "ms": 10,
    "returned": [
     "engine/retention.py:10-25",
     "app/mock.py:233-237",
@@ -6813,7 +6813,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 962,
-   "ms": 18,
+   "ms": 10,
    "returned": [
     "policy/compile.py:201-215",
     "policy/compile.py:181-198",
@@ -6837,7 +6837,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 716,
-   "ms": 19,
+   "ms": 10,
    "returned": [
     "app/audit.py:37-42",
     "app/main.py:321-328",
@@ -6861,7 +6861,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 515,
+   "ms": 277,
    "returned": [
     "app/test_app.py:126-136",
     "app/test_app.py:139-157",
@@ -6885,7 +6885,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 300,
-   "ms": 33,
+   "ms": 23,
    "returned": [
     "policy/prompts.py:50-51",
     "policy/prompts.py:54-61",
@@ -6909,7 +6909,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 504,
+   "ms": 235,
    "returned": [
     "tests/test_engine.py:463-487",
     "engine/allocate.py:264-270",
@@ -6933,7 +6933,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 718,
-   "ms": 25,
+   "ms": 15,
    "returned": [
     "CONTRACT.md:5-6",
     "shared/models.py:70-76",
@@ -6957,7 +6957,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 378,
-   "ms": 539,
+   "ms": 248,
    "returned": [
     "tests/test_policy.py:229-232",
     "tests/test_policy.py:221-228",
@@ -6981,7 +6981,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 471,
-   "ms": 547,
+   "ms": 275,
    "returned": [
     "CONTRACT.md:5-7",
     "engine/explain.py:64-67",
@@ -7005,7 +7005,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 835,
-   "ms": 201,
+   "ms": 13,
    "returned": [
     "app/audit.py:37-42",
     "app/test_app.py:407-413",
@@ -7029,7 +7029,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 713,
-   "ms": 646,
+   "ms": 224,
    "returned": [
     "app/test_app.py:126-136",
     "tests/test_engine.py:152-159",
@@ -7053,7 +7053,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 769,
-   "ms": 497,
+   "ms": 245,
    "returned": [
     "app/test_app.py:556-566",
     "app/test_app.py:322-334",
@@ -7077,7 +7077,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 749,
-   "ms": 551,
+   "ms": 238,
    "returned": [
     "engine/allocate.py:199-206",
     "tests/test_engine.py:506-530",
@@ -7101,7 +7101,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 780,
-   "ms": 24,
+   "ms": 25,
    "returned": [
     "engine/retention.py:10-25",
     "app/mock.py:233-237",
@@ -7125,7 +7125,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 962,
-   "ms": 29,
+   "ms": 14,
    "returned": [
     "policy/compile.py:201-215",
     "policy/compile.py:181-198",
@@ -7149,7 +7149,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 716,
-   "ms": 23,
+   "ms": 13,
    "returned": [
     "app/audit.py:37-42",
     "app/view.py:78-83",
@@ -7173,7 +7173,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 561,
+   "ms": 261,
    "returned": [
     "app/test_app.py:126-136",
     "app/test_app.py:139-157",
@@ -7197,7 +7197,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 316,
-   "ms": 21,
+   "ms": 12,
    "returned": [
     "policy/prompts.py:50-51",
     "policy/prompts.py:54-61",
@@ -7221,7 +7221,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 535,
+   "ms": 237,
    "returned": [
     "tests/test_engine.py:463-487",
     "engine/allocate.py:264-270",
@@ -7245,7 +7245,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 517,
-   "ms": 632,
+   "ms": 235,
    "returned": [
     "CONTRACT.md:5-7",
     "shared/models.py:70-76",
@@ -7269,7 +7269,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 378,
-   "ms": 498,
+   "ms": 216,
    "returned": [
     "tests/test_policy.py:229-232",
     "tests/test_policy.py:221-228",
@@ -7293,7 +7293,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 338,
-   "ms": 32,
+   "ms": 20,
    "returned": [
     "engine/explain.py:64-67",
     "engine/allocate.py:273-311",
@@ -7317,7 +7317,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 835,
-   "ms": 24,
+   "ms": 14,
    "returned": [
     "app/audit.py:37-42",
     "app/test_app.py:407-413",
@@ -7341,7 +7341,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 713,
-   "ms": 532,
+   "ms": 265,
    "returned": [
     "app/test_app.py:126-136",
     "tests/test_engine.py:152-159",
@@ -7365,7 +7365,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 769,
-   "ms": 557,
+   "ms": 247,
    "returned": [
     "app/test_app.py:556-566",
     "app/test_app.py:322-334",
@@ -7389,7 +7389,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 749,
-   "ms": 556,
+   "ms": 235,
    "returned": [
     "engine/allocate.py:199-206",
     "tests/test_engine.py:506-530",
@@ -7413,7 +7413,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 780,
-   "ms": 26,
+   "ms": 12,
    "returned": [
     "engine/retention.py:10-25",
     "app/mock.py:233-237",
@@ -7437,7 +7437,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 962,
-   "ms": 24,
+   "ms": 10,
    "returned": [
     "policy/compile.py:201-215",
     "policy/compile.py:181-198",
@@ -7461,7 +7461,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 716,
-   "ms": 30,
+   "ms": 11,
    "returned": [
     "app/audit.py:37-42",
     "app/main.py:321-328",
@@ -7485,7 +7485,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 597,
+   "ms": 228,
    "returned": [
     "app/test_app.py:126-136",
     "app/test_app.py:139-157",
@@ -7509,7 +7509,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 300,
-   "ms": 184,
+   "ms": 22,
    "returned": [
     "policy/prompts.py:50-51",
     "policy/prompts.py:54-61",
@@ -7533,7 +7533,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 576,
+   "ms": 230,
    "returned": [
     "tests/test_engine.py:463-487",
     "engine/allocate.py:264-270",
@@ -7557,7 +7557,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 1081,
-   "ms": 19,
+   "ms": 18,
    "returned": [
     "CONTRACT.md:5-6",
     "shared/models.py:70-76",
@@ -7581,7 +7581,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 378,
-   "ms": 510,
+   "ms": 269,
    "returned": [
     "tests/test_policy.py:229-232",
     "tests/test_policy.py:221-228",
@@ -7605,7 +7605,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 471,
-   "ms": 508,
+   "ms": 242,
    "returned": [
     "CONTRACT.md:5-7",
     "engine/explain.py:64-67",
@@ -7629,7 +7629,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 835,
-   "ms": 17,
+   "ms": 13,
    "returned": [
     "app/audit.py:37-42",
     "app/test_app.py:407-413",
@@ -7653,7 +7653,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 713,
-   "ms": 493,
+   "ms": 224,
    "returned": [
     "app/test_app.py:126-136",
     "tests/test_engine.py:152-159",
@@ -7677,7 +7677,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 769,
-   "ms": 509,
+   "ms": 239,
    "returned": [
     "app/test_app.py:556-566",
     "app/test_app.py:322-334",
@@ -7701,7 +7701,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 749,
-   "ms": 642,
+   "ms": 250,
    "returned": [
     "engine/allocate.py:199-206",
     "tests/test_engine.py:506-530",
@@ -7725,7 +7725,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 787,
-   "ms": 1986,
+   "ms": 1057,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -7749,7 +7749,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 801,
-   "ms": 1791,
+   "ms": 922,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-376",
@@ -7773,7 +7773,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 3553,
+   "ms": 1701,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -7797,7 +7797,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 3620,
+   "ms": 1701,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -7821,7 +7821,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 3455,
+   "ms": 1658,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -7845,7 +7845,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 3342,
+   "ms": 1529,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -7869,7 +7869,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 3323,
+   "ms": 1557,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -7893,7 +7893,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 3337,
+   "ms": 1553,
    "returned": [
     "tests/test_cli_screen.py:139-142",
     "tests/test_screening_financial_ratios.py:122-134",
@@ -7917,7 +7917,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 622,
-   "ms": 3370,
+   "ms": 1694,
    "returned": [
     "tests/test_cli_backtest.py:486-496",
     "tests/test_cli_backtest.py:425-434",
@@ -7941,7 +7941,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 3083,
+   "ms": 1558,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -7965,7 +7965,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 3532,
+   "ms": 1756,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -7989,7 +7989,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 3383,
+   "ms": 1699,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -8013,7 +8013,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 3422,
+   "ms": 1576,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -8037,7 +8037,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 787,
-   "ms": 1820,
+   "ms": 801,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -8061,7 +8061,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 801,
-   "ms": 1596,
+   "ms": 838,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-421",
@@ -8085,7 +8085,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 3209,
+   "ms": 1782,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -8109,7 +8109,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 3162,
+   "ms": 1709,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -8133,7 +8133,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 3217,
+   "ms": 1518,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -8157,7 +8157,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 3199,
+   "ms": 1582,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -8181,7 +8181,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 3268,
+   "ms": 1668,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -8205,7 +8205,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 3139,
+   "ms": 1554,
    "returned": [
     "tests/test_cli_screen.py:139-142",
     "tests/test_screening_financial_ratios.py:122-134",
@@ -8229,7 +8229,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 622,
-   "ms": 3133,
+   "ms": 1649,
    "returned": [
     "tests/test_cli_backtest.py:486-496",
     "tests/test_cli_backtest.py:425-434",
@@ -8253,7 +8253,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 3144,
+   "ms": 1693,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -8277,7 +8277,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 3401,
+   "ms": 1681,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -8301,7 +8301,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 3385,
+   "ms": 1481,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -8325,7 +8325,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 3247,
+   "ms": 1522,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -8349,7 +8349,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 977,
-   "ms": 1442,
+   "ms": 817,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -8373,7 +8373,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 801,
-   "ms": 1603,
+   "ms": 951,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-376",
@@ -8397,7 +8397,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 3205,
+   "ms": 1605,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -8421,7 +8421,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 3242,
+   "ms": 1635,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -8445,7 +8445,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 3372,
+   "ms": 1476,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -8469,7 +8469,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 3194,
+   "ms": 1723,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -8493,7 +8493,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 3142,
+   "ms": 1575,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -8517,7 +8517,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 3151,
+   "ms": 1531,
    "returned": [
     "tests/test_cli_screen.py:139-142",
     "tests/test_screening_financial_ratios.py:122-134",
@@ -8541,7 +8541,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 622,
-   "ms": 3229,
+   "ms": 1500,
    "returned": [
     "tests/test_cli_backtest.py:486-496",
     "tests/test_cli_backtest.py:425-434",
@@ -8565,7 +8565,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 3284,
+   "ms": 1677,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -8589,7 +8589,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 2914,
+   "ms": 1577,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -8613,7 +8613,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 3137,
+   "ms": 1550,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -8637,7 +8637,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 3285,
+   "ms": 1482,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -8661,7 +8661,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 891,
-   "ms": 2002,
+   "ms": 999,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -8685,7 +8685,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 801,
-   "ms": 2008,
+   "ms": 833,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-376",
@@ -8709,7 +8709,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 3001,
+   "ms": 1530,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -8733,7 +8733,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 2930,
+   "ms": 1664,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -8757,7 +8757,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 2999,
+   "ms": 1595,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -8781,7 +8781,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 2958,
+   "ms": 1524,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -8805,7 +8805,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 3180,
+   "ms": 1574,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -8829,7 +8829,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 2867,
+   "ms": 1570,
    "returned": [
     "tests/test_cli_screen.py:139-142",
     "tests/test_screening_financial_ratios.py:122-134",
@@ -8853,7 +8853,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 622,
-   "ms": 2960,
+   "ms": 1697,
    "returned": [
     "tests/test_cli_backtest.py:486-496",
     "tests/test_cli_backtest.py:425-434",
@@ -8877,7 +8877,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 3034,
+   "ms": 1666,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -8901,7 +8901,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 2971,
+   "ms": 1730,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -8925,7 +8925,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 3046,
+   "ms": 1512,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -8949,7 +8949,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 2967,
+   "ms": 1813,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -8973,7 +8973,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 787,
-   "ms": 34,
+   "ms": 14,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -8997,7 +8997,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 801,
-   "ms": 22,
+   "ms": 12,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-376",
@@ -9021,7 +9021,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1453,
+   "ms": 726,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -9045,7 +9045,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 1507,
+   "ms": 748,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -9069,7 +9069,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 1430,
+   "ms": 671,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -9093,7 +9093,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 1503,
+   "ms": 661,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -9117,7 +9117,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 1345,
+   "ms": 703,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -9141,7 +9141,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 22,
+   "ms": 15,
    "returned": [
     "tests/test_screening_verdict.py:70-88",
     "mizan/purification/ledger.py:306-382",
@@ -9165,7 +9165,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 990,
-   "ms": 22,
+   "ms": 12,
    "returned": [
     "mizan/backtest/clock.py:317-376",
     "mizan/backtest/clock.py:139-156",
@@ -9189,7 +9189,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 1622,
+   "ms": 651,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -9213,7 +9213,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 2064,
+   "ms": 707,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -9237,7 +9237,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 1382,
+   "ms": 812,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -9261,7 +9261,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 1727,
+   "ms": 641,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -9285,7 +9285,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 787,
-   "ms": 25,
+   "ms": 14,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -9309,7 +9309,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 801,
-   "ms": 25,
+   "ms": 13,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-376",
@@ -9333,7 +9333,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1507,
+   "ms": 639,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -9357,7 +9357,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 1432,
+   "ms": 721,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -9381,7 +9381,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 1426,
+   "ms": 635,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -9405,7 +9405,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 1390,
+   "ms": 689,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -9429,7 +9429,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 1390,
+   "ms": 801,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -9453,7 +9453,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 67,
+   "ms": 16,
    "returned": [
     "tests/test_screening_verdict.py:70-88",
     "mizan/purification/ledger.py:306-382",
@@ -9477,7 +9477,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 622,
-   "ms": 1683,
+   "ms": 669,
    "returned": [
     "tests/test_cli_backtest.py:486-496",
     "tests/test_cli_backtest.py:425-434",
@@ -9501,7 +9501,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 1315,
+   "ms": 897,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -9525,7 +9525,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 1410,
+   "ms": 692,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -9549,7 +9549,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 1369,
+   "ms": 661,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -9573,7 +9573,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 1364,
+   "ms": 679,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -9597,7 +9597,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 712,
-   "ms": 22,
+   "ms": 12,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -9621,7 +9621,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 857,
-   "ms": 21,
+   "ms": 12,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-376",
@@ -9645,7 +9645,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1367,
+   "ms": 684,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -9669,7 +9669,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 1402,
+   "ms": 807,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -9693,7 +9693,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 1444,
+   "ms": 699,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -9717,7 +9717,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 1640,
+   "ms": 699,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -9741,7 +9741,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 1713,
+   "ms": 788,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -9765,7 +9765,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 660,
-   "ms": 40,
+   "ms": 14,
    "returned": [
     "tests/test_screening_verdict.py:70-88",
     "mizan/purification/ledger.py:306-382",
@@ -9789,7 +9789,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 622,
-   "ms": 1708,
+   "ms": 673,
    "returned": [
     "tests/test_cli_backtest.py:486-496",
     "tests/test_cli_backtest.py:425-434",
@@ -9813,7 +9813,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 1548,
+   "ms": 640,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -9837,7 +9837,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 1551,
+   "ms": 702,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -9861,7 +9861,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 1426,
+   "ms": 725,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -9885,7 +9885,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 1379,
+   "ms": 656,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -9909,7 +9909,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 877,
-   "ms": 22,
+   "ms": 12,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -9933,7 +9933,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 801,
-   "ms": 24,
+   "ms": 15,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-376",
@@ -9957,7 +9957,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1322,
+   "ms": 739,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -9981,7 +9981,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 1963,
+   "ms": 713,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -10005,7 +10005,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 1370,
+   "ms": 780,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -10029,7 +10029,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 1405,
+   "ms": 782,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -10053,7 +10053,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 1383,
+   "ms": 677,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -10077,7 +10077,7 @@
    "confidentWrong": true,
    "wrongTop": true,
    "tokens": 624,
-   "ms": 35,
+   "ms": 14,
    "returned": [
     "tests/test_screening_verdict.py:70-88",
     "tests/test_cli_screen.py:139-142",
@@ -10101,7 +10101,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 622,
-   "ms": 1417,
+   "ms": 640,
    "returned": [
     "tests/test_cli_backtest.py:486-496",
     "tests/test_cli_backtest.py:425-434",
@@ -10125,7 +10125,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 1521,
+   "ms": 771,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -10149,7 +10149,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 1456,
+   "ms": 752,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -10173,7 +10173,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 1423,
+   "ms": 688,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -10197,7 +10197,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 1370,
+   "ms": 716,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -10221,7 +10221,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 787,
-   "ms": 52,
+   "ms": 24,
    "returned": [
     "mizan/purification/attribution.py:95-160",
     "mizan/purification/ledger.py:306-382",
@@ -10245,7 +10245,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 556,
-   "ms": 31,
+   "ms": 21,
    "returned": [
     "mizan/backtest/clock.py:115-136",
     "mizan/backtest/clock.py:317-376",
@@ -10269,7 +10269,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 694,
-   "ms": 1485,
+   "ms": 739,
    "returned": [
     "tests/test_backtest_portfolio.py:157-160",
     "tests/test_cli_ingest.py:301-315",
@@ -10293,7 +10293,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 613,
-   "ms": 1350,
+   "ms": 705,
    "returned": [
     "tests/test_screening_business_activity.py:380-384",
     ".claude/agents/loopr-step12.md:147-150",
@@ -10317,7 +10317,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 754,
-   "ms": 1398,
+   "ms": 676,
    "returned": [
     "mizan/screening/financial_ratios.py:75-83",
     "tests/test_screening_financial_ratios.py:137-154",
@@ -10341,7 +10341,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 672,
-   "ms": 1431,
+   "ms": 659,
    "returned": [
     "MASTER_PRD.md:342-364",
     "tests/test_fiqh_params.py:178-189",
@@ -10365,7 +10365,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 717,
-   "ms": 1405,
+   "ms": 732,
    "returned": [
     "tests/test_backtest_compliance_state.py:235-245",
     "mizan/backtest/compliance_state.py:58-83",
@@ -10389,7 +10389,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 692,
-   "ms": 1432,
+   "ms": 627,
    "returned": [
     "tests/test_cli_screen.py:139-142",
     "tests/test_screening_financial_ratios.py:122-134",
@@ -10413,7 +10413,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 622,
-   "ms": 1361,
+   "ms": 796,
    "returned": [
     "tests/test_cli_backtest.py:486-496",
     "tests/test_cli_backtest.py:425-434",
@@ -10437,7 +10437,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 771,
-   "ms": 1383,
+   "ms": 870,
    "returned": [
     "tests/test_backtest_compliance_state.py:85-98",
     "PHASE_5_SPEC.md:866-886",
@@ -10461,7 +10461,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 635,
-   "ms": 1528,
+   "ms": 749,
    "returned": [
     "tests/test_backtest_compliance_state.py:72-82",
     "tests/test_backtest_compliance_state.py:59-69",
@@ -10485,7 +10485,7 @@
    "confidentWrong": false,
    "wrongTop": true,
    "tokens": 491,
-   "ms": 1351,
+   "ms": 674,
    "returned": [
     "tests/test_backtest_portfolio.py:84-91",
     "tests/test_backtest_portfolio.py:49-50",
@@ -10509,7 +10509,7 @@
    "confidentWrong": false,
    "wrongTop": false,
    "tokens": 651,
-   "ms": 1553,
+   "ms": 686,
    "returned": [
     "mizan/screening/business_activity.py:127-136",
     "docs/modernization_log.md:330-350",
@@ -10550,7 +10550,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 3775
+   "ms": 1854
   },
   {
    "id": "osa-02",
@@ -10583,7 +10583,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1758
+   "ms": 681
   },
   {
    "id": "osa-03",
@@ -10614,7 +10614,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1742
+   "ms": 814
   },
   {
    "id": "osa-04",
@@ -10644,7 +10644,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2463
+   "ms": 895
   },
   {
    "id": "osa-05",
@@ -10672,7 +10672,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1933
+   "ms": 852
   },
   {
    "id": "osa-06",
@@ -10702,7 +10702,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1880
+   "ms": 1117
   },
   {
    "id": "osa-07",
@@ -10732,7 +10732,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2402
+   "ms": 936
   },
   {
    "id": "osa-08",
@@ -10763,7 +10763,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1456
+   "ms": 649
   },
   {
    "id": "osa-09",
@@ -10793,7 +10793,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 2348
+   "ms": 1046
   },
   {
    "id": "osa-10",
@@ -10824,7 +10824,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1512
+   "ms": 624
   },
   {
    "id": "osa-11",
@@ -10852,7 +10852,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 2331
+   "ms": 1144
   },
   {
    "id": "osa-12",
@@ -10882,7 +10882,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 2401
+   "ms": 907
   },
   {
    "id": "osa-13",
@@ -10913,7 +10913,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 1299
+   "ms": 555
   },
   {
    "id": "osa-14",
@@ -10943,7 +10943,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 2269
+   "ms": 1117
   },
   {
    "id": "osa-01",
@@ -10975,7 +10975,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1050
+   "ms": 487
   },
   {
    "id": "osa-02",
@@ -11008,7 +11008,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1179
+   "ms": 567
   },
   {
    "id": "osa-03",
@@ -11039,7 +11039,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1223
+   "ms": 681
   },
   {
    "id": "osa-04",
@@ -11069,7 +11069,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1967
+   "ms": 794
   },
   {
    "id": "osa-05",
@@ -11097,7 +11097,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1937
+   "ms": 715
   },
   {
    "id": "osa-06",
@@ -11127,7 +11127,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2233
+   "ms": 850
   },
   {
    "id": "osa-07",
@@ -11157,7 +11157,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1999
+   "ms": 867
   },
   {
    "id": "osa-08",
@@ -11188,7 +11188,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1205
+   "ms": 547
   },
   {
    "id": "osa-09",
@@ -11218,7 +11218,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 2123
+   "ms": 1041
   },
   {
    "id": "osa-10",
@@ -11249,7 +11249,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1083
+   "ms": 518
   },
   {
    "id": "osa-11",
@@ -11277,7 +11277,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 1941
+   "ms": 847
   },
   {
    "id": "osa-12",
@@ -11307,7 +11307,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 2114
+   "ms": 879
   },
   {
    "id": "osa-13",
@@ -11338,7 +11338,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 1630
+   "ms": 599
   },
   {
    "id": "osa-14",
@@ -11366,7 +11366,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 2193
+   "ms": 892
   },
   {
    "id": "osa-01",
@@ -11398,7 +11398,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1640
+   "ms": 515
   },
   {
    "id": "osa-02",
@@ -11431,7 +11431,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1158
+   "ms": 569
   },
   {
    "id": "osa-03",
@@ -11462,7 +11462,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1563
+   "ms": 684
   },
   {
    "id": "osa-04",
@@ -11492,7 +11492,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1662
+   "ms": 827
   },
   {
    "id": "osa-05",
@@ -11520,7 +11520,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1966
+   "ms": 887
   },
   {
    "id": "osa-06",
@@ -11550,7 +11550,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1904
+   "ms": 815
   },
   {
    "id": "osa-07",
@@ -11580,7 +11580,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2267
+   "ms": 856
   },
   {
    "id": "osa-08",
@@ -11611,7 +11611,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 996
+   "ms": 626
   },
   {
    "id": "osa-09",
@@ -11643,7 +11643,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 1191
+   "ms": 727
   },
   {
    "id": "osa-10",
@@ -11674,7 +11674,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 959
+   "ms": 633
   },
   {
    "id": "osa-11",
@@ -11702,7 +11702,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 1800
+   "ms": 984
   },
   {
    "id": "osa-12",
@@ -11732,7 +11732,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1702
+   "ms": 880
   },
   {
    "id": "osa-13",
@@ -11760,7 +11760,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 1565
+   "ms": 1022
   },
   {
    "id": "osa-14",
@@ -11790,7 +11790,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 1794
+   "ms": 1032
   },
   {
    "id": "osa-01",
@@ -11822,7 +11822,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 924
+   "ms": 526
   },
   {
    "id": "osa-02",
@@ -11855,7 +11855,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1062
+   "ms": 672
   },
   {
    "id": "osa-03",
@@ -11886,7 +11886,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1043
+   "ms": 639
   },
   {
    "id": "osa-04",
@@ -11916,7 +11916,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1676
+   "ms": 821
   },
   {
    "id": "osa-05",
@@ -11944,7 +11944,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1823
+   "ms": 805
   },
   {
    "id": "osa-06",
@@ -11974,7 +11974,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1727
+   "ms": 816
   },
   {
    "id": "osa-07",
@@ -12004,7 +12004,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1766
+   "ms": 818
   },
   {
    "id": "osa-08",
@@ -12035,7 +12035,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1313
+   "ms": 648
   },
   {
    "id": "osa-09",
@@ -12067,7 +12067,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 1286
+   "ms": 679
   },
   {
    "id": "osa-10",
@@ -12098,7 +12098,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1128
+   "ms": 584
   },
   {
    "id": "osa-11",
@@ -12126,7 +12126,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 1851
+   "ms": 956
   },
   {
    "id": "osa-12",
@@ -12156,7 +12156,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1969
+   "ms": 840
   },
   {
    "id": "osa-13",
@@ -12184,7 +12184,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 2003
+   "ms": 782
   },
   {
    "id": "osa-14",
@@ -12214,7 +12214,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 2119
+   "ms": 946
   },
   {
    "id": "osa-01",
@@ -12246,7 +12246,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 28
+   "ms": 14
   },
   {
    "id": "osa-02",
@@ -12279,7 +12279,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 26
+   "ms": 16
   },
   {
    "id": "osa-03",
@@ -12310,7 +12310,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 23
+   "ms": 13
   },
   {
    "id": "osa-04",
@@ -12340,7 +12340,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 716
+   "ms": 347
   },
   {
    "id": "osa-05",
@@ -12368,7 +12368,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1067
+   "ms": 312
   },
   {
    "id": "osa-06",
@@ -12398,7 +12398,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 932
+   "ms": 310
   },
   {
    "id": "osa-07",
@@ -12428,7 +12428,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 724
+   "ms": 294
   },
   {
    "id": "osa-08",
@@ -12459,7 +12459,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 26
+   "ms": 14
   },
   {
    "id": "osa-09",
@@ -12489,7 +12489,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 893
+   "ms": 348
   },
   {
    "id": "osa-10",
@@ -12520,7 +12520,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 32
+   "ms": 15
   },
   {
    "id": "osa-11",
@@ -12548,7 +12548,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 820
+   "ms": 367
   },
   {
    "id": "osa-12",
@@ -12578,7 +12578,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 695
+   "ms": 320
   },
   {
    "id": "osa-13",
@@ -12609,7 +12609,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 21
+   "ms": 11
   },
   {
    "id": "osa-14",
@@ -12639,7 +12639,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 764
+   "ms": 258
   },
   {
    "id": "osa-01",
@@ -12671,7 +12671,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 36
+   "ms": 10
   },
   {
    "id": "osa-02",
@@ -12704,7 +12704,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 44
+   "ms": 10
   },
   {
    "id": "osa-03",
@@ -12735,7 +12735,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 30
+   "ms": 8
   },
   {
    "id": "osa-04",
@@ -12765,7 +12765,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 964
+   "ms": 291
   },
   {
    "id": "osa-05",
@@ -12793,7 +12793,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 713
+   "ms": 340
   },
   {
    "id": "osa-06",
@@ -12823,7 +12823,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 725
+   "ms": 282
   },
   {
    "id": "osa-07",
@@ -12853,7 +12853,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 656
+   "ms": 339
   },
   {
    "id": "osa-08",
@@ -12884,7 +12884,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 24
+   "ms": 14
   },
   {
    "id": "osa-09",
@@ -12914,7 +12914,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 630
+   "ms": 323
   },
   {
    "id": "osa-10",
@@ -12945,7 +12945,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 27
+   "ms": 13
   },
   {
    "id": "osa-11",
@@ -12973,7 +12973,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 868
+   "ms": 284
   },
   {
    "id": "osa-12",
@@ -13003,7 +13003,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 864
+   "ms": 256
   },
   {
    "id": "osa-13",
@@ -13034,7 +13034,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 22
+   "ms": 12
   },
   {
    "id": "osa-14",
@@ -13064,7 +13064,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 662
+   "ms": 310
   },
   {
    "id": "osa-01",
@@ -13096,7 +13096,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 24
+   "ms": 13
   },
   {
    "id": "osa-02",
@@ -13129,7 +13129,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 27
+   "ms": 14
   },
   {
    "id": "osa-03",
@@ -13160,7 +13160,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 24
+   "ms": 16
   },
   {
    "id": "osa-04",
@@ -13190,7 +13190,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 725
+   "ms": 313
   },
   {
    "id": "osa-05",
@@ -13218,7 +13218,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 869
+   "ms": 318
   },
   {
    "id": "osa-06",
@@ -13248,7 +13248,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 695
+   "ms": 340
   },
   {
    "id": "osa-07",
@@ -13278,7 +13278,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 730
+   "ms": 372
   },
   {
    "id": "osa-08",
@@ -13309,7 +13309,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 26
+   "ms": 21
   },
   {
    "id": "osa-09",
@@ -13339,7 +13339,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 766
+   "ms": 309
   },
   {
    "id": "osa-10",
@@ -13370,7 +13370,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 31
+   "ms": 12
   },
   {
    "id": "osa-11",
@@ -13398,7 +13398,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 868
+   "ms": 295
   },
   {
    "id": "osa-12",
@@ -13428,7 +13428,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 718
+   "ms": 307
   },
   {
    "id": "osa-13",
@@ -13459,7 +13459,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 34
+   "ms": 14
   },
   {
    "id": "osa-14",
@@ -13489,7 +13489,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 728
+   "ms": 323
   },
   {
    "id": "osa-01",
@@ -13521,7 +13521,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 243
+   "ms": 13
   },
   {
    "id": "osa-02",
@@ -13554,7 +13554,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 29
+   "ms": 13
   },
   {
    "id": "osa-03",
@@ -13585,7 +13585,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 22
+   "ms": 11
   },
   {
    "id": "osa-04",
@@ -13616,7 +13616,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 19
+   "ms": 12
   },
   {
    "id": "osa-05",
@@ -13644,7 +13644,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 723
+   "ms": 268
   },
   {
    "id": "osa-06",
@@ -13674,7 +13674,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 720
+   "ms": 333
   },
   {
    "id": "osa-07",
@@ -13704,7 +13704,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 684
+   "ms": 342
   },
   {
    "id": "osa-08",
@@ -13735,7 +13735,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 25
+   "ms": 14
   },
   {
    "id": "osa-09",
@@ -13765,7 +13765,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 729
+   "ms": 287
   },
   {
    "id": "osa-10",
@@ -13796,7 +13796,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 25
+   "ms": 12
   },
   {
    "id": "osa-11",
@@ -13826,7 +13826,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 1117
+   "ms": 290
   },
   {
    "id": "osa-12",
@@ -13856,7 +13856,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 774
+   "ms": 314
   },
   {
    "id": "osa-13",
@@ -13884,7 +13884,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 658
+   "ms": 277
   },
   {
    "id": "osa-14",
@@ -13914,7 +13914,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 720
+   "ms": 285
   },
   {
    "id": "osa-01",
@@ -13946,7 +13946,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 21
+   "ms": 12
   },
   {
    "id": "osa-02",
@@ -13979,7 +13979,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 24
+   "ms": 12
   },
   {
    "id": "osa-03",
@@ -14010,7 +14010,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 21
+   "ms": 10
   },
   {
    "id": "osa-04",
@@ -14040,7 +14040,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 944
+   "ms": 332
   },
   {
    "id": "osa-05",
@@ -14068,7 +14068,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 846
+   "ms": 361
   },
   {
    "id": "osa-06",
@@ -14098,7 +14098,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 685
+   "ms": 306
   },
   {
    "id": "osa-07",
@@ -14128,7 +14128,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 735
+   "ms": 278
   },
   {
    "id": "osa-08",
@@ -14159,7 +14159,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 26
+   "ms": 15
   },
   {
    "id": "osa-09",
@@ -14189,7 +14189,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 760
+   "ms": 330
   },
   {
    "id": "osa-10",
@@ -14220,7 +14220,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 180
+   "ms": 12
   },
   {
    "id": "osa-11",
@@ -14248,7 +14248,7 @@
    ],
    "fileRank": 1,
    "strictRank": null,
-   "ms": 851
+   "ms": 301
   },
   {
    "id": "osa-12",
@@ -14278,7 +14278,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 690
+   "ms": 278
   },
   {
    "id": "osa-13",
@@ -14309,7 +14309,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 25
+   "ms": 18
   },
   {
    "id": "osa-14",
@@ -14339,7 +14339,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 652
+   "ms": 385
   },
   {
    "id": "hostel-01",
@@ -14372,7 +14372,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 747
+   "ms": 484
   },
   {
    "id": "hostel-02",
@@ -14404,7 +14404,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 769
+   "ms": 371
   },
   {
    "id": "hostel-03",
@@ -14436,7 +14436,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 821
+   "ms": 474
   },
   {
    "id": "hostel-04",
@@ -14464,7 +14464,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1186
+   "ms": 647
   },
   {
    "id": "hostel-05",
@@ -14496,7 +14496,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 811
+   "ms": 434
   },
   {
    "id": "hostel-06",
@@ -14524,7 +14524,7 @@
    ],
    "fileRank": 2,
    "strictRank": null,
-   "ms": 1672
+   "ms": 810
   },
   {
    "id": "hostel-07",
@@ -14555,7 +14555,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 799
+   "ms": 401
   },
   {
    "id": "hostel-08",
@@ -14583,7 +14583,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1378
+   "ms": 632
   },
   {
    "id": "hostel-09",
@@ -14614,7 +14614,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1228
+   "ms": 657
   },
   {
    "id": "hostel-10",
@@ -14646,7 +14646,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 920
+   "ms": 396
   },
   {
    "id": "hostel-11",
@@ -14674,7 +14674,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1269
+   "ms": 766
   },
   {
    "id": "hostel-12",
@@ -14704,7 +14704,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1290
+   "ms": 621
   },
   {
    "id": "hostel-13",
@@ -14734,7 +14734,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1429
+   "ms": 864
   },
   {
    "id": "hostel-01",
@@ -14767,7 +14767,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 616
+   "ms": 312
   },
   {
    "id": "hostel-02",
@@ -14799,7 +14799,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 597
+   "ms": 309
   },
   {
    "id": "hostel-03",
@@ -14831,7 +14831,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 790
+   "ms": 353
   },
   {
    "id": "hostel-04",
@@ -14859,7 +14859,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1109
+   "ms": 663
   },
   {
    "id": "hostel-05",
@@ -14891,7 +14891,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 973
+   "ms": 476
   },
   {
    "id": "hostel-06",
@@ -14919,7 +14919,7 @@
    ],
    "fileRank": 2,
    "strictRank": null,
-   "ms": 1140
+   "ms": 634
   },
   {
    "id": "hostel-07",
@@ -14950,7 +14950,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 755
+   "ms": 387
   },
   {
    "id": "hostel-08",
@@ -14978,7 +14978,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1282
+   "ms": 613
   },
   {
    "id": "hostel-09",
@@ -15009,7 +15009,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1250
+   "ms": 651
   },
   {
    "id": "hostel-10",
@@ -15041,7 +15041,7 @@
    ],
    "fileRank": 5,
    "strictRank": 5,
-   "ms": 770
+   "ms": 391
   },
   {
    "id": "hostel-11",
@@ -15069,7 +15069,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1293
+   "ms": 586
   },
   {
    "id": "hostel-12",
@@ -15099,7 +15099,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1444
+   "ms": 627
   },
   {
    "id": "hostel-13",
@@ -15129,7 +15129,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1155
+   "ms": 736
   },
   {
    "id": "hostel-01",
@@ -15162,7 +15162,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 760
+   "ms": 294
   },
   {
    "id": "hostel-02",
@@ -15194,7 +15194,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 551
+   "ms": 337
   },
   {
    "id": "hostel-03",
@@ -15226,7 +15226,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 696
+   "ms": 407
   },
   {
    "id": "hostel-04",
@@ -15256,7 +15256,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1448
+   "ms": 636
   },
   {
    "id": "hostel-05",
@@ -15288,7 +15288,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 975
+   "ms": 441
   },
   {
    "id": "hostel-06",
@@ -15316,7 +15316,7 @@
    ],
    "fileRank": 2,
    "strictRank": null,
-   "ms": 1739
+   "ms": 590
   },
   {
    "id": "hostel-07",
@@ -15347,7 +15347,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 808
+   "ms": 382
   },
   {
    "id": "hostel-08",
@@ -15375,7 +15375,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1454
+   "ms": 662
   },
   {
    "id": "hostel-09",
@@ -15406,7 +15406,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1552
+   "ms": 826
   },
   {
    "id": "hostel-10",
@@ -15438,7 +15438,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 787
+   "ms": 783
   },
   {
    "id": "hostel-11",
@@ -15466,7 +15466,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1279
+   "ms": 619
   },
   {
    "id": "hostel-12",
@@ -15496,7 +15496,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1243
+   "ms": 746
   },
   {
    "id": "hostel-13",
@@ -15526,7 +15526,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1318
+   "ms": 625
   },
   {
    "id": "hostel-01",
@@ -15559,7 +15559,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 669
+   "ms": 411
   },
   {
    "id": "hostel-02",
@@ -15591,7 +15591,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 860
+   "ms": 298
   },
   {
    "id": "hostel-03",
@@ -15623,7 +15623,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 724
+   "ms": 348
   },
   {
    "id": "hostel-04",
@@ -15651,7 +15651,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1440
+   "ms": 762
   },
   {
    "id": "hostel-05",
@@ -15683,7 +15683,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 719
+   "ms": 445
   },
   {
    "id": "hostel-06",
@@ -15711,7 +15711,7 @@
    ],
    "fileRank": 2,
    "strictRank": null,
-   "ms": 1422
+   "ms": 636
   },
   {
    "id": "hostel-07",
@@ -15742,7 +15742,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 787
+   "ms": 416
   },
   {
    "id": "hostel-08",
@@ -15770,7 +15770,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1409
+   "ms": 774
   },
   {
    "id": "hostel-09",
@@ -15801,7 +15801,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1270
+   "ms": 722
   },
   {
    "id": "hostel-10",
@@ -15833,7 +15833,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 796
+   "ms": 410
   },
   {
    "id": "hostel-11",
@@ -15861,7 +15861,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1635
+   "ms": 640
   },
   {
    "id": "hostel-12",
@@ -15891,7 +15891,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1423
+   "ms": 740
   },
   {
    "id": "hostel-13",
@@ -15921,11 +15921,406 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1238
+   "ms": 645
   },
   {
    "id": "hostel-01",
    "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + semantic + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 4,
+    "channelNames": [
+     "bm25",
+     "semantic",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.1373042910466347,
+    "consistent": true
+   },
+   "returned": [
+    "engine/retention.py:10-25",
+    "app/mock.py:233-237",
+    "app/audit.py:9-34",
+    "app/mock.py:124-208",
+    "engine/explain.py:40-61"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 12
+  },
+  {
+   "id": "hostel-02",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.18029935802102398,
+    "consistent": true
+   },
+   "returned": [
+    "policy/compile.py:201-215",
+    "policy/compile.py:181-198",
+    "policy/compile.py:242-267",
+    "policy/AUDIT.md:5-21",
+    "app/main.py:221-233"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 12
+  },
+  {
+   "id": "hostel-03",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.21563004726192259,
+    "consistent": true
+   },
+   "returned": [
+    "app/audit.py:37-42",
+    "app/main.py:321-328",
+    "app/view.py:78-83",
+    "app/audit.py:9-34",
+    "engine/allocate.py:18-163"
+   ],
+   "fileRank": 1,
+   "strictRank": 1,
+   "ms": 10
+  },
+  {
+   "id": "hostel-04",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.02804672169927174,
+    "consistent": true
+   },
+   "returned": [
+    "app/test_app.py:126-136",
+    "app/test_app.py:139-157",
+    "tests/test_engine.py:152-159",
+    "tests/test_engine.py:506-530",
+    "app/test_app.py:588-596"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 258
+  },
+  {
+   "id": "hostel-05",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.09237973232222915,
+    "consistent": true
+   },
+   "returned": [
+    "policy/prompts.py:50-51",
+    "policy/prompts.py:54-61",
+    "policy/compile.py:288-294",
+    "policy/compile.py:270-279",
+    "policy/compile.py:282-285"
+   ],
+   "fileRank": 3,
+   "strictRank": 3,
+   "ms": 23
+  },
+  {
+   "id": "hostel-06",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.0869135904614826,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_engine.py:463-487",
+    "engine/allocate.py:264-270",
+    "specs/session-c-prd.md:139-146",
+    "tests/test_engine.py:601-621",
+    "shared/models.py:17-27"
+   ],
+   "fileRank": 2,
+   "strictRank": null,
+   "ms": 281
+  },
+  {
+   "id": "hostel-07",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 2,
+    "channelNames": [
+     "code",
+     "lexical"
+    ],
+    "margin": 0.21967655776704276,
+    "consistent": true
+   },
+   "returned": [
+    "CONTRACT.md:5-6",
+    "shared/models.py:70-76",
+    "engine/phases/PHASE_2_SPEC.md:1-61",
+    "app/view.py:116-118",
+    "app/.loopr/PHASE_2_SPEC.md:1-57"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 15
+  },
+  {
+   "id": "hostel-08",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.005693425463465097,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_policy.py:229-232",
+    "tests/test_policy.py:221-228",
+    "app/test_app.py:126-136",
+    "app/main.py:87-93",
+    "app/test_app.py:337-339"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 367
+  },
+  {
+   "id": "hostel-09",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: no query word appears in the hit's symbol, path or (by plain text search) its file. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": false,
+    "pathAgrees": false,
+    "channels": 2,
+    "channelNames": [
+     "code",
+     "trace"
+    ],
+    "margin": 0.16619626563329176,
+    "consistent": true
+   },
+   "returned": [
+    "CONTRACT.md:5-7",
+    "engine/explain.py:64-67",
+    "tests/test_policy.py:229-232",
+    "tests/test_policy.py:122-140",
+    "app/test_app.py:337-339"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 305
+  },
+  {
+   "id": "hostel-10",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 3,
+    "channelNames": [
+     "bm25",
+     "code",
+     "lexical"
+    ],
+    "margin": 0.23362228606778201,
+    "consistent": true
+   },
+   "returned": [
+    "app/audit.py:37-42",
+    "app/test_app.py:407-413",
+    "app/test_app.py:46-58",
+    "app/test_app.py:78-84",
+    "app/test_app.py:556-566"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 16
+  },
+  {
+   "id": "hostel-11",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.16248955743736004,
+    "consistent": true
+   },
+   "returned": [
+    "app/test_app.py:126-136",
+    "tests/test_engine.py:152-159",
+    "tests/test_engine.py:162-177",
+    "specs/session-c-prd.md:11-23",
+    "specs/session-c-prd.md:110-119"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 233
+  },
+  {
+   "id": "hostel-12",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.24085561497326194,
+    "consistent": true
+   },
+   "returned": [
+    "app/test_app.py:556-566",
+    "app/test_app.py:322-334",
+    "app/test_app.py:78-84",
+    "tests/test_engine.py:306-318",
+    "specs/session-a-prd.md:85-93"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 224
+  },
+  {
+   "id": "hostel-13",
+   "config": "V4 = U6 with margin 0.30",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": true,
+    "channels": 1,
+    "channelNames": [
+     "code"
+    ],
+    "margin": 0.25475647898571435,
+    "consistent": true
+   },
+   "returned": [
+    "engine/allocate.py:199-206",
+    "tests/test_engine.py:506-530",
+    "tests/test_engine.py:19-52",
+    "tests/test_engine.py:463-487",
+    "app/test_app.py:139-157"
+   ],
+   "fileRank": null,
+   "strictRank": null,
+   "ms": 246
+  },
+  {
+   "id": "hostel-01",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -15958,7 +16353,7 @@
   },
   {
    "id": "hostel-02",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -15986,11 +16381,11 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 23
+   "ms": 10
   },
   {
    "id": "hostel-03",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -16018,11 +16413,11 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 22
+   "ms": 10
   },
   {
    "id": "hostel-04",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "lexical-fallback",
    "confidence": "low",
    "abstained": true,
@@ -16046,11 +16441,11 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 750
+   "ms": 215
   },
   {
    "id": "hostel-05",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -16078,70 +16473,70 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
+   "ms": 11
+  },
+  {
+   "id": "hostel-06",
+   "config": "V5 = U6 with margin 0.35",
+   "engine": "lexical-fallback",
+   "confidence": "low",
+   "abstained": true,
+   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
+   "signals": {
+    "coverage": 1,
+    "grepAgrees": false,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 0,
+    "channelNames": [],
+    "margin": 0.0869135904614826,
+    "consistent": true
+   },
+   "returned": [
+    "tests/test_engine.py:463-487",
+    "engine/allocate.py:264-270",
+    "specs/session-c-prd.md:139-146",
+    "tests/test_engine.py:601-621",
+    "shared/models.py:17-27"
+   ],
+   "fileRank": 2,
+   "strictRank": null,
+   "ms": 212
+  },
+  {
+   "id": "hostel-07",
+   "config": "V5 = U6 with margin 0.35",
+   "engine": "cbm",
+   "confidence": "high",
+   "abstained": false,
+   "reason": "High confidence: code + lexical agree and the query's words point at the same place.",
+   "signals": {
+    "coverage": 0.8333333333333334,
+    "grepAgrees": true,
+    "symbolAgrees": true,
+    "pathAgrees": false,
+    "channels": 2,
+    "channelNames": [
+     "code",
+     "lexical"
+    ],
+    "margin": 0.21967655776704276,
+    "consistent": true
+   },
+   "returned": [
+    "CONTRACT.md:5-6",
+    "shared/models.py:70-76",
+    "engine/phases/PHASE_2_SPEC.md:1-61",
+    "app/view.py:116-118",
+    "app/.loopr/PHASE_2_SPEC.md:1-57"
+   ],
+   "fileRank": null,
+   "strictRank": null,
    "ms": 19
   },
   {
-   "id": "hostel-06",
-   "config": "V4 = U6 with margin 0.30",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 0,
-    "channelNames": [],
-    "margin": 0.0869135904614826,
-    "consistent": true
-   },
-   "returned": [
-    "tests/test_engine.py:463-487",
-    "engine/allocate.py:264-270",
-    "specs/session-c-prd.md:139-146",
-    "tests/test_engine.py:601-621",
-    "shared/models.py:17-27"
-   ],
-   "fileRank": 2,
-   "strictRank": null,
-   "ms": 530
-  },
-  {
-   "id": "hostel-07",
-   "config": "V4 = U6 with margin 0.30",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "reason": "High confidence: code + lexical agree and the query's words point at the same place.",
-   "signals": {
-    "coverage": 0.8333333333333334,
-    "grepAgrees": true,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 2,
-    "channelNames": [
-     "code",
-     "lexical"
-    ],
-    "margin": 0.21967655776704276,
-    "consistent": true
-   },
-   "returned": [
-    "CONTRACT.md:5-6",
-    "shared/models.py:70-76",
-    "engine/phases/PHASE_2_SPEC.md:1-61",
-    "app/view.py:116-118",
-    "app/.loopr/PHASE_2_SPEC.md:1-57"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 23
-  },
-  {
    "id": "hostel-08",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "lexical-fallback",
    "confidence": "low",
    "abstained": true,
@@ -16165,11 +16560,11 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 492
+   "ms": 231
   },
   {
    "id": "hostel-09",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "lexical-fallback",
    "confidence": "low",
    "abstained": true,
@@ -16196,11 +16591,11 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 488
+   "ms": 213
   },
   {
    "id": "hostel-10",
-   "config": "V4 = U6 with margin 0.30",
+   "config": "V5 = U6 with margin 0.35",
    "engine": "cbm",
    "confidence": "high",
    "abstained": false,
@@ -16228,404 +16623,9 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 22
-  },
-  {
-   "id": "hostel-11",
-   "config": "V4 = U6 with margin 0.30",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
-   "signals": {
-    "coverage": 0.8333333333333334,
-    "grepAgrees": true,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 0,
-    "channelNames": [],
-    "margin": 0.16248955743736004,
-    "consistent": true
-   },
-   "returned": [
-    "app/test_app.py:126-136",
-    "tests/test_engine.py:152-159",
-    "tests/test_engine.py:162-177",
-    "specs/session-c-prd.md:11-23",
-    "specs/session-c-prd.md:110-119"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 507
-  },
-  {
-   "id": "hostel-12",
-   "config": "V4 = U6 with margin 0.30",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 1,
-    "channelNames": [
-     "code"
-    ],
-    "margin": 0.24085561497326194,
-    "consistent": true
-   },
-   "returned": [
-    "app/test_app.py:556-566",
-    "app/test_app.py:322-334",
-    "app/test_app.py:78-84",
-    "tests/test_engine.py:306-318",
-    "specs/session-a-prd.md:85-93"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 574
-  },
-  {
-   "id": "hostel-13",
-   "config": "V4 = U6 with margin 0.30",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "reason": "Low confidence: only 1 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": true,
-    "pathAgrees": true,
-    "channels": 1,
-    "channelNames": [
-     "code"
-    ],
-    "margin": 0.25475647898571435,
-    "consistent": true
-   },
-   "returned": [
-    "engine/allocate.py:199-206",
-    "tests/test_engine.py:506-530",
-    "tests/test_engine.py:19-52",
-    "tests/test_engine.py:463-487",
-    "app/test_app.py:139-157"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 566
-  },
-  {
-   "id": "hostel-01",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "reason": "High confidence: bm25 + semantic + code + lexical agree and the query's words point at the same place.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": true,
-    "pathAgrees": true,
-    "channels": 4,
-    "channelNames": [
-     "bm25",
-     "semantic",
-     "code",
-     "lexical"
-    ],
-    "margin": 0.1373042910466347,
-    "consistent": true
-   },
-   "returned": [
-    "engine/retention.py:10-25",
-    "app/mock.py:233-237",
-    "app/audit.py:9-34",
-    "app/mock.py:124-208",
-    "engine/explain.py:40-61"
-   ],
-   "fileRank": 1,
-   "strictRank": 1,
-   "ms": 108
-  },
-  {
-   "id": "hostel-02",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": true,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 3,
-    "channelNames": [
-     "bm25",
-     "code",
-     "lexical"
-    ],
-    "margin": 0.18029935802102398,
-    "consistent": true
-   },
-   "returned": [
-    "policy/compile.py:201-215",
-    "policy/compile.py:181-198",
-    "policy/compile.py:242-267",
-    "policy/AUDIT.md:5-21",
-    "app/main.py:221-233"
-   ],
-   "fileRank": 1,
-   "strictRank": 1,
    "ms": 21
   },
   {
-   "id": "hostel-03",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 3,
-    "channelNames": [
-     "bm25",
-     "code",
-     "lexical"
-    ],
-    "margin": 0.21563004726192259,
-    "consistent": true
-   },
-   "returned": [
-    "app/audit.py:37-42",
-    "app/main.py:321-328",
-    "app/view.py:78-83",
-    "app/audit.py:9-34",
-    "engine/allocate.py:18-163"
-   ],
-   "fileRank": 1,
-   "strictRank": 1,
-   "ms": 23
-  },
-  {
-   "id": "hostel-04",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
-   "signals": {
-    "coverage": 0.8333333333333334,
-    "grepAgrees": true,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 0,
-    "channelNames": [],
-    "margin": 0.02804672169927174,
-    "consistent": true
-   },
-   "returned": [
-    "app/test_app.py:126-136",
-    "app/test_app.py:139-157",
-    "tests/test_engine.py:152-159",
-    "tests/test_engine.py:506-530",
-    "app/test_app.py:588-596"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 547
-  },
-  {
-   "id": "hostel-05",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 3,
-    "channelNames": [
-     "bm25",
-     "code",
-     "lexical"
-    ],
-    "margin": 0.09237973232222915,
-    "consistent": true
-   },
-   "returned": [
-    "policy/prompts.py:50-51",
-    "policy/prompts.py:54-61",
-    "policy/compile.py:288-294",
-    "policy/compile.py:270-279",
-    "policy/compile.py:282-285"
-   ],
-   "fileRank": 3,
-   "strictRank": 3,
-   "ms": 22
-  },
-  {
-   "id": "hostel-06",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 0,
-    "channelNames": [],
-    "margin": 0.0869135904614826,
-    "consistent": true
-   },
-   "returned": [
-    "tests/test_engine.py:463-487",
-    "engine/allocate.py:264-270",
-    "specs/session-c-prd.md:139-146",
-    "tests/test_engine.py:601-621",
-    "shared/models.py:17-27"
-   ],
-   "fileRank": 2,
-   "strictRank": null,
-   "ms": 510
-  },
-  {
-   "id": "hostel-07",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "reason": "High confidence: code + lexical agree and the query's words point at the same place.",
-   "signals": {
-    "coverage": 0.8333333333333334,
-    "grepAgrees": true,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 2,
-    "channelNames": [
-     "code",
-     "lexical"
-    ],
-    "margin": 0.21967655776704276,
-    "consistent": true
-   },
-   "returned": [
-    "CONTRACT.md:5-6",
-    "shared/models.py:70-76",
-    "engine/phases/PHASE_2_SPEC.md:1-61",
-    "app/view.py:116-118",
-    "app/.loopr/PHASE_2_SPEC.md:1-57"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 29
-  },
-  {
-   "id": "hostel-08",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "reason": "Low confidence: only 0 independent channel(s) agree and the lead over the runner-up is thin. -- answered by OSA's local index instead; verify with grep.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": true,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 0,
-    "channelNames": [],
-    "margin": 0.005693425463465097,
-    "consistent": true
-   },
-   "returned": [
-    "tests/test_policy.py:229-232",
-    "tests/test_policy.py:221-228",
-    "app/test_app.py:126-136",
-    "app/main.py:87-93",
-    "app/test_app.py:337-339"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 672
-  },
-  {
-   "id": "hostel-09",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "lexical-fallback",
-   "confidence": "low",
-   "abstained": true,
-   "reason": "Low confidence: no query word appears in the hit's symbol, path or (by plain text search) its file. -- answered by OSA's local index instead; verify with grep.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": false,
-    "pathAgrees": false,
-    "channels": 2,
-    "channelNames": [
-     "code",
-     "trace"
-    ],
-    "margin": 0.16619626563329176,
-    "consistent": true
-   },
-   "returned": [
-    "CONTRACT.md:5-7",
-    "engine/explain.py:64-67",
-    "tests/test_policy.py:229-232",
-    "tests/test_policy.py:122-140",
-    "app/test_app.py:337-339"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 516
-  },
-  {
-   "id": "hostel-10",
-   "config": "V5 = U6 with margin 0.35",
-   "engine": "cbm",
-   "confidence": "high",
-   "abstained": false,
-   "reason": "High confidence: bm25 + code + lexical agree and the query's words point at the same place.",
-   "signals": {
-    "coverage": 1,
-    "grepAgrees": false,
-    "symbolAgrees": true,
-    "pathAgrees": false,
-    "channels": 3,
-    "channelNames": [
-     "bm25",
-     "code",
-     "lexical"
-    ],
-    "margin": 0.23362228606778201,
-    "consistent": true
-   },
-   "returned": [
-    "app/audit.py:37-42",
-    "app/test_app.py:407-413",
-    "app/test_app.py:46-58",
-    "app/test_app.py:78-84",
-    "app/test_app.py:556-566"
-   ],
-   "fileRank": null,
-   "strictRank": null,
-   "ms": 31
-  },
-  {
    "id": "hostel-11",
    "config": "V5 = U6 with margin 0.35",
    "engine": "lexical-fallback",
@@ -16651,7 +16651,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 493
+   "ms": 212
   },
   {
    "id": "hostel-12",
@@ -16681,7 +16681,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 682
+   "ms": 269
   },
   {
    "id": "hostel-13",
@@ -16711,7 +16711,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 560
+   "ms": 224
   },
   {
    "id": "hostel-01",
@@ -16744,7 +16744,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 25
+   "ms": 10
   },
   {
    "id": "hostel-02",
@@ -16776,7 +16776,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 18
+   "ms": 10
   },
   {
    "id": "hostel-03",
@@ -16808,7 +16808,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 19
+   "ms": 10
   },
   {
    "id": "hostel-04",
@@ -16838,7 +16838,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 515
+   "ms": 277
   },
   {
    "id": "hostel-05",
@@ -16870,7 +16870,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 33
+   "ms": 23
   },
   {
    "id": "hostel-06",
@@ -16898,7 +16898,7 @@
    ],
    "fileRank": 2,
    "strictRank": null,
-   "ms": 504
+   "ms": 235
   },
   {
    "id": "hostel-07",
@@ -16929,7 +16929,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 25
+   "ms": 15
   },
   {
    "id": "hostel-08",
@@ -16957,7 +16957,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 539
+   "ms": 248
   },
   {
    "id": "hostel-09",
@@ -16988,7 +16988,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 547
+   "ms": 275
   },
   {
    "id": "hostel-10",
@@ -17020,7 +17020,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 201
+   "ms": 13
   },
   {
    "id": "hostel-11",
@@ -17048,7 +17048,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 646
+   "ms": 224
   },
   {
    "id": "hostel-12",
@@ -17078,7 +17078,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 497
+   "ms": 245
   },
   {
    "id": "hostel-13",
@@ -17108,7 +17108,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 551
+   "ms": 238
   },
   {
    "id": "hostel-01",
@@ -17141,7 +17141,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 24
+   "ms": 25
   },
   {
    "id": "hostel-02",
@@ -17173,7 +17173,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 29
+   "ms": 14
   },
   {
    "id": "hostel-03",
@@ -17205,7 +17205,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 23
+   "ms": 13
   },
   {
    "id": "hostel-04",
@@ -17233,7 +17233,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 561
+   "ms": 261
   },
   {
    "id": "hostel-05",
@@ -17265,7 +17265,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 21
+   "ms": 12
   },
   {
    "id": "hostel-06",
@@ -17293,7 +17293,7 @@
    ],
    "fileRank": 2,
    "strictRank": null,
-   "ms": 535
+   "ms": 237
   },
   {
    "id": "hostel-07",
@@ -17323,7 +17323,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 632
+   "ms": 235
   },
   {
    "id": "hostel-08",
@@ -17351,7 +17351,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 498
+   "ms": 216
   },
   {
    "id": "hostel-09",
@@ -17383,7 +17383,7 @@
    ],
    "fileRank": 2,
    "strictRank": 2,
-   "ms": 32
+   "ms": 20
   },
   {
    "id": "hostel-10",
@@ -17415,7 +17415,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 24
+   "ms": 14
   },
   {
    "id": "hostel-11",
@@ -17443,7 +17443,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 532
+   "ms": 265
   },
   {
    "id": "hostel-12",
@@ -17473,7 +17473,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 557
+   "ms": 247
   },
   {
    "id": "hostel-13",
@@ -17503,7 +17503,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 556
+   "ms": 235
   },
   {
    "id": "hostel-01",
@@ -17536,7 +17536,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 26
+   "ms": 12
   },
   {
    "id": "hostel-02",
@@ -17568,7 +17568,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 24
+   "ms": 10
   },
   {
    "id": "hostel-03",
@@ -17600,7 +17600,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 30
+   "ms": 11
   },
   {
    "id": "hostel-04",
@@ -17628,7 +17628,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 597
+   "ms": 228
   },
   {
    "id": "hostel-05",
@@ -17660,7 +17660,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 184
+   "ms": 22
   },
   {
    "id": "hostel-06",
@@ -17688,7 +17688,7 @@
    ],
    "fileRank": 2,
    "strictRank": null,
-   "ms": 576
+   "ms": 230
   },
   {
    "id": "hostel-07",
@@ -17719,7 +17719,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 19
+   "ms": 18
   },
   {
    "id": "hostel-08",
@@ -17747,7 +17747,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 510
+   "ms": 269
   },
   {
    "id": "hostel-09",
@@ -17778,7 +17778,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 508
+   "ms": 242
   },
   {
    "id": "hostel-10",
@@ -17810,7 +17810,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 17
+   "ms": 13
   },
   {
    "id": "hostel-11",
@@ -17838,7 +17838,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 493
+   "ms": 224
   },
   {
    "id": "hostel-12",
@@ -17868,7 +17868,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 509
+   "ms": 239
   },
   {
    "id": "hostel-13",
@@ -17898,7 +17898,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 642
+   "ms": 250
   },
   {
    "id": "hms-01",
@@ -17930,7 +17930,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1986
+   "ms": 1057
   },
   {
    "id": "hms-02",
@@ -17961,7 +17961,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1791
+   "ms": 922
   },
   {
    "id": "hms-03",
@@ -17991,7 +17991,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3553
+   "ms": 1701
   },
   {
    "id": "hms-04",
@@ -18019,7 +18019,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3620
+   "ms": 1701
   },
   {
    "id": "hms-05",
@@ -18049,7 +18049,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3455
+   "ms": 1658
   },
   {
    "id": "hms-06",
@@ -18079,7 +18079,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 3342
+   "ms": 1529
   },
   {
    "id": "hms-07",
@@ -18109,7 +18109,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3323
+   "ms": 1557
   },
   {
    "id": "hms-08",
@@ -18137,7 +18137,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3337
+   "ms": 1553
   },
   {
    "id": "hms-09",
@@ -18167,7 +18167,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3370
+   "ms": 1694
   },
   {
    "id": "hms-10",
@@ -18197,7 +18197,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3083
+   "ms": 1558
   },
   {
    "id": "hms-11",
@@ -18225,7 +18225,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3532
+   "ms": 1756
   },
   {
    "id": "hms-12",
@@ -18253,7 +18253,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 3383
+   "ms": 1699
   },
   {
    "id": "hms-13",
@@ -18283,7 +18283,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 3422
+   "ms": 1576
   },
   {
    "id": "hms-01",
@@ -18315,7 +18315,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1820
+   "ms": 801
   },
   {
    "id": "hms-02",
@@ -18346,7 +18346,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1596
+   "ms": 838
   },
   {
    "id": "hms-03",
@@ -18376,7 +18376,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3209
+   "ms": 1782
   },
   {
    "id": "hms-04",
@@ -18404,7 +18404,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3162
+   "ms": 1709
   },
   {
    "id": "hms-05",
@@ -18434,7 +18434,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3217
+   "ms": 1518
   },
   {
    "id": "hms-06",
@@ -18464,7 +18464,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 3199
+   "ms": 1582
   },
   {
    "id": "hms-07",
@@ -18494,7 +18494,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3268
+   "ms": 1668
   },
   {
    "id": "hms-08",
@@ -18522,7 +18522,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3139
+   "ms": 1554
   },
   {
    "id": "hms-09",
@@ -18552,7 +18552,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3133
+   "ms": 1649
   },
   {
    "id": "hms-10",
@@ -18582,7 +18582,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3144
+   "ms": 1693
   },
   {
    "id": "hms-11",
@@ -18610,7 +18610,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3401
+   "ms": 1681
   },
   {
    "id": "hms-12",
@@ -18638,7 +18638,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 3385
+   "ms": 1481
   },
   {
    "id": "hms-13",
@@ -18668,7 +18668,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 3247
+   "ms": 1522
   },
   {
    "id": "hms-01",
@@ -18700,7 +18700,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1442
+   "ms": 817
   },
   {
    "id": "hms-02",
@@ -18731,7 +18731,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 1603
+   "ms": 951
   },
   {
    "id": "hms-03",
@@ -18761,7 +18761,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3205
+   "ms": 1605
   },
   {
    "id": "hms-04",
@@ -18789,7 +18789,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3242
+   "ms": 1635
   },
   {
    "id": "hms-05",
@@ -18819,7 +18819,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3372
+   "ms": 1476
   },
   {
    "id": "hms-06",
@@ -18849,7 +18849,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 3194
+   "ms": 1723
   },
   {
    "id": "hms-07",
@@ -18879,7 +18879,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3142
+   "ms": 1575
   },
   {
    "id": "hms-08",
@@ -18907,7 +18907,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3151
+   "ms": 1531
   },
   {
    "id": "hms-09",
@@ -18937,7 +18937,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3229
+   "ms": 1500
   },
   {
    "id": "hms-10",
@@ -18967,7 +18967,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3284
+   "ms": 1677
   },
   {
    "id": "hms-11",
@@ -18995,7 +18995,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2914
+   "ms": 1577
   },
   {
    "id": "hms-12",
@@ -19023,7 +19023,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 3137
+   "ms": 1550
   },
   {
    "id": "hms-13",
@@ -19053,7 +19053,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 3285
+   "ms": 1482
   },
   {
    "id": "hms-01",
@@ -19085,7 +19085,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 2002
+   "ms": 999
   },
   {
    "id": "hms-02",
@@ -19116,7 +19116,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 2008
+   "ms": 833
   },
   {
    "id": "hms-03",
@@ -19146,7 +19146,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3001
+   "ms": 1530
   },
   {
    "id": "hms-04",
@@ -19174,7 +19174,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2930
+   "ms": 1664
   },
   {
    "id": "hms-05",
@@ -19204,7 +19204,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2999
+   "ms": 1595
   },
   {
    "id": "hms-06",
@@ -19234,7 +19234,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 2958
+   "ms": 1524
   },
   {
    "id": "hms-07",
@@ -19264,7 +19264,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3180
+   "ms": 1574
   },
   {
    "id": "hms-08",
@@ -19292,7 +19292,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2867
+   "ms": 1570
   },
   {
    "id": "hms-09",
@@ -19322,7 +19322,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2960
+   "ms": 1697
   },
   {
    "id": "hms-10",
@@ -19352,7 +19352,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 3034
+   "ms": 1666
   },
   {
    "id": "hms-11",
@@ -19380,7 +19380,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2971
+   "ms": 1730
   },
   {
    "id": "hms-12",
@@ -19408,7 +19408,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 3046
+   "ms": 1512
   },
   {
    "id": "hms-13",
@@ -19438,7 +19438,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 2967
+   "ms": 1813
   },
   {
    "id": "hms-01",
@@ -19470,7 +19470,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 34
+   "ms": 14
   },
   {
    "id": "hms-02",
@@ -19501,7 +19501,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 22
+   "ms": 12
   },
   {
    "id": "hms-03",
@@ -19531,7 +19531,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1453
+   "ms": 726
   },
   {
    "id": "hms-04",
@@ -19559,7 +19559,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1507
+   "ms": 748
   },
   {
    "id": "hms-05",
@@ -19589,7 +19589,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1430
+   "ms": 671
   },
   {
    "id": "hms-06",
@@ -19619,7 +19619,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 1503
+   "ms": 661
   },
   {
    "id": "hms-07",
@@ -19649,7 +19649,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1345
+   "ms": 703
   },
   {
    "id": "hms-08",
@@ -19677,7 +19677,7 @@
    ],
    "fileRank": 2,
    "strictRank": 5,
-   "ms": 22
+   "ms": 15
   },
   {
    "id": "hms-09",
@@ -19707,7 +19707,7 @@
    ],
    "fileRank": 4,
    "strictRank": 4,
-   "ms": 22
+   "ms": 12
   },
   {
    "id": "hms-10",
@@ -19737,7 +19737,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1622
+   "ms": 651
   },
   {
    "id": "hms-11",
@@ -19765,7 +19765,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 2064
+   "ms": 707
   },
   {
    "id": "hms-12",
@@ -19793,7 +19793,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 1382
+   "ms": 812
   },
   {
    "id": "hms-13",
@@ -19823,7 +19823,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 1727
+   "ms": 641
   },
   {
    "id": "hms-01",
@@ -19855,7 +19855,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 25
+   "ms": 14
   },
   {
    "id": "hms-02",
@@ -19886,7 +19886,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 25
+   "ms": 13
   },
   {
    "id": "hms-03",
@@ -19916,7 +19916,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1507
+   "ms": 639
   },
   {
    "id": "hms-04",
@@ -19944,7 +19944,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1432
+   "ms": 721
   },
   {
    "id": "hms-05",
@@ -19974,7 +19974,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1426
+   "ms": 635
   },
   {
    "id": "hms-06",
@@ -20004,7 +20004,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 1390
+   "ms": 689
   },
   {
    "id": "hms-07",
@@ -20034,7 +20034,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1390
+   "ms": 801
   },
   {
    "id": "hms-08",
@@ -20062,7 +20062,7 @@
    ],
    "fileRank": 2,
    "strictRank": 5,
-   "ms": 67
+   "ms": 16
   },
   {
    "id": "hms-09",
@@ -20092,7 +20092,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1683
+   "ms": 669
   },
   {
    "id": "hms-10",
@@ -20122,7 +20122,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1315
+   "ms": 897
   },
   {
    "id": "hms-11",
@@ -20150,7 +20150,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1410
+   "ms": 692
   },
   {
    "id": "hms-12",
@@ -20178,7 +20178,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 1369
+   "ms": 661
   },
   {
    "id": "hms-13",
@@ -20208,7 +20208,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 1364
+   "ms": 679
   },
   {
    "id": "hms-01",
@@ -20240,7 +20240,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 22
+   "ms": 12
   },
   {
    "id": "hms-02",
@@ -20271,7 +20271,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 21
+   "ms": 12
   },
   {
    "id": "hms-03",
@@ -20301,7 +20301,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1367
+   "ms": 684
   },
   {
    "id": "hms-04",
@@ -20329,7 +20329,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1402
+   "ms": 807
   },
   {
    "id": "hms-05",
@@ -20359,7 +20359,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1444
+   "ms": 699
   },
   {
    "id": "hms-06",
@@ -20389,7 +20389,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 1640
+   "ms": 699
   },
   {
    "id": "hms-07",
@@ -20419,7 +20419,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1713
+   "ms": 788
   },
   {
    "id": "hms-08",
@@ -20447,7 +20447,7 @@
    ],
    "fileRank": 2,
    "strictRank": null,
-   "ms": 40
+   "ms": 14
   },
   {
    "id": "hms-09",
@@ -20477,7 +20477,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1708
+   "ms": 673
   },
   {
    "id": "hms-10",
@@ -20507,7 +20507,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1548
+   "ms": 640
   },
   {
    "id": "hms-11",
@@ -20535,7 +20535,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1551
+   "ms": 702
   },
   {
    "id": "hms-12",
@@ -20563,7 +20563,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 1426
+   "ms": 725
   },
   {
    "id": "hms-13",
@@ -20593,7 +20593,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 1379
+   "ms": 656
   },
   {
    "id": "hms-01",
@@ -20625,7 +20625,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 22
+   "ms": 12
   },
   {
    "id": "hms-02",
@@ -20656,7 +20656,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 24
+   "ms": 15
   },
   {
    "id": "hms-03",
@@ -20686,7 +20686,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1322
+   "ms": 739
   },
   {
    "id": "hms-04",
@@ -20714,7 +20714,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1963
+   "ms": 713
   },
   {
    "id": "hms-05",
@@ -20744,7 +20744,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1370
+   "ms": 780
   },
   {
    "id": "hms-06",
@@ -20774,7 +20774,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 1405
+   "ms": 782
   },
   {
    "id": "hms-07",
@@ -20804,7 +20804,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1383
+   "ms": 677
   },
   {
    "id": "hms-08",
@@ -20832,7 +20832,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 35
+   "ms": 14
   },
   {
    "id": "hms-09",
@@ -20862,7 +20862,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1417
+   "ms": 640
   },
   {
    "id": "hms-10",
@@ -20892,7 +20892,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1521
+   "ms": 771
   },
   {
    "id": "hms-11",
@@ -20920,7 +20920,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1456
+   "ms": 752
   },
   {
    "id": "hms-12",
@@ -20948,7 +20948,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 1423
+   "ms": 688
   },
   {
    "id": "hms-13",
@@ -20978,7 +20978,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 1370
+   "ms": 716
   },
   {
    "id": "hms-01",
@@ -21010,7 +21010,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 52
+   "ms": 24
   },
   {
    "id": "hms-02",
@@ -21041,7 +21041,7 @@
    ],
    "fileRank": 1,
    "strictRank": 1,
-   "ms": 31
+   "ms": 21
   },
   {
    "id": "hms-03",
@@ -21071,7 +21071,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1485
+   "ms": 739
   },
   {
    "id": "hms-04",
@@ -21099,7 +21099,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1350
+   "ms": 705
   },
   {
    "id": "hms-05",
@@ -21129,7 +21129,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1398
+   "ms": 676
   },
   {
    "id": "hms-06",
@@ -21159,7 +21159,7 @@
    ],
    "fileRank": 3,
    "strictRank": 3,
-   "ms": 1431
+   "ms": 659
   },
   {
    "id": "hms-07",
@@ -21189,7 +21189,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1405
+   "ms": 732
   },
   {
    "id": "hms-08",
@@ -21217,7 +21217,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1432
+   "ms": 627
   },
   {
    "id": "hms-09",
@@ -21247,7 +21247,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1361
+   "ms": 796
   },
   {
    "id": "hms-10",
@@ -21277,7 +21277,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1383
+   "ms": 870
   },
   {
    "id": "hms-11",
@@ -21305,7 +21305,7 @@
    ],
    "fileRank": null,
    "strictRank": null,
-   "ms": 1528
+   "ms": 749
   },
   {
    "id": "hms-12",
@@ -21333,7 +21333,7 @@
    ],
    "fileRank": 5,
    "strictRank": null,
-   "ms": 1351
+   "ms": 674
   },
   {
    "id": "hms-13",
@@ -21363,7 +21363,7 @@
    ],
    "fileRank": 1,
    "strictRank": 2,
-   "ms": 1553
+   "ms": 686
   }
  ]
 }
