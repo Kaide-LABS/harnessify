@@ -124,3 +124,23 @@ for (const c of cases) {
     assert.ok(String(ev?.data["failure"]).startsWith(c.provider), "the message names the provider");
   });
 }
+
+test("a failed call's text_call event carries what the CLI itself said (short, whitespace-folded), and withholds it if it looks like a credential (found by the live e2e run: 'exited with code 1' twice and nothing to diagnose it with)", async () => {
+  const run = async (stderr: string): Promise<Record<string, unknown>> => {
+    const events = new MemoryEventSink();
+    const call = makeTextCall({ events, runProcessFn: () => Promise.resolve(raw({ exitCode: 1, stderr })) });
+    await call("codex-cli", { prompt: "p", cwd: process.cwd(), timeoutMs: 1000, tier: "research-grade", webSearch: false, modelOverride: null }, "spec");
+    return events.events.find((e) => e.event === "text_call")?.data ?? {};
+  };
+  const said = await run("error: unexpected argument\n   --foo   found\n".repeat(60));
+  const evidence = String(said["evidence"]);
+  assert.ok(evidence.length <= 500, "bounded");
+  assert.match(evidence, /unexpected argument --foo found/, "whitespace folded, the end of the output kept");
+  const leaky = await run("auth failed for key sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGh");
+  assert.match(String(leaky["evidence"]), /withheld/);
+  assert.ok(!String(leaky["evidence"]).includes("sk-ant"));
+  const ok = new MemoryEventSink();
+  const okCall = makeTextCall({ events: ok, runProcessFn: () => Promise.resolve(raw({ exitCode: 0, stdout: JSON.stringify({ result: "fine", is_error: false }) })) });
+  await okCall("claude-code", { prompt: "p", cwd: process.cwd(), timeoutMs: 1000, tier: "research-grade", webSearch: false, modelOverride: null }, "spec");
+  assert.ok(!("evidence" in (ok.events.find((e) => e.event === "text_call")?.data ?? {})), "a successful call logs no evidence");
+});

@@ -12,9 +12,17 @@ import { isTextCapable } from "../ports/text-provider.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { runProcess } from "../util/exec.ts";
 import { withoutCredentials, withoutOsaSecrets } from "../util/safe-env.ts";
+import { findSecret } from "../memory/secrets.ts";
 import { labelFailure } from "./failure-kind.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import type { EventSink } from "../osa/events.ts";
+
+/** The last words a failed provider CLI printed (stderr, else stdout), short and withheld if they look like a credential. Pure. */
+export function failureEvidence(raw: { readonly stderr: string; readonly stdout: string }): string {
+  const said = (raw.stderr.trim() !== "" ? raw.stderr : raw.stdout).replace(/\s+/g, " ").trim();
+  const tail = said.slice(-500);
+  return findSecret(tail) !== null ? "[withheld: the output looked like a credential]" : tail;
+}
 
 /** Dependencies of {@link makeTextCall}; every field defaults to the real thing. */
 export interface TextCallDeps {
@@ -93,6 +101,8 @@ export function makeTextCall(deps: TextCallDeps = {}): TextCall {
       durationMs,
       failure: outcome.failure?.message ?? null,
       failureKind: (outcome.failure?.details as Record<string, unknown> | undefined)?.["failureKind"] ?? null,
+      // What the CLI itself said, so "it exited with code 1" can be diagnosed from the log (a failed call only).
+      ...(outcome.ok ? {} : { evidence: failureEvidence(raw) }),
     });
     return { provider, outcome, durationMs };
   };
