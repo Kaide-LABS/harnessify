@@ -438,3 +438,34 @@ test("reconcileHandoffRecord throws RelaySchemaError when ground truth contradic
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test("C5 under core.autocrlf: a file the turn wrote with CRLF is attested in the form git STORES (and the next turn reads), so a correct hand-over is not refused as a stale read (found by the live e2e run: Codex wrote CRLF files, the reviewer read the stored LF blobs, C5 failed twice and the build stopped)", async () => {
+  const dir = await freshRepo();
+  try {
+    await git(dir, ["config", "core.autocrlf", "true"]);
+    const base = await commitFile(dir, "README.md", "# fixture\n", "base");
+    const crlf = "line one\r\nline two\r\nline three\r\n";
+    const c1 = await commitFiles(dir, { "wordstat.py": crlf, "notes.txt": "single line no newline" }, "feat: wordstat");
+    const stored = (await git(dir, ["show", "HEAD:wordstat.py"])).replace(/\r\n/g, "\n");
+    assert.equal(stored, "line one\nline two\nline three\n", "git stored the LF form");
+    assert.notEqual(sha256String(stored), await sha256File(`${dir}/wordstat.py`), "premise: the file on disk hashes differently from the stored form");
+
+    const draftA = draftRecord({ turn_index: 0, repo: { branch: "main", head_before: base, head_after: c1, commits: [c1] }, artifacts_written: [{ path: "wordstat.py", sha256: "a".repeat(64) }, { path: "notes.txt", sha256: "b".repeat(64) }] });
+    const recA = await reconcileHandoffRecord(dir, draftA, { headBefore: base, branch: "main", specRef: { path: "PHASE_1_SPEC.md", sha256: "9".repeat(64) } });
+    assert.equal(recA.artifacts_written.find((r) => r.path === "wordstat.py")?.sha256, sha256String(stored), "attested in the stored form");
+    assert.equal(recA.artifacts_written.find((r) => r.path === "notes.txt")?.sha256, await sha256File(`${dir}/notes.txt`), "an LF-only file is unaffected");
+
+    const c2 = await commitFiles(dir, { "REVIEW.md": "ok\n" }, "review");
+    const draftB = draftRecord({ turn_index: 1, repo: { branch: "main", head_before: c1, head_after: c2, commits: [c2] }, artifacts_read: [{ path: "wordstat.py", sha256: "c".repeat(64) }, { path: "notes.txt", sha256: "d".repeat(64) }] });
+    const recB = await reconcileHandoffRecord(dir, draftB, { headBefore: c1, branch: "main", specRef: { path: "PHASE_1_SPEC.md", sha256: "9".repeat(64) } });
+    const c5 = checkC5ArtifactAttestation(recA, recB);
+    assert.equal(c5.passed, true, JSON.stringify(c5.evidence));
+
+    // Control: a real uncommitted edit (not just line endings) is still attested as what is on disk.
+    await writeFile(`${dir}/wordstat.py`, "line one\r\nCHANGED\r\n", "utf8");
+    const recC = await reconcileHandoffRecord(dir, draftA, { headBefore: base, branch: "main", specRef: { path: "PHASE_1_SPEC.md", sha256: "9".repeat(64) } });
+    assert.equal(recC.artifacts_written.find((r) => r.path === "wordstat.py")?.sha256, await sha256File(`${dir}/wordstat.py`), "a genuine divergence keeps the disk hash");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

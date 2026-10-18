@@ -36,6 +36,7 @@
 // own hashes are still discarded outright; only *which* ground truth `artifacts_read` is replaced
 // with was wrong.
 
+import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
 import { HandoffRecord as HandoffRecordSchema } from "../domain/relay.ts";
@@ -77,19 +78,27 @@ function isEnoentError(err: unknown): boolean {
  * `artifacts_read` fix documented in the file header: what a turn wrote is exactly what its edits
  * finally left behind.
  */
-async function reconcileWrittenFileRefs(repoDir: string, refs: readonly FileRef[]): Promise<readonly FileRef[]> {
+async function reconcileWrittenFileRefs(repoDir: string, headAfter: string, refs: readonly FileRef[]): Promise<readonly FileRef[]> {
   const out: FileRef[] = [];
   for (const ref of refs) {
     const absPath = repoRelToAbs(repoDir, ref.path);
     let sha256: string;
+    let diskText: string;
     try {
       sha256 = await sha256File(absPath);
+      diskText = await readFile(absPath, "utf8");
     } catch (err) {
       if (isEnoentError(err)) {
         continue;
       }
       throw err;
     }
+    // Under core.autocrlf (the Git-for-Windows default) a file an agent wrote with CRLF is STORED with LF, and the next turn reads the stored form
+    // (`reconcileReadFileRefs`). Attesting the CRLF bytes made C5 call a correct hand-over a stale read (found by the live e2e run: Codex wrote CRLF
+    // files and the build stopped). When the committed form differs from the disk only by line endings, the committed form is what was handed over;
+    // any other difference (a genuine uncommitted edit) keeps the disk hash exactly as before.
+    const stored = await blobContentAt(repoDir, headAfter, ref.path);
+    if (stored !== null && stored !== diskText && stored.replace(/\r\n/g, "\n") === diskText.replace(/\r\n/g, "\n")) sha256 = sha256String(stored);
     out.push({ path: ref.path, sha256 });
   }
   return out;
@@ -170,7 +179,7 @@ export async function reconcileHandoffRecord(
   const commits = await commitsBetween(repoDir, ground.headBefore, headAfter);
 
   const artifactsRead = await reconcileReadFileRefs(repoDir, ground.headBefore, draft.artifacts_read);
-  const artifactsWritten = await reconcileWrittenFileRefs(repoDir, draft.artifacts_written);
+  const artifactsWritten = await reconcileWrittenFileRefs(repoDir, headAfter, draft.artifacts_written);
 
   const reconciled = {
     ...draft,
