@@ -17,6 +17,8 @@ const variants = {
   "cli-verify": { index: CBM, trim: TRIM }, // run 1 again after the verbatim-request fix
   "cli-nocbm3": { index: { engine: "lexical" }, trim: TRIM }, // the no-CBM counterpart of cli-verify (same code)
   "cli-verify2": { index: CBM, trim: TRIM }, // run 1 once more, after stated rules became acceptance criteria
+  "cli-verify3": { index: CBM, trim: TRIM }, // and once more, after a commit-only block stopped verify2
+  "cli-decisions": { index: CBM, trim: TRIM }, // the long prompt that STATES its decisions (ASCII-only words ...), on the final code
 };
 for (const [name, extra] of Object.entries(variants)) {
   const dir = `${root}/${name}`;
