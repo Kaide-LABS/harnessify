@@ -17,33 +17,46 @@ const start = (over: Partial<Parameters<typeof startLongLived>[0]> = {}) => star
 
 test("a line written to stdin comes back as a line on stdout; lines arrive whole and in order, even when they are large", async () => {
   const p = await start();
-  const got: string[] = [];
-  p.onLine((l) => got.push(l));
-  p.writeLine("hello");
-  const big = "x".repeat(200_000);
-  p.writeLine(big);
-  p.writeLine("last");
-  for (let i = 0; i < 100 && got.length < 3; i++) await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(got, ["echo:hello", `echo:${big}`, "echo:last"]);
-  await p.stop();
+  try {
+    const got: string[] = [];
+    p.onLine((l) => got.push(l));
+    p.writeLine("hello");
+    const big = "x".repeat(200_000);
+    p.writeLine(big);
+    p.writeLine("last");
+    // A generous deadline: on a loaded machine the child takes seconds to start. And the child is ALWAYS stopped (finally), so a failed assertion
+    // is a failure, not a leaked process that keeps the whole test run from exiting.
+    for (let i = 0; i < 750 && got.length < 3; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(got, ["echo:hello", `echo:${big}`, "echo:last"]);
+  } finally {
+    await p.stop();
+  }
 });
 
 test("stderr is captured separately; closing stdin ends the child cleanly and exited resolves with its code", async () => {
   const p = await start();
-  p.writeLine("noise");
-  await new Promise((r) => setTimeout(r, 300));
-  assert.match(p.stderrText(), /some stderr/);
-  p.closeStdin();
-  const ex = await p.exited;
-  assert.equal(ex.code, 0);
-  assert.equal(ex.timedOut, false);
+  try {
+    p.writeLine("noise");
+    for (let i = 0; i < 750 && !/some stderr/.test(p.stderrText()); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.match(p.stderrText(), /some stderr/);
+    p.closeStdin();
+    const ex = await p.exited;
+    assert.equal(ex.code, 0);
+    assert.equal(ex.timedOut, false);
+  } finally {
+    await p.stop();
+  }
 });
 
 test("a child that dies on its own is reported with its exit code", async () => {
   const p = await start();
-  p.writeLine("die");
-  const ex = await p.exited;
-  assert.equal(ex.code, 7);
+  try {
+    p.writeLine("die");
+    const ex = await p.exited;
+    assert.equal(ex.code, 7);
+  } finally {
+    await p.stop();
+  }
 });
 
 test("stop() ends a child that ignores its stdin closing, within the grace period", async () => {
@@ -69,11 +82,14 @@ test("environment is exactly what the caller passes (no inheritance surprises) a
     cwd: process.cwd(),
     env: { ...(process.env as Record<string, string>), OSA_T: "yes" },
   });
-  const lines: string[] = [];
-  p.onLine((l) => lines.push(l));
-  for (let i = 0; i < 100 && lines.length < 1; i++) await new Promise((r) => setTimeout(r, 20));
-  const j = JSON.parse(lines[0] ?? "{}") as { a: string; b: string | null; cwd: string };
-  assert.equal(j.a, "yes");
-  assert.equal(j.b, null);
-  await p.stop();
+  try {
+    const lines: string[] = [];
+    p.onLine((l) => lines.push(l));
+    for (let i = 0; i < 750 && lines.length < 1; i++) await new Promise((r) => setTimeout(r, 20));
+    const j = JSON.parse(lines[0] ?? "{}") as { a: string; b: string | null; cwd: string };
+    assert.equal(j.a, "yes");
+    assert.equal(j.b, null);
+  } finally {
+    await p.stop();
+  }
 });
