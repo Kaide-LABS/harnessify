@@ -16,6 +16,14 @@ function deps(call: ReturnType<typeof scriptedTextCall>["call"], events = new Me
   return { textCall: call, provider: "claude-code" as const, cwd: "/tmp", timeoutMs: 1000, events };
 }
 
+test("buildIntakePrompt: what the person stated is a requirement, never an assumption, and an assumption may not contradict it (found by the live e2e run: a stated ASCII-only rule came back as the risky assumption 'includes Unicode letters', so --yes refused a fully specified request)", () => {
+  const p = buildIntakePrompt({ ...input, memory: null });
+  assert.match(p, /stated explicitly is a REQUIREMENT, not an assumption/);
+  assert.match(p, /do NOT list it as an assumption/);
+  assert.match(p, /Never write an assumption that contradicts or narrows what they stated/);
+  assert.ok(p.indexOf("REQUIREMENT") < p.indexOf("JSON shape:"), "the rule is part of the rules, before the schema");
+});
+
 test("buildIntakePrompt forbids questions, defines safe/risky, inlines files, lists links and memory", () => {
   const p = buildIntakePrompt({ ...input, memory: "- prefers pnpm" });
   assert.match(p, /NEVER ask a question/);

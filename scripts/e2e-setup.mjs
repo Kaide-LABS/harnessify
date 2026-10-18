@@ -1,7 +1,7 @@
 // Creates the throwaway git repositories for the Suite 9 live runs (docs/osa/TEST_REPORT.md): one folder per configuration, each with one commit and its own
 // osa.config.json. Usage: node scripts/e2e-setup.mjs <root-dir>
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 
 const root = (process.argv[2] ?? "C:/Users/hp/osa-e2e").split(String.fromCharCode(92)).join("/");
 const CBM = { engine: "cbm", cbm: { binaryPath: "C:/osa-cbm/bin/codebase-memory-mcp.exe", workDir: "C:/osa-cbm", indexMode: "full" } };
@@ -16,6 +16,7 @@ const variants = {
 };
 for (const [name, extra] of Object.entries(variants)) {
   const dir = `${root}/${name}`;
+  if (existsSync(`${dir}/.git`)) continue; // idempotent: never touch a repo that already exists
   mkdirSync(dir, { recursive: true });
   const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: "ignore" });
   git("init", "-q", "-b", "main");
