@@ -6,7 +6,7 @@
 import { neutralizeInstructions, wrapUntrusted } from "./untrusted.ts";
 import { z } from "zod";
 import { IntakeError } from "../domain/errors.ts";
-import { BabyPrdSchema, RESEARCH_MODULES } from "../domain/intake.ts";
+import { BabyPrdSchema, REQUEST_MAX_CHARS, RESEARCH_MODULES } from "../domain/intake.ts";
 import type { BabyPrd } from "../domain/intake.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { TextCall } from "../ports/text-provider.ts";
@@ -144,6 +144,16 @@ export function extractJsonObject(text: string): unknown {
   throw new IntakeError(`The model reply was not valid JSON: ${whole.error}`);
 }
 
+/**
+ * Puts the person's own request into the PRD, verbatim (capped), replacing anything the model put there. The PRD is a model's summary of the
+ * request, and a summary drops or contradicts details; the locked PRD therefore carries the request itself and says it wins. Pure.
+ */
+export function withRequest(prd: BabyPrd, prompt: string): BabyPrd {
+  const text = prompt.replace(/\r\n?/g, "\n").trim();
+  const kept = text.length > REQUEST_MAX_CHARS ? `${text.slice(0, REQUEST_MAX_CHARS)}\n[... the rest of the request is not repeated here ...]` : text;
+  return { ...prd, request: kept };
+}
+
 /** Parses and validates a model reply into a {@link BabyPrd}. Throws {@link IntakeError}. */
 export function parseIntakeReply(text: string): BabyPrd {
   const json = extractJsonObject(text);
@@ -226,7 +236,8 @@ export async function runIntake(input: IntakeInput, deps: IntakeDeps): Promise<I
     }
     try {
       const parsed = parseIntakeReply(call.outcome.text);
-      const { prd: tagged, upgraded } = applyRiskBackstop(normalisePlan(parsed, input.maxItems));
+      const { prd: backstopped, upgraded } = applyRiskBackstop(normalisePlan(parsed, input.maxItems));
+      const tagged = withRequest(backstopped, input.prompt);
       await deps.events.emit("assumptions_generated", {
         total: tagged.assumptions.length,
         risky: tagged.assumptions.filter((a) => a.risk === "risky").length,

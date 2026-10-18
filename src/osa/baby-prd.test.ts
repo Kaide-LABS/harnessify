@@ -61,3 +61,26 @@ test("applyRiskBackstop upgrades security/money/destructive/architecture 'safe' 
   assert.deepEqual(out.assumptions.map((a) => a.risk), ["safe", "risky", "risky", "risky", "risky"]);
   assert.equal(upgraded.length, 3);
 });
+
+test("the person's request is carried verbatim in the PRD and round-trips (multi-line, blank lines, quote marks, markdown-looking text), authoritative over the summary (found by the live e2e run)", () => {
+  const request = [
+    "Build wordstat. A word is a maximal run of ASCII letters a-z and A-Z plus the apostrophe;",
+    "",
+    "> everything else (digits, other Unicode) separates words.",
+    "## not a heading, just text",
+    "- not a list item either",
+  ].join("\n");
+  const prd = { ...samplePrd(), request };
+  const md = renderBabyPrd(prd);
+  assert.match(md, /^## Original request \(authoritative\)$/m);
+  assert.match(md, /this request wins/);
+  assert.ok(md.indexOf("## Assumptions") < md.indexOf("## Original request"), "the request is the last section");
+  assert.equal(parseBabyPrd(md).request, request, "byte-for-byte, including the blank line and the quoted line");
+  assert.equal(parseBabyPrd(renderBabyPrd(samplePrd())).request, undefined, "a PRD without one still round-trips");
+  assert.ok(!renderBabyPrd(samplePrd()).includes("Original request"));
+});
+
+test("an edit at the lock to the request section is what gets read back", () => {
+  const md = renderBabyPrd({ ...samplePrd(), request: "old words" }).replace("> old words", "> new words, edited by the person");
+  assert.equal(parseBabyPrd(md).request, "new words, edited by the person");
+});

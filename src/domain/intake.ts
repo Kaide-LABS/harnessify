@@ -44,6 +44,9 @@ export const ResearchPlanSchema = z.strictObject({
 });
 export type ResearchPlan = z.infer<typeof ResearchPlanSchema>;
 
+/** The most of the person's request kept verbatim in the PRD. */
+export const REQUEST_MAX_CHARS = 8000;
+
 /** The structured baby PRD. `tldr` is 3-5 plain-language lines. */
 export const BabyPrdSchema = z.strictObject({
   tldr: z.array(NonEmpty.max(300)).min(3).max(5),
@@ -56,6 +59,12 @@ export const BabyPrdSchema = z.strictObject({
   constraints: z.array(NonEmpty.max(400)).max(30),
   researchPlan: ResearchPlanSchema,
   assumptions: z.array(AssumptionSchema).max(60),
+  /**
+   * The person's own request, verbatim, kept inside the locked PRD and authoritative over every summary above it. Intake rewrites what it was
+   * told into scope lines and criteria, and a model summarising a precise request drops or contradicts details of it (found by the live
+   * e2e run: an explicit "ASCII letters only" rule became an assumption that words include Unicode letters, and the build followed that).
+   */
+  request: z.string().max(REQUEST_MAX_CHARS + 100).optional(),
 });
 export type BabyPrd = z.infer<typeof BabyPrdSchema>;
 

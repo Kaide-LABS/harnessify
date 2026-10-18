@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { InternalError, IntakeError } from "../domain/errors.ts";
 import { MemoryEventSink } from "./events.ts";
-import { buildIntakePrompt, extractJsonObject, extractLinks, runIntake } from "./intake.ts";
+import { REQUEST_MAX_CHARS } from "../domain/intake.ts";
+import { buildIntakePrompt, extractJsonObject, extractLinks, runIntake, withRequest } from "./intake.ts";
 import { samplePrd, scriptedTextCall } from "./fixtures.test.ts";
 
 const input = {
@@ -94,4 +95,19 @@ test("stray list markers a model puts on items are stripped so rendering never d
   assert.deepEqual(r.prd.inScope, ["Do the thing"]);
   const { renderBabyPrd } = await import("./baby-prd.ts");
   assert.match(renderBabyPrd(r.prd), /^1\. First thing works\.$/m);
+});
+
+test("withRequest / runIntake: the locked PRD carries the person's words verbatim whatever the model wrote, capped at REQUEST_MAX_CHARS (found by the live e2e run: 'ASCII letters only' came back as 'includes Unicode letters')", async () => {
+  const asked = "Count words: a word is ASCII letters a-z/A-Z plus apostrophe only.\r\nUnicode letters are separators.";
+  const modelReply = { ...samplePrd(), request: "THE MODEL TRIED TO WRITE THIS FIELD ITSELF" };
+  const events = new MemoryEventSink();
+  const { prd } = await runIntake(
+    { prompt: asked, files: [], memory: null, maxItems: 8 },
+    { textCall: scriptedTextCall([JSON.stringify(modelReply)]).call, provider: "claude-code", cwd: process.cwd(), timeoutMs: 1000, events },
+  );
+  assert.equal(prd.request, "Count words: a word is ASCII letters a-z/A-Z plus apostrophe only.\nUnicode letters are separators.", "the person's words, newlines normalised, not the model's");
+  const long = withRequest(samplePrd(), "x".repeat(REQUEST_MAX_CHARS + 500));
+  assert.ok((long.request ?? "").length <= REQUEST_MAX_CHARS + 100);
+  assert.match(long.request ?? "", /not repeated here/);
+  assert.equal(withRequest(samplePrd(), "  short  ").request, "short");
 });

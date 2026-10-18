@@ -118,3 +118,10 @@ test("REGRESSION (first live run): a spec must split the phase into Part A and P
   assert.match(s.requests[1]?.req.prompt ?? "", /YOUR PREVIOUS REPLY WAS REJECTED[\s\S]*Part A/);
   await assert.rejects(runSpecStage({ ...base(), repoDir, textCall: scriptedTextCall([noParts, noParts]).call }), (e: unknown) => e instanceof StageError && /Part A/.test(e.message));
 });
+
+test("the spec author is told the PRD's 'Original request (authoritative)' section is the person's own wording and wins over the summary above it", () => {
+  const p = buildSpecPrompt({ prdMarkdown: "P", reportMarkdown: "R", docs, flaggedClaims: [] });
+  assert.match(p, /Original request \(authoritative\)' section, that is the person's own wording/);
+  assert.match(p, /MUST appear in the spec exactly as stated/);
+  assert.match(p, /the original request wins/);
+});

@@ -73,8 +73,23 @@ export function renderBabyPrd(prd: BabyPrd): string {
     "## Assumptions",
     ...(prd.assumptions.length === 0 ? [`- ${NONE}`] : [...risky, ...safe].map((a) => `- [${a.risk}] ${oneLine(a.text)}`)),
     "",
+    ...(prd.request === undefined || prd.request.trim() === ""
+      ? []
+      : [REQUEST_HEADING, "", REQUEST_NOTE, "", ...prd.request.replace(/\r\n?/g, "\n").trimEnd().split("\n").map((l) => (l === "" ? ">" : `> ${l}`)), ""]),
   ];
   return lines.join("\n");
+}
+
+/** Heading of the verbatim-request section (also how a hand-edited PRD is parsed back). */
+export const REQUEST_HEADING = "## Original request (authoritative)";
+const REQUEST_NOTE = "The person's own words, unedited. Where anything above differs from this, this request wins.";
+
+/** The text of the verbatim-request section: its quoted lines with the quote marks removed; `undefined` when there is none. Pure. */
+function parseRequest(lines: readonly string[] | undefined): string | undefined {
+  if (lines === undefined) return undefined;
+  const quoted = lines.filter((l) => l.startsWith(">")).map((l) => l.replace(/^>\s?/, ""));
+  const text = quoted.join("\n").trim();
+  return text === "" ? undefined : text;
 }
 
 /** Splits `text` into sections at lines starting with `prefix` (e.g. "## "), keyed by the heading text. */
@@ -188,6 +203,7 @@ export function parseBabyPrd(markdown: string): BabyPrd {
     constraints: listItems(body.get("Constraints") ?? []),
     researchPlan: parseResearchPlan(body.get("Research plan") ?? []),
     assumptions,
+    ...(parseRequest(top.get(REQUEST_HEADING.slice(3))) !== undefined ? { request: parseRequest(top.get(REQUEST_HEADING.slice(3))) as string } : {}),
   };
   const result = BabyPrdSchema.safeParse(candidate);
   if (!result.success) {
