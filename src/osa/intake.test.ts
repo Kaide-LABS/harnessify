@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { InternalError, IntakeError } from "../domain/errors.ts";
 import { MemoryEventSink } from "./events.ts";
 import { REQUEST_MAX_CHARS } from "../domain/intake.ts";
-import { buildIntakePrompt, extractJsonObject, extractLinks, runIntake, withRequest } from "./intake.ts";
+import { buildIntakePrompt, extractJsonObject, extractLinks, runIntake, verifiedQuotes, withRequest, withStatedRequirements } from "./intake.ts";
 import { samplePrd, scriptedTextCall } from "./fixtures.test.ts";
 
 const input = {
@@ -110,4 +110,33 @@ test("withRequest / runIntake: the locked PRD carries the person's words verbati
   assert.ok((long.request ?? "").length <= REQUEST_MAX_CHARS + 100);
   assert.match(long.request ?? "", /not repeated here/);
   assert.equal(withRequest(samplePrd(), "  short  ").request, "short");
+});
+
+test("stated requirements: only quotes that are really in the person's prompt are kept (a paraphrase is dropped), and each becomes an acceptance criterion 'exactly as stated'", () => {
+  const prompt = "A word is a maximal run of ASCII letters a-z and A-Z plus the apostrophe,\neverything else (digits, punctuation, other Unicode) separates words. A missing file exits with status 2.";
+  const kept = verifiedQuotes(prompt, [
+    "A word is a maximal run of ASCII letters a-z and A-Z plus the apostrophe,   everything else (digits, punctuation, other Unicode) separates words.",
+    "words are made of letters, possibly with accents", // a paraphrase / invention: dropped
+    "a missing file exits with status 2.", // case differs: kept
+    "A missing file exits with status 2.", // repeat: dropped
+    "short", // too short: dropped
+  ]);
+  assert.equal(kept.length, 2);
+  assert.match(kept[0] ?? "", /^A word is a maximal run of ASCII letters/);
+  const prd = withStatedRequirements(samplePrd(), kept);
+  assert.equal(prd.acceptanceCriteria.length, samplePrd().acceptanceCriteria.length + 2);
+  assert.match(prd.acceptanceCriteria.at(-1) ?? "", /^The finished project satisfies this requirement from the request, exactly as stated: "a missing file exits with status 2\."$/);
+  assert.deepEqual(withStatedRequirements(samplePrd(), []), samplePrd(), "no quotes, no change");
+  const many = withStatedRequirements({ ...samplePrd(), acceptanceCriteria: Array.from({ length: 38 }, (_, i) => `criterion ${String(i)}`) }, ["quote number one ok", "quote number two ok", "quote number three"]);
+  assert.equal(many.acceptanceCriteria.length, 40, "never beyond the criteria limit");
+});
+
+test("runIntake: the person's own rules end up verbatim in the acceptance criteria even when the model's summary contradicts them (found by the live e2e run: 'ASCII only' became 'includes Unicode letters' in the summary AND the build)", async () => {
+  const asked = "Count words. A word is a maximal run of ASCII letters a-z and A-Z plus the apostrophe; other Unicode separates words.";
+  const reply = { ...samplePrd(), assumptions: [{ text: "'Letters' includes Unicode letters.", risk: "risky" }], statedRequirements: ["A word is a maximal run of ASCII letters a-z and A-Z plus the apostrophe; other Unicode separates words.", "the model made this quote up entirely"] };
+  const { prd } = await runIntake({ prompt: asked, files: [], memory: null, maxItems: 8 }, { textCall: scriptedTextCall([JSON.stringify(reply)]).call, provider: "claude-code", cwd: process.cwd(), timeoutMs: 1000, events: new MemoryEventSink() });
+  const added = prd.acceptanceCriteria.filter((c) => c.startsWith("The finished project satisfies this requirement from the request"));
+  assert.equal(added.length, 1, "the made-up quote was dropped");
+  assert.match(added[0] ?? "", /ASCII letters a-z and A-Z plus the apostrophe; other Unicode separates words\./);
+  assert.ok(buildIntakePrompt({ prompt: asked, files: [], memory: null, maxItems: 8 }).includes('"statedRequirements"'), "the model is asked for them");
 });

@@ -64,6 +64,7 @@ const SCHEMA_DESCRIPTION = `{
     "academicQueries": ["search strings for papers; [] if academic literature is not relevant"],
     "priorArtQueries": ["search strings for public repositories with reference implementations; [] if none"]
   },
+  "statedRequirements": ["a sentence or clause COPIED WORD FOR WORD from THE PERSON'S PROMPT that states a rule, format, number, name, option, edge case or error behaviour -- never a paraphrase; [] if the prompt states none"],
   "assumptions": [{ "text": "string", "risk": "safe | risky" }]
 }`;
 
@@ -78,7 +79,7 @@ export function buildIntakePrompt(input: IntakeInput, retryNote: string | null =
     "- NEVER ask a question. Where information is missing, infer a sensible answer and record it as an assumption.",
     "- Whatever the person stated explicitly is a REQUIREMENT, not an assumption: put it in the PRD exactly as stated (scope, rules, edge cases,",
     "  error behaviour, formats) and do NOT list it as an assumption. Never write an assumption that contradicts or narrows what they stated;",
-    "  an assumption is only for what they left out.",
+    "  an assumption is only for what they left out. Copy each such stated rule, word for word, into \"statedRequirements\".",
     "- Every inference you made is an assumption. Tag each one:",
     '  "safe"  = reversible, low-impact, a conventional default;',
     '  "risky" = would change scope, architecture, data handling, cost, or security if wrong.',
@@ -156,12 +157,47 @@ export function withRequest(prd: BabyPrd, prompt: string): BabyPrd {
 
 /** Parses and validates a model reply into a {@link BabyPrd}. Throws {@link IntakeError}. */
 export function parseIntakeReply(text: string): BabyPrd {
+  return parseIntakeReplyFull(text).prd;
+}
+
+/** Like {@link parseIntakeReply}, and also returns the quotes the model says it copied from the person's prompt (unchecked). */
+export function parseIntakeReplyFull(text: string): { readonly prd: BabyPrd; readonly quotes: readonly string[] } {
   const json = extractJsonObject(text);
-  const result = BabyPrdSchema.safeParse(json);
+  const isObject = typeof json === "object" && json !== null && !Array.isArray(json);
+  const { statedRequirements, ...rest } = (isObject ? json : {}) as Record<string, unknown>;
+  const result = BabyPrdSchema.safeParse(isObject ? rest : json);
   if (!result.success) {
     throw new IntakeError(`The reply did not match the required shape:\n${z.prettifyError(result.error)}`);
   }
-  return result.data;
+  return { prd: result.data, quotes: Array.isArray(statedRequirements) ? statedRequirements.filter((q): q is string => typeof q === "string") : [] };
+}
+
+const squash = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Keeps only the quotes that really are in the person's prompt (whitespace and case aside), each at least 12 characters and at most 600, without
+ * repeats. A model "quote" that is a paraphrase is dropped: the point of a stated requirement is that it is the person's own words. Pure.
+ */
+export function verifiedQuotes(prompt: string, quotes: readonly string[]): string[] {
+  const haystack = squash(prompt);
+  const kept: string[] = [];
+  for (const q of quotes) {
+    const text = q.replace(/\s+/g, " ").trim();
+    if (text.length < 12 || text.length > 600 || !haystack.includes(squash(text)) || kept.some((k) => squash(k) === squash(text))) continue;
+    kept.push(text);
+  }
+  return kept;
+}
+
+/**
+ * Appends each verified quote to the acceptance criteria as a requirement "exactly as stated" (capped at the criteria limit). The criteria are
+ * what the spec must map to a concrete check and what the final application check exercises, so a rule the person wrote in so many words can no
+ * longer be rewritten away by the model's summary without the final check noticing. Pure.
+ */
+export function withStatedRequirements(prd: BabyPrd, quotes: readonly string[]): BabyPrd {
+  const room = Math.max(0, 40 - prd.acceptanceCriteria.length);
+  const extra = quotes.slice(0, room).map((q) => `The finished project satisfies this requirement from the request, exactly as stated: "${q}"`);
+  return extra.length === 0 ? prd : { ...prd, acceptanceCriteria: [...prd.acceptanceCriteria, ...extra] };
 }
 
 /** The result of {@link runIntake}. */
@@ -235,9 +271,9 @@ export async function runIntake(input: IntakeInput, deps: IntakeDeps): Promise<I
       continue;
     }
     try {
-      const parsed = parseIntakeReply(call.outcome.text);
+      const { prd: parsed, quotes } = parseIntakeReplyFull(call.outcome.text);
       const { prd: backstopped, upgraded } = applyRiskBackstop(normalisePlan(parsed, input.maxItems));
-      const tagged = withRequest(backstopped, input.prompt);
+      const tagged = withStatedRequirements(withRequest(backstopped, input.prompt), verifiedQuotes(input.prompt, quotes));
       await deps.events.emit("assumptions_generated", {
         total: tagged.assumptions.length,
         risky: tagged.assumptions.filter((a) => a.risk === "risky").length,
