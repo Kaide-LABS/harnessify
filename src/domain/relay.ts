@@ -259,11 +259,28 @@ export function parseHandoffRecord(raw: unknown, options: ParseHandoffRecordOpti
   }
 
   const schema = options.draft === true ? HandoffRecordDraft : HandoffRecord;
-  const result = schema.safeParse(raw);
+  const result = schema.safeParse(options.draft === true ? withoutUnusableHashClaims(raw) : raw);
   if (!result.success) {
     throw new RelaySchemaError(z.prettifyError(result.error));
   }
   return result.data;
+}
+
+const ZERO_SHA256 = "0".repeat(64);
+
+/**
+ * A DRAFT's own claim about a file's hash is discarded and replaced by the harness's ground truth (`reconcileHandoffRecord`), so a malformed claim
+ * must not be able to fail the turn before that happens. Found by the live e2e run: a Codex executor wrote a 62-character "sha256" for one of ~10
+ * artifacts, the draft failed schema validation, and a finished build stopped with D1_RUN_ERRORED. In a draft any hash that is not 64 hex digits is
+ * replaced by a placeholder; the path (which IS kept and checked) is untouched. A persisted record is never repaired this way. Pure.
+ */
+export function withoutUnusableHashClaims(raw: object): object {
+  const rec = raw as Record<string, unknown>;
+  const fix = (list: unknown): unknown =>
+    Array.isArray(list)
+      ? list.map((e) => (typeof e === "object" && e !== null && typeof (e as Record<string, unknown>)["path"] === "string" && !/^[0-9a-f]{64}$/.test(String((e as Record<string, unknown>)["sha256"])) ? { ...(e as object), sha256: ZERO_SHA256 } : e))
+      : list;
+  return { ...rec, artifacts_read: fix(rec["artifacts_read"]), artifacts_written: fix(rec["artifacts_written"]) };
 }
 
 function orderedFileRef(f: FileRef): FileRef {

@@ -299,3 +299,14 @@ test("readHandoffRecord surfaces a JSON parse failure as RelaySchemaError, not I
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test("a DRAFT with a malformed self-reported artifact hash still parses (the harness replaces the claim with ground truth); a PERSISTED record with one is still refused; the path is still checked (found by the live e2e run: a 62-character sha256 stopped a finished build)", () => {
+  const bad = { path: "pyproject.toml", sha256: "8f7b7bd83ecf6cb71bb74481f356a3f6e686dd74310e125b5a9f5feb835b0" };
+  const rec = validRecord({ artifacts_read: [bad, { path: "ok.py", sha256: "a".repeat(64) }], artifacts_written: [{ path: "x.py", sha256: "<sha256 of x.py>" }] });
+  const draft = parseHandoffRecord(rec, { draft: true });
+  assert.equal(draft.artifacts_read[0]?.sha256, "0".repeat(64), "the unusable claim became a placeholder");
+  assert.equal(draft.artifacts_read[1]?.sha256, "a".repeat(64), "a well-formed claim is left alone");
+  assert.equal(draft.artifacts_written[0]?.sha256, "0".repeat(64));
+  assert.throws(() => parseHandoffRecord(rec), RelaySchemaError, "a persisted record is never repaired");
+  assert.throws(() => parseHandoffRecord(validRecord({ artifacts_read: [{ path: "", sha256: "bad" }] }), { draft: true }), RelaySchemaError, "an empty path is still a schema error");
+});
