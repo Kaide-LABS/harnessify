@@ -141,6 +141,30 @@ const ProvidersConfig = z.strictObject({
   textTimeoutMs: z.number().int().min(1000).max(7_200_000).default(900_000),
 });
 
+/**
+ * The spec chain (WS9): after the lock and the research, three independent steps turn the locked PRD into the spec the build reads --
+ * Step 6 writes lateral architecture PRDs, Step 7 synthesises the Ultimate PRD (which becomes the spec), Step 8 audits it against primary
+ * sources. Each step runs on a DIFFERENT provider, like the cross-provider research check: the model that wrote an architecture never
+ * audits it. `depth`: "full" = 4 lateral PRDs and the complete audit (the default); "light" = 1 lateral PRD and no contradiction
+ * simulation; "off" = the pre-WS9 behaviour (one spec author, one lateral-architecture review). Templates are editable files
+ * (`templates/spec-chain/`, or your own copy via `templatesDir`), filled from the locked PRD at run time.
+ */
+const SpecChainConfig = z
+  .strictObject({
+    depth: z.enum(["light", "full", "off"]).default("full"),
+    /** Writes the lateral PRDs. Needs no web search. */
+    step6Provider: ProviderRefSchema.default("codex-cli"),
+    /** Writes the Ultimate PRD (the spec). Its research sweeps come from OSA's research module in the prompt. */
+    step7Provider: ProviderRefSchema.default("antigravity-cli"),
+    /** Audits the Ultimate PRD against primary sources; should have built-in web search (Claude Code or Codex CLI). */
+    step8Provider: ProviderRefSchema.default("claude-code"),
+    /** Directory holding your edited copies of step6_lateral.md / step7_synthesis.md / step8_validation_gate.md; empty = the shipped templates. */
+    templatesDir: z.string().default(""),
+  })
+  .refine((c) => c.depth === "off" || new Set([c.step6Provider, c.step7Provider, c.step8Provider]).size === 3, {
+    message: "specChain: steps 6, 7 and 8 must each run on a different provider (the model that wrote an architecture must not audit it); set specChain.step6Provider / step7Provider / step8Provider to three different providers, or specChain.depth to \"off\".",
+  });
+
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */
 export const OsaConfig = z
   .strictObject({
@@ -151,6 +175,7 @@ export const OsaConfig = z
     index: IndexConfig.prefault({}),
     memory: MemoryConfig.prefault({}),
     providers: ProvidersConfig.prefault({}),
+    specChain: SpecChainConfig.prefault({}),
   });
 
 /** The parsed (defaults applied) configuration. */
