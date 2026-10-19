@@ -423,7 +423,9 @@ Model-written lateral PRDs are also screened for planted instructions and fenced
 output arrives while the model works. Codex (`exec --json`) and Antigravity (`stream-json`) stream events; Claude Code's
 `--output-format json` prints one object when it has finished, so a silence timer would kill every long Claude step that is working
 normally. The adapters declare `textCapabilities.streamsOutput`; the window (`runProcess` option `firstOutputTimeoutMs`, result flag
-`noOutput`, failure kind `no_output`) is passed only to streamers, and Claude is governed by the normal text-call timeout (15 min). Switching
+`noOutput`, failure kind `no_output`) is passed only to streamers. **So that Claude is not left without hang protection, every chain call of every provider
+has a total wall-clock limit** (`specChain.stepTimeoutMs`, default 900 000 ms, per-provider override `specChain.providerTimeoutMs`); hitting it is a
+failed call, which moves the step to its fallback. Switching
 Claude to `stream-json` would lift this, at the cost of re-doing its output parsing for every text call; not done. *(safe)*
 
 **C-43 -- How a fallback is chosen and what counts as "failed".** (a) A *failed* call (error, timeout, silence) gets **no second attempt on
@@ -438,3 +440,12 @@ that. *(risky -- see (e): the default two-provider setup has no spare for the au
 
 **C-44 -- Prompt templates were left unchanged by the provider change.** They carry no provider assumptions: what a provider can do comes
 from `{{WEB_NOTE}}` and the tools rule appended to every chain prompt at run time. The README, tests and the events are what changed. *(safe)*
+
+**C-45 -- Wall times and the Antigravity timeouts must be read against the machine's standby periods.** The Windows power log shows Modern
+Standby windows on the test machine (UTC): 08:29:19-08:43:29, 09:52:07-10:05:09 and 10:20:17-10:29:54 on 2026-10-19. The full-suite
+failures of `main.test.ts` ("--scope ...") and `record.test.ts` (git commit exit null) were not load: seven tests, passing ones included, show
+783-858 s durations, which matches the 13 min 2 s standby (09:52:07-10:05:09), and every 30 s child-process timeout armed in that window fired
+on resume. The 30 s test helper timeouts are now 120 s (a timeout, not an assertion), and long runs hold a keep-awake request
+(`SetThreadExecutionState`, no system setting changed). For the live runs: run 2's first Antigravity Step 7 timeout (08:36:33-08:51:33) overlaps
+the first standby window; its second (08:51:33-09:06:33) does not, and run 1's failure was a permission denial, so the Antigravity evidence in C-35
+stands but is weaker than "two clean timeouts". Wall times quoted for runs that overlapped a window include the standby time. *(safe)*

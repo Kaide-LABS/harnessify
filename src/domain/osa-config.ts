@@ -165,6 +165,14 @@ const SpecChainConfig = z
     fallbackProviders: z.array(ProviderRefSchema).default(["claude-code", "codex-cli"]),
     /** A provider whose CLI streams progress (Codex, Antigravity) that prints nothing at all for this long is hung: stop it and fall back. */
     firstOutputTimeoutMs: z.number().int().min(1000).max(7_200_000).default(300_000),
+    /**
+     * The TOTAL wall-clock limit of one call of a chain step, for EVERY provider. This is the hang protection for Claude Code, whose CLI prints
+     * once at the end (so the silence window above cannot apply to it); for a streamer it is the backstop behind that window. A call that hits
+     * it counts as failed and the step moves to its fallback.
+     */
+    stepTimeoutMs: z.number().int().min(1000).max(7_200_000).default(900_000),
+    /** Per-provider override of stepTimeoutMs (e.g. a shorter limit for Codex, a longer one for Claude with web search). */
+    providerTimeoutMs: z.partialRecord(ProviderIdSchema, z.number().int().min(1000).max(7_200_000)).default({}),
     /** Directory holding your edited copies of step6_lateral.md / step7_synthesis.md / step8_validation_gate.md; empty = the shipped templates. */
     templatesDir: z.string().default(""),
   })

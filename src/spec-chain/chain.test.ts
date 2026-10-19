@@ -450,3 +450,21 @@ test("inputs: the repository snapshot lists tracked source files only (never OSA
   const many = Array.from({ length: 205 }, (_, i) => `f${String(i).padStart(3, "0")}.ts`);
   assert.match(await repoSnapshot("x", () => Promise.resolve(many)), /… and 5 more files$/);
 });
+
+test("TOTAL WALL-CLOCK LIMIT per call, for every provider (Claude Code included, which the silence window cannot protect): stepTimeoutMs, a per-provider override, and a call that hits it moves to the fallback", async () => {
+  const d = await setup({ cfg: { stepTimeoutMs: 600_000, providerTimeoutMs: { "claude-code": 1_200_000 } } });
+  await runSpecChain(d.input);
+  const limit = (purpose: string) => chainCalls(d).find((c) => c.purpose === purpose)?.req.timeoutMs;
+  assert.equal(limit("spec-chain:step6"), 600_000, "Codex: the step limit");
+  assert.equal(limit("spec-chain:step7"), 1_200_000, "Claude Code: its own override");
+  assert.equal(limit("spec-chain:step8"), 600_000);
+  assert.equal(OsaConfig.parse({}).specChain.stepTimeoutMs, 900_000, "every call has a limit by default");
+  assert.ok(chainCalls(d).every((c) => typeof c.req.timeoutMs === "number" && c.req.timeoutMs > 0));
+  // a Claude Step 7 that hits the limit (failureKind timeout) is a failed call: no second go on Claude, the fallback takes over
+  const t = await setup({ chain: { failOn: new Map([["spec-chain:step7@claude-code", "timeout"]]) } });
+  const r = await runSpecChain(t.input);
+  assert.equal(r.providers.step7, "codex-cli");
+  assert.equal(chainCalls(t).filter((c) => c.purpose === "spec-chain:step7" && c.provider === "claude-code").length, 1);
+  assert.equal(evs(t, "provider_fallback")[0]?.data["failureKind"], "timeout");
+  assert.throws(() => OsaConfig.parse({ specChain: { stepTimeoutMs: 10 } }), "a limit below one second is refused");
+});

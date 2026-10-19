@@ -258,7 +258,7 @@ export async function runSpecChain(i: SpecChainInput): Promise<SpecChainResult> 
       const prompt = note === null ? base : `${base}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\n${note}\nReply again, complete and in exactly the form asked.`;
       const call = await i.textCall(
         provider,
-        { prompt, cwd: i.repoDir, timeoutMs: i.config.providers.textTimeoutMs, firstOutputTimeoutMs: cfg.firstOutputTimeoutMs, tier: n === 8 ? "verification-grade" : "research-grade", webSearch: web, modelOverride: i.config.providers.modelOverrides?.[provider] ?? null },
+        { prompt, cwd: i.repoDir, timeoutMs: cfg.providerTimeoutMs[provider] ?? cfg.stepTimeoutMs, firstOutputTimeoutMs: cfg.firstOutputTimeoutMs, tier: n === 8 ? "verification-grade" : "research-grade", webSearch: web, modelOverride: i.config.providers.modelOverrides?.[provider] ?? null },
         `spec-chain:step${String(n)}`,
       );
       const ok = call.outcome.ok && call.outcome.text !== null;
