@@ -130,6 +130,8 @@ export function fakeModel(opts: { chain?: ChainFakeOptions; docsType?: "official
   const call: TextCall = (provider, req, purpose) => {
     log.push({ provider, purpose, req });
     if (purpose.startsWith("spec-chain:")) {
+      const failKind = opts.chain?.failOn?.get(`${purpose}@${provider}`);
+      if (failKind !== undefined) return Promise.resolve({ provider, outcome: { ok: false as const, text: null, failure: new StageError(`${provider}: scripted failure`, { failureKind: failKind }) }, durationMs: 1 });
       if (opts.chain?.fail?.has(purpose)) return Promise.resolve({ provider, outcome: { ok: false as const, text: null, failure: new StageError("provider down") }, durationMs: 1 });
       return Promise.resolve({ provider, outcome: { ok: true as const, text: chainReply(purpose, req.prompt, opts.chain ?? {}, chainState), failure: null }, durationMs: 1 });
     }

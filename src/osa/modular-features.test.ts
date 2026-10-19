@@ -303,6 +303,12 @@ test("doctor: with the features OFF and their binaries absent, nothing fails or 
   const on = await featureReport(dir, { indexEngine: "cbm", trim: true });
   assert.equal(on.warnings.length, 2);
   assert.match(on.warnings.join(" "), /codebase-memory-mcp binary is not at[\s\S]*trim-1 binary is not at/);
+  // Antigravity anywhere in the spec chain is allowed only when set explicitly, and doctor says what was observed
+  await writeFile(`${dir}/osa.config.json`, JSON.stringify({ specChain: { step6Provider: "antigravity-cli" } }));
+  const agy = await featureReport(dir, {});
+  assert.deepEqual(agy.warnings, ["Antigravity: no web search, long-output timeouts observed (specChain: step 6)"]);
+  await writeFile(`${dir}/osa.config.json`, JSON.stringify({ specChain: { depth: "off", step6Provider: "antigravity-cli" } }));
+  assert.deepEqual((await featureReport(dir, {})).warnings, [], "depth off: no chain, no warning");
   await writeFile(`${dir}/osa.config.json`, "{ not json");
   const broken = await featureReport(dir, {});
   assert.equal(broken.features, null);

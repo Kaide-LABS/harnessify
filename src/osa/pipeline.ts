@@ -317,7 +317,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
       events,
     });
   } else {
-    // WS9: Step 6 (lateral PRDs) -> Step 7 (Ultimate PRD = the spec) -> Step 8 (independent audit), on three different providers.
+    // WS9: Step 6 (lateral PRDs) -> Step 7 (Ultimate PRD = the spec) -> Step 8 (independent audit); the auditor is never the synthesiser.
     try {
       const chain = await runSpecChain({ repoDir: opts.repoDir, runId, prd: outcome.prd, prdMarkdown, reportMarkdown: reportForSpec, docs: research.docs, config, textCall, events, trim: trimDeps });
       spec = chain;

@@ -28,6 +28,8 @@ export const OSA_EVENT_NAMES = [
   "ultimate_prd_written",
   "validation_verdict",
   "spec_chain_halt",
+  "provider_fallback",
+  "spec_chain_warning",
   "application_sandbox_leftover",
   "index_updated",
   "memory_written",

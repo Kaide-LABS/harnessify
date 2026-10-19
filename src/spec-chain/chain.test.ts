@@ -16,7 +16,7 @@ import { fakeModel, samplePrd, tempGitRepo } from "../osa/fixtures.test.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import type { ContextTrimmer } from "../trim/trimmer.ts";
 import type { HandoffDeps } from "../trim/handoff.ts";
-import { SpecChainHalt, chainProviders, parseLateralReply, parseUltimatePrd, parseVerdict, runSpecChain } from "./chain.ts";
+import { ANTIGRAVITY_WARNING, SpecChainHalt, chainProviders, chainWarnings, parseLateralReply, parseUltimatePrd, parseVerdict, pickFallback, runSpecChain } from "./chain.ts";
 import type { SpecChainInput } from "./chain.ts";
 import { boundaryOf, repoSnapshot, stackStatement } from "./inputs.ts";
 import { SHIPPED_TEMPLATES_DIR, TEMPLATE_NAMES, loadTemplate, renderTemplate } from "./template.ts";
@@ -138,32 +138,115 @@ test("NO TEARDOWN LEFTOVERS: no Nia, [TARGET, FDE, 'lethal', lead magnet, Gemini
 
 // ---- providers -----------------------------------------------------------------------------------------------------------------
 
-test("PROVIDER SEPARATION: steps 6, 7 and 8 run on three different providers (defaults: Codex, Antigravity, Claude), web search only where the provider has it, and a same-provider configuration fails loudly", async () => {
+test("PROVIDER SEPARATION: defaults are Codex (6), Claude Code (7), Codex (8); the one rule is that the Step 8 auditor is never the Step 7 synthesiser, and a config that breaks it fails loudly", async () => {
   const s = await setup();
   await runSpecChain(s.input);
   const by = (p: string) => chainCalls(s).find((c) => c.purpose === p);
   assert.equal(by("spec-chain:step6")?.provider, "codex-cli");
-  assert.equal(by("spec-chain:step7")?.provider, "antigravity-cli");
-  assert.equal(by("spec-chain:step8")?.provider, "claude-code");
-  assert.equal(new Set(chainCalls(s).map((c) => c.provider)).size, 3);
-  assert.deepEqual([by("spec-chain:step6")?.req.webSearch, by("spec-chain:step7")?.req.webSearch, by("spec-chain:step8")?.req.webSearch], [false, false, true], "Antigravity has no built-in web search; Claude (the auditor) does");
-  assert.match(by("spec-chain:step7")?.req.prompt ?? "", /No live web search is available/);
+  assert.equal(by("spec-chain:step7")?.provider, "claude-code");
+  assert.equal(by("spec-chain:step8")?.provider, "codex-cli");
+  assert.notEqual(by("spec-chain:step7")?.provider, by("spec-chain:step8")?.provider, "the auditor is not the synthesiser");
+  assert.equal(chainCalls(s).some((c) => c.provider === "antigravity-cli"), false, "Antigravity is never used unless configured");
+  assert.deepEqual([by("spec-chain:step6")?.req.webSearch, by("spec-chain:step7")?.req.webSearch, by("spec-chain:step8")?.req.webSearch], [false, true, true], "both providers with web search sit on the steps that need it");
+  assert.doesNotMatch(by("spec-chain:step7")?.req.prompt ?? "", /No live web search is available/);
   // every prompt states the call's tool situation (a headless CLI that reaches for an ungranted tool is auto-denied and returns nothing)
   assert.match(by("spec-chain:step6")?.req.prompt ?? "", /you have NO tools/i);
-  assert.match(by("spec-chain:step7")?.req.prompt ?? "", /you have NO tools/i, "Antigravity: no web, so no tools at all");
-  assert.match(by("spec-chain:step8")?.req.prompt ?? "", /web search and web fetch[^.]*, and nothing else/i, "Claude: web only");
+  assert.match(by("spec-chain:step7")?.req.prompt ?? "", /web search and web fetch[^.]*, and nothing else/i, "Claude as Step 7: web only");
+  assert.match(by("spec-chain:step8")?.req.prompt ?? "", /web search and web fetch[^.]*, and nothing else/i, "Codex as Step 8: web only");
   assert.doesNotMatch(by("spec-chain:step8")?.req.prompt ?? "", /you have NO tools/i);
   for (const e of s.events.events.filter((x) => ["spec_chain_step", "lateral_prd_written", "ultimate_prd_written", "validation_verdict"].includes(x.event))) {
-    assert.deepEqual(e.data["providers"], { step6: "codex-cli", step7: "antigravity-cli", step8: "claude-code" }, `${e.event} names the providers`);
+    assert.deepEqual(e.data["providers"], { step6: "codex-cli", step7: "claude-code", step8: "codex-cli" }, `${e.event} names the providers`);
   }
-  // loud failures
-  assert.throws(() => OsaConfig.parse({ specChain: { step6Provider: "codex-cli", step7Provider: "codex-cli" } }), /different provider/);
-  assert.throws(() => OsaConfig.parse({ specChain: { step7Provider: "claude-code" } }), /different provider/, "step 7 = step 8 (claude) is refused");
-  assert.throws(() => OsaConfig.parse({ specChain: { step8Provider: "codex-cli" } }), /different provider/, "step 8 = step 6 (codex) is refused");
-  assert.doesNotThrow(() => OsaConfig.parse({ specChain: { depth: "off", step6Provider: "codex-cli", step7Provider: "codex-cli" } }), "depth off has no chain to separate");
+  assert.equal(evs(s, "spec_chain_warning").length, 0, "no Antigravity, no warning");
+  // loud failures: only "auditor = synthesiser" is refused
+  assert.throws(() => OsaConfig.parse({ specChain: { step7Provider: "codex-cli" } }), /auditor must not be the Step 7 synthesiser/, "step 7 = step 8 (codex) is refused");
+  assert.throws(() => OsaConfig.parse({ specChain: { step8Provider: "claude-code" } }), /auditor must not be the Step 7 synthesiser/);
+  assert.doesNotThrow(() => OsaConfig.parse({ specChain: { step6Provider: "claude-code" } }), "step 6 may share a provider with step 7");
+  assert.doesNotThrow(() => OsaConfig.parse({ specChain: { step6Provider: "codex-cli", step8Provider: "codex-cli" } }), "step 6 and step 8 may share a provider: the audit checks the Ultimate PRD against outside sources, not step 6's reasoning");
+  assert.doesNotThrow(() => OsaConfig.parse({ specChain: { depth: "off", step7Provider: "codex-cli", step8Provider: "codex-cli" } }), "depth off has no chain to separate");
   assert.equal(OsaConfig.parse({ specChain: { step6Provider: "codex", step7Provider: "claude", step8Provider: "antigravity" } }).specChain.step8Provider, "antigravity-cli", "short aliases work");
-  assert.throws(() => chainProviders({ depth: "full", step6Provider: "codex-cli", step7Provider: "claude-code", step8Provider: "claude-code", templatesDir: "" } as OsaConfigT["specChain"]), StageError, "a programmatic same-provider config is refused too");
-  await assert.rejects(runSpecChain({ ...s.input, config: { ...s.input.config, specChain: { ...s.input.config.specChain, step8Provider: "codex-cli" as ProviderId } } }), /three different providers/);
+  assert.throws(() => chainProviders({ ...s.input.config.specChain, step7Provider: "claude-code", step8Provider: "claude-code" } as OsaConfigT["specChain"]), /auditor must not be the Step 7 synthesiser/, "a programmatic same-provider config is refused too");
+  await assert.rejects(runSpecChain({ ...s.input, config: { ...s.input.config, specChain: { ...s.input.config.specChain, step8Provider: "claude-code" as ProviderId } } }), (e: unknown) => e instanceof StageError && /auditor must not be the Step 7 synthesiser/.test(e.message));
+});
+
+test("ANTIGRAVITY is allowed only when set explicitly, and every use is warned about (run log and chainWarnings, which doctor shows)", async () => {
+  assert.deepEqual(chainWarnings(OsaConfig.parse({}).specChain), [], "the defaults do not touch it");
+  assert.deepEqual(OsaConfig.parse({}).specChain.fallbackProviders, ["claude-code", "codex-cli"], "and it is not a default fallback");
+  assert.deepEqual(chainWarnings(OsaConfig.parse({ specChain: { depth: "off", step8Provider: "antigravity-cli" } }).specChain), [], "no chain, nothing to warn about");
+  const explicit = OsaConfig.parse({ specChain: { step6Provider: "antigravity-cli", fallbackProviders: ["claude-code", "antigravity-cli"] } });
+  assert.deepEqual(chainWarnings(explicit.specChain), [`${ANTIGRAVITY_WARNING} (specChain: step 6)`, `${ANTIGRAVITY_WARNING} (specChain: a fallback)`]);
+  assert.equal(ANTIGRAVITY_WARNING, "Antigravity: no web search, long-output timeouts observed");
+  const s = await setup({ cfg: { step6Provider: "antigravity-cli" } });
+  await runSpecChain(s.input);
+  const logged = evs(s, "spec_chain_warning");
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0]?.data["warning"], `${ANTIGRAVITY_WARNING} (specChain: step 6)`);
+  assert.equal(chainCalls(s).find((c) => c.purpose === "spec-chain:step6")?.provider, "antigravity-cli", "an explicit setting is honoured");
+});
+
+// ---- fallback ------------------------------------------------------------------------------------------------------------------
+
+test("FALLBACK: a step whose provider fails or goes silent is retried ONCE on a fallback that keeps the separation rule; provider_fallback names the reason; the chain completes", async () => {
+  // Step 6: Codex goes silent -> Claude writes the lateral PRDs
+  const a = await setup({ chain: { failOn: new Map([["spec-chain:step6@codex-cli", "no_output"]]) } });
+  const ra = await runSpecChain(a.input);
+  assert.deepEqual(chainCalls(a).map((c) => `${c.purpose}@${c.provider}`), ["spec-chain:step6@codex-cli", "spec-chain:step6@claude-code", "spec-chain:step7@claude-code", "spec-chain:step8@codex-cli"]);
+  const fa = evs(a, "provider_fallback");
+  assert.equal(fa.length, 1);
+  assert.deepEqual([fa[0]?.data["step"], fa[0]?.data["from"], fa[0]?.data["to"], fa[0]?.data["failureKind"]], [6, "codex-cli", "claude-code", "no_output"]);
+  assert.match(String(fa[0]?.data["reason"]), /scripted failure/);
+  assert.equal(fa[0]?.data["firstOutputWindowMs"], 300_000, "the window in force is logged");
+  assert.deepEqual(ra.providers, { step6: "claude-code", step7: "claude-code", step8: "codex-cli" }, "the result names the providers actually used");
+  assert.equal(ra.verdict, "CLEAR-TO-SHIP");
+  assert.equal(chainCalls(a)[1]?.req.firstOutputTimeoutMs, 300_000, "every chain call carries the first-output window");
+
+  // Step 7: Claude fails -> the first fallback that is not Claude and is not the auditor... only Codex is left, so Step 8 moves to Claude
+  const b = await setup({ chain: { failOn: new Map([["spec-chain:step7@claude-code", "timeout"]]) } });
+  const rb = await runSpecChain(b.input);
+  assert.deepEqual(chainCalls(b).map((c) => `${c.purpose}@${c.provider}`), ["spec-chain:step6@codex-cli", "spec-chain:step7@claude-code", "spec-chain:step7@codex-cli", "spec-chain:step8@claude-code"]);
+  const fb = evs(b, "provider_fallback");
+  assert.deepEqual(fb.map((e) => [e.data["step"], e.data["from"], e.data["to"]]), [[7, "claude-code", "codex-cli"], [8, "codex-cli", "claude-code"]]);
+  assert.match(String(fb[1]?.data["reason"]), /auditor must not be the synthesiser/);
+  assert.notEqual(rb.providers.step7, rb.providers.step8, "the separation rule held through the fallback");
+
+  // Step 8: Codex fails -> Claude audits (Claude is not the synthesiser only if Step 7 ran elsewhere): here Step 7 ran on Claude, so there is no valid fallback
+  const c = await setup({ chain: { failOn: new Map([["spec-chain:step8@codex-cli", "no_output"]]) } });
+  await assert.rejects(runSpecChain(c.input), (e: unknown) => e instanceof SpecChainHalt && e.verdict === "AUDIT-FAILED");
+  assert.equal(chainCalls(c).filter((x) => x.purpose === "spec-chain:step8").length, 1, "no provider may audit it but the one that failed, so the audit is not retried");
+  assert.equal(evs(c, "provider_fallback").length, 0);
+  assert.equal(evs(c, "spec_chain_halt").length, 1);
+});
+
+test("FALLBACK: a step 8 audit that fails on its provider is retried on the fallback when Step 7 ran elsewhere; the fallback failing too halts (exit-23 path), and a step without any fallback halts at once", async () => {
+  // Step 7 on Codex, Step 8 on Claude (configured), Claude silent -> the only other candidate is Codex = the synthesiser: halt
+  const a = await setup({ cfg: { step7Provider: "codex-cli", step8Provider: "claude-code" }, chain: { failOn: new Map([["spec-chain:step8@claude-code", "no_output"]]) } });
+  await assert.rejects(runSpecChain(a.input), SpecChainHalt);
+  // Step 7 on Claude, Step 8 on Codex with Antigravity listed as a fallback: Codex fails -> Antigravity audits, and the rule still holds
+  const b = await setup({ cfg: { fallbackProviders: ["claude-code", "codex-cli", "antigravity-cli"] }, chain: { failOn: new Map([["spec-chain:step8@codex-cli", "timeout"]]) } });
+  const rb = await runSpecChain(b.input);
+  assert.deepEqual(evs(b, "provider_fallback").map((e) => [e.data["step"], e.data["from"], e.data["to"]]), [[8, "codex-cli", "antigravity-cli"]], "Claude is the synthesiser, so the next valid candidate is Antigravity -- allowed because the person listed it");
+  assert.equal(rb.providers.step8, "antigravity-cli");
+  // both the provider and its fallback fail: the step fails (a StageError for steps 6 and 7)
+  const c = await setup({ chain: { failOn: new Map([["spec-chain:step6@codex-cli", "no_output"], ["spec-chain:step6@claude-code", "timeout"]]) } });
+  await assert.rejects(runSpecChain(c.input), (e: unknown) => e instanceof StageError && /step 6 could not be completed on claude-code \(after falling back/.test(e.message));
+  assert.equal(chainCalls(c).filter((x) => x.purpose === "spec-chain:step6").length, 2, "one call per provider -- no third attempt");
+  // an empty fallback list: no retry anywhere
+  const d = await setup({ cfg: { fallbackProviders: [] }, chain: { failOn: new Map([["spec-chain:step6@codex-cli", "no_output"]]) } });
+  await assert.rejects(runSpecChain(d.input), /step 6 could not be completed on codex-cli/);
+  assert.equal(chainCalls(d).length, 1);
+});
+
+test("FALLBACK: two unusable replies from a provider also move the step to the fallback; pickFallback skips the failed provider and obeys the rule", async () => {
+  const bad = await setup({ chain: { ultimate: (pass) => (pass <= 2 ? "not a PRD at all" : ultimatePrd("FALLBACK-PASS")) } });
+  const r = await runSpecChain(bad.input);
+  assert.deepEqual(chainCalls(bad).filter((c) => c.purpose === "spec-chain:step7").map((c) => c.provider), ["claude-code", "claude-code", "codex-cli"]);
+  assert.match(String(evs(bad, "provider_fallback")[0]?.data["reason"]), /two unusable replies/);
+  assert.equal(r.providers.step7, "codex-cli");
+  assert.equal(r.providers.step8, "claude-code", "the auditor moved off the synthesiser");
+  assert.equal(pickFallback(["claude-code", "codex-cli"], "codex-cli", () => true), "claude-code");
+  assert.equal(pickFallback(["claude-code", "codex-cli"], "claude-code", (q) => q !== "codex-cli"), null);
+  assert.equal(pickFallback(["claude-code", "codex-cli"], "claude-code", () => true, (q) => q === "claude-code"), "codex-cli", "a preference never picks the failed provider");
+  assert.equal(pickFallback([], "claude-code", () => true), null);
 });
 
 // ---- verdicts ------------------------------------------------------------------------------------------------------------------
@@ -196,7 +279,7 @@ test("REPOSITION-REQUIRED then CLEAR-TO-SHIP: Step 7 runs once more with the aud
   const s = await setup({ chain: { verdicts: ["REPOSITION-REQUIRED", "CLEAR-TO-SHIP"] } });
   const r = await runSpecChain(s.input);
   assert.deepEqual([r.verdict, r.audits, r.repositioned], ["CLEAR-TO-SHIP", 2, true]);
-  assert.deepEqual(chainCalls(s).map((c) => `${c.purpose}@${c.provider}`), ["spec-chain:step6@codex-cli", "spec-chain:step7@antigravity-cli", "spec-chain:step8@claude-code", "spec-chain:step7@antigravity-cli", "spec-chain:step8@claude-code"], "Step 7 and Step 8 stay on their providers");
+  assert.deepEqual(chainCalls(s).map((c) => `${c.purpose}@${c.provider}`), ["spec-chain:step6@codex-cli", "spec-chain:step7@claude-code", "spec-chain:step8@codex-cli", "spec-chain:step7@claude-code", "spec-chain:step8@codex-cli"], "Step 7 and Step 8 stay on their providers");
   const second = chainCalls(s).filter((c) => c.purpose === "spec-chain:step7")[1]?.req.prompt ?? "";
   assert.match(second, /THIS IS A SECOND PASS/);
   assert.match(second, /AUDIT FEEDBACK[\s\S]*FIRST-PASS[\s\S]*1F Validation Gate/, "the previous Ultimate PRD and the gate file are fed in");
@@ -245,7 +328,7 @@ test("an audit that gives no clear verdict (twice) or cannot run at all halts th
   assert.ok(e2 instanceof SpecChainHalt && e2.verdict === "AUDIT-FAILED" && /could not be completed, so the build was not started/.test(e2.message));
   assert.match(e2.message, /specChain\.step8Provider/);
   const stepDown = await setup({ chain: { fail: new Set(["spec-chain:step7"]) } });
-  await assert.rejects(runSpecChain(stepDown.input), (e: unknown) => e instanceof StageError && !(e instanceof SpecChainHalt) && /step 7 could not be completed on antigravity-cli/.test(e.message));
+  await assert.rejects(runSpecChain(stepDown.input), (e: unknown) => e instanceof StageError && !(e instanceof SpecChainHalt) && /step 7 could not be completed on codex-cli [(]after falling back/.test(e.message));
 });
 
 test("parseVerdict reads the Verdict section: one verdict on its first line, with a plain sentence; ambiguity and a missing section are null", () => {
@@ -313,7 +396,7 @@ test("an Ultimate PRD that fails validation is sent back once with the problem q
   assert.equal(sevens.length, 2);
   assert.match(sevens[1]?.req.prompt ?? "", /YOUR PREVIOUS REPLY WAS REJECTED[\s\S]*Part A/);
   const hopeless = await setup({ chain: { ultimate: () => bad } });
-  await assert.rejects(runSpecChain(hopeless.input), (e: unknown) => e instanceof StageError && /step 7 could not be completed on antigravity-cli/.test(e.message));
+  await assert.rejects(runSpecChain(hopeless.input), (e: unknown) => e instanceof StageError && /step 7 could not be completed on codex-cli [(]after falling back/.test(e.message));
 });
 
 test("a PLANTED DIRECTIVE in the Ultimate PRD is rejected by the same spec guard the single author passes (retry, then stop)", async () => {

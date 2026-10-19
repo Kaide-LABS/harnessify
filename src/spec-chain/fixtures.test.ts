@@ -11,6 +11,8 @@ export interface ChainFakeOptions {
   readonly verdictSection?: (verdict: string) => string;
   /** Purposes ("spec-chain:step8") whose call fails as if the provider were down. */
   readonly fail?: ReadonlySet<string>;
+  /** "spec-chain:step7@claude-code" -> failureKind: that provider's call for that step fails (e.g. "no_output" = silent past the first-output window). */
+  readonly failOn?: ReadonlyMap<string, string>;
 }
 
 export const lateralReply = (count: number): string =>

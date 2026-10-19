@@ -21,6 +21,7 @@ import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { applyFeatureFlags, describeFeatures } from "../features/features.ts";
+import { chainWarnings } from "../spec-chain/policy.ts";
 import type { FeatureFlags } from "../features/features.ts";
 
 const ToolCheckSchema = z.strictObject({
@@ -118,6 +119,7 @@ export async function featureReport(repoRoot: string, flags: FeatureFlags): Prom
     if (config.trim.enabled && config.trim.engine === "trim1" && config.trim.binaryPath !== "" && !existsSync(config.trim.binaryPath)) {
       warnings.push(`trim.enabled is true but the trim-1 binary is not at trim.binaryPath (${config.trim.binaryPath}); handoffs use the no-op trimmer`);
     }
+    warnings.push(...chainWarnings(config.specChain));
     return { features: describeFeatures(config, loaded.explicit, flags), warnings };
   } catch (err) {
     return { features: null, warnings: [`The feature switches could not be read from the project config: ${err instanceof Error ? err.message : String(err)}`] };

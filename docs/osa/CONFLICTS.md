@@ -360,12 +360,29 @@ missing template and not to recreate them from memory. None was recreated: `step
 were copied unchanged (`cmp` verified) into `templates/spec-chain/originals/`. Everything generalised was written from those files.
 *(safe -- the stop condition is about invented templates, not about which folder the real ones sit in)*
 
-**C-35 -- Default providers for the three steps.** Codex for Step 6 (the brief), then three different providers are mandatory, and only
-Claude Code and Codex CLI have built-in web search (Antigravity has none). Step 8's whole job is checking claims against live sources,
-Step 6 needs no web, and Step 7's sweeps are supplied by OSA's research module in the prompt. So: **Step 6 Codex, Step 7 Antigravity,
-Step 8 Claude Code**, all configurable (`specChain.step6Provider` / `step7Provider` / `step8Provider`). Trade-off recorded in the report: the
-spec now depends on Antigravity's long-form quality, and a user without Antigravity must set the three providers or `depth: "off"`.
-*(risky -- changes who writes the spec; reversible by config)*
+**C-35 -- Default providers for the three steps, the separation rule, Antigravity, and fallback (decided after the live runs).** The first
+version assigned **Step 6 Codex, Step 7 Antigravity, Step 8 Claude Code** and required three different providers. Three live runs
+(`C:\Users\hp\osa-e2e`, depth full, CBM and trim off, the URL-shortener prompt) showed Antigravity cannot carry the critical path:
+
+| run | Step 6 | Step 7 | result |
+|---|---|---|---|
+| 1 | Codex, ok (prompt ~91k tokens, before the chain was slimmed) | **Antigravity: failed twice** -- `malformed_output`; evidence: a tool needed the `"command"` permission that headless mode cannot prompt for and it was auto-denied | exit 23 at Step 7 |
+| 2 (after every chain prompt gained an explicit tools rule) | Codex, ok, **52.6 s**, 4 PRDs | **Antigravity: no output, timed out twice at the 15-minute text-call limit** (08:36 -> 08:51 -> 09:06, 31.5k-token prompt, 0 reply tokens) | exit 23 at Step 7, 2272 s wall |
+| 3 (a diagnostic: Step 6 Antigravity, Step 7 Codex, Step 8 Claude) | Antigravity, ok, 148 s, 4 PRDs | Codex, ok, 85.6 s | Step 8 Claude 139 s: CLEAR-TO-SHIP |
+
+One passing Antigravity step does not make it reliable: it has two Step 7 timeouts and one permission failure. **Decision (the user's):**
+- **Defaults: Step 6 Codex, Step 7 Claude Code, Step 8 Codex.** Both providers with built-in web search sit on the steps that need it
+  (7 and 8), and Antigravity is off the critical path.
+- **Separation rule:** "three different providers" is replaced by "the Step 8 auditor must not be the Step 7 synthesiser". It fails loudly
+  when the config is read and again in `runSpecChain`. Step 6 and Step 8 may share a provider: the audit checks the Ultimate PRD against
+  outside sources, not Step 6's reasoning.
+- **Antigravity is allowed in the chain only when set explicitly** (a step provider or an entry of `specChain.fallbackProviders`; the default
+  fallback list is `["claude-code", "codex-cli"]`). `osa doctor` and the run log (`spec_chain_warning`) then warn: *Antigravity: no web
+  search, long-output timeouts observed*.
+- **Resilience:** a step whose provider fails, or (for a CLI that streams progress -- see C-42) prints nothing within
+  `specChain.firstOutputTimeoutMs` (default 300 000 ms), is retried once on the first fallback that keeps the separation rule; logged as
+  `provider_fallback` with the reason. The run halts (exit 23) only when the fallback fails too, or when none can satisfy the rule.
+*(risky -- changes who writes and audits the spec and adds a way for a provider to be swapped mid-run; reversible by config)*
 
 **C-36 -- "The Ultimate PRD becomes the spec" is implemented as a deterministic split, not another model call.** The generalised Step 7 asks
 for `## Thesis`, `## System Map`, `## State-of-the-Art Justification`, `## Build Context` and, LAST, `## Execution Spec`, ending with a
@@ -401,3 +418,23 @@ agent is kept and runs after Step 7 against the Ultimate PRD's context and spec.
 **C-41 -- Lateral PRDs reach Step 7 through the `ContextTrimmer` interface only.** The trimmer comes from the same resolver as every other
 handoff (`trim.enabled` off = the no-op trimmer, logged as `trim_skipped` with the label `lateral-prds`); nothing in `src/spec-chain/` imports trim-1.
 Model-written lateral PRDs are also screened for planted instructions and fenced as untrusted data, because they derive from web text. *(safe)*
+
+**C-42 -- The first-output window applies only to providers whose CLI streams.** "No output within five minutes" can only be observed where
+output arrives while the model works. Codex (`exec --json`) and Antigravity (`stream-json`) stream events; Claude Code's
+`--output-format json` prints one object when it has finished, so a silence timer would kill every long Claude step that is working
+normally. The adapters declare `textCapabilities.streamsOutput`; the window (`runProcess` option `firstOutputTimeoutMs`, result flag
+`noOutput`, failure kind `no_output`) is passed only to streamers, and Claude is governed by the normal text-call timeout (15 min). Switching
+Claude to `stream-json` would lift this, at the cost of re-doing its output parsing for every text call; not done. *(safe)*
+
+**C-43 -- How a fallback is chosen and what counts as "failed".** (a) A *failed* call (error, timeout, silence) gets **no second attempt on
+the same provider** -- it moves to the fallback at once (the old behaviour re-ran the same provider, which cost another 15 minutes for the
+Antigravity timeouts). (b) Two *unusable replies* from one provider (the text arrived but did not parse) also move the step, after the usual
+one retry that quotes the problem. (c) The fallback is the first entry of `fallbackProviders` that is not the failed provider and keeps the
+rule: for Step 8, not the Step 7 provider that actually ran; for Step 7, one that is not the configured auditor if possible. (d) If Step 7
+falls back onto the auditor's provider, **Step 8 moves** to another candidate (logged as `provider_fallback` with the reason `separation`); if
+none can audit, the audit fails closed (C-39). (e) With the defaults, Step 8 has no valid fallback when Step 7 ran on Claude (Codex is the
+only other candidate and is the one that failed), so a Codex failure in Step 8 halts; add a third provider to `fallbackProviders` to change
+that. *(risky -- see (e): the default two-provider setup has no spare for the audit)*
+
+**C-44 -- Prompt templates were left unchanged by the provider change.** They carry no provider assumptions: what a provider can do comes
+from `{{WEB_NOTE}}` and the tools rule appended to every chain prompt at run time. The README, tests and the events are what changed. *(safe)*

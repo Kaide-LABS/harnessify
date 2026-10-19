@@ -73,7 +73,7 @@ test("DEFAULT (specChain.depth full): the chain replaces the single spec author 
   assert.match(spec, /^# Phase 1 spec \(from the Ultimate PRD\)[\s\S]*## Part A \(first agent\)[\s\S]*## Part B \(second agent\)/);
   assert.match(spec, /## Implications/, "the implication agent extended the spec after Step 7");
   assert.equal(dispatched[0], `runs/${RUN_ID}/spec/PHASE_1_SPEC.md`, "the build was dispatched from the Ultimate PRD's spec");
-  assert.deepEqual(report.agents?.architecture, { chosen: "ultimate-prd", why: "The plan rests on documented behaviour, so it can be built as written.", provider: "antigravity-cli" });
+  assert.deepEqual(report.agents?.architecture, { chosen: "ultimate-prd", why: "The plan rests on documented behaviour, so it can be built as written.", provider: "claude-code" });
   assert.equal(report.spec?.total_phases, 2);
   const names: string[] = events.events.map((e) => e.event);
   for (const n of ["spec_chain_step", "lateral_prd_written", "ultimate_prd_written", "validation_verdict", "spec_written"]) assert.ok(names.includes(n), n);
