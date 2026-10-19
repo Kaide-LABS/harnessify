@@ -29,6 +29,12 @@ export const TRIM_POINTS = ["conservative", "balanced", "aggressive"] as const;
 const IntakeConfig = z.strictObject({
   /** Auto-lock (unattended / `--yes`) only when there are zero `risky` assumptions. */
   autoLockWhenNoRisky: z.boolean().default(true),
+  /**
+   * Quote the rules the person stated into the acceptance criteria, word for word (intake asks for them, only quotes that really occur in the
+   * prompt are kept, each becomes a criterion). OFF by default: in the test-hardening runs most of those criteria were trivial ("Build a small
+   * Python command-line tool called wordstat") and cost tokens without catching anything (docs/osa/TEST_REPORT.md, Suite 9).
+   */
+  quoteStatedRules: z.boolean().default(false),
 });
 
 const ResearchConfig = z.strictObject({
@@ -51,7 +57,11 @@ const ResearchConfig = z.strictObject({
 });
 
 const TrimConfig = z.strictObject({
-  enabled: z.boolean().default(true),
+  /**
+   * The switch for the whole trim-1 plug-in. OFF by default: when off, no trim-1 module is loaded, no binary is probed or spawned, and the
+   * handoffs use the no-op trimmer. (It removed 0.3-2.8 % of a run's tokens in the test-hardening measurements.)
+   */
+  enabled: z.boolean().default(false),
   engine: z.enum(TRIM_ENGINES).default("trim1"),
   /** Path to a locally-installed trim-1 `trim` binary. Empty = look it up on PATH. */
   binaryPath: z.string().default(""),

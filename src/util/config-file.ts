@@ -7,6 +7,8 @@ import { z } from "zod";
 import { CONFIG_FILE_NAME, LEGACY_CONFIG_FILE_NAME } from "../domain/brand.ts";
 import { UsageError } from "../domain/errors.ts";
 import { OsaConfig } from "../domain/osa-config.ts";
+import type { ExplicitFeatureKeys } from "../features/features.ts";
+import { NO_EXPLICIT_KEYS } from "../features/features.ts";
 
 /** The result of {@link loadOsaConfig}. */
 export interface LoadedOsaConfig {
@@ -15,6 +17,19 @@ export interface LoadedOsaConfig {
   readonly source: "osa.config.json" | "multi-loopr.config.json" | null;
   /** Deprecation / shadowing notices, in order. Always present, `[]` when there are none. */
   readonly warnings: readonly string[];
+  /** Which feature switches the file sets itself (everything else is a default): feeds `osa features` and the `feature_state` event. */
+  readonly explicit: ExplicitFeatureKeys;
+}
+
+/** Which of the feature switches appear in the raw JSON of the config file. Pure. */
+export function explicitFeatureKeys(json: unknown): ExplicitFeatureKeys {
+  const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const root = obj(json);
+  return {
+    indexEngine: "engine" in obj(root["index"]),
+    trim: "enabled" in obj(root["trim"]),
+    quoteStatedRules: "quoteStatedRules" in obj(root["intake"]),
+  };
 }
 
 async function readIfExists(path: string): Promise<string | null> {
@@ -28,7 +43,7 @@ async function readIfExists(path: string): Promise<string | null> {
   }
 }
 
-function parseConfigText(text: string, path: string): OsaConfig {
+function parseConfigText(text: string, path: string): { readonly config: OsaConfig; readonly explicit: ExplicitFeatureKeys } {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -39,7 +54,7 @@ function parseConfigText(text: string, path: string): OsaConfig {
   if (!result.success) {
     throw new UsageError(`Config file "${path}" failed validation: ${z.prettifyError(result.error)}`, { path });
   }
-  return result.data;
+  return { config: result.data, explicit: explicitFeatureKeys(json) };
 }
 
 /** Loads the config for `repoDir` (see the module comment for the lookup order). */
@@ -53,14 +68,14 @@ export async function loadOsaConfig(repoDir: string): Promise<LoadedOsaConfig> {
       legacy !== null
         ? [`${LEGACY_CONFIG_FILE_NAME} is deprecated and was ignored because ${CONFIG_FILE_NAME} exists; delete it.`]
         : [];
-    return { config: parseConfigText(primary, primaryPath), source: CONFIG_FILE_NAME, warnings };
+    return { ...parseConfigText(primary, primaryPath), source: CONFIG_FILE_NAME, warnings };
   }
   if (legacy !== null) {
     return {
-      config: parseConfigText(legacy, legacyPath),
+      ...parseConfigText(legacy, legacyPath),
       source: LEGACY_CONFIG_FILE_NAME,
       warnings: [`${LEGACY_CONFIG_FILE_NAME} is deprecated; rename it to ${CONFIG_FILE_NAME}.`],
     };
   }
-  return { config: OsaConfig.parse({}), source: null, warnings: [] };
+  return { config: OsaConfig.parse({}), source: null, warnings: [], explicit: NO_EXPLICIT_KEYS };
 }

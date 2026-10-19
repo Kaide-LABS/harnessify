@@ -12,7 +12,9 @@ test("OsaConfig: {} is valid and every directive default is applied", () => {
   assert.equal(c.research.semanticScholar, false);
   assert.equal(c.research.githubLookup, true);
   assert.equal(c.research.crossProviderCheck, true);
-  assert.equal(c.trim.enabled, true);
+  assert.equal(c.trim.enabled, false, "trim-1 is a plug-in that is OFF by default (WS10): it saved 0.3-2.8 % of a run in the test-hardening measurements");
+  assert.equal(c.index.engine, "lexical", "the CBM code index is OFF by default (WS10)");
+  assert.equal(c.intake.quoteStatedRules, false, "quoting the stated rules into the criteria is OFF by default (WS10)");
   assert.equal(c.trim.engine, "trim1");
   assert.equal(c.agents.implication, true);
   assert.equal(c.agents.lateralArchitecture, true);
