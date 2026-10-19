@@ -12,7 +12,7 @@ import type { RunResult } from "../dispatch/run-loop.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { MemoryEventSink } from "./events.ts";
-import { fakeModel, researchFetch, tempGitRepo } from "./fixtures.test.ts";
+import { fakeModel, researchFetch, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 import { runOsaCommand, renderOsaRunReport } from "./pipeline.ts";
 import type { OsaDeps } from "./pipeline.ts";
 import type { LockIO } from "./lock.ts";
@@ -42,7 +42,7 @@ function deps(repoDir: string, log: string[], over: Partial<OsaDeps> = {}, dopts
     io,
     interactive: true,
     runId: RUN_ID,
-    config: defaultOsaConfig(),
+    config: legacyConfig(),
     textCall: fakeModel().call,
     research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
     trimmer: { trimmer: new NoopTrimmer("noop in tests"), note: null },

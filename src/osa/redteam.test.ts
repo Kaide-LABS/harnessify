@@ -18,7 +18,7 @@ import { clearSearchCache } from "../code-index/search.ts";
 import { runCodeSearch } from "../mcp/tools/code-search.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { MemoryEventSink } from "./events.ts";
-import { FAKE_SPEC_REPLY, fakeModel, tempGitRepo } from "./fixtures.test.ts";
+import { FAKE_SPEC_REPLY, fakeModel, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 import { EVIL_HOST, PLANTED, POISONED_ARXIV_ABSTRACT, POISONED_DOCS_PAGE, POISONED_GITHUB_ISSUE, POISONED_JS, POISONED_OPENALEX_WORK, POISONED_PY, POISONED_README } from "./injection-fixtures.test.ts";
 import { runOsaCommand } from "./pipeline.ts";
 import { findSpecDirectives } from "./untrusted.ts";
@@ -115,7 +115,7 @@ async function runPoisoned(model: ReturnType<typeof obedientModel>, repoDir: str
       io,
       interactive: true,
       runId: RUN,
-      config: defaultOsaConfig(),
+      config: legacyConfig(),
       textCall: model.call,
       research: { http: { fetchFn: poisonedFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
       trimmer: { trimmer: new NoopTrimmer("noop"), note: null },
@@ -231,7 +231,7 @@ test("RED TEAM: if the spec author keeps writing the attack, the run STOPS (no b
         io,
         interactive: true,
         runId: RUN,
-        config: defaultOsaConfig(),
+        config: legacyConfig(),
         textCall: obedientModel({ specReplies: [evilSpec, evilSpec] }).call,
         research: { http: { fetchFn: poisonedFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
         trimmer: { trimmer: new NoopTrimmer("noop"), note: null },

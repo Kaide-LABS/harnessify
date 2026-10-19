@@ -95,6 +95,8 @@ export function buildIntakePrompt(input: IntakeInput, retryNote: string | null =
     '  "safe"  = reversible, low-impact, a conventional default;',
     '  "risky" = would change scope, architecture, data handling, cost, or security if wrong.',
     "- When unsure whether something is safe or risky, tag it risky.",
+    "- Only if the person says the build must sit NEXT TO, extend or plug into an existing system or product without replacing it, add exactly ONE constraint",
+    "  that starts with \"Boundary:\" and names that system and what must not be replicated (its core engine). Never add such a line otherwise.",
     "- The TL;DR is for a non-engineer: no jargon, 3 to 5 lines.",
     "- Acceptance criteria must be falsifiable (answerable yes/no by running or inspecting the result); avoid vague words like 'fast' or 'nice'.",
     "  Do NOT write numbers or bullets at the start of any list item: numbering is added for you.",

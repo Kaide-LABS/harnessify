@@ -10,7 +10,7 @@ import { ALLOWED_HOSTS, MinIntervalLimiter } from "../research/net/http.ts";
 import type { FetchFn } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { MemoryEventSink } from "./events.ts";
-import { fakeModel, researchFetch, tempGitRepo } from "./fixtures.test.ts";
+import { fakeModel, researchFetch, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 import { runOsaCommand } from "./pipeline.ts";
 
 const RUN = "bcdbcdbc-dbcd-4bcd-8bcd-bcdbcdbcdbcd";
@@ -36,7 +36,7 @@ test("a full run reaches only allowlisted research hosts and never the global fe
         io: { show: () => undefined, choose: () => Promise.resolve("lock" as const), edit: () => Promise.resolve() },
         interactive: true,
         runId: RUN,
-        config: defaultOsaConfig(),
+        config: legacyConfig(),
         textCall: fakeModel().call,
         research: { http: { fetchFn: recording, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
         trimmer: { trimmer: new NoopTrimmer("noop"), note: null },

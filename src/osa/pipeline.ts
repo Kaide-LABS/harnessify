@@ -48,6 +48,7 @@ import type { ProviderId } from "../domain/run.ts";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
 import type { SpecStageResult } from "./spec.ts";
+import { SpecChainHalt, runSpecChain } from "../spec-chain/chain.ts";
 import { executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
 import { plainChoices } from "./plain-choices.ts";
@@ -292,19 +293,74 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   // ---- spec (research output -> spec input is a trimmed handoff; the PRD itself is passed verbatim) ----
   const prdMarkdown = await readFile(prdAbs, "utf8");
   const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
-  const spec: SpecStageResult = await runSpecStage({
-    repoDir: opts.repoDir,
-    runId,
-    prdMarkdown,
-    reportMarkdown: reportForSpec,
-    docs: research.docs,
-    flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
-    ...(memory !== null ? { extraSections: [{ title: "Project memory (earlier runs on this project)", body: memory }] } : {}),
-    config,
-    textCall,
-    events,
-  });
+  const researchSummary: NonNullable<OsaRunReport["research"]> = {
+    skipped: research.skipped,
+    items: research.outcomes.length,
+    docSources: research.docs.sources.length,
+    papers: research.academic?.papers.length ?? 0,
+    repos: research.priorArt?.repos.length ?? 0,
+    crossChecked: research.crosscheck !== null,
+  };
+  let spec: SpecStageResult;
   let architecture: { chosen: string; why: string; provider: string } | null = null;
+  if (config.specChain.depth === "off") {
+    spec = await runSpecStage({
+      repoDir: opts.repoDir,
+      runId,
+      prdMarkdown,
+      reportMarkdown: reportForSpec,
+      docs: research.docs,
+      flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
+      ...(memory !== null ? { extraSections: [{ title: "Project memory (earlier runs on this project)", body: memory }] } : {}),
+      config,
+      textCall,
+      events,
+    });
+  } else {
+    // WS9: Step 6 (lateral PRDs) -> Step 7 (Ultimate PRD = the spec) -> Step 8 (independent audit), on three different providers.
+    try {
+      const chain = await runSpecChain({ repoDir: opts.repoDir, runId, prd: outcome.prd, prdMarkdown, reportMarkdown: reportForSpec, docs: research.docs, config, textCall, events, trim: trimDeps });
+      spec = chain;
+      architecture = { chosen: "ultimate-prd", why: chain.verdictLine || "The independent audit cleared the plan.", provider: chain.providers.step7 };
+      if (chain.repositioned) warnings.push("The first Ultimate PRD did not pass the independent audit; it was rewritten once with the audit's feedback and then passed.");
+      await assertPrdUnchanged(opts.repoDir, runId, "after the spec chain", events, pinned);
+    } catch (err) {
+      if (!(err instanceof SpecChainHalt)) throw err;
+      // A modelled stop: the audit is the plain-language explanation. Commit what the chain wrote, keep the PRD check, record memory, return.
+      await assertPrdUnchanged(opts.repoDir, runId, "after the spec chain", events, pinned);
+      await commitPaths(opts.repoDir, `chore: spec-chain artifacts for OSA run ${runId} (multi-loopr)`, [specDirRel(runId)]);
+      if (config.memory.enabled) {
+        try {
+          await writeRunMemory(
+            opts.repoDir,
+            { runId, date: new Date().toISOString().slice(0, 10), prdGenerated: prd, prdLocked: outcome.prd, outcome: "stopped", stoppedBecause: err.message, specAssumptions: [], architecture: null, flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim), failedResearchItems: research.outcomes.filter((o) => o.status === "failed").map((o) => ({ slug: o.slug, problem: o.problems[0] ?? "unknown" })), phases: [], applicationUnmet: [], applicationCouldNotRun: null },
+            { maxFacts: config.memory.maxFactsPerFile, events },
+          );
+        } catch (memErr) {
+          warnings.push(`Project memory could not be written (${memErr instanceof Error ? memErr.message : String(memErr)}).`);
+        }
+      }
+      return {
+        schema_version: 1,
+        generated_at: new Date().toISOString(),
+        run_id: runId,
+        ok: false,
+        exit_code: ExitCode.STAGE_FAILED,
+        stage: "spec",
+        lock: "locked",
+        prd_path: prdPath,
+        prd_sha256: outcome.record.sha256,
+        assumptions: counts(outcome.prd),
+        research: researchSummary,
+        spec: null,
+        build: null,
+        agents: null,
+        summary_path: err.gatePath,
+        warnings,
+        problems: [err.message],
+      };
+    }
+  }
   let implications: { acceptanceAdded: number; outOfScopeAdded: number } | null = null;
   // ---- agents between spec and build (each config-gated; a failure of an ADVISORY agent is warned, never silent) ----
   const specAbs = repoRelToAbs(opts.repoDir, spec.specPath);
@@ -312,7 +368,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   const agentTimeout = config.providers.textTimeoutMs;
   const planner = config.providers.pair[0];
 
-  if (config.agents.lateralArchitecture) {
+  if (config.specChain.depth === "off" && config.agents.lateralArchitecture) {
     const choice = chooseLateralProvider(config.agents, config.providers.pair);
     if (choice.warning !== null) warnings.push(choice.warning);
     const lateral = await runLateralArchitectureAgent({
@@ -372,14 +428,6 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId} (multi-loopr)`, [specDirRel(runId)]);
   await assertPrdUnchanged(opts.repoDir, runId, "after spec", events, pinned);
 
-  const researchSummary: NonNullable<OsaRunReport["research"]> = {
-    skipped: research.skipped,
-    items: research.outcomes.length,
-    docSources: research.docs.sources.length,
-    papers: research.academic?.papers.length ?? 0,
-    repos: research.priorArt?.repos.length ?? 0,
-    crossChecked: research.crosscheck !== null,
-  };
   const specSummary: NonNullable<OsaRunReport["spec"]> = {
     spec_path: spec.specPath,
     context_path: spec.contextPath,

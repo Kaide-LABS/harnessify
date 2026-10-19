@@ -26,7 +26,7 @@ import { resolveTrimmerLazily } from "../trim/resolve.ts";
 import type { RawInvocationResult } from "../domain/run.ts";
 import { MemoryEventSink } from "./events.ts";
 import { buildIntakePrompt, runIntake } from "./intake.ts";
-import { fakeModel, researchFetch, samplePrd, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
+import { fakeModel, researchFetch, samplePrd, scriptedTextCall, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 import { runOsaCommand } from "./pipeline.ts";
 import type { OsaDeps } from "./pipeline.ts";
 import type { LockIO } from "./lock.ts";
@@ -109,7 +109,7 @@ test("precedence flag > config > default, and the reported source says which won
     ["trim.enabled", "off", false, "default"],
     ["intake.quoteStatedRules", "off", false, "default"],
   ]);
-  const file = OsaConfig.parse({ index: { engine: "cbm" }, trim: { enabled: true }, intake: { quoteStatedRules: true } });
+  const file = OsaConfig.parse({ specChain: { depth: "off" }, index: { engine: "cbm" }, trim: { enabled: true }, intake: { quoteStatedRules: true } });
   const explicit = { indexEngine: true, trim: true, quoteStatedRules: true };
   assert.deepEqual(describeFeatures(file, explicit).map((f) => [f.value, f.source]), [["cbm", "config"], ["on", "config"], ["on", "config"]]);
   const flags = { indexEngine: "lexical", trim: false } as const;
@@ -186,7 +186,7 @@ test("ALL OFF (the defaults): no CBM engine is opened, no trim-1 binary is probe
   const events = new MemoryEventSink(RUN_ID);
   const cbmCalls: string[] = [];
   const trimCalls: string[] = [];
-  const report = await runOsaCommand(runOpts(repoDir), baseDeps(repoDir, { events, config: defaultOsaConfig(), openCbm: () => (cbmCalls.push("OPENED"), Promise.resolve(fakeCbm(cbmCalls))), trimSpawn: absentBinary(trimCalls) as never }));
+  const report = await runOsaCommand(runOpts(repoDir), baseDeps(repoDir, { events, config: legacyConfig(), openCbm: () => (cbmCalls.push("OPENED"), Promise.resolve(fakeCbm(cbmCalls))), trimSpawn: absentBinary(trimCalls) as never }));
   assert.equal(report.ok, true, report.problems.join("; "));
   assert.deepEqual(cbmCalls, [], "CBM was never opened, refreshed, searched or closed");
   assert.deepEqual(trimCalls, [], "trim-1 was never probed or run");
@@ -214,7 +214,7 @@ test("ALL ON: the CBM engine is opened and used, trim-1 is probed, the stated ru
   const events = new MemoryEventSink(RUN_ID);
   const cbmCalls: string[] = [];
   const trimCalls: string[] = [];
-  const config = OsaConfig.parse({ index: { engine: "cbm", cbm: { binaryPath: "C:/x/cbm.exe", workDir: "C:/x" } }, trim: { enabled: true, binaryPath: "C:/x/trim.exe" }, intake: { quoteStatedRules: true } });
+  const config = OsaConfig.parse({ specChain: { depth: "off" }, index: { engine: "cbm", cbm: { binaryPath: "C:/x/cbm.exe", workDir: "C:/x" } }, trim: { enabled: true, binaryPath: "C:/x/trim.exe" }, intake: { quoteStatedRules: true } });
   const model = fakeModel();
   const report = await runOsaCommand(runOpts(repoDir), baseDeps(repoDir, { events, config, textCall: model.call, openCbm: () => (cbmCalls.push("OPENED"), Promise.resolve(fakeCbm(cbmCalls))), trimSpawn: absentBinary(trimCalls) as never }));
   assert.equal(report.ok, true, report.problems.join("; "));
@@ -227,7 +227,7 @@ test("ALL ON: the CBM engine is opened and used, trim-1 is probed, the stated ru
 
 test("PRECEDENCE in a real run: osa.config.json switches CBM and trim-1 on, then --index-engine lexical / --no-trim turn them off for that run; the events say 'config' and 'flag'", async () => {
   const repoDir = await tempGitRepo();
-  await writeFile(`${repoDir}/osa.config.json`, JSON.stringify({ index: { engine: "cbm", cbm: { binaryPath: "C:/x/cbm.exe", workDir: "C:/x" } }, trim: { enabled: true, binaryPath: "C:/x/trim.exe" } }));
+  await writeFile(`${repoDir}/osa.config.json`, JSON.stringify({ index: { engine: "cbm", cbm: { binaryPath: "C:/x/cbm.exe", workDir: "C:/x" } }, trim: { enabled: true, binaryPath: "C:/x/trim.exe" }, specChain: { depth: "off" } }));
   const run = async (features: object) => {
     const events = new MemoryEventSink(RUN_ID);
     const cbmCalls: string[] = [];
@@ -253,10 +253,10 @@ test("resolveTrimmerLazily: off (or engine noop) returns the no-op trimmer witho
   const spawn = absentBinary(calls) as never;
   const off = await resolveTrimmerLazily(OsaConfig.parse({}).trim, { runProcessFn: spawn });
   assert.ok(off.trimmer instanceof NoopTrimmer && /trim\.enabled is false/.test(off.note ?? ""));
-  const noop = await resolveTrimmerLazily(OsaConfig.parse({ trim: { enabled: true, engine: "noop" } }).trim, { runProcessFn: spawn });
+  const noop = await resolveTrimmerLazily(OsaConfig.parse({ specChain: { depth: "off" }, trim: { enabled: true, engine: "noop" } }).trim, { runProcessFn: spawn });
   assert.ok(noop.trimmer instanceof NoopTrimmer);
   assert.deepEqual(calls, []);
-  const on = await resolveTrimmerLazily(OsaConfig.parse({ trim: { enabled: true } }).trim, { runProcessFn: spawn });
+  const on = await resolveTrimmerLazily(OsaConfig.parse({ specChain: { depth: "off" }, trim: { enabled: true } }).trim, { runProcessFn: spawn });
   assert.equal(on.trimmer.engine, "noop", "binary absent: falls back loudly (this behaviour is unchanged)");
   assert.match(on.note ?? "", /not available/);
   assert.equal(calls.length, 1);
@@ -273,7 +273,7 @@ test("code searcher with index.engine lexical: never opens CBM, for search or fo
   assert.equal(s.available, false);
   await lexical.close();
   assert.equal(opened, 0);
-  const cbm = createCodeSearcher({ repoDir, index: OsaConfig.parse({ index: { engine: "cbm", cbm: { binaryPath: "b", workDir: "w" } } }).index, openCbm: () => (opened++, Promise.resolve(fakeCbm([]))) });
+  const cbm = createCodeSearcher({ repoDir, index: OsaConfig.parse({ specChain: { depth: "off" }, index: { engine: "cbm", cbm: { binaryPath: "b", workDir: "w" } } }).index, openCbm: () => (opened++, Promise.resolve(fakeCbm([]))) });
   assert.equal((await cbm.search("lockPrd", { k: 3, purpose: "t" })).engine, "cbm");
   assert.equal(opened, 1);
 });

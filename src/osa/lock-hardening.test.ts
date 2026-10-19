@@ -12,7 +12,7 @@ import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { parseBabyPrd, renderBabyPrd } from "./baby-prd.ts";
 import { MemoryEventSink } from "./events.ts";
-import { fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
+import { fakeModel, researchFetch, samplePrd, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 import { assertPrdUnchanged, lockBabyPrd, prdLockRecordPath } from "./lock.ts";
 import type { LockChoice, LockIO } from "./lock.ts";
 import { runOsaCommand } from "./pipeline.ts";
@@ -133,7 +133,7 @@ test("PIPELINE: a build turn that rewrites the locked PRD AND its lock record en
         io: { show: () => undefined, choose: () => Promise.resolve("lock" as const), edit: () => Promise.resolve() },
         interactive: true,
         runId: RUN,
-        config: defaultOsaConfig(),
+        config: legacyConfig(),
         textCall: model.call,
         research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
         trimmer: { trimmer: new NoopTrimmer("noop"), note: null },
@@ -195,7 +195,7 @@ test("NO MID-RUN QUESTIONS: exactly one lock prompt per run, no I/O after the lo
       },
       interactive: true,
       runId: RUN,
-      config: defaultOsaConfig(),
+      config: legacyConfig(),
       textCall: model.call,
       research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
       trimmer: { trimmer: new NoopTrimmer("noop"), note: null },

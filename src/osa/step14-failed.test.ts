@@ -8,7 +8,7 @@ import { defaultOsaConfig } from "../domain/osa-config.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { MemoryEventSink } from "./events.ts";
-import { fakeModel, researchFetch, tempGitRepo } from "./fixtures.test.ts";
+import { fakeModel, researchFetch, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 import { runOsaCommand } from "./pipeline.ts";
 
 const RUN = "f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0";
@@ -25,7 +25,7 @@ test("a build that HALTS in phase 1 still gets a step-14 note and a plain-langua
       io,
       interactive: true,
       runId: RUN,
-      config: defaultOsaConfig(),
+      config: legacyConfig(),
       textCall: model.call,
       research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
       trimmer: { trimmer: new NoopTrimmer("noop"), note: null },
@@ -64,7 +64,7 @@ test("a build that completes: every phase has a step-14 note and the summary's p
       io,
       interactive: true,
       runId: RUN,
-      config: defaultOsaConfig(),
+      config: legacyConfig(),
       textCall: fakeModel().call,
       research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
       trimmer: { trimmer: new NoopTrimmer("noop"), note: null },

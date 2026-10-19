@@ -40,11 +40,11 @@ async function attempt(config: ReturnType<typeof defaultOsaConfig>) {
 }
 
 test("a setup where both providers are the same fails when the config is parsed, loudly, before any run", () => {
-  assert.throws(() => OsaConfig.parse({ providers: { pair: ["claude-code", "claude-code"] } }), /two different providers/);
+  assert.throws(() => OsaConfig.parse({ specChain: { depth: "off" }, providers: { pair: ["claude-code", "claude-code"] } }), /two different providers/);
 });
 
 test("role pins that remove the reviewer (both providers pinned to executor) are refused by the whole command and nothing is dispatched", async () => {
-  const cfg = OsaConfig.parse({ providers: { pair: ["claude-code", "codex-cli"], rolePins: { "claude-code": "executor", "codex-cli": "executor" } } });
+  const cfg = OsaConfig.parse({ specChain: { depth: "off" }, providers: { pair: ["claude-code", "codex-cli"], rolePins: { "claude-code": "executor", "codex-cli": "executor" } } });
   const { error, report, dispatched } = await attempt(cfg);
   assert.deepEqual(dispatched, [], "no build turn was handed to anyone");
   const msg = error instanceof Error ? error.message : report !== null ? JSON.stringify(report.problems) : "";
@@ -53,7 +53,7 @@ test("role pins that remove the reviewer (both providers pinned to executor) are
 });
 
 test("role pins that remove an executor are refused too", async () => {
-  const cfg = OsaConfig.parse({ providers: { pair: ["claude-code", "codex-cli"], rolePins: { "claude-code": "reviewer", "codex-cli": "reviewer" } } });
+  const cfg = OsaConfig.parse({ specChain: { depth: "off" }, providers: { pair: ["claude-code", "codex-cli"], rolePins: { "claude-code": "reviewer", "codex-cli": "reviewer" } } });
   const { error, report, dispatched } = await attempt(cfg);
   assert.deepEqual(dispatched, []);
   assert.ok(error !== null || report?.ok === false);

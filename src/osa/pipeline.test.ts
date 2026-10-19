@@ -11,7 +11,7 @@ import type { OsaEventName } from "./events.ts";
 import { runOsaCommand, renderOsaRunReport } from "./pipeline.ts";
 import type { OsaDeps } from "./pipeline.ts";
 import type { LockChoice, LockIO } from "./lock.ts";
-import { fakeModel, researchFetch, samplePrd, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
+import { fakeModel, researchFetch, samplePrd, scriptedTextCall, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 
 function io(choices: LockChoice[]): LockIO {
   const q = [...choices];
@@ -26,7 +26,7 @@ function deps(over: Partial<OsaDeps> = {}): OsaDeps {
     io: io([]),
     interactive: false,
     runId: RUN_ID,
-    config: defaultOsaConfig(),
+    config: legacyConfig(),
     research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
     trimmer: { trimmer: new NoopTrimmer("noop in tests"), note: null },
     // Safety net: a test that reaches the build stage without providing its own fake dispatch fails loudly

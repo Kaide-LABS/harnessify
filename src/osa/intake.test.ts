@@ -140,3 +140,8 @@ test("runIntake: the person's own rules end up verbatim in the acceptance criter
   assert.match(added[0] ?? "", /ASCII letters a-z and A-Z plus the apostrophe; other Unicode separates words\./);
   assert.ok(buildIntakePrompt({ prompt: asked, files: [], memory: null, maxItems: 8, quoteStatedRules: true }).includes('"statedRequirements"'), "the model is asked for them");
 });
+
+test("intake is told to declare a boundary ONLY when the person says the build must sit next to an existing system (the spec chain's boundary rule keys off this line)", () => {
+  const p = buildIntakePrompt({ prompt: "add an accessibility layer in front of our bank app's camera login", files: [], memory: null, maxItems: 8 });
+  assert.match(p, /exactly ONE constraint[\s\S]*starts with "Boundary:"[\s\S]*Never add such a line otherwise/);
+});

@@ -256,7 +256,7 @@ function pipelineDeps(repoDir: string, runId: string, model: ReturnType<typeof f
     io,
     interactive: true,
     runId,
-    config: OsaConfig.parse({ agents: { application: false } }),
+    config: OsaConfig.parse({ specChain: { depth: "off" }, agents: { application: false } }),
     textCall: model.call,
     research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
     trimmer: { trimmer: new NoopTrimmer("noop"), note: null },
@@ -305,7 +305,7 @@ test("memory.enabled=false: nothing is read at intake and nothing is written", a
   const repoDir = await tempGitRepo();
   await appendFacts(repoDir, "decisions", ["An earlier decision."]);
   const model = fakeModel();
-  await runOsaCommand({ prompt: "x y", files: [], repoDir, yes: true, json: false, build: false }, pipelineDeps(repoDir, "cccccccc-3333-4333-8333-333333333333", model, { config: OsaConfig.parse({ memory: { enabled: false } }) }) as never);
+  await runOsaCommand({ prompt: "x y", files: [], repoDir, yes: true, json: false, build: false }, pipelineDeps(repoDir, "cccccccc-3333-4333-8333-333333333333", model, { config: OsaConfig.parse({ specChain: { depth: "off" }, memory: { enabled: false } }) }) as never);
   assert.ok(!(model.log.find((l) => l.purpose === "intake")?.req.prompt ?? "").includes("PROJECT MEMORY"));
   assert.equal((await readFacts(repoDir)).length, 1, "only the pre-existing fact");
   void parseFacts;

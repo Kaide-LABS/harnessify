@@ -6,7 +6,7 @@ import { InternalError } from "../domain/errors.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { MemoryEventSink } from "./events.ts";
-import { fakeModel, researchFetch, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
+import { fakeModel, researchFetch, scriptedTextCall, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 import { MAX_PLAIN_CHOICES, buildPlainChoicesPrompt, parsePlainChoices, plainChoices } from "./plain-choices.ts";
 import { runOsaCommand } from "./pipeline.ts";
 
@@ -49,7 +49,7 @@ async function runWith(model: ReturnType<typeof fakeModel>) {
       io,
       interactive: true,
       runId: RUN,
-      config: defaultOsaConfig(),
+      config: legacyConfig(),
       textCall: model.call,
       research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
       trimmer: { trimmer: new NoopTrimmer("noop"), note: null },

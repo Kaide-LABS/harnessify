@@ -12,7 +12,7 @@ import type { RunResult } from "../dispatch/run-loop.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { MemoryEventSink } from "./events.ts";
-import { fakeModel, researchFetch, tempGitRepo } from "./fixtures.test.ts";
+import { fakeModel, researchFetch, tempGitRepo, legacyConfig } from "./fixtures.test.ts";
 import { runOsaCommand, renderOsaRunReport } from "./pipeline.ts";
 import type { OsaDeps } from "./pipeline.ts";
 import type { LockIO } from "./lock.ts";
@@ -38,7 +38,7 @@ function deps(repoDir: string, over: Partial<OsaDeps> = {}, fail = false): OsaDe
     io,
     interactive: true,
     runId: RUN_ID,
-    config: defaultOsaConfig(),
+    config: legacyConfig(),
     textCall: fakeModel().call,
     research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
     trimmer: { trimmer: new NoopTrimmer("noop in tests"), note: null },
@@ -138,7 +138,7 @@ test("the application check is skipped when the build failed, and when agents.ap
 
   const repoDir2 = await tempGitRepo();
   const model2 = fakeModel();
-  const off = await runOsaCommand(opts(repoDir2), deps(repoDir2, { textCall: model2.call, config: OsaConfig.parse({ agents: { application: false } }) }));
+  const off = await runOsaCommand(opts(repoDir2), deps(repoDir2, { textCall: model2.call, config: OsaConfig.parse({ specChain: { depth: "off" }, agents: { application: false } }) }));
   assert.equal(off.ok, true);
   assert.equal(model2.log.filter((l) => l.purpose === "application").length, 0);
   assert.ok(off.warnings.some((w) => /application check is switched off/.test(w)));
@@ -156,20 +156,20 @@ test("advisory agents are config-gated and their failure is a visible warning, n
 
   const repoDir2 = await tempGitRepo();
   const model2 = fakeModel();
-  await runOsaCommand(opts(repoDir2, false), deps(repoDir2, { textCall: model2.call, config: OsaConfig.parse({ agents: { lateralArchitecture: false, implication: false } }) }));
+  await runOsaCommand(opts(repoDir2, false), deps(repoDir2, { textCall: model2.call, config: OsaConfig.parse({ specChain: { depth: "off" }, agents: { lateralArchitecture: false, implication: false } }) }));
   assert.equal(model2.log.filter((l) => ["lateral-architecture", "architecture-decision", "implication"].includes(l.purpose)).length, 0);
 });
 
 test("lateral independence: re-routed away from the planner by default; pinned to the planner => a LOUD warning in the run report", async () => {
   const repoDir = await tempGitRepo();
   const m1 = fakeModel();
-  const rerouted = await runOsaCommand(opts(repoDir, false), deps(repoDir, { textCall: m1.call, config: OsaConfig.parse({ providers: { pair: ["codex-cli", "claude-code"] } }) }));
+  const rerouted = await runOsaCommand(opts(repoDir, false), deps(repoDir, { textCall: m1.call, config: OsaConfig.parse({ specChain: { depth: "off" }, providers: { pair: ["codex-cli", "claude-code"] } }) }));
   assert.equal(m1.log.find((l) => l.purpose === "lateral-architecture")?.provider, "claude-code", "not the planner (codex)");
   assert.ok(rerouted.warnings.some((w) => /re-routed to claude-code/.test(w)));
 
   const repoDir2 = await tempGitRepo();
   const m2 = fakeModel();
-  const pinned = await runOsaCommand(opts(repoDir2, false), deps(repoDir2, { textCall: m2.call, config: OsaConfig.parse({ providers: { pair: ["codex-cli", "claude-code"] }, agents: { lateralArchitecturePinned: true } }) }));
+  const pinned = await runOsaCommand(opts(repoDir2, false), deps(repoDir2, { textCall: m2.call, config: OsaConfig.parse({ specChain: { depth: "off" }, providers: { pair: ["codex-cli", "claude-code"] }, agents: { lateralArchitecturePinned: true } }) }));
   assert.equal(m2.log.find((l) => l.purpose === "lateral-architecture")?.provider, "codex-cli", "pinned to the planner's own provider");
   assert.ok(pinned.warnings.some((w) => /^LOUD WARNING: .*SAME provider as the planner/.test(w)));
 });
