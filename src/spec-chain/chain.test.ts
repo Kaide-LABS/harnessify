@@ -148,6 +148,11 @@ test("PROVIDER SEPARATION: steps 6, 7 and 8 run on three different providers (de
   assert.equal(new Set(chainCalls(s).map((c) => c.provider)).size, 3);
   assert.deepEqual([by("spec-chain:step6")?.req.webSearch, by("spec-chain:step7")?.req.webSearch, by("spec-chain:step8")?.req.webSearch], [false, false, true], "Antigravity has no built-in web search; Claude (the auditor) does");
   assert.match(by("spec-chain:step7")?.req.prompt ?? "", /No live web search is available/);
+  // every prompt states the call's tool situation (a headless CLI that reaches for an ungranted tool is auto-denied and returns nothing)
+  assert.match(by("spec-chain:step6")?.req.prompt ?? "", /you have NO tools/i);
+  assert.match(by("spec-chain:step7")?.req.prompt ?? "", /you have NO tools/i, "Antigravity: no web, so no tools at all");
+  assert.match(by("spec-chain:step8")?.req.prompt ?? "", /web search and web fetch[^.]*, and nothing else/i, "Claude: web only");
+  assert.doesNotMatch(by("spec-chain:step8")?.req.prompt ?? "", /you have NO tools/i);
   for (const e of s.events.events.filter((x) => ["spec_chain_step", "lateral_prd_written", "ultimate_prd_written", "validation_verdict"].includes(x.event))) {
     assert.deepEqual(e.data["providers"], { step6: "codex-cli", step7: "antigravity-cli", step8: "claude-code" }, `${e.event} names the providers`);
   }

@@ -20,7 +20,7 @@ import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { isTextCapable } from "../ports/text-provider.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import type { DocsReport } from "../research/docs.ts";
-import { NO_QUESTIONS } from "../osa/prompt-rules.ts";
+import { NO_QUESTIONS, toolsRule } from "../osa/prompt-rules.ts";
 import type { EventSink } from "../osa/events.ts";
 import { MAX_PLANNED_PHASES, assertNoPlantedDirectives, assertTwoParts, finaliseSpec, specDirRel } from "../osa/spec.ts";
 import type { ParsedSpecReply, SpecStageResult } from "../osa/spec.ts";
@@ -212,8 +212,8 @@ export async function runSpecChain(i: SpecChainInput): Promise<SpecChainResult> 
 
   /** One step: the template filled, one call, one retry quoting the problem, the parsed result. */
   async function step<T>(n: 6 | 7 | 8, name: TemplateName, vars: Record<string, string>, flags: Record<string, boolean>, provider: ProviderId, parse: (text: string) => Promise<T> | T): Promise<{ value: T; text: string }> {
-    const base = `${renderTemplate(await loadTemplate(name, { repoDir: i.repoDir, templatesDir: cfg.templatesDir }), vars, flags)}\n\n${NO_QUESTIONS}\n\n${UNTRUSTED_RULES}`;
     const web = hasWeb(provider);
+    const base = `${renderTemplate(await loadTemplate(name, { repoDir: i.repoDir, templatesDir: cfg.templatesDir }), vars, flags)}\n\n${NO_QUESTIONS}\n\n${toolsRule(n !== 6 && web)}\n\n${UNTRUSTED_RULES}`;
     let note: string | null = null;
     let lastError = "no attempt was made";
     for (let attempt = 1; attempt <= 2; attempt++) {
