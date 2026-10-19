@@ -3,6 +3,7 @@
 // The `doctor` command: composes preflight + boundary + a lock smoke test into one report.
 // `runDoctor` only ever *returns* an exit code; it never calls `process.exit` -- only `main.ts` does.
 
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -18,6 +19,9 @@ import { checkBuildFreshness } from "../verify/build-stamp.ts";
 import type { ToolCheck } from "../verify/preflight.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
+import { loadOsaConfig } from "../util/config-file.ts";
+import { applyFeatureFlags, describeFeatures } from "../features/features.ts";
+import type { FeatureFlags } from "../features/features.ts";
 
 const ToolCheckSchema = z.strictObject({
   found: z.boolean(),
@@ -38,6 +42,17 @@ const PreflightReportSchema = z.strictObject({
   authenticated: z.boolean(),
   authState: AuthProbeStateSchema,
   problems: z.array(z.string()),
+});
+
+const FeatureStateSchema = z.strictObject({
+  id: z.enum(["index.engine", "trim.enabled", "intake.quoteStatedRules"]),
+  name: z.string(),
+  value: z.string(),
+  enabled: z.boolean(),
+  source: z.enum(["flag", "config", "default"]),
+  setting: z.string(),
+  flags: z.string(),
+  note: z.string(),
 });
 
 const BoundaryViolationSchema = z.strictObject({
@@ -69,6 +84,8 @@ export const DoctorReport = z.strictObject({
       dist_hash: z.string().nullable(),
     })
     .optional(),
+  /** The optional plug-ins (CBM, trim-1, quoted stated rules): state and where each was set. A disabled feature is never probed. Additive. */
+  features: z.array(FeatureStateSchema).optional(),
   /** Non-fatal findings (a stale build). They never change `ok` or the exit code. Additive. */
   warnings: z.array(z.string()).optional(),
   problems: z.array(z.string()),
@@ -81,6 +98,30 @@ export type DoctorReport = z.infer<typeof DoctorReport>;
 export interface DoctorOptions {
   readonly json: boolean;
   readonly only: "all" | "boundary" | "providers";
+  /** Per-command overrides of the optional plug-ins (`--index-engine`, `--trim` / `--no-trim`, `--quote-stated-rules`). */
+  readonly features?: FeatureFlags;
+}
+
+/**
+ * The state of the optional plug-ins for the project in `repoRoot`. A DISABLED feature is only reported -- its binary is never looked for, so a missing
+ * CBM or trim-1 binary neither fails nor warns. An ENABLED feature whose configured binary is missing is a (non-fatal) warning. Never throws: an
+ * unreadable config becomes a warning.
+ */
+export async function featureReport(repoRoot: string, flags: FeatureFlags): Promise<{ readonly features: z.infer<typeof FeatureStateSchema>[]; readonly warnings: string[] } | { readonly features: null; readonly warnings: string[] }> {
+  try {
+    const loaded = await loadOsaConfig(repoRoot);
+    const config = applyFeatureFlags(loaded.config, flags);
+    const warnings: string[] = [];
+    if (config.index.engine === "cbm" && (config.index.cbm.binaryPath === "" || !existsSync(config.index.cbm.binaryPath))) {
+      warnings.push(`index.engine is "cbm" but the codebase-memory-mcp binary is not at index.cbm.binaryPath (${config.index.cbm.binaryPath === "" ? "not set" : config.index.cbm.binaryPath}); searches fall back to the lexical index`);
+    }
+    if (config.trim.enabled && config.trim.engine === "trim1" && config.trim.binaryPath !== "" && !existsSync(config.trim.binaryPath)) {
+      warnings.push(`trim.enabled is true but the trim-1 binary is not at trim.binaryPath (${config.trim.binaryPath}); handoffs use the no-op trimmer`);
+    }
+    return { features: describeFeatures(config, loaded.explicit, flags), warnings };
+  } catch (err) {
+    return { features: null, warnings: [`The feature switches could not be read from the project config: ${err instanceof Error ? err.message : String(err)}`] };
+  }
 }
 
 /**
@@ -210,6 +251,9 @@ export async function runDoctor(
     if (build.status !== "fresh" && build.status !== "not-applicable") warnings.push(`Build is ${build.status}: ${build.detail}`);
   }
 
+  const featureInfo = await featureReport(repoRoot, opts.features ?? {});
+  warnings.push(...featureInfo.warnings);
+
   let lockAcquirable = true;
   let lockDetail = "not checked";
   if (runLockSmokeTest) {
@@ -240,6 +284,7 @@ export async function runDoctor(
     boundary: { filesScanned: boundaryFilesScanned, violations: [...boundaryViolations] },
     lock: { acquirable: lockAcquirable, detail: lockDetail },
     ...(build !== undefined ? { build } : {}),
+    ...(featureInfo.features !== null ? { features: featureInfo.features } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     problems,
   };

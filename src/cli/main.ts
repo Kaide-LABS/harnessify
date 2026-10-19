@@ -25,6 +25,9 @@ import type { IndexCommandOptions, SearchCommandOptions } from "./index-cmd.ts";
 import { runMemoryCommand } from "./memory-cmd.ts";
 import type { MemoryCommandOptions } from "./memory-cmd.ts";
 import { renderOsaRunReport, runOsaCommand } from "../osa/pipeline.ts";
+import { applyFeatureFlags, describeFeatures, mergeFlags, parseFeatureFlag, renderFeatures } from "../features/features.ts";
+import type { FeatureFlags } from "../features/features.ts";
+import { loadOsaConfig } from "../util/config-file.ts";
 
 const USAGE_TEXT = `Usage: osa <command> [options]
 
@@ -45,6 +48,12 @@ Code index:
 
 Project memory:
   osa memory [--repo-dir <path>] [--json]   Show what OSA remembers about this project (.osa/memory).
+
+Optional plug-ins (each has one switch; OFF means none of its code runs):
+  osa features [--repo-dir <path>] [--json] List the switches -- CBM code index, trim-1, quoted stated rules --
+                                            with their state and where each was set (flag, config or default).
+  Flags for one command (they win over osa.config.json): --index-engine lexical|cbm, --trim / --no-trim,
+  --quote-stated-rules / --no-quote-stated-rules. Accepted by: osa "<prompt>", search, doctor, features.
 
 Commands:
   osa --version | -v                        Print the version and exit.
@@ -79,15 +88,22 @@ type Command =
   | ({ readonly kind: "index" } & IndexCommandOptions)
   | ({ readonly kind: "search" } & SearchCommandOptions)
   | ({ readonly kind: "memory" } & MemoryCommandOptions)
+  | { readonly kind: "features"; readonly repoDir: string; readonly json: boolean; readonly features: FeatureFlags }
   | { readonly kind: "setup"; readonly json: boolean };
 
 function parseDoctorArgs(rest: readonly string[]): Command {
   let json = false;
   let boundaryFlag = false;
   let providersFlag = false;
+  let features: FeatureFlags = {};
 
-  for (const arg of rest) {
-    if (arg === "--json") {
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] as string;
+    const feature = parseFeatureFlag(rest, i);
+    if (feature !== null) {
+      features = mergeFlags(features, feature.patch);
+      i = feature.last;
+    } else if (arg === "--json") {
       json = true;
     } else if (arg === "--boundary") {
       boundaryFlag = true;
@@ -105,7 +121,7 @@ function parseDoctorArgs(rest: readonly string[]): Command {
   }
 
   const only: DoctorOptions["only"] = boundaryFlag ? "boundary" : providersFlag ? "providers" : "all";
-  return { kind: "doctor", json, only };
+  return { kind: "doctor", json, only, ...(Object.keys(features).length > 0 ? { features } : {}) };
 }
 
 /**
@@ -263,9 +279,14 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   let yes = false;
   let json = false;
   let build = true;
+  let features: FeatureFlags = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string;
-    if (arg === "--yes" || arg === "-y") {
+    const feature = parseFeatureFlag(args, i);
+    if (feature !== null) {
+      features = mergeFlags(features, feature.patch);
+      i = feature.last;
+    } else if (arg === "--yes" || arg === "-y") {
       yes = true;
     } else if (arg === "--json") {
       json = true;
@@ -289,7 +310,7 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   if (prompt === "" || (words.length === 1 && !/\s/.test(prompt))) {
     throw new UsageError(`Unknown command: ${args.join(" ")}`, { argv: args });
   }
-  return { kind: "osa", prompt, files, repoDir: resolve(repoDir), yes, json, build };
+  return { kind: "osa", prompt, files, repoDir: resolve(repoDir), yes, json, build, ...(Object.keys(features).length > 0 ? { features } : {}) };
 }
 
 /** Parses `index [--repo-dir <path>] [--json]`. */
@@ -332,10 +353,15 @@ function parseSearchArgs(rest: readonly string[]): Command {
   let json = false;
   let refresh = true;
   let k = 8;
+  let features: FeatureFlags = {};
   const words: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i] as string;
-    if (arg === "--json") json = true;
+    const feature = parseFeatureFlag(rest, i);
+    if (feature !== null) {
+      features = mergeFlags(features, feature.patch);
+      i = feature.last;
+    } else if (arg === "--json") json = true;
     else if (arg === "--no-refresh") refresh = false;
     else if (arg === "--repo-dir" || arg === "-k") {
       const v = rest[i + 1];
@@ -351,7 +377,29 @@ function parseSearchArgs(rest: readonly string[]): Command {
   }
   const query = words.join(" ").trim();
   if (query === "") throw new UsageError('search requires a query: osa search "where is the session token verified"', { argv: rest });
-  return { kind: "search", repoDir: resolve(repoDir), query, k, json, refresh };
+  return { kind: "search", repoDir: resolve(repoDir), query, k, json, refresh, ...(Object.keys(features).length > 0 ? { features } : {}) };
+}
+
+/** Parses `features [--repo-dir <path>] [--json]` plus the feature flags. */
+function parseFeaturesArgs(rest: readonly string[]): Command {
+  let repoDir = process.cwd();
+  let json = false;
+  let features: FeatureFlags = {};
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] as string;
+    const feature = parseFeatureFlag(rest, i);
+    if (feature !== null) {
+      features = mergeFlags(features, feature.patch);
+      i = feature.last;
+    } else if (arg === "--json") json = true;
+    else if (arg === "--repo-dir") {
+      const v = rest[i + 1];
+      if (v === undefined) throw new UsageError("features --repo-dir requires a path argument.", { flag: "--repo-dir" });
+      repoDir = v;
+      i += 1;
+    } else throw new UsageError(`Unknown flag for features: ${arg}`, { flag: arg });
+  }
+  return { kind: "features", repoDir: resolve(repoDir), json, features };
 }
 
 /** Parses `argv` (the full `process.argv`-shaped array; `argv.slice(2)` is the user's own args). */
@@ -395,6 +443,9 @@ export function parseArgs(argv: readonly string[]): Command {
   }
   if (first === "memory") {
     return parseMemoryArgs(args.slice(1));
+  }
+  if (first === "features") {
+    return parseFeaturesArgs(args.slice(1));
   }
 
   return parsePromptArgs(args, process.cwd());
@@ -451,6 +502,7 @@ export function renderHumanReport(report: DoctorReport): string {
   );
   lines.push(`lock: ${report.lock.acquirable ? "acquirable" : "not acquirable"} (${report.lock.detail})`);
   if (report.build !== undefined) lines.push(`build: ${report.build.status} (${report.build.detail})`);
+  for (const f of report.features ?? []) lines.push(`feature: ${f.name}: ${f.enabled ? "ENABLED" : "disabled"} (${f.value}, set by ${f.source})`);
   for (const w of report.warnings ?? []) lines.push(`WARNING: ${w}`);
   if (report.problems.length > 0) {
     lines.push("");
@@ -581,7 +633,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         return ExitCode.OK;
       }
       case "doctor": {
-        const { report, exitCode } = await runDoctor(process.cwd(), { json: command.json, only: command.only });
+        const { report, exitCode } = await runDoctor(process.cwd(), { json: command.json, only: command.only, ...(command.features !== undefined ? { features: command.features } : {}) });
         process.stdout.write(command.json ? JSON.stringify(report, null, 2) + "\n" : renderHumanReport(report));
         return exitCode;
       }
@@ -613,6 +665,12 @@ export async function main(argv: readonly string[]): Promise<number> {
         const r = await runIndexCommand(command);
         await writeFlushed(process.stdout, r.text);
         return r.exitCode;
+      }
+      case "features": {
+        const loaded = await loadOsaConfig(command.repoDir);
+        const states = describeFeatures(applyFeatureFlags(loaded.config, command.features), loaded.explicit, command.features);
+        await writeFlushed(process.stdout, command.json ? JSON.stringify({ schema_version: 1, repo_dir: command.repoDir, config_file: loaded.source, features: states }, null, 2) + "\n" : renderFeatures(states));
+        return ExitCode.OK;
       }
       case "memory": {
         const r = await runMemoryCommand(command);

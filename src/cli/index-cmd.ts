@@ -6,6 +6,8 @@ import type { UpdateResult } from "../code-index/indexer.ts";
 import { renderIndexContext, searchIndex } from "../code-index/search.ts";
 import { caveatFor, createCodeSearcher } from "../code-index/searcher.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
+import { applyFeatureFlags } from "../features/features.ts";
+import type { FeatureFlags } from "../features/features.ts";
 import type { SearchHit } from "../code-index/search.ts";
 import { ExitCode } from "../domain/errors.ts";
 
@@ -21,6 +23,8 @@ export interface SearchCommandOptions {
   readonly json: boolean;
   /** Refresh the index first (default true). */
   readonly refresh: boolean;
+  /** `--index-engine lexical|cbm` for this search; wins over `osa.config.json`. */
+  readonly features?: FeatureFlags;
 }
 
 /** Brings the index up to date; returns the text to print. */
@@ -35,7 +39,7 @@ export async function runIndexCommand(opts: IndexCommandOptions): Promise<{ text
 
 /** Searches the index; returns the text to print. Exit 0 even with no hits (an empty answer is an answer). */
 export async function runSearchCommand(opts: SearchCommandOptions): Promise<{ text: string; exitCode: number; hits: SearchHit[] }> {
-  const { config } = await loadOsaConfig(opts.repoDir);
+  const config = applyFeatureFlags((await loadOsaConfig(opts.repoDir)).config, opts.features ?? {});
   if (config.index.engine === "cbm") {
     const searcher = createCodeSearcher({ repoDir: opts.repoDir, index: config.index });
     try {
