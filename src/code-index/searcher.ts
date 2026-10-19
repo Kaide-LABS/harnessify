@@ -3,10 +3,9 @@
 // the same `code_search_engine` event. Nothing here can make a search fail: if codebase-memory-mcp cannot start or index, the lexical engine
 // answers and the answer says so (engine "lexical-fallback", reason names the cause).
 
-import { CbmEngine } from "./cbm/engine.ts";
+import type { CbmEngine } from "./cbm/engine.ts";
 import { LexicalEngine } from "./engine.ts";
 import type { CodeSearchEngine, EngineAnswer } from "./engine.ts";
-import { TUNED_PER_CHANNEL, TUNED_TUNING } from "./fusion.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import type { EventSink } from "../osa/events.ts";
 
@@ -64,16 +63,17 @@ export function createCodeSearcher(o: CodeSearcherOptions): CodeSearcher {
         return null;
       }
       try {
-        return o.openCbm !== undefined
-          ? await o.openCbm()
-          : await CbmEngine.open({
-              repoDir: o.repoDir,
-              paths: { binaryPath: o.index.cbm.binaryPath, workDir: o.index.cbm.workDir },
-              indexMode: o.index.cbm.indexMode,
-              tuning: TUNED_TUNING,
-              perChannel: TUNED_PER_CHANNEL,
-              lexical,
-            });
+        if (o.openCbm !== undefined) return await o.openCbm();
+        // Loaded here and only here: with `index.engine: "lexical"` (the default) no CBM module is ever imported (WS10).
+        const [{ CbmEngine }, { TUNED_PER_CHANNEL, TUNED_TUNING }] = await Promise.all([import("./cbm/engine.ts"), import("./fusion.ts")]);
+        return await CbmEngine.open({
+          repoDir: o.repoDir,
+          paths: { binaryPath: o.index.cbm.binaryPath, workDir: o.index.cbm.workDir },
+          indexMode: o.index.cbm.indexMode,
+          tuning: TUNED_TUNING,
+          perChannel: TUNED_PER_CHANNEL,
+          lexical,
+        });
       } catch (err) {
         unavailable = err instanceof Error ? err.message : String(err);
         return null;

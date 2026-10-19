@@ -149,7 +149,8 @@ test("Trim1Trimmer: when even aggressive cannot reach the budget without droppin
 });
 
 test("resolveTrimmer: disabled / noop / absent binary / imposter all fall back to the no-op engine WITH a reason; a genuine probe selects trim-1", async () => {
-  const cfg = (t: object) => OsaConfig.parse({ trim: t }).trim;
+  // trim-1 is OFF by default (WS10); these tests are about what happens when it is switched ON, so they say so (an explicit `enabled: false` still wins).
+  const cfg = (t: object) => OsaConfig.parse({ trim: { enabled: true, ...t } }).trim;
   assert.equal((await resolveTrimmer(cfg({ enabled: false }))).trimmer.engine, "noop");
   assert.equal((await resolveTrimmer(cfg({ engine: "noop" }))).trimmer.engine, "noop");
   const absent = await resolveTrimmer(cfg({}), { runProcessFn: () => Promise.resolve(raw({ exitCode: null, stderr: "spawn trim ENOENT" })) });

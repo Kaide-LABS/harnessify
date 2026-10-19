@@ -164,7 +164,7 @@ test("LIVE fail-closed: input over 8 MiB, and input over 200k lines", { skip: SK
 // ---- 3. a missing or failing binary: NoopTrimmer, the run continues, the event is logged ----
 
 test("missing binary: resolveTrimmer falls back to NoopTrimmer with an install hint, and the handoff continues unchanged with trim_skipped logged", async () => {
-  const cfg = defaultOsaConfig().trim;
+  const cfg = { ...defaultOsaConfig().trim, enabled: true };
   const resolved = await resolveTrimmer({ ...cfg, binaryPath: "C:\\definitely\\not\\here\\trim.exe" });
   assert.equal(resolved.trimmer.engine, "noop");
   assert.match(resolved.note ?? "", /trim-1 is not available[\s\S]*go install github\.com\/caveman-ai\/trim-1\/cmd\/trim@latest/);
@@ -185,7 +185,7 @@ test("a binary that exits non-zero (process.execPath fed trim's flags): the trim
   const ev = d.events.events.find((e) => e.event === "trim_skipped");
   assert.match(String(ev?.data["reason"]), /trim-1 failed \(exit \d+\)/);
   // and resolveTrimmer refuses to mistake such an executable for trim-1
-  const resolved = await resolveTrimmer({ ...defaultOsaConfig().trim, binaryPath: process.execPath });
+  const resolved = await resolveTrimmer({ ...defaultOsaConfig().trim, enabled: true, binaryPath: process.execPath });
   assert.equal(resolved.trimmer.engine, "noop");
 });
 
@@ -355,7 +355,7 @@ test("LIVE Windows paths: a trim binary under a directory with spaces (and non-A
   const mixed = `${dir.replace(/\//g, "\\")}/trim.exe`;
   const input = payload("research-report.md");
   for (const binaryPath of [fwd, back, mixed]) {
-    const resolved = await resolveTrimmer({ ...defaultOsaConfig().trim, binaryPath }, { cwd });
+    const resolved = await resolveTrimmer({ ...defaultOsaConfig().trim, enabled: true, binaryPath }, { cwd });
     assert.equal(resolved.trimmer.engine, "trim1", `resolved: ${binaryPath} (${resolved.note ?? ""})`);
     const r = await new Trim1Trimmer({ command: binaryPath, point: "aggressive", cwd }).trim(input, { budgetTokens: 1, keep: [], query: Q_SPEC });
     assert.equal(r.applied, true, `trims through ${binaryPath}`);

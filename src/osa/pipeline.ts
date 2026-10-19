@@ -15,6 +15,8 @@ import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
 import { commitPaths, revParse } from "../verify/git.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
+import { NO_EXPLICIT_KEYS, applyFeatureFlags, describeFeatures } from "../features/features.ts";
+import type { FeatureFlags } from "../features/features.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import { renderBabyPrd } from "./baby-prd.ts";
 import { FileEventSink } from "./events.ts";
@@ -33,8 +35,8 @@ import type { DriveDispatchDeps, DrivePhaseHooks } from "../dispatch/driver-loop
 import { DriveConfig } from "../domain/driver.ts";
 import { trimText } from "../trim/handoff.ts";
 import type { HandoffDeps } from "../trim/handoff.ts";
-import { resolveTrimmer } from "../trim/trim1.ts";
-import type { ResolvedTrimmer } from "../trim/trim1.ts";
+import { resolveTrimmerLazily } from "../trim/resolve.ts";
+import type { ResolvedTrimmer } from "../trim/resolve.ts";
 import { briefOf, runResearchStage } from "../research/stage.ts";
 import { chooseLateralProvider, renderAlternatives, runLateralArchitectureAgent } from "../agents/lateral-architecture.ts";
 import { runImplicationAgent } from "../agents/implication.ts";
@@ -50,6 +52,7 @@ import { executorContextRel, initialExecutorContext, runStep14, step14DirRel } f
 import { writeRunSummary } from "./summary.ts";
 import { plainChoices } from "./plain-choices.ts";
 import { caveatFor, createCodeSearcher } from "../code-index/searcher.ts";
+import type { CodeSearchEngine } from "../code-index/engine.ts";
 import { writeRunMemory } from "../memory/derive.ts";
 import type { PhaseRecord } from "../memory/derive.ts";
 import { readMemoryForPrompt } from "../memory/store.ts";
@@ -68,6 +71,8 @@ export interface OsaCommandOptions {
   readonly json: boolean;
   /** `false` (`--spec-only`) stops after the spec; default is to build. */
   readonly build?: boolean;
+  /** Per-run overrides of the optional plug-ins (`--index-engine`, `--trim` / `--no-trim`, `--quote-stated-rules`); they win over `osa.config.json`. */
+  readonly features?: FeatureFlags;
 }
 
 /** Collaborators; every field defaults to the real thing. */
@@ -92,6 +97,10 @@ export interface OsaDeps {
   readonly canExecute?: (p: ProviderId) => boolean;
   /** Test seam: replaces the git-clone sandbox of the application check. */
   readonly sandboxFactory?: (repoDir: string) => Promise<Sandbox>;
+  /** Test seam: replaces opening the codebase-memory-mcp engine (only ever called when `index.engine` is "cbm"). */
+  readonly openCbm?: () => Promise<CodeSearchEngine>;
+  /** Test seam: the process runner trim-1 is probed and run with (only ever called when `trim.enabled` is true). */
+  readonly trimSpawn?: typeof runProcess;
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -174,8 +183,10 @@ function lockLabel(outcome: LockOutcome): OsaRunReport["lock"] {
  */
 export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {}): Promise<OsaRunReport> {
   const runId = deps.runId ?? randomUUID();
-  const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[] };
-  const config = loaded.config;
+  const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS };
+  // The optional plug-ins (CBM, trim-1, quoted stated rules): config < flag. Each is off unless switched on; nothing of an off feature runs.
+  const config = applyFeatureFlags(loaded.config, opts.features ?? {});
+  const featureStates = describeFeatures(config, loaded.explicit, opts.features ?? {});
   // Every stage logs through a tracker so planted-instruction evidence (`injection_flagged`) reaches the cross-check and the summary.
   const events: EventSink = new InjectionTracker(deps.events ?? new FileEventSink(opts.repoDir, runId));
   const warnings: string[] = [...loaded.warnings];
@@ -199,6 +210,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
 
   await events.emit("run_started", { prompt_chars: opts.prompt.length, files: opts.files.length, unattended: opts.yes });
   await events.emit("config_loaded", { source: loaded.source, warnings: loaded.warnings });
+  for (const f of featureStates) await events.emit("feature_state", { feature: f.id, state: f.enabled ? "enabled" : "disabled", value: f.value, source: f.source });
 
   // Token accounting (Suite 7a): every text exchange and every provider process is recorded by category, per phase and per run.
   const acct = new TokenAccountant();
@@ -211,7 +223,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
 
   // ---- intake ----
   const { prd } = await runIntake(
-    { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems },
+    { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems, quoteStatedRules: config.intake.quoteStatedRules },
     { textCall, provider: config.providers.pair[0], cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
   );
   const prdPath = babyPrdRelPath(runId);
@@ -260,7 +272,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   await commitPaths(opts.repoDir, `chore: lock baby PRD for OSA run ${runId} (multi-loopr)`, [prdPath]);
 
   // ---- trimming engine, resolved once: used for every handoff from here on ----
-  const resolved = deps.trimmer ?? (await resolveTrimmer(config.trim, { cwd: opts.repoDir }));
+  const resolved = deps.trimmer ?? (await resolveTrimmerLazily(config.trim, { cwd: opts.repoDir, ...(deps.trimSpawn !== undefined ? { runProcessFn: deps.trimSpawn } : {}) }));
   const trimDeps: HandoffDeps = { trimmer: resolved.trimmer, events, defaultBudgetTokens: config.trim.budgetTokens, engineNote: resolved.note };
 
   // ---- research (unattended from here on; the locked PRD is re-verified between every stage) ----
@@ -425,7 +437,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
   const ctxRel = executorContextRel(runId);
   await mkdir(repoRelToAbs(opts.repoDir, step14DirRel(runId)), { recursive: true });
   // The semantic code index (WS7): refresh it and hand the build agents a ranked "where to look first" list.
-  const searcher = createCodeSearcher({ repoDir: opts.repoDir, index: config.index, events });
+  const searcher = createCodeSearcher({ repoDir: opts.repoDir, index: config.index, events, ...(deps.openCbm !== undefined ? { openCbm: deps.openCbm } : {}) });
   const indexContextFor = async (queryText: string): Promise<string> => {
     if (!config.index.enabled) return "";
     try {

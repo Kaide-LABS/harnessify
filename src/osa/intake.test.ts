@@ -134,9 +134,9 @@ test("stated requirements: only quotes that are really in the person's prompt ar
 test("runIntake: the person's own rules end up verbatim in the acceptance criteria even when the model's summary contradicts them (found by the live e2e run: 'ASCII only' became 'includes Unicode letters' in the summary AND the build)", async () => {
   const asked = "Count words. A word is a maximal run of ASCII letters a-z and A-Z plus the apostrophe; other Unicode separates words.";
   const reply = { ...samplePrd(), assumptions: [{ text: "'Letters' includes Unicode letters.", risk: "risky" }], statedRequirements: ["A word is a maximal run of ASCII letters a-z and A-Z plus the apostrophe; other Unicode separates words.", "the model made this quote up entirely"] };
-  const { prd } = await runIntake({ prompt: asked, files: [], memory: null, maxItems: 8 }, { textCall: scriptedTextCall([JSON.stringify(reply)]).call, provider: "claude-code", cwd: process.cwd(), timeoutMs: 1000, events: new MemoryEventSink() });
+  const { prd } = await runIntake({ prompt: asked, files: [], memory: null, maxItems: 8, quoteStatedRules: true }, { textCall: scriptedTextCall([JSON.stringify(reply)]).call, provider: "claude-code", cwd: process.cwd(), timeoutMs: 1000, events: new MemoryEventSink() });
   const added = prd.acceptanceCriteria.filter((c) => c.startsWith("The finished project satisfies this requirement from the request"));
   assert.equal(added.length, 1, "the made-up quote was dropped");
   assert.match(added[0] ?? "", /ASCII letters a-z and A-Z plus the apostrophe; other Unicode separates words\./);
-  assert.ok(buildIntakePrompt({ prompt: asked, files: [], memory: null, maxItems: 8 }).includes('"statedRequirements"'), "the model is asked for them");
+  assert.ok(buildIntakePrompt({ prompt: asked, files: [], memory: null, maxItems: 8, quoteStatedRules: true }).includes('"statedRequirements"'), "the model is asked for them");
 });

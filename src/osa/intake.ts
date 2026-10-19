@@ -27,6 +27,8 @@ export interface IntakeInput {
   readonly memory: string | null;
   /** Cap on research items (`research.maxItems`). */
   readonly maxItems: number;
+  /** `intake.quoteStatedRules` (default false): ask for, verify and append the person's stated rules as acceptance criteria. */
+  readonly quoteStatedRules?: boolean;
 }
 
 /** Collaborators of {@link runIntake}. */
@@ -48,6 +50,14 @@ export function extractLinks(text: string): string[] {
   return [...new Set(text.match(URL_RE) ?? [])];
 }
 
+const STATED_REQUIREMENTS_LINE = `  "statedRequirements": ["a sentence or clause COPIED WORD FOR WORD from THE PERSON'S PROMPT that states a rule, format, number, name, option, edge case or error behaviour -- never a paraphrase; [] if the prompt states none"],
+`;
+
+/** The JSON shape shown to the model; the `statedRequirements` field only when `intake.quoteStatedRules` is on. */
+function schemaDescription(quoteStatedRules: boolean): string {
+  return SCHEMA_DESCRIPTION.replace(STATED_REQUIREMENTS_LINE, quoteStatedRules ? STATED_REQUIREMENTS_LINE : "");
+}
+
 const SCHEMA_DESCRIPTION = `{
   "tldr": ["3 to 5 short plain-language lines: what will be built and how the person will know it works"],
   "problem": "string",
@@ -64,8 +74,7 @@ const SCHEMA_DESCRIPTION = `{
     "academicQueries": ["search strings for papers; [] if academic literature is not relevant"],
     "priorArtQueries": ["search strings for public repositories with reference implementations; [] if none"]
   },
-  "statedRequirements": ["a sentence or clause COPIED WORD FOR WORD from THE PERSON'S PROMPT that states a rule, format, number, name, option, edge case or error behaviour -- never a paraphrase; [] if the prompt states none"],
-  "assumptions": [{ "text": "string", "risk": "safe | risky" }]
+${STATED_REQUIREMENTS_LINE}  "assumptions": [{ "text": "string", "risk": "safe | risky" }]
 }`;
 
 /** Builds the intake prompt. Pure. */
@@ -79,7 +88,9 @@ export function buildIntakePrompt(input: IntakeInput, retryNote: string | null =
     "- NEVER ask a question. Where information is missing, infer a sensible answer and record it as an assumption.",
     "- Whatever the person stated explicitly is a REQUIREMENT, not an assumption: put it in the PRD exactly as stated (scope, rules, edge cases,",
     "  error behaviour, formats) and do NOT list it as an assumption. Never write an assumption that contradicts or narrows what they stated;",
-    "  an assumption is only for what they left out. Copy each such stated rule, word for word, into \"statedRequirements\".",
+    input.quoteStatedRules === true
+      ? "  an assumption is only for what they left out. Copy each such stated rule, word for word, into \"statedRequirements\"."
+      : "  an assumption is only for what they left out.",
     "- Every inference you made is an assumption. Tag each one:",
     '  "safe"  = reversible, low-impact, a conventional default;',
     '  "risky" = would change scope, architecture, data handling, cost, or security if wrong.',
@@ -92,7 +103,7 @@ export function buildIntakePrompt(input: IntakeInput, retryNote: string | null =
     "- Links in the prompt that you cannot open are NOT to be guessed at: record an assumption saying so.",
     "",
     "JSON shape:",
-    SCHEMA_DESCRIPTION,
+    schemaDescription(input.quoteStatedRules === true),
     "",
     "=== THE PERSON'S PROMPT ===",
     input.prompt.trim(),
@@ -273,7 +284,8 @@ export async function runIntake(input: IntakeInput, deps: IntakeDeps): Promise<I
     try {
       const { prd: parsed, quotes } = parseIntakeReplyFull(call.outcome.text);
       const { prd: backstopped, upgraded } = applyRiskBackstop(normalisePlan(parsed, input.maxItems));
-      const tagged = withStatedRequirements(withRequest(backstopped, input.prompt), verifiedQuotes(input.prompt, quotes));
+      const withReq = withRequest(backstopped, input.prompt);
+      const tagged = input.quoteStatedRules === true ? withStatedRequirements(withReq, verifiedQuotes(input.prompt, quotes)) : withReq;
       await deps.events.emit("assumptions_generated", {
         total: tagged.assumptions.length,
         risky: tagged.assumptions.filter((a) => a.risk === "risky").length,
