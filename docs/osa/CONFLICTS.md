@@ -350,3 +350,54 @@ three switches explicitly to off, as asked. The file is git-excluded (machine-sp
 looked for, so a missing CBM or trim-1 binary neither fails nor warns. An enabled one whose configured binary path does not exist is
 a non-fatal warning (it never changes `ok` or the exit code), because the user asked for the feature and it will fall back. An
 unreadable project config is also only a warning in doctor. *(safe)*
+
+
+## Added during WS9 (the spec chain: Steps 6, 7, 8)
+
+**C-34 -- `~/osa-templates/` does not exist; the four templates were found in `~/Downloads/`.** The brief said to stop WS9 and name any
+missing template and not to recreate them from memory. None was recreated: `step6_lateral.md`, `step7_synthesis.md`,
+`step7_synthesis_filled_example.md` and `step8_validation_gate.md` exist, byte for byte as attached to the brief, in `~/Downloads/`, and
+were copied unchanged (`cmp` verified) into `templates/spec-chain/originals/`. Everything generalised was written from those files.
+*(safe -- the stop condition is about invented templates, not about which folder the real ones sit in)*
+
+**C-35 -- Default providers for the three steps.** Codex for Step 6 (the brief), then three different providers are mandatory, and only
+Claude Code and Codex CLI have built-in web search (Antigravity has none). Step 8's whole job is checking claims against live sources,
+Step 6 needs no web, and Step 7's sweeps are supplied by OSA's research module in the prompt. So: **Step 6 Codex, Step 7 Antigravity,
+Step 8 Claude Code**, all configurable (`specChain.step6Provider` / `step7Provider` / `step8Provider`). Trade-off recorded in the report: the
+spec now depends on Antigravity's long-form quality, and a user without Antigravity must set the three providers or `depth: "off"`.
+*(risky -- changes who writes the spec; reversible by config)*
+
+**C-36 -- "The Ultimate PRD becomes the spec" is implemented as a deterministic split, not another model call.** The generalised Step 7 asks
+for `## Thesis`, `## System Map`, `## State-of-the-Art Justification`, `## Build Context` and, LAST, `## Execution Spec`, ending with a
+`TOTAL_PHASES: N` line. Everything after `## Execution Spec` is written as `PHASE_1_SPEC.md` (it must contain Part A / Part B, which the
+build's two-executor rule needs); everything before it is `context.md`. The result then goes through the same checks as the single author's
+spec: two parts, no planted directives (retry once, then stop), documentation sources guaranteed, the same files and `spec_written` event.
+*(safe)*
+
+**C-37 -- Changes to the author's templates beyond what the brief listed, all needed to run them as text calls:** (a) Step 6 replies with
+`=== LATERAL_PRD_vN ===` sections instead of "creating files in my repository" (a text call returns text; OSA writes the files); (b) Step 7's
+deliverable gains the required section order, the `## Build Context` section and the `TOTAL_PHASES` line (see C-36); (c) Step 8's
+Verdict section must start with exactly one verdict word and give one plain-language sentence, because the file is what the person reads if
+the run halts; (d) `{{WEB_NOTE}}` states whether the step has live web search; (e) Step 8's "Spec Delta" replaces "Positioning Delta" as asked.
+The originals are kept in `templates/spec-chain/originals/` so every change is diffable. *(safe)*
+
+**C-38 -- How the boundary rule is declared.** "Applies only when the locked PRD declares that the build must sit next to an existing
+system." The PRD has no field for that, and adding one would change its schema and its hash format. A constraint starting with `Boundary:`
+is the declaration: intake is told to write exactly one when the person says the build must sit next to, extend or plug into an existing
+system (never otherwise), and the person can add or delete it at the lock. With no such line the rule is absent from every prompt (the
+deliverable is renumbered). *(safe)*
+
+**C-39 -- A halt is a modelled stop (exit 23), and the audit fails closed.** `KILL-AND-RESTART`, a second failed audit, an audit with no clear
+verdict after one retry, and an audit that cannot run at all (provider missing or signed out) all end the run at stage `spec`, exit 23, with
+`validation_gate.md` as the explanation (`summary_path`), the chain's artifacts committed, memory written, nothing built and no question
+asked. Not letting an unaudited plan through is the point of the gate; the cost is that a missing Step 8 provider stops the run, and the
+message says how to change it. *(risky -- a new way for a run to stop)*
+
+**C-40 -- `specChain.depth` defaults to `full`, so the pre-WS9 pipeline tests now say `off`.** About 35 existing tests exercise the single
+spec author and the lateral-architecture agent; they build their config through `legacyConfig()` (`depth: "off"`) and every assertion in
+them is unchanged. `agents.lateralArchitecture*` and the architecture-decision step apply only when the depth is `off`. The implication
+agent is kept and runs after Step 7 against the Ultimate PRD's context and spec. *(safe)*
+
+**C-41 -- Lateral PRDs reach Step 7 through the `ContextTrimmer` interface only.** The trimmer comes from the same resolver as every other
+handoff (`trim.enabled` off = the no-op trimmer, logged as `trim_skipped` with the label `lateral-prds`); nothing in `src/spec-chain/` imports trim-1.
+Model-written lateral PRDs are also screened for planted instructions and fenced as untrusted data, because they derive from web text. *(safe)*

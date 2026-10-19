@@ -24,8 +24,8 @@ osa "Build a command line tool that counts the words in text files and prints a 
 | 1 | **Intake** | A TL;DR (3-5 plain lines) and a *baby PRD*: problem, who it's for, in/out of scope, falsifiable acceptance criteria, constraints, research plan, and every **assumption** OSA had to make, tagged `[risky]` (would change scope, architecture, data, cost or security if wrong -- listed first) or `[safe]`. No questions are asked. |
 | 2 | **The lock** | The only human touchpoint: **Lock and run / Edit / Cancel.** *Edit* opens the PRD in your editor and re-shows it. On lock, the PRD is hashed (`prd_locked`) and committed. It is immutable from here: any later change is a hard failure (exit 20). |
 | 3 | **Research** | Runs unattended against the **locked** PRD: official documentation for every library/framework/API named (mandatory), arXiv + OpenAlex papers, public prior-art repos on GitHub -- then a **second AI on a different provider** checks the report against its sources. |
-| 4 | **Spec** | `context.md` + `PHASE_1_SPEC.md`, with documentation sources (a spec with none fails the phase). Gaps become logged *spec decisions*, never questions. |
-| 5 | **Agents** | A *lateral architecture* agent (independent provider) proposes a materially different design and the planner records which it chose and why; an *implication* agent turns second-order consequences into extra acceptance criteria / out-of-scope lines **in the spec** (never the PRD). |
+| 4 | **Spec chain** | Three independent steps on **three different providers** turn the locked PRD into the spec: **Step 6** writes lateral architecture PRDs (4, or 1 in `light` depth), **Step 7** synthesises them with the research into the **Ultimate PRD** (its Execution Spec becomes `PHASE_1_SPEC.md`, the rest `context.md`; documentation sources are required, a spec with none fails the phase), **Step 8** audits it claim by claim against primary sources. `CLEAR-TO-SHIP` -> build; `REPOSITION-REQUIRED` -> Step 7 once more with the audit fed in, then audit again; `KILL-AND-RESTART` or a second failed audit **halts the run** (exit 23) with `validation_gate.md` as the plain-language explanation. No question is ever asked. See "The spec chain" below. With `specChain.depth: "off"` this stage is the previous single spec author. |
+| 5 | **Agents** | (with `specChain.depth: "off"` only) a *lateral architecture* agent (independent provider) proposes a materially different design and the planner records which it chose and why. Always: an *implication* agent turns second-order consequences into extra acceptance criteria / out-of-scope lines **in the spec** (never the PRD). |
 | 6 | **Build** | The cross-provider dispatcher: per phase, executor / executor / reviewer turns across two providers, verified through git, file hashes and continuity checks. Around every phase: the PRD hash is re-verified, and **step 14** writes a trimmed handoff for the next phase plus a plain-language note for you. |
 | 7 | **Application check** | An agent *runs the finished project* in a disposable copy and tries each acceptance criterion. Unmet criteria **fail the run** (exit 24); a "met" without evidence doesn't count. |
 | 8 | **Summary + memory** | `runs/<id>/summary.md` (what was built, what was decided for you, what's uncertain, how it was checked) and facts saved to `.osa/memory/` for next time. |
@@ -56,6 +56,7 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "semanticScholar": false, "githubLookup": true, "crossProviderCheck": true,
                 "maxItems": 8, "batchSize": 4 },
   "trim":     { "enabled": false, "engine": "trim1", "binaryPath": "", "point": "balanced", "budgetTokens": 6000 },
+  "specChain": { "depth": "full", "step6Provider": "codex-cli", "step7Provider": "antigravity-cli", "step8Provider": "claude-code", "templatesDir": "" },
   "agents":   { "implication": true, "lateralArchitecture": true, "lateralArchitectureProvider": "codex",
                 "lateralArchitecturePinned": false, "application": true },
   "index":    { "enabled": true, "embedder": "local", "topK": 8, "engine": "lexical",
@@ -86,6 +87,20 @@ stop removed -- see `docs/osa/ATTRIBUTION.md`.
 
 The one place OSA touches the network itself is `src/research/net/` -- the only directory exempt from the old "zero
 network calls" boundary rule, and held to a stricter one (global `fetch` only, no HTTP library, no dependency).
+
+## The spec chain (Steps 6, 7, 8)
+
+Between the research and the build, the plan is made by three separate models and audited before anything is built:
+
+| Step | Writes | Default provider | Notes |
+|---|---|---|---|
+| 6 | `runs/<id>/spec/lateral/LATERAL_PRD_v1..4.md` | Codex CLI | solves **only** the locked PRD's bottleneck with distinct architectures; `light` writes 1 |
+| 7 | `runs/<id>/spec/ULTIMATE_PRD.md`, then `PHASE_1_SPEC.md` + `context.md` | Antigravity CLI | the "Frankenstein" synthesis; engineering and academic sweeps come from OSA's research module (provider web search is used only if the provider has it) |
+| 8 | `runs/<id>/spec/validation_gate.md` | Claude Code | implicit + explicit claim extraction, verified ✅ / ⚠️ / ❌ against ranked primary sources (official docs, maintainers' blogs, papers, your own stated evidence, reputable press), a five-minute contradiction simulation (`full` depth only), a latent-bottleneck inventory, a **Spec Delta**, and a verdict |
+
+The three must be **different providers** (the model that wrote an architecture never audits it); a configuration that repeats one fails when the config is read. Step 8 should be a provider with built-in web search (Claude Code or Codex CLI). The prompts are **editable template files**: `templates/spec-chain/step6_lateral.md`, `step7_synthesis.md`, `step8_validation_gate.md` (your originals are kept unchanged in `templates/spec-chain/originals/`); copy them somewhere and set `specChain.templatesDir` to change them. They are filled at run time from the locked PRD ({{BOTTLENECK}}, {{STACK}}, the documentation sources, the research report ...). The **boundary rule** (the build must sit next to an existing system and not replicate its core) appears in the prompts only when the locked PRD declares it: a constraint starting with `Boundary:` (intake writes one when you say the build must sit next to an existing system; you can add or delete the line at the lock).
+
+`specChain.depth`: **full** (default) = 4 lateral PRDs and the complete audit; **light** = 1 lateral PRD, no contradiction simulation; **off** = the previous behaviour (one spec author and one lateral-architecture review). Events: `spec_chain_step`, `lateral_prd_written`, `ultimate_prd_written`, `validation_verdict`, `spec_chain_halt`, each naming the providers used.
 
 ## Optional plug-ins: CBM code index, trim-1, quoted stated rules (all OFF by default)
 
