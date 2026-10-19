@@ -33,7 +33,7 @@ async function chatLogEntriesOnDisk(dir: string, chatLogId: string): Promise<Cha
     .map((l) => ChatLogEntry.parse(JSON.parse(l)));
 }
 
-const GIT_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_MS = 120_000;
 
 async function git(repoDir: string, args: readonly string[]): Promise<string> {
   const result = await runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS });

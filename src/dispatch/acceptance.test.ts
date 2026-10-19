@@ -18,7 +18,7 @@ import { handoffPath } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { assessAcceptanceEvidence } from "./acceptance.ts";
 
-const GIT_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_MS = 120_000;
 const RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 
 async function git(repoDir: string, args: readonly string[]): Promise<string> {

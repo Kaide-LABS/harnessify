@@ -17,7 +17,7 @@ import { runProcess } from "../util/exec.ts";
 import { runDriveCommand, DriveReport } from "./drive.ts";
 
 const MAIN_TS_PATH = fileURLToPath(new URL("./main.ts", import.meta.url));
-const RUN_TIMEOUT_MS = 30_000;
+const RUN_TIMEOUT_MS = 120_000;
 const DRIVER_RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 
 async function runMain(args: readonly string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> {

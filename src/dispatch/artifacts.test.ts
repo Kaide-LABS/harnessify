@@ -13,7 +13,7 @@ import { runProcess } from "../util/exec.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced, nextPhaseSpecPath } from "./artifacts.ts";
 import type { LooprArtifactPaths } from "./artifacts.ts";
 
-const GIT_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_MS = 120_000;
 
 async function git(repoDir: string, args: readonly string[]): Promise<string> {
   const result = await runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS });

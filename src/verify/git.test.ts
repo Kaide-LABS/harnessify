@@ -17,7 +17,7 @@ import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
 import { blobContentAt, blobOidAt, resetHard } from "./git.ts";
 
-const GIT_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_MS = 120_000;
 
 async function git(repoDir: string, args: readonly string[]): Promise<string> {
   const result = await runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS });

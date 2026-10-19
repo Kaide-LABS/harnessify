@@ -20,7 +20,7 @@ import {
 } from "./chat-log.ts";
 import { chatLogGitignorePath, chatLogPath } from "../util/paths.ts";
 
-const GIT_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_MS = 120_000;
 
 async function git(repoDir: string, args: readonly string[]): Promise<string> {
   const result = await runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS });

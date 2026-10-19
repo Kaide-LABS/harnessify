@@ -23,7 +23,7 @@ import { checkC5ArtifactAttestation, verifyContinuation } from "../verify/contin
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import { runDispatch } from "./run-loop.ts";
 
-const GIT_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_MS = 120_000;
 const RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 
 /**

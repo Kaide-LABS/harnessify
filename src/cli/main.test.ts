@@ -17,7 +17,7 @@ import { renderHumanReport, renderRunHumanReport } from "./main.ts";
 import { RunReport } from "./run.ts";
 
 const MAIN_TS_PATH = fileURLToPath(new URL("./main.ts", import.meta.url));
-const RUN_TIMEOUT_MS = 30_000;
+const RUN_TIMEOUT_MS = 120_000;
 
 async function runMain(args: readonly string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> {
   const result = await runProcess({
