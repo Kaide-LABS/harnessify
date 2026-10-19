@@ -310,3 +310,43 @@ CommonJS, shebangs, `fs.readFileSync` and exit codes, against the directive's pl
 person. The spec's raw decisions are now rewritten by one short model call (`plain-choices`, at most 8 bullets, code ticks
 stripped). If that call fails, the plain part says only how many technical decisions were made; the raw text appears **only**
 under "For engineers (technical detail)" at the end. *(safe)*
+
+
+## Added during WS10 (modular features: CBM and trim-1 off, one switch each)
+
+**C-27 -- The defaults flipped, so four existing tests that encoded the old defaults were updated (not weakened).** `trim.enabled`
+is now `false` (it was `true`); `index.engine` was already `lexical`; `intake.quoteStatedRules` is new and `false`. The one
+defaults assertion (`osa-config.test.ts`) now pins the new values. Three trim tests (`trim.test.ts`, two in `trim-live.test.ts`)
+exercise what happens when trim-1 is switched ON and used to get that from `defaultOsaConfig()`; they now say `enabled: true`
+explicitly and every assertion in them is unchanged (an explicit `enabled: false` still wins). My own `runIntake` quoting test
+sets `quoteStatedRules: true` the same way. *(safe)*
+
+**C-28 -- `DoctorReport` gains a third optional key, `features`.** The user wants `osa doctor` to report each feature as
+"disabled". As with `build` and `warnings` before it (J-02 of the test-hardening report) the pinned key-set test `AC3-c` was
+extended by that one key; it is still an exact-set equality. *(safe)*
+
+**C-29 -- What `intake.quoteStatedRules` switches off.** Only the behaviour of commit `5e7e1b9`: asking the model for
+`statedRequirements`, verifying the quotes against the prompt, and appending them as acceptance criteria. The *verbatim request
+section* in the PRD (`6cbef29`) and the intake rule "what the person stated is a requirement, not an assumption" (`23180a5`) cost no
+extra criteria and no extra call, so they stay on. *(safe)*
+
+**C-30 -- Which commands take the feature flags.** `osa "<prompt>"`, `osa search`, `osa doctor` and `osa features`. Not `osa index`
+(it only builds the lexical index), not `run`/`drive`/`evidence`/`mcp`. The MCP `code_search` tool reads `osa.config.json` only
+(an MCP call has no command line). A flag affects one command and writes nothing. *(safe)*
+
+**C-31 -- "No imports with side effects" is enforced by a test, not a convention.** `src/osa/modular-features.test.ts` walks the
+static import graph (`import … from`, `export … from`, bare `import "x"`; not `import type`, not dynamic `import()`) from every entry
+point -- CLI, MCP server, pipeline, searcher, trimmer resolver, doctor -- and fails if it reaches `src/trim/trim1.ts`,
+`src/code-index/cbm/**` or `src/code-index/fusion.ts`. The only places that load them are `import()` calls inside
+`createCodeSearcher` (when the engine is `cbm`) and `resolveTrimmerLazily` (when trim is enabled). A mutation check proves the
+walker would catch a planted static import. *(safe)*
+
+**C-32 -- The repository's own `osa.config.json` was invalid JSON.** The file created in the test-hardening round contained
+unescaped backslashes in `trim.binaryPath` (`"C:\Users\…"`), so every OSA run in this repository would have refused it. The new
+`osa doctor` feature report surfaced it as a warning ("could not be read"); it is rewritten with forward slashes and now sets all
+three switches explicitly to off, as asked. The file is git-excluded (machine-specific). *(safe)*
+
+**C-33 -- `osa doctor` and an ENABLED feature whose binary is missing.** A disabled feature is only reported: its binary is never
+looked for, so a missing CBM or trim-1 binary neither fails nor warns. An enabled one whose configured binary path does not exist is
+a non-fatal warning (it never changes `ok` or the exit code), because the user asked for the feature and it will fall back. An
+unreadable project config is also only a warning in doctor. *(safe)*

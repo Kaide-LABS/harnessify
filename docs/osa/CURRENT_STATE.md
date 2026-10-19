@@ -125,3 +125,17 @@ attribution trailers (B8).
 The repository has ~40 pre-existing *untracked* scratch files (`.step10_*.txt`, `.loopr-*.json`,
 `.claude/loopr-*/`, `docs/portfolio-entry.md`, ...) that predate this work. This effort never stages
 them; every commit adds explicit paths only.
+
+## 8. Optional plug-ins as of WS10 (added after the test-hardening round; the rows above describe the starting state)
+
+Three features are modular plug-ins, each with ONE switch, all **off by default**:
+
+| Feature | Switch | Flag | State by default |
+|---|---|---|---|
+| codebase-memory-mcp code index | `index.engine: "lexical" / "cbm"` | `--index-engine` | `lexical` (OSA's own index) |
+| trim-1 context trimmer | `trim.enabled` | `--trim` / `--no-trim` | `false` (no-op trimmer) |
+| quote stated rules into the criteria | `intake.quoteStatedRules` | `--quote-stated-rules` / `--no-quote-stated-rules` | `false` |
+
+Why off: CBM missed its pass bar (best confident-wrong 10 % against 2 %, 65 % abstentions, ~2x fewer tokens than grep + read at a 10-15 point accuracy cost, ~0 run-level saving on greenfield builds); trim-1 removed 0.3-2.8 % of a run; the quoted criteria were mostly trivial. Evidence: `docs/osa/TEST_REPORT.md` (Suites 1, 7, 9). They are switched off until they are optimised, not removed: flip a switch in `osa.config.json`, or pass the flag for one command, to run the eval again.
+
+What "off" guarantees: the feature's modules are never imported (`src/osa/modular-features.test.ts` walks the static import graph of every entry point), no binary is probed or spawned, no CBM session/daemon/index/shadow is created, no network or file activity from it. `osa features` shows each switch, its state and its source (`flag` > `config` > `default`); every run logs a `feature_state` event per switch; `osa doctor` reports them and never fails or warns about the binary of a disabled one. Token instrumentation (`token_breakdown`) is always on.

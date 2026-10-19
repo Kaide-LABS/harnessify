@@ -51,14 +51,15 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
 
 ```jsonc
 {
-  "intake":   { "autoLockWhenNoRisky": true },
+  "intake":   { "autoLockWhenNoRisky": true, "quoteStatedRules": false },
   "research": { "enabled": true, "docsRequired": true, "academic": true, "openalexMailto": "",
                 "semanticScholar": false, "githubLookup": true, "crossProviderCheck": true,
                 "maxItems": 8, "batchSize": 4 },
-  "trim":     { "enabled": true, "engine": "trim1", "binaryPath": "", "point": "balanced", "budgetTokens": 6000 },
+  "trim":     { "enabled": false, "engine": "trim1", "binaryPath": "", "point": "balanced", "budgetTokens": 6000 },
   "agents":   { "implication": true, "lateralArchitecture": true, "lateralArchitectureProvider": "codex",
                 "lateralArchitecturePinned": false, "application": true },
-  "index":    { "enabled": true, "embedder": "local", "topK": 8 },
+  "index":    { "enabled": true, "embedder": "local", "topK": 8, "engine": "lexical",
+                "cbm": { "binaryPath": "", "workDir": "", "indexMode": "full" } },
   "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
   "providers": { "pair": ["claude-code", "codex-cli"], "turnTimeoutMs": 1800000, "textTimeoutMs": 900000 }
   // optional: "providers.rolePins", "providers.modelOverrides", "agents.implicationProvider", "agents.applicationProvider"
@@ -86,19 +87,41 @@ stop removed -- see `docs/osa/ATTRIBUTION.md`.
 The one place OSA touches the network itself is `src/research/net/` -- the only directory exempt from the old "zero
 network calls" boundary rule, and held to a stricter one (global `fetch` only, no HTTP library, no dependency).
 
-## Context trimming (optional trim-1)
+## Optional plug-ins: CBM code index, trim-1, quoted stated rules (all OFF by default)
+
+Three features are plug-ins with **one switch each**. When a switch is off, **none of that feature's code runs**: its
+modules are not imported (a test proves no entry point can reach them), no binary is probed or spawned, no index or
+session is built, and nothing is written. Turning them off breaks and nags nothing: code search and the build-context
+injection use OSA's own lexical index, handoffs use the no-op trimmer, step 14 still writes the plain-language
+summary, and `osa doctor` neither fails nor warns about a missing binary. **Token instrumentation is not a feature and
+is always on** (`token_breakdown` per phase and per run).
+
+| Feature | Switch (`osa.config.json`) | Flag for one command | Why it is off |
+|---|---|---|---|
+| codebase-memory-mcp code index | `index.engine: "lexical" / "cbm"` (default `lexical`) | `--index-engine lexical / cbm` | missed its pass bar: best confident-wrong 10 % vs the 2 % target, ~2x fewer tokens than grep at a 10-15 point accuracy cost, ~0 saving on greenfield builds (`docs/osa/TEST_REPORT.md` Suite 7) |
+| trim-1 context trimmer | `trim.enabled: true / false` (default `false`) | `--trim` / `--no-trim` | saved 0.3-2.8 % of a run (Suite 1, 9) |
+| quote the person's stated rules into the acceptance criteria | `intake.quoteStatedRules: true / false` (default `false`) | `--quote-stated-rules` / `--no-quote-stated-rules` | most quoted criteria were trivial noise (Suite 9) |
+
+`osa features` lists each switch with its state and **where it was set** (`flag`, `config` or `default`); precedence is
+**flag > config > default**. The flags are accepted by `osa "<prompt>"`, `osa search`, `osa doctor` and `osa features`, so you can
+opt in, run the eval, and turn it off again without touching code or config (`osa "<prompt>" --trim --index-engine cbm`).
+Each run logs one `feature_state` event per switch (`feature`, `state`, `value`, `source`). To use CBM at all, install it as
+`docs/osa/CBM_NOTES.md` describes and set `index.cbm.binaryPath` and `index.cbm.workDir`.
+
+## Context trimming (trim-1, off by default)
 
 Handoff text between stages (research -> spec, phase N -> phase N+1) can be shortened by
-[trim-1](https://github.com/caveman-ai/trim-1) (Apache-2.0, ~1 MB, local, no network) if you install it
-(`go install github.com/caveman-ai/trim-1/cmd/trim@latest`, or set `trim.binaryPath`). Without it OSA uses a no-op
-trimmer and logs `trim_skipped` -- nothing is faked. The **locked PRD, the spec, acceptance criteria and `context.md`
+[trim-1](https://github.com/caveman-ai/trim-1) (Apache-2.0, ~1 MB, local, no network) when `trim.enabled` is true and
+you have installed it (`go install github.com/caveman-ai/trim-1/cmd/trim@latest`, or set `trim.binaryPath`). Without it
+(or with trim off) OSA uses a no-op trimmer and logs `trim_skipped` -- nothing is faked. The **locked PRD, the spec, acceptance criteria and `context.md`
 are never trimmed**, and paths, hashes, errors, URLs and test names always survive. Details: `docs/osa/TRIM1_NOTES.md`.
 
 ## Code index and project memory
 
 - `osa index` / `osa search "<query>"` and the `code_search` MCP tool: a local, incremental, offline index of your
   repo (`.osa/index`, git-ignored). It is lexical-semantic (identifier-aware, with related-concept expansion), **not** a neural
-  embedding. Build agents get the ranked "where to look first" list in their context before each phase.
+  embedding. Build agents get the ranked "where to look first" list in their context before each phase. This is the
+  default engine; the codebase-memory-mcp engine is the optional plug-in above.
 - `osa memory` and the `memory_read` / `memory_append` MCP tools: `.osa/memory/{decisions,conventions,failures,preferences}.md`,
   one fact per line, written at the end of each run from its record and read at the next intake. **Secrets are rejected**
   and reported, never stored.
