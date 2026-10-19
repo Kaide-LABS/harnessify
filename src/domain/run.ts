@@ -270,6 +270,8 @@ export interface RawInvocationResult {
   readonly stderr: string;
   readonly durationMs: number;
   readonly timedOut: boolean;
+  /** The process was stopped because it printed nothing at all within `firstOutputTimeoutMs` (it implies `timedOut`). */
+  readonly noOutput?: boolean;
 }
 
 /** The result of interpreting a turn: either a valid handoff record, or a modelled failure. */

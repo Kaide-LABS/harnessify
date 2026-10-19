@@ -66,7 +66,7 @@ function tryParseJsonlEvent(line: string): Record<string, unknown> | null {
  */
 export class CodexCliAdapter implements ProviderAdapter, TextCapableAdapter {
   readonly id: ProviderId = "codex-cli";
-  readonly textCapabilities: TextCapabilities = { webSearch: true, execute: true, webContainment: "read-only-files" };
+  readonly textCapabilities: TextCapabilities = { webSearch: true, execute: true, streamsOutput: true, webContainment: "read-only-files" };
 
   /** Delegates to the single, already-verified preflight assembly (FM9; PHASE_2_SPEC.md §1.5). */
   preflight(): Promise<PreflightReport> {

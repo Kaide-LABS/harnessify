@@ -131,3 +131,27 @@ test("makeTextCall refuses a web-search request on a provider without web search
   assert.match(r.outcome.failure?.message ?? "", /no built-in web search/);
   assert.equal(spawned, false);
 });
+
+test("makeTextCall passes the first-output window to a provider that streams (Codex, Antigravity) and NOT to one that prints once at the end (Claude Code); silence is labelled no_output", async () => {
+  const seen: Record<string, number | undefined> = {};
+  const { MemoryEventSink } = await import("../osa/events.ts");
+  const events = new MemoryEventSink();
+  const call = makeTextCall({
+    events,
+    runProcessFn: (o) => {
+      seen[o.command] = o.firstOutputTimeoutMs;
+      return Promise.resolve(raw({ timedOut: true, exitCode: null, noOutput: true }));
+    },
+  });
+  for (const p of ["claude-code", "codex-cli", "antigravity-cli"] as const) await call(p, req({ firstOutputTimeoutMs: 300_000 }), "window");
+  assert.equal(seen["claude"], undefined, "Claude's --output-format json prints only when finished: silence proves nothing");
+  assert.equal(seen["codex"], 300_000);
+  assert.equal(seen["agy"], 300_000);
+  const codex = events.events.filter((e) => e.data["purpose"] === "window").find((e) => e.data["provider"] === "codex-cli");
+  assert.equal(codex?.data["failureKind"], "no_output");
+  assert.match(String(codex?.data["failure"]), /printed nothing within the first-output window/);
+  // no window requested: nothing is passed
+  seen["codex"] = -1;
+  await call("codex-cli", req({}), "plain");
+  assert.equal(seen["codex"], undefined);
+});

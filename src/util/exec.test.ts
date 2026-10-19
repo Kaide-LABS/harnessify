@@ -291,6 +291,28 @@ test("[DET, FM7] a process that blocks past timeoutMs is killed and resolves wit
   assert.notEqual(result.exitCode, 0);
 });
 
+test("firstOutputTimeoutMs: a process that prints nothing within the window is stopped early (noOutput + timedOut); one that prints in time keeps its full timeout; absent = no window", async () => {
+  const silent = await runProcess({ command: process.execPath, args: ["-e", "setTimeout(() => {}, 60_000);"], cwd: process.cwd(), timeoutMs: 20_000, firstOutputTimeoutMs: 400 });
+  assert.equal(silent.noOutput, true);
+  assert.equal(silent.timedOut, true);
+  assert.ok(silent.durationMs < 15_000, `stopped at the window, not at the 20 s timeout (${String(silent.durationMs)} ms)`);
+  // output (even only on stderr) before the window disarms it: the process runs to completion
+  const talks = await runProcess({
+    command: process.execPath,
+    args: ["-e", "process.stderr.write('progress'); setTimeout(() => { process.stdout.write('done'); }, 3500);"],
+    cwd: process.cwd(),
+    timeoutMs: 20_000,
+    firstOutputTimeoutMs: 2500,
+  });
+  assert.equal(talks.noOutput, undefined);
+  assert.equal(talks.timedOut, false);
+  assert.equal(talks.stdout, "done");
+  // no window: a quiet-but-finishing process is untouched
+  const quiet = await runProcess({ command: process.execPath, args: ["-e", "setTimeout(() => { process.stdout.write('ok'); }, 700);"], cwd: process.cwd(), timeoutMs: 20_000 });
+  assert.equal(quiet.stdout, "ok");
+  assert.equal(quiet.noOutput, undefined);
+});
+
 test("[DET, FM7] stdin is closed immediately (never inherited) when no stdin payload is given, so a reading child sees EOF rather than hanging", async () => {
   const result = await runProcess({
     command: process.execPath,

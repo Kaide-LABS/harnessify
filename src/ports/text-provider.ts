@@ -27,6 +27,11 @@ export interface TextRequest {
    * `cwd` at a disposable copy of the repository. Callers must check {@link TextCapabilities.execute} first.
    */
   readonly execute?: boolean;
+  /**
+   * Stop the call if the provider prints nothing at all for this long (ms). Honoured only for a provider whose CLI streams progress
+   * ({@link TextCapabilities.streamsOutput}); for any other it is ignored, because silence proves nothing.
+   */
+  readonly firstOutputTimeoutMs?: number;
 }
 
 /** The result of interpreting a text call. `ok` iff `text` is non-null. */
@@ -41,7 +46,12 @@ export interface TextCapabilities {
   /** The provider CLI exposes a built-in web search / fetch tool in print mode. */
   readonly webSearch: boolean;
   /** The provider CLI can run shell commands in print mode when asked ({@link TextRequest.execute}). */
-  readonly execute: boolean;  /**
+  readonly execute: boolean;
+  /**
+   * The CLI prints progress (events) while it works, so total silence means it is hung. Claude Code's `--output-format json` prints once, at
+   * the very end, so it is NOT a streamer and a first-output window cannot be applied to it. Absent = false.
+   */
+  readonly streamsOutput?: boolean;  /**
    * What a WEB-ENABLED call can still reach on the local machine (Suite 2, live-verified): `no-file-access` = only web tools
    * exist (Claude Code); `read-only-files` = a read-only sandbox that still lets the model read files outside its working
    * directory (Codex CLI). Absent = assume the weaker `read-only-files`.

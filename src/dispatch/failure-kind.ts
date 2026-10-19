@@ -7,7 +7,7 @@
 import type { MultiLooprError } from "../domain/errors.ts";
 import type { ProviderId, RawInvocationResult } from "../domain/run.ts";
 
-export type FailureKind = "timeout" | "cli_missing" | "auth" | "rate_limit" | "malformed_output" | "nonzero_exit";
+export type FailureKind = "timeout" | "no_output" | "cli_missing" | "auth" | "rate_limit" | "malformed_output" | "nonzero_exit";
 
 export interface Classified {
   readonly kind: FailureKind;
@@ -41,6 +41,7 @@ const RATE_TEXT = [
 
 /** Classifies a failed provider process. Pure. `malformed` = the adapter judged an exit-0 reply unusable. */
 export function classifyFailure(raw: RawInvocationResult, opts: { readonly malformed?: boolean } = {}): Classified {
+  if (raw.noOutput === true) return { kind: "no_output", plain: "The AI provider printed nothing within the first-output window and was stopped." };
   if (raw.timedOut) return { kind: "timeout", plain: "The AI provider took too long to answer and was stopped." };
   const text = `${raw.stderr}\n${raw.stdout.slice(0, 4000)}`;
   if ((raw.exitCode === null && raw.signal === null) || raw.exitCode === 127 || raw.exitCode === 9009 || (raw.exitCode !== 0 && CLI_MISSING_TEXT.test(raw.stderr))) {

@@ -73,6 +73,12 @@ export interface RunProcessOptions {
    * codebase-memory-mcp): there is no `.cmd` shim to resolve, and "no shell, ever" is then literally true.
    */
   readonly noShellFallback?: boolean;
+  /**
+   * Stop the process when it has printed NOTHING (no stdout or stderr byte) this long after starting -- a CLI that streams progress
+   * but has gone silent is hung, and waiting out the whole `timeoutMs` for it wastes the run. Only meaningful for a CLI that streams;
+   * the result then carries `noOutput: true` (and `timedOut: true`). Absent = no such window.
+   */
+  readonly firstOutputTimeoutMs?: number;
 }
 
 const DEFAULT_MAX_OUTPUT_BYTES = 10_000_000;
@@ -263,10 +269,20 @@ function spawnOnce(
     let stdoutState: AccumState = { bytes: 0, truncated: false };
     let stderrState: AccumState = { bytes: 0, truncated: false };
 
+    let firstOutputTimer: NodeJS.Timeout | null = null;
+    let noOutput = false;
+    const sawOutput = (): void => {
+      if (firstOutputTimer !== null) {
+        clearTimeout(firstOutputTimer);
+        firstOutputTimer = null;
+      }
+    };
     child.stdout?.on("data", (chunk: Buffer) => {
+      sawOutput();
       stdoutState = appendChunk(stdoutChunks, chunk, stdoutState, maxOutputBytes, "stdout");
     });
     child.stderr?.on("data", (chunk: Buffer) => {
+      sawOutput();
       stderrState = appendChunk(stderrChunks, chunk, stderrState, maxOutputBytes, "stderr");
     });
 
@@ -277,13 +293,22 @@ function spawnOnce(
       child.stdin?.end();
     }
 
-    const killTimer: NodeJS.Timeout = setTimeout(() => {
+    const stop = (): void => {
       timedOut = true;
       child.kill("SIGTERM");
       sigkillTimer = setTimeout(() => {
         child.kill("SIGKILL");
       }, SIGKILL_GRACE_MS);
-    }, o.timeoutMs);
+    };
+    const killTimer: NodeJS.Timeout = setTimeout(stop, o.timeoutMs);
+    if (o.firstOutputTimeoutMs !== undefined && o.firstOutputTimeoutMs < o.timeoutMs) {
+      firstOutputTimer = setTimeout(() => {
+        firstOutputTimer = null;
+        noOutput = true;
+        clearTimeout(killTimer);
+        stop();
+      }, o.firstOutputTimeoutMs);
+    }
 
     function settle(exitCode: number | null, signal: NodeJS.Signals | null, stderrOverride?: string): void {
       if (settled) {
@@ -291,6 +316,7 @@ function spawnOnce(
       }
       settled = true;
       clearTimeout(killTimer);
+      sawOutput();
       if (sigkillTimer !== null) {
         clearTimeout(sigkillTimer);
       }
@@ -301,6 +327,7 @@ function spawnOnce(
         stderr: stderrOverride ?? Buffer.concat(stderrChunks).toString("utf8"),
         durationMs: Date.now() - start,
         timedOut,
+        ...(noOutput ? { noOutput: true } : {}),
       });
     }
 
@@ -313,6 +340,7 @@ function spawnOnce(
       if (relaunchArgs !== null) {
         settled = true;
         clearTimeout(killTimer);
+        sawOutput();
         if (sigkillTimer !== null) {
           clearTimeout(sigkillTimer);
         }

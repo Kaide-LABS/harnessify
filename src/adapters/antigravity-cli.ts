@@ -59,7 +59,7 @@ function parseEvent(line: string): Record<string, unknown> | null {
 export class AntigravityCliAdapter implements ProviderAdapter, TextCapableAdapter {
   readonly id: ProviderId = "antigravity-cli";
   /** No verified headless web-search tool exists for `agy` (docs/osa/CONFLICTS.md C-08); research routes elsewhere. */
-  readonly textCapabilities: TextCapabilities = { webSearch: false, execute: false };
+  readonly textCapabilities: TextCapabilities = { webSearch: false, execute: false, streamsOutput: true };
 
   preflight(): Promise<PreflightReport> {
     return buildProviderPreflightReport("antigravity-cli");
