@@ -6,9 +6,12 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import type { BabyPrd } from "../domain/intake.ts";
 import { StageError } from "../domain/errors.ts";
+import { OsaConfig } from "../domain/osa-config.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { TextCall, TextCallResult, TextRequest } from "../ports/text-provider.ts";
 import type { FetchFn } from "../research/net/http.ts";
+import { chainReply } from "../spec-chain/fixtures.test.ts";
+import type { ChainFakeOptions } from "../spec-chain/fixtures.test.ts";
 
 /** A valid PRD with one safe and (optionally) one risky assumption. */
 export function samplePrd(opts: { risky?: boolean } = {}): BabyPrd {
@@ -121,10 +124,15 @@ export interface Recorded {
   req: TextRequest;
 }
 
-export function fakeModel(opts: { docsType?: "official-docs" | "article"; crosscheck?: unknown; failPurposes?: Set<string>; prd?: BabyPrd; spec?: string; lateral?: unknown; decision?: string; implication?: unknown; application?: "pass" | "unmet" | "no-evidence" | "missing" } = {}): { call: TextCall; log: Recorded[] } {
+export function fakeModel(opts: { chain?: ChainFakeOptions; docsType?: "official-docs" | "article"; crosscheck?: unknown; failPurposes?: Set<string>; prd?: BabyPrd; spec?: string; lateral?: unknown; decision?: string; implication?: unknown; application?: "pass" | "unmet" | "no-evidence" | "missing" } = {}): { call: TextCall; log: Recorded[] } {
   const log: Recorded[] = [];
+  const chainState = { step7: 0, step8: 0 };
   const call: TextCall = (provider, req, purpose) => {
     log.push({ provider, purpose, req });
+    if (purpose.startsWith("spec-chain:")) {
+      if (opts.chain?.fail?.has(purpose)) return Promise.resolve({ provider, outcome: { ok: false as const, text: null, failure: new StageError("provider down") }, durationMs: 1 });
+      return Promise.resolve({ provider, outcome: { ok: true as const, text: chainReply(purpose, req.prompt, opts.chain ?? {}, chainState), failure: null }, durationMs: 1 });
+    }
     const ok = (text: string) => Promise.resolve({ provider, outcome: { ok: true as const, text, failure: null }, durationMs: 1 });
     if (opts.failPurposes?.has(purpose)) {
       return Promise.resolve({ provider, outcome: { ok: false as const, text: null, failure: new StageError("provider down") }, durationMs: 1 });
@@ -178,3 +186,8 @@ export function fakeModel(opts: { docsType?: "official-docs" | "article"; crossc
   return { call, log };
 }
 
+
+/** The pre-WS9 flow (one spec author, one lateral-architecture review): specChain.depth "off". The chain has its own tests (src/spec-chain). */
+export function legacyConfig(over: Record<string, unknown> = {}): OsaConfig {
+  return OsaConfig.parse({ ...over, specChain: { depth: "off" } });
+}

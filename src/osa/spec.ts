@@ -241,7 +241,15 @@ ${parsed.contextMd}`, input.prdMarkdown, input.events);
     }
   }
   if (parsed === null) throw new StageError(`The spec could not be written: ${lastError}`);
+  return finaliseSpec(input, parsed);
+}
 
+/**
+ * The deterministic end of the spec stage, shared by the single spec author and the spec chain (WS9): guarantees the documentation sources,
+ * fails a spec that cites none when documentation is required, appends the logged assumptions, and writes `context.md` and
+ * `PHASE_1_SPEC.md` under `runs/<id>/spec/`. Throws {@link StageError} loudly.
+ */
+export async function finaliseSpec(input: Pick<SpecStageInput, "repoDir" | "runId" | "docs" | "config" | "events">, parsed: ParsedSpecReply): Promise<SpecStageResult> {
   const withDocs = ensureDocSources(parsed.specMd, input.docs);
   if (input.config.research.docsRequired && input.config.research.enabled && withDocs.cited === 0) {
     throw new StageError("The spec cites zero documentation sources; a spec without any fails the phase.");
