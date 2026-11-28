@@ -54,7 +54,7 @@ const SeatShape = z.strictObject({ provider: z.string(), model: z.string().nulla
  * stage starts, so this is what the stage really used, not what the config file says now.
  */
 export const ResolvedSeats = z.strictObject({
-  /** Seat 0 then seat 1. Seat 1 writes the build, seat 0 reviews it. */
+  /** Seat 0 then seat 1. Seat 0 plans. Who builds and who reviews is in `build_author` / `build_reviewer` and `roles` (role pins can change it). */
   seats: z.tuple([SeatShape, SeatShape]),
   build_author: SeatShape.nullable(),
   build_reviewer: SeatShape.nullable(),
@@ -64,6 +64,8 @@ export const ResolvedSeats = z.strictObject({
   chosen_automatically: z.boolean(),
   /** The config file that was read, or null when there was none (defaults). */
   config_source: z.string().nullable(),
+  /** Every role (planner, researcher, crossChecker, builder, reviewer, lateralArchitecture, implication, application) as `provider (model)`, or null when switched off. Null object when the run recorded none. */
+  roles: z.record(z.string(), z.string().nullable()).nullable(),
   /** Set when a seat has no model named: it runs on the provider's own default, which may not be the model you expect. */
   model_note: z.string().nullable(),
   notes: z.array(z.string()),
@@ -258,6 +260,12 @@ function mergeCorrections(earlier: readonly StoredCorrection[], now: readonly St
   return out;
 }
 
+/** The `roles` table from a `seats_resolved` event, or null when absent or malformed. */
+function rolesFrom(v: unknown): Record<string, string | null> | null {
+  const r = z.record(z.string(), z.string().nullable()).safeParse(v);
+  return r.success ? r.data : null;
+}
+
 /** The seats the run last resolved, from its own events; null when it has not resolved any (or the file is unreadable). */
 export async function readResolvedSeats(repoDir: string, runId: string): Promise<ResolvedSeats | null> {
   let lines: string[];
@@ -300,6 +308,7 @@ export async function readResolvedSeats(repoDir: string, runId: string): Promise
     review_independence: typeof independence?.["level"] === "string" ? independence["level"] : null,
     chosen_automatically: resolved["auto"] === true,
     config_source: source,
+    roles: rolesFrom(resolved["roles"]),
     model_note: unnamed.length === 0 ? null : `No model is named for ${unnamed.join(" and ")}, so it runs on that provider's own default model. To pin one, set providers.seatModels in osa.config.json.`,
     notes: Array.isArray(resolved["notes"]) ? resolved["notes"].filter((n): n is string => typeof n === "string") : [],
   };
@@ -471,17 +480,42 @@ async function readEventNames(repoDir: string, runId: string): Promise<string[]>
 }
 
 /**
- * True when a run was stopped with osa_cancel after it had started work (its plan was locked) and before its build began. Such a run is not final:
- * osa_spec on the same run carries it on, keeping the research that finished. A discarded plan (never locked), a spec the person declined at the gate
- * (the run ended with a report, not a cancel) and a run whose build had begun are final.
+ * True when the run's spec was declined at the post-spec gate (osa_build or osa_spec with decision "cancel" while the run was waiting there). The
+ * pipeline then ends with a report, not a cancel (`result.cancelled` stays false), and records `prd_lock_cancelled`.
  */
-function cancelledBeforeBuild(result: z.infer<typeof ResultFile> | null, eventNames: readonly string[]): boolean {
-  return result !== null && result.cancelled && eventNames.includes("prd_locked") && !BUILD_BEGUN_EVENTS.some((e) => eventNames.includes(e));
+function declinedAtGate(result: z.infer<typeof ResultFile>, eventNames: readonly string[]): boolean {
+  return !result.cancelled && eventNames.includes("prd_lock_cancelled");
 }
 
-/** What to do next with a run that osa_cancel stopped before its build began; the exact arguments osa_spec needs. */
+/**
+ * True when a run was stopped after it had started work (its plan was locked) and before its build began, either with osa_cancel or by declining
+ * its spec at the gate. Such a run is not final: osa_spec on the same run carries it on (keeping the research that finished, and reusing a spec that
+ * was already written), and osa_build builds it straight from its saved spec. A discarded plan (never locked) and a run whose build had begun are final.
+ */
+function cancelledBeforeBuild(result: z.infer<typeof ResultFile> | null, eventNames: readonly string[]): boolean {
+  if (result === null || !eventNames.includes("prd_locked") || BUILD_BEGUN_EVENTS.some((e) => eventNames.includes(e))) return false;
+  return result.cancelled || declinedAtGate(result, eventNames);
+}
+
+/** What to do next with a run that was stopped or declined before its build began; the exact arguments osa_spec needs. */
 function carryOnAdvice(runId: string, request: PlanRequest): string {
-  return `It can be carried on instead of redone: with the person's go-ahead, call osa_spec again with run_id ${runId} and plan_sha256 ${request.plan_sha256}. Research items that already finished are not repeated; the rest of research and the spec are run again. Or call osa_plan to start from scratch.`;
+  return `It can be carried on instead of redone: with the person's go-ahead, call osa_spec again with run_id ${runId} and plan_sha256 ${request.plan_sha256}. Research items that already finished are not repeated; the rest of research and the spec are run again (a spec that was already written is reused). If its spec was already shown, osa_build with decision "lock" and that spec_sha256 builds it directly. Or call osa_plan to start from scratch.`;
+}
+
+/**
+ * The saved state of a run that was stopped or declined before its build began (see cancelledBeforeBuild), or null when the run is not in that
+ * situation. Its spec and gate record must still be on disk: osa_build then carries it on from the gate, like a run lost to a server restart.
+ */
+async function cancelledResumableState(repoDir: string, runId: string): Promise<ResumeState | null> {
+  if (pendingGates.has(runId) || jobs.has(runId)) return null;
+  const result = await readJson(`${runDir(repoDir, runId)}/mcp-result.json`, ResultFile);
+  if (!cancelledBeforeBuild(result, await readEventNames(repoDir, runId))) return null;
+  try {
+    await stat(specGateRecordPath(repoDir, runId));
+  } catch {
+    return null;
+  }
+  return readResumeState(repoDir, runId);
 }
 
 /**
@@ -665,7 +699,10 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
   const gate = pendingGates.get(input.run_id);
   // No gate in memory: the run may have been lost to a server restart while it waited, with its spec and saved state on disk. It is then carried on
   // from the gate, in a new job, instead of being redone.
-  const resumed = gate === undefined ? await resumableState(input.repo_dir, input.run_id) : null;
+  const lostAtGate = gate === undefined ? await resumableState(input.repo_dir, input.run_id) : null;
+  // Or the run was stopped (osa_cancel) or its spec declined at the gate before the build began: it is built from its saved spec, not redone.
+  const afterCancel = gate === undefined && lostAtGate === null ? await cancelledResumableState(input.repo_dir, input.run_id) : null;
+  const resumed = lostAtGate ?? afterCancel;
   // Or the build had already begun: it is carried on from the phase after the last one that finished.
   const resumedBuild = gate === undefined && resumed === null ? await resumableBuild(input.repo_dir, input.run_id) : null;
   const erroredBuild = gate === undefined && resumed === null && resumedBuild === null ? await erroredResumableBuild(input.repo_dir, input.run_id) : null;
@@ -691,7 +728,7 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     } else {
       await writeFile(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, JSON.stringify({ finished_at: new Date().toISOString(), report: null, error: null, cancelled: true }, null, 2) + "\n", "utf8");
     }
-    return { run_id: input.run_id, status: "cancelled", message: "The spec was declined; nothing was built. The research and spec are kept under runs/ for reference.", seats: null };
+    return { run_id: input.run_id, status: "cancelled", message: "The spec was declined; nothing was built. The research and spec are kept under runs/. The run is not final: once it has ended (osa_status), osa_build with decision \"lock\" and the same spec_sha256 builds it from this spec, or osa_spec carries it on (config changes, such as a different reviewer, are re-read).", seats: null };
   }
   let risky: string[] = [];
   try {
@@ -720,6 +757,7 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     const busy = [...jobs.values()].find((j) => normRepo(j.repoDir) === normRepo(input.repo_dir));
     if (busy !== undefined) return { refusal: `Run ${busy.runId} is still working in this repository (started ${busy.startedAt}). Wait for it to end (osa_status) before starting another.` };
     // The person's yes is this call (spec hash and risky assumptions checked above), so the carried-on run's gate approves at once.
+    if (afterCancel !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.cancelled.json`);
     if (erroredBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.errored.json`);
     if (pausedBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.paused.json`);
     await writeStoredCorrections(input.repo_dir, input.run_id, corrections);
@@ -735,7 +773,9 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
         ? `The paused build is resumed: phases 1 to ${String(finishedBefore)} had finished and are kept, and it carries on from phase ${String(finishedBefore + 1)}. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
       : resumedBuild !== null || erroredBuild !== null
         ? `The build is carried on: ${finishedBefore === 0 ? "no phase had finished, so it restarts from phase 1" : `phases 1 to ${String(finishedBefore)} had finished and are kept`}; work left by the interrupted phase is folded back and that phase is redone. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
-        : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.",
+        : afterCancel !== null
+          ? "The spec is confirmed. The run had been stopped or its spec declined before the build began, so it is carried on from its saved spec (the research and spec are not repeated; the cancel record is kept as mcp-result.cancelled.json) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status."
+          : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.",
     seats: await readResolvedSeats(input.repo_dir, input.run_id),
   };
 }
@@ -954,16 +994,18 @@ async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOut
     if (result.cancelled) return { run_id: runId, state: "cancelled", stage: startedWork ? stage : "plan", message: startedWork ? `The run was cancelled during the ${stage} stage. Work already committed stays in the repository; research and spec files are kept under runs/.${carryOn}` : "The plan was discarded; nothing was built.", recent_events: recent, report: null, summary_markdown: null, tldr: null, spec_sha256: null, risky_assumptions: [], defaulted_assumptions: [] };
     if (result.error !== null) return { run_id: runId, state: "stopped", stage, message: `The run stopped with an error: ${result.error}`, recent_events: recent, report: null, summary_markdown: null, tldr: null, spec_sha256: null, risky_assumptions: [], defaulted_assumptions: [] };
     const good = report?.ok === true;
+    // A spec declined at the gate is not final: say so, and give the spec hash osa_build needs to build it from the saved spec.
+    const declinedSha = !good && carryOn !== "" ? ((await readJson(specGateRecordPath(input.repo_dir, runId), SpecGateRecord))?.spec_gate_sha256 ?? null) : null;
     return {
       run_id: runId,
       state: good ? "finished" : "stopped",
       stage: report?.stage ?? stage,
-      message: good ? "The run finished. The report and the plain-language summary are attached." : `The run stopped: ${(report?.problems ?? []).join(" ") || "see the report"}`,
+      message: good ? "The run finished. The report and the plain-language summary are attached." : carryOn !== "" ? `The spec was declined at the gate; nothing was built.${carryOn}` : `The run stopped: ${(report?.problems ?? []).join(" ") || "see the report"}`,
       recent_events: recent,
       report: result.report,
       summary_markdown: summary,
       tldr: null,
-      spec_sha256: null,
+      spec_sha256: declinedSha,
       risky_assumptions: [],
       defaulted_assumptions: [],
     };

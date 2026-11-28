@@ -823,3 +823,75 @@ test("runTurn: the fallback runs unconditionally -- a turn reporting status bloc
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+// ---- audit turns (a later executor turn that finds nothing left to change) ----
+
+test("runTurn: a LATER executor turn that finds nothing to change and reports completed gets an explicit empty audit-pass commit instead of failing R3", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir, turnIndex: 1 });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const fakeRunProcess: typeof runProcess = async () => {
+      await writeHandoffRecord(path, draftFor(req, { branch: "main", head_before: artifacts.head, head_after: artifacts.head, commits: [] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] }));
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true, "the audit turn is accepted");
+    assert.equal(result.record?.status, "completed");
+    assert.equal(result.record?.repo.commits.length, 1, "exactly the empty marker commit");
+    assert.notEqual((await git(dir, ["rev-parse", "HEAD"])).trim(), artifacts.head);
+    assert.deepEqual(await changedPaths(dir, artifacts.head, "HEAD"), [], "the marker changes no file");
+    const message = (await commitMessages(dir, result.record?.repo.commits ?? []))[0] ?? "";
+    assert.match(message, /found nothing left to change/);
+    assert.match(message, /turn-index: 1/);
+    assert.equal((await checkCommitNeutrality(dir, result.record?.repo.commits ?? [])).clean, true, "the marker carries no AI attribution");
+    assert.match(result.record?.work_done ?? "", /empty audit-pass commit/);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: the audit marker is NOT given to the FIRST executor turn, a reviewer turn, a non-completed turn, or a turn that changed files or committed itself", async () => {
+  // turnIndex 0: still refused (a phase cannot be completed with no work at all) -- also covered by the older idle-turn test.
+  for (const variant of ["reviewer", "blocked"] as const) {
+    const dir = await freshRepo();
+    try {
+      await commitFile(dir, "foo.txt", "v0\n", "initial");
+      const artifacts = await writeLooprArtifacts(dir);
+      const req = baseReq({ repoDir: dir, turnIndex: 2, archetype: variant === "reviewer" ? "reviewer" : "executor" });
+      const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+      const fakeRunProcess: typeof runProcess = async () => {
+        const d = draftFor(req, { branch: "main", head_before: artifacts.head, head_after: artifacts.head, commits: [] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] });
+        await writeHandoffRecord(path, variant === "blocked" ? { ...d, status: "blocked" } : { ...d, role: "reviewer" });
+        return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+      };
+      const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+      assert.equal((await git(dir, ["rev-parse", "HEAD"])).trim(), artifacts.head, `${variant}: no commit was manufactured`);
+      if (variant === "reviewer") assert.equal(result.outcome.ok, false, "a reviewer turn with no commit is still refused");
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  }
+  // a later executor turn that really changed a file: the normal fallback commit, not an empty marker
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir, turnIndex: 1 });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const fakeRunProcess: typeof runProcess = async () => {
+      await writeFile(`${dir}/new.txt`, "real work\n", "utf8");
+      await writeHandoffRecord(path, draftFor(req, { branch: "main", head_before: artifacts.head, head_after: artifacts.head, commits: [] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] }));
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.equal(result.record?.repo.commits.length, 1, "one commit: the fallback capture only");
+    assert.deepEqual(await changedPaths(dir, artifacts.head, "HEAD"), ["new.txt"], "that commit carries the real file, so it is not an empty marker");
+    assert.doesNotMatch(result.record?.work_done ?? "", /audit-pass/);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

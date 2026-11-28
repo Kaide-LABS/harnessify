@@ -11,7 +11,7 @@ import type { ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
 import { OSA_DIR_NAME, chatLogPath, handoffPath } from "../util/paths.ts";
 import { assertNeutralCommits } from "../verify/commits.ts";
-import { stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
+import { commitEmpty, revParse, stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
 import { withoutOsaSecrets } from "../util/safe-env.ts";
 import { labelFailure } from "./failure-kind.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
@@ -96,6 +96,23 @@ export function buildFallbackCommitMessage(req: TurnRequest): string {
     "",
     "This is the fallback path: an agent is instructed to commit its own work, and normally does.",
     "Some sandboxed provider environments deny write access to .git and genuinely cannot.",
+    "",
+    `run-id: ${req.runId}`,
+    `phase: ${String(req.phase)}`,
+    `turn-index: ${String(req.turnIndex)}`,
+    `provider: ${req.provider}`,
+    `archetype: ${req.archetype}`,
+    "",
+  ].join("\n");
+}
+
+/** The neutral message of the empty "audit pass" commit (see {@link runTurn}). Carries the turn's identifying metadata, no attribution. */
+export function buildAuditMarkerCommitMessage(req: TurnRequest): string {
+  return [
+    "chore: executor turn audited the phase and found nothing left to change",
+    "",
+    "The dispatched agent re-checked the work already committed for this phase, found it complete, and had",
+    "no change to make. OSA recorded this empty commit so the turn leaves an explicit trace.",
     "",
     `run-id: ${req.runId}`,
     `phase: ${String(req.phase)}`,
@@ -257,6 +274,20 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
       return { outcome: { ok: false, record: null, failure }, record: null, chatLogWarnings };
     }
     throw err;
+  }
+
+  // An AUDIT turn: a LATER executor turn of a phase (turnIndex >= 1) that re-checked work the earlier turn already committed, found nothing to
+  // change, and honestly reports "completed". R3 ("completed implies a commit") exists to catch a turn that claims it finished while doing
+  // nothing, but the FIRST executor turn of a phase (turnIndex 0) is still held to it in full, so a phase can never be "completed" without any
+  // work at all. For a later turn, OSA records an explicit empty commit so the audit leaves a trace and R3 is satisfied honestly. A turn that
+  // reports anything but "completed", that changed files, that made its own commit, or that is a reviewer turn is untouched.
+  let auditMarked = false;
+  if (draft.status === "completed" && leftovers === null && req.archetype === "executor" && req.turnIndex >= 1 && (await revParse(req.repoDir, "HEAD")) === ground.headBefore) {
+    await commitEmpty(req.repoDir, buildAuditMarkerCommitMessage(req));
+    auditMarked = true;
+  }
+  if (auditMarked) {
+    draft = { ...draft, work_done: `${draft.work_done} (OSA note: this turn found nothing left to change; OSA recorded an empty audit-pass commit for it.)` };
   }
 
   let reconciled: HandoffRecord;

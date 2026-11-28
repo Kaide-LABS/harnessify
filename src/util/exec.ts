@@ -72,6 +72,27 @@ export function runCancelScope<T>(signal: AbortSignal, fn: () => Promise<T>): Pr
 }
 
 /**
+ * Waits `ms`, but rejects with `RunCancelledError` the moment the surrounding run is cancelled (or immediately if it already was), so a
+ * back-off wait never delays `osa_cancel`. Outside a cancel scope it is a plain timer.
+ */
+export function cancellableSleep(ms: number): Promise<void> {
+  const signal = cancelScope.getStore();
+  const cancelled = (): RunCancelledError => new RunCancelledError("The run was cancelled; no further attempt was made.");
+  if (signal?.aborted === true) return Promise.reject(cancelled());
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(cancelled());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
  * Stops a child and everything it started. On Windows the provider CLIs run under a `cmd.exe` shim, and `child.kill()` ends only the shim,
  * leaving the real process running, so the tree is taken down with `taskkill /T /F`. Elsewhere SIGKILL on the child.
  */

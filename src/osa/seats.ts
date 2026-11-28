@@ -220,6 +220,14 @@ export function modelFor(config: OsaConfig, provider: ProviderId, preferSeat: 0 
   return fromSeat ?? config.providers.modelOverrides?.[provider] ?? null;
 }
 
+/** The seat that plans: its own seat when the config gives it one (`providers.planner`), otherwise the build's seat 0. */
+export function plannerSeatOf(config: OsaConfig): Seat {
+  const own = config.providers.planner;
+  if (own !== undefined) return { provider: own.provider, model: own.model ?? config.providers.modelOverrides?.[own.provider] ?? null };
+  const provider = config.providers.pair[0];
+  return { provider, model: modelFor(config, provider, 0) };
+}
+
 /** A seat as one short label: `provider` or `provider (model)`. */
 export function seatKey(s: Seat): string {
   return s.model === null ? s.provider : `${s.provider} (${s.model})`;

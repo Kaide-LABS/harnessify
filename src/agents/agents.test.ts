@@ -24,14 +24,14 @@ const docs: DocsReport = { sources: [{ title: "Node docs", url: "https://nodejs.
 // ---------------------------------------------------------------- declarations
 
 test("each agent declares its inputs, outputs, provider key, config gate and event", () => {
-  assert.deepEqual(AGENT_SPECS.map((a) => a.name), ["lateral-architecture", "implication", "application"]);
+  assert.deepEqual(AGENT_SPECS.map((a) => a.name), ["lateral-architecture", "implication", "red-team", "application"]);
   for (const a of AGENT_SPECS) {
     assert.ok(a.inputs.length > 0 && a.outputs.length > 0 && a.description !== "");
-    assert.ok(["implication", "lateralArchitecture", "application"].includes(a.configGate));
+    assert.ok(["implication", "redTeam", "lateralArchitecture", "application"].includes(a.configGate));
     assert.ok(a.providerKey.endsWith("Provider"));
   }
   assert.equal(AGENT_SPECS.find((a) => a.name === "application")?.failureIsFatal, true);
-  assert.equal(defaultOsaConfig().agents.implication && defaultOsaConfig().agents.lateralArchitecture && defaultOsaConfig().agents.application, true, "all three default ON");
+  assert.equal(defaultOsaConfig().agents.implication && defaultOsaConfig().agents.lateralArchitecture && defaultOsaConfig().agents.application, true, "the original three default ON (the red team is opt-in, see red-team.test.ts)");
 });
 
 // ---------------------------------------------------------------- implication

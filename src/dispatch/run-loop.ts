@@ -33,7 +33,7 @@ import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
 import { handoffPath, repoRelToAbs } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
-import { runProcess } from "../util/exec.ts";
+import { cancellableSleep, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { TurnPlan } from "./plan.ts";
@@ -100,6 +100,10 @@ export interface RunDispatchDeps {
   readonly adapters?: Readonly<Partial<AdapterRegistry>>;
   readonly runProcessFn?: typeof runProcess;
   readonly preflightFn?: typeof runPreflight;
+  /** Waits before a network-outage re-run of a turn. Defaults to {@link cancellableSleep}; tests inject an instant one. */
+  readonly sleepFn?: (ms: number) => Promise<void>;
+  /** Overrides the back-off before each network-outage re-run (its length is the re-run count). Defaults to {@link NETWORK_RETRY_DELAYS_MS}. */
+  readonly networkRetryDelaysMs?: readonly number[];
 }
 
 /**
@@ -117,6 +121,31 @@ function buildMissingHandoffNote(): string {
       "work is only partly done.",
     "Whatever the failed attempt already wrote is still in the working tree, uncommitted; check it " +
       "and carry on from it rather than starting again.",
+  ].join("\n");
+}
+
+/**
+ * How long to wait before each re-run of a turn that was cut off by a network drop or a provider-side outage (see
+ * {@link isNetworkFailure}). The length is the number of re-runs. About five minutes in all: long enough to ride out a Wi-Fi blip or a gateway
+ * hiccup, short enough that a real, lasting outage still stops the run with its plain message.
+ */
+const NETWORK_RETRY_DELAYS_MS: readonly number[] = [30_000, 90_000, 180_000];
+
+/** True for a turn failure the classifier labelled `network`: the provider could not be reached, which says nothing about the work. */
+function isNetworkFailure(failure: unknown): boolean {
+  const details = (failure as { details?: Record<string, unknown> } | null | undefined)?.details;
+  return details?.["failureKind"] === "network";
+}
+
+/**
+ * The notice for a re-run after a network/provider outage cut a turn short. Whatever the cut-off attempt had already written is kept in the
+ * working tree (see the soft rewind at the call site), so the agent is told to check it and carry on.
+ */
+function buildNetworkRetryNote(): string {
+  return [
+    "RETRY NOTICE: your prior attempt was cut off by a network or provider outage before it could finish; it was not a problem with your work.",
+    "Whatever it already wrote is still in the working tree, uncommitted; check it and carry on from it rather than starting again. " +
+      "Write the hand-over record before you stop.",
   ].join("\n");
 }
 
@@ -437,6 +466,39 @@ async function runTurnLoop(
       roleTaskInstructions: roleInstructions,
     });
     warnings.push(...result.chatLogWarnings);
+
+    // A network drop or provider outage (the provider could not be reached) is not a verdict on the work, so the SAME turn is run again after
+    // a back-off instead of ending the run. Without this, a one-minute outage during the reviewer's turn stopped the whole phase and forced it to
+    // be rebuilt from scratch. Bounded (see NETWORK_RETRY_DELAYS_MS); every other failure kind -- timeout, auth, rate limit, bad output -- is
+    // untouched. The attempt's work is kept (soft rewind, as for a missing hand-over record) so the re-run's own commit covers it. The
+    // wait is cancellable, so osa_cancel is not delayed by it.
+    for (const delayMs of deps?.networkRetryDelaysMs ?? NETWORK_RETRY_DELAYS_MS) {
+      if (result.outcome.ok || !isNetworkFailure(result.outcome.failure)) {
+        break;
+      }
+      turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
+      warnings.push(
+        `Turn ${String(turnIndex)} (${slot.archetype}/${slot.provider}) could not reach its provider (a network drop or a provider-side outage); ` +
+          `waiting ${String(Math.round(delayMs / 1000))}s, then running it again.`,
+      );
+      await (deps?.sleepFn ?? cancellableSleep)(delayMs);
+      await resetSoft(config.repo_dir, prevRecord !== null ? prevRecord.repo.head_after : (slotHeadBefore as string));
+      turnIndex = attemptCounter;
+      attemptCounter += 1;
+      ({ result } = await dispatchOneAttempt({
+        config,
+        deps: buildTurnDeps(adapter, runProcessFn),
+        slot,
+        turnIndex,
+        specRef,
+        prevRecord,
+        diff,
+        nextArtifactPath,
+        retryNote: buildNetworkRetryNote(),
+        roleTaskInstructions: roleInstructions,
+      }));
+      warnings.push(...result.chatLogWarnings);
+    }
 
     // One bounded re-prompt when the turn ended without its hand-over record (almost always a
     // command left running in the background). Any other failure -- timeout, schema, boundary --

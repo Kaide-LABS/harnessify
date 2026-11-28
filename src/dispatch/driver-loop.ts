@@ -185,6 +185,8 @@ function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: strin
     ...(config.executor_prompt_path !== undefined ? { executor_prompt_path: config.executor_prompt_path } : {}),
     ...(config.reviewer_prompt_path !== undefined ? { reviewer_prompt_path: config.reviewer_prompt_path } : {}),
     ...(config.role_pins !== undefined ? { role_pins: config.role_pins } : {}),
+    ...(config.builder_model !== undefined ? { builder_model: config.builder_model } : {}),
+    ...(config.reviewer_model !== undefined ? { reviewer_model: config.reviewer_model } : {}),
   };
 }
 

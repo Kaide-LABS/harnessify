@@ -10,7 +10,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { StageError } from "../domain/errors.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
-import { modelFor } from "./seats.ts";
+import { plannerSeatOf } from "./seats.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import type { DocsReport } from "../research/docs.ts";
 import { repoRelToAbs } from "../util/paths.ts";
@@ -214,14 +214,14 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
   for (let attempt = 1; attempt <= 2 && parsed === null; attempt++) {
     const base = buildSpecPrompt(input);
     const call = await input.textCall(
-      input.config.providers.pair[0],
+      plannerSeatOf(input.config).provider,
       {
         prompt: note === null ? base : `${base}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\n${note}\nReply again with all four sections exactly as specified.`,
         cwd: input.repoDir,
         timeoutMs: input.config.providers.textTimeoutMs,
         tier: "research-grade",
         webSearch: false,
-        modelOverride: modelFor(input.config, input.config.providers.pair[0], 0),
+        modelOverride: plannerSeatOf(input.config).model,
       },
       "spec",
     );
@@ -363,7 +363,7 @@ export function renderDecisionSection(chosen: string, why: string, alternativeNa
  * if the planner cannot produce a valid decision -- recording the choice is the whole point of this step.
  */
 export async function runArchitectureDecision(i: ArchitectureDecisionInput): Promise<ArchitectureDecision & { contextMarkdown: string; specMarkdown: string }> {
-  const planner = i.config.providers.pair[0];
+  const planner = plannerSeatOf(i.config).provider;
   let note: string | null = null;
   let last = "no attempt was made";
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -375,7 +375,7 @@ export async function runArchitectureDecision(i: ArchitectureDecisionInput): Pro
         timeoutMs: i.config.providers.textTimeoutMs,
         tier: "research-grade",
         webSearch: false,
-        modelOverride: modelFor(i.config, planner, 0),
+        modelOverride: plannerSeatOf(i.config).model,
       },
       "architecture-decision",
     );

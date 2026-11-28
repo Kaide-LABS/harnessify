@@ -50,8 +50,11 @@ export function otherExecutorProvider(config: RunConfig, id: ProviderId): Provid
   return config.executor_providers.find((p) => p !== id) ?? id;
 }
 
+/** The fields of a {@link RunConfig} that decide who writes and who reviews. */
+export type TurnPlanInput = Pick<RunConfig, "executor_providers" | "seat_models" | "role_pins" | "reviewer_provider" | "builder_model" | "reviewer_model">;
+
 /** `true` iff `config.role_pins` pins `provider` to `role`. */
-function isPinned(config: RunConfig, provider: ProviderId, role: RolePin): boolean {
+function isPinned(config: TurnPlanInput, provider: ProviderId, role: RolePin): boolean {
   return config.role_pins?.[provider] === role;
 }
 
@@ -69,7 +72,7 @@ const SEAT_INDEXES: readonly SeatIndex[] = [0, 1];
  * same model; a reviewer on a different model of the same provider is an independent-enough review that is reported, not warned about.
  * Implements PHASE_3_SPEC.md §6.1, PHASE_7_SPEC.md §6.1.
  */
-export function planTurnSequence(config: RunConfig): readonly TurnPlan[] {
+export function planTurnSequence(config: TurnPlanInput): readonly TurnPlan[] {
   const seats = SEAT_INDEXES.map((i) => ({ provider: config.executor_providers[i], model: config.seat_models?.[i] ?? null }));
   const seat = (i: SeatIndex) => seats[i] as { provider: ProviderId; model: string | null };
 
@@ -97,12 +100,14 @@ export function planTurnSequence(config: RunConfig): readonly TurnPlan[] {
     reviewer = isPinned(config, seat(naive).provider, "executor") ? diffWriter : naive;
   }
 
+  // A role-level model (`builder_model` / `reviewer_model`) beats the seat's model, so the planner and the reviewer can share a provider on different models.
+  const modelOf = (archetype: "executor" | "reviewer", i: SeatIndex): string | null => (archetype === "executor" ? config.builder_model : config.reviewer_model) ?? seat(i).model;
   const slot = (archetype: "executor" | "reviewer", i: SeatIndex, own: boolean): TurnPlan => ({
     archetype,
     provider: seat(i).provider,
-    ...(seat(i).model !== null ? { model: seat(i).model as string } : {}),
+    ...(modelOf(archetype, i) !== null ? { model: modelOf(archetype, i) as string } : {}),
     reviewerReviewedOwnWork: own,
   });
-  const ownWork = seat(reviewer).provider === seat(diffWriter).provider && seat(reviewer).model === seat(diffWriter).model;
+  const ownWork = seat(reviewer).provider === seat(diffWriter).provider && modelOf("reviewer", reviewer) === modelOf("executor", diffWriter);
   return [slot("executor", execA, false), slot("executor", execB, false), slot("reviewer", reviewer, ownWork)];
 }

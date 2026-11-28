@@ -967,6 +967,144 @@ test("runDispatch: an adapter-reported failure (e.g. a timeout) on the first tur
   }
 });
 
+const CODEX_OUTAGE = "ERROR codex_models_manager: failed to refresh available models: unexpected status 502 Bad Gateway\nReconnecting... 5/5 (workspace routing discovery failed)";
+
+test("runDispatch: a reviewer turn cut off by a network/provider outage is waited on and run again in place -- the run completes without redoing the executor turns", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+    const sleeps: number[] = [];
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else if (step === 2 || step === 3) {
+        // the reviewer is cut off twice (the second wait is also inside the outage)
+        return { exitCode: 1, signal: null, stdout: "", stderr: CODEX_OUTAGE, durationMs: 1, timedOut: false };
+      } else {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "turn4");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 4, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const result = await runDispatch(config, {
+      adapters,
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      sleepFn: (ms) => {
+        sleeps.push(ms);
+        return Promise.resolve();
+      },
+      networkRetryDelaysMs: [10, 20, 30],
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(call, 5, "two executor turns, then the reviewer three times -- nothing re-run from scratch");
+    assert.deepStrictEqual(sleeps, [10, 20]);
+    assert.deepStrictEqual(
+      result.turns.map((t) => [t.turnIndex, t.archetype, t.status]),
+      [
+        [0, "executor", "completed"],
+        [1, "executor", "completed"],
+        [2, "reviewer", "failed"],
+        [3, "reviewer", "failed"],
+        [4, "reviewer", "completed"],
+      ],
+    );
+    assert.equal(result.warnings.filter((w) => w.includes("could not reach its provider")).length, 2);
+    assert.ok(claude.seenRequests[claude.seenRequests.length - 1]?.prompt.includes("cut off by a network or provider outage"));
+    assert.equal(await readRunLock(dir), null);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch: an outage that outlasts every wait stops the run with the plain 'could not be reached' message after exactly the bounded number of re-runs", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    let calls = 0;
+    const runProcessFn: typeof runProcess = () => {
+      calls += 1;
+      return Promise.resolve({ exitCode: 1, signal: null, stdout: "", stderr: "getaddrinfo ENOTFOUND api.anthropic.com", durationMs: 1, timedOut: false });
+    };
+
+    const result = await runDispatch(config, {
+      adapters,
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      sleepFn: () => Promise.resolve(),
+      networkRetryDelaysMs: [1, 1],
+    });
+
+    assert.equal(calls, 3, "the first attempt plus exactly two re-runs");
+    assert.equal(result.ok, false);
+    assert.ok(result.problems[0]?.includes("could not be reached"));
+    assert.equal(await readRunLock(dir), null);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch: failures that are NOT an outage (a rate limit, a plain error exit) are never re-run by the network retry", async () => {
+  for (const stderr of ["429 Too Many Requests: usage limit reached", "error: unexpected argument --foo"]) {
+    const dir = await freshRepoWithSpec();
+    try {
+      const claude = new RecordingFakeAdapter("claude-code");
+      const codex = new RecordingFakeAdapter("codex-cli");
+      const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+      let calls = 0;
+      const runProcessFn: typeof runProcess = () => {
+        calls += 1;
+        return Promise.resolve({ exitCode: 1, signal: null, stdout: "", stderr, durationMs: 1, timedOut: false });
+      };
+      const result = await runDispatch(baseConfig(dir), {
+        adapters,
+        runProcessFn,
+        preflightFn: fakeHealthyPreflight,
+        sleepFn: () => Promise.reject(new Error("must not wait")),
+        networkRetryDelaysMs: [1, 1],
+      });
+      assert.equal(calls, 1, stderr);
+      assert.equal(result.ok, false);
+    } finally {
+      await cleanup(dir);
+    }
+  }
+});
+
 test("runDispatch: an unexpected throw (BoundaryViolationError from assertNeutralCommits) still releases the lock", async () => {
   // §8 acceptance criterion #12 explicitly requires lock release to be verified for "an
   // unexpected throw", not only for the modelled RunResult-returning exit paths. run-loop.ts's own

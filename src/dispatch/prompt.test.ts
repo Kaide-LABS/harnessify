@@ -122,6 +122,15 @@ test("buildProtocolInstructions tells the turn to record every one of the three 
 
   // The phase spec's own sentence still carries the do-the-work mandate it always had.
   assert.ok(out.includes('Read the phase spec at repo-relative path "PHASE_2_SPEC.md", do the work it describes, and record it in artifacts_read.'));
+
+  // Regression: a Codex executor turn, told three times to record the phase spec in artifacts_read, twice wrote a record with the spec in spec_ref
+  // and only the baby PRD and context file in artifacts_read, and was refused (AC3). The field's own description now says artifacts_read must
+  // not be empty, must list all three files, and that spec_ref does not count as having read the spec.
+  const field = out.split("\n").find((line) => line.startsWith("- artifacts_read, artifacts_written:"));
+  assert.ok(field !== undefined, "expected the artifacts_read field description");
+  assert.ok(field.includes("artifacts_read must NOT be"), field);
+  assert.ok(field.includes("the phase spec, the baby PRD and the context file"), field);
+  assert.ok(field.includes("spec_ref names the phase spec but does not count as having read it"), field);
 });
 
 test("buildProtocolInstructions states schema_version's exact value shape: the bare integer, never a version string", () => {

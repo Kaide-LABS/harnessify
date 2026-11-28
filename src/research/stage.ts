@@ -128,7 +128,8 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
 
   const warnings: string[] = [];
   const hasWeb = input.hasWebSearch ?? defaultHasWebSearch;
-  const routing = chooseResearchProviders(config.providers.pair, hasWeb, input.hasWebSearch === undefined ? defaultNoFileAccess : () => false, config.providers.seatModels);
+  const pinOf = (r: { readonly provider: ProviderId; readonly model?: string | undefined } | undefined) => (r === undefined ? undefined : { provider: r.provider, model: r.model ?? config.providers.modelOverrides?.[r.provider] ?? null });
+  const routing = chooseResearchProviders(config.providers.pair, hasWeb, input.hasWebSearch === undefined ? defaultNoFileAccess : () => false, config.providers.seatModels, { researcher: pinOf(config.research.researcher), reviewer: pinOf(config.research.crossChecker) });
   const researcherSeat: Seat = { provider: routing.researcher, model: routing.researcherModel ?? config.providers.modelOverrides?.[routing.researcher] ?? null };
   const reviewerSeat: Seat = { provider: routing.reviewer, model: routing.reviewerModel ?? config.providers.modelOverrides?.[routing.reviewer] ?? null };
   const independence = independenceOf(researcherSeat, reviewerSeat, classifyModel);

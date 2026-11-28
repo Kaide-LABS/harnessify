@@ -4,7 +4,8 @@
 
 import { z } from "zod";
 import { ProviderIdSchema, RolePinSchema } from "./run.ts";
-import type { ProviderId } from "./run.ts";
+import type { ProviderId, RolePin } from "./run.ts";
+import { UsageError } from "./errors.ts";
 
 /** Short aliases accepted in config (the directive writes `"codex"`), normalised to canonical ids. */
 const PROVIDER_ALIASES: Readonly<Record<string, ProviderId>> = {
@@ -22,6 +23,40 @@ export const ProviderRefSchema = z.preprocess(
   (v) => (typeof v === "string" ? (PROVIDER_ALIASES[v] ?? v) : v),
   ProviderIdSchema,
 );
+
+/** One role's assignment: a provider and, optionally, a model (absent = that provider's own default). */
+export const RoleRefSchema = z.strictObject({
+  provider: ProviderRefSchema,
+  model: z.string().min(1).optional(),
+});
+export type RoleRef = z.infer<typeof RoleRefSchema>;
+
+/**
+ * Per-role assignments (`roles` in osa.config.json). Every role is optional; a role left out keeps the behaviour it had before `roles` existed.
+ * `roles` is expanded into the lower-level keys (`providers.pair`, `providers.seatModels`, `providers.rolePins`, `providers.builderModel`,
+ * `providers.reviewerModel`, `research.researcher`, `research.crossChecker`, `agents.*Provider`/`*Model`) by {@link applyRoles}, and wins over them.
+ */
+export const RolesConfig = z.strictObject({
+  /** Writes the plan and the spec. May be on any provider; it need not take part in the build. */
+  planner: RoleRefSchema.optional(),
+  /** Does the web research for the spec. Must have a built-in web search. */
+  researcher: RoleRefSchema.optional(),
+  /** Independently checks the research report against its cited sources. */
+  crossChecker: RoleRefSchema.optional(),
+  /** Writes the code in every build phase. */
+  builder: RoleRefSchema.optional(),
+  /** Reviews each phase's diff and writes the next phase spec. */
+  reviewer: RoleRefSchema.optional(),
+  /** Proposes a materially different architecture. */
+  lateralArchitecture: RoleRefSchema.optional(),
+  /** Attacks the spec for second-order consequences (before build). */
+  implication: RoleRefSchema.optional(),
+  /** Red team: tries to break the spec (constraint violations, abuse, failure under reality) before build. Naming this role switches the agent on. */
+  redTeam: RoleRefSchema.optional(),
+  /** Exercises the finished build against the acceptance criteria (after build). */
+  application: RoleRefSchema.optional(),
+});
+export type RolesConfig = z.infer<typeof RolesConfig>;
 
 /** Closed set of context-trimming engines. `trim1` degrades to the no-op trimmer when its binary is absent. */
 export const TRIM_ENGINES = ["trim1", "noop"] as const;
@@ -57,6 +92,10 @@ const ResearchConfig = z.strictObject({
   maxItems: z.number().int().min(1).max(64).default(8),
   /** Research agents dispatched concurrently per batch. */
   batchSize: z.number().int().min(1).max(16).default(4),
+  /** Pins who researches (and on which model). Absent = chosen from the two seats. The provider must have a built-in web search. */
+  researcher: RoleRefSchema.optional(),
+  /** Pins who cross-checks the research (and on which model). Absent = the other seat. */
+  crossChecker: RoleRefSchema.optional(),
 });
 
 const TrimConfig = z.strictObject({
@@ -79,6 +118,25 @@ const AgentsConfig = z.strictObject({
   implication: z.boolean().default(true),
   /** Default: the second seat's provider (an independent read of the spec). */
   implicationProvider: ProviderRefSchema.optional(),
+  /** The model for the implication agent. Absent = the model of the seat that provider holds (`providers.seatModels`), else that provider's default. */
+  implicationModel: z.string().min(1).optional(),
+  /** After the spec and the implication review, before build: an adversarial pass that tries to break the spec; findings become R<n> acceptance criteria / out-of-scope lines. OFF by default. */
+  redTeam: z.boolean().default(false),
+  /** Default: the second seat's provider. */
+  redTeamProvider: ProviderRefSchema.optional(),
+  /** The model for the red team. Absent = the model of the seat that provider holds, else that provider's default. */
+  redTeamModel: z.string().min(1).optional(),
+  /** The customisation layer over the red team's built-in template prompt (see src/agents/red-team.ts for the layers). */
+  redTeamPrompt: z
+    .strictObject({
+      /** Repo-relative path of a template that REPLACES the built-in role prompt. Keep {{FOCUS_AREAS}} and {{EXTRA_INSTRUCTIONS}} in it. */
+      templateFile: z.string().min(1).optional(),
+      /** Free text for where the template says {{EXTRA_INSTRUCTIONS}}. */
+      extraInstructions: z.string().max(8000).default(""),
+      /** Areas to attack hardest; listed where the template says {{FOCUS_AREAS}}. */
+      focus: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+    })
+    .prefault({}),
   /** Proposes a materially different architecture; the planner records which was chosen and why. */
   lateralArchitecture: z.boolean().default(true),
   /**
@@ -93,6 +151,8 @@ const AgentsConfig = z.strictObject({
   application: z.boolean().default(true),
   /** Default: the provider of the pair that can run commands, preferring `providers.pair[1]`. */
   applicationProvider: ProviderRefSchema.optional(),
+  /** The model for the application agent. Absent = the model of the seat that provider holds (`providers.seatModels`), else that provider's default. */
+  applicationModel: z.string().min(1).optional(),
 });
 
 const IndexConfig = z.strictObject({
@@ -196,6 +256,11 @@ const ProvidersConfig = z.strictObject({
    * weak review is reported in the log and the run summary, with advice on how to make it more independent.
    */
   independence: z.enum(["auto", "off"]).default("auto"),
+  /**
+   * The planner's own seat, when it is not one of the two build seats. Absent = the planner is `pair[0]`. Set by {@link applyRoles}
+   * when `roles` puts the builder and the reviewer on providers other than the planner's.
+   */
+  planner: RoleRefSchema.optional(),
   /** Optional exclusive-role pins, same semantics as RunConfig.role_pins. */
   rolePins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
   /**
@@ -204,6 +269,10 @@ const ProvidersConfig = z.strictObject({
    * Codex default the account no longer supports.
    */
   modelOverrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
+  /** The model for every builder (executor) turn, whichever seat writes it. Absent = that seat's model (`seatModels`). */
+  builderModel: z.string().min(1).optional(),
+  /** The model for the build reviewer turn, whichever seat reviews. Absent = that seat's model (`seatModels`). Lets the planner and the reviewer share a provider on different models. */
+  reviewerModel: z.string().min(1).optional(),
   /** Per-turn timeout for build-phase turns. */
   turnTimeoutMs: z.number().int().min(1000).max(7_200_000).default(1_800_000),
   /** Timeout for intake / research / agent text calls. */
@@ -220,6 +289,8 @@ export const OsaConfig = z
     index: IndexConfig.prefault({}),
     memory: MemoryConfig.prefault({}),
     providers: ProvidersConfig.prefault({}),
+    /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
+    roles: RolesConfig.optional(),
   });
 
 /** The parsed (defaults applied) configuration. */
@@ -228,4 +299,78 @@ export type OsaConfig = z.infer<typeof OsaConfig>;
 /** The all-defaults configuration. */
 export function defaultOsaConfig(): OsaConfig {
   return OsaConfig.parse({});
+}
+
+/** True when `roles` names the planner, builder or reviewer, i.e. the seats come from `roles` and OSA must not choose them from what is installed. */
+export function rolesSetSeats(config: OsaConfig): boolean {
+  const r = config.roles;
+  return r !== undefined && (r.planner !== undefined || r.builder !== undefined || r.reviewer !== undefined);
+}
+
+/**
+ * Expands `roles` into the lower-level keys the engine reads. Pure; returns the config unchanged when `roles` is absent. Where `roles` and a
+ * lower-level key both say something, `roles` wins.
+ *
+ * The build runs on two seats. When the planner's provider is one of them it is seat 0. When the builder and the reviewer are BOTH named on
+ * other providers, they make up the two seats (reviewer first, builder second) and the planner gets its own seat, `providers.planner`, so
+ * planner, builder and reviewer may be on any providers. Models are set per role: `builderModel` / `reviewerModel` override the seat model,
+ * so two roles can share a provider on different models.
+ */
+export function applyRoles(config: OsaConfig): OsaConfig {
+  const roles = config.roles;
+  if (roles === undefined) return config;
+  let providers: OsaConfig["providers"] = config.providers;
+  let research: OsaConfig["research"] = config.research;
+  let agents: OsaConfig["agents"] = config.agents;
+
+  if (rolesSetSeats(config)) {
+    const legacyPair = config.providers.pair;
+    const legacyModels = config.providers.seatModels;
+    const planner: { provider: ProviderId; model: string | null } = roles.planner !== undefined ? { provider: roles.planner.provider, model: roles.planner.model ?? null } : { provider: legacyPair[0], model: legacyModels[0] };
+    const builder = roles.builder;
+    const reviewer = roles.reviewer;
+
+    // The planner takes no part in the build when both build roles are named and neither is on its provider.
+    const apart = builder !== undefined && reviewer !== undefined && builder.provider !== planner.provider && reviewer.provider !== planner.provider;
+
+    let pair: [ProviderId, ProviderId];
+    let seatModels: [string | null, string | null];
+    if (apart) {
+      pair = [reviewer.provider, builder.provider];
+      seatModels = [reviewer.model ?? null, builder.model ?? null];
+    } else {
+      const others = [builder?.provider, reviewer?.provider].filter((p): p is ProviderId => p !== undefined && p !== planner.provider);
+      const other: ProviderId = others[0] ?? (builder === undefined && reviewer === undefined ? legacyPair[1] : planner.provider);
+      pair = [planner.provider, other];
+      const otherModel = (builder?.provider === other ? builder.model : undefined) ?? (reviewer?.provider === other ? reviewer.model : undefined) ?? null;
+      seatModels = [planner.model, otherModel];
+    }
+
+    let rolePins: Partial<Record<ProviderId, RolePin>> | undefined;
+    if (pair[0] !== pair[1]) {
+      rolePins = {};
+      if (builder !== undefined) rolePins[builder.provider] = "executor";
+      if (reviewer !== undefined) rolePins[reviewer.provider] = "reviewer";
+    }
+
+    const { rolePins: _legacyPins, planner: _legacyPlanner, ...rest } = providers;
+    const plannerSeat: RoleRef | undefined = apart ? { provider: planner.provider, ...(planner.model !== null ? { model: planner.model } : {}) } : undefined;
+    providers = { ...rest, pair, seatModels, ...(rolePins !== undefined ? { rolePins } : {}), ...(plannerSeat !== undefined ? { planner: plannerSeat } : {}) };
+  }
+  if (roles.builder?.model !== undefined) providers = { ...providers, builderModel: roles.builder.model };
+  if (roles.reviewer?.model !== undefined) providers = { ...providers, reviewerModel: roles.reviewer.model };
+
+  if (roles.researcher !== undefined) research = { ...research, researcher: roles.researcher };
+  if (roles.crossChecker !== undefined) research = { ...research, crossChecker: roles.crossChecker };
+
+  const agent = (r: RoleRef | undefined, providerKey: "lateralArchitectureProvider" | "implicationProvider" | "applicationProvider", modelKey: "lateralArchitectureModel" | "implicationModel" | "applicationModel"): Partial<OsaConfig["agents"]> =>
+    r === undefined ? {} : { [providerKey]: r.provider, ...(r.model !== undefined ? { [modelKey]: r.model } : {}) };
+  agents = {
+    ...agents,
+    ...agent(roles.lateralArchitecture, "lateralArchitectureProvider", "lateralArchitectureModel"),
+    ...agent(roles.implication, "implicationProvider", "implicationModel"),
+    ...agent(roles.application, "applicationProvider", "applicationModel"),
+    ...(roles.redTeam !== undefined ? { redTeam: true, redTeamProvider: roles.redTeam.provider, ...(roles.redTeam.model !== undefined ? { redTeamModel: roles.redTeam.model } : {}) } : {}),
+  };
+  return { ...config, providers, research, agents };
 }

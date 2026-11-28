@@ -139,6 +139,39 @@ the second turn, whose work seat 0 then reviews. A seat is a provider **and a mo
   different family or a stronger model is better, and why OSA tells you when it could not arrange one.
 - The same rule picks the **lateral architecture** agent's seat, the research cross-check's reviewer, and the other agents.
 
+### Per-role assignment (`roles`) and the red team
+
+`roles` assigns a provider and a model to each job separately. It is expanded into the lower-level keys above, and wins over them
+(OSA warns if you set both).
+
+```jsonc
+{
+  "roles": {
+    "planner":      { "provider": "claude", "model": "opus" },    // writes the plan and spec
+    "researcher":   { "provider": "claude", "model": "sonnet" },  // needs a provider with web search
+    "crossChecker": { "provider": "claude", "model": "opus" },    // checks the research report against its sources
+    "builder":      { "provider": "codex" },                      // writes the code in every build phase
+    "reviewer":     { "provider": "claude", "model": "sonnet" },  // reviews each phase's diff
+    "lateralArchitecture": { "provider": "codex" },
+    "implication":  { "provider": "claude", "model": "opus" },
+    "redTeam":      { "provider": "claude", "model": "opus" },    // naming it switches the red team on
+    "application":  { "provider": "claude", "model": "opus" }
+  }
+}
+```
+
+Every role is optional; one you leave out behaves as before. Each role may be on any provider: the build runs on the builder's and the
+reviewer's seats, and a planner on a third provider simply plans without taking part in the build. The planner and the reviewer can share
+a provider on different models (`providers.reviewerModel`). `osa_status` / `osa_plan` show every role as `provider (model)` under
+`seats.roles`.
+
+**Red team** (`agents.redTeam`, off by default). After the spec and the implication review it tries to BREAK the spec; material findings become
+`R<n>` acceptance criteria or out-of-scope lines in the spec, and the application check verifies the `R<n>` criteria after the build. Its prompt
+has four layers: a fixed frame, the **role** (customisable), a fixed JSON contract, and the fixed inputs. Customise the role with
+`agents.redTeamPrompt`: `templateFile` (a repo-relative file replacing the built-in role prompt; keep `{{FOCUS_AREAS}}` and
+`{{EXTRA_INSTRUCTIONS}}` in it), `focus` (areas to attack hardest) and `extraInstructions`. The built-in template is
+`DEFAULT_RED_TEAM_TEMPLATE` in `src/agents/red-team.ts`; copy it to start. A missing or oversized template fails before any work starts.
+
 | Tool | Notes |
 |---|---|
 | Claude Code | web search; model aliases `opus`/`sonnet`/`haiku` known to OSA |

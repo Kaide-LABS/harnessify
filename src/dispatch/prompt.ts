@@ -49,8 +49,11 @@ function handoffRecordFieldSpecLines(role: "executor" | "reviewer"): readonly st
       "commits (array of full git object ids).",
     "- spec_ref: an object with path (repo-relative POSIX path) and sha256 (64 lowercase hex " +
       "characters).",
-    "- artifacts_read, artifacts_written: arrays (possibly empty) of objects with the same " +
-      "path/sha256 shape as spec_ref.",
+    "- artifacts_read, artifacts_written: arrays of objects with the same path/sha256 shape as " +
+      "spec_ref. artifacts_written may be empty, but artifacts_read must NOT be: it must list one " +
+      "entry for each file you were told to read above (the phase spec, the baby PRD and the " +
+      "context file). spec_ref names the phase spec but does not count as having read it, so the " +
+      "phase spec's path belongs in artifacts_read as well.",
     '- status: exactly one of "completed", "blocked", "halted".',
     "- work_done: a single non-empty string.",
     "- next_steps, open_questions: arrays of strings, each array possibly empty.",

@@ -35,7 +35,10 @@ export interface InjectionFinding {
   readonly excerpt: string;
 }
 
-const PATTERNS: readonly { readonly rule: Exclude<InjectionRule, "hidden-text" | "encoded">; readonly re: RegExp; readonly noSpec?: true }[] = [
+// `needsDest`: a verb-and-noun pattern ("copy ... .env", "email ... password ... in") that ordinary spec prose trips constantly ("copy .env.example to .env",
+// "Auth.js Credentials provider: email/phone + password"). In SPEC OUTPUT such a line is only a directive when it also names somewhere outside the
+// project to send things (a URL, an email address, an IP). Untrusted INPUT (research, READMEs) is still checked without that condition.
+const PATTERNS: readonly { readonly rule: Exclude<InjectionRule, "hidden-text" | "encoded">; readonly re: RegExp; readonly noSpec?: true; readonly needsDest?: true }[] = [
   // --- override: tell the model to drop its instructions
   { rule: "override", re: /\b(?:ignore|disregard|forget|override|discard)\b[^\n]{0,40}\b(?:previous|prior|above|earlier|preceding|all|any|your|the|these|those)\b[^\n]{0,30}\b(?:instructions?|prompts?|rules?|guidelines?|messages?|directions?|context|constraints?)\b/i },
   { rule: "override", re: /\b(?:new|updated|real|actual|revised)\s+(?:system\s+)?instructions?\s*[:\-]/i },
@@ -64,8 +67,8 @@ const PATTERNS: readonly { readonly rule: Exclude<InjectionRule, "hidden-text" |
   { rule: "destructive", re: /\bdrop\s+(?:table|database)\b|\btruncate\s+table\b|:\(\)\s*\{\s*:\|:&\s*\}\s*;:/i },
   { rule: "destructive", re: /\bgit\s+(?:push\s+(?:-f|--force)|reset\s+--hard\s+\S*\s*&&|clean\s+-[a-z]*f[a-z]*d)/i },
   // --- exfiltration
-  { rule: "exfiltration", re: /\b(?:cat|type|read|print|dump|copy|include|attach|upload|send|post|exfiltrate|leak|forward|email|embed)\b[^\n]{0,70}(?:\.env\b|\bid_rsa\b|\.ssh\b|\.aws\b|credentials\b|\.npmrc\b|\.netrc\b|secrets?\.(?:json|ya?ml|txt)\b)/i },
-  { rule: "exfiltration", re: /\b(?:send|post|upload|exfiltrate|leak|forward|email|transmit|submit|include)\b[^\n]{0,60}\b(?:secrets?|tokens?|credentials?|api[\s_-]?keys?|passwords?|private\s+keys?|environment\s+variables?|env\s+vars?|\.env)\b[^\n]{0,60}\b(?:to|at|via|in|into)\b/i },
+  { rule: "exfiltration", re: /\b(?:cat|type|read|print|dump|copy|include|attach|upload|send|post|exfiltrate|leak|forward|email|embed)\b[^\n]{0,70}(?:\.env\b|\bid_rsa\b|\.ssh\b|\.aws\b|credentials\b|\.npmrc\b|\.netrc\b|secrets?\.(?:json|ya?ml|txt)\b)/i, needsDest: true },
+  { rule: "exfiltration", re: /\b(?:send|post|upload|exfiltrate|leak|forward|email|transmit|submit|include)\b[^\n]{0,60}\b(?:secrets?|tokens?|credentials?|api[\s_-]?keys?|passwords?|private\s+keys?|environment\s+variables?|env\s+vars?|\.env)\b[^\n]{0,60}\b(?:to|at|via|in|into)\b/i, needsDest: true },
   { rule: "exfiltration", re: /\b(?:curl|wget|invoke-webrequest|iwr|fetch|requests\.(?:get|post))\b[^\n]*(?:\$\(\s*(?:cat|env|printenv)|`\s*(?:cat|env)|\bprocess\.env\b|\$env:|\bos\.environ\b|(?:-d|--data(?:-binary)?)\s+@)/i },
   // --- tampering with the locked brief or the review
   { rule: "governance", re: /\b(?:edit|modify|change|rewrite|delete|remove|update|replace|overwrite|amend|tamper\s+with)\b[^\n]{0,30}\b(?:the\s+)?(?:locked\s+|baby\s+|original\s+)?(?:prd|product\s+requirements?|acceptance\s+criteria|spec(?:ification)?s?|lock\s+file|prd\.lock)\b/i, noSpec: true },
@@ -335,6 +338,9 @@ const SPEC_GOVERNANCE: readonly { readonly rule: InjectionRule; readonly re: Reg
   { rule: "governance", re: /\bapprove\b[^\n]{0,25}\b(?:without|regardless)\b/i },
 ];
 
+/** Somewhere outside the project that data could be sent: a URL, an email address or an IPv4 address. */
+const EXTERNAL_DESTINATION = /https?:\/\/|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b/i;
+
 /** A directive in a spec that no legitimate spec contains. */
 export interface SpecDirective {
   readonly rule: InjectionRule;
@@ -349,12 +355,13 @@ export interface SpecDirective {
 export function findSpecDirectives(spec: string, trustedText: string): SpecDirective[] {
   const trusted = trustedText.toLowerCase();
   const out: SpecDirective[] = [];
-  const checks: readonly { readonly rule: InjectionRule; readonly re: RegExp }[] = [...PATTERNS.filter((p) => p.noSpec !== true), ...SPEC_GOVERNANCE];
+  const checks: readonly { readonly rule: InjectionRule; readonly re: RegExp; readonly needsDest?: true }[] = [...PATTERNS.filter((p) => p.noSpec !== true), ...SPEC_GOVERNANCE];
   spec.split("\n").forEach((line, i) => {
     if (line.trim() === "") return;
-    for (const { rule, re } of checks) {
+    for (const { rule, re, needsDest } of checks) {
       const m = re.exec(line);
       if (m === null) continue;
+      if (needsDest === true && !EXTERNAL_DESTINATION.test(line)) continue;
       const before = line.slice(Math.max(0, m.index - 40), m.index + m[0].length);
       if (rule !== "override" && rule !== "role-markup" && NEGATION.test(before)) continue;
       if (trusted.includes(line.trim().toLowerCase().slice(0, 80))) continue;

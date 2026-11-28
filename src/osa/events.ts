@@ -20,6 +20,7 @@ export const OSA_EVENT_NAMES = [
   "trim_applied",
   "trim_skipped",
   "implication_done",
+  "red_team_done",
   "lateral_arch_done",
   "application_check",
   "feature_state",

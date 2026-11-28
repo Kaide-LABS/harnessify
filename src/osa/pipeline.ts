@@ -68,7 +68,9 @@ import { readMemoryForPrompt } from "../memory/store.ts";
 import { renderIndexContext } from "../code-index/search.ts";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import type { StageNote } from "./summary.ts";
-import { applySeatPlan, healthyProviders, liveProbe, modelFor, planSeats, probeProviders, seatKey } from "./seats.ts";
+import { applySeatPlan, healthyProviders, liveProbe, modelFor, planSeats, plannerSeatOf, probeProviders, seatKey } from "./seats.ts";
+import { DEFAULT_ROLE_PROBE, describeRoleSeats, resolveRoles } from "./roles.ts";
+import { loadRedTeamTemplate, runRedTeamAgent } from "../agents/red-team.ts";
 import type { ProviderProbe } from "./seats.ts";
 import { describeIndependence } from "../domain/independence.ts";
 import type { Seat } from "../domain/independence.ts";
@@ -336,6 +338,14 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const seatPlan = planSeats({ config: baseConfig, pairSet: loaded.pairSet, healthy, skipped });
   const config = applySeatPlan(baseConfig, seatPlan);
   const seatCandidates = seatPlan.candidates;
+  // Who does what, as it will really run (role pins and per-role models applied). Reporting only: a failure here must never stop a run.
+  let resolvedRoles: ReturnType<typeof resolveRoles> | null = null;
+  try {
+    resolvedRoles = resolveRoles(config, seatCandidates, { ...DEFAULT_ROLE_PROBE, ...(deps.canExecute !== undefined ? { canExecute: deps.canExecute } : {}) });
+  } catch {
+    resolvedRoles = null;
+  }
+  const buildReview = resolvedRoles?.review ?? seatPlan.review;
   // Every stage logs through a tracker so planted-instruction evidence (`injection_flagged`) reaches the cross-check and the summary.
   const events: EventSink = new InjectionTracker(deps.events ?? new FileEventSink(opts.repoDir, runId));
   track.events = events;
@@ -362,10 +372,12 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
   await events.emit("run_started", { prompt_chars: opts.prompt.length, files: opts.files.length, unattended: opts.yes });
   await events.emit("config_loaded", { source: loaded.source, warnings: loaded.warnings });
-  await events.emit("seats_resolved", { pair: seatPlan.pair, seatModels: seatPlan.seatModels, auto: seatPlan.auto, notes: seatPlan.notes });
-  await events.emit("review_independence", { role: "build", author: seatPlan.review.author, reviewer: seatPlan.review.reviewer, level: seatPlan.review.level });
-  const reviewText = describeIndependence(seatPlan.review.level, seatPlan.review.author, seatPlan.review.reviewer);
-  if (seatPlan.review.level === "same-model" || seatPlan.review.level === "unverified" || seatPlan.auto) warnings.push(...seatPlan.notes);
+  await events.emit("seats_resolved", { pair: seatPlan.pair, seatModels: seatPlan.seatModels, auto: seatPlan.auto, notes: seatPlan.notes, ...(resolvedRoles !== null ? { roles: describeRoleSeats(resolvedRoles) } : {}) });
+  await events.emit("review_independence", { role: "build", author: buildReview.author, reviewer: buildReview.reviewer, level: buildReview.level });
+  // The red team's role prompt is read NOW, so a missing or oversized custom template fails in seconds, not after the research stage.
+  const redTeamTemplate = config.agents.redTeam ? await loadRedTeamTemplate(opts.repoDir, config.agents.redTeamPrompt) : null;
+  const reviewText = describeIndependence(buildReview.level, buildReview.author, buildReview.reviewer);
+  if (buildReview.level === "same-model" || buildReview.level === "unverified" || seatPlan.auto) warnings.push(...seatPlan.notes);
   for (const f of featureStates) await events.emit("feature_state", { feature: f.id, state: f.enabled ? "enabled" : "disabled", value: f.value, source: f.source });
 
   // Token accounting (Suite 7a): every text exchange and every provider process is recorded by category, per phase and per run.
@@ -388,7 +400,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       (
         await runIntake(
           { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems, quoteStatedRules: config.intake.quoteStatedRules, ...(answers !== undefined && Object.keys(answers).length > 0 ? { answers } : {}) },
-          { textCall, provider: config.providers.pair[0], model: modelFor(config, config.providers.pair[0], 0), cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
+          { textCall, provider: plannerSeatOf(config).provider, model: plannerSeatOf(config).model, cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
         )
       ).prd;
     prd = await intakeWith(opts.answers);
@@ -426,7 +438,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       tldr: null,
       build: null,
       agents: null,
-      review: { author: seatKey(seatPlan.review.author), reviewer: seatKey(seatPlan.review.reviewer), level: seatPlan.review.level, text: reviewText },
+      review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
       summary_path: null,
       warnings,
       problems: [],
@@ -476,7 +488,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
   // ---- research, spec and the agents between them -- or, for a run carried on from its gate, what was saved there ----
   const agentTimeout = config.providers.textTimeoutMs;
-  const planner = config.providers.pair[0];
+  const planner = plannerSeatOf(config).provider;
   const stoppedAtSpec = (problems: readonly string[]): OsaRunReport => ({
     schema_version: 1,
     generated_at: new Date().toISOString(),
@@ -495,7 +507,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     build: null,
     paused_after_phase: null,
     agents: null,
-    review: { author: seatKey(seatPlan.review.author), reviewer: seatKey(seatPlan.review.reviewer), level: seatPlan.review.level, text: reviewText },
+    review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
     summary_path: null,
     warnings,
     problems,
@@ -556,7 +568,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     // ---- agents between spec and build (each config-gated; a failure of an ADVISORY agent is warned, never silent) ----
     const specAbs = repoRelToAbs(opts.repoDir, spec.specPath);
     const contextAbs = repoRelToAbs(opts.repoDir, spec.contextPath);
-    const plannerSeat: Seat = { provider: planner, model: modelFor(config, planner, 0) };
+    const plannerSeat: Seat = plannerSeatOf(config);
 
     if (config.agents.lateralArchitecture) {
       const choice = chooseLateralProvider(config.agents, plannerSeat, seatCandidates);
@@ -605,13 +617,37 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         events,
         cwd: opts.repoDir,
         timeoutMs: agentTimeout,
-        modelOverride: modelFor(config, provider, 1),
+        modelOverride: config.agents.implicationModel ?? modelFor(config, provider, 1),
       });
       if (implication.ok) {
         await writeFile(specAbs, implication.specMarkdown, "utf8");
         implications = { acceptanceAdded: implication.acceptanceAdded, outOfScopeAdded: implication.outOfScopeAdded };
       } else {
         warnings.push(`The implication review (${provider}) could not be completed (${implication.failure ?? "unknown reason"}); the spec was built without it.`);
+      }
+    }
+
+    if (config.agents.redTeam && redTeamTemplate !== null) {
+      const provider = config.agents.redTeamProvider ?? config.providers.pair[1];
+      const redTeam = await runRedTeamAgent({
+        prdMarkdown,
+        contextMarkdown: await readFile(contextAbs, "utf8"),
+        specMarkdown: await readFile(specAbs, "utf8"),
+        template: redTeamTemplate,
+        focus: config.agents.redTeamPrompt.focus,
+        extraInstructions: config.agents.redTeamPrompt.extraInstructions,
+        customTemplate: config.agents.redTeamPrompt.templateFile !== undefined,
+        provider,
+        textCall,
+        events,
+        cwd: opts.repoDir,
+        timeoutMs: agentTimeout,
+        modelOverride: config.agents.redTeamModel ?? modelFor(config, provider, 1),
+      });
+      if (redTeam.ok) {
+        await writeFile(specAbs, redTeam.specMarkdown, "utf8");
+      } else {
+        warnings.push(`The red-team review (${provider}) could not be completed (${redTeam.failure ?? "unknown reason"}); the spec was built without it.`);
       }
     }
 
@@ -669,7 +705,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         tldr: null,
         build: null,
         agents: { architecture, implications, application: null },
-        review: { author: seatKey(seatPlan.review.author), reviewer: seatKey(seatPlan.review.reviewer), level: seatPlan.review.level, text: reviewText },
+        review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
         summary_path: null,
         warnings,
         problems: [tldrResult.stop],
@@ -713,7 +749,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   };
 
   const base = {
-    review: { author: seatKey(seatPlan.review.author), reviewer: seatKey(seatPlan.review.reviewer), level: seatPlan.review.level, text: reviewText },
+    review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
     schema_version: 1 as const,
     run_id: runId,
     lock: "locked" as const,
@@ -979,6 +1015,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     executor_prompt_path: ctxRel,
     reviewer_prompt_path: ctxRel,
     ...(config.providers.rolePins !== undefined ? { role_pins: config.providers.rolePins } : {}),
+    ...(config.providers.builderModel !== undefined ? { builder_model: config.providers.builderModel } : {}),
+    ...(config.providers.reviewerModel !== undefined ? { reviewer_model: config.providers.reviewerModel } : {}),
     ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
     ...(opts.stopAfterPhase !== undefined ? { stop_after_phase: opts.stopAfterPhase } : {}),
   });
@@ -1060,7 +1098,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       textCall,
       events,
       timeoutMs: agentTimeout,
-      modelOverride: modelFor(config, provider, 1),
+      modelOverride: config.agents.applicationModel ?? modelFor(config, provider, 1),
       ...(deps.sandboxFactory !== undefined ? { sandboxFactory: deps.sandboxFactory } : {}),
     });
     const appDir = await writeApplicationReport(opts.repoDir, runId, application);
@@ -1082,7 +1120,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     provider: planner,
     cwd: opts.repoDir,
     timeoutMs: agentTimeout,
-    modelOverride: modelFor(config, planner, 0),
+    modelOverride: plannerSeatOf(config).model,
   });
 
   await acct.emit(events, null);

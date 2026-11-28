@@ -22,7 +22,29 @@ const WITH_TOOL = lines(
   { type: "text", part: { messageID: "m2", type: "text", text: "The command output was:\n\n```\nhello-from-shell\n```" } },
   { type: "step_finish", part: { messageID: "m2", type: "step-finish", reason: "stop" } },
 );
-const BILLING_ERROR = lines({ type: "error", sessionID: "s", error: { type: "provider.invalid-request", message: "Your credit balance is too low to access the Anthropic API.", status: 400 } });
+// Captured from the installed OpenCode v2.1.1 on 2026-11-16: it never sends the closing step_finish ("stop"), for any model, with or without --standalone.
+const LIVE_TEXT_ONLY = lines(
+  { type: "step_start", part: { messageID: "m1", type: "step-start" } },
+  { type: "text", part: { messageID: "m1", type: "text", text: "OK" } },
+);
+const LIVE_TOOL_THEN_TEXT = lines(
+  { type: "step_start", part: { messageID: "m1", type: "step-start" } },
+  { type: "tool_use", part: { messageID: "m1", type: "tool", tool: "write", state: { status: "completed" } } },
+  { type: "step_finish", part: { messageID: "m1", type: "step-finish", reason: "tool-calls" } },
+  { type: "text", part: { messageID: "m2", type: "text", text: "DONE" } },
+);
+// cut off mid-work: the last thing it did was call a tool, or finish a tool-calling step with no answer after it
+const CUT_OFF_AT_TOOL = lines(
+  { type: "step_start", part: { messageID: "m1", type: "step-start" } },
+  { type: "text", part: { messageID: "m1", type: "text", text: "I'll write the file." } },
+  { type: "tool_use", part: { messageID: "m1", type: "tool", tool: "write", state: { status: "running" } } },
+);
+const CUT_OFF_AFTER_STEP = lines(
+  { type: "step_start", part: { messageID: "m1", type: "step-start" } },
+  { type: "tool_use", part: { messageID: "m1", type: "tool", tool: "write", state: { status: "completed" } } },
+  { type: "step_finish", part: { messageID: "m1", type: "step-finish", reason: "tool-calls" } },
+);
+const BILLING_ERROR =lines({ type: "error", sessionID: "s", error: { type: "provider.invalid-request", message: "Your credit balance is too low to access the Anthropic API.", status: 400 } });
 
 test("OpenCodeCliAdapter conforms", () => assertAdapterConformance(new OpenCodeCliAdapter(), request()));
 
@@ -53,7 +75,7 @@ test("a text call is read-only: no --auto, and the permission rules (env) switch
 });
 
 test("parseOpenCodeEvents: the answer is the LAST assistant message, not the text said before a tool call", () => {
-  assert.deepEqual(parseOpenCodeEvents(TEXT_ONLY), { answer: "pong", errorMessage: null, finished: false });
+  assert.deepEqual(parseOpenCodeEvents(TEXT_ONLY), { answer: "pong", errorMessage: null, finished: false, endedOnText: true });
   const p = parseOpenCodeEvents(WITH_TOOL);
   assert.match(p.answer ?? "", /^The command output was:/);
   assert.doesNotMatch(p.answer ?? "", /I'll run that command/);
@@ -71,9 +93,25 @@ test("interpretTextResult: text on a finished stream; an error event, a non-zero
   assert.match(billing.failure?.message ?? "", /credit balance is too low/);
   assert.equal(a.interpretTextResult(raw({ stdout: WITH_TOOL, exitCode: 1 })).ok, false);
   assert.equal(a.interpretTextResult(raw({ stdout: WITH_TOOL, timedOut: true })).ok, false);
-  assert.equal(a.interpretTextResult(raw({ stdout: TEXT_ONLY })).ok, false, "no finished step: the run was cut off");
   assert.equal(a.interpretResult(raw()).ok, false, "an empty successful process is not a success");
   assert.equal(a.interpretResult(raw({ stdout: WITH_TOOL })).ok, true);
+});
+
+test("the installed OpenCode sends no closing step_finish: an exit-0 stream that ENDS ON TEXT is a complete reply; one cut off at a tool call, a tool-calls step, a non-zero exit, a timeout or an error event is not", () => {
+  const a = new OpenCodeCliAdapter();
+  for (const stdout of [LIVE_TEXT_ONLY, LIVE_TOOL_THEN_TEXT, TEXT_ONLY]) {
+    assert.equal(a.interpretResult(raw({ stdout })).ok, true);
+    assert.equal(a.interpretTextResult(raw({ stdout })).ok, true);
+  }
+  assert.equal(a.interpretTextResult(raw({ stdout: LIVE_TEXT_ONLY })).text, "OK");
+  assert.equal(a.interpretTextResult(raw({ stdout: LIVE_TOOL_THEN_TEXT })).text, "DONE");
+  for (const stdout of [CUT_OFF_AT_TOOL, CUT_OFF_AFTER_STEP]) {
+    assert.equal(a.interpretResult(raw({ stdout })).ok, false, "cut off mid-work");
+    assert.equal(a.interpretTextResult(raw({ stdout })).ok, false, "cut off mid-work");
+  }
+  assert.equal(a.interpretResult(raw({ stdout: LIVE_TEXT_ONLY, exitCode: 1 })).ok, false, "a non-zero exit is a failure even if the text arrived");
+  assert.equal(a.interpretResult(raw({ stdout: LIVE_TEXT_ONLY, timedOut: true })).ok, false);
+  assert.equal(a.interpretResult(raw({ stdout: `${BILLING_ERROR}\n${LIVE_TEXT_ONLY}` })).ok, false, "an error event wins");
 });
 
 test("capabilities: OpenCode claims no web search (its websearch tool was cancelled in every headless run) but can run commands", () => {

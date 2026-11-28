@@ -7,7 +7,7 @@
 import type { OsaError } from "../domain/errors.ts";
 import type { ProviderId, RawInvocationResult } from "../domain/run.ts";
 
-export type FailureKind = "timeout" | "cli_missing" | "auth" | "rate_limit" | "malformed_output" | "nonzero_exit";
+export type FailureKind = "timeout" | "cli_missing" | "auth" | "network" | "rate_limit" | "malformed_output" | "nonzero_exit";
 
 export interface Classified {
   readonly kind: FailureKind;
@@ -27,6 +27,22 @@ const AUTH_TEXT = [
   /\b(?:session|token|credentials?|login) (?:has )?expired\b|\bexpired (?:session|token|credentials?)\b/i,
   /\bno credentials\b|\bmissing credentials\b|\bnot authenticated\b/i,
   /\bdoes not have access\b/i,
+];
+// A dropped connection or a provider-side outage (local DNS/Wi-Fi hiccup, 502/503/504 from the provider's gateway). These clear on their own, so
+// the turn loop waits and tries the same turn again instead of ending the run. Only applied to a NON-ZERO exit: an exit-0 reply that merely
+// mentions one of these words is not a network failure. Checked before RATE_TEXT so an outage whose output happens to contain the words "rate
+// limiting" (e.g. echoed from the prompt) is not reported as a rate limit.
+const NETWORK_TEXT = [
+  /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENETDOWN|EPIPE)\b/,
+  /\bgetaddrinfo\b/i,
+  /\bsocket hang up\b/i,
+  /\bfetch failed\b/i,
+  /\bnetwork (?:is )?(?:error|unreachable|down)\b|\bnetwork connection (?:was )?(?:lost|reset)\b|\bno internet\b/i,
+  /\bconnection (?:was )?(?:reset|refused|closed|lost|timed out)\b|\bconnect(?:ion)? timeout\b/i,
+  /\b50[234]\b[^\n]{0,40}\b(?:bad gateway|service unavailable|gateway time-?out)\b|\b(?:bad gateway|service unavailable|gateway time-?out)\b/i,
+  /\bReconnecting\.\.\./,
+  /\bstream (?:disconnected|closed|ended) before\b/i,
+  /\bworkspace routing discovery failed\b|\bFalling back from WebSockets\b/i,
 ];
 const RATE_TEXT = [
   /\b429\b[^\n]{0,60}\b(?:too many|rate|limit|requests|quota)\b/i,
@@ -51,6 +67,9 @@ export function classifyFailure(raw: RawInvocationResult, opts: { readonly malfo
   }
   if (AUTH_TEXT.some((re) => re.test(text))) {
     return { kind: "auth", plain: "The AI provider isn't signed in on this computer, or its sign-in expired. Sign in with the provider's own app, then run again." };
+  }
+  if (raw.exitCode !== 0 && NETWORK_TEXT.some((re) => re.test(text))) {
+    return { kind: "network", plain: "The AI provider could not be reached (a network drop or a provider-side outage). It usually clears within minutes." };
   }
   if (RATE_TEXT.some((re) => re.test(text))) {
     return { kind: "rate_limit", plain: "The AI provider is limiting requests right now (a usage limit, or it is busy). Wait a while, then run again." };

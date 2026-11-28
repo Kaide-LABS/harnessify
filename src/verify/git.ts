@@ -361,6 +361,23 @@ export async function stageAllAndCommit(
 }
 
 /**
+ * [DET] Records an EMPTY commit (`git commit --allow-empty`) and returns the new HEAD. Used only as an explicit "audit pass" marker for a turn that
+ * found nothing left to change (see `runTurn`); it never stages or alters any file. Throws {@link InternalError} if git refuses.
+ */
+export async function commitEmpty(repoDir: string, message: string): Promise<string> {
+  const committed = await git(repoDir, ["commit", "--quiet", "--allow-empty", "-m", message]);
+  if (committed.exitCode !== 0) {
+    throw new InternalError(`git commit --allow-empty failed in ${repoDir}: ${committed.stderr.trim() || committed.stdout.trim()}`, {
+      repoDir,
+      exitCode: committed.exitCode,
+      stderr: committed.stderr,
+      stdout: committed.stdout,
+    });
+  }
+  return revParse(repoDir, "HEAD");
+}
+
+/**
  * [DET] `git reset --hard <rev>` -- moves the current branch ref to `rev` and forces **both** the
  * index and the working tree to match it, the standard destructive form. Any commit on this branch
  * beyond `rev`, and any uncommitted edit to a tracked file, is discarded outright.

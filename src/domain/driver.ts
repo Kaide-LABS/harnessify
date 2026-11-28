@@ -59,6 +59,10 @@ const DriveConfigShape = z.strictObject({
   /** The model of each seat, aligned with `executor_providers` (`null` = that provider's default). Absent = both default. */
   seat_models: z.tuple([z.string().min(1).nullable(), z.string().min(1).nullable()]).optional(),
   reviewer_provider: ProviderIdSchema.nullable().default(null),
+  /** The model for every executor turn, whichever seat writes it. Absent = that seat's model (`seat_models`). */
+  builder_model: z.string().min(1).optional(),
+  /** The model for the reviewer turn, whichever seat reviews. Absent = that seat's model (`seat_models`). */
+  reviewer_model: z.string().min(1).optional(),
   /** Same treatment as {@link RunConfig.role_pins} -- threaded unchanged into every phase's own
    * `RunConfig` by `buildPhaseRunConfig` (`src/dispatch/driver-loop.ts` §1.1). Implements
    * PHASE_7_SPEC.md §3.2. */

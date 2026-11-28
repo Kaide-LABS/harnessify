@@ -259,7 +259,7 @@ export function parseHandoffRecord(raw: unknown, options: ParseHandoffRecordOpti
   }
 
   const schema = options.draft === true ? HandoffRecordDraft : HandoffRecord;
-  const result = schema.safeParse(options.draft === true ? withClampedOversizeText(withoutUnusableHashClaims(raw)) : raw);
+  const result = schema.safeParse(options.draft === true ? withClampedOversizeText(withoutUnusableOidClaims(withoutUnusableHashClaims(raw))) : raw);
   if (!result.success) {
     throw new RelaySchemaError(z.prettifyError(result.error));
   }
@@ -280,7 +280,36 @@ export function withoutUnusableHashClaims(raw: object): object {
     Array.isArray(list)
       ? list.map((e) => (typeof e === "object" && e !== null && typeof (e as Record<string, unknown>)["path"] === "string" && !/^[0-9a-f]{64}$/.test(String((e as Record<string, unknown>)["sha256"])) ? { ...(e as object), sha256: ZERO_SHA256 } : e))
       : list;
-  return { ...rec, artifacts_read: fix(rec["artifacts_read"]), artifacts_written: fix(rec["artifacts_written"]) };
+  // `spec_ref` is overwritten with the harness's own hash exactly like the artifact lists (found by a live build: a Sonnet executor wrote a
+  // 63-character spec_ref.sha256 and a finished Phase 5 turn stopped as D1_RUN_ERRORED). A malformed STRING hash is replaced by a placeholder; a missing
+  // or non-string one, or a spec_ref that is not an object with a string path, is left for the schema to reject.
+  const specRef = rec["spec_ref"];
+  const fixedSpecRef =
+    typeof specRef === "object" && specRef !== null && !Array.isArray(specRef) && typeof (specRef as Record<string, unknown>)["path"] === "string" && typeof (specRef as Record<string, unknown>)["sha256"] === "string" && !/^[0-9a-f]{64}$/.test(String((specRef as Record<string, unknown>)["sha256"]))
+      ? { ...(specRef as object), sha256: ZERO_SHA256 }
+      : specRef;
+  return { ...rec, spec_ref: fixedSpecRef, artifacts_read: fix(rec["artifacts_read"]), artifacts_written: fix(rec["artifacts_written"]) };
+}
+
+const PLACEHOLDER_OID = "0".repeat(40);
+const OID_PATTERN = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/**
+ * A DRAFT's `repo` block is discarded and recomputed from git (`reconcileHandoffRecord`), and the agent is told that "recording the wrong commit
+ * ids costs you nothing" (src/dispatch/prompt.ts). So a malformed git id in a draft must not fail the turn before that happens. Found by a live
+ * build on Windows: a Codex executor wrote a 41-character `head_before` (a git id is 40), the draft failed schema validation and a finished
+ * Phase 1 stopped with D1_RUN_ERRORED. In a draft, a `head_before` / `head_after` that is a string but not a valid git id becomes a placeholder, and
+ * `commits` entries that are not valid git ids are dropped. A MISSING field, a non-string value or a missing `repo` is left for the schema to reject
+ * (that is the agent ignoring its instructions, not a typo). A persisted record is never repaired this way. Pure.
+ */
+export function withoutUnusableOidClaims(raw: object): object {
+  const rec = raw as Record<string, unknown>;
+  const repo = rec["repo"];
+  if (typeof repo !== "object" || repo === null || Array.isArray(repo)) return raw;
+  const r = repo as Record<string, unknown>;
+  const fixOid = (v: unknown): unknown => (typeof v === "string" && !OID_PATTERN.test(v) ? PLACEHOLDER_OID : v);
+  const commits = Array.isArray(r["commits"]) ? (r["commits"] as unknown[]).filter((c) => typeof c !== "string" || OID_PATTERN.test(c)) : r["commits"];
+  return { ...rec, repo: { ...r, head_before: fixOid(r["head_before"]), head_after: fixOid(r["head_after"]), commits } };
 }
 
 /**

@@ -209,7 +209,7 @@ test("osa_build refuses, and builds nothing, when the confirmation cannot be app
   await waitForJobs();
 });
 
-test("osa_build 'cancel' at the gate ends the run without building; the decision is final", async () => {
+test("osa_build 'cancel' at the gate ends the run without building; the run is not final: osa_status offers the carry-on and osa_build builds it from the saved spec", async () => {
   const repoDir = await tempGitRepo();
   const deps = realDeps(false);
   const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
@@ -223,8 +223,17 @@ test("osa_build 'cancel' at the gate ends the run without building; the decision
   assert.equal(after.state, "stopped");
   assert.equal((after.report as OsaRunReport).build, null, "no build was started");
   assert.equal((after.report as OsaRunReport).exit_code, 22);
-  const again = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: true });
-  assert.ok("refusal" in again && /No spec is waiting/.test(again.refusal), "a decided gate cannot be decided again");
+  assert.match(after.message, /declined at the gate/);
+  assert.match(after.message, /call osa_spec again/, "the declined run is offered a carry-on");
+  assert.equal(after.spec_sha256, st.spec_sha256, "with the spec hash osa_build needs");
+  // The same spec hash builds it from the saved spec (a fake build, so nothing real is dispatched).
+  const buildDeps = withFakeBuild(realDeps(false), repoDir);
+  const again = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: true }, buildDeps);
+  assert.ok(!("refusal" in again) && again.status === "started", "a declined run can be approved afterwards");
+  await waitForJobs();
+  assert.ok((await eventNames(repoDir, plan.run_id)).includes("build_started"), "and the build ran");
+  const second = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: true }, buildDeps);
+  assert.ok("refusal" in second && /No spec is waiting/.test(second.refusal), "once the build has begun the gate is not offered again");
 });
 
 test("the whole flow: osa_plan -> osa_spec -> osa_status awaiting -> osa_build lock -> osa_status finished, with the locked plan byte-identical to the one shown", async () => {
@@ -327,7 +336,7 @@ test("a run lost to a server restart while it waited for approval is approved an
   assert.equal(names.filter((n) => n === "build_started").length, 1);
 });
 
-test("a restarted run is NOT carried on when the spec changed since it was shown, when the person declines, or when its build had already begun", async () => {
+test("a restarted run is NOT carried on when the spec changed since it was shown or when its build had already begun; a run the person declined is built from its saved spec by osa_build", async () => {
   const repoDir = await tempGitRepo();
   const deps = withFakeBuild(realDeps(false), repoDir);
   const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
@@ -373,8 +382,20 @@ test("a restarted run is NOT carried on when the spec changed since it was shown
   const after = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
   assert.ok(!("refusal" in after) && after.state === "cancelled");
   assert.ok(!(await eventNames(repoDir, plan.run_id)).includes("build_started"), "declining built nothing");
+  // a declined run is not final: osa_build with the same spec hash builds it from the saved spec (research and spec are not repeated), and the
+  // record of the cancel is kept beside the run
   const again = await startOsaBuild(base, deps);
-  assert.ok("refusal" in again, "a declined run cannot be approved afterwards");
+  assert.ok(!("refusal" in again) && again.status === "started", "a run declined before its build began can be approved afterwards");
+  assert.match(again.message, /stopped or its spec declined before the build began/);
+  await waitForJobs();
+  const afterNames = await eventNames(repoDir, plan.run_id);
+  assert.equal(afterNames.filter((n) => n === "run_resumed").length, 1, "it went through the resume path, once");
+  assert.equal(afterNames.filter((n) => n === "build_started").length, 1, "and the build ran");
+  assert.equal(afterNames.filter((n) => n === "spec_written").length, 1, "the spec was not written again");
+  await readFile(`${repoDir}/.osa/runs/${plan.run_id}/mcp-result.cancelled.json`, "utf8");
+  // once its build has begun the run is final again
+  const third = await startOsaBuild(base, deps);
+  assert.ok("refusal" in third, "a build that began cannot be started a second time from the gate");
 });
 
 test("a run lost mid-research (no result, no live job) is carried on by calling osa_spec again with the same plan: finished research items are not redone and the spec is written once", async () => {
@@ -514,7 +535,7 @@ test("a run stopped with osa_cancel before its build began is carried on by osa_
   await waitForJobs();
 });
 
-test("osa_spec still refuses a run that is final: a discarded plan, a cancel after the build began, a spec declined at the gate, and a 'cancel' decision on a cancelled run", async () => {
+test("osa_spec still refuses a run that is final: a discarded plan, a cancel after the build began and a 'cancel' decision on a cancelled run; a spec declined at the gate is carried on", async () => {
   const final = /already decided/;
 
   // a plan the person discarded
@@ -546,7 +567,7 @@ test("osa_spec still refuses a run that is final: a discarded plan, a cancel aft
   assert.ok(!("refusal" in status) && status.state === "cancelled");
   assert.doesNotMatch(status.message, /call osa_spec again/);
 
-  // a spec the person declined at the gate ends the run with a report, not a cancel
+  // a spec the person declined at the gate ends the run with a report, not a cancel; it is still not final: osa_spec carries it on, reusing the spec
   const repoC = await tempGitRepo();
   const depsC = realDeps(false);
   const planC = await planOsaRun({ repo_dir: repoC, prompt: "make a word counter", files: [], answers: {} }, depsC);
@@ -554,8 +575,17 @@ test("osa_spec still refuses a run that is final: a discarded plan, a cancel aft
   const stC = await awaitingGate(repoC, planC.run_id);
   await startOsaBuild({ repo_dir: repoC, run_id: planC.run_id, spec_sha256: stC.spec_sha256 as string, decision: "cancel", accept_risky_assumptions: false }, depsC);
   await waitForJobs();
+  const declinedStatus = await osaRunStatus({ repo_dir: repoC, run_id: planC.run_id });
+  assert.ok(!("refusal" in declinedStatus) && declinedStatus.state === "stopped", "a declined spec ends the run with a report");
+  assert.match(declinedStatus.message, /call osa_spec again/, "osa_status offers the carry-on for a declined run");
+  assert.equal(declinedStatus.spec_sha256, stC.spec_sha256, "with the spec hash osa_build needs");
   const redo = await startOsaSpec({ repo_dir: repoC, run_id: planC.run_id, plan_sha256: planC.plan_sha256, decision: "go" }, depsC);
-  assert.ok("refusal" in redo && final.test(redo.refusal), "a declined spec stays declined");
+  assert.ok(!("refusal" in redo) && redo.status === "started", "a declined spec is carried on");
+  assert.equal(redo.spec_reused, true, "the spec that was already written is reused");
+  const stRedo = await awaitingGate(repoC, planC.run_id);
+  assert.equal(stRedo.spec_sha256, stC.spec_sha256, "the same spec comes back to the gate");
+  await startOsaBuild({ repo_dir: repoC, run_id: planC.run_id, spec_sha256: stRedo.spec_sha256 as string, decision: "cancel", accept_risky_assumptions: false }, depsC);
+  await waitForJobs();
 });
 
 test("osa_cancel on a job stuck on something that is not a child process gives the repository back, and the stuck job cannot disturb a run started afterwards", async () => {

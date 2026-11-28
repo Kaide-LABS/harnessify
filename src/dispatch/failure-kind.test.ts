@@ -65,6 +65,30 @@ test("RATE LIMIT: real rate-limit / usage-limit / overload messages are 'rate_li
   }
 });
 
+test("NETWORK: a dropped connection or a provider-side gateway outage is 'network' (retryable), and it wins over a rate-limit word echoed in the same output", () => {
+  for (const text of [
+    "getaddrinfo ENOTFOUND api.anthropic.com",
+    "Error: read ECONNRESET",
+    "fetch failed",
+    "ERROR codex_models_manager: failed to refresh available models: unexpected status 502 Bad Gateway: origin request failed",
+    "Reconnecting... 5/5 (workspace routing discovery failed)",
+    "503 Service Unavailable",
+    "network is unreachable",
+    "socket hang up",
+  ]) {
+    const c = classifyFailure(raw({ stderr: text }));
+    assert.equal(c.kind, "network", text);
+    assert.match(c.plain, /could not be reached/i);
+  }
+  // the real mislabel: a DNS outage whose stdout head carried the words "rate limiting" was reported as a rate limit
+  assert.equal(classifyFailure(raw({ stdout: "... add rate limiting to public forms ...", stderr: "getaddrinfo ENOTFOUND api.anthropic.com" })).kind, "network");
+  // sign-in problems and a missing CLI stay what they were
+  assert.equal(classifyFailure(raw({ stderr: "401 Unauthorized" })).kind, "auth");
+  assert.equal(classifyFailure(raw({ exitCode: null, stderr: "spawn codex ENOENT" })).kind, "cli_missing");
+  // a clean exit that merely mentions one of these words is not a network failure
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: "the page returned 502 Bad Gateway in the mock", stderr: "" }), { malformed: true }).kind, "malformed_output");
+});
+
 test("NO MISLABELLED RATE LIMITS: other 'limit' / 'too many' / 'exceeded' messages are NOT rate limits", () => {
   const notRate: [string, string][] = [
     ["context_length_exceeded: this model's maximum context length is 200000 tokens", "nonzero_exit"],

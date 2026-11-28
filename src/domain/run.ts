@@ -89,6 +89,10 @@ const RunConfigShape = z.strictObject({
   /** The model of each seat, aligned with `executor_providers` (`null` = that provider's default). Absent = both default. */
   seat_models: z.tuple([z.string().min(1).nullable(), z.string().min(1).nullable()]).optional(),
   reviewer_provider: ProviderIdSchema.nullable().default(null),
+  /** The model for every executor turn, whichever seat writes it. Absent = that seat's model (`seat_models`). */
+  builder_model: z.string().min(1).optional(),
+  /** The model for the reviewer turn, whichever seat reviews. Absent = that seat's model (`seat_models`). */
+  reviewer_model: z.string().min(1).optional(),
   /**
    * Pins a provider exclusively to the executor role, exclusively to the reviewer role, or leaves it
    * unpinned (absent from this record -- today's default alternation, PRD §6.3). A sparse,
