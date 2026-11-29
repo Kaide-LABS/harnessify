@@ -249,7 +249,13 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
           activity: {
             stallMs: req.monitor.stallMs,
             pollMs: req.monitor.pollMs,
-            probes: (deps.activityProbesFn ?? defaultActivityProbes)({ provider: deps.adapter.id, repoDir: req.repoDir, cwd: invocation.cwd, env }),
+            probes: (deps.activityProbesFn ?? defaultActivityProbes)({
+              provider: deps.adapter.id,
+              repoDir: req.repoDir,
+              cwd: invocation.cwd,
+              env,
+              ...(req.session !== undefined ? { sessionId: req.session.id } : {}),
+            }),
           },
         }
       : {}),

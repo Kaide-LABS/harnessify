@@ -94,6 +94,11 @@ export function driverLogPath(repoDir: string, driverRunId: string): string {
   return `${osaDir(repoDir)}/runs/${driverRunId}/driver-log.jsonl`;
 }
 
+/** The durable build-turn ledger of one OSA run (`src/dispatch/turn-ledger.ts`), next to its `resume-state.json`. */
+export function buildTurnsPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/build-turns.json`;
+}
+
 /**
  * The repo-root-relative name of the persistent chat log's own directory. A separate directory
  * from `.osa/runs/<id>/` (rather than alongside `driver-log.jsonl` and the handoff

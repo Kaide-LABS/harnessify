@@ -1,0 +1,178 @@
+// The durable build-turn ledger: `.osa/runs/<osa-run-id>/build-turns.json`, one entry per dispatched build-turn attempt.
+//
+// `runDispatch` writes a turn's entry (slot, provider, session id, `head_before`, state `started`) and flushes it to disk BEFORE the provider
+// process is spawned, and updates it when the turn ends. A turn whose OSA process died before that update therefore stays `started`, and
+// Phase 3's resume reads this file to find that unfinished turn and the session to reopen. `resume-state.json` is deliberately left untouched
+// (no new field), so runs recorded before the ledger existed still load exactly as before.
+//
+// Writes are durable (temp file, fsync, rename, then a directory fsync on POSIX) and serialised per path inside this process, so two upserts
+// never interleave and a crash leaves either the old file or the new one. A file that exists but does not parse is never overwritten, and
+// entries are never deleted.
+
+import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import { LedgerError } from "../domain/errors.ts";
+import { ProviderIdSchema } from "../domain/run.ts";
+import { SESSION_SUPPORT_KINDS } from "../domain/session.ts";
+import { buildTurnsPath } from "../util/paths.ts";
+
+export const TURN_STATES = ["started", "completed", "failed", "stopped"] as const;
+export type TurnState = (typeof TURN_STATES)[number];
+
+const Oid = z.string().regex(/^[0-9a-f]{40,64}$/);
+
+const TurnLedgerSession = z
+  .strictObject({
+    support: z.enum(SESSION_SUPPORT_KINDS),
+    id: z.string().min(1).nullable(),
+    mode: z.enum(["create", "reopen", "none"]),
+  })
+  .refine((s) => (s.id === null) === (s.support === "none"), { message: "session.id must be null exactly when session.support is \"none\"", path: ["id"] })
+  .refine((s) => (s.mode === "none") === (s.id === null), { message: "session.mode must be \"none\" exactly when session.id is null", path: ["mode"] });
+
+export const TurnLedgerEntry = z.strictObject({
+  phase: z.number().int().min(1),
+  phase_run_id: z.uuid(),
+  /** `TurnRequest.turnIndex` (the attempt counter). */
+  turn_index: z.number().int().min(0),
+  /** Position of the slot in `planTurnSequence(...)`. */
+  slot_index: z.number().int().min(0),
+  archetype: z.enum(["executor", "reviewer"]),
+  provider: ProviderIdSchema,
+  session: TurnLedgerSession,
+  state: z.enum(TURN_STATES),
+  head_before: Oid,
+  commits: z.array(Oid),
+  /** Repo-relative POSIX path of this attempt's hand-over record. */
+  handoff_path: z.string().min(1),
+  /** FailureKind of a failed/stopped turn, else null. */
+  failure_kind: z.string().nullable(),
+  /** ISO-8601 UTC. */
+  started_at: z.string().min(1),
+  ended_at: z.string().nullable(),
+});
+export type TurnLedgerEntry = z.infer<typeof TurnLedgerEntry>;
+
+export const BuildTurnLedger = z.strictObject({
+  schema_version: z.literal(1),
+  osa_run_id: z.uuid(),
+  entries: z.array(TurnLedgerEntry),
+});
+export type BuildTurnLedger = z.infer<typeof BuildTurnLedger>;
+
+function isFileNotFound(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
+}
+
+/** null when the file is absent; throws LedgerError when it exists but does not parse. */
+export async function readTurnLedger(repoDir: string, osaRunId: string): Promise<BuildTurnLedger | null> {
+  const path = buildTurnsPath(repoDir, osaRunId);
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (err) {
+    if (isFileNotFound(err)) return null;
+    throw new LedgerError(`The build-turn ledger ${path} could not be read: ${err instanceof Error ? err.message : String(err)}`, { path });
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new LedgerError(`The build-turn ledger ${path} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`, { path });
+  }
+  const result = BuildTurnLedger.safeParse(parsed);
+  if (!result.success) {
+    throw new LedgerError(`The build-turn ledger ${path} does not match its schema: ${z.prettifyError(result.error)}`, { path });
+  }
+  return result.data;
+}
+
+const RENAME_RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RENAME_ATTEMPTS = 5;
+const RENAME_RETRY_DELAY_MS = 50;
+
+function errCode(err: unknown): string | undefined {
+  const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
+  return typeof code === "string" ? code : undefined;
+}
+
+/** Windows can refuse a rename for a moment while another process (an indexer, an antivirus scan) holds the target open. */
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (err) {
+      if (process.platform !== "win32" || attempt >= RENAME_ATTEMPTS || !RENAME_RETRY_CODES.has(errCode(err) ?? "")) throw err;
+      await new Promise((r) => setTimeout(r, RENAME_RETRY_DELAY_MS));
+    }
+  }
+}
+
+async function writeDurably(path: string, content: string): Promise<void> {
+  const dir = dirname(path);
+  await mkdir(dir, { recursive: true });
+  const tmp = `${path}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    const fh = await open(tmp, "w");
+    try {
+      await fh.writeFile(content, "utf8");
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+    await renameWithRetry(tmp, path);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
+  }
+  if (process.platform !== "win32") {
+    try {
+      const dh = await open(dir, "r");
+      try {
+        await dh.sync();
+      } finally {
+        await dh.close();
+      }
+    } catch {
+      // A directory fsync is best effort: some filesystems do not support it.
+    }
+  }
+}
+
+/** Pending writes per absolute ledger path, so two upserts in this process never interleave. */
+const writeChains = new Map<string, Promise<void>>();
+
+async function upsertNow(repoDir: string, osaRunId: string, entry: TurnLedgerEntry): Promise<void> {
+  const path = buildTurnsPath(repoDir, osaRunId);
+  const checked = TurnLedgerEntry.safeParse(entry);
+  if (!checked.success) {
+    throw new LedgerError(`A build-turn ledger entry for ${path} does not match its schema: ${z.prettifyError(checked.error)}`, { path });
+  }
+  const existing = await readTurnLedger(repoDir, osaRunId);
+  const entries = (existing?.entries ?? []).filter((e) => !(e.phase_run_id === entry.phase_run_id && e.turn_index === entry.turn_index));
+  const at = (existing?.entries ?? []).findIndex((e) => e.phase_run_id === entry.phase_run_id && e.turn_index === entry.turn_index);
+  if (at === -1) entries.push(checked.data);
+  else entries.splice(at, 0, checked.data);
+  const ledger: BuildTurnLedger = { schema_version: 1, osa_run_id: osaRunId, entries };
+  try {
+    await writeDurably(path, JSON.stringify(ledger, null, 2) + "\n");
+  } catch (err) {
+    throw new LedgerError(`The build-turn ledger ${path} could not be written: ${err instanceof Error ? err.message : String(err)}`, { path });
+  }
+}
+
+/** Inserts or replaces the entry with the same (phase_run_id, turn_index), then writes durably. Serialised per path inside this process. */
+export async function upsertTurnLedgerEntry(repoDir: string, osaRunId: string, entry: TurnLedgerEntry): Promise<void> {
+  const key = resolve(buildTurnsPath(repoDir, osaRunId));
+  const previous = writeChains.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(() => upsertNow(repoDir, osaRunId, entry));
+  writeChains.set(key, next);
+  try {
+    await next;
+  } finally {
+    if (writeChains.get(key) === next) writeChains.delete(key);
+  }
+}

@@ -76,6 +76,15 @@ export class InternalError extends OsaError {
   readonly code = "INTERNAL";
 }
 
+/**
+ * The build-turn ledger (`.osa/runs/<id>/build-turns.json`) could not be read or written: it exists but does not parse, or a durable
+ * write failed. Same exit code as {@link InternalError}: a turn must never run unrecorded, so the attempt stops instead of spawning.
+ */
+export class LedgerError extends OsaError {
+  readonly exitCode = ExitCode.INTERNAL;
+  readonly code = "LEDGER";
+}
+
 /** Unknown command, unknown flag, or mutually exclusive flags passed together (PHASE_1_SPEC.md §4.1). */
 export class UsageError extends OsaError {
   readonly exitCode = ExitCode.USAGE;

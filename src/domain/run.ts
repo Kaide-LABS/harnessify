@@ -16,6 +16,7 @@ import type { Archetype } from "./roles.ts";
 import type { ModelTier } from "./tiers.ts";
 import type { FileRef, HandoffRecord } from "./relay.ts";
 import type { OsaError } from "./errors.ts";
+import type { TurnSession } from "./session.ts";
 import { isSafeRepoRelPath } from "../util/paths.ts";
 
 /**
@@ -165,6 +166,8 @@ const RunConfigShape = z.strictObject({
    * Implements PHASE_10_SPEC.md §3.7.
    */
   chat_log_gitignored: z.boolean().default(true),
+  /** The OSA run id whose `.osa/runs/<id>/build-turns.json` holds this build's turn ledger; absent = this phase's own `run_id`. */
+  ledger_run_id: z.uuid().optional(),
 });
 
 /**
@@ -273,6 +276,11 @@ export interface TurnRequest {
    * A ProviderAdapter must never read this field.
    */
   readonly monitor?: TurnMonitor;
+  /**
+   * The provider conversation this turn uses. Present only for providers whose SESSION_SUPPORT kind is caller-chosen. Adapters read it to
+   * build their session argv; an adapter whose support is none ignores it.
+   */
+  readonly session?: TurnSession;
 }
 
 /** The raw result of spawning a child process, before any provider-specific interpretation. */

@@ -71,6 +71,8 @@ const DriveConfigShape = z.strictObject({
   turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
   /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
   turn_stall_ms: z.number().int().min(1000).max(7_200_000).optional(),
+  /** The OSA run id whose `.osa/runs/<id>/build-turns.json` holds this build's turn ledger; absent = this phase's own `run_id`. */
+  ledger_run_id: z.uuid().optional(),
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   executor_prompt_path: RepoRelPath.optional(),
   reviewer_prompt_path: RepoRelPath.optional(),

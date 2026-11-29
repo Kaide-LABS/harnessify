@@ -21,6 +21,8 @@ export interface ActivityProbeInput {
   readonly env: Readonly<Record<string, string>>;
   readonly now?: () => number;
   readonly homeDir?: string;
+  /** The turn's caller-chosen provider session id, when it has one; narrows Claude Code's session-log watch to that session's file. */
+  readonly sessionId?: string;
 }
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -201,6 +203,7 @@ export function sessionLogTargets(input: ActivityProbeInput): readonly WatchTarg
     case "claude-code": {
       const base = env["CLAUDE_CONFIG_DIR"] || join(home, ".claude");
       const enc = encodeClaudeProjectDir(input.cwd);
+      if (enc.length <= 200 && input.sessionId !== undefined) return [{ type: "file", path: join(base, "projects", enc, `${input.sessionId}.jsonl`) }];
       if (enc.length <= 200) return [{ type: "dir", path: join(base, "projects", enc), depth: 1, suffix: ".jsonl" }];
       return [{ type: "dir", path: join(base, "projects"), depth: 2, suffix: ".jsonl" }];
     }

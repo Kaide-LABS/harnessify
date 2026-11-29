@@ -188,6 +188,7 @@ export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath
     ...(config.builder_model !== undefined ? { builder_model: config.builder_model } : {}),
     ...(config.reviewer_model !== undefined ? { reviewer_model: config.reviewer_model } : {}),
     ...(config.turn_stall_ms !== undefined ? { turn_stall_ms: config.turn_stall_ms } : {}),
+    ...(config.ledger_run_id !== undefined ? { ledger_run_id: config.ledger_run_id } : {}),
   };
 }
 

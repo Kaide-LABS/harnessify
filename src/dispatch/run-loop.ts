@@ -27,11 +27,16 @@ import { ExitCode, LockHeldError, MissingHandoffError, exitCodeFor } from "../do
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
-import { diffText, resetHard, resetSoft, revParse } from "../verify/git.ts";
+import { commitsBetween, diffText, resetHard, resetSoft, revParse } from "../verify/git.ts";
+import { sessionSupportFor } from "../adapters/session-support.ts";
+import type { TurnSession } from "../domain/session.ts";
+import { newSessionId } from "../domain/session.ts";
+import type { TurnLedgerEntry, TurnState } from "./turn-ledger.ts";
+import { upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
-import { handoffPath, repoRelToAbs } from "../util/paths.ts";
+import { handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { cancellableSleep, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
@@ -107,6 +112,8 @@ export interface RunDispatchDeps {
   readonly networkRetryDelaysMs?: readonly number[];
   /** Tests only: overrides the build-turn stall window, poll interval and hard ceiling resolved from the config. */
   readonly monitorOverride?: { readonly stallMs?: number; readonly pollMs?: number; readonly ceilingMs?: number };
+  /** Tests only: generates build-turn session ids instead of {@link newSessionId}. Used only for providers whose support is caller-chosen. */
+  readonly sessionIdFn?: (format: "uuid" | "opencode") => string;
 }
 
 /**
@@ -248,6 +255,31 @@ interface DispatchOneAttemptInput {
   readonly roleTaskInstructions: string | null;
   /** {@link RunDispatchDeps.monitorOverride}, threaded through. */
   readonly monitorOverride?: RunDispatchDeps["monitorOverride"];
+  /** The slot's position in `planTurnSequence(...)`; every retry of a slot reuses it. */
+  readonly slotIndex: number;
+  /** {@link RunDispatchDeps.sessionIdFn}, threaded through. */
+  readonly sessionIdFn?: RunDispatchDeps["sessionIdFn"];
+}
+
+/** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
+function finishedTurnState(failureKind: unknown, completed: boolean): TurnState {
+  if (completed) return "completed";
+  return failureKind === "stalled" || failureKind === "ceiling" ? "stopped" : "failed";
+}
+
+function failureKindOf(err: unknown): string | null {
+  if (err === null || err === undefined) return null;
+  const kind = (err as { details?: Record<string, unknown> }).details?.["failureKind"];
+  if (typeof kind === "string") return kind;
+  return err instanceof Error ? err.name : "unknown";
+}
+
+async function commitsSince(repoDir: string, headBefore: string): Promise<string[]> {
+  try {
+    return [...(await commitsBetween(repoDir, headBefore, await revParse(repoDir, "HEAD")))];
+  } catch {
+    return [];
+  }
 }
 
 async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
@@ -297,8 +329,63 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     chatLogId: config.chat_log_id ?? config.run_id,
     chatLogGitignored: config.chat_log_gitignored,
   };
-  const result = await runTurn(req, input.deps);
-  return { req, result };
+
+  // The turn is recorded, flushed to disk, BEFORE its provider is spawned, so a crash at any later point leaves its slot, session id and
+  // starting commit behind for resume. A failed write is not swallowed: a turn must never run unrecorded.
+  const support = sessionSupportFor(slot.provider);
+  const session: TurnSession | undefined =
+    support.kind === "caller-chosen" && support.idFormat !== null
+      ? { id: (input.sessionIdFn ?? newSessionId)(support.idFormat), mode: "create" }
+      : undefined;
+  const ledgerRunId = config.ledger_run_id ?? config.run_id;
+  const headBefore = await revParse(config.repo_dir, "HEAD");
+  const entry: TurnLedgerEntry = {
+    phase: config.phase,
+    phase_run_id: config.run_id,
+    turn_index: turnIndex,
+    slot_index: input.slotIndex,
+    archetype: slot.archetype,
+    provider: slot.provider,
+    session: { support: support.kind, id: session?.id ?? null, mode: session !== undefined ? "create" : "none" },
+    state: "started",
+    head_before: headBefore,
+    commits: [],
+    handoff_path: toRepoRelPosix(config.repo_dir, handoffAbsPath),
+    failure_kind: null,
+    started_at: new Date().toISOString(),
+    ended_at: null,
+  };
+  await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, entry);
+  const sessionReq: TurnRequest = session !== undefined ? { ...req, session } : req;
+
+  let result: Awaited<ReturnType<typeof runTurn>>;
+  try {
+    result = await runTurn(sessionReq, input.deps);
+  } catch (err) {
+    try {
+      await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
+        ...entry,
+        state: "failed",
+        commits: await commitsSince(config.repo_dir, headBefore),
+        failure_kind: failureKindOf(err),
+        ended_at: new Date().toISOString(),
+      });
+    } catch {
+      // The turn's own error is the one to report; the entry then stays `started`, which resume treats as unfinished.
+    }
+    throw err;
+  }
+  const completed = result.outcome.ok && result.record?.status === "completed";
+  // An ok outcome whose record says blocked/halted is a failed attempt with no error object; its record status names it.
+  const failureKind = completed ? null : result.outcome.ok ? (result.record?.status ?? null) : failureKindOf(result.outcome.failure);
+  await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
+    ...entry,
+    state: finishedTurnState(failureKind, completed),
+    commits: result.record !== null ? [...result.record.repo.commits] : await commitsSince(config.repo_dir, headBefore),
+    failure_kind: failureKind,
+    ended_at: new Date().toISOString(),
+  });
+  return { req: sessionReq, result };
 }
 
 function nonCompleteSummary(
@@ -470,6 +557,8 @@ async function runTurnLoop(
       config,
       deps: buildTurnDeps(adapter, runProcessFn),
       ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
+      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+      slotIndex,
       slot,
       turnIndex,
       specRef,
@@ -503,6 +592,8 @@ async function runTurnLoop(
         config,
         deps: buildTurnDeps(adapter, runProcessFn),
         ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
+        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+        slotIndex,
         slot,
         turnIndex,
         specRef,
@@ -533,6 +624,8 @@ async function runTurnLoop(
         config,
         deps: buildTurnDeps(adapter, runProcessFn),
         ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
+        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+        slotIndex,
         slot,
         turnIndex,
         specRef,
@@ -650,6 +743,8 @@ async function runTurnLoop(
       config,
       deps: buildTurnDeps(adapter, runProcessFn),
       ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
+      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+      slotIndex,
       slot,
       turnIndex: retryTurnIndex,
       specRef,

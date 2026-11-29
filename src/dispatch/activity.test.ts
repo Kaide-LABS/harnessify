@@ -51,6 +51,27 @@ test("sessionLogTargets: claude-code watches its project dir under CLAUDE_CONFIG
   ]);
 });
 
+test("sessionLogTargets: claude-code narrows to <session-id>.jsonl when the turn has a session id; long paths keep the dir fallback", () => {
+  const id = "0f8e2c1a-7b3d-4e5f-9a6b-1c2d3e4f5a6b";
+  const cwd = join(tmpdir(), "repo");
+  const enc = encodeClaudeProjectDir(cwd);
+  assert.deepEqual(sessionLogTargets({ provider: "claude-code", repoDir: cwd, cwd, env: {}, homeDir: HOME, sessionId: id }), [
+    { type: "file", path: join(HOME, ".claude", "projects", enc, `${id}.jsonl`) },
+  ]);
+  assert.deepEqual(sessionLogTargets({ provider: "claude-code", repoDir: cwd, cwd, env: { CLAUDE_CONFIG_DIR: join(HOME, "cfg") }, homeDir: HOME, sessionId: id }), [
+    { type: "file", path: join(HOME, "cfg", "projects", enc, `${id}.jsonl`) },
+  ]);
+  const longCwd = join(tmpdir(), "x".repeat(220));
+  assert.deepEqual(sessionLogTargets({ provider: "claude-code", repoDir: longCwd, cwd: longCwd, env: {}, homeDir: HOME, sessionId: id }), [
+    { type: "dir", path: join(HOME, ".claude", "projects"), depth: 2, suffix: ".jsonl" },
+  ]);
+  const data = join(HOME, "oc");
+  assert.deepEqual(
+    sessionLogTargets({ provider: "opencode-cli", repoDir: ".", cwd: ".", env: { OPENCODE_DATA: data }, homeDir: HOME, sessionId: "ses_0123456789ABCDEFGHIJabcdef" }),
+    sessionLogTargets({ provider: "opencode-cli", repoDir: ".", cwd: ".", env: { OPENCODE_DATA: data }, homeDir: HOME }),
+  );
+});
+
 test("sessionLogTargets: opencode-cli watches its database, WAL and log dir", () => {
   const data = join(HOME, "oc-data");
   assert.deepEqual(sessionLogTargets({ provider: "opencode-cli", repoDir: ".", cwd: ".", env: { OPENCODE_DATA: data }, homeDir: HOME }), [
