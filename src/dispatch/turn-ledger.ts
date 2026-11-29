@@ -112,7 +112,8 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
   }
 }
 
-async function writeDurably(path: string, content: string): Promise<void> {
+/** Writes `content` to `path` through a temp file, fsync and rename, so a crash leaves the old file or the new one, never half of one. */
+export async function writeDurably(path: string, content: string): Promise<void> {
   const dir = dirname(path);
   await mkdir(dir, { recursive: true });
   const tmp = `${path}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;

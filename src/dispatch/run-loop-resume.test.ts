@@ -24,6 +24,7 @@ import type { TurnLedgerEntry } from "./turn-ledger.ts";
 import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
 import { planTurnResumeFromLedger } from "./turn-resume.ts";
+import { checkResumeSafety } from "../osa/resume-safety.ts";
 
 const RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 const OSA_RUN_ID = "9b2f1c3e-0a4d-4f6e-8c11-5d7a2e9b3f40";
@@ -365,6 +366,8 @@ test("AC17: a continuity failure of the resumed attempt resets only to where the
     assert.equal(resets.length, 1, resets.join(" | "));
     assert.match(resets[0] ?? "", new RegExp(`moving to ${resumeBaseline}`));
     assert.equal(await readFile(join(it.repo, "half.txt"), "utf8"), "half of turn 1\n");
+    // The failed attempt's leftover capture committed loose.txt; the reset took it out, and the snapshot put it back for the retry.
+    assert.equal(await readOrNull(join(it.repo, "loose.txt")), "uncommitted work of turn 1\n");
   });
 });
 
@@ -402,5 +405,220 @@ test("a plan for another phase or run id is an internal error, not a silent fres
       runDispatch(config(it.repo), { ...deps(it, [], () => Promise.resolve(ok())), turnResume: { ...it.turnResume, phaseRunId: OSA_RUN_ID } }),
       (err: unknown) => err instanceof InternalError,
     );
+  });
+});
+
+/** What a scripted slot-1 attempt does: the records it reads (it then commits b.txt), or "fail" for a provider failure. */
+type Slot1Step = (repo: string, req: TurnRequest) => Promise<{ read: readonly FileRef[] } | "fail">;
+
+/** A runProcess that plays each slot-1 attempt from `steps`, in order (the last step repeats), and the reviewer as {@link resumedProcess} does. */
+function scriptedProcess(it: Interrupted, log: TurnRequest[], calls: Call[], steps: readonly Slot1Step[]): typeof runProcess {
+  let n = 0;
+  return async (o) => {
+    const req = log.at(-1) as TurnRequest;
+    calls.push({ req, args: [...o.args], stdin: typeof o.stdin === "string" ? o.stdin : null });
+    const repo = it.repo;
+    if (req.archetype === "executor") {
+      const step = (steps[n] ?? steps.at(-1)) as Slot1Step;
+      n += 1;
+      const done = await step(repo, req);
+      if (done === "fail") return { exitCode: 1, signal: null, stdout: "", stderr: "the provider failed", durationMs: 1, timedOut: false };
+      await commitFile(repo, "b.txt", `b ${String(n)}\n`, `turn ${String(req.turnIndex)}`);
+      const bRef = { path: "b.txt", sha256: await sha256File(join(repo, "b.txt")) };
+      await writeHandoffRecord(handoffPath(repo, RUN_ID, 1, req.turnIndex, "executor", req.provider), handoff({ turnIndex: req.turnIndex, role: "executor", provider: req.provider, read: done.read, written: [bRef] }));
+      return ok();
+    }
+    await commitFile(repo, "PHASE_2_SPEC.md", "# phase 2\n", `turn ${String(req.turnIndex)}`);
+    const next = { path: "PHASE_2_SPEC.md", sha256: await sha256File(join(repo, "PHASE_2_SPEC.md")) };
+    const bRef = { path: "b.txt", sha256: await sha256File(join(repo, "b.txt")) };
+    await writeHandoffRecord(handoffPath(repo, RUN_ID, 1, req.turnIndex, "reviewer", req.provider), handoff({ turnIndex: req.turnIndex, role: "reviewer", provider: req.provider, read: [...it.baseRefs, bRef], written: [next] }));
+    return ok();
+  };
+}
+
+/** A file's text with CRLF read as LF (a hard reset rewrites files in the checkout's line endings, e.g. under core.autocrlf), or null. */
+async function readOrNull(path: string): Promise<string | null> {
+  try {
+    return (await readFile(path, "utf8")).replace(/\r\n/g, "\n");
+  } catch {
+    return null;
+  }
+}
+
+const HALF_DIRTY = "half of turn 1, and more that was not committed\n";
+const LOOSE = "uncommitted work of turn 1\n";
+const A_DIRTY = "a, edited by the cut-off turn\n";
+
+test("AC17: after a continuity failure of the resumed attempt, the retry sees every uncommitted change the cut-off turn left, as it was", { timeout: 20_000 }, async () => {
+  await withRoot(async (root) => {
+    const it = await interruptedPhase(root);
+    // Besides its commit and loose.txt, the cut-off turn committed gone.txt and then deleted it, and left uncommitted edits to half.txt and
+    // to a.txt (which the previous turn's record lists in artifacts_written). A file git ignores and OSA's own .osa/ files sit next to them
+    // and must be neither committed nor destroyed.
+    await commitFile(it.repo, "gone.txt", "deleted by the cut-off turn\n", "turn 1 part 2");
+    await rm(join(it.repo, "gone.txt"));
+    await writeFile(join(it.repo, "half.txt"), HALF_DIRTY, "utf8");
+    await writeFile(join(it.repo, "a.txt"), A_DIRTY, "utf8");
+    await writeFile(join(it.repo, ".git", "info", "exclude"), "*.log\n", "utf8");
+    await writeFile(join(it.repo, "build.log"), "ignored output\n", "utf8");
+    await mkdir(join(it.repo, ".osa", "scratch"), { recursive: true });
+    await writeFile(join(it.repo, ".osa", "scratch", "keep.txt"), "osa bookkeeping\n", "utf8");
+    const resumeBaseline = await git(it.repo, ["rev-parse", "HEAD"]);
+
+    const seen: Record<string, string | null>[] = [];
+    const bad: Slot1Step = async (repo) => {
+      // The failed attempt overwrites the cut-off turn's files, brings gone.txt back, adds one of its own and commits it all; it does not
+      // read a.txt, so C5 fails.
+      await writeFile(join(repo, "half.txt"), "overwritten by the failed attempt\n", "utf8");
+      await writeFile(join(repo, "loose.txt"), "overwritten by the failed attempt\n", "utf8");
+      await writeFile(join(repo, "a.txt"), "overwritten by the failed attempt\n", "utf8");
+      await writeFile(join(repo, "gone.txt"), "brought back by the failed attempt\n", "utf8");
+      await writeFile(join(repo, "bad.txt"), "the failed attempt's own file\n", "utf8");
+      await git(repo, ["add", "-A"]);
+      await git(repo, ["commit", "-q", "-m", "failed attempt"]);
+      return { read: [...it.baseRefs] };
+    };
+    const good: Slot1Step = async (repo) => {
+      const files: Record<string, string | null> = {};
+      for (const f of ["half.txt", "loose.txt", "a.txt", "gone.txt", "bad.txt"]) files[f] = await readOrNull(join(repo, f));
+      seen.push(files);
+      return { read: [...it.baseRefs, it.aRef] };
+    };
+    const log: TurnRequest[] = [];
+    const calls: Call[] = [];
+    const result = await runDispatch(config(it.repo), deps(it, log, scriptedProcess(it, log, calls, [bad, good])));
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepStrictEqual(result.turns.map((t) => [t.turnIndex, t.continuityVerdict, t.retried]), [
+      [0, null, false],
+      [2, "IGNORED", false],
+      [3, "CONTINUED", true],
+      [4, "CONTINUED", false],
+    ]);
+    assert.deepStrictEqual(
+      seen,
+      [{ "half.txt": HALF_DIRTY, "loose.txt": LOOSE, "a.txt": A_DIRTY, "gone.txt": null, "bad.txt": null }],
+      "the retry starts from the cut-off turn's files as they were when the resume began, without the failed attempt's",
+    );
+    assert.match(calls[1]?.stdin ?? "", /work from before the interruption is kept/);
+
+    // The retry's record is reconciled from where the resume began, as before: the cut-off turn's commits are not counted as its work.
+    const retryRecord = JSON.parse(await readFile(handoffPath(it.repo, RUN_ID, 1, 3, "executor", "claude-code"), "utf8")) as HandoffRecord;
+    assert.equal(retryRecord.repo.head_before, resumeBaseline);
+    assert.ok(!retryRecord.repo.commits.includes(it.cutOffCommit));
+
+    // The reviewer's diff covers the restored work; ignored files and .osa/ were never committed and are still there.
+    const reviewer = calls.at(-1) as Call;
+    assert.equal(reviewer.req.archetype, "reviewer");
+    assert.match(reviewer.req.prompt, /loose\.txt/);
+    assert.match(reviewer.req.prompt, /and more that was not committed/);
+    assert.equal(await readFile(join(it.repo, "build.log"), "utf8"), "ignored output\n");
+    assert.equal(await readFile(join(it.repo, ".osa", "scratch", "keep.txt"), "utf8"), "osa bookkeeping\n");
+    assert.equal(await git(it.repo, ["log", "--all", "--format=%H", "--", "build.log", ".osa"]), "", "ignored files and .osa/ are in no commit");
+  });
+});
+
+test("AC17: the retry gets the cut-off turn's uncommitted files back byte for byte under core.autocrlf=true and .gitattributes eol rules", { timeout: 20_000 }, async () => {
+  await withRoot(async (root) => {
+    const it = await interruptedPhase(root);
+    await git(it.repo, ["config", "core.autocrlf", "true"]);
+    await commitFile(it.repo, ".gitattributes", "*.crlf text eol=crlf\n*.lf text eol=lf\n*.dat binary\n", "turn 1 part 2");
+    await commitFile(it.repo, "tracked.crlf", "tracked\n", "turn 1 part 3");
+    const before: Record<string, Buffer> = {
+      "loose.txt": Buffer.from("uncommitted work of turn 1\nwith LF endings\n"),
+      "half.txt": Buffer.from("half of turn 1\nedited, LF, not committed\n"),
+      "staged.txt": Buffer.from("staged, LF\n"),
+      "windows.txt": Buffer.from("CRLF line\r\nanother\r\n"),
+      "tracked.crlf": Buffer.from("tracked, edited with LF although the rule says crlf\n"),
+      "new.lf": Buffer.from("CRLF although the rule says lf\r\n"),
+      "blob.dat": Buffer.from([0, 255, 13, 10, 10, 13, 1]),
+    };
+    for (const [f, bytes] of Object.entries(before)) await writeFile(join(it.repo, f), bytes);
+    await git(it.repo, ["add", "--", "staged.txt"]);
+
+    const seen: Record<string, Buffer | null>[] = [];
+    const bad: Slot1Step = async (repo) => {
+      for (const f of Object.keys(before)) await writeFile(join(repo, f), "overwritten by the failed attempt\n", "utf8");
+      await git(repo, ["add", "-A"]);
+      await git(repo, ["commit", "-q", "-m", "failed attempt"]);
+      return { read: [...it.baseRefs] };
+    };
+    const good: Slot1Step = async (repo) => {
+      const files: Record<string, Buffer | null> = {};
+      for (const f of Object.keys(before)) files[f] = await readFile(join(repo, f)).catch(() => null);
+      seen.push(files);
+      return { read: [...it.baseRefs, it.aRef] };
+    };
+    const log: TurnRequest[] = [];
+    const result = await runDispatch(config(it.repo), deps(it, log, scriptedProcess(it, log, [], [bad, good])));
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepStrictEqual(result.turns.map((t) => [t.turnIndex, t.continuityVerdict]), [[0, null], [2, "IGNORED"], [3, "CONTINUED"], [4, "CONTINUED"]]);
+    assert.deepStrictEqual(seen, [before]);
+  });
+});
+
+test("AC17: a resumed attempt passes continuity when the cut-off turn left an uncommitted edit to a file the previous turn wrote", { timeout: 20_000 }, async () => {
+  await withRoot(async (root) => {
+    const it = await interruptedPhase(root);
+    await writeFile(join(it.repo, "a.txt"), "a, edited by the cut-off turn\n", "utf8");
+    const good: Slot1Step = () => Promise.resolve({ read: [...it.baseRefs, it.aRef] });
+    const log: TurnRequest[] = [];
+    const result = await runDispatch(config(it.repo), deps(it, log, scriptedProcess(it, log, [], [good])));
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepStrictEqual(result.turns.map((t) => [t.turnIndex, t.continuityVerdict, t.retried]), [
+      [0, null, false],
+      [2, "CONTINUED", false],
+      [3, "CONTINUED", false],
+    ]);
+    assert.equal(await readFile(join(it.repo, "a.txt"), "utf8"), "a, edited by the cut-off turn\n");
+  });
+});
+
+test("AC17: a second interruption after a restored continuity retry plans the same slot again and keeps both rounds of uncommitted work", { timeout: 20_000 }, async () => {
+  await withRoot(async (root) => {
+    const it = await interruptedPhase(root);
+    const bad: Slot1Step = async (repo) => {
+      await writeFile(join(repo, "loose.txt"), "overwritten by the failed attempt\n", "utf8");
+      await git(repo, ["add", "-A"]);
+      await git(repo, ["commit", "-q", "-m", "failed attempt"]);
+      return { read: [...it.baseRefs] };
+    };
+    const cutOffAgain: Slot1Step = async (repo) => {
+      await writeFile(join(repo, "second.txt"), "left by the retry\n", "utf8");
+      return "fail";
+    };
+    const log: TurnRequest[] = [];
+    const halted = await runDispatch(config(it.repo), deps(it, log, scriptedProcess(it, log, [], [bad, cutOffAgain])));
+    assert.equal(halted.ok, false);
+    assert.deepStrictEqual(halted.turns.map((t) => [t.turnIndex, t.status, t.continuityVerdict]), [
+      [0, "completed", null],
+      [2, "completed", "IGNORED"],
+      [3, "failed", null],
+    ]);
+    assert.equal(await readOrNull(join(it.repo, "loose.txt")), LOOSE);
+    assert.equal(await readFile(join(it.repo, "second.txt"), "utf8"), "left by the retry\n");
+
+    const again = await planTurnResumeFromLedger({ repoDir: it.repo, osaRunId: OSA_RUN_ID, phase: 1, plan: planTurnSequence(config(it.repo)) });
+    assert.ok(again !== null && !("refused" in again));
+    assert.equal(again.unfinished?.slotIndex, 1);
+    assert.equal(again.unfinished?.lastAttempt?.turn_index, 3);
+    assert.equal(again.nextTurnIndex, 4);
+    assert.equal(again.firstSlotHeadBefore, it.base);
+    const required = [it.base, again.firstSlotHeadBefore, ...again.completed.map((c) => c.record.repo.head_after), again.unfinished?.lastAttempt?.head_before as string];
+    assert.deepStrictEqual(await checkResumeSafety({ repoDir: it.repo, requiredAncestors: required }), { ok: true });
+
+    const seen: (string | null)[] = [];
+    const good: Slot1Step = async (repo) => {
+      seen.push(await readOrNull(join(repo, "loose.txt")), await readOrNull(join(repo, "second.txt")));
+      return { read: [...it.baseRefs, it.aRef] };
+    };
+    const log2: TurnRequest[] = [];
+    const result = await runDispatch(config(it.repo), deps({ ...it, turnResume: again }, log2, scriptedProcess(it, log2, [], [good])));
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepStrictEqual(seen, [LOOSE, "left by the retry\n"]);
+    assert.deepStrictEqual(result.turns.map((t) => [t.turnIndex, t.continuityVerdict]), [
+      [0, null],
+      [4, "CONTINUED"],
+      [5, "CONTINUED"],
+    ]);
   });
 });

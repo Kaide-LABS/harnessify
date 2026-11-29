@@ -5,15 +5,16 @@
 // (`-z`, `--format=%B`), because porcelain output is documented by git as subject to change.
 
 import { createHash } from "node:crypto";
-import { stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { copyFile, mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { ContinuityError, InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
 
-async function git(repoDir: string, args: readonly string[]) {
-  return runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS });
+async function git(repoDir: string, args: readonly string[], extra: { readonly env?: Readonly<Record<string, string>> } = {}) {
+  return runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS, ...extra });
 }
 
 /** `git --version`'s raw stdout, trimmed, or `null` if git is not found or fails to run. */
@@ -431,6 +432,82 @@ export async function resetSoft(repoDir: string, rev: string): Promise<void> {
       exitCode: result.exitCode,
       stderr: result.stderr,
     });
+  }
+}
+
+/** One path that differs between HEAD and the working tree, as {@link uncommittedPaths} reports it. */
+export interface UncommittedPath {
+  /** Repo-root-relative POSIX path. */
+  readonly path: string;
+  /** True when the path is in HEAD but no longer in the working tree. */
+  readonly deleted: boolean;
+  /**
+   * True for a nested git repository or a submodule (mode 160000), before or after the change: a directory with its own history, not a file.
+   * `git reset --hard` (no `--recurse-submodules`) never rewrites or removes the files inside one; a deleted submodule comes back empty.
+   */
+  readonly gitlink: boolean;
+}
+
+const GITLINK_MODE = "160000";
+
+function inheritedEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[key] = value;
+  }
+  return env;
+}
+
+/**
+ * [DET] Every path outside `excludeDirs` whose working-tree state differs from HEAD -- edited or staged tracked files, deleted tracked
+ * files, new non-ignored files -- without moving HEAD, touching the real index or changing any file. Empty when nothing is uncommitted.
+ *
+ * Computed in a temporary copy of the index (`GIT_INDEX_FILE`), with the same `git add -A` then `git reset -- <dir>` sequence as
+ * {@link stageAllAndCommit} (so ignored files and `excludeDirs` are never listed), then `git diff-index --cached --name-status -z HEAD`.
+ */
+export async function uncommittedPaths(repoDir: string, excludeDirs: readonly string[] = []): Promise<readonly UncommittedPath[]> {
+  if (!(await workingTreeChanges(repoDir, excludeDirs)).hasAny) {
+    return [];
+  }
+  const base = await revParse(repoDir, "HEAD");
+  const scratch = await mkdtemp(join(tmpdir(), "osa-snapshot-"));
+  const indexFile = join(scratch, "index");
+  const env = { ...inheritedEnv(), GIT_INDEX_FILE: indexFile };
+  try {
+    const step = async (args: readonly string[]) => {
+      const result = await git(repoDir, args, { env });
+      if (result.exitCode !== 0) {
+        throw new InternalError(`git ${args.join(" ")} (working-tree snapshot) failed in ${repoDir}: ${result.stderr.trim()}`, {
+          repoDir,
+          args,
+          exitCode: result.exitCode,
+          stderr: result.stderr,
+        });
+      }
+      return result.stdout;
+    };
+    // A copy of the real index keeps git's stat cache, so unchanged files are not re-hashed; without one, start from HEAD.
+    try {
+      await copyFile(await gitPathOf(repoDir, "index"), indexFile);
+    } catch {
+      await step(["read-tree", base]);
+    }
+    await step(["add", "-A", "--", ":(top)"]);
+    if (excludeDirs.length > 0) {
+      await step(["reset", "--quiet", "--", ...excludeDirs.map((d) => `:(top)${d}`)]);
+    }
+    // `--raw -z`: ":<old mode> <new mode> <old oid> <new oid> <status>\0<path>\0" per path.
+    const fields = (await step(["diff-index", "--cached", "--raw", "--no-renames", "-z", base])).split("\0");
+    const out: UncommittedPath[] = [];
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const [oldMode = "", newMode = "", , , status = ""] = (fields[i] as string).replace(/^:/, "").split(" ");
+      const path = fields[i + 1] as string;
+      if (status === "" || path === "") continue;
+      out.push({ path, deleted: status === "D", gitlink: oldMode === GITLINK_MODE || newMode === GITLINK_MODE });
+    }
+    return out;
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
   }
 }
 

@@ -99,6 +99,11 @@ export function buildTurnsPath(repoDir: string, osaRunId: string): string {
   return `${osaDir(repoDir)}/runs/${osaRunId}/build-turns.json`;
 }
 
+/** Where a resumed turn's uncommitted files are copied before its first attempt (`src/dispatch/resume-snapshot.ts`), one per resume. */
+export function resumeSnapshotDir(repoDir: string, runId: string, turnIndex: number): string {
+  return `${osaDir(repoDir)}/runs/${runId}/resume-snapshot/${String(turnIndex).padStart(3, "0")}`;
+}
+
 /**
  * The repo-root-relative name of the persistent chat log's own directory. A separate directory
  * from `.osa/runs/<id>/` (rather than alongside `driver-log.jsonl` and the handoff

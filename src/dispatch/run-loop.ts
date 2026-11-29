@@ -28,6 +28,8 @@ import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
 import { commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeFingerprint } from "../verify/git.ts";
+import type { ResumeSnapshot } from "./resume-snapshot.ts";
+import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "./resume-snapshot.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
 import { buildResumeNote, resumeNoteKindFor } from "./turn-resume.ts";
 import { sessionSupportFor } from "../adapters/session-support.ts";
@@ -604,8 +606,14 @@ async function runTurnLoop(
     }
   }
   const resumeSlotIndex = turnResume?.unfinished?.slotIndex ?? null;
+  // The resumed slot's snapshot is kept until that slot has passed its checks; a run that stops inside the slot leaves it for a person.
+  let openSnapshot: ResumeSnapshot | null = null;
 
   for (const [slotIndex, slot] of plan.entries()) {
+    if (openSnapshot !== null) {
+      await discardResumeSnapshot(openSnapshot);
+      openSnapshot = null;
+    }
     if (resumeSlotIndex !== null && slotIndex < resumeSlotIndex) {
       continue;
     }
@@ -630,6 +638,11 @@ async function runTurnLoop(
     const slotHeadBefore = slotIndex === 0 ? await revParse(config.repo_dir, "HEAD") : null;
     // The resumed slot never rewinds past where the resume began: the cut-off turn's commits and files stay on the branch and in the tree.
     const resumeBaseline = resumedTurn !== null ? await revParse(config.repo_dir, "HEAD") : null;
+    // What the cut-off turn left uncommitted (tracked edits, deletions, loose files; never ignored files or .osa/) is copied byte for byte
+    // under .osa/, without committing it, so the hard reset before a continuity retry can put it back as it was. Nothing in HEAD, the index
+    // or the files changes here, so the records of the resumed attempts are reconciled exactly as before.
+    const resumeSnapshot = resumedTurn !== null ? await takeResumeSnapshot(config.repo_dir, config.run_id, attemptCounter) : null;
+    openSnapshot = resumeSnapshot;
     const rewindTarget = resumeBaseline ?? (prevRecord !== null ? prevRecord.repo.head_after : (slotHeadBefore as string));
 
     let turnIndex = attemptCounter;
@@ -820,8 +833,13 @@ async function runTurnLoop(
     // produce a misleading CONTINUITY_FAILED two turns later instead of naming the real fault.
     //
     // The resumed slot is the exception: it resets only to `resumeBaseline` (where the resume began), never further back, so the work the
-    // cut-off turn did before the interruption is never discarded.
+    // cut-off turn did before the interruption is never discarded. The reset would still drop, or bring back, what it left uncommitted (a
+    // loose file the failed attempt committed, an edit it overwrote, a file it had deleted), so that is written back from `resumeSnapshot`:
+    // the retry starts from the files as they were when the resume began, without the failed attempt's own changes.
     await resetHard(config.repo_dir, resumeBaseline ?? prevRecord.repo.head_after);
+    if (resumeSnapshot !== null) {
+      await restoreResumeSnapshot(config.repo_dir, resumeSnapshot);
+    }
 
     const retryTurnIndex = attemptCounter;
     attemptCounter += 1;
@@ -886,6 +904,9 @@ async function runTurnLoop(
       retried: true,
     });
     prevRecord = retryRecord;
+  }
+  if (openSnapshot !== null) {
+    await discardResumeSnapshot(openSnapshot);
   }
 
   return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
