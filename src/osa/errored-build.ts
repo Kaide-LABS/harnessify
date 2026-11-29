@@ -36,6 +36,11 @@ export interface ErroredBuildFacts {
   readonly buildStarted: boolean;
   /** The last phase whose closing pass ran ok, counted from 1 without a gap; 0 when none did. */
   readonly lastFinishedPhase: number;
+  /**
+   * The run's last recorded event is `build_resume_refused`: an earlier attempt to carry the build on was refused before anything ran (for example
+   * because commits of a cut-off turn need a person's acceptance). Nothing was changed, so the build is exactly as resumable as before.
+   */
+  readonly resumeRefused?: boolean;
 }
 
 /**
@@ -45,6 +50,7 @@ export interface ErroredBuildFacts {
 export function classifyErroredBuild(facts: ErroredBuildFacts): { resumable: true } | { resumable: false; reason: string } {
   if (facts.cancelled) return { resumable: false, reason: "the run was cancelled, so it stays final" };
   if (facts.reportOk === true) return { resumable: false, reason: "the run finished successfully" };
+  if (facts.resumeRefused === true && facts.stage === "build" && facts.buildStarted) return { resumable: true };
   // A driver that halted before dispatching anything (a completion marker already at the repository root, for example) did no work at all:
   // once what stopped it is out of the way, the build starts from phase 1 on the spec the person approved.
   if (facts.finalState === NOT_STARTED_FINAL_STATE && facts.stage === "build" && facts.lastFinishedPhase === 0) return { resumable: true };

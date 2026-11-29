@@ -15,7 +15,8 @@ import { tmpdir } from "node:os";
 import { InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
-import { blobContentAt, blobOidAt, resetHard } from "./git.ts";
+import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "../dispatch/resume-snapshot.ts";
+import { blobContentAt, blobOidAt, commitSummaries, resetHard, uncommittedPaths } from "./git.ts";
 
 const GIT_TIMEOUT_MS = 120_000;
 
@@ -198,6 +199,159 @@ test("blobContentAt throws InternalError when the path resolves to a non-blob (a
         return true;
       },
     );
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("a resume snapshot changes nothing, and after a hard reset brings back edits, deletions and new files byte for byte (autocrlf, .gitattributes)", async () => {
+  const dir = await freshRepo();
+  try {
+    await git(dir, ["config", "core.autocrlf", "true"]);
+    await writeFile(`${dir}/.gitignore`, "*.log\n", "utf8");
+    await writeFile(`${dir}/.gitattributes`, "*.crlf text eol=crlf\n*.lf text eol=lf\n", "utf8");
+    await git(dir, ["add", ".gitignore", ".gitattributes"]);
+    await commitFile(dir, "kept.txt", "kept\n", "kept");
+    await commitFile(dir, "edited.txt", "v1\n", "edited");
+    await commitFile(dir, "rule.crlf", "rule\n", "rule");
+    const base = await commitFile(dir, "deleted.txt", "deleted\n", "deleted");
+    assert.deepStrictEqual(await uncommittedPaths(dir, [".osa"]), [], "a clean tree has nothing to keep");
+    assert.equal(await takeResumeSnapshot(dir, "run", 7), null);
+
+    const kept: Record<string, Buffer> = {
+      "edited.txt": Buffer.from("v2, uncommitted, LF\n"),
+      "rule.crlf": Buffer.from("LF although the rule says crlf\n"),
+      "new.lf": Buffer.from("CRLF although the rule says lf\r\n"),
+      "new [1] \u00e9.txt": Buffer.from("loose \u00e9, LF\n"),
+      "staged.txt": Buffer.from("staged, LF\n"),
+      "windows.txt": Buffer.from("crlf\r\n"),
+      "blob.bin": Buffer.from([0, 255, 13, 10, 10, 13]),
+    };
+    for (const [f, bytes] of Object.entries(kept)) await writeFile(`${dir}/${f}`, bytes);
+    await rm(`${dir}/deleted.txt`);
+    await git(dir, ["add", "staged.txt"]);
+    await writeFile(`${dir}/build.log`, "ignored\n", "utf8");
+    await mkdir(`${dir}/.osa`, { recursive: true });
+    await writeFile(`${dir}/.osa/rec.json`, "{}\n", "utf8");
+    const statusBefore = await git(dir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+
+    const snapshot = await takeResumeSnapshot(dir, "run", 7);
+    assert.ok(snapshot !== null);
+    assert.equal(snapshot.base, base);
+    assert.equal((await git(dir, ["rev-parse", "HEAD"])).trim(), base);
+    assert.equal(await git(dir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]), statusBefore, "HEAD, index and files unchanged");
+    assert.deepStrictEqual(
+      snapshot.paths.map((p) => [p.path, p.deleted]).sort(),
+      [...Object.keys(kept).map((f) => [f, false]), ["deleted.txt", true]].sort(),
+      "no ignored file, no .osa/, the deletion recorded",
+    );
+    const manifest = JSON.parse(await readFile(`${snapshot.dir}/manifest.json`, "utf8")) as { base: string; how_to_restore: string };
+    assert.equal(manifest.base, base);
+    assert.match(manifest.how_to_restore, /copy each file under files\//);
+
+    // What a failed attempt would do: commit over everything with a plain `git add -A`, then the hard reset back to where the snapshot was taken.
+    for (const f of Object.keys(kept)) await writeFile(`${dir}/${f}`, "failed attempt\n", "utf8");
+    await writeFile(`${dir}/deleted.txt`, "back again\n", "utf8");
+    await writeFile(`${dir}/kept.txt`, "changed by the failed attempt\n", "utf8");
+    await git(dir, ["add", "-A", "--", ".", ":(exclude).osa/rec.json"]);
+    assert.equal(await git(dir, ["ls-files", "--", ".osa/runs"]), "", "the snapshot's own .gitignore keeps it out of an agent's git add -A");
+    await git(dir, ["commit", "--quiet", "-m", "failed attempt"]);
+    await resetHard(dir, base);
+    await assert.rejects(readFile(`${dir}/new [1] \u00e9.txt`), "the reset removed the loose file the failed attempt had committed");
+
+    await restoreResumeSnapshot(dir, snapshot);
+    assert.equal((await git(dir, ["rev-parse", "HEAD"])).trim(), base);
+    for (const [f, bytes] of Object.entries(kept)) assert.deepStrictEqual(await readFile(`${dir}/${f}`), bytes, f);
+    await assert.rejects(readFile(`${dir}/deleted.txt`, "utf8"));
+    assert.equal((await readFile(`${dir}/kept.txt`, "utf8")).replace(/\r\n/g, "\n"), "kept\n");
+    assert.equal(await readFile(`${dir}/build.log`, "utf8"), "ignored\n");
+    assert.equal(await readFile(`${dir}/.osa/rec.json`, "utf8"), "{}\n");
+    assert.equal(await git(dir, ["diff", "--cached", "--name-only"]), "", "the index is left at HEAD: the restored work is uncommitted");
+    await discardResumeSnapshot(snapshot);
+    await assert.rejects(readFile(`${snapshot.dir}/manifest.json`));
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("a resume snapshot skips a nested repository and submodules (listed in the manifest), and its restore never deletes or rewrites them", async () => {
+  const dir = await freshRepo();
+  try {
+    const upstream = await freshRepo();
+    await commitFile(upstream, "u.txt", "u1\n", "u1");
+    await git(dir, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", upstream, "sm"]);
+    await git(dir, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", upstream, "gone"]);
+    await git(dir, ["commit", "--quiet", "-m", "two submodules"]);
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await rm(upstream, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+
+    // The cut-off turn: a new nested repository with a commit, a commit inside one submodule, the other submodule deleted, one loose file.
+    await mkdir(`${dir}/nested`);
+    await initRepo(`${dir}/nested`);
+    await commitFile(`${dir}/nested`, "n.txt", "nested\n", "n1");
+    await git(`${dir}/sm`, ["config", "user.email", "test@example.com"]);
+    await git(`${dir}/sm`, ["config", "user.name", "Test"]);
+    const smCommit = await commitFile(`${dir}/sm`, "u.txt", "u2 by the cut-off turn\n", "u2");
+    await rm(`${dir}/gone`, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await writeFile(`${dir}/loose.txt`, "loose\n", "utf8");
+
+    const snapshot = await takeResumeSnapshot(dir, "run", 5);
+    assert.ok(snapshot !== null);
+    assert.deepStrictEqual(snapshot.paths.map((p) => p.path), ["loose.txt"]);
+    assert.deepStrictEqual([...snapshot.skipped].sort(), ["gone", "nested", "sm"]);
+    const manifest = JSON.parse(await readFile(`${snapshot.dir}/manifest.json`, "utf8")) as { skipped: { path: string; reason: string }[] };
+    assert.deepStrictEqual(manifest.skipped.map((s) => s.path).sort(), ["gone", "nested", "sm"]);
+    assert.match(manifest.skipped[0]?.reason ?? "", /nested git repository or submodule/);
+
+    await git(dir, ["add", "-A"]);
+    await git(dir, ["commit", "--quiet", "-m", "failed attempt"]);
+    await resetHard(dir, base);
+    await restoreResumeSnapshot(dir, snapshot);
+
+    assert.equal(await readFile(`${dir}/loose.txt`, "utf8"), "loose\n");
+    assert.equal(await readFile(`${dir}/nested/n.txt`, "utf8"), "nested\n", "the nested repository is left as it was");
+    assert.equal((await git(`${dir}/nested`, ["log", "--format=%s"])).trim(), "n1");
+    assert.equal((await git(`${dir}/sm`, ["rev-parse", "HEAD"])).trim(), smCommit, "the submodule keeps the cut-off turn's commit");
+    assert.equal(await readFile(`${dir}/sm/u.txt`, "utf8"), "u2 by the cut-off turn\n");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("a resume snapshot that cannot be put back throws an error naming where the files are and how to get them back", async () => {
+  const dir = await freshRepo();
+  try {
+    const base = await commitFile(dir, "kept.txt", "kept\n", "kept");
+    await writeFile(`${dir}/loose.txt`, "loose\n", "utf8");
+    const snapshot = await takeResumeSnapshot(dir, "run", 3);
+    assert.ok(snapshot !== null);
+    await rm(`${snapshot.dir}/files/loose.txt`);
+    await assert.rejects(restoreResumeSnapshot(dir, snapshot), (err: unknown) => {
+      assert.ok(err instanceof InternalError);
+      assert.ok(err.message.includes(`${snapshot.dir}/files`), err.message);
+      assert.ok(err.message.includes(`${snapshot.dir}/manifest.json`), err.message);
+      assert.ok(err.message.includes(base), err.message);
+      assert.match(err.message, /copy each file under files\/ to the same path in the repository/);
+      return true;
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("commitSummaries gives each commit's abbreviated id and subject in order, and throws InternalError for an unknown commit", async () => {
+  const dir = await freshRepo();
+  try {
+    const first = await commitFile(dir, "a.txt", "a\n", "first subject");
+    const second = await commitFile(dir, "b.txt", "b\n", "second subject\n\nbody line that is not part of the subject");
+    const summaries = await commitSummaries(dir, [first, second]);
+    assert.deepStrictEqual(
+      summaries.map((c) => c.subject),
+      ["first subject", "second subject"],
+    );
+    assert.ok(first.startsWith(summaries[0]?.id ?? "?") && (summaries[0]?.id.length ?? 0) < first.length);
+    assert.ok(second.startsWith(summaries[1]?.id ?? "?"));
+    await assert.rejects(commitSummaries(dir, ["f".repeat(40)]), (err: unknown) => err instanceof InternalError);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

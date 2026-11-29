@@ -8,6 +8,7 @@
 // failing check ids as a machine-readable retry signal.
 
 import type { HandoffRecord } from "../domain/relay.ts";
+import { mapOrdered } from "../util/ordered-map.ts";
 import { blobOidAt, changedPaths, isAncestor } from "./git.ts";
 
 /** The five continuity checks, in the fixed order they always appear in a {@link ContinuityVerdict}. */
@@ -111,15 +112,18 @@ export async function checkC3NoRevert(
 
   const revertedPaths: string[] = [];
   const unrevertedPaths: string[] = [];
-  for (const p of changed) {
-    const beforeOid = await blobOidAt(repoDir, prev.repo.head_before, p);
-    const afterOid = await blobOidAt(repoDir, next.repo.head_after, p);
-    if (beforeOid === afterOid) {
+  // Two git process starts per path, independent of one another: a few paths at a time, classified in the order of `changed`.
+  const reverted = await mapOrdered(changed, 6, async (p) => {
+    const [beforeOid, afterOid] = await Promise.all([blobOidAt(repoDir, prev.repo.head_before, p), blobOidAt(repoDir, next.repo.head_after, p)]);
+    return beforeOid === afterOid;
+  });
+  changed.forEach((p, i) => {
+    if (reverted[i] === true) {
       revertedPaths.push(p);
     } else {
       unrevertedPaths.push(p);
     }
-  }
+  });
 
   if (revertedPaths.length === changed.length) {
     return {

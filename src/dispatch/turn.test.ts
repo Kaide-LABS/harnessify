@@ -12,7 +12,7 @@ import { writeHandoffRecord } from "../domain/relay.ts";
 import type { RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
-import { sha256File } from "../util/hash.ts";
+import { sha256File, sha256String } from "../util/hash.ts";
 import { handoffPath } from "../util/paths.ts";
 import { ATTRIBUTION_PATTERNS, checkCommitNeutrality } from "../verify/commits.ts";
 import { changedPaths, commitMessages } from "../verify/git.ts";
@@ -891,6 +891,49 @@ test("runTurn: the audit marker is NOT given to the FIRST executor turn, a revie
     assert.equal(result.record?.repo.commits.length, 1, "one commit: the fallback capture only");
     assert.deepEqual(await changedPaths(dir, artifacts.head, "HEAD"), ["new.txt"], "that commit carries the real file, so it is not an empty marker");
     assert.doesNotMatch(result.record?.work_done ?? "", /audit-pass/);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: reconcileFrom starts the record where the turn first started: commits since then count, artifacts_read is hashed there, and no audit marker is made", async () => {
+  const dir = await freshRepo();
+  try {
+    const artifacts = await writeLooprArtifacts(dir);
+    const started = await commitFile(dir, "foo.txt", "v0\n", "where the turn first started");
+    // The cut-off attempt had already committed an edit to foo.txt, which the previous turn's record would list in artifacts_written.
+    await commitFile(dir, "foo.txt", "v1 by the cut-off attempt\n", "cut-off attempt");
+    const cutOffHead = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    const req = baseReq({ repoDir: dir, turnIndex: 2, reconcileFrom: started });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const fooAtStart = { path: "foo.txt", sha256: sha256String("v0\n") };
+    const fakeRunProcess: typeof runProcess = async () => {
+      await writeHandoffRecord(path, draftFor(req, { branch: "x", head_before: "1".repeat(40), head_after: "2".repeat(40), commits: ["2".repeat(40)] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, fooAtStart] }));
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.equal(result.record?.repo.head_before, started);
+    assert.deepStrictEqual(result.record?.repo.commits, [cutOffHead], "the cut-off attempt's commit is the turn's, and no empty audit commit was added");
+    assert.deepStrictEqual(result.record?.artifacts_read.find((r) => r.path === "foo.txt"), fooAtStart, "hashed as the previous turn left it, not after the cut-off commit");
+    assert.equal((await git(dir, ["rev-parse", "HEAD"])).trim(), cutOffHead);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: a reconcileFrom that is not in HEAD's history is refused before any provider is spawned", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const req = baseReq({ repoDir: dir, reconcileFrom: "f".repeat(40) });
+    let spawned = false;
+    const fakeRunProcess: typeof runProcess = () => {
+      spawned = true;
+      return Promise.resolve({ exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false });
+    };
+    await assert.rejects(runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess }), (err: unknown) => err instanceof Error);
+    assert.equal(spawned, false);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

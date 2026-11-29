@@ -23,6 +23,8 @@ import { gitVersion } from "./git.ts";
 const CLI_PROBE_TIMEOUT_MS = 15_000;
 /** The second, patient try of a `--version` probe that timed out (see {@link checkProviderCli}). */
 const CLI_VERSION_RETRY_TIMEOUT_MS = 60_000;
+/** The pause before the second try of an `opencode auth list` that said nothing about credentials (see {@link checkOpenCodeAuth}). */
+const OPENCODE_AUTH_RETRY_DELAY_MS = 2_000;
 
 /** Per-provider CLI version acceptance range (min inclusive, max exclusive). §2.3. */
 export const PROVIDER_VERSION_RANGES: Readonly<Record<ProviderId, { min: string; maxExclusive: string }>> = {
@@ -351,6 +353,21 @@ export function parseOpenCodeAuthResult(result: RawInvocationResult): AuthProbeR
     : authProbeResult("unauthenticated", "no provider login stored in OpenCode");
 }
 
+/**
+ * Observes OpenCode's credential state with `opencode auth list`. The command once exited 1 and stopped a whole build, then passed a minute later, so an
+ * answer that says nothing about credentials (a non-zero exit, a timeout) is tried once more after a short pause before the state is reported as
+ * undetermined. An answer that is clear on the first try, signed in or signed out, is taken as it is and never retried.
+ * `run` and `retryDelayMs` are injectable for tests.
+ */
+export async function checkOpenCodeAuth(run: typeof runProcess = runProcess, retryDelayMs: number = OPENCODE_AUTH_RETRY_DELAY_MS): Promise<AuthProbeResult> {
+  const probe = async (): Promise<AuthProbeResult> => parseOpenCodeAuthResult(await run({ command: PROVIDER_COMMAND["opencode-cli"], args: ["auth", "list"], cwd: process.cwd(), timeoutMs: CLI_PROBE_TIMEOUT_MS }));
+  const first = await probe();
+  if (first.authState !== "indeterminate") return first;
+  if (retryDelayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, retryDelayMs));
+  const second = await probe();
+  return second.authState !== "indeterminate" ? second : authProbeResult("indeterminate", `${second.detail}, and again on a second try; credential state not observed`);
+}
+
 /** Pure: Copilot CLI's sign-in cannot be observed from outside; a token in the environment is the only conclusive sign. */
 export function interpretCopilotAuthInputs(env: Readonly<Record<string, string | undefined>>): AuthProbeResult {
   const named = ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"].find((k) => (env[k] ?? "") !== "");
@@ -400,10 +417,8 @@ export async function checkProviderAuth(id: ProviderId): Promise<AuthProbeResult
     }
     case "antigravity-cli":
       return observeAntigravityHeadlessAuth();
-    case "opencode-cli": {
-      const result = await runProcess({ command: PROVIDER_COMMAND[id], args: ["auth", "list"], cwd: process.cwd(), timeoutMs: CLI_PROBE_TIMEOUT_MS });
-      return parseOpenCodeAuthResult(result);
-    }
+    case "opencode-cli":
+      return checkOpenCodeAuth();
     case "copilot-cli":
       return observeCopilotAuth(process.env);
     default:

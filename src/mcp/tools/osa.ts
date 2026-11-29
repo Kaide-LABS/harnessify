@@ -108,6 +108,13 @@ export const BuildInput = z.strictObject({
   accepted_assumptions: z.array(z.union([z.number().int().min(1), z.string().min(1)])).default([]),
   assumption_corrections: z.array(z.strictObject({ target: z.union([z.number().int().min(1), z.string().min(1)]), correction: z.string().trim().min(1) })).default([]),
   stop_after_phase: z.number().int().min(1).optional(),
+  /** Reopen this provider session for the unfinished build turn when resuming a run recorded without one. Only used when the build is resumed at a turn; ignored otherwise. */
+  session_id: z.string().trim().min(1).max(200).optional(),
+  /**
+   * Resuming only: the full HEAD commit id the person reviewed, accepting the commits since the cut-off turn started as that turn's own work. Needed only when OSA
+   * refused the resume because it could not show those commits are the turn's (the refusal lists them and gives this id). Never set it without the person's review.
+   */
+  accept_cut_off_head: z.string().trim().regex(/^[0-9a-f]{40,64}$/, "must be the full commit id as git prints it (lower-case hex)").optional(),
 });
 export type BuildInput = z.input<typeof BuildInput>;
 
@@ -205,7 +212,11 @@ export const BUILD_TOOL_DESCRIPTION =
   "Risky assumptions can be decided one at a time instead of all at once: accepted_assumptions lists the ones the person accepted, each by its 1-based number in the " +
   "risky list or by its exact text, and assumption_corrections gives {target, correction} for ones the person corrects (the correction overrides the assumption for the " +
   "whole build and also counts as accepting it); a selector that matches nothing refuses the call and nothing is built. Set these only from what the person said. " +
-  "stop_after_phase=N finishes phase N, with its review and notes, then pauses the build (state paused) until the person approves the next phase by calling osa_build again. Typically " +
+  "stop_after_phase=N finishes phase N, with its review and notes, then pauses the build (state paused) until the person approves the next phase by calling osa_build again. " +
+  "A build that stopped part-way through a phase carries on at the turn that did not finish, reopening that turn's recorded conversation; session_id gives the conversation to reopen " +
+  "for a run recorded without one (claude-code: a UUID, opencode-cli: a ses_ id) and is ignored when the build is not carried on at a turn. If the cut-off turn had already " +
+  "committed and OSA cannot show those commits are its own (a crash, HEAD moved after the stop, an older run), the call is refused with the commits listed and nothing is changed or run; only after the " +
+  "person has reviewed them, call again with accept_cut_off_head set to the HEAD commit id the refusal gives (never set it yourself; a stale or wrong id is refused). Typically " +
   "30 to 60 minutes. The result's seats echo the provider and model the build will use. Follow with osa_status.";
 export const CANCEL_TOOL_DESCRIPTION =
   "Stop a run that is working in the background (research, spec or build) right now: the agent processes it started are killed and nothing further is " +
@@ -522,7 +533,7 @@ async function cancelledResumableState(repoDir: string, runId: string): Promise<
  * Starts the pipeline for a run as a background job of this process and records its result when it ends. With `resume`, the pipeline skips intake,
  * research and spec and carries on from the post-spec gate using the state saved there (see osa/resume-state.ts).
  */
-function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
+function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly resumeSessionId?: string; readonly resumeAcceptHead?: string; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
   const run = a.deps.run ?? runOsaCommand;
   const startedAt = new Date().toISOString();
   const resultPath = `${runDir(a.repoDir, a.runId)}/mcp-result.json`;
@@ -545,6 +556,8 @@ function launchRunJob(a: { readonly repoDir: string; readonly runId: string; rea
         fromDraft: true,
         ...(a.resume ? { fromSpec: true } : {}),
         ...(a.resumeBuild === true ? { resumeBuild: true } : {}),
+        ...(a.resumeSessionId !== undefined ? { resumeSessionId: a.resumeSessionId } : {}),
+        ...(a.resumeAcceptHead !== undefined ? { resumeAcceptHead: a.resumeAcceptHead } : {}),
         ...(a.acceptedAssumptions !== undefined ? { acceptedAssumptions: a.acceptedAssumptions } : {}),
         ...(a.assumptionCorrections !== undefined ? { assumptionCorrections: a.assumptionCorrections } : {}),
         ...(a.stopAfterPhase !== undefined ? { stopAfterPhase: a.stopAfterPhase } : {}),
@@ -608,7 +621,7 @@ async function erroredResumableBuild(repoDir: string, runId: string): Promise<{ 
   if (result === null) return null;
   const report = result.report as Partial<OsaRunReport> | null;
   const lastFinished = await lastFinishedPhase(repoDir, runId);
-  const verdict = classifyErroredBuild({ cancelled: result.cancelled, reportOk: report?.ok ?? null, stage: report?.stage ?? null, finalState: report?.build?.final_state ?? null, thrownError: result.report === null && result.error !== null, buildStarted: (await readEventNames(repoDir, runId)).includes("build_started"), lastFinishedPhase: lastFinished });
+  const verdict = classifyErroredBuild({ cancelled: result.cancelled, reportOk: report?.ok ?? null, stage: report?.stage ?? null, finalState: report?.build?.final_state ?? null, thrownError: result.report === null && result.error !== null, buildStarted: (await readEventNames(repoDir, runId)).includes("build_started"), lastFinishedPhase: lastFinished, resumeRefused: (await readEventNames(repoDir, runId)).at(-1) === "build_resume_refused" });
   if (!verdict.resumable) return null;
   const record = await readJson(specGateRecordPath(repoDir, runId), SpecGateRecord);
   if (record === null || (await readResumeState(repoDir, runId)) === null) return null;
@@ -761,23 +774,28 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     if (erroredBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.errored.json`);
     if (pausedBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.paused.json`);
     await writeStoredCorrections(input.repo_dir, input.run_id, corrections);
-    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
+    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, ...(input.session_id !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeSessionId: input.session_id } : {}), ...(input.accept_cut_off_head !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeAcceptHead: input.accept_cut_off_head } : {}), acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
   }
   const finishedBefore = resumedBuild !== null ? await lastFinishedPhase(input.repo_dir, input.run_id) : (erroredBuild?.lastFinished ?? pausedBuild?.lastFinished ?? 0);
-  return {
-    run_id: input.run_id,
-    status: "started",
-    message: gate !== undefined
+  const buildCarriedOn = resumedBuild !== null || erroredBuild !== null || pausedBuild !== null;
+  const sessionNote =
+    input.session_id === undefined
+      ? ""
+      : buildCarriedOn
+        ? " session_id is used only if the build is carried on at an unfinished turn; if it is not, it is ignored and the build's warnings say so."
+        : " session_id was not used: this is not a build carried on at an unfinished turn.";
+  const message =
+    gate !== undefined
       ? "The spec is confirmed and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status."
       : pausedBuild !== null
         ? `The paused build is resumed: phases 1 to ${String(finishedBefore)} had finished and are kept, and it carries on from phase ${String(finishedBefore + 1)}. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
       : resumedBuild !== null || erroredBuild !== null
-        ? `The build is carried on: ${finishedBefore === 0 ? "no phase had finished, so it restarts from phase 1" : `phases 1 to ${String(finishedBefore)} had finished and are kept`}; work left by the interrupted phase is folded back and that phase is redone. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
+        ? `The build is carried on: ${finishedBefore === 0 ? "no phase had finished, so it restarts from phase 1" : `phases 1 to ${String(finishedBefore)} had finished and are kept`}; work left by the interrupted phase is folded back and that phase is redone. If the build recorded its turns, it instead carries on at the turn that did not finish and nothing of the interrupted phase is reset. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
         : afterCancel !== null
           ? "The spec is confirmed. The run had been stopped or its spec declined before the build began, so it is carried on from its saved spec (the research and spec are not repeated; the cancel record is kept as mcp-result.cancelled.json) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status."
-          : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.",
-    seats: await readResolvedSeats(input.repo_dir, input.run_id),
-  };
+          : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.";
+  const acceptNote = input.accept_cut_off_head === undefined ? "" : buildCarriedOn ? " accept_cut_off_head is used only if OSA refuses to count commits of a cut-off turn without it; if it is not needed, it is ignored and the build's warnings say so." : " accept_cut_off_head was not used: this is not a build carried on at an unfinished turn.";
+  return { run_id: input.run_id, status: "started", message: message + sessionNote + acceptNote, seats: await readResolvedSeats(input.repo_dir, input.run_id) };
 }
 
 // ---- osa_cancel ------------------------------------------------------------------------------------------------------------------
@@ -971,7 +989,9 @@ async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOut
       const why = ((result.report as Partial<OsaRunReport> | null)?.problems ?? [])[0] ?? "the build driver stopped before it began";
       return { run_id: runId, state: "stopped", stage: "build", message: `The build did not start: no phase was dispatched, so nothing was built (${why}) Once that is dealt with, it can be carried on from phase 1 with the person's go-ahead by calling osa_build with decision "lock" and the spec_sha256 below.`, recent_events: recent, report: result.report, summary_markdown: null, tldr: null, spec_sha256: erroredBuild.specSha256, risky_assumptions: [], defaulted_assumptions: [] };
     }
-    return { run_id: runId, state: "stopped", stage: "build", message: `${erroredBuild.lastFinished === 0 ? `The build stopped with an error during phase 1 (no phase had finished, ${String(total)} planned)` : `The build stopped with an error after phase ${String(erroredBuild.lastFinished)} of ${String(total)}`}${result.report === null && result.error !== null ? ` (${result.error})` : ""}; it can be carried on with the person's go-ahead by calling osa_build with decision "lock" and the spec_sha256 below. ${erroredBuild.lastFinished === 0 ? "Whatever phase 1 had already committed is folded back and kept, and phase 1 is redone on top of it." : "Finished phases are kept and the errored phase is folded back and redone."}`, recent_events: recent, report: result.report, summary_markdown: null, tldr: null, spec_sha256: erroredBuild.specSha256, risky_assumptions: [], defaulted_assumptions: [] };
+    const refusedReport = result.report as (Partial<OsaRunReport> & { problems?: string[] }) | null;
+    const refusedWhy = (await readEventNames(input.repo_dir, runId)).at(-1) === "build_resume_refused" && refusedReport?.build === null ? `\n\nThe last attempt to carry it on was refused before anything ran:\n${(refusedReport.problems ?? []).join("\n")}\n\n` : "";
+    return { run_id: runId, state: "stopped", stage: "build", message: refusedWhy + `${erroredBuild.lastFinished === 0 ? `The build stopped with an error during phase 1 (no phase had finished, ${String(total)} planned)` : `The build stopped with an error after phase ${String(erroredBuild.lastFinished)} of ${String(total)}`}${result.report === null && result.error !== null ? ` (${result.error})` : ""}; it can be carried on with the person's go-ahead by calling osa_build with decision "lock" and the spec_sha256 below. ${erroredBuild.lastFinished === 0 ? "Whatever phase 1 had already committed is folded back and kept, and phase 1 is redone on top of it. If the build recorded its turns, it instead carries on at the turn that did not finish and nothing of the interrupted phase is reset." : "Finished phases are kept and the errored phase is folded back and redone."}`, recent_events: recent, report: result.report, summary_markdown: null, tldr: null, spec_sha256: erroredBuild.specSha256, risky_assumptions: [], defaulted_assumptions: [] };
   }
   const pausedBuild = await pausedResumableBuild(input.repo_dir, runId);
   if (pausedBuild !== null && result !== null) {
@@ -1048,7 +1068,7 @@ async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOut
       message:
         `The build was interrupted after ${finished === 0 ? "no finished phase" : `phase ${String(finished)} of ${String(buildState.spec.totalPhases)}`} (the MCP server was probably restarted, or the process was killed). It can be carried on instead of redone: ` +
         `with the person's go-ahead, call osa_build with run_id ${runId}, decision "lock" and the spec_sha256 below (accept_risky_assumptions true only if the person accepted the plan's risky assumptions). ` +
-        `The phases already built are kept; work left by the interrupted phase is folded back so the reviewer still sees it, and that phase is redone.`,
+        `The phases already built are kept; work left by the interrupted phase is folded back so the reviewer still sees it, and that phase is redone. If the build recorded its turns, it instead carries on at the turn that did not finish and nothing of the interrupted phase is reset.`,
       recent_events: recent,
       report: null,
       summary_markdown: null,

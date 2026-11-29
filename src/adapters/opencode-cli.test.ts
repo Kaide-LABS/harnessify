@@ -119,3 +119,35 @@ test("capabilities: OpenCode claims no web search (its websearch tool was cancel
   assert.equal(caps.webSearch, false);
   assert.equal(caps.execute, true);
 });
+
+const OPENCODE_SESSION = "ses_0123456789ABCDEFGHIJabcdef";
+
+test("buildInvocation: no session gives the same argv as before sessions existed", () => {
+  assert.deepEqual(new OpenCodeCliAdapter().buildInvocation(request()).args, ["run", "--standalone", "--format", "json", "--auto"]);
+  assert.deepEqual(new OpenCodeCliAdapter().buildInvocation(request({ modelOverride: "a/b" })).args, ["run", "--standalone", "--format", "json", "--auto", "--model", "a/b"]);
+});
+
+test("buildInvocation: create and reopen both add --session <id>, never --fork or --continue", () => {
+  for (const mode of ["create", "reopen"] as const) {
+    const args = new OpenCodeCliAdapter().buildInvocation(request({ modelOverride: "a/b", session: { id: OPENCODE_SESSION, mode } })).args;
+    assert.deepEqual(args, ["run", "--standalone", "--format", "json", "--auto", "--model", "a/b", "--session", OPENCODE_SESSION]);
+    assert.ok(!args.includes("--fork") && !args.includes("--continue") && !args.includes("-c"));
+  }
+});
+
+test("buildTextInvocation ignores sessions entirely (text calls unchanged)", () => {
+  const inv = new OpenCodeCliAdapter().buildTextInvocation({ prompt: "p", cwd: "/repo", tier: "research-grade", modelOverride: null, timeoutMs: 1000, webSearch: false });
+  assert.ok(!inv.args.includes("--session"));
+});
+
+test("interpretResult: 'Session not found' in an error event or on stderr marks the failure sessionRejected", () => {
+  const adapter = new OpenCodeCliAdapter();
+  const fromEvent = adapter.interpretResult(raw({ exitCode: 1, stdout: lines({ type: "error", error: { message: "Session not found" } }) }));
+  assert.equal(fromEvent.ok, false);
+  assert.equal(fromEvent.failure?.code, "INTERNAL");
+  assert.equal(fromEvent.failure?.details["sessionRejected"], true);
+  const fromStderr = adapter.interpretResult(raw({ exitCode: 1, stderr: "Error: session not found: ses_x" }));
+  assert.equal(fromStderr.failure?.details["sessionRejected"], true);
+  const other = adapter.interpretResult(raw({ exitCode: 1, stderr: "boom" }));
+  assert.equal(other.failure?.details["sessionRejected"], undefined);
+});

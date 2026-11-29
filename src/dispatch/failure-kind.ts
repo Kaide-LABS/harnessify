@@ -5,9 +5,47 @@
 // not rate limits, and calling them that sends the operator off to wait for something that will never clear.
 
 import type { OsaError } from "../domain/errors.ts";
-import type { ProviderId, RawInvocationResult } from "../domain/run.ts";
+import type { ActivityKind, ProcessStop, ProviderId, RawInvocationResult } from "../domain/run.ts";
 
-export type FailureKind = "timeout" | "cli_missing" | "auth" | "network" | "rate_limit" | "malformed_output" | "nonzero_exit";
+export type FailureKind = "timeout" | "stalled" | "ceiling" | "cli_missing" | "auth" | "network" | "rate_limit" | "malformed_output" | "nonzero_exit";
+
+/** `999 ms`, `42s`, `10m 0s`, `2h 0m 0s`: leading zero units are left out. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${String(Math.round(ms))} ms`;
+  if (ms < 60_000) return `${String(Math.round(ms / 1000))}s`;
+  const total = Math.round(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${String(h)}h ${String(m)}m ${String(s)}s` : `${String(m)}m ${String(s)}s`;
+}
+
+/** Plain names of the signs of life, for the stop message. */
+export const ACTIVITY_KIND_LABELS: Readonly<Record<ActivityKind, string>> = {
+  output: "process output",
+  file_change: "file change in the repository",
+  commit: "new commit",
+  session_log: "provider session log growth",
+  child_process: "running child process",
+};
+
+/** The plain message for a turn the activity watchdog stopped: stalled or hit the ceiling, plus the last sign of life and its time. */
+export function describeStop(stop: ProcessStop): string {
+  const last = stop.lastActivity;
+  const clause =
+    last === null
+      ? `Last sign of life: none since the turn started at ${new Date(stop.startedAt).toISOString()}.`
+      : `Last sign of life: ${ACTIVITY_KIND_LABELS[last.kind]} (${last.detail}) at ${new Date(last.at).toISOString()}.`;
+  const lastAt = last?.at ?? stop.startedAt;
+  const head =
+    stop.reason === "stall"
+      ? `The build turn stalled: no sign of life for ${formatDuration(stop.stoppedAt - lastAt)} (stall window ${formatDuration(stop.stallMs)}), so it was stopped. `
+      : `The build turn hit the hard ceiling of ${formatDuration(stop.ceilingMs)} (providers.turnTimeoutMs) and was stopped. `;
+  const held = stop.stallHeldBack === true ? " The check for running processes could not run, so OSA could not tell whether the turn was still working and did not declare a stall; only the hard ceiling stopped it." : "";
+  const errors = stop.probeErrors.length > 0 ? ` Some activity checks could not run: ${stop.probeErrors.join("; ")}.` : "";
+  const notes = stop.notes !== undefined && stop.notes.length > 0 ? ` Notes: ${stop.notes.join("; ")}.` : "";
+  return `${head}${clause}${held}${errors}${notes}`;
+}
 
 export interface Classified {
   readonly kind: FailureKind;
@@ -57,6 +95,7 @@ const RATE_TEXT = [
 
 /** Classifies a failed provider process. Pure. `malformed` = the adapter judged an exit-0 reply unusable. */
 export function classifyFailure(raw: RawInvocationResult, opts: { readonly malformed?: boolean } = {}): Classified {
+  if (raw.stop !== undefined) return { kind: raw.stop.reason === "stall" ? "stalled" : "ceiling", plain: describeStop(raw.stop) };
   if (raw.timedOut) return { kind: "timeout", plain: "The AI provider took too long to answer and was stopped." };
   const text = `${raw.stderr}\n${raw.stdout.slice(0, 4000)}`;
   if ((raw.exitCode === null && raw.signal === null) || raw.exitCode === 127 || raw.exitCode === 9009 || (raw.exitCode !== 0 && CLI_MISSING_TEXT.test(raw.stderr))) {
@@ -88,5 +127,10 @@ export function classifyFailure(raw: RawInvocationResult, opts: { readonly malfo
 export function labelFailure(provider: ProviderId, original: OsaError, raw: RawInvocationResult): OsaError {
   const c = classifyFailure(raw, { malformed: raw.exitCode === 0 && !raw.timedOut });
   const Ctor = original.constructor as new (message: string, details?: Record<string, unknown>) => OsaError;
-  return new Ctor(`${provider}: ${c.plain}`, { ...original.details, failureKind: c.kind, original: original.message });
+  return new Ctor(`${provider}: ${c.plain}`, {
+    ...original.details,
+    failureKind: c.kind,
+    original: original.message,
+    ...(raw.stop !== undefined ? { stop: raw.stop } : {}),
+  });
 }

@@ -27,7 +27,7 @@ test("DriveConfig accepts a minimal valid config and applies defaults", () => {
   assert.equal(parsed.starting_phase, 1);
   assert.equal(parsed.max_phases, 25);
   assert.equal(parsed.reviewer_provider, null);
-  assert.equal(parsed.turn_timeout_ms, 1_800_000);
+  assert.equal(parsed.turn_timeout_ms, 7_200_000);
   assert.equal(parsed.build_complete_path, "BUILD_COMPLETE.md");
   assert.equal(parsed.chat_log_gitignored, true);
 });

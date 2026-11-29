@@ -4,13 +4,22 @@
 // function in this module parses porcelain output; all use plumbing or explicitly stable formats
 // (`-z`, `--format=%B`), because porcelain output is documented by git as subject to change.
 
+import { createHash } from "node:crypto";
+import { copyFile, mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { ContinuityError, InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
+import { mapOrdered } from "../util/ordered-map.ts";
+import { recordOwnCommit } from "./own-commits.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
 
-async function git(repoDir: string, args: readonly string[]) {
-  return runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS });
+/** How many independent read-only git calls of one list run at once (see `mapOrdered`). */
+const READS_IN_PARALLEL = 6;
+
+async function git(repoDir: string, args: readonly string[], extra: { readonly env?: Readonly<Record<string, string>> } = {}) {
+  return runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS, ...extra });
 }
 
 /** `git --version`'s raw stdout, trimmed, or `null` if git is not found or fails to run. */
@@ -107,7 +116,8 @@ export async function blobOidAt(repoDir: string, oid: string, repoRelPath: strin
  * because callers use "absent at that commit" as a real signal rather than an error (see
  * `src/dispatch/record.ts`, which drops rather than fails on such an entry).
  *
- * Built as two plumbing calls, not one: {@link blobOidAt} (`git rev-parse <oid>:<path>`) resolves
+ * The path is first read with a single `git cat-file blob <oid>:<path>`, which gives the same bytes; the rest of this comment describes the two-step form
+ * that decides every case that call does not succeed in. Built as two plumbing calls, not one: {@link blobOidAt} (`git rev-parse <oid>:<path>`) resolves
  * the blob first, which is what supplies the clean absent signal, and `git cat-file blob <blobOid>`
  * then emits that blob's stored bytes verbatim. `git show <oid>:<path>` would have collapsed both
  * steps into one command, but at the cost of the distinct absent signal and of `show`'s
@@ -125,6 +135,12 @@ export async function blobOidAt(repoDir: string, oid: string, repoRelPath: strin
  * also raises rather than reporting "missing".
  */
 export async function blobContentAt(repoDir: string, oid: string, repoRelPath: string): Promise<string | null> {
+  // Fast path: `git cat-file blob <oid>:<path>` resolves and reads in one process start and emits the very bytes the two-step form below does. Whenever it
+  // does not succeed (the path is absent, or is not a blob), the two-step form decides between `null` and the error exactly as before.
+  const direct = await git(repoDir, ["cat-file", "blob", `${oid}:${repoRelPath}`]);
+  if (direct.exitCode === 0) {
+    return direct.stdout;
+  }
   const blobOid = await blobOidAt(repoDir, oid, repoRelPath);
   if (blobOid === null) {
     return null;
@@ -431,14 +447,89 @@ export async function resetSoft(repoDir: string, rev: string): Promise<void> {
   }
 }
 
+/** One path that differs between HEAD and the working tree, as {@link uncommittedPaths} reports it. */
+export interface UncommittedPath {
+  /** Repo-root-relative POSIX path. */
+  readonly path: string;
+  /** True when the path is in HEAD but no longer in the working tree. */
+  readonly deleted: boolean;
+  /**
+   * True for a nested git repository or a submodule (mode 160000), before or after the change: a directory with its own history, not a file.
+   * `git reset --hard` (no `--recurse-submodules`) never rewrites or removes the files inside one; a deleted submodule comes back empty.
+   */
+  readonly gitlink: boolean;
+}
+
+const GITLINK_MODE = "160000";
+
+function inheritedEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[key] = value;
+  }
+  return env;
+}
+
+/**
+ * [DET] Every path outside `excludeDirs` whose working-tree state differs from HEAD -- edited or staged tracked files, deleted tracked
+ * files, new non-ignored files -- without moving HEAD, touching the real index or changing any file. Empty when nothing is uncommitted.
+ *
+ * Computed in a temporary copy of the index (`GIT_INDEX_FILE`), with the same `git add -A` then `git reset -- <dir>` sequence as
+ * {@link stageAllAndCommit} (so ignored files and `excludeDirs` are never listed), then `git diff-index --cached --name-status -z HEAD`.
+ */
+export async function uncommittedPaths(repoDir: string, excludeDirs: readonly string[] = []): Promise<readonly UncommittedPath[]> {
+  if (!(await workingTreeChanges(repoDir, excludeDirs)).hasAny) {
+    return [];
+  }
+  const base = await revParse(repoDir, "HEAD");
+  const scratch = await mkdtemp(join(tmpdir(), "osa-snapshot-"));
+  const indexFile = join(scratch, "index");
+  const env = { ...inheritedEnv(), GIT_INDEX_FILE: indexFile };
+  try {
+    const step = async (args: readonly string[]) => {
+      const result = await git(repoDir, args, { env });
+      if (result.exitCode !== 0) {
+        throw new InternalError(`git ${args.join(" ")} (working-tree snapshot) failed in ${repoDir}: ${result.stderr.trim()}`, {
+          repoDir,
+          args,
+          exitCode: result.exitCode,
+          stderr: result.stderr,
+        });
+      }
+      return result.stdout;
+    };
+    // A copy of the real index keeps git's stat cache, so unchanged files are not re-hashed; without one, start from HEAD.
+    try {
+      await copyFile(await gitPathOf(repoDir, "index"), indexFile);
+    } catch {
+      await step(["read-tree", base]);
+    }
+    await step(["add", "-A", "--", ":(top)"]);
+    if (excludeDirs.length > 0) {
+      await step(["reset", "--quiet", "--", ...excludeDirs.map((d) => `:(top)${d}`)]);
+    }
+    // `--raw -z`: ":<old mode> <new mode> <old oid> <new oid> <status>\0<path>\0" per path.
+    const fields = (await step(["diff-index", "--cached", "--raw", "--no-renames", "-z", base])).split("\0");
+    const out: UncommittedPath[] = [];
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const [oldMode = "", newMode = "", , , status = ""] = (fields[i] as string).replace(/^:/, "").split(" ");
+      const path = fields[i + 1] as string;
+      if (status === "" || path === "") continue;
+      out.push({ path, deleted: status === "D", gitlink: oldMode === GITLINK_MODE || newMode === GITLINK_MODE });
+    }
+    return out;
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
 /**
  * `git show -s --format=%B <oid>`, called once per OID (never batched with a separator, which
- * could appear inside a message body). Returns each commit's full raw message body, in the same
- * order as `oids`.
+ * could appear inside a message body), a few at a time. Returns each commit's full raw message body,
+ * in the same order as `oids`.
  */
 export async function commitMessages(repoDir: string, oids: readonly string[]): Promise<readonly string[]> {
-  const messages: string[] = [];
-  for (const oid of oids) {
+  return mapOrdered(oids, READS_IN_PARALLEL, async (oid) => {
     const result = await git(repoDir, ["show", "-s", "--format=%B", oid]);
     if (result.exitCode !== 0) {
       throw new InternalError(`git show -s --format=%B ${oid} failed in ${repoDir}: ${result.stderr.trim()}`, {
@@ -448,9 +539,29 @@ export async function commitMessages(repoDir: string, oids: readonly string[]): 
         stderr: result.stderr,
       });
     }
-    messages.push(result.stdout);
-  }
-  return messages;
+    return result.stdout;
+  });
+}
+
+/** One commit as a person reads it: the abbreviated id and the first line of the message. */
+export interface CommitSummary {
+  readonly id: string;
+  readonly subject: string;
+}
+
+/**
+ * The abbreviated id (`%h`) and subject (`%s`) of each of `oids`, in the same order, one `git show` per commit. Read-only. A failure throws
+ * {@link InternalError}.
+ */
+export async function commitSummaries(repoDir: string, oids: readonly string[]): Promise<readonly CommitSummary[]> {
+  return mapOrdered(oids, READS_IN_PARALLEL, async (oid): Promise<CommitSummary> => {
+    const result = await git(repoDir, ["show", "-s", "--format=%h%x00%s", oid]);
+    if (result.exitCode !== 0) {
+      throw new InternalError(`git show -s ${oid} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, oid, exitCode: result.exitCode, stderr: result.stderr });
+    }
+    const [id = oid.slice(0, 7), subject = ""] = result.stdout.replace(/\r?\n$/, "").split("\0");
+    return { id, subject };
+  });
 }
 
 /**
@@ -458,7 +569,8 @@ export async function commitMessages(repoDir: string, oids: readonly string[]): 
  * unstaged change alone -- unlike {@link stageAllAndCommit}, which sweeps the whole tree. Returns the
  * resulting HEAD; when `paths` introduce no change relative to HEAD, nothing is committed and the
  * current HEAD is returned. Used by OSA to commit its own artifacts (locked PRD, research, spec) so the
- * dispatch layer can attest them as read at `head_before`.
+ * dispatch layer can attest them as read at `head_before`. A commit it makes is also recorded in `.osa/own-commits.jsonl` (`./own-commits.ts`), which is how
+ * a later resume tells OSA's own bookkeeping commits from anyone else's.
  */
 export async function commitPaths(repoDir: string, message: string, paths: readonly string[]): Promise<string> {
   const added = await git(repoDir, ["add", "--", ...paths]);
@@ -478,7 +590,94 @@ export async function commitPaths(repoDir: string, message: string, paths: reado
       stdout: committed.stdout,
     });
   }
-  return revParse(repoDir, "HEAD");
+  const head = await revParse(repoDir, "HEAD");
+  await recordOwnCommit(repoDir, head);
+  return head;
+}
+
+/** A read-only git call: `--no-optional-locks` keeps even `git status`-style index refreshes from writing to the repository. */
+async function gitReadOnly(repoDir: string, args: readonly string[]) {
+  return git(repoDir, ["--no-optional-locks", ...args]);
+}
+
+/** Absolute paths of git's in-progress sentinels, resolved with `git rev-parse --git-path <name>` (works in linked worktrees). */
+export async function gitPathOf(repoDir: string, name: string): Promise<string> {
+  const result = await gitReadOnly(repoDir, ["rev-parse", "--git-path", name]);
+  if (result.exitCode !== 0) {
+    throw new InternalError(`git rev-parse --git-path ${name} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, name, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  // The path is printed relative to the working directory git ran in (repoDir) unless it is already absolute.
+  return resolve(repoDir, result.stdout.trim());
+}
+
+/** {@link gitPathOf} for several names in ONE git call (`rev-parse` accepts repeated `--git-path`), in the order of `names`. */
+export async function gitPathsOf(repoDir: string, names: readonly string[]): Promise<readonly string[]> {
+  const result = await gitReadOnly(repoDir, ["rev-parse", ...names.flatMap((name) => ["--git-path", name])]);
+  const lines = result.stdout.split(/\r?\n/).filter((line) => line !== "");
+  if (result.exitCode !== 0 || lines.length !== names.length) {
+    throw new InternalError(`git rev-parse --git-path ${names.join(" --git-path ")} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, names, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  return lines.map((line) => resolve(repoDir, line.trim()));
+}
+
+/** True when `git ls-files -u -z` lists any unmerged index entry. */
+export async function hasUnmergedEntries(repoDir: string): Promise<boolean> {
+  const result = await gitReadOnly(repoDir, ["ls-files", "-u", "-z"]);
+  if (result.exitCode !== 0) {
+    throw new InternalError(`git ls-files -u failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  return result.stdout.length > 0;
+}
+
+/** True when `git rev-parse --is-inside-work-tree` prints "true" (false for a bare repo, a missing directory, or no repository). Never throws. */
+export async function isInsideWorkTree(repoDir: string): Promise<boolean> {
+  try {
+    if (!(await stat(repoDir)).isDirectory()) return false;
+    const result = await gitReadOnly(repoDir, ["rev-parse", "--is-inside-work-tree"]);
+    return result.exitCode === 0 && result.stdout.trim() === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Where HEAD points: a branch with at least one commit, a branch with none yet (unborn), or a commit directly (detached). */
+export async function headState(repoDir: string): Promise<"branch" | "unborn" | "detached"> {
+  const symbolic = await gitReadOnly(repoDir, ["symbolic-ref", "-q", "HEAD"]);
+  if (symbolic.exitCode !== 0) return "detached";
+  const verified = await gitReadOnly(repoDir, ["rev-parse", "-q", "--verify", "HEAD^{commit}"]);
+  return verified.exitCode === 0 ? "branch" : "unborn";
+}
+
+/**
+ * A sha256 over the uncommitted state outside `excludeDirs`: `git diff --no-ext-diff --binary HEAD -- :(top) :(exclude,top)<dir>...`
+ * stdout, then each untracked non-ignored path (sorted) with its size and mtimeMs. Equal fingerprints = nothing changed in between.
+ */
+export async function workingTreeFingerprint(repoDir: string, excludeDirs: readonly string[] = []): Promise<string> {
+  const diff = await gitReadOnly(repoDir, ["diff", "--no-ext-diff", "--binary", "HEAD", "--", ...treePathspecs(excludeDirs)]);
+  if (diff.exitCode !== 0) {
+    throw new InternalError(`git diff HEAD failed in ${repoDir}: ${diff.stderr.trim()}`, { repoDir, exitCode: diff.exitCode, stderr: diff.stderr });
+  }
+  const listed = await gitReadOnly(repoDir, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...treePathspecs(excludeDirs)]);
+  if (listed.exitCode !== 0) {
+    throw new InternalError(`git ls-files --others failed in ${repoDir}: ${listed.stderr.trim()}`, { repoDir, exitCode: listed.exitCode, stderr: listed.stderr });
+  }
+  const hash = createHash("sha256");
+  hash.update(diff.stdout);
+  hash.update("\0untracked\0");
+  const paths = listed.stdout.split("\0").filter((p) => p !== "").sort();
+  for (const p of paths) {
+    let size = -1;
+    let mtimeMs = -1;
+    try {
+      const s = await stat(resolve(repoDir, p));
+      size = s.size;
+      mtimeMs = s.mtimeMs;
+    } catch {
+      // Removed between the listing and the stat: recorded as such.
+    }
+    hash.update(`${p}\0${String(size)}\0${String(mtimeMs)}\0`);
+  }
+  return hash.digest("hex");
 }
 
 /** True iff git ignores `path` (a repo-relative path) in `repoDir` (`git check-ignore -q`: exit 0 = ignored). */

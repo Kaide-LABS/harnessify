@@ -16,6 +16,7 @@ import type { Archetype } from "./roles.ts";
 import type { ModelTier } from "./tiers.ts";
 import type { FileRef, HandoffRecord } from "./relay.ts";
 import type { OsaError } from "./errors.ts";
+import type { TurnSession } from "./session.ts";
 import { isSafeRepoRelPath } from "../util/paths.ts";
 
 /**
@@ -104,7 +105,10 @@ const RunConfigShape = z.strictObject({
    * Implements PHASE_7_SPEC.md §3.1.
    */
   role_pins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
-  turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(1_800_000),
+  /** Hard ceiling for one build turn. */
+  turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
+  /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
+  turn_stall_ms: z.number().int().min(1000).max(7_200_000).optional(),
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   /** Which loopr phase this run dispatches (PHASE_3_SPEC.md §1.3). */
   phase: z.number().int().min(1),
@@ -162,6 +166,8 @@ const RunConfigShape = z.strictObject({
    * Implements PHASE_10_SPEC.md §3.7.
    */
   chat_log_gitignored: z.boolean().default(true),
+  /** The OSA run id whose `.osa/runs/<id>/build-turns.json` holds this build's turn ledger; absent = this phase's own `run_id`. */
+  ledger_run_id: z.uuid().optional(),
 });
 
 /**
@@ -265,6 +271,23 @@ export interface TurnRequest {
    * §3.8.
    */
   readonly chatLogGitignored: boolean;
+  /**
+   * Build-turn activity monitoring (stall window and poll interval); `timeoutMs` is then the hard ceiling. Absent = the fixed-timeout path.
+   * A ProviderAdapter must never read this field.
+   */
+  readonly monitor?: TurnMonitor;
+  /**
+   * The provider conversation this turn uses. Present only for providers whose SESSION_SUPPORT kind is caller-chosen. Adapters read it to
+   * build their session argv; an adapter whose support is none ignores it.
+   */
+  readonly session?: TurnSession;
+  /**
+   * Resumed turns only: the commit the turn first started from (the previous turn's `head_after`, or the phase's first `head_before`). The record is
+   * then reconciled from here instead of from the HEAD at spawn, so commits a cut-off attempt already made count as this turn's work (its
+   * `artifacts_read` are hashed here, `commits` run from here). Absent = reconcile from HEAD at spawn, as for every ordinary turn. Set only when
+   * those commits were shown to belong to the turn or a person accepted them (`src/dispatch/cut-off-work.ts`). A ProviderAdapter must never read it.
+   */
+  readonly reconcileFrom?: string;
 }
 
 /** The raw result of spawning a child process, before any provider-specific interpretation. */
@@ -275,6 +298,42 @@ export interface RawInvocationResult {
   readonly stderr: string;
   readonly durationMs: number;
   readonly timedOut: boolean;
+  /** Present only when the activity watchdog stopped the process; `timedOut` is then `true` as well. */
+  readonly stop?: ProcessStop;
+}
+
+/** The kinds of sign of life the build-turn watchdog recognises. */
+export const ACTIVITY_KINDS = ["output", "file_change", "commit", "session_log", "child_process"] as const;
+/** A member of {@link ACTIVITY_KINDS}. */
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+/** One sign of life. `at` is epoch ms (Date.now() clock). */
+export interface ActivityEvent {
+  readonly kind: ActivityKind;
+  readonly at: number;
+  readonly detail: string;
+}
+/** Why and when the activity watchdog stopped a process. */
+export interface ProcessStop {
+  readonly reason: "stall" | "ceiling";
+  /** Epoch ms of the (first) spawn. */
+  readonly startedAt: number;
+  /** Epoch ms the stop was decided. */
+  readonly stoppedAt: number;
+  readonly stallMs: number;
+  readonly ceilingMs: number;
+  /** `null` = no sign of life since spawn. */
+  readonly lastActivity: ActivityEvent | null;
+  /** At most 3 distinct probe error texts. */
+  readonly probeErrors: readonly string[];
+  /** Set when the silence reached the stall window but no stall was declared because the process-table check could not run (so OSA could not tell whether a child was working); only the ceiling then stopped the turn. */
+  readonly stallHeldBack?: true;
+  /** At most 3 remarks from the probes (for example that no provider session log was found); absent when there are none. */
+  readonly notes?: readonly string[];
+}
+/** Build-turn monitoring parameters; the hard ceiling is TurnRequest.timeoutMs. */
+export interface TurnMonitor {
+  readonly stallMs: number;
+  readonly pollMs: number;
 }
 
 /** The result of interpreting a turn: either a valid handoff record, or a modelled failure. */

@@ -38,6 +38,7 @@
 
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
+import { mapOrdered } from "../util/ordered-map.ts";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
 import { HandoffRecord as HandoffRecordSchema } from "../domain/relay.ts";
 import { RelaySchemaError } from "../domain/errors.ts";
@@ -63,6 +64,9 @@ export async function captureGroundTruthBefore(repoDir: string): Promise<{ headB
   return { headBefore, branch };
 }
 
+/** How many of a record's file references are checked at once (each is a git process start). */
+const REF_READS_IN_PARALLEL = 6;
+
 function isEnoentError(err: unknown): boolean {
   return err instanceof Error && "code" in err && (err as NodeJS.ErrnoException).code === "ENOENT";
 }
@@ -79,8 +83,8 @@ function isEnoentError(err: unknown): boolean {
  * finally left behind.
  */
 async function reconcileWrittenFileRefs(repoDir: string, headAfter: string, refs: readonly FileRef[]): Promise<readonly FileRef[]> {
-  const out: FileRef[] = [];
-  for (const ref of refs) {
+  // Each ref costs a git process start, and they are independent: a few at once, results (and the first failure) in the order of `refs`.
+  const settled = await mapOrdered(refs, REF_READS_IN_PARALLEL, async (ref): Promise<FileRef | null> => {
     const absPath = repoRelToAbs(repoDir, ref.path);
     let sha256: string;
     let diskText: string;
@@ -89,7 +93,7 @@ async function reconcileWrittenFileRefs(repoDir: string, headAfter: string, refs
       diskText = await readFile(absPath, "utf8");
     } catch (err) {
       if (isEnoentError(err)) {
-        continue;
+        return null;
       }
       throw err;
     }
@@ -99,9 +103,9 @@ async function reconcileWrittenFileRefs(repoDir: string, headAfter: string, refs
     // any other difference (a genuine uncommitted edit) keeps the disk hash exactly as before.
     const stored = await blobContentAt(repoDir, headAfter, ref.path);
     if (stored !== null && stored !== diskText && stored.replace(/\r\n/g, "\n") === diskText.replace(/\r\n/g, "\n")) sha256 = sha256String(stored);
-    out.push({ path: ref.path, sha256 });
-  }
-  return out;
+    return { path: ref.path, sha256 };
+  });
+  return settled.filter((r): r is FileRef => r !== null);
 }
 
 /**
@@ -146,15 +150,11 @@ async function reconcileReadFileRefs(
   headBefore: string,
   refs: readonly FileRef[],
 ): Promise<readonly FileRef[]> {
-  const out: FileRef[] = [];
-  for (const ref of refs) {
+  const settled = await mapOrdered(refs, REF_READS_IN_PARALLEL, async (ref): Promise<FileRef | null> => {
     const content = await blobContentAt(repoDir, headBefore, ref.path);
-    if (content === null) {
-      continue;
-    }
-    out.push({ path: ref.path, sha256: sha256String(content) });
-  }
-  return out;
+    return content === null ? null : { path: ref.path, sha256: sha256String(content) };
+  });
+  return settled.filter((r): r is FileRef => r !== null);
 }
 
 /**

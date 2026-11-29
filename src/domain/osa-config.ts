@@ -273,8 +273,13 @@ const ProvidersConfig = z.strictObject({
   builderModel: z.string().min(1).optional(),
   /** The model for the build reviewer turn, whichever seat reviews. Absent = that seat's model (`seatModels`). Lets the planner and the reviewer share a provider on different models. */
   reviewerModel: z.string().min(1).optional(),
-  /** Per-turn timeout for build-phase turns. */
-  turnTimeoutMs: z.number().int().min(1000).max(7_200_000).default(1_800_000),
+  /**
+   * Hard ceiling for one build-phase turn (total run time, whatever its activity). Formerly a fixed limit (default 30 min); a value set in an
+   * existing config now caps the turn at that value.
+   */
+  turnTimeoutMs: z.number().int().min(1000).max(7_200_000).default(7_200_000),
+  /** Build-turn stall window: stopped after this long with no sign of life. */
+  turnStallMs: z.number().int().min(1000).max(7_200_000).default(600_000),
   /** Timeout for intake / research / agent text calls. */
   textTimeoutMs: z.number().int().min(1000).max(7_200_000).default(900_000),
 });

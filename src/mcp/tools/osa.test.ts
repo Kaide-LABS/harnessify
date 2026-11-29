@@ -8,13 +8,14 @@ import { OsaConfig } from "../../domain/osa-config.ts";
 import { parseBabyPrd, renderBabyPrd } from "../../osa/baby-prd.ts";
 import { execFileSync } from "node:child_process";
 import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
+import { runOsaCommand } from "../../osa/pipeline.ts";
 import type { OsaDeps, OsaRunReport } from "../../osa/pipeline.ts";
 import { MinIntervalLimiter } from "../../research/net/http.ts";
 import { NoopTrimmer } from "../../trim/trimmer.ts";
 import { sha256String } from "../../util/hash.ts";
 import { buildMcpServer } from "../server.ts";
 import { runProcess } from "../../util/exec.ts";
-import { cancelOsaRun, forgetJobsAsIfRestarted, osaRunStatus, planOsaRun, runningJobs, startOsaBuild, startOsaSpec, waitForJobs } from "./osa.ts";
+import { BUILD_TOOL_DESCRIPTION, BuildInput, cancelOsaRun, forgetJobsAsIfRestarted, osaRunStatus, planOsaRun, runningJobs, startOsaBuild, startOsaSpec, waitForJobs } from "./osa.ts";
 import type { OsaToolDeps } from "./osa.ts";
 
 /** The real pipeline with a scripted model and fake research HTTP; the config names a pair so no real provider is probed. */
@@ -1507,4 +1508,83 @@ test("feature D: a correction target that matches nothing, or two different corr
   assert.ok(!(await eventNames(repoDir, plan.run_id)).includes("step14_done"), "nothing was built");
   await startOsaBuild({ ...base, decision: "cancel", accept_risky_assumptions: false });
   await waitForJobs();
+});
+
+test("osa_build's accept_cut_off_head: only a full lower-case commit id is accepted, and the tool description says it is for the person to set", () => {
+  const base = { repo_dir: "/tmp/x", run_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6", spec_sha256: "a".repeat(64), decision: "lock" as const };
+  const id = "0123456789abcdef0123456789abcdef01234567";
+  assert.equal(BuildInput.parse({ ...base }).accept_cut_off_head, undefined);
+  assert.equal(BuildInput.parse({ ...base, accept_cut_off_head: ` ${id} ` }).accept_cut_off_head, id);
+  for (const bad of ["abc1234", "HEAD", id.toUpperCase(), `${id}0000000000000000000000000000000000000000000000`, "   "]) assert.throws(() => BuildInput.parse({ ...base, accept_cut_off_head: bad }), `${bad} is not a full commit id`);
+  assert.match(BUILD_TOOL_DESCRIPTION, /accept_cut_off_head/);
+  assert.match(BUILD_TOOL_DESCRIPTION, /never set it yourself/);
+});
+
+// ---- Phase 3: session_id on osa_build (reopen a provider conversation for the unfinished build turn) ----
+
+test("osa_build's session_id: accepted and trimmed, an empty or overlong one is rejected, and the tool description says what it does", () => {
+  const base = { repo_dir: "/tmp/x", run_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6", spec_sha256: "a".repeat(64), decision: "lock" as const };
+  assert.equal(BuildInput.parse({ ...base }).session_id, undefined);
+  assert.equal(BuildInput.parse({ ...base, session_id: "  00000000-0000-4000-8000-0000000000aa  " }).session_id, "00000000-0000-4000-8000-0000000000aa");
+  assert.throws(() => BuildInput.parse({ ...base, session_id: "   " }));
+  assert.throws(() => BuildInput.parse({ ...base, session_id: "s".repeat(201) }));
+  assert.match(BUILD_TOOL_DESCRIPTION, /session_id/);
+  assert.match(BUILD_TOOL_DESCRIPTION, /carries on at the turn that did not finish/);
+  assert.match(BUILD_TOOL_DESCRIPTION, /ignored when the build is not carried on at a turn/);
+});
+
+test("osa_build with a session_id on a build that is not a carry-on says it was not used and still builds", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(realDeps(false), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  const started = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false, session_id: "00000000-0000-4000-8000-0000000000aa" }, deps);
+  assert.ok(!("refusal" in started) && started.status === "started", JSON.stringify(started));
+  assert.match(started.message, /session_id was not used: this is not a build carried on at an unfinished turn/);
+  await waitForJobs();
+  const done = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
+});
+
+test("osa_build's session_id reaches the pipeline when a build is carried on; with nothing to reopen the pipeline says it was not used", async () => {
+  const repoDir = await tempGitRepo();
+  const git = (...args: string[]): string => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+  const base = realDeps(false);
+  const model = fakeModel({ prd: samplePrd({ risky: false }) });
+  let errorInPhase2 = true;
+  const runDispatchFn = (async (rc: { spec_path: string; phase: number; is_final_phase: boolean }) => {
+    const dir = rc.spec_path.slice(0, rc.spec_path.lastIndexOf("/") + 1);
+    await mkdir(`${repoDir}/${dir}`, { recursive: true });
+    if (rc.phase === 2 && errorInPhase2) return { ok: false, exitCode: 1, turns: [], halt: null, problems: ["phase 2 dispatch failed"], warnings: [] };
+    await writeFile(`${repoDir}/work-phase${String(rc.phase)}.txt`, `phase ${String(rc.phase)} done\n`, "utf8");
+    await writeFile(rc.is_final_phase ? `${repoDir}/BUILD_COMPLETE.md` : `${repoDir}/${dir}PHASE_${String(rc.phase + 1)}_SPEC.md`, "x\n", "utf8");
+    git("add", "-A");
+    git("commit", "-q", "-m", `phase ${String(rc.phase)} work`);
+    return { ok: true, exitCode: 0, turns: [], halt: null, problems: [], warnings: [] };
+  }) as never;
+  const seen: { resumeSessionId?: string }[] = [];
+  const run: NonNullable<OsaToolDeps["run"]> = (opts, d) => {
+    seen.push({ ...(opts.resumeSessionId !== undefined ? { resumeSessionId: opts.resumeSessionId } : {}) });
+    return runOsaCommand(opts, d);
+  };
+  const deps: OsaToolDeps = { run, pipeline: { ...(base.pipeline ?? {}), textCall: model.call, drive: { runDispatchFn } } };
+
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const gate = await awaitingGate(repoDir, plan.run_id);
+  await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false, session_id: "ignored-on-a-first-build" }, deps);
+  await waitForJobs();
+  assert.ok(seen.length > 0 && seen.every((o) => o.resumeSessionId === undefined), "a first build is not a carry-on, so the session id is not handed to the pipeline");
+
+  errorInPhase2 = false;
+  const sessionId = "00000000-0000-4000-8000-0000000000aa";
+  const carried = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false, session_id: sessionId }, deps);
+  assert.ok(!("refusal" in carried) && carried.status === "started", JSON.stringify(carried));
+  assert.match(carried.message, /session_id is used only if the build is carried on at an unfinished turn/);
+  await waitForJobs();
+  assert.deepEqual(seen.at(-1), { resumeSessionId: sessionId }, "the session id reaches the pipeline options of the carried-on build");
+  const done = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
+  assert.ok((done.report as OsaRunReport).warnings.some((w) => /session id you gave was not used/.test(w)), JSON.stringify((done.report as OsaRunReport).warnings));
 });

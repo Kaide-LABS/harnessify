@@ -177,3 +177,37 @@ test("ClaudeCodeAdapter().preflight() against the real machine is self-consisten
   }
   if (report.problems.length === 0) assert.equal(report.authenticated, true);
 });
+
+const SESSION_UUID = "0f8e2c1a-7b3d-4e5f-9a6b-1c2d3e4f5a6b";
+const CLAUDE_ARGV_WITHOUT_SESSION = [
+  "-p", "--output-format", "json", "--effort", "low", "--permission-mode", "bypassPermissions",
+  "--setting-sources", "project", "--strict-mcp-config", "--allowedTools", "Bash,Edit,Write,Read,Glob,Grep",
+];
+
+test("buildInvocation: no session gives the same argv as before sessions existed", () => {
+  assert.deepEqual(new ClaudeCodeAdapter().buildInvocation(makeTurnRequest()).args, CLAUDE_ARGV_WITHOUT_SESSION);
+  assert.deepEqual(new ClaudeCodeAdapter().buildInvocation(makeTurnRequest({ modelOverride: "m" })).args, [...CLAUDE_ARGV_WITHOUT_SESSION, "--model", "m"]);
+});
+
+test("buildInvocation: a create session adds --session-id <id>, a reopen session adds --resume <id>, after --model", () => {
+  const create = new ClaudeCodeAdapter().buildInvocation(makeTurnRequest({ modelOverride: "m", session: { id: SESSION_UUID, mode: "create" } }));
+  assert.deepEqual(create.args, [...CLAUDE_ARGV_WITHOUT_SESSION, "--model", "m", "--session-id", SESSION_UUID]);
+  const reopen = new ClaudeCodeAdapter().buildInvocation(makeTurnRequest({ session: { id: SESSION_UUID, mode: "reopen" } }));
+  assert.deepEqual(reopen.args, [...CLAUDE_ARGV_WITHOUT_SESSION, "--resume", SESSION_UUID]);
+  assert.ok(!reopen.args.includes("--session-id"));
+});
+
+test("interpretResult: 'No conversation found with session ID' on stderr or stdout marks the failure sessionRejected", () => {
+  const adapter = new ClaudeCodeAdapter();
+  for (const r of [
+    fakeRaw({ exitCode: 1, stderr: `No conversation found with session ID: ${SESSION_UUID}` }),
+    fakeRaw({ exitCode: 1, stdout: `{"type":"result","is_error":true,"result":"No conversation found with session ID: ${SESSION_UUID}"}` }),
+  ]) {
+    const out = adapter.interpretResult(r);
+    assert.equal(out.ok, false);
+    assert.equal(out.failure?.code, "INTERNAL");
+    assert.equal(out.failure?.details["sessionRejected"], true);
+  }
+  const other = adapter.interpretResult(fakeRaw({ exitCode: 1, stderr: "something else" }));
+  assert.equal(other.failure?.details["sessionRejected"], undefined);
+});

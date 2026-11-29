@@ -313,3 +313,47 @@ test("parseOpenCodeAuthResult: one stored/env/config login line is authenticated
   assert.equal(parseOpenCodeAuthResult(r("some banner text\n")).authState, "unauthenticated");
   assert.equal(parseOpenCodeAuthResult(r("", 1)).authState, "indeterminate");
 });
+
+/** A fake runProcess that answers each call from `answers` in turn and counts the calls. No process is started. */
+function scriptedRun(answers: readonly RawInvocationResult[]): { run: () => Promise<RawInvocationResult>; calls: () => number } {
+  let n = 0;
+  return {
+    run: () => {
+      const answer = answers[Math.min(n, answers.length - 1)] as RawInvocationResult;
+      n += 1;
+      return Promise.resolve(answer);
+    },
+    calls: () => n,
+  };
+}
+
+test("checkOpenCodeAuth: `opencode auth list` that fails once and then answers is not reported as undetermined (it once exited 1 and stopped a whole build)", async () => {
+  const { checkOpenCodeAuth } = await import("./preflight.ts");
+  const signedIn = fakeResult({ stdout: "Anthropic  Anthropic   stored\n" });
+  const flaky = scriptedRun([fakeResult({ exitCode: 1, stderr: "transient" }), signedIn]);
+  const result = await checkOpenCodeAuth(flaky.run, 0);
+  assert.equal(result.authState, "authenticated");
+  assert.equal(result.authenticated, true);
+  assert.equal(flaky.calls(), 2);
+  const timedOutOnce = scriptedRun([fakeResult({ exitCode: null, timedOut: true }), signedIn]);
+  assert.equal((await checkOpenCodeAuth(timedOutOnce.run, 0)).authState, "authenticated");
+  const signedOutAfter = scriptedRun([fakeResult({ exitCode: 1 }), fakeResult({ stdout: "" })]);
+  assert.equal((await checkOpenCodeAuth(signedOutAfter.run, 0)).authState, "unauthenticated", "a clear answer on the second try is taken as it is");
+});
+
+test("checkOpenCodeAuth: it fails twice -> still indeterminate, after exactly one retry; a clear first answer is never retried", async () => {
+  const { checkOpenCodeAuth } = await import("./preflight.ts");
+  const broken = scriptedRun([fakeResult({ exitCode: 1 })]);
+  const result = await checkOpenCodeAuth(broken.run, 0);
+  assert.equal(result.authState, "indeterminate");
+  assert.equal(result.authenticated, false);
+  assert.equal(broken.calls(), 2, "one retry, not more");
+  assert.match(result.detail, /exited 1/);
+  assert.match(result.detail, /second try/);
+  for (const clear of [fakeResult({ stdout: "OpenAI  OpenAI  env\n" }), fakeResult({ stdout: "" })]) {
+    const once = scriptedRun([clear]);
+    await checkOpenCodeAuth(once.run, 0);
+    assert.equal(once.calls(), 1, "signed in or clearly signed out: a single call");
+  }
+  assert.equal((await checkOpenCodeAuth(scriptedRun([fakeResult({ stdout: "" })]).run, 0)).authState, "unauthenticated");
+});

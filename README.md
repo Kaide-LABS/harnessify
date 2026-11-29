@@ -103,11 +103,70 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "semantic": { "baseUrl": "", "model": "", "apiKeyEnv": "OSA_EMBEDDINGS_API_KEY", "candidateLimit": 300 },
                 "cbm": { "binaryPath": "", "workDir": "", "indexMode": "full" } },
   "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
-  "providers": { "independence": "auto", "turnTimeoutMs": 1800000, "textTimeoutMs": 900000 }
+  "providers": { "independence": "auto", "turnTimeoutMs": 7200000, "turnStallMs": 600000, "textTimeoutMs": 900000 }
   // optional: "providers.pair", "providers.seatModels", "providers.models", "providers.rolePins", "providers.modelOverrides",
   //           "agents.implicationProvider", "agents.applicationProvider"  (see "Providers, models and review independence")
 }
 ```
+
+### Build-turn monitoring
+
+A build turn is no longer cut off at a fixed time. It is stopped only after `providers.turnStallMs` (default 600000 = 10 minutes) with no sign of life, or when it reaches `providers.turnTimeoutMs`.
+
+- **`turnTimeoutMs` now means the hard ceiling** on one build turn's total time (default 7200000 = 2 hours, whatever the turn is doing). It used to be a fixed 30-minute turn limit. Existing configs that set it keep loading unchanged, and an explicitly set value now caps each build turn at that value.
+- Both settings range from 1000 to 7200000 ms. A stall window larger than the ceiling means the ceiling decides.
+- Signs of life: process output; changed or new non-ignored repository files (`.osa/` and `node_modules/` are excluded); new commits; growth of the provider's own session log (Claude Code `~/.claude/projects/...` or `CLAUDE_CONFIG_DIR`, including the session's subagent logs in `<session-id>/subagents/`; the OpenCode data directory, `~/.local/share/opencode` on every platform including Windows, or `$XDG_DATA_HOME/opencode`, or `OPENCODE_DATA`; Codex `CODEX_HOME/sessions`; Copilot `COPILOT_HOME`; none for Antigravity); and running child processes of the provider, such as a long silent test suite.
+- Claude Code's JSON output prints only at the end, so its stdout is not relied on.
+- Non-build calls (intake, research, spec, review agents, step 14) still use `textTimeoutMs` as a fixed limit.
+- Cost: a turn that keeps showing activity can run up to the ceiling, 2 hours by default, and a phase has 3 turns, so up to 6 hours of provider time. Lower `providers.turnTimeoutMs` to cap spend.
+
+A stopped turn reports why, for example:
+
+```
+claude-code: The build turn stalled: no sign of life for 10m 0s (stall window 10m 0s), so it was stopped. Last sign of life: file change in the repository (files changed: src/a.ts) at 2026-01-01T09:30:00.000Z.
+claude-code: The build turn hit the hard ceiling of 2h 0m 0s (providers.turnTimeoutMs) and was stopped. Last sign of life: process output (stdout (+120 bytes)) at 2026-01-01T11:29:58.000Z.
+```
+
+On a stop the whole provider process tree is killed (`taskkill /T /F` on Windows, including the `cmd.exe` shim; the process group on Linux and macOS, also when OSA itself is interrupted). Files and commits the turn made are left in place; nothing is reset or deleted.
+
+Known limitations:
+
+- A provider child that never exits (a helper such as an MCP or language server) makes a hung turn look alive until the ceiling.
+- A turn is never declared stalled while OSA cannot tell whether the provider has child processes running (the process-table query failed, for example during a long silent test run). While that check cannot run, only the hard ceiling can stop the turn; the stall window then counts only from the first check that works again. If the ceiling is what stopped it, the message says that the process check could not run and no stall was declared. A failed check is never shown as a sign of life.
+- The file-change check looks at the first 2000 changed or untracked non-ignored paths; activity beyond that, or in untracked build-output directories not covered by `.gitignore`, is not distinguished.
+- A stop can kill the provider in the middle of a git write and leave a `.git/index.lock`, a partial commit or a half-written file. OSA does not remove a lock; delete a stale `.git/index.lock` yourself before running again.
+- Session-log locations are best effort and may differ between provider versions; when none is found a long silent turn with no file, commit or child-process activity is stopped at the stall window, and the stop message says that no session log was found (and where OSA looked).
+
+### Build-turn sessions
+
+Before each build turn starts, OSA records the turn's slot, provider, conversation (session) id, state and starting commit in `.osa/runs/<run-id>/build-turns.json`. The entry is written and flushed to disk before the provider process is started, and updated when the turn ends (`completed`, `failed`, or `stopped` for a stall or ceiling stop, with the commits it made and `head_after`, the HEAD at the moment the attempt stopped). A turn that OSA never saw finish, because OSA itself was killed, stays `started`; that is how a resume finds the unfinished turn (see below). Every attempt (a retry after a network outage, a missing hand-over record or a continuity failure) gets its own entry and its own new session id. `resume-state.json` is not changed.
+
+| Provider | Session support | Flag used | Verified against (installed help) |
+|---|---|---|---|
+| `claude-code` | caller-chosen (OSA picks a UUID) | `--session-id <uuid>`; `--resume <uuid>` to reopen | claude 2.1.211: `--session-id <uuid>  Use a specific session ID for the conversation (must be a valid UUID)`; `-r, --resume [value]  Resume a conversation by session ID, or open interactive picker with optional search term` |
+| `opencode-cli` | caller-chosen (OSA picks a `ses_` id) | `--session <id>` (creates it if missing, continues it if present) | opencode v2.1.1, `opencode run --help`: `--session, -s string  Session ID to continue, or to create if it does not exist` |
+| `codex-cli` | none | none | codex-cli 0.160.0: `resume` takes an id Codex generated itself; no flag starts a new session under a given id |
+| `copilot-cli` | none | none | not installed on the verifying machine |
+| `antigravity-cli` | none | none | agy 1.5.19: `--conversation  Resume a previous conversation by ID` (an existing conversation only) |
+
+The table is the `SESSION_SUPPORT` constant in `src/adapters/session-support.ts` (checked on 2026-11-29 with `--help` and `--version` only); re-check it when a provider CLI is upgraded.
+
+- A provider marked `none` starts a new session for each turn, with no session flag. When a turn is resumed (see below), such a provider runs in a new session on the kept files, with a note saying so.
+- OpenCode 1.x does not create a session under a given id. If a turn's `--session` is refused before the provider did any work (no commit, no file change), OSA runs that turn once more with no session; the refused attempt stays in the ledger as `failed` with `failure_kind` `session_rejected`. A refusal after work was done is not retried.
+- Session ids are not secrets, but they identify local conversation files of the provider, and the ledger lives under `.osa/`; keep that directory out of version control.
+
+### Resuming a build at the unfinished turn
+
+An interrupted or errored build is carried on with `osa_build` (same `run_id`, the `spec_sha256` from `osa_status`). A build that stopped part-way through a phase (a stall, the hard ceiling, a provider failure, a crash or a server restart; not a run stopped with `osa_cancel`, which stays final) restarts at the **turn that did not finish**:
+
+- The turns that finished are not run again: their reconciled hand-over records are reused. A turn counts as finished only when its record is completed, its commit is still on the branch and it passes the continuity checks against the turn before it.
+- Nothing is reset, cleaned or checked out. Every commit and every uncommitted file the cut-off turn left stays where it is, and the turn is told so. If a resumed turn then fails the continuity checks, the repository is rewound only to where the resume began, never past the cut-off turn's work.
+- **A cut-off turn that had already committed** is reconciled as one turn from where it first started (the previous turn's `head_after`, or the phase's first `head_before` for the first turn): its hand-over record, the continuity checks C1 to C5, the commit-neutrality check and the reviewer's diff all cover the commits it made before it was cut off, exactly as for a turn that was never interrupted. (Reconciling from the HEAD at the resume instead hashed the files the previous turn handed over after the cut-off turn had already changed them, and C5 failed on every attempt.) A retry after a continuity failure still rewinds only to where the resume began, so it keeps those commits, and its record is reconciled from where the turn first started as well.
+- **OSA only counts those commits when it can show they are the turn's own.** The ledger records where every attempt started and where it stopped (a stall, the ceiling or a failure). The commits are the turn's when the attempts chain from the turn's start to the HEAD that is there now. When OSA cannot show that (HEAD moved after the recorded stop, OSA or the server crashed so no stop was recorded, or the run was recorded before the ledger kept `head_after`), the resume is **refused before any provider is called and nothing is changed**. The refusal lists the commits (short id and subject), says why, and appears in `osa_status` (the build stays resumable). If you have reviewed them and they are that turn's work, call `osa_build` again with the same `run_id` and `spec_sha256` and **`accept_cut_off_head`** set to the full id of the current HEAD commit the refusal names. A stale or wrong id is refused the same way, so an acceptance only ever covers the state you reviewed. After that the resume works as above; the build's warnings and a `build_turn_commits_accepted` event record which commits were accepted and that a person accepted them, and the commits go through the same neutrality check as every other commit of the turn. A cut-off turn that made no commits needs none of this. `accept_cut_off_head` is ignored, and the warnings say so, when there is nothing to accept.
+- The unfinished turn **reopens its recorded conversation** (`--resume <id>` for `claude-code`, `--session <id>` for `opencode-cli`) with a short fixed note: it was cut off, why, that its work is still in the repository, and that it should carry on and write its hand-over record. When the conversation cannot be reopened (the provider is marked `none`, no id was recorded, a different provider now holds that seat, or the provider refuses the id) only that turn runs in a **new session** on the kept files, with a note saying so. An id counts as refused only when the provider clearly said it cannot find that conversation (and the attempt changed nothing); any other failure leaves the id to be reopened again. A refused id is not lost: it stays in `build-turns.json` (the refused attempt's entry, `failure_kind: session_rejected`), the resume note and the build's warnings name it, and you can give it again as `session_id` to try it once more. Later turns run normally. OSA records the resume as a `build_turn_resumed` event and says so in the build's warnings.
+- A run recorded before the turn ledger existed has no recorded id: it still resumes at the first unfinished turn, which OSA finds from the phase's hand-over records, in a new session. To reopen a conversation for that turn, pass `session_id` to `osa_build` (a UUID for `claude-code`, a `ses_` id for `opencode-cli`). OSA refuses an id in the wrong format, one for a provider that cannot reopen by id, and one that contradicts the ids the run recorded for that turn (any id the ledger holds for that turn, including one the provider refused earlier, is accepted). `session_id` is ignored, and the warnings say so, when the build is not carried on at a turn.
+
+**Safety check.** Before anything is planned, a read-only check looks at the repository. It refuses, says why and changes nothing (HEAD, refs, index and working tree stay as they were) when: a merge, rebase, cherry-pick, revert or bisect is in progress; `.git/index.lock` exists; the index has unmerged files; HEAD is detached or the branch has no commits; a commit the resume relies on (the commit that closed the phase before, or a finished turn's) is no longer on the branch; or the working tree is missing. What to do: finish or abort the git operation, delete a stale `.git/index.lock` yourself only when no git process is running (OSA never deletes it), switch back to the build branch, then call `osa_build` again.
 
 Provider names accept `claude`/`codex`/`antigravity`/`opencode`/`copilot` as short aliases. **`providers.modelOverrides`** matters if a
 provider CLI's own default model has gone stale (e.g. `{"codex-cli": "gpt-6-luna"}`): it applies to every OSA call and build turn.
@@ -127,6 +186,7 @@ OSA does **not** require two providers. A run has two *seats*: seat 0 plans, wri
 the second turn, whose work seat 0 then reviews. A seat is a provider **and a model**, so one subscription is enough.
 
 - **Nothing set** (no `providers.pair` in `osa.config.json`): OSA checks which of the five tools are installed and signed in
+  (OpenCode's `auth list` check is tried a second time if it fails once, before its state is reported as undetermined; a clear signed-out answer is not retried)
   and chooses. Two or more: the pair from the most different model families (e.g. Claude + GPT). One: both seats on it, with
   different models (Claude Code: a mid-size model writes, the strongest reviews).
 - **Your own choice**: `providers.pair` (the same provider twice is fine), `providers.seatModels` (a model per seat),
