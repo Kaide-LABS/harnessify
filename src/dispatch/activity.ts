@@ -8,7 +8,7 @@ import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ProviderId } from "../domain/run.ts";
-import { runProcess } from "../util/exec.ts";
+import { runProcess, trustTrackedPids } from "../util/exec.ts";
 import type { ActivityProbe, ProbeSample } from "../util/exec.ts";
 import { descendantsOf, listProcessTable } from "../util/process-tree.ts";
 
@@ -164,7 +164,11 @@ async function targetPart(t: WatchTarget): Promise<string> {
 /** Growth of the provider's own session log or event store: sizes and mtimes only, contents are never read. */
 export function sessionLogProbe(targets: () => readonly WatchTarget[]): ActivityProbe {
   let previous: readonly string[] = [];
+  let rounds = 0;
+  let absentRounds = 0;
+  let firstTarget: string | null = null;
   return {
+    summary: () => (rounds > 0 && rounds === absentRounds && firstTarget !== null ? `no provider session log was found (${firstTarget})` : null),
     kind: "session_log",
     async sample(): Promise<ProbeSample> {
       const list = targets();
@@ -174,6 +178,9 @@ export function sessionLogProbe(targets: () => readonly WatchTarget[]): Activity
       } catch (err) {
         return { error: `session log: ${errText(err)}` };
       }
+      rounds += 1;
+      firstTarget ??= list[0]?.path ?? null;
+      if (parts.length > 0 && parts.every((p) => p === "absent")) absentRounds += 1;
       const changedIndex = parts.findIndex((p, i) => previous[i] !== p);
       const changed = changedIndex >= 0 ? list[changedIndex]?.path ?? "" : "";
       previous = parts;
@@ -253,21 +260,21 @@ export function sessionLogTargets(input: ActivityProbeInput): readonly WatchTarg
  */
 export function processTreeProbe(list: typeof listProcessTable = listProcessTable): ActivityProbe {
   let tracked: readonly number[] = [];
-  return {
+  return trustTrackedPids({
     kind: "child_process",
     async sample(ctx): Promise<ProbeSample> {
       if (ctx.pid === undefined) return null;
       const snap = await list();
       if ("error" in snap) return { error: snap.error };
       const all = descendantsOf(ctx.pid, snap.rows, 1);
-      tracked = all.map((d) => d.pid);
+      tracked = all.map((d) => d.pid).filter((pid) => pid !== process.pid);
       const working = all.filter((d) => d.depth >= (ctx.viaCmdShim ? 2 : 1));
       if (working.length === 0) return null;
       const pids = working.slice(0, MAX_LISTED_PIDS).map((d) => String(d.pid)).join(", ");
       return { busy: true, detail: `${String(working.length)} running child process(es) (pids ${pids})` };
     },
     trackedPids: () => tracked,
-  };
+  });
 }
 
 /** The default probes of a build turn: commits, repo file changes, the provider's session log, and running child processes. */

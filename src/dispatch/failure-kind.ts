@@ -42,7 +42,8 @@ export function describeStop(stop: ProcessStop): string {
       ? `The build turn stalled: no sign of life for ${formatDuration(stop.stoppedAt - lastAt)} (stall window ${formatDuration(stop.stallMs)}), so it was stopped. `
       : `The build turn hit the hard ceiling of ${formatDuration(stop.ceilingMs)} (providers.turnTimeoutMs) and was stopped. `;
   const errors = stop.probeErrors.length > 0 ? ` Some activity checks could not run: ${stop.probeErrors.join("; ")}.` : "";
-  return `${head}${clause}${errors}`;
+  const notes = stop.notes !== undefined && stop.notes.length > 0 ? ` Notes: ${stop.notes.join("; ")}.` : "";
+  return `${head}${clause}${errors}${notes}`;
 }
 
 export interface Classified {

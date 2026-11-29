@@ -12,7 +12,7 @@ import type { RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/ru
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
 import { encodeClaudeProjectDir } from "./activity.ts";
-import { appendEvery, commitEvery, initRepo, loadScale, printEvery, silentAfterHello, silentChild, writeFilesEvery, writeScript } from "./fake-provider-kit.test.ts";
+import { appendEvery, commitEvery, initRepo, loadScale, measureLoad, printEvery, silentAfterHello, silentChild, writeFilesEvery, writeScript } from "./fake-provider-kit.test.ts";
 import { defaultActivityProbes } from "./activity.ts";
 import type { ActivityProbeInput } from "./activity.ts";
 import { runTurn } from "./turn.ts";
@@ -134,12 +134,17 @@ test("AC2 (runTurn): a provider that only changes files is stopped at the ceilin
 });
 
 test("AC3 (runTurn): a provider whose only activity is a growing session log is not stalled", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+  const { k, bootMs } = await measureLoad();
+  // The stall clock starts at spawn, and the fake's first append can only come after node has booted. A window shorter than that boot (a loaded
+  // machine) would be a true stall, not a false one, so the window is at least three boots long; the run lasts well over three windows.
+  const stallMs = Math.min(3000, Math.max(400 * k, 3 * bootMs));
   await withRepo(async (root, repo) => {
     const configDir = join(root, "claude-config");
-    const log = join(configDir, "projects", encodeClaudeProjectDir(repo), "s.jsonl");
-    const script = await writeScript(root, "log.mjs", appendEvery(log, 100, 1500 * k));
-    const result = await runTurn(req(repo, 15_000, 400 * k), { adapter: new FakeCliAdapter(script, { CLAUDE_CONFIG_DIR: configDir }), activityProbesFn: withoutProcessTree });
+    const sessionId = "00000000-0000-4000-8000-000000000003";
+    // The narrowed Claude target (<session-id>.jsonl), not the whole project directory.
+    const log = join(configDir, "projects", encodeClaudeProjectDir(repo), `${sessionId}.jsonl`);
+    const script = await writeScript(root, "log.mjs", appendEvery(log, 100, Math.round(stallMs * 3.5)));
+    const result = await runTurn({ ...req(repo, 15_000, stallMs), session: { id: sessionId, mode: "create" } }, { adapter: new FakeCliAdapter(script, { CLAUDE_CONFIG_DIR: configDir }), activityProbesFn: withoutProcessTree });
     assert.ok(failureOf(result) instanceof MissingHandoffError, "ran to completion, then failed only for the missing hand-over record");
   });
 });

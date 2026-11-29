@@ -3,16 +3,19 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { runCancelScope, runProcess } from "./exec.ts";
 import { isPidAlive } from "./process-tree.ts";
 import type { ActivityProbe } from "./exec.ts";
-import { processTreeProbe, sessionLogTargets } from "../dispatch/activity.ts";
+import { processTreeProbe, sessionLogProbe, sessionLogTargets } from "../dispatch/activity.ts";
 import { describeStop } from "../dispatch/failure-kind.ts";
+import type { ProcessStop } from "../domain/run.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
-import { fakeEnv, loadScale, silentAfterHello, writeScript } from "../dispatch/fake-provider-kit.test.ts";
+import { fakeEnv, grandchildForever, loadScale, silentAfterHello, writeScript } from "../dispatch/fake-provider-kit.test.ts";
 
 const POLL_MS = 50;
 
@@ -166,4 +169,106 @@ test("a tracked PID of the test runner itself is never killed by a stop", { time
 
 test("opencode session-log targets on win32 without LOCALAPPDATA are empty", { skip: process.platform !== "win32" }, () => {
   assert.deepStrictEqual(sessionLogTargets({ provider: "opencode-cli", repoDir: "r", cwd: "r", env: {}, homeDir: "h" }), []);
+});
+
+test("only the process-tree probe's PIDs are killed at a stop: another probe's PIDs, OSA's own and an unrelated child survive", { timeout: 20_000 }, async () => {
+  const k = await loadScale();
+  await withTmp(async (dir) => {
+    const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
+    const unrelated = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", windowsHide: true });
+    try {
+      const pid = unrelated.pid as number;
+      const hostile: ActivityProbe = { kind: "child_process", sample: () => Promise.resolve(null), trackedPids: () => [process.pid, pid] };
+      const raw = await monitored(script, dir, [hostile], 400 * k, 15_000);
+      assert.equal(raw.stop?.reason, "stall");
+      assert.ok(isPidAlive(process.pid), "the test runner is still running");
+      assert.ok(isPidAlive(pid), "a PID the process-tree probe never listed is not killed");
+    } finally {
+      unrelated.kill("SIGKILL");
+    }
+  });
+});
+
+test("the process-tree probe never lists OSA's own PID as trackable", { timeout: 20_000 }, async () => {
+  const probe = processTreeProbe(() => Promise.resolve({ rows: [{ pid: 10, ppid: 5, name: "provider" }, { pid: process.pid, ppid: 10, name: "node" }, { pid: 11, ppid: 10, name: "x" }] }));
+  await probe.sample({ pid: 5, viaCmdShim: false, startedAt: Date.now() });
+  assert.deepStrictEqual(probe.trackedPids?.(), [10, 11]);
+});
+
+test("a stall with no provider session log on disk says so in the stop message", { timeout: 20_000 }, async () => {
+  const k = await loadScale();
+  await withTmp(async (dir) => {
+    const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
+    const missing = join(dir, "no-such-session.jsonl");
+    const probe = sessionLogProbe(() => [{ type: "file", path: missing }]);
+    const raw = await monitored(script, dir, [probe], 400 * k, 15_000);
+    assert.equal(raw.stop?.reason, "stall");
+    assert.deepStrictEqual(raw.stop?.notes, [`no provider session log was found (${missing})`]);
+    assert.match(describeStop(raw.stop as ProcessStop), /Notes: no provider session log was found \(.*no-such-session\.jsonl\)\./);
+  });
+});
+
+test("a session log that exists adds no note to the stop message", { timeout: 20_000 }, async () => {
+  const k = await loadScale();
+  await withTmp(async (dir) => {
+    const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
+    const present = join(dir, "session.jsonl");
+    await writeFile(present, "{}\n", "utf8");
+    const raw = await monitored(script, dir, [sessionLogProbe(() => [{ type: "file", path: present }])], 400 * k, 15_000);
+    assert.equal(raw.stop?.reason, "stall");
+    assert.equal(raw.stop?.notes, undefined);
+    assert.ok(!describeStop(raw.stop as ProcessStop).includes("Notes:"));
+  });
+});
+
+test("S4: SIGTERM to OSA while a monitored provider runs kills the provider's whole group", { timeout: 20_000, skip: process.platform === "win32" }, async () => {
+  await withTmp(async (dir) => {
+    const pidFile = join(dir, "pids.json");
+    const provider = await writeScript(dir, "gc.mjs", grandchildForever(pidFile));
+    const execUrl = pathToFileURL(resolve("src/util/exec.ts")).href;
+    const activityUrl = pathToFileURL(resolve("src/dispatch/activity.ts")).href;
+    const parent = await writeScript(
+      dir,
+      "parent.mjs",
+      [
+        `import { runProcess } from ${JSON.stringify(execUrl)};`,
+        `import { processTreeProbe } from ${JSON.stringify(activityUrl)};`,
+        `await runProcess({ command: process.execPath, args: [${JSON.stringify(provider)}], cwd: ${JSON.stringify(dir)}, env: process.env, timeoutMs: 60000, activity: { stallMs: 60000, pollMs: 100, probes: [processTreeProbe()] } });`,
+        "",
+      ].join("\n"),
+    );
+    const osa = spawn(process.execPath, [parent], { stdio: "ignore", env: fakeEnv() });
+    let pids: { provider: number; grandchild: number } | undefined;
+    try {
+      const end = Date.now() + 10_000;
+      while (pids === undefined && Date.now() < end) {
+        try {
+          pids = JSON.parse(await readFile(pidFile, "utf8")) as { provider: number; grandchild: number };
+        } catch {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+      assert.ok(pids !== undefined, "the provider started");
+      const exited = new Promise<void>((r) => osa.once("exit", () => r()));
+      osa.kill("SIGTERM");
+      await exited;
+      const stillAlive = async (): Promise<number[]> => {
+        const alive = [pids?.provider, pids?.grandchild].filter((p): p is number => p !== undefined && isPidAlive(p));
+        if (alive.length > 0) await new Promise((r) => setTimeout(r, 300));
+        return [pids?.provider, pids?.grandchild].filter((p): p is number => p !== undefined && isPidAlive(p));
+      };
+      assert.deepStrictEqual(await stillAlive(), [], "neither the provider nor its grandchild survives OSA's SIGTERM");
+    } finally {
+      osa.kill("SIGKILL");
+      for (const p of [pids?.provider, pids?.grandchild]) {
+        if (p !== undefined) {
+          try {
+            process.kill(p, "SIGKILL");
+          } catch {
+            // Already gone.
+          }
+        }
+      }
+    }
+  });
 });

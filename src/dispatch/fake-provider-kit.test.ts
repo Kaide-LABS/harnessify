@@ -109,13 +109,13 @@ export async function loadScale(): Promise<number> {
 }
 
 /** {@link loadScale}'s factor plus the measured duration of one process-table snapshot, for tests whose windows depend on round length. */
-export async function measureLoad(): Promise<{ readonly k: number; readonly snapshotMs: number }> {
+export async function measureLoad(): Promise<{ readonly k: number; readonly snapshotMs: number; readonly bootMs: number }> {
   const t0 = Date.now();
   await runProcess({ command: process.execPath, args: ["-e", ""], cwd: process.cwd(), env: fakeEnv(), timeoutMs: 30_000 });
   const t1 = Date.now();
   await listProcessTable();
   const t2 = Date.now();
-  return { k: Math.max(1, Math.min(5, Math.max(Math.ceil((t1 - t0) / 250), Math.ceil((t2 - t1) / 1000)))), snapshotMs: t2 - t1 };
+  return { k: Math.max(1, Math.min(5, Math.max(Math.ceil((t1 - t0) / 250), Math.ceil((t2 - t1) / 1000)))), snapshotMs: t2 - t1, bootMs: t1 - t0 };
 }
 
 /** `git init` plus a local user config, through runProcess. */

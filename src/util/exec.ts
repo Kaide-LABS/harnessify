@@ -157,6 +157,19 @@ export interface ActivityProbe {
   sample(ctx: ProbeContext): Promise<ProbeSample>;
   /** PIDs to kill individually after the tree kill if still alive (process-tree probe only). */
   trackedPids?(): readonly number[];
+  /** A sentence for the stop message when this probe has something worth telling the operator; null otherwise. Called once, at a stop. */
+  summary?(): string | null;
+}
+
+const trackedPidProbes = new WeakSet<ActivityProbe>();
+
+/**
+ * Marks a probe whose `trackedPids()` are descendants of the monitored provider taken from its own process-table snapshot (the process-tree
+ * probe). Only such probes may have PIDs killed at a stop: any other probe's PIDs could belong to an unrelated process.
+ */
+export function trustTrackedPids<T extends ActivityProbe>(probe: T): T {
+  trackedPidProbes.add(probe);
+  return probe;
 }
 
 /** Options of the activity watchdog ({@link RunProcessOptions.activity}). */
@@ -174,6 +187,7 @@ const DEFAULT_MAX_OUTPUT_BYTES = 10_000_000;
 const DEFAULT_KILL_DRAIN_MS = 5000;
 const TASKKILL_WAIT_MS = 10_000;
 const MAX_PROBE_ERRORS = 3;
+const MAX_PROBE_NOTES = 3;
 const SIGKILL_GRACE_MS = 5000;
 
 interface AccumState {
@@ -539,10 +553,25 @@ async function killTreeAndWait(child: ChildProcess, closed: Promise<void>): Prom
   if (graceOver) signalGroup("SIGKILL");
 }
 
+/** The probes' own remarks for a stop message: at most {@link MAX_PROBE_NOTES}, never throwing. */
+function probeNotes(probes: readonly ActivityProbe[]): string[] {
+  const notes: string[] = [];
+  for (const p of probes) {
+    try {
+      const note = p.summary?.() ?? null;
+      if (note !== null && notes.length < MAX_PROBE_NOTES && !notes.includes(note)) notes.push(note);
+    } catch {
+      // A probe that cannot summarise itself has nothing to add.
+    }
+  }
+  return notes;
+}
+
 /** Kills, one by one, the PIDs the probes last saw below the provider that are still alive after the tree kill. Errors are ignored. */
 async function killTrackedPids(probes: readonly ActivityProbe[]): Promise<void> {
   const pids = new Set<number>();
   for (const p of probes) {
+    if (!trackedPidProbes.has(p)) continue;
     try {
       for (const pid of p.trackedPids?.() ?? []) pids.add(pid);
     } catch {
@@ -698,7 +727,8 @@ function spawnMonitored(
 
     const stopProcess = (reason: "stall" | "ceiling"): void => {
       if (settled || stop !== undefined) return;
-      stop = { reason, startedAt, stoppedAt: now(), stallMs: a.stallMs, ceilingMs: o.timeoutMs, lastActivity, probeErrors: [...probeErrors] };
+      const notes = probeNotes(a.probes);
+      stop = { reason, startedAt, stoppedAt: now(), stallMs: a.stallMs, ceilingMs: o.timeoutMs, lastActivity, probeErrors: [...probeErrors], ...(notes.length > 0 ? { notes } : {}) };
       timedOut = true;
       clearTimers();
       terminate();

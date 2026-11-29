@@ -318,6 +318,8 @@ export interface ProcessStop {
   readonly lastActivity: ActivityEvent | null;
   /** At most 3 distinct probe error texts. */
   readonly probeErrors: readonly string[];
+  /** At most 3 remarks from the probes (for example that no provider session log was found); absent when there are none. */
+  readonly notes?: readonly string[];
 }
 /** Build-turn monitoring parameters; the hard ceiling is TurnRequest.timeoutMs. */
 export interface TurnMonitor {
