@@ -6,6 +6,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { tempGitRepo } from "./fixtures.test.ts";
 import { lastFinishedPhase, phaseBoundaryMessage, planBuildResume } from "./build-resume.ts";
+import type { TurnPlan } from "../dispatch/plan.ts";
+import { upsertTurnLedgerEntry } from "../dispatch/turn-ledger.ts";
 
 const RUN = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd";
 const SPEC1 = "runs/abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd/spec/PHASE_1_SPEC.md";
@@ -93,6 +95,74 @@ test("every phase finished and BUILD_COMPLETE.md present: only the final check a
   assert.match(missing.kind === "refused" ? missing.reason : "", /BUILD_COMPLETE\.md is missing/);
   await commit(repo, "BUILD_COMPLETE.md", "done\n", "build complete");
   assert.deepEqual(await planBuildResume(input(repo, 4)), { kind: "finished", lastFinishedPhase: 4 });
+});
+
+const PHASE2_RUN = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+const TURN_PLAN: readonly TurnPlan[] = [
+  { archetype: "executor", provider: "claude-code", reviewerReviewedOwnWork: false },
+  { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+  { archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false },
+];
+
+/** Phase 1 closed; phase 2's first turn (claude-code) stopped on a stall after one commit and one uncommitted file. */
+async function stalledInPhase2(): Promise<{ repo: string; boundary: string; head: string }> {
+  const { repo, boundary } = await buildUpTo(1);
+  const head = await commit(repo, "src/phase2-part.txt", "half of phase 2\n", "phase 2 turn 1");
+  await writeFile(`${repo}/src/phase2-loose.txt`, "uncommitted\n", "utf8");
+  await upsertTurnLedgerEntry(repo, RUN, {
+    phase: 2,
+    phase_run_id: PHASE2_RUN,
+    turn_index: 0,
+    slot_index: 0,
+    archetype: "executor",
+    provider: "claude-code",
+    session: { support: "caller-chosen", id: "00000000-0000-4000-8000-000000000001", mode: "create" },
+    state: "stopped",
+    head_before: boundary,
+    commits: [head],
+    handoff_path: `.osa/runs/${PHASE2_RUN}/handoff/2/000-executor-claude-code.json`,
+    failure_kind: "stalled",
+    started_at: "2026-01-01T00:00:00.000Z",
+    ended_at: "2026-01-01T00:10:00.000Z",
+  });
+  return { repo, boundary, head };
+}
+
+function repoState(repo: string): string {
+  return [git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "--all"), git(repo, "status", "--porcelain", "--untracked-files=all")].join("\n");
+}
+
+test("a ledger-backed interruption carries on at the unfinished turn: no reset, HEAD and the working tree unchanged", async () => {
+  const { repo, head } = await stalledInPhase2();
+  const before = repoState(repo);
+  const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.equal(plan.kind, "drive");
+  assert.ok(plan.kind === "drive");
+  assert.equal(plan.foldedCommits, 0);
+  assert.equal(plan.startingPhase, 2);
+  assert.equal(plan.turnResume?.phaseRunId, PHASE2_RUN);
+  assert.equal(plan.turnResume?.unfinished?.slotIndex, 0);
+  assert.deepStrictEqual(plan.turnResume?.unfinished?.reopen, { id: "00000000-0000-4000-8000-000000000001", mode: "reopen" });
+  assert.equal(git(repo, "rev-parse", "HEAD"), head, "the stopped turn's commit stays on the branch");
+  assert.equal(repoState(repo), before, "refs, index and working tree are unchanged");
+});
+
+test("a ledger-backed interruption in an unsafe repository is refused and nothing changes", async () => {
+  const { repo } = await stalledInPhase2();
+  await writeFile(`${repo}/.git/index.lock`, "", "utf8");
+  const before = repoState(repo);
+  const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.equal(plan.kind, "refused");
+  assert.match(plan.kind === "refused" ? plan.reason : "", /^The build cannot be resumed safely: .*index\.lock.*Nothing was changed\.$/);
+  assert.equal(repoState(repo), before);
+  await readFile(`${repo}/.git/index.lock`);
+});
+
+test("without a slot plan, a ledger-backed interruption still takes the phase-level path", async () => {
+  const { repo, boundary } = await stalledInPhase2();
+  const plan = await planBuildResume(input(repo));
+  assert.deepEqual(plan, { kind: "drive", lastFinishedPhase: 1, startingPhase: 2, startingSpecPath: SPEC(2), foldedCommits: 1 });
+  assert.equal(git(repo, "rev-parse", "HEAD"), boundary);
 });
 
 test("a refusal changes nothing: the closing commit is gone from history, or the next phase's spec is missing", async () => {

@@ -24,6 +24,7 @@ import { runPreflight } from "../verify/preflight.ts";
 import { runProcess } from "../util/exec.ts";
 import { driverLogPath, repoRelToAbs } from "../util/paths.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
+import type { TurnResumeStart } from "./turn-resume.ts";
 import type { DriverDecision, DriverDecisionContext, DriverStepInput } from "./driver-state.ts";
 import { checkDriverStartCoherence, classifyDriverState, decideDriverStep } from "./driver-state.ts";
 
@@ -91,6 +92,11 @@ export interface DriveDispatchDeps {
   readonly runDispatchFn?: typeof runDispatch;
   /** OSA: callbacks around every dispatched phase. Absent => behaviour is byte-identical to before. */
   readonly hooks?: DrivePhaseHooks;
+  /**
+   * Resume only: the turn-level plan of the interrupted phase. Only the phase it names gets it, and that phase reuses the interrupted run id
+   * (`turnResume.phaseRunId`); every other phase gets a fresh run id and no plan, as before.
+   */
+  readonly turnResume?: TurnResumeStart;
 }
 
 /** The result of {@link runDrive}. */
@@ -163,9 +169,9 @@ async function appendDriverLog(logPath: string, entry: DriverLogEntry): Promise<
  * `exactOptionalPropertyTypes`, an optional property must be either present-with-its-real-type or
  * entirely absent, the same constraint `run-loop.ts`'s own `buildTurnDeps` helper exists for.
  */
-export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: string, isFinalPhase: boolean): RunConfig {
+export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: string, isFinalPhase: boolean, runIdOverride?: string): RunConfig {
   return {
-    run_id: randomUUID(),
+    run_id: runIdOverride ?? randomUUID(),
     repo_dir: config.repo_dir,
     executor_providers: config.executor_providers,
     reviewer_provider: config.reviewer_provider,
@@ -303,11 +309,17 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const phase = decision.nextPhase as number;
     const specPath = decision.nextSpecPath as string;
     const isFinalPhase = phase >= config.target_total_phases;
-    const runConfig = buildPhaseRunConfig(config, phase, specPath, isFinalPhase);
+    const turnResume = deps?.turnResume?.phase === phase ? deps.turnResume : undefined;
+    const runConfig = buildPhaseRunConfig(config, phase, specPath, isFinalPhase, turnResume?.phaseRunId);
+    let phaseDeps: DriveDispatchDeps | undefined = deps;
+    if (deps?.turnResume !== undefined) {
+      const { turnResume: _ignored, ...withoutResume } = deps;
+      phaseDeps = turnResume !== undefined ? { ...withoutResume, turnResume } : withoutResume;
+    }
 
     const hookCtx: PhaseHookContext = { phase, specPath, isFinalPhase, runConfig };
     await deps?.hooks?.beforePhase?.(hookCtx);
-    const dispatchResult = await runDispatchFn(runConfig, deps);
+    const dispatchResult = await runDispatchFn(runConfig, phaseDeps);
     await deps?.hooks?.afterPhase?.(hookCtx, dispatchResult);
     for (const w of dispatchResult.warnings) {
       warnings.push(`phase ${String(phase)}: ${w}`);

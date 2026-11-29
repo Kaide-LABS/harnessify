@@ -23,11 +23,13 @@ import type { AdapterRegistry, ProviderAdapter } from "../ports/provider-adapter
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import type { FileRef, HaltSignal, HandoffRecord } from "../domain/relay.ts";
 import type { ProviderId, RunConfig, TurnRequest } from "../domain/run.ts";
-import { ExitCode, LockHeldError, MissingHandoffError, exitCodeFor } from "../domain/errors.ts";
+import { ExitCode, InternalError, LockHeldError, MissingHandoffError, exitCodeFor } from "../domain/errors.ts";
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
-import { commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeChanges } from "../verify/git.ts";
+import { commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeFingerprint } from "../verify/git.ts";
+import type { TurnResumeStart } from "./turn-resume.ts";
+import { buildResumeNote, resumeNoteKindFor } from "./turn-resume.ts";
 import { sessionSupportFor } from "../adapters/session-support.ts";
 import type { TurnSession } from "../domain/session.ts";
 import { newSessionId } from "../domain/session.ts";
@@ -114,6 +116,11 @@ export interface RunDispatchDeps {
   readonly monitorOverride?: { readonly stallMs?: number; readonly pollMs?: number; readonly ceilingMs?: number };
   /** Tests only: generates build-turn session ids instead of {@link newSessionId}. Used only for providers whose support is caller-chosen. */
   readonly sessionIdFn?: (format: "uuid" | "opencode") => string;
+  /**
+   * Resume only: carry on this phase at its unfinished turn (`src/dispatch/turn-resume.ts`). Its finished slots are not dispatched again and
+   * nothing before the resume point is reset. Absent = every slot is dispatched, exactly as before.
+   */
+  readonly turnResume?: TurnResumeStart;
 }
 
 /**
@@ -159,7 +166,10 @@ function buildNetworkRetryNote(): string {
   ].join("\n");
 }
 
-function buildRetryNote(verdict: ContinuityVerdict): string {
+/** Why a recorded conversation was not reopened when the provider refused its id. */
+const REOPEN_REFUSED_REASON = "the provider could not find the earlier conversation";
+
+function buildRetryNote(verdict: ContinuityVerdict, resumed = false): string {
   const lines: string[] = [
     `RETRY NOTICE: your prior attempt's output did not pass OSA's deterministic ` +
       `continuity checks (verdict: ${verdict.verdict}). Failing checks:`,
@@ -176,6 +186,14 @@ function buildRetryNote(verdict: ContinuityVerdict): string {
   // time this agent could look. Without this line, an agent that does inspect history sees a repo
   // with no trace of the work this very notice is critiquing -- and might "helpfully" try to revert
   // or fix up a commit that no longer exists, or conclude the notice is stale and ignore it.
+  if (resumed) {
+    lines.push(
+      "The repository has already been reset to where the resumed turn started, so the failed attempt's own " +
+        "changes and commits no longer exist -- do not try to revert or repair them. The work from before the " +
+        "interruption is kept. Start from the current state and do the work again, correctly.",
+    );
+    return lines.join("\n");
+  }
   lines.push(
     "The repository has already been reset to the last known-good commit, so the failed attempt's " +
       "changes and commits no longer exist -- do not try to revert or repair them. Start from the " +
@@ -261,6 +279,8 @@ interface DispatchOneAttemptInput {
   readonly sessionIdFn?: RunDispatchDeps["sessionIdFn"];
   /** Run this attempt without a provider session (the slot's provider rejected a caller-chosen id earlier). */
   readonly noSession?: boolean;
+  /** Resume only: reopen this recorded session instead of creating one (mode is always "reopen"). */
+  readonly reopenSession?: TurnSession;
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
@@ -284,12 +304,16 @@ async function commitsSince(repoDir: string, headBefore: string): Promise<string
   }
 }
 
-/** True when the provider refused the session id it was given and the attempt left HEAD and the working tree exactly as they were. */
-async function rejectedCreateMadeNoWork(repoDir: string, headBefore: string, failure: unknown): Promise<boolean> {
+/**
+ * True when the provider refused the session id it was given and the attempt left HEAD and the working tree exactly as they were before the
+ * spawn. Compared with a fingerprint taken just before the spawn rather than with a clean tree: on resume the tree already holds the cut-off
+ * turn's uncommitted files.
+ */
+async function rejectedSessionMadeNoWork(repoDir: string, headBefore: string, fingerprintBefore: string | null, failure: unknown): Promise<boolean> {
   const details = (failure as { details?: Record<string, unknown> } | null | undefined)?.details;
-  if (details?.["sessionRejected"] !== true) return false;
+  if (details?.["sessionRejected"] !== true || fingerprintBefore === null) return false;
   try {
-    return (await revParse(repoDir, "HEAD")) === headBefore && !(await workingTreeChanges(repoDir, [OSA_DIR_NAME])).hasAny;
+    return (await revParse(repoDir, "HEAD")) === headBefore && (await workingTreeFingerprint(repoDir, [OSA_DIR_NAME])) === fingerprintBefore;
   } catch {
     return false;
   }
@@ -347,9 +371,11 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   // starting commit behind for resume. A failed write is not swallowed: a turn must never run unrecorded.
   const support = sessionSupportFor(slot.provider);
   const session: TurnSession | undefined =
-    support.kind === "caller-chosen" && support.idFormat !== null && input.noSession !== true
-      ? { id: (input.sessionIdFn ?? newSessionId)(support.idFormat), mode: "create" }
-      : undefined;
+    input.reopenSession !== undefined
+      ? { id: input.reopenSession.id, mode: "reopen" }
+      : support.kind === "caller-chosen" && support.idFormat !== null && input.noSession !== true
+        ? { id: (input.sessionIdFn ?? newSessionId)(support.idFormat), mode: "create" }
+        : undefined;
   const ledgerRunId = config.ledger_run_id ?? config.run_id;
   const headBefore = await revParse(config.repo_dir, "HEAD");
   const entry: TurnLedgerEntry = {
@@ -359,7 +385,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     slot_index: input.slotIndex,
     archetype: slot.archetype,
     provider: slot.provider,
-    session: { support: support.kind, id: session?.id ?? null, mode: session !== undefined ? "create" : "none" },
+    session: { support: support.kind, id: session?.id ?? null, mode: session?.mode ?? "none" },
     state: "started",
     head_before: headBefore,
     commits: [],
@@ -370,6 +396,9 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   };
   await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, entry);
   const sessionReq: TurnRequest = session !== undefined ? { ...req, session } : req;
+  // Only an attempt whose refusal can be retried needs the "did it change anything" baseline: a reopen, or an OpenCode create.
+  const retryableRefusal = session !== undefined && (session.mode === "reopen" || slot.provider === "opencode-cli");
+  const fingerprintBefore = retryableRefusal ? await workingTreeFingerprint(config.repo_dir, [OSA_DIR_NAME]).catch(() => null) : null;
 
   let result: Awaited<ReturnType<typeof runTurn>>;
   try {
@@ -389,7 +418,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     throw err;
   }
   const completed = result.outcome.ok && result.record?.status === "completed";
-  const rejectedWithoutWork = !result.outcome.ok && session !== undefined && slot.provider === "opencode-cli" && (await rejectedCreateMadeNoWork(config.repo_dir, headBefore, result.outcome.failure));
+  const rejectedWithoutWork = !result.outcome.ok && retryableRefusal && (await rejectedSessionMadeNoWork(config.repo_dir, headBefore, fingerprintBefore, result.outcome.failure));
   // An ok outcome whose record says blocked/halted is a failed attempt with no error object; its record status names it.
   const failureKind = completed ? null : rejectedWithoutWork ? "session_rejected" : result.outcome.ok ? (result.record?.status ?? null) : failureKindOf(result.outcome.failure);
   await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
@@ -399,7 +428,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     failure_kind: failureKind,
     ended_at: new Date().toISOString(),
   });
-  return { req: sessionReq, result, sessionRejected: rejectedWithoutWork };
+  return { req: sessionReq, result, sessionRejected: rejectedWithoutWork, sessionMode: session?.mode ?? null };
 }
 
 function nonCompleteSummary(
@@ -544,7 +573,43 @@ async function runTurnLoop(
     warnings.push(gitignoreWarning);
   }
 
+  // Resume at the unfinished turn: the finished slots are not dispatched again; their reconciled records carry on as `prevRecord`.
+  const turnResume = deps?.turnResume;
+  if (turnResume !== undefined) {
+    if (turnResume.phase !== config.phase || turnResume.phaseRunId !== config.run_id) {
+      throw new InternalError(
+        `The turn-level resume plan is for phase ${String(turnResume.phase)} (run ${turnResume.phaseRunId}), but this dispatch is phase ${String(config.phase)} (run ${config.run_id}).`,
+        { planPhase: turnResume.phase, planRunId: turnResume.phaseRunId, phase: config.phase, runId: config.run_id },
+      );
+    }
+    attemptCounter = turnResume.nextTurnIndex;
+    firstTurnHeadBefore = turnResume.firstSlotHeadBefore;
+    for (const done of turnResume.completed) {
+      const doneSlot = plan[done.slotIndex];
+      if (doneSlot === undefined) {
+        throw new InternalError(`The turn-level resume plan names slot ${String(done.slotIndex)}, which this phase's plan does not have.`, { slotIndex: done.slotIndex });
+      }
+      turns.push({
+        turnIndex: done.turnIndex,
+        archetype: doneSlot.archetype,
+        provider: doneSlot.provider,
+        status: "completed",
+        continuityVerdict: done.slotIndex === 0 ? null : "CONTINUED",
+        retried: false,
+      });
+      prevRecord = done.record;
+    }
+    if (turnResume.unfinished === null) {
+      return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
+    }
+  }
+  const resumeSlotIndex = turnResume?.unfinished?.slotIndex ?? null;
+
   for (const [slotIndex, slot] of plan.entries()) {
+    if (resumeSlotIndex !== null && slotIndex < resumeSlotIndex) {
+      continue;
+    }
+    const resumedTurn = slotIndex === resumeSlotIndex ? (turnResume?.unfinished ?? null) : null;
     if (slot.archetype === "reviewer" && slot.reviewerReviewedOwnWork) {
       warnings.push(
         `Turn ${String(attemptCounter)} (reviewer/${slot.provider}) is reviewing its own prior work: ` +
@@ -563,50 +628,56 @@ async function runTurnLoop(
     // retry after a missing hand-over record keeps the failed attempt's work, so the retry's own
     // `head_before` would no longer be where the slot began.
     const slotHeadBefore = slotIndex === 0 ? await revParse(config.repo_dir, "HEAD") : null;
+    // The resumed slot never rewinds past where the resume began: the cut-off turn's commits and files stay on the branch and in the tree.
+    const resumeBaseline = resumedTurn !== null ? await revParse(config.repo_dir, "HEAD") : null;
+    const rewindTarget = resumeBaseline ?? (prevRecord !== null ? prevRecord.repo.head_after : (slotHeadBefore as string));
 
     let turnIndex = attemptCounter;
     attemptCounter += 1;
     const roleInstructions = slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer;
     let slotNoSession = false;
-    let { result, sessionRejected } = await dispatchOneAttempt({
-      config,
-      deps: buildTurnDeps(adapter, runProcessFn),
-      ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}), ...(slotNoSession ? { noSession: true } : {}),
-      slotIndex,
-      slot,
-      turnIndex,
-      specRef,
-      prevRecord,
-      diff,
-      nextArtifactPath,
-      retryNote: null,
-      roleTaskInstructions: roleInstructions,
-    });
-    warnings.push(...result.chatLogWarnings);
-
-    // OpenCode 1.x does not create a session under a caller-chosen id. A create that was refused before the provider did any work is run
-    // once more for the same slot with no session; the refused attempt stays in the ledger as failed/session_rejected.
-    if (sessionRejected) {
-      turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
-      slotNoSession = true;
-      turnIndex = attemptCounter;
-      attemptCounter += 1;
-      ({ result } = await dispatchOneAttempt({
+    const attempt = (index: number, retryNote: string | null, reopenSession?: TurnSession) =>
+      dispatchOneAttempt({
         config,
         deps: buildTurnDeps(adapter, runProcessFn),
         ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-        noSession: true,
+        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+        ...(slotNoSession ? { noSession: true } : {}),
+        ...(reopenSession !== undefined ? { reopenSession } : {}),
         slotIndex,
         slot,
-        turnIndex,
+        turnIndex: index,
         specRef,
         prevRecord,
         diff,
         nextArtifactPath,
-        retryNote: null,
+        retryNote,
         roleTaskInstructions: roleInstructions,
-      }));
+      });
+
+    const resumeNoteKind = resumedTurn !== null ? resumeNoteKindFor(resumedTurn) : null;
+    let slotNote = resumedTurn !== null && resumeNoteKind !== null ? buildResumeNote(resumeNoteKind, resumedTurn) : null;
+    let { result, sessionRejected, sessionMode } = await attempt(turnIndex, slotNote, resumedTurn?.reopen ?? undefined);
+    warnings.push(...result.chatLogWarnings);
+
+    // The provider could not find the recorded conversation and did nothing: only this turn runs again, in a new session, with a note saying so.
+    if (sessionRejected && sessionMode === "reopen" && resumedTurn !== null) {
+      turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
+      slotNote = buildResumeNote("cut_off_new_session", resumedTurn, REOPEN_REFUSED_REASON);
+      turnIndex = attemptCounter;
+      attemptCounter += 1;
+      ({ result, sessionRejected, sessionMode } = await attempt(turnIndex, slotNote));
+      warnings.push(...result.chatLogWarnings);
+    }
+
+    // OpenCode 1.x does not create a session under a caller-chosen id. A create that was refused before the provider did any work is run
+    // once more for the same slot with no session; the refused attempt stays in the ledger as failed/session_rejected.
+    if (sessionRejected && sessionMode === "create") {
+      turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
+      slotNoSession = true;
+      turnIndex = attemptCounter;
+      attemptCounter += 1;
+      ({ result } = await attempt(turnIndex, slotNote));
       warnings.push(...result.chatLogWarnings);
     }
 
@@ -625,24 +696,10 @@ async function runTurnLoop(
           `waiting ${String(Math.round(delayMs / 1000))}s, then running it again.`,
       );
       await (deps?.sleepFn ?? cancellableSleep)(delayMs);
-      await resetSoft(config.repo_dir, prevRecord !== null ? prevRecord.repo.head_after : (slotHeadBefore as string));
+      await resetSoft(config.repo_dir, rewindTarget);
       turnIndex = attemptCounter;
       attemptCounter += 1;
-      ({ result } = await dispatchOneAttempt({
-        config,
-        deps: buildTurnDeps(adapter, runProcessFn),
-        ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}), ...(slotNoSession ? { noSession: true } : {}),
-        slotIndex,
-        slot,
-        turnIndex,
-        specRef,
-        prevRecord,
-        diff,
-        nextArtifactPath,
-        retryNote: buildNetworkRetryNote(),
-        roleTaskInstructions: roleInstructions,
-      }));
+      ({ result } = await attempt(turnIndex, buildNetworkRetryNote()));
       warnings.push(...result.chatLogWarnings);
     }
 
@@ -656,25 +713,11 @@ async function runTurnLoop(
       // commit): the failed attempt's work is kept, staged, so the retry's own commit covers it and
       // its `head_before` is the baseline the continuity checks expect. A retry that only finishes
       // what was already committed would otherwise report no commits and fail reconciliation.
-      await resetSoft(config.repo_dir, prevRecord !== null ? prevRecord.repo.head_after : (slotHeadBefore as string));
+      await resetSoft(config.repo_dir, rewindTarget);
       turnIndex = attemptCounter;
       attemptCounter += 1;
       retriedForMissingHandoff = true;
-      ({ result } = await dispatchOneAttempt({
-        config,
-        deps: buildTurnDeps(adapter, runProcessFn),
-        ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}), ...(slotNoSession ? { noSession: true } : {}),
-        slotIndex,
-        slot,
-        turnIndex,
-        specRef,
-        prevRecord,
-        diff,
-        nextArtifactPath,
-        retryNote: buildMissingHandoffNote(),
-        roleTaskInstructions: roleInstructions,
-      }));
+      ({ result } = await attempt(turnIndex, buildMissingHandoffNote()));
       warnings.push(...result.chatLogWarnings);
     }
 
@@ -704,7 +747,7 @@ async function runTurnLoop(
     }
 
     if (slotIndex === 0) {
-      firstTurnHeadBefore = slotHeadBefore ?? record.repo.head_before;
+      firstTurnHeadBefore = resumedTurn !== null && turnResume !== undefined ? turnResume.firstSlotHeadBefore : (slotHeadBefore ?? record.repo.head_before);
     }
 
     if (prevRecord === null) {
@@ -775,25 +818,14 @@ async function runTurnLoop(
     // treatment of every other unexpected condition; `runDispatch`'s `finally` still releases the
     // run lock. Continuing with a half-rewound repository would be strictly worse -- it would
     // produce a misleading CONTINUITY_FAILED two turns later instead of naming the real fault.
-    await resetHard(config.repo_dir, prevRecord.repo.head_after);
+    //
+    // The resumed slot is the exception: it resets only to `resumeBaseline` (where the resume began), never further back, so the work the
+    // cut-off turn did before the interruption is never discarded.
+    await resetHard(config.repo_dir, resumeBaseline ?? prevRecord.repo.head_after);
 
     const retryTurnIndex = attemptCounter;
     attemptCounter += 1;
-    const { result: retryResult } = await dispatchOneAttempt({
-      config,
-      deps: buildTurnDeps(adapter, runProcessFn),
-      ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}), ...(slotNoSession ? { noSession: true } : {}),
-      slotIndex,
-      slot,
-      turnIndex: retryTurnIndex,
-      specRef,
-      prevRecord,
-      diff,
-      nextArtifactPath,
-      retryNote: buildRetryNote(verdict),
-      roleTaskInstructions: slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer,
-    });
+    const { result: retryResult } = await attempt(retryTurnIndex, buildRetryNote(verdict, resumeBaseline !== null));
     warnings.push(...retryResult.chatLogWarnings);
 
     if (!retryResult.outcome.ok) {

@@ -59,6 +59,7 @@ export const OSA_EVENT_NAMES = [
   "assumption_accepted",
   "assumption_corrected",
   "build_paused",
+  "build_turn_resumed",
   "stale_build_marker_archived",
 ] as const;
 

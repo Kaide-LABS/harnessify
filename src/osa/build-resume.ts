@@ -9,12 +9,22 @@
 // folded back into the working tree (kept, staged) rather than discarded, so the retry's first commit covers them and the reviewer's diff still
 // starts before them -- the same idea as the one-retry recovery of a turn that ended without its hand-over record. Nothing is thrown away: the old
 // commits stay reachable through the reflog.
+//
+// When the build-turn ledger has entries for the interrupted phase, the build is carried on at its unfinished TURN instead: the finished turns
+// are reused, only the unfinished one runs again, and every commit and file of the interrupted phase stays on the branch and in the working
+// tree (no reset of any kind). That path first runs the read-only resume-safety check (`./resume-safety.ts`) and refuses, changing nothing,
+// when the repository cannot be built on safely. The phase-level soft reset above remains only for a phase with no ledger entries and no
+// hand-over records.
 
 import { readFile, stat } from "node:fs/promises";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
+import type { TurnPlan } from "../dispatch/plan.ts";
+import type { TurnResumeStart } from "../dispatch/turn-resume.ts";
+import { planTurnResumeFromLedger } from "../dispatch/turn-resume.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import { commitsBetween, findCommitByMessage, isAncestor, resetSoft, revParse } from "../verify/git.ts";
 import { eventsPath } from "./events.ts";
+import { checkResumeSafety } from "./resume-safety.ts";
 
 /** The phases whose closing pass ran and said ok, counted from 1 without a gap: 3 means phases 1, 2 and 3 are finished. 0 when none is. */
 export async function lastFinishedPhase(repoDir: string, runId: string): Promise<number> {
@@ -46,7 +56,15 @@ export function phaseBoundaryMessage(runId: string, phase: number): string {
 
 /** What to do with an interrupted build. */
 export type BuildResumePlan =
-  | { readonly kind: "drive"; readonly lastFinishedPhase: number; readonly startingPhase: number; readonly startingSpecPath: string; readonly foldedCommits: number }
+  | {
+      readonly kind: "drive";
+      readonly lastFinishedPhase: number;
+      readonly startingPhase: number;
+      readonly startingSpecPath: string;
+      readonly foldedCommits: number;
+      /** Present when the build carries on at the unfinished turn of `startingPhase` (nothing was reset). */
+      readonly turnResume?: TurnResumeStart;
+    }
   | { readonly kind: "finished"; readonly lastFinishedPhase: number }
   | { readonly kind: "refused"; readonly reason: string };
 
@@ -57,6 +75,10 @@ export interface BuildResumeInput {
   readonly specPath: string;
   readonly totalPhases: number;
   readonly buildCompletePath?: string;
+  /** The phase's slot plan (`planTurnSequence` of the run's provider settings), used to resume at the unfinished turn. Absent = phase level only. */
+  readonly plan?: readonly TurnPlan[];
+  /** An operator-supplied provider session id for the unfinished turn. */
+  readonly sessionId?: string;
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -95,6 +117,25 @@ export async function planBuildResume(input: BuildResumeInput): Promise<BuildRes
   for (let p = 1; p <= k; p++) startingSpecPath = nextPhaseSpecPath(startingSpecPath, p, false);
   if (!(await exists(repoRelToAbs(repoDir, startingSpecPath)))) {
     return { kind: "refused", reason: `Phase ${String(k)} finished but the spec for phase ${String(k + 1)} (${startingSpecPath}) is not in the repository, so there is nothing to carry on from. Nothing was changed.` };
+  }
+
+  if (input.plan !== undefined) {
+    let turnPlan: Awaited<ReturnType<typeof planTurnResumeFromLedger>>;
+    try {
+      turnPlan = await planTurnResumeFromLedger({ repoDir, osaRunId: runId, phase: k + 1, plan: input.plan });
+    } catch (err) {
+      return { kind: "refused", reason: `The build-turn ledger could not be read (${err instanceof Error ? err.message : String(err)}), so OSA cannot tell where to carry on. Nothing was changed.` };
+    }
+    if (turnPlan !== null) {
+      if ("refused" in turnPlan) return { kind: "refused", reason: turnPlan.refused };
+      const required = [boundary, turnPlan.firstSlotHeadBefore, ...turnPlan.completed.map((c) => c.record.repo.head_after)];
+      if (turnPlan.unfinished?.lastAttempt !== null && turnPlan.unfinished?.lastAttempt !== undefined) required.push(turnPlan.unfinished.lastAttempt.head_before);
+      const safety = await checkResumeSafety({ repoDir, requiredAncestors: [...new Set(required)] });
+      if (!safety.ok) {
+        return { kind: "refused", reason: `The build cannot be resumed safely: ${safety.reasons.join("; ")}. Nothing was changed.` };
+      }
+      return { kind: "drive", lastFinishedPhase: k, startingPhase: k + 1, startingSpecPath, foldedCommits: 0, turnResume: turnPlan };
+    }
   }
 
   const folded = (await commitsBetween(repoDir, boundary, head)).length;

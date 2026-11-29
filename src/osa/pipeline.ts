@@ -38,7 +38,9 @@ import { archiveStaleBuildMarker } from "./stale-marker.ts";
 import { readResumeState, writeResumeState } from "./resume-state.ts";
 import type { ResumeState } from "./resume-state.ts";
 import { buildApprovalTldr } from "./tldr.ts";
-import { runDrive } from "../dispatch/driver-loop.ts";
+import { buildPhaseRunConfig, runDrive } from "../dispatch/driver-loop.ts";
+import type { TurnPlan } from "../dispatch/plan.ts";
+import { planTurnSequence } from "../dispatch/plan.ts";
 import type { DriveDispatchDeps, DrivePhaseHooks } from "../dispatch/driver-loop.ts";
 import { DriveConfig } from "../domain/driver.ts";
 import { trimText } from "../trim/handoff.ts";
@@ -926,7 +928,39 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     }
   };
   // A build carried on after an interruption keeps the context the finished phases already handed on; only a new build starts it.
-  const buildResume = opts.resumeBuild === true ? await planBuildResume({ repoDir: opts.repoDir, runId, specPath: carried.spec.specPath, totalPhases: carried.spec.totalPhases }) : null;
+  // The settings every phase of the drive shares; the slot plan for a turn-level resume is built from exactly these.
+  const sharedDriveSettings = {
+    repo_dir: opts.repoDir,
+    baby_prd_path: prdPath,
+    context_path: carried.spec.contextPath,
+    target_total_phases: carried.spec.totalPhases,
+    executor_providers: config.providers.pair,
+    seat_models: config.providers.seatModels,
+    turn_timeout_ms: config.providers.turnTimeoutMs,
+    turn_stall_ms: config.providers.turnStallMs,
+    ledger_run_id: runId,
+    executor_prompt_path: ctxRel,
+    reviewer_prompt_path: ctxRel,
+    ...(config.providers.rolePins !== undefined ? { role_pins: config.providers.rolePins } : {}),
+    ...(config.providers.builderModel !== undefined ? { builder_model: config.providers.builderModel } : {}),
+    ...(config.providers.reviewerModel !== undefined ? { reviewer_model: config.providers.reviewerModel } : {}),
+    ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
+    ...(opts.stopAfterPhase !== undefined ? { stop_after_phase: opts.stopAfterPhase } : {}),
+  };
+  const slotPlan = (): readonly TurnPlan[] =>
+    planTurnSequence(
+      buildPhaseRunConfig(
+        DriveConfig.parse({ ...sharedDriveSettings, driver_run_id: randomUUID(), starting_phase: 1, starting_spec_path: carried.spec.specPath }),
+        1,
+        carried.spec.specPath,
+        false,
+      ),
+    );
+  const buildResume =
+    opts.resumeBuild === true
+      ? await planBuildResume({ repoDir: opts.repoDir, runId, specPath: carried.spec.specPath, totalPhases: carried.spec.totalPhases, plan: slotPlan() })
+      : null;
+  const turnResume = buildResume?.kind === "drive" ? buildResume.turnResume : undefined;
   if (buildResume === null) {
     try {
       const firstQuery = `${outcome.prd.tldr.join(" ")} ${await readFile(specAbs, "utf8")}`;
@@ -980,16 +1014,34 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       oneLiners.push(`phase ${String(p)}: ${firstBullet(summary)}`);
       phaseRecords.push({ phase: p, ok: true, retriedTurns: 0, problems: [] });
     }
-    warnings.push(
-      buildResume.kind === "finished"
-        ? `The build was carried on after it had finished all ${String(carried.spec.totalPhases)} phases: only the final check and the summary were still to do.`
-        : `The build was carried on from phase ${String(buildResume.startingPhase)}: phases 1 to ${String(buildResume.lastFinishedPhase)} were already finished and kept.${buildResume.foldedCommits > 0 ? ` ${String(buildResume.foldedCommits)} commit(s) from the interrupted attempt were folded back into the working tree so the reviewer still sees that work.` : ""}`,
-    );
+    if (turnResume !== undefined) {
+      const k = buildResume.lastFinishedPhase;
+      const kept = `phases 1 to ${String(k)} and ${String(turnResume.completed.length)} finished turn(s) of phase ${String(k + 1)} were kept, and nothing was reset.`;
+      const unfinished = turnResume.unfinished;
+      if (unfinished === null) {
+        warnings.push(`The build was carried on after every turn of phase ${String(k + 1)} had finished: ${kept}`);
+      } else {
+        const reopened = unfinished.reopen !== null;
+        const reason = reopened ? unfinished.cutOffReason : (unfinished.notReopenedReason ?? "the turn had not started");
+        warnings.push(
+          `The build was carried on at turn ${String(unfinished.slotIndex + 1)} of phase ${String(k + 1)}: ${kept} ` +
+            (reopened ? "The unfinished turn reopened its earlier conversation." : `The unfinished turn ran in a new session: ${reason}.`),
+        );
+        await events.emit("build_turn_resumed", { phase: k + 1, slot_index: unfinished.slotIndex, reopened, reason });
+      }
+    } else {
+      warnings.push(
+        buildResume.kind === "finished"
+          ? `The build was carried on after it had finished all ${String(carried.spec.totalPhases)} phases: only the final check and the summary were still to do.`
+          : `The build was carried on from phase ${String(buildResume.startingPhase)}: phases 1 to ${String(buildResume.lastFinishedPhase)} were already finished and kept.${buildResume.foldedCommits > 0 ? ` ${String(buildResume.foldedCommits)} commit(s) from the interrupted attempt were folded back into the working tree so the reviewer still sees that work.` : ""}`,
+      );
+    }
   }
 
   // A finished build's completion marker, already committed, would stop the driver before phase 1: before the first phase is dispatched (a new build, or one
   // carried on with no phase finished) it is moved aside and kept in docs/previous-builds. Once any phase has finished, a marker is not a leftover.
-  if (buildResume === null || (buildResume.kind === "drive" && buildResume.lastFinishedPhase === 0)) {
+  // A turn-level resume already started this phase (the marker was dealt with then), and a marker its cut-off turn wrote must not be moved.
+  if (buildResume === null || (buildResume.kind === "drive" && buildResume.lastFinishedPhase === 0 && turnResume === undefined)) {
     try {
       const marker = await archiveStaleBuildMarker({ repoDir: opts.repoDir, markerRel: "BUILD_COMPLETE.md", runId });
       if (marker.kind === "archived") {
@@ -1002,25 +1054,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   }
 
   const driveConfig = DriveConfig.parse({
-    repo_dir: opts.repoDir,
+    ...sharedDriveSettings,
     driver_run_id: randomUUID(),
     starting_phase: buildResume?.kind === "drive" ? buildResume.startingPhase : 1,
     starting_spec_path: buildResume?.kind === "drive" ? buildResume.startingSpecPath : carried.spec.specPath,
-    baby_prd_path: prdPath,
-    context_path: carried.spec.contextPath,
-    target_total_phases: carried.spec.totalPhases,
-    executor_providers: config.providers.pair,
-    seat_models: config.providers.seatModels,
-    turn_timeout_ms: config.providers.turnTimeoutMs,
-    turn_stall_ms: config.providers.turnStallMs,
-    ledger_run_id: runId,
-    executor_prompt_path: ctxRel,
-    reviewer_prompt_path: ctxRel,
-    ...(config.providers.rolePins !== undefined ? { role_pins: config.providers.rolePins } : {}),
-    ...(config.providers.builderModel !== undefined ? { builder_model: config.providers.builderModel } : {}),
-    ...(config.providers.reviewerModel !== undefined ? { reviewer_model: config.providers.reviewerModel } : {}),
-    ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
-    ...(opts.stopAfterPhase !== undefined ? { stop_after_phase: opts.stopAfterPhase } : {}),
   });
 
   const hooks: DrivePhaseHooks = {
@@ -1074,7 +1111,12 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     driven =
       buildResume?.kind === "finished"
         ? { ok: true, exitCode: ExitCode.OK, finalStateId: "D3_BUILD_COMPLETE_PRESENT", phases: [], problems: [], warnings: [], pausedAfterPhase: null }
-        : await runDrive(driveConfig, { ...(deps.drive ?? {}), runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct), hooks });
+        : await runDrive(driveConfig, {
+            ...(deps.drive ?? {}),
+            runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
+            hooks,
+            ...(turnResume !== undefined ? { turnResume } : {}),
+          });
   } finally {
     // The semantic index (when index.engine is "cbm") holds a child process; it never outlives the build.
     await searcher.close();

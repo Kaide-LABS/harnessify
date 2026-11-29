@@ -24,6 +24,7 @@ import type { PreflightSummary } from "../verify/preflight.ts";
 import type { RunResult } from "./run-loop.ts";
 import { driverLogPath } from "../util/paths.ts";
 import { runDrive } from "./driver-loop.ts";
+import type { TurnResumeStart } from "./turn-resume.ts";
 import type { DriverDecisionContext, DriverStepInput } from "./driver-state.ts";
 import { classifyDriverState, decideDriverStep } from "./driver-state.ts";
 
@@ -261,6 +262,32 @@ test("runDrive (baby_prd.md AC5, §8 AC11) walks a real 2-phase fixture build to
     // FM-D8: is_final_phase === phase >= target_total_phases, computed at exactly one call site.
     assert.equal(isFinalByPhase[1], false);
     assert.equal(isFinalByPhase[2], true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("runDrive gives a turn-level resume plan only to the phase it names, which reuses the interrupted run id; the next phase gets a fresh one", async () => {
+  const dir = await freshRepo();
+  try {
+    const phaseRunId = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+    const turnResume: TurnResumeStart = { phase: 2, phaseRunId, completed: [], unfinished: null, nextTurnIndex: 4, firstSlotHeadBefore: "a".repeat(40) };
+    const config = baseDriveConfig(dir, { target_total_phases: 3, starting_phase: 2, starting_spec_path: "PHASE_2_SPEC.md" });
+    const seen: { phase: number; runId: string; resume: TurnResumeStart | undefined }[] = [];
+    const result = await runDrive(config, {
+      turnResume,
+      runDispatchFn: async (runConfig, deps) => {
+        seen.push({ phase: runConfig.phase, runId: runConfig.run_id, resume: deps?.turnResume });
+        await writeFile(`${dir}/${runConfig.phase === 2 ? "PHASE_3_SPEC.md" : "BUILD_COMPLETE.md"}`, "next\n", "utf8");
+        return okResult();
+      },
+    });
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepStrictEqual(seen.map((s) => s.phase), [2, 3]);
+    assert.equal(seen[0]?.runId, phaseRunId);
+    assert.equal(seen[0]?.resume, turnResume);
+    assert.notEqual(seen[1]?.runId, phaseRunId);
+    assert.equal(seen[1]?.resume, undefined, "the next phase is dispatched without the plan");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

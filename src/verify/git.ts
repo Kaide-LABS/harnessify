@@ -4,6 +4,9 @@
 // function in this module parses porcelain output; all use plumbing or explicitly stable formats
 // (`-z`, `--format=%B`), because porcelain output is documented by git as subject to change.
 
+import { createHash } from "node:crypto";
+import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import { ContinuityError, InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
 
@@ -479,6 +482,81 @@ export async function commitPaths(repoDir: string, message: string, paths: reado
     });
   }
   return revParse(repoDir, "HEAD");
+}
+
+/** A read-only git call: `--no-optional-locks` keeps even `git status`-style index refreshes from writing to the repository. */
+async function gitReadOnly(repoDir: string, args: readonly string[]) {
+  return git(repoDir, ["--no-optional-locks", ...args]);
+}
+
+/** Absolute paths of git's in-progress sentinels, resolved with `git rev-parse --git-path <name>` (works in linked worktrees). */
+export async function gitPathOf(repoDir: string, name: string): Promise<string> {
+  const result = await gitReadOnly(repoDir, ["rev-parse", "--git-path", name]);
+  if (result.exitCode !== 0) {
+    throw new InternalError(`git rev-parse --git-path ${name} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, name, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  // The path is printed relative to the working directory git ran in (repoDir) unless it is already absolute.
+  return resolve(repoDir, result.stdout.trim());
+}
+
+/** True when `git ls-files -u -z` lists any unmerged index entry. */
+export async function hasUnmergedEntries(repoDir: string): Promise<boolean> {
+  const result = await gitReadOnly(repoDir, ["ls-files", "-u", "-z"]);
+  if (result.exitCode !== 0) {
+    throw new InternalError(`git ls-files -u failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  return result.stdout.length > 0;
+}
+
+/** True when `git rev-parse --is-inside-work-tree` prints "true" (false for a bare repo, a missing directory, or no repository). Never throws. */
+export async function isInsideWorkTree(repoDir: string): Promise<boolean> {
+  try {
+    if (!(await stat(repoDir)).isDirectory()) return false;
+    const result = await gitReadOnly(repoDir, ["rev-parse", "--is-inside-work-tree"]);
+    return result.exitCode === 0 && result.stdout.trim() === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Where HEAD points: a branch with at least one commit, a branch with none yet (unborn), or a commit directly (detached). */
+export async function headState(repoDir: string): Promise<"branch" | "unborn" | "detached"> {
+  const symbolic = await gitReadOnly(repoDir, ["symbolic-ref", "-q", "HEAD"]);
+  if (symbolic.exitCode !== 0) return "detached";
+  const verified = await gitReadOnly(repoDir, ["rev-parse", "-q", "--verify", "HEAD^{commit}"]);
+  return verified.exitCode === 0 ? "branch" : "unborn";
+}
+
+/**
+ * A sha256 over the uncommitted state outside `excludeDirs`: `git diff --no-ext-diff --binary HEAD -- :(top) :(exclude,top)<dir>...`
+ * stdout, then each untracked non-ignored path (sorted) with its size and mtimeMs. Equal fingerprints = nothing changed in between.
+ */
+export async function workingTreeFingerprint(repoDir: string, excludeDirs: readonly string[] = []): Promise<string> {
+  const diff = await gitReadOnly(repoDir, ["diff", "--no-ext-diff", "--binary", "HEAD", "--", ...treePathspecs(excludeDirs)]);
+  if (diff.exitCode !== 0) {
+    throw new InternalError(`git diff HEAD failed in ${repoDir}: ${diff.stderr.trim()}`, { repoDir, exitCode: diff.exitCode, stderr: diff.stderr });
+  }
+  const listed = await gitReadOnly(repoDir, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...treePathspecs(excludeDirs)]);
+  if (listed.exitCode !== 0) {
+    throw new InternalError(`git ls-files --others failed in ${repoDir}: ${listed.stderr.trim()}`, { repoDir, exitCode: listed.exitCode, stderr: listed.stderr });
+  }
+  const hash = createHash("sha256");
+  hash.update(diff.stdout);
+  hash.update("\0untracked\0");
+  const paths = listed.stdout.split("\0").filter((p) => p !== "").sort();
+  for (const p of paths) {
+    let size = -1;
+    let mtimeMs = -1;
+    try {
+      const s = await stat(resolve(repoDir, p));
+      size = s.size;
+      mtimeMs = s.mtimeMs;
+    } catch {
+      // Removed between the listing and the stat: recorded as such.
+    }
+    hash.update(`${p}\0${String(size)}\0${String(mtimeMs)}\0`);
+  }
+  return hash.digest("hex");
 }
 
 /** True iff git ignores `path` (a repo-relative path) in `repoDir` (`git check-ignore -q`: exit 0 = ignored). */
