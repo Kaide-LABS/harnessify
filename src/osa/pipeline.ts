@@ -1012,6 +1012,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     executor_providers: config.providers.pair,
     seat_models: config.providers.seatModels,
     turn_timeout_ms: config.providers.turnTimeoutMs,
+    turn_stall_ms: config.providers.turnStallMs,
     executor_prompt_path: ctxRel,
     reviewer_prompt_path: ctxRel,
     ...(config.providers.rolePins !== undefined ? { role_pins: config.providers.rolePins } : {}),

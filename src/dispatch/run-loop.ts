@@ -39,6 +39,7 @@ import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt } from "./prompt.ts";
+import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
 import { runTurn } from "./turn.ts";
 
@@ -104,6 +105,8 @@ export interface RunDispatchDeps {
   readonly sleepFn?: (ms: number) => Promise<void>;
   /** Overrides the back-off before each network-outage re-run (its length is the re-run count). Defaults to {@link NETWORK_RETRY_DELAYS_MS}. */
   readonly networkRetryDelaysMs?: readonly number[];
+  /** Tests only: overrides the build-turn stall window, poll interval and hard ceiling resolved from the config. */
+  readonly monitorOverride?: { readonly stallMs?: number; readonly pollMs?: number; readonly ceilingMs?: number };
 }
 
 /**
@@ -243,10 +246,19 @@ interface DispatchOneAttemptInput {
    * run, not once per attempt) -- or `null` when the run carries no such customization.
    */
   readonly roleTaskInstructions: string | null;
+  /** {@link RunDispatchDeps.monitorOverride}, threaded through. */
+  readonly monitorOverride?: RunDispatchDeps["monitorOverride"];
 }
 
 async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const { config, slot, turnIndex } = input;
+  const resolved = resolveTurnLimits({ timeoutMs: config.turn_timeout_ms, stallMs: config.turn_stall_ms });
+  const o = input.monitorOverride;
+  const limits = {
+    ceilingMs: o?.ceilingMs ?? resolved.ceilingMs,
+    stallMs: o?.stallMs ?? resolved.stallMs,
+    pollMs: o?.pollMs ?? resolved.pollMs,
+  };
   const tier = getRole(slot.archetype).tier;
   const modelOverride = slot.model ?? config.model_overrides?.[slot.provider] ?? null;
   const handoffAbsPath = handoffPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider);
@@ -275,7 +287,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     specRef: input.specRef,
     priorRecord: input.prevRecord,
     prompt,
-    timeoutMs: config.turn_timeout_ms,
+    timeoutMs: limits.ceilingMs,
+    monitor: { stallMs: limits.stallMs, pollMs: limits.pollMs },
     babyPrdPath: config.baby_prd_path,
     contextPath: config.context_path,
     expectedArtifactPath: slot.archetype === "reviewer" ? input.nextArtifactPath : null,
@@ -456,6 +469,7 @@ async function runTurnLoop(
     let { result } = await dispatchOneAttempt({
       config,
       deps: buildTurnDeps(adapter, runProcessFn),
+      ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
       slot,
       turnIndex,
       specRef,
@@ -488,6 +502,7 @@ async function runTurnLoop(
       ({ result } = await dispatchOneAttempt({
         config,
         deps: buildTurnDeps(adapter, runProcessFn),
+        ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
         slot,
         turnIndex,
         specRef,
@@ -517,6 +532,7 @@ async function runTurnLoop(
       ({ result } = await dispatchOneAttempt({
         config,
         deps: buildTurnDeps(adapter, runProcessFn),
+        ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
         slot,
         turnIndex,
         specRef,
@@ -633,6 +649,7 @@ async function runTurnLoop(
     const { result: retryResult } = await dispatchOneAttempt({
       config,
       deps: buildTurnDeps(adapter, runProcessFn),
+      ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
       slot,
       turnIndex: retryTurnIndex,
       specRef,

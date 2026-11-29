@@ -5,12 +5,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RawInvocationResult } from "../domain/run.ts";
+import type { ProcessStop, RawInvocationResult } from "../domain/run.ts";
 import { InternalError, TurnTimeoutError } from "../domain/errors.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { MemoryEventSink } from "../osa/events.ts";
 import { isTextCapable } from "../ports/text-provider.ts";
-import { classifyFailure, labelFailure } from "./failure-kind.ts";
+import { classifyFailure, describeStop, formatDuration, labelFailure } from "./failure-kind.ts";
 import { makeTextCall } from "./text-call.ts";
 
 const raw = (over: Partial<RawInvocationResult> = {}): RawInvocationResult => ({ exitCode: 1, signal: null, stdout: "", stderr: "", durationMs: 5, timedOut: false, ...over });
@@ -167,4 +167,58 @@ test("a failed call's text_call event carries what the CLI itself said (short, w
   const okCall = makeTextCall({ events: ok, runProcessFn: () => Promise.resolve(raw({ exitCode: 0, stdout: JSON.stringify({ result: "fine", is_error: false }) })) });
   await okCall("claude-code", { prompt: "p", cwd: process.cwd(), timeoutMs: 1000, tier: "research-grade", webSearch: false, modelOverride: null }, "spec");
   assert.ok(!("evidence" in (ok.events.find((e) => e.event === "text_call")?.data ?? {})), "a successful call logs no evidence");
+});
+
+// ---- build-turn watchdog stops (stalled / hit the hard ceiling) ----
+
+const STARTED = Date.UTC(2026, 0, 1, 9, 0, 0);
+const stopOf = (over: Partial<ProcessStop> = {}): ProcessStop => ({
+  reason: "stall",
+  startedAt: STARTED,
+  stoppedAt: STARTED + 700_000,
+  stallMs: 600_000,
+  ceilingMs: 7_200_000,
+  lastActivity: { kind: "file_change", at: STARTED + 100_000, detail: "files changed: a.ts" },
+  probeErrors: [],
+  ...over,
+});
+
+test("STOP: a watchdog stop is classified 'stalled' or 'ceiling' before any other check, with the last sign of life and its ISO time", () => {
+  const stalled = classifyFailure(raw({ timedOut: true, exitCode: null, stderr: "401 unauthorized", stop: stopOf() }));
+  assert.equal(stalled.kind, "stalled");
+  assert.equal(
+    stalled.plain,
+    "The build turn stalled: no sign of life for 10m 0s (stall window 10m 0s), so it was stopped. " +
+      `Last sign of life: file change in the repository (files changed: a.ts) at ${new Date(STARTED + 100_000).toISOString()}.`,
+  );
+  const ceiling = classifyFailure(raw({ timedOut: true, exitCode: null, stop: stopOf({ reason: "ceiling", lastActivity: { kind: "output", at: STARTED + 5, detail: "stdout (+5 bytes)" } }) }));
+  assert.equal(ceiling.kind, "ceiling");
+  assert.match(ceiling.plain, /^The build turn hit the hard ceiling of 2h 0m 0s \(providers\.turnTimeoutMs\) and was stopped\. Last sign of life: process output/);
+});
+
+test("STOP: no sign of life at all names the turn's start; probe errors are appended", () => {
+  const msg = describeStop(stopOf({ lastActivity: null, probeErrors: ["ps: exited 1", "git ls-files: exited 128"] }));
+  assert.match(msg, new RegExp(`Last sign of life: none since the turn started at ${new Date(STARTED).toISOString().replace(/[.]/g, "\.")}\.`));
+  assert.match(msg, /no sign of life for 11m 40s/);
+  assert.match(msg, / Some activity checks could not run: ps: exited 1; git ls-files: exited 128\.$/);
+});
+
+test("STOP: labelFailure keeps the TurnTimeoutError class and puts failureKind and the stop in the details", () => {
+  const stop = stopOf();
+  const e = labelFailure("claude-code", new TurnTimeoutError("claude-code turn timed out", {}), raw({ timedOut: true, exitCode: null, stop }));
+  assert.ok(e instanceof TurnTimeoutError);
+  assert.match(e.message, /^claude-code: The build turn stalled/);
+  const details = e.details as Record<string, unknown>;
+  assert.equal(details["failureKind"], "stalled");
+  assert.deepEqual(details["stop"], stop);
+  const plain = labelFailure("claude-code", new TurnTimeoutError("x", {}), raw({ timedOut: true, exitCode: null }));
+  assert.equal((plain.details as Record<string, unknown>)["stop"], undefined);
+});
+
+test("formatDuration", () => {
+  assert.equal(formatDuration(999), "999 ms");
+  assert.equal(formatDuration(42_000), "42s");
+  assert.equal(formatDuration(600_000), "10m 0s");
+  assert.equal(formatDuration(7_200_000), "2h 0m 0s");
+  assert.equal(formatDuration(3_661_000), "1h 1m 1s");
 });

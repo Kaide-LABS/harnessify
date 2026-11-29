@@ -9,6 +9,9 @@ import { readHandoffRecord, writeHandoffRecord } from "../domain/relay.ts";
 import { IsolationLeakError, MissingHandoffError, RelaySchemaError } from "../domain/errors.ts";
 import type { ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
+import type { ActivityProbe } from "../util/exec.ts";
+import type { ActivityProbeInput } from "./activity.ts";
+import { defaultActivityProbes } from "./activity.ts";
 import { OSA_DIR_NAME, chatLogPath, handoffPath } from "../util/paths.ts";
 import { assertNeutralCommits } from "../verify/commits.ts";
 import { commitEmpty, revParse, stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
@@ -24,6 +27,8 @@ export interface RunTurnDeps {
   readonly adapter: ProviderAdapter;
   /** Defaults to {@link runProcess}; injectable so tests never spawn a real provider CLI. */
   readonly runProcessFn?: typeof runProcess;
+  /** The activity probes of a monitored turn. Defaults to {@link defaultActivityProbes}; injectable for tests. */
+  readonly activityProbesFn?: (input: ActivityProbeInput) => readonly ActivityProbe[];
 }
 
 /** The result of {@link runTurn}. */
@@ -237,6 +242,17 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     env,
     stdin: invocation.stdin,
     timeoutMs: req.timeoutMs,
+    // A build turn is stopped on a stall or at the hard ceiling (`timeoutMs`), not at a fixed time. A stopped turn returns early below
+    // like any failed one, so the files and commits it made are left as they are.
+    ...(req.monitor !== undefined
+      ? {
+          activity: {
+            stallMs: req.monitor.stallMs,
+            pollMs: req.monitor.pollMs,
+            probes: (deps.activityProbesFn ?? defaultActivityProbes)({ provider: deps.adapter.id, repoDir: req.repoDir, cwd: invocation.cwd, env }),
+          },
+        }
+      : {}),
   });
 
   const interpreted = deps.adapter.interpretResult(raw);

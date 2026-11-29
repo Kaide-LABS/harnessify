@@ -67,7 +67,10 @@ const DriveConfigShape = z.strictObject({
    * `RunConfig` by `buildPhaseRunConfig` (`src/dispatch/driver-loop.ts` §1.1). Implements
    * PHASE_7_SPEC.md §3.2. */
   role_pins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
-  turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(1_800_000),
+  /** Hard ceiling for one build turn. */
+  turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
+  /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
+  turn_stall_ms: z.number().int().min(1000).max(7_200_000).optional(),
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   executor_prompt_path: RepoRelPath.optional(),
   reviewer_prompt_path: RepoRelPath.optional(),

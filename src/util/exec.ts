@@ -57,7 +57,7 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { RunCancelledError } from "../domain/errors.ts";
-import type { RawInvocationResult } from "../domain/run.ts";
+import type { ActivityEvent, ActivityKind, ProcessStop, RawInvocationResult } from "../domain/run.ts";
 
 // ---- cancellation ----------------------------------------------------------------------------------------------------------------
 // A run is cancelled from outside the pipeline (osa_cancel), and the pipeline has no signal parameter threaded through its dozens of call
@@ -124,9 +124,56 @@ export interface RunProcessOptions {
    * codebase-memory-mcp): there is no `.cmd` shim to resolve, and "no shell, ever" is then literally true.
    */
   readonly noShellFallback?: boolean;
+  /**
+   * Activity watchdog for a build turn. When set, `timeoutMs` is the hard ceiling: the process is stopped only after `stallMs` with no
+   * sign of life (output, or evidence from a probe), or when the ceiling is reached, and its whole process tree is killed. Absent = the
+   * fixed-timeout path, unchanged.
+   */
+  readonly activity?: ActivityMonitorOptions;
+}
+
+/** What a probe is told about the monitored process. */
+export interface ProbeContext {
+  readonly pid: number | undefined;
+  /** True when the process was relaunched through the Windows `cmd.exe` shim, so the provider itself is a child of `cmd.exe`. */
+  readonly viaCmdShim: boolean;
+  readonly startedAt: number;
+}
+
+/** One probe's answer for one round. */
+export type ProbeSample =
+  /** A change against the previous fingerprint is activity; the first one is only the baseline. */
+  | { readonly fingerprint: string; readonly detail: string }
+  /** Activity on every round it is returned. */
+  | { readonly busy: true; readonly detail: string }
+  /** No evidence; the text is kept for the failure message. */
+  | { readonly error: string }
+  /** No evidence. */
+  | null;
+
+/** A source of evidence that a monitored process is still working. Sampled once per poll round. */
+export interface ActivityProbe {
+  readonly kind: ActivityKind;
+  sample(ctx: ProbeContext): Promise<ProbeSample>;
+  /** PIDs to kill individually after the tree kill if still alive (process-tree probe only). */
+  trackedPids?(): readonly number[];
+}
+
+/** Options of the activity watchdog ({@link RunProcessOptions.activity}). */
+export interface ActivityMonitorOptions {
+  readonly stallMs: number;
+  readonly pollMs: number;
+  readonly probes: readonly ActivityProbe[];
+  /** Default `Date.now`. */
+  readonly now?: () => number;
+  /** How long after the tree kill the result is settled even if the output pipes never closed. Default 5000. */
+  readonly killDrainMs?: number;
 }
 
 const DEFAULT_MAX_OUTPUT_BYTES = 10_000_000;
+const DEFAULT_KILL_DRAIN_MS = 5000;
+const TASKKILL_WAIT_MS = 10_000;
+const MAX_PROBE_ERRORS = 3;
 const SIGKILL_GRACE_MS = 5000;
 
 interface AccumState {
@@ -417,7 +464,316 @@ export function runProcess(o: RunProcessOptions): Promise<RawInvocationResult> {
   if (cancelScope.getStore()?.aborted === true) {
     return Promise.reject(new RunCancelledError("The run was cancelled; no further process was started."));
   }
+  if (o.activity !== undefined) {
+    const now = o.activity.now ?? Date.now;
+    return spawnMonitored(o, o.activity, o.command, o.args, o.noShellFallback !== true, false, now(), false);
+  }
   return spawnOnce(o, o.command, o.args, o.noShellFallback !== true);
+}
+
+// ---- activity-monitored spawn (build turns) --------------------------------------------------------------------------------------
+
+/** process.kill(pid, 0) liveness; EPERM means it exists but belongs to someone else. */
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Runs `taskkill /pid <pid> /T /F` and resolves when it exits (or after {@link TASKKILL_WAIT_MS}). Never rejects. */
+function taskkillTree(pid: number): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, TASKKILL_WAIT_MS);
+    try {
+      const tk = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      tk.on("error", finish);
+      tk.on("exit", finish);
+    } catch {
+      finish();
+    }
+  });
+}
+
+/**
+ * Kills a monitored child's whole tree and resolves once that has been done. Windows: `taskkill /T /F`, which also reaches the provider
+ * behind a `cmd.exe` shim, then SIGKILL on the direct child if it somehow survived. POSIX: the child was spawned `detached`, so it leads
+ * its own process group; SIGTERM the group, then SIGKILL it after the grace if the child has not closed.
+ */
+async function killTreeAndWait(child: ChildProcess, closed: Promise<void>): Promise<void> {
+  const pid = child.pid;
+  if (pid === undefined) {
+    child.kill("SIGKILL");
+    return;
+  }
+  if (process.platform === "win32") {
+    await taskkillTree(pid);
+    if (pidAlive(pid)) child.kill("SIGKILL");
+    return;
+  }
+  const signalGroup = (sig: NodeJS.Signals): void => {
+    try {
+      process.kill(-pid, sig);
+    } catch {
+      child.kill(sig);
+    }
+  };
+  signalGroup("SIGTERM");
+  let graceTimer: NodeJS.Timeout | undefined;
+  const graceOver = await Promise.race([
+    closed.then(() => false),
+    new Promise<boolean>((resolve) => {
+      graceTimer = setTimeout(() => resolve(true), SIGKILL_GRACE_MS);
+    }),
+  ]);
+  clearTimeout(graceTimer);
+  if (graceOver) signalGroup("SIGKILL");
+}
+
+/** Kills, one by one, the PIDs the probes last saw below the provider that are still alive after the tree kill. Errors are ignored. */
+async function killTrackedPids(probes: readonly ActivityProbe[]): Promise<void> {
+  const pids = new Set<number>();
+  for (const p of probes) {
+    try {
+      for (const pid of p.trackedPids?.() ?? []) pids.add(pid);
+    } catch {
+      // A probe that cannot report its PIDs has nothing to kill.
+    }
+  }
+  for (const pid of pids) {
+    if (pid === process.pid || pid <= 0 || !pidAlive(pid)) continue;
+    if (process.platform === "win32") {
+      await taskkillTree(pid);
+    } else {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    }
+  }
+}
+
+/**
+ * The monitored counterpart of {@link spawnOnce}: same argv discipline, same output caps, same stdin handling and the same Windows
+ * `cmd.exe` relaunch, but instead of one fixed kill timer it runs a chain of probe rounds and stops the process only on a stall or at
+ * the hard ceiling (`o.timeoutMs`). A stall is decided only at the end of a completed round and activity is credited when it is
+ * detected, so a slow probe can delay a stop but never cause a false one. `startedAt` and the ceiling carry over to the relaunch.
+ */
+function spawnMonitored(
+  o: RunProcessOptions,
+  a: ActivityMonitorOptions,
+  command: string,
+  args: readonly string[],
+  allowWindowsCmdFallback: boolean,
+  windowsVerbatimArguments: boolean,
+  startedAt: number,
+  viaCmdShim: boolean,
+): Promise<RawInvocationResult> {
+  return new Promise((resolve) => {
+    const now = a.now ?? Date.now;
+    const start = Date.now();
+    const maxOutputBytes = o.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+
+    let child: ChildProcess;
+    try {
+      child = spawn(command, [...args], {
+        cwd: o.cwd,
+        env: o.env,
+        shell: false,
+        windowsHide: true,
+        windowsVerbatimArguments,
+        detached: process.platform !== "win32",
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (err) {
+      resolve({ exitCode: null, signal: null, stdout: "", stderr: err instanceof Error ? err.message : String(err), durationMs: Date.now() - start, timedOut: false });
+      return;
+    }
+
+    let settled = false;
+    let timedOut = false;
+    let stop: ProcessStop | undefined;
+    let terminating = false;
+    let lastActivity: ActivityEvent | null = null;
+    let lastActivityAt = startedAt;
+    const probeErrors: string[] = [];
+    const fingerprints = new Map<number, string>();
+    let pollTimer: NodeJS.Timeout | undefined;
+    let drainTimer: NodeJS.Timeout | undefined;
+    let markClosed: () => void = () => undefined;
+    const closed = new Promise<void>((r) => {
+      markClosed = r;
+    });
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutState: AccumState = { bytes: 0, truncated: false };
+    let stderrState: AccumState = { bytes: 0, truncated: false };
+
+    const recordActivity = (ev: ActivityEvent): void => {
+      lastActivity = ev;
+      lastActivityAt = ev.at;
+    };
+
+    child.stdout?.on("data", (chunk: Buffer) => {
+      stdoutState = appendChunk(stdoutChunks, chunk, stdoutState, maxOutputBytes, "stdout");
+      recordActivity({ kind: "output", at: now(), detail: `stdout (+${String(chunk.length)} bytes)` });
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderrState = appendChunk(stderrChunks, chunk, stderrState, maxOutputBytes, "stderr");
+      recordActivity({ kind: "output", at: now(), detail: `stderr (+${String(chunk.length)} bytes)` });
+    });
+
+    if (typeof o.stdin === "string") {
+      child.stdin?.end(o.stdin, "utf8");
+    } else {
+      child.stdin?.end();
+    }
+
+    let ceilingTimer: NodeJS.Timeout | undefined;
+    const clearTimers = (): void => {
+      if (ceilingTimer !== undefined) clearTimeout(ceilingTimer);
+      ceilingTimer = undefined;
+      if (pollTimer !== undefined) clearTimeout(pollTimer);
+      pollTimer = undefined;
+    };
+
+    /** Tree kill, then the tracked descendants, then a bounded wait for the pipes to close. Runs at most once. */
+    const terminate = (): void => {
+      if (terminating) return;
+      terminating = true;
+      void killTreeAndWait(child, closed)
+        .catch(() => undefined)
+        .then(() => killTrackedPids(a.probes))
+        .catch(() => undefined)
+        .then(() => {
+          if (settled) return;
+          drainTimer = setTimeout(() => {
+            if (settled) return;
+            child.stdout?.destroy();
+            child.stderr?.destroy();
+            settle(null, null);
+          }, a.killDrainMs ?? DEFAULT_KILL_DRAIN_MS);
+        });
+    };
+
+    const stopProcess = (reason: "stall" | "ceiling"): void => {
+      if (settled || stop !== undefined) return;
+      stop = { reason, startedAt, stoppedAt: now(), stallMs: a.stallMs, ceilingMs: o.timeoutMs, lastActivity, probeErrors: [...probeErrors] };
+      timedOut = true;
+      clearTimers();
+      terminate();
+    };
+
+    const cancelSignal = cancelScope.getStore();
+    const onAbort = (): void => {
+      clearTimers();
+      terminate();
+    };
+    if (cancelSignal !== undefined) {
+      if (cancelSignal.aborted) {
+        onAbort();
+      } else {
+        cancelSignal.addEventListener("abort", onAbort, { once: true });
+      }
+    }
+
+    // Re-armed if it fires a little early by the `now()` clock (timer granularity), so the ceiling is never reported before it was reached.
+    const armCeiling = (): void => {
+      const remaining = o.timeoutMs - (now() - startedAt);
+      ceilingTimer = setTimeout(() => {
+        if (now() - startedAt < o.timeoutMs) armCeiling();
+        else stopProcess("ceiling");
+      }, Math.max(0, remaining));
+    };
+    if (!terminating) armCeiling();
+
+    const round = async (): Promise<void> => {
+      pollTimer = undefined;
+      const ctx: ProbeContext = { pid: child.pid, viaCmdShim, startedAt };
+      const results = await Promise.all(
+        a.probes.map((p) =>
+          Promise.resolve()
+            .then(() => p.sample(ctx))
+            .catch((reason: unknown): ProbeSample => ({ error: String(reason) })),
+        ),
+      );
+      if (settled || stop !== undefined || terminating) return;
+      // A round in which a fingerprint probe only took its baseline cannot have seen that probe's activity, so it decides no stall:
+      // otherwise a first round slower than the stall window (PowerShell on Windows) would stop a process that is changing files.
+      let baselineTaken = false;
+      results.forEach((r, i) => {
+        const probe = a.probes[i] as ActivityProbe;
+        if (r === null) return;
+        if ("fingerprint" in r) {
+          const prev = fingerprints.get(i);
+          if (prev === undefined) baselineTaken = true;
+          else if (prev !== r.fingerprint) recordActivity({ kind: probe.kind, at: now(), detail: r.detail });
+          fingerprints.set(i, r.fingerprint);
+        } else if ("busy" in r) {
+          recordActivity({ kind: probe.kind, at: now(), detail: r.detail });
+        } else if (!probeErrors.includes(r.error) && probeErrors.length < MAX_PROBE_ERRORS) {
+          probeErrors.push(r.error);
+        }
+      });
+      if (!baselineTaken && now() - lastActivityAt >= a.stallMs) {
+        stopProcess("stall");
+        return;
+      }
+      schedule();
+    };
+    const schedule = (): void => {
+      pollTimer = setTimeout(() => void round(), a.pollMs);
+    };
+    if (!terminating) schedule();
+
+    function settle(exitCode: number | null, signal: NodeJS.Signals | null, stderrOverride?: string): void {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimers();
+      if (drainTimer !== undefined) clearTimeout(drainTimer);
+      cancelSignal?.removeEventListener("abort", onAbort);
+      resolve({
+        exitCode,
+        signal,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: stderrOverride ?? Buffer.concat(stderrChunks).toString("utf8"),
+        durationMs: Date.now() - start,
+        timedOut,
+        ...(stop !== undefined ? { stop } : {}),
+      });
+    }
+
+    child.on("error", (err) => {
+      const relaunchArgs =
+        allowWindowsCmdFallback && process.platform === "win32" && isEnoent(err) ? buildWindowsCmdRelaunch(command, args) : null;
+      if (relaunchArgs !== null && !settled && stop === undefined && !terminating) {
+        settled = true;
+        clearTimers();
+        cancelSignal?.removeEventListener("abort", onAbort);
+        resolve(spawnMonitored(o, a, "cmd.exe", relaunchArgs, false, true, startedAt, true));
+        return;
+      }
+      settle(null, null, err.message);
+    });
+
+    child.on("close", (code, signal) => {
+      markClosed();
+      settle(code, signal);
+    });
+  });
 }
 
 /**

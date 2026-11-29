@@ -163,7 +163,7 @@ async function appendDriverLog(logPath: string, entry: DriverLogEntry): Promise<
  * `exactOptionalPropertyTypes`, an optional property must be either present-with-its-real-type or
  * entirely absent, the same constraint `run-loop.ts`'s own `buildTurnDeps` helper exists for.
  */
-function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: string, isFinalPhase: boolean): RunConfig {
+export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: string, isFinalPhase: boolean): RunConfig {
   return {
     run_id: randomUUID(),
     repo_dir: config.repo_dir,
@@ -187,6 +187,7 @@ function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: strin
     ...(config.role_pins !== undefined ? { role_pins: config.role_pins } : {}),
     ...(config.builder_model !== undefined ? { builder_model: config.builder_model } : {}),
     ...(config.reviewer_model !== undefined ? { reviewer_model: config.reviewer_model } : {}),
+    ...(config.turn_stall_ms !== undefined ? { turn_stall_ms: config.turn_stall_ms } : {}),
   };
 }
 
