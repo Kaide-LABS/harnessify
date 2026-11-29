@@ -32,7 +32,7 @@ import type { ResumeSnapshot } from "./resume-snapshot.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "./resume-snapshot.ts";
 import { cutOffWorkUsable } from "./cut-off-work.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
-import { buildResumeNote, resumeNoteKindFor } from "./turn-resume.ts";
+import { buildResumeNote, reopenRefusedReason, resumeNoteKindFor } from "./turn-resume.ts";
 import { sessionSupportFor } from "../adapters/session-support.ts";
 import type { TurnSession } from "../domain/session.ts";
 import { newSessionId } from "../domain/session.ts";
@@ -41,7 +41,7 @@ import { upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
-import { OSA_DIR_NAME, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
+import { OSA_DIR_NAME, buildTurnsPath, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { cancellableSleep, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
@@ -168,9 +168,6 @@ function buildNetworkRetryNote(): string {
       "Write the hand-over record before you stop.",
   ].join("\n");
 }
-
-/** Why a recorded conversation was not reopened when the provider refused its id. */
-const REOPEN_REFUSED_REASON = "the provider could not find the earlier conversation";
 
 function buildRetryNote(verdict: ContinuityVerdict, resumed = false): string {
   const lines: string[] = [
@@ -709,17 +706,26 @@ async function runTurnLoop(
 
     const resumeNoteKind = resumedTurn !== null ? resumeNoteKindFor(resumedTurn) : null;
     let slotNote = resumedTurn !== null && resumeNoteKind !== null ? buildResumeNote(resumeNoteKind, resumedTurn) : null;
-    let { result, sessionRejected, sessionMode } = await attempt(turnIndex, slotNote, resumedTurn?.reopen ?? undefined);
+    let { req: sentReq, result, sessionRejected, sessionMode } = await attempt(turnIndex, slotNote, resumedTurn?.reopen ?? undefined);
     warnings.push(...result.chatLogWarnings);
 
     // The provider could not find the recorded conversation and did nothing: only this turn runs again, in a new session, with a note saying so.
+    // The refused id is named in the note and the warning, and stays in the ledger entry of the refused attempt (a person can give it again as session_id).
     if (sessionRejected && sessionMode === "reopen" && resumedTurn !== null) {
+      const refusedId = sentReq.session?.id ?? resumedTurn.reopen?.id ?? "(unknown)";
       turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
-      slotNote = buildResumeNote("cut_off_new_session", resumedTurn, REOPEN_REFUSED_REASON);
+      slotNote = buildResumeNote("cut_off_new_session", resumedTurn, reopenRefusedReason(refusedId));
+      const refusedTurnIndex = turnIndex;
       turnIndex = attemptCounter;
       attemptCounter += 1;
-      ({ result, sessionRejected, sessionMode } = await attempt(turnIndex, slotNote));
+      ({ req: sentReq, result, sessionRejected, sessionMode } = await attempt(turnIndex, slotNote));
       warnings.push(...result.chatLogWarnings);
+      const newId = sentReq.session?.id;
+      warnings.push(
+        `Turn ${String(slotIndex + 1)} of phase ${String(config.phase)} (${slot.archetype}/${slot.provider}): the provider could not find its earlier conversation ${refusedId}, so the turn ran again in a ` +
+          `${newId !== undefined ? `new session (${newId})` : "new session"}. The old id is kept in the build-turn ledger (attempt ${String(refusedTurnIndex)} of ${toRepoRelPosix(config.repo_dir, buildTurnsPath(config.repo_dir, config.ledger_run_id ?? config.run_id))}); ` +
+          "to try it again, call osa_build with it as session_id.",
+      );
     }
 
     // OpenCode 1.x does not create a session under a caller-chosen id. A create that was refused before the provider did any work is run

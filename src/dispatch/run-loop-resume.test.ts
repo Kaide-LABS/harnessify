@@ -262,7 +262,7 @@ interface Call {
  * commits b.txt and writes a record that reads a.txt; "bad" does the same but does not read a.txt (fails continuity C5); "refuse" fails with
  * Claude's unknown-session text and changes nothing.
  */
-function resumedProcess(it: Interrupted, log: TurnRequest[], calls: Call[], slot1: readonly ("good" | "bad" | "refuse")[]): typeof runProcess {
+function resumedProcess(it: Interrupted, log: TurnRequest[], calls: Call[], slot1: readonly ("good" | "bad" | "refuse" | "fail")[]): typeof runProcess {
   let slot1Attempts = 0;
   return async (o) => {
     const req = log.at(-1) as TurnRequest;
@@ -271,6 +271,7 @@ function resumedProcess(it: Interrupted, log: TurnRequest[], calls: Call[], slot
     if (req.archetype === "executor") {
       const mode = slot1[slot1Attempts] ?? "good";
       slot1Attempts += 1;
+      if (mode === "fail") return { exitCode: 1, signal: null, stdout: "", stderr: "claude: the model returned an unexpected error", durationMs: 1, timedOut: false };
       if (mode === "refuse") return { exitCode: 1, signal: null, stdout: "", stderr: `No conversation found with session ID: ${RECORDED}`, durationMs: 1, timedOut: false };
       await commitFile(repo, "b.txt", `b ${String(slot1Attempts)}\n`, `turn ${String(req.turnIndex)}`);
       const bRef = { path: "b.txt", sha256: await sha256File(join(repo, "b.txt")) };
@@ -369,7 +370,13 @@ test("AC14: a refused reopen re-runs only that turn in a new session with the 'c
     const fresh = "00000000-0000-4000-8000-000000000001";
     assert.ok(adjacent(calls[1]?.args ?? [], "--session-id", fresh), `the re-run creates a new session: ${(calls[1]?.args ?? []).join(" ")}`);
     assert.ok(!(calls[1]?.args ?? []).includes("--resume"));
-    assert.match(calls[1]?.stdin ?? "", /could not be reopened \(the provider could not find the earlier conversation\), so this is a new session/);
+    assert.match(calls[1]?.stdin ?? "", new RegExp(`could not be reopened \\(the provider could not find the earlier conversation ${RECORDED}\\), so this is a new session`));
+    const named = result.warnings.filter((w) => w.includes(RECORDED));
+    assert.equal(named.length, 1, `one warning names the old id: ${result.warnings.join(" | ")}`);
+    assert.match(named[0] ?? "", /turn 2 of phase 1/i);
+    assert.ok((named[0] ?? "").includes(fresh), "and the new session");
+    assert.match(named[0] ?? "", /build-turns\.json/);
+    assert.match(named[0] ?? "", /session_id/);
     assert.equal(calls[2]?.req.archetype, "reviewer");
     assert.ok(!(calls[2]?.req.prompt ?? "").includes("RESUME NOTICE"));
 
@@ -381,6 +388,27 @@ test("AC14: a refused reopen re-runs only that turn in a new session with the 'c
     assert.deepStrictEqual(entries.find((e) => e.turn_index === 3)?.session, { support: "caller-chosen", id: fresh, mode: "create" });
     assert.equal(entries.find((e) => e.turn_index === 3)?.state, "completed");
     assert.deepStrictEqual(result.turns.map((t) => [t.turnIndex, t.status]), [[0, "completed"], [2, "failed"], [3, "completed"], [4, "completed"]]);
+  });
+});
+
+test("a reopen that fails for any other reason is not marked as a refused session: no new session is started, and the same id is offered again", { timeout: DISPATCH_TEST_MS }, async () => {
+  await withRoot(async (root) => {
+    const it = await interruptedPhase(root);
+    const log: TurnRequest[] = [];
+    const calls: Call[] = [];
+    const result = await runDispatch(config(it.repo), deps(it, log, resumedProcess(it, log, calls, ["fail"])));
+    assert.equal(result.ok, false);
+    assert.equal(calls.length, 1, "no fallback to a new session");
+    assert.ok(adjacent(calls[0]?.args ?? [], "--resume", RECORDED));
+    assert.ok(result.warnings.every((w) => !w.includes("could not find")), result.warnings.join(" | "));
+    const entries = (await readTurnLedger(it.repo, OSA_RUN_ID))?.entries ?? [];
+    const failed = entries.find((e) => e.turn_index === 2);
+    assert.equal(failed?.state, "failed");
+    assert.notEqual(failed?.failure_kind, "session_rejected");
+    assert.deepStrictEqual(failed?.session, { support: "caller-chosen", id: RECORDED, mode: "reopen" });
+    const again = await planTurnResumeFromLedger({ repoDir: it.repo, osaRunId: OSA_RUN_ID, phase: 1, plan: planTurnSequence(config(it.repo)) });
+    assert.ok(again !== null && !("refused" in again));
+    assert.deepStrictEqual(again.unfinished?.reopen, { id: RECORDED, mode: "reopen" });
   });
 });
 

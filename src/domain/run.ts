@@ -325,6 +325,8 @@ export interface ProcessStop {
   readonly lastActivity: ActivityEvent | null;
   /** At most 3 distinct probe error texts. */
   readonly probeErrors: readonly string[];
+  /** Set when the silence reached the stall window but no stall was declared because the process-table check could not run (so OSA could not tell whether a child was working); only the ceiling then stopped the turn. */
+  readonly stallHeldBack?: true;
   /** At most 3 remarks from the probes (for example that no provider session log was found); absent when there are none. */
   readonly notes?: readonly string[];
 }

@@ -204,7 +204,35 @@ test("a refused session id is not offered again", { timeout: 20_000 }, async () 
   );
   const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
   assert.equal(plan.unfinished?.reopen, null);
-  assert.match(plan.unfinished?.notReopenedReason ?? "", /no session id was recorded/);
+  assert.match(plan.unfinished?.notReopenedReason ?? "", new RegExp(`the provider could not find the earlier conversation ${UUID}`), "the refused id is named, not lost");
+  assert.deepStrictEqual(plan.unfinished?.recordedSessionIds, [UUID], "and it is still held for the turn, so a person can give it again");
+});
+
+test("a refused id stays among the turn's recorded ids after the turn fell back to a new session; the new one is what is reopened", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  const NEW = "00000000-0000-4000-8000-000000000002";
+  const base = { slot_index: 1, provider: "claude-code" as const, head_before: s0.head, ended_at: "x" };
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, entry(f, { ...base, turn_index: 1, state: "stopped", failure_kind: "stalled", session: { support: "caller-chosen", id: UUID, mode: "create" } }));
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, entry(f, { ...base, turn_index: 2, state: "failed", failure_kind: "session_rejected", session: { support: "caller-chosen", id: UUID, mode: "reopen" } }));
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, entry(f, { ...base, turn_index: 3, state: "stopped", failure_kind: "stalled", session: { support: "caller-chosen", id: NEW, mode: "create" } }));
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+  assert.deepStrictEqual(plan.unfinished?.reopen, { id: NEW, mode: "reopen" });
+  assert.deepStrictEqual([...(plan.unfinished?.recordedSessionIds ?? [])].sort(), [UUID, NEW].sort());
+});
+
+test("only a clear 'conversation not found' marks an id as refused: any other failure leaves it to be reopened", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  for (const failureKind of ["nonzero_exit", "network", "rate_limit", "auth", "stalled", "ceiling", "malformed_output", "cli_missing"]) {
+    await upsertTurnLedgerEntry(
+      f.repo,
+      OSA_RUN,
+      entry(f, { turn_index: 1, slot_index: 1, provider: "claude-code", head_before: s0.head, state: failureKind === "stalled" || failureKind === "ceiling" ? "stopped" : "failed", failure_kind: failureKind, session: { support: "caller-chosen", id: UUID, mode: "reopen" }, ended_at: "x" }),
+    );
+    const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+    assert.deepStrictEqual(plan.unfinished?.reopen, { id: UUID, mode: "reopen" }, failureKind);
+  }
 });
 
 test("R1: slot 1's completed record is no longer on the branch, so slot 1 is unfinished", { timeout: 20_000 }, async () => {

@@ -115,8 +115,10 @@ function applyOperatorSession(unfinished: UnfinishedTurn, slot: TurnPlan | undef
     const expected = support.idFormat === "uuid" ? "a UUID" : "an id starting with ses_";
     return { refused: `The session id is not valid for ${slot.provider}: it expects ${expected}. Nothing was changed.` };
   }
-  if (unfinished.reopen !== null && unfinished.reopen.id !== sessionId) {
-    return { refused: `The run recorded session ${unfinished.reopen.id} for this turn; leave session_id out to reopen it. Nothing was changed.` };
+  // An id the ledger holds for this turn (one the provider could not find earlier, or one a new session replaced) may be given again.
+  if (unfinished.reopen !== null && unfinished.reopen.id !== sessionId && !(unfinished.recordedSessionIds ?? []).includes(sessionId)) {
+    const others = (unfinished.recordedSessionIds ?? []).filter((id) => id !== unfinished.reopen?.id);
+    return { refused: `The run recorded session ${unfinished.reopen.id} for this turn; leave session_id out to reopen it${others.length > 0 ? `, or give one of the other ids recorded for this turn: ${others.join(", ")}` : ""}. Nothing was changed.` };
   }
   return { unfinished: { ...unfinished, reopen: { id: sessionId, mode: "reopen" }, notReopenedReason: null } };
 }

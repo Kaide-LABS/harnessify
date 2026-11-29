@@ -33,6 +33,11 @@ export interface UnfinishedTurn {
   readonly cutOffReason: string;
   /** When `reopen` is null and the slot had an attempt: why the conversation is not reopened. Null for a slot that was never started. */
   readonly notReopenedReason: string | null;
+  /**
+   * Every provider session id the ledger holds for this slot's attempts (the provider's own, oldest first), including one the provider refused
+   * and one a later new session replaced. A person may give any of them again as `session_id`. Absent for a plan built from hand-over records.
+   */
+  readonly recordedSessionIds?: readonly string[];
 }
 
 export interface TurnResumeStart {
@@ -130,13 +135,29 @@ function reopenFor(attempts: readonly TurnLedgerEntry[], latest: TurnLedgerEntry
     return { reopen: null, reason: `${slot.provider} has no caller-chosen sessions` };
   }
   // A refused id is not offered again; the newest attempt that carried a usable id is the conversation to carry on.
+  // Only the provider's own clear "conversation not found" (recorded as `session_rejected`) marks an id as refused; every other failure leaves it usable.
   const withId = [...attempts]
     .filter((e) => e.state !== "completed" && e.session.id !== null && e.failure_kind !== "session_rejected" && e.provider === slot.provider)
     .sort((a, b) => b.turn_index - a.turn_index)[0];
   if (withId === undefined || withId.session.id === null) {
-    return { reopen: null, reason: "no session id was recorded for it" };
+    const refused = [...attempts].filter((e) => e.failure_kind === "session_rejected" && e.session.id !== null && e.provider === slot.provider).sort((a, b) => b.turn_index - a.turn_index)[0];
+    return { reopen: null, reason: refused?.session.id != null ? `${reopenRefusedReason(refused.session.id)}; it is still recorded in the build-turn ledger` : "no session id was recorded for it" };
   }
   return { reopen: { id: withId.session.id, mode: "reopen" }, reason: null };
+}
+
+/** Why a recorded conversation was not reopened when the provider said it could not find it; names the id so it is not lost. */
+export function reopenRefusedReason(sessionId: string): string {
+  return `the provider could not find the earlier conversation ${sessionId}`;
+}
+
+/** The distinct session ids the ledger holds for `slot`'s attempts, oldest first. */
+function recordedIdsOf(attempts: readonly TurnLedgerEntry[], slot: TurnPlan): string[] {
+  const ids: string[] = [];
+  for (const e of [...attempts].sort((a, b) => a.turn_index - b.turn_index)) {
+    if (e.provider === slot.provider && e.session.id !== null && !ids.includes(e.session.id)) ids.push(e.session.id);
+  }
+  return ids;
 }
 
 /** Why a turn of a run recorded before OSA kept turn sessions is run in a new session. */
@@ -309,7 +330,7 @@ export async function planTurnResumeFromLedger(input: {
       };
     } else {
       const { reopen, reason } = reopenFor(attempts, lastAttempt, slot);
-      unfinished = { slotIndex: unfinishedSlot, lastAttempt, reopen, cutOffReason: cutOffReasonOf(lastAttempt), notReopenedReason: reason };
+      unfinished = { slotIndex: unfinishedSlot, lastAttempt, reopen, cutOffReason: cutOffReasonOf(lastAttempt), notReopenedReason: reason, recordedSessionIds: recordedIdsOf(attempts, slot) };
     }
   }
 

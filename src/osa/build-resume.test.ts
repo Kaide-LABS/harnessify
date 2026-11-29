@@ -297,6 +297,30 @@ test("operator session id: one that contradicts the id the ledger recorded for t
   assert.equal(git(repo, "rev-parse", "HEAD"), head);
 });
 
+test("operator session id: an id the provider refused earlier is still in the ledger and can be given again; one the ledger never held is refused", async () => {
+  const { repo, head } = await stalledInPhase2();
+  const OLD = "00000000-0000-4000-8000-000000000001";
+  const NEW = "00000000-0000-4000-8000-000000000002";
+  const first = (await readTurnLedger(repo, RUN))?.entries[0] as TurnLedgerEntry;
+  const later = { ...first, head_before: head, head_after: head, commits: [] as string[], ended_at: "2026-01-01T00:30:00.000Z" };
+  await upsertTurnLedgerEntry(repo, RUN, { ...later, turn_index: 1, started_at: "2026-01-01T00:20:00.000Z", state: "failed", failure_kind: "session_rejected", session: { support: "caller-chosen", id: OLD, mode: "reopen" } });
+  await upsertTurnLedgerEntry(repo, RUN, { ...later, turn_index: 2, started_at: "2026-01-01T00:21:00.000Z", state: "stopped", failure_kind: "stalled", session: { support: "caller-chosen", id: NEW, mode: "create" } });
+  const before = repoState(repo);
+
+  const plain = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.ok(plain.kind === "drive", JSON.stringify(plain));
+  assert.deepStrictEqual(plain.turnResume?.unfinished?.reopen, { id: NEW, mode: "reopen" });
+
+  const again = await planBuildResume({ ...input(repo), plan: TURN_PLAN, sessionId: OLD });
+  assert.ok(again.kind === "drive", JSON.stringify(again));
+  assert.deepStrictEqual(again.turnResume?.unfinished?.reopen, { id: OLD, mode: "reopen" });
+
+  const stranger = await planBuildResume({ ...input(repo), plan: TURN_PLAN, sessionId: UUID_B });
+  assert.equal(stranger.kind, "refused");
+  assert.match(stranger.kind === "refused" ? stranger.reason : "", new RegExp(`recorded session ${NEW} for this turn; leave session_id out`));
+  assert.equal(repoState(repo), before, "planning changes nothing");
+});
+
 // ---- commits the unfinished turn made since it first started ------------------------------------------------------------------------------
 
 async function ledgerEntryOf(repo: string): Promise<TurnLedgerEntry> {

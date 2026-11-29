@@ -41,9 +41,10 @@ export function describeStop(stop: ProcessStop): string {
     stop.reason === "stall"
       ? `The build turn stalled: no sign of life for ${formatDuration(stop.stoppedAt - lastAt)} (stall window ${formatDuration(stop.stallMs)}), so it was stopped. `
       : `The build turn hit the hard ceiling of ${formatDuration(stop.ceilingMs)} (providers.turnTimeoutMs) and was stopped. `;
+  const held = stop.stallHeldBack === true ? " The check for running processes could not run, so OSA could not tell whether the turn was still working and did not declare a stall; only the hard ceiling stopped it." : "";
   const errors = stop.probeErrors.length > 0 ? ` Some activity checks could not run: ${stop.probeErrors.join("; ")}.` : "";
   const notes = stop.notes !== undefined && stop.notes.length > 0 ? ` Notes: ${stop.notes.join("; ")}.` : "";
-  return `${head}${clause}${errors}${notes}`;
+  return `${head}${clause}${held}${errors}${notes}`;
 }
 
 export interface Classified {

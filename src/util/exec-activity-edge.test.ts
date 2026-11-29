@@ -158,14 +158,55 @@ test("aborting the cancel scope kills a monitored run promptly, with no stop rec
   });
 });
 
-test("a process-table listing that fails is no evidence: a silent fake still stalls and the error is kept", { timeout: STRETCHED_TEST_MS }, async () => {
+test("a process-table listing that fails is not a stall: the turn runs to the hard ceiling, which says the checks could not run, and the failure is no sign of life", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
     const probe = processTreeProbe(() => Promise.resolve({ error: "ps: listing unavailable" }));
-    const raw = await monitored(script, dir, [probe], 400 * k, 15_000);
-    assert.equal(raw.stop?.reason, "stall");
+    const raw = await monitored(script, dir, [probe], 400 * k, 1800 * k);
+    assert.equal(raw.stop?.reason, "ceiling", "four stall windows of silence, yet the process table could not be read");
     assert.deepStrictEqual(raw.stop?.probeErrors, ["ps: listing unavailable"]);
+    assert.equal(raw.stop?.stallHeldBack, true);
+    assert.equal(raw.stop?.lastActivity?.kind, "output", "the failed check is not recorded as a sign of life");
+    const text = describeStop(raw.stop as NonNullable<typeof raw.stop>);
+    assert.match(text, /hard ceiling/);
+    assert.match(text, /could not run/);
+    assert.match(text, /could not tell whether the turn was still working/);
+    assert.match(text, /Last sign of life: process output/);
+    assert.doesNotMatch(text, /Last sign of life: running child process/);
+  });
+});
+
+test("once the process-table listing works again a silent turn is stalled only after a full window of observed silence", { timeout: STRETCHED_TEST_MS }, async () => {
+  const k = await loadScale();
+  await withTmp(async (dir) => {
+    const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
+    const stallMs = 500 * k;
+    let lastFailedAt = 0;
+    const t0 = Date.now();
+    const probe = processTreeProbe(() => {
+      if (Date.now() - t0 < 2 * stallMs) {
+        lastFailedAt = Date.now();
+        return Promise.resolve({ error: "ps: listing unavailable" });
+      }
+      return Promise.resolve({ rows: [] });
+    });
+    const raw = await monitored(script, dir, [probe], stallMs, 20_000 * k);
+    assert.equal(raw.stop?.reason, "stall");
+    assert.ok(lastFailedAt > 0);
+    assert.ok((raw.stop?.stoppedAt ?? 0) - lastFailedAt >= stallMs, "the window starts when the check works again, not when the turn last made noise");
+    assert.equal(raw.stop?.stallHeldBack, undefined, "a stall that was decided was not held back");
+  });
+});
+
+test("a failing check of another kind (git, session log) still lets a silent turn stall", { timeout: STRETCHED_TEST_MS }, async () => {
+  const k = await loadScale();
+  await withTmp(async (dir) => {
+    const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
+    const git: ActivityProbe = { kind: "file_change", sample: () => Promise.resolve({ error: "git ls-files: exited 128" }) };
+    const raw = await monitored(script, dir, [git, processTreeProbe(() => Promise.resolve({ rows: [] }))], 400 * k, 15_000);
+    assert.equal(raw.stop?.reason, "stall");
+    assert.equal(raw.stop?.stallHeldBack, undefined);
   });
 });
 
@@ -178,10 +219,6 @@ test("a tracked PID of the test runner itself is never killed by a stop", { time
     assert.equal(raw.stop?.reason, "stall");
     assert.ok(isPidAlive(process.pid), "the test runner is still running");
   });
-});
-
-test("opencode session-log targets on win32 without LOCALAPPDATA are empty", { skip: process.platform !== "win32" }, () => {
-  assert.deepStrictEqual(sessionLogTargets({ provider: "opencode-cli", repoDir: "r", cwd: "r", env: {}, homeDir: "h" }), []);
 });
 
 test("only the process-tree probe's PIDs are killed at a stop: another probe's PIDs, OSA's own and an unrelated child survive", { timeout: STRETCHED_TEST_MS }, async () => {

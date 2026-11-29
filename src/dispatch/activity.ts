@@ -21,7 +21,7 @@ export interface ActivityProbeInput {
   readonly env: Readonly<Record<string, string>>;
   readonly now?: () => number;
   readonly homeDir?: string;
-  /** The turn's caller-chosen provider session id, when it has one; narrows Claude Code's session-log watch to that session's file. */
+  /** The turn's caller-chosen provider session id, when it has one; narrows Claude Code's session-log watch to that session's file and its subagent logs. */
   readonly sessionId?: string;
 }
 
@@ -210,21 +210,22 @@ export function sessionLogTargets(input: ActivityProbeInput): readonly WatchTarg
     case "claude-code": {
       const base = env["CLAUDE_CONFIG_DIR"] || join(home, ".claude");
       const enc = encodeClaudeProjectDir(input.cwd);
-      if (enc.length <= 200 && input.sessionId !== undefined) return [{ type: "file", path: join(base, "projects", enc, `${input.sessionId}.jsonl`) }];
-      if (enc.length <= 200) return [{ type: "dir", path: join(base, "projects", enc), depth: 1, suffix: ".jsonl" }];
-      return [{ type: "dir", path: join(base, "projects"), depth: 2, suffix: ".jsonl" }];
+      // A subagent's transcript is <session-id>/subagents/*.jsonl, one level below the session's own file. With the id known, that folder is
+      // watched next to the file; without it, the project folder is walked down to those files (depth 3 from the project, 4 from `projects`).
+      if (enc.length <= 200 && input.sessionId !== undefined) {
+        const project = join(base, "projects", enc);
+        return [
+          { type: "file", path: join(project, `${input.sessionId}.jsonl`) },
+          { type: "dir", path: join(project, input.sessionId, "subagents"), depth: 1, suffix: ".jsonl" },
+        ];
+      }
+      if (enc.length <= 200) return [{ type: "dir", path: join(base, "projects", enc), depth: 3, suffix: ".jsonl" }];
+      return [{ type: "dir", path: join(base, "projects"), depth: 4, suffix: ".jsonl" }];
     }
     case "opencode-cli": {
-      let data = env["OPENCODE_DATA"];
-      if (!data) {
-        if (process.platform === "win32") {
-          const local = env["LOCALAPPDATA"];
-          if (!local) return [];
-          data = join(local, "opencode");
-        } else {
-          data = join(env["XDG_DATA_HOME"] || join(home, ".local", "share"), "opencode");
-        }
-      }
+      // OpenCode keeps its data under XDG_DATA_HOME or ~/.local/share on every platform, Windows included (`opencode debug paths` on 2.1.1
+      // reports C:\Users\<user>\.local\share\opencode), not under %LOCALAPPDATA%. OPENCODE_DATA overrides it.
+      const data = env["OPENCODE_DATA"] || join(env["XDG_DATA_HOME"] || join(home, ".local", "share"), "opencode");
       return [
         { type: "file", path: join(data, "opencode.db") },
         { type: "file", path: join(data, "opencode.db-wal") },

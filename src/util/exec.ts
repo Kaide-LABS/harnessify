@@ -635,6 +635,10 @@ function spawnMonitored(
     let terminating = false;
     let lastActivity: ActivityEvent | null = null;
     let lastActivityAt = startedAt;
+    // The last round in which the process-table check could not run. Not a sign of life (it is never `lastActivity`), but while it cannot run
+    // OSA cannot tell a silent test run from a stall, so no stall is declared and the silence is counted from the first round that can tell.
+    let lastBlindAt: number | null = null;
+    let stallHeldBack = false;
     const probeErrors: string[] = [];
     const fingerprints = new Map<number, string>();
     let pollTimer: NodeJS.Timeout | undefined;
@@ -728,7 +732,17 @@ function spawnMonitored(
     const stopProcess = (reason: "stall" | "ceiling"): void => {
       if (settled || stop !== undefined) return;
       const notes = probeNotes(a.probes);
-      stop = { reason, startedAt, stoppedAt: now(), stallMs: a.stallMs, ceilingMs: o.timeoutMs, lastActivity, probeErrors: [...probeErrors], ...(notes.length > 0 ? { notes } : {}) };
+      stop = {
+        reason,
+        startedAt,
+        stoppedAt: now(),
+        stallMs: a.stallMs,
+        ceilingMs: o.timeoutMs,
+        lastActivity,
+        probeErrors: [...probeErrors],
+        ...(stallHeldBack && reason === "ceiling" ? { stallHeldBack: true as const } : {}),
+        ...(notes.length > 0 ? { notes } : {}),
+      };
       timedOut = true;
       clearTimers();
       terminate();
@@ -771,6 +785,7 @@ function spawnMonitored(
       // A round in which a fingerprint probe only took its baseline cannot have seen that probe's activity, so it decides no stall:
       // otherwise a first round slower than the stall window (PowerShell on Windows) would stop a process that is changing files.
       let baselineTaken = false;
+      let blind = false;
       results.forEach((r, i) => {
         const probe = a.probes[i] as ActivityProbe;
         if (r === null) return;
@@ -781,11 +796,15 @@ function spawnMonitored(
           fingerprints.set(i, r.fingerprint);
         } else if ("busy" in r) {
           recordActivity({ kind: probe.kind, at: now(), detail: r.detail });
-        } else if (!probeErrors.includes(r.error) && probeErrors.length < MAX_PROBE_ERRORS) {
-          probeErrors.push(r.error);
+        } else {
+          if (probe.kind === "child_process") blind = true;
+          if (!probeErrors.includes(r.error) && probeErrors.length < MAX_PROBE_ERRORS) probeErrors.push(r.error);
         }
       });
-      if (!baselineTaken && now() - lastActivityAt >= a.stallMs) {
+      if (blind) {
+        lastBlindAt = now();
+        if (lastBlindAt - lastActivityAt >= a.stallMs) stallHeldBack = true;
+      } else if (!baselineTaken && now() - Math.max(lastActivityAt, lastBlindAt ?? 0) >= a.stallMs) {
         stopProcess("stall");
         return;
       }
