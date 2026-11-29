@@ -30,6 +30,7 @@ import { verifyContinuation } from "../verify/continuity.ts";
 import { commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeFingerprint } from "../verify/git.ts";
 import type { ResumeSnapshot } from "./resume-snapshot.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "./resume-snapshot.ts";
+import { cutOffWorkUsable } from "./cut-off-work.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
 import { buildResumeNote, resumeNoteKindFor } from "./turn-resume.ts";
 import { sessionSupportFor } from "../adapters/session-support.ts";
@@ -283,6 +284,8 @@ interface DispatchOneAttemptInput {
   readonly noSession?: boolean;
   /** Resume only: reopen this recorded session instead of creating one (mode is always "reopen"). */
   readonly reopenSession?: TurnSession;
+  /** Resume only: where the turn first started, so the commits a cut-off attempt made are part of this attempt's record (`TurnRequest.reconcileFrom`). */
+  readonly reconcileFrom?: string;
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
@@ -296,6 +299,15 @@ function failureKindOf(err: unknown): string | null {
   const kind = (err as { details?: Record<string, unknown> }).details?.["failureKind"];
   if (typeof kind === "string") return kind;
   return err instanceof Error ? err.name : "unknown";
+}
+
+/** `{ head_after: HEAD }` for a ledger entry that is being closed, or nothing when HEAD cannot be read (the entry then says nothing about it). */
+async function headAfterField(repoDir: string): Promise<{ head_after?: string }> {
+  try {
+    return { head_after: await revParse(repoDir, "HEAD") };
+  } catch {
+    return {};
+  }
 }
 
 async function commitsSince(repoDir: string, headBefore: string): Promise<string[]> {
@@ -367,6 +379,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     // sets `chat_log_id` to its own `driver_run_id` so a whole multi-phase drive lands in one file.
     chatLogId: config.chat_log_id ?? config.run_id,
     chatLogGitignored: config.chat_log_gitignored,
+    ...(input.reconcileFrom !== undefined ? { reconcileFrom: input.reconcileFrom } : {}),
   };
 
   // The turn is recorded, flushed to disk, BEFORE its provider is spawned, so a crash at any later point leaves its slot, session id and
@@ -390,6 +403,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     session: { support: support.kind, id: session?.id ?? null, mode: session?.mode ?? "none" },
     state: "started",
     head_before: headBefore,
+    ...(input.reconcileFrom !== undefined ? { reconcile_from: input.reconcileFrom } : {}),
     commits: [],
     handoff_path: toRepoRelPosix(config.repo_dir, handoffAbsPath),
     failure_kind: null,
@@ -410,6 +424,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
       await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
         ...entry,
         state: "failed",
+        ...(await headAfterField(config.repo_dir)),
         commits: await commitsSince(config.repo_dir, headBefore),
         failure_kind: failureKindOf(err),
         ended_at: new Date().toISOString(),
@@ -426,6 +441,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
     ...entry,
     state: finishedTurnState(failureKind, completed),
+    ...(await headAfterField(config.repo_dir)),
     commits: result.record !== null ? [...result.record.repo.commits] : await commitsSince(config.repo_dir, headBefore),
     failure_kind: failureKind,
     ended_at: new Date().toISOString(),
@@ -604,6 +620,25 @@ async function runTurnLoop(
     if (turnResume.unfinished === null) {
       return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
     }
+    // Commits the unfinished turn made since it first started are counted as its work only when they were shown to be its own or a person accepted
+    // them (`./cut-off-work.ts`). A plan that says otherwise is refused here, before any provider is called, as a second line behind the resume
+    // planner, so no caller can count unproven commits by leaving the acceptance out.
+    const work = turnResume.cutOff;
+    if (work !== undefined) {
+      if (!cutOffWorkUsable(work)) {
+        throw new InternalError(
+          `The unfinished turn of phase ${String(config.phase)} has ${String(work.unproven.length)} commit(s) that OSA cannot show belong to it (${work.why ?? "unproven"}), and no person accepted them. Nothing was run.`,
+          { base: work.base, unproven: work.unproven },
+        );
+      }
+      const headNow = await revParse(config.repo_dir, "HEAD");
+      if (headNow !== work.head) {
+        throw new InternalError(
+          `HEAD is ${headNow} but the resume was planned at ${work.head}, so the commits it counted as the cut-off turn's work are not the ones now on the branch. Nothing was run.`,
+          { planned: work.head, head: headNow },
+        );
+      }
+    }
   }
   const resumeSlotIndex = turnResume?.unfinished?.slotIndex ?? null;
   // The resumed slot's snapshot is kept until that slot has passed its checks; a run that stops inside the slot leaves it for a person.
@@ -644,6 +679,9 @@ async function runTurnLoop(
     const resumeSnapshot = resumedTurn !== null ? await takeResumeSnapshot(config.repo_dir, config.run_id, attemptCounter) : null;
     openSnapshot = resumeSnapshot;
     const rewindTarget = resumeBaseline ?? (prevRecord !== null ? prevRecord.repo.head_after : (slotHeadBefore as string));
+    // Every attempt of the resumed slot is reconciled from where the turn FIRST started (its commits since then are the turn's), whereas the
+    // rewinds below stop at `resumeBaseline`: the base moves the record's start, the reset target keeps the cut-off turn's commits.
+    const reconcileFrom = resumedTurn !== null ? turnResume?.cutOff?.base : undefined;
 
     let turnIndex = attemptCounter;
     attemptCounter += 1;
@@ -657,6 +695,7 @@ async function runTurnLoop(
         ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
+        ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
         slotIndex,
         slot,
         turnIndex: index,
@@ -836,6 +875,11 @@ async function runTurnLoop(
     // cut-off turn did before the interruption is never discarded. The reset would still drop, or bring back, what it left uncommitted (a
     // loose file the failed attempt committed, an edit it overwrote, a file it had deleted), so that is written back from `resumeSnapshot`:
     // the retry starts from the files as they were when the resume began, without the failed attempt's own changes.
+    //
+    // The reset target and the retry's reconciliation base are deliberately different here. The reset stops at `resumeBaseline` (the HEAD when the
+    // resume began, which holds the cut-off turn's commits); the retry's record is still reconciled from `reconcileFrom`, where the turn first
+    // started, because that is the commit the previous record's artifacts were attested at. Resetting to the base would discard the cut-off turn's
+    // commits, and reconciling from `resumeBaseline` would hash `artifacts_read` after them and fail C5 again.
     await resetHard(config.repo_dir, resumeBaseline ?? prevRecord.repo.head_after);
     if (resumeSnapshot !== null) {
       await restoreResumeSnapshot(config.repo_dir, resumeSnapshot);

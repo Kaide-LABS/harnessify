@@ -4,7 +4,8 @@
 // through their reconciled hand-over records, and the unfinished one reopens the provider conversation recorded for it when it can, or runs in
 // a new session, each with a short fixed note saying it was cut off. A ledger `completed` entry alone does not make a slot finished: the record
 // must still parse as completed, its commit must still be on the branch, and it must pass the continuity checks against the slot before it,
-// because a non-CONTINUED verdict hard-resets that work away after the entry was written. Everything here only reads.
+// because a non-CONTINUED verdict hard-resets that work away after the entry was written. When the unfinished turn already committed, the plan also
+// says whether OSA can show those commits are the turn's own (`./cut-off-work.ts`). Everything here only reads.
 
 import { readdir } from "node:fs/promises";
 import { sessionSupportFor } from "../adapters/session-support.ts";
@@ -14,6 +15,8 @@ import type { TurnSession } from "../domain/session.ts";
 import { OSA_DIR_NAME, repoRelToAbs } from "../util/paths.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
 import { isAncestor, revParse } from "../verify/git.ts";
+import type { CutOffWork } from "./cut-off-work.ts";
+import { assessCutOffWork } from "./cut-off-work.ts";
 import type { TurnPlan } from "./plan.ts";
 import type { TurnLedgerEntry } from "./turn-ledger.ts";
 import { readTurnLedger } from "./turn-ledger.ts";
@@ -44,6 +47,12 @@ export interface TurnResumeStart {
   readonly nextTurnIndex: number;
   /** HEAD before the phase's first slot first started (the reviewer's diff baseline). */
   readonly firstSlotHeadBefore: string;
+  /**
+   * Present only when the unfinished turn already has commits since it first started (HEAD is past the previous turn's `head_after`, or past the
+   * phase's first `head_before` for slot 0). Absent = it made none, and the turn runs as an ordinary one. When its `unproven` list is not empty
+   * and `acceptedByPerson` is false, the dispatch refuses to run it (see `./cut-off-work.ts`).
+   */
+  readonly cutOff?: CutOffWork;
 }
 
 /** The note kind the unfinished turn gets, or null for a slot that was never started (a normal turn). */
@@ -210,13 +219,18 @@ export async function planTurnResumeFromRecords(input: {
     completed.length >= plan.length
       ? null
       : { slotIndex: completed.length, lastAttempt: null, reopen: null, cutOffReason: PRE_LEDGER_CUT_OFF, notReopenedReason: "no session id was recorded for it" };
+  const firstSlotHeadBefore = completed[0]?.record.repo.head_before ?? boundary;
+  const turnBase = completed.length === 0 ? firstSlotHeadBefore : (completed.at(-1) as { record: HandoffRecord }).record.repo.head_after;
+  // No ledger entry exists for this run, so nothing can show that commits since the turn's base are the turn's.
+  const cutOff = unfinished !== null ? await assessCutOffWork({ repoDir, base: turnBase, head, attempts: [] }) : null;
   return {
     phase,
     phaseRunId,
     completed,
     unfinished,
     nextTurnIndex: 1 + (await highestHandoffIndex(repoDir, phaseRunId, phase)),
-    firstSlotHeadBefore: completed[0]?.record.repo.head_before ?? boundary,
+    firstSlotHeadBefore,
+    ...(cutOff !== null ? { cutOff } : {}),
   };
 }
 
@@ -299,5 +313,11 @@ export async function planTurnResumeFromLedger(input: {
     }
   }
 
-  return { phase, phaseRunId, completed, unfinished, nextTurnIndex, firstSlotHeadBefore };
+  let cutOff: CutOffWork | null = null;
+  if (unfinishedSlot !== null) {
+    const turnBase = completed.length === 0 ? firstSlotHeadBefore : (completed.at(-1) as { record: HandoffRecord }).record.repo.head_after;
+    cutOff = await assessCutOffWork({ repoDir, base: turnBase, head, attempts: bySlot.get(unfinishedSlot) ?? [] });
+  }
+
+  return { phase, phaseRunId, completed, unfinished, nextTurnIndex, firstSlotHeadBefore, ...(cutOff !== null ? { cutOff } : {}) };
 }

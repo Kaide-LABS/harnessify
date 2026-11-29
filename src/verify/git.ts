@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ContinuityError, InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
+import { recordOwnCommit } from "./own-commits.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
 
@@ -533,12 +534,36 @@ export async function commitMessages(repoDir: string, oids: readonly string[]): 
   return messages;
 }
 
+/** One commit as a person reads it: the abbreviated id and the first line of the message. */
+export interface CommitSummary {
+  readonly id: string;
+  readonly subject: string;
+}
+
+/**
+ * The abbreviated id (`%h`) and subject (`%s`) of each of `oids`, in the same order, one `git show` per commit. Read-only. A failure throws
+ * {@link InternalError}.
+ */
+export async function commitSummaries(repoDir: string, oids: readonly string[]): Promise<readonly CommitSummary[]> {
+  const out: CommitSummary[] = [];
+  for (const oid of oids) {
+    const result = await git(repoDir, ["show", "-s", "--format=%h%x00%s", oid]);
+    if (result.exitCode !== 0) {
+      throw new InternalError(`git show -s ${oid} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, oid, exitCode: result.exitCode, stderr: result.stderr });
+    }
+    const [id = oid.slice(0, 7), subject = ""] = result.stdout.replace(/\r?\n$/, "").split("\0");
+    out.push({ id, subject });
+  }
+  return out;
+}
+
 /**
  * Stages exactly `paths` (new or modified) and commits exactly them, leaving every other staged or
  * unstaged change alone -- unlike {@link stageAllAndCommit}, which sweeps the whole tree. Returns the
  * resulting HEAD; when `paths` introduce no change relative to HEAD, nothing is committed and the
  * current HEAD is returned. Used by OSA to commit its own artifacts (locked PRD, research, spec) so the
- * dispatch layer can attest them as read at `head_before`.
+ * dispatch layer can attest them as read at `head_before`. A commit it makes is also recorded in `.osa/own-commits.jsonl` (`./own-commits.ts`), which is how
+ * a later resume tells OSA's own bookkeeping commits from anyone else's.
  */
 export async function commitPaths(repoDir: string, message: string, paths: readonly string[]): Promise<string> {
   const added = await git(repoDir, ["add", "--", ...paths]);
@@ -558,7 +583,9 @@ export async function commitPaths(repoDir: string, message: string, paths: reado
       stdout: committed.stdout,
     });
   }
-  return revParse(repoDir, "HEAD");
+  const head = await revParse(repoDir, "HEAD");
+  await recordOwnCommit(repoDir, head);
+  return head;
 }
 
 /** A read-only git call: `--no-optional-locks` keeps even `git status`-style index refreshes from writing to the repository. */

@@ -16,7 +16,7 @@ import { InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "../dispatch/resume-snapshot.ts";
-import { blobContentAt, blobOidAt, resetHard, uncommittedPaths } from "./git.ts";
+import { blobContentAt, blobOidAt, commitSummaries, resetHard, uncommittedPaths } from "./git.ts";
 
 const GIT_TIMEOUT_MS = 120_000;
 
@@ -334,6 +334,24 @@ test("a resume snapshot that cannot be put back throws an error naming where the
       assert.match(err.message, /copy each file under files\/ to the same path in the repository/);
       return true;
     });
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("commitSummaries gives each commit's abbreviated id and subject in order, and throws InternalError for an unknown commit", async () => {
+  const dir = await freshRepo();
+  try {
+    const first = await commitFile(dir, "a.txt", "a\n", "first subject");
+    const second = await commitFile(dir, "b.txt", "b\n", "second subject\n\nbody line that is not part of the subject");
+    const summaries = await commitSummaries(dir, [first, second]);
+    assert.deepStrictEqual(
+      summaries.map((c) => c.subject),
+      ["first subject", "second subject"],
+    );
+    assert.ok(first.startsWith(summaries[0]?.id ?? "?") && (summaries[0]?.id.length ?? 0) < first.length);
+    assert.ok(second.startsWith(summaries[1]?.id ?? "?"));
+    await assert.rejects(commitSummaries(dir, ["f".repeat(40)]), (err: unknown) => err instanceof InternalError);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

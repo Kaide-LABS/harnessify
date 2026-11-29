@@ -85,3 +85,12 @@ test("a build that halted before dispatching anything (D0_NOT_STARTED, no phase 
   assert.equal(classifyErroredBuild({ ...NOT_STARTED, lastFinishedPhase: 1 }).resumable, false, "D0 after a finished phase is not a start halt");
   assert.equal(classifyErroredBuild({ ...NOT_STARTED, stage: "spec" }).resumable, false, "only a halt of the build stage counts");
 });
+
+test("a build whose resume was refused before anything ran stays resumable: the run's last event says so", () => {
+  const refused: ErroredBuildFacts = { ...RESUMABLE, finalState: null, resumeRefused: true };
+  assert.deepEqual(classifyErroredBuild(refused), { resumable: true });
+  assert.equal(classifyErroredBuild({ ...refused, resumeRefused: false }).resumable, false, "the same report without that event is not an errored build");
+  assert.equal(classifyErroredBuild({ ...refused, cancelled: true }).resumable, false, "a cancelled run stays final");
+  assert.equal(classifyErroredBuild({ ...refused, buildStarted: false }).resumable, false);
+  assert.equal(classifyErroredBuild({ ...refused, stage: "spec" }).resumable, false);
+});

@@ -124,3 +124,16 @@ test("the session refinements: none support carries no id, mode none exactly whe
     assert.equal((await readTurnLedger(dir, OSA_RUN))?.entries.length, 2);
   });
 });
+
+test("head_after and reconcile_from are optional: an entry without them still loads, one with them round-trips, a bad one is refused", async () => {
+  await withRepo(async (dir) => {
+    const older = entry();
+    assert.equal("head_after" in older, false);
+    await upsertTurnLedgerEntry(dir, OSA_RUN, older);
+    assert.deepEqual((await readTurnLedger(dir, OSA_RUN))?.entries, [older], "an entry from before the fields existed loads as it was");
+    const closed = entry({ state: "stopped", head_after: "b".repeat(40), reconcile_from: "c".repeat(40) });
+    await upsertTurnLedgerEntry(dir, OSA_RUN, closed);
+    assert.deepEqual((await readTurnLedger(dir, OSA_RUN))?.entries, [closed]);
+    await assert.rejects(upsertTurnLedgerEntry(dir, OSA_RUN, entry({ head_after: "not-a-commit" })), (err: unknown) => err instanceof LedgerError);
+  });
+});

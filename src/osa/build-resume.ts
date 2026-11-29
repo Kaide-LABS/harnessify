@@ -16,6 +16,11 @@
 // when the repository cannot be built on safely. The phase-level soft reset above remains only for a phase with no ledger entries and no
 // hand-over records. A run recorded before the ledger existed has the records only: its unfinished turn is found from them and runs in a new
 // session, or reopens the conversation whose id the person supplied.
+//
+// If the unfinished turn already committed, OSA counts those commits as the turn's work (its record, continuity checks and reviewer diff start where
+// the turn first started) only when the ledger shows they are the turn's (`../dispatch/cut-off-work.ts`). When it cannot (HEAD moved after the stop, a
+// crash or restart left no recorded stop, a run recorded before the ledger), the plan is refused, changing nothing, with the commits listed. The person
+// accepts them by calling again with `acceptCutOffHead`: the exact HEAD commit id they reviewed. A stale or wrong id is refused the same way.
 
 import { readFile, stat } from "node:fs/promises";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
@@ -25,7 +30,8 @@ import { planTurnResumeFromLedger, planTurnResumeFromRecords } from "../dispatch
 import { sessionSupportFor } from "../adapters/session-support.ts";
 import { isValidSessionId } from "../domain/session.ts";
 import { repoRelToAbs } from "../util/paths.ts";
-import { commitsBetween, findCommitByMessage, isAncestor, resetSoft, revParse } from "../verify/git.ts";
+import { commitSummaries, commitsBetween, findCommitByMessage, isAncestor, resetSoft, revParse } from "../verify/git.ts";
+import type { CutOffWork } from "../dispatch/cut-off-work.ts";
 import { eventsPath } from "./events.ts";
 import { checkResumeSafety } from "./resume-safety.ts";
 
@@ -82,6 +88,8 @@ export interface BuildResumeInput {
   readonly plan?: readonly TurnPlan[];
   /** An operator-supplied provider session id for the unfinished turn. */
   readonly sessionId?: string;
+  /** The full HEAD commit id the person reviewed and accepts as the cut-off turn's work, when OSA could not show those commits are the turn's. */
+  readonly acceptCutOffHead?: string;
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -111,6 +119,26 @@ function applyOperatorSession(unfinished: UnfinishedTurn, slot: TurnPlan | undef
     return { refused: `The run recorded session ${unfinished.reopen.id} for this turn; leave session_id out to reopen it. Nothing was changed.` };
   }
   return { unfinished: { ...unfinished, reopen: { id: sessionId, mode: "reopen" }, notReopenedReason: null } };
+}
+
+/** The refusal for commits OSA cannot show belong to the unfinished turn: what they are, why, and exactly how the person accepts them. */
+async function cutOffRefusal(repoDir: string, work: CutOffWork, slotIndex: number, phase: number, given: string | undefined): Promise<string> {
+  const listed = await commitSummaries(repoDir, work.unproven);
+  const lines = listed.map((c) => `- ${c.id} ${c.subject}`);
+  const earlier = work.commits.length - work.unproven.length;
+  return [
+    given !== undefined
+      ? `The commit id you gave (${given}) was not accepted: it is not the current HEAD (${work.head}), so it is not the state you reviewed (or the id is wrong).`
+      : "",
+    `Turn ${String(slotIndex + 1)} of phase ${String(phase)} was cut off, and ${String(work.unproven.length)} commit(s) on the branch since it started cannot be shown to be its own work: ${work.why ?? "unproven"}.`,
+    "Counting them as that turn's work would let them pass the file-hash and commit-neutrality checks unseen, so nothing was run and nothing was changed. The commits (oldest first):",
+    ...lines,
+    earlier > 0 ? `(${String(earlier)} earlier commit(s) since the turn started were already shown to be the turn's.)` : "",
+    `If you have reviewed them and they are that turn's work, call osa_build again with the same run_id and spec_sha256 and accept_cut_off_head set to the current HEAD commit id ${work.head}. ` +
+      "If they are not, deal with them first (for example move them to another branch), then call osa_build again.",
+  ]
+    .filter((l) => l !== "")
+    .join("\n");
 }
 
 /**
@@ -169,7 +197,14 @@ export async function planBuildResume(input: BuildResumeInput): Promise<BuildRes
       if (input.sessionId !== undefined && turnPlan.unfinished !== null) {
         const applied = applyOperatorSession(turnPlan.unfinished, input.plan[turnPlan.unfinished.slotIndex], input.sessionId);
         if ("refused" in applied) return { kind: "refused", reason: applied.refused };
-        resume = { ...turnPlan, unfinished: applied.unfinished };
+        resume = { ...resume, unfinished: applied.unfinished };
+      }
+      const work = turnPlan.unfinished !== null ? turnPlan.cutOff : undefined;
+      if (work !== undefined && work.unproven.length > 0) {
+        if (input.acceptCutOffHead !== work.head) {
+          return { kind: "refused", reason: await cutOffRefusal(repoDir, work, turnPlan.unfinished?.slotIndex ?? 0, k + 1, input.acceptCutOffHead) };
+        }
+        resume = { ...resume, cutOff: { ...work, acceptedByPerson: true } };
       }
       return { kind: "drive", lastFinishedPhase: k, startingPhase: k + 1, startingSpecPath, foldedCommits: 0, turnResume: resume };
     }

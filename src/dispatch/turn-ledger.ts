@@ -5,6 +5,12 @@
 // Phase 3's resume reads this file to find that unfinished turn and the session to reopen. `resume-state.json` is deliberately left untouched
 // (no new field), so runs recorded before the ledger existed still load exactly as before.
 //
+// Two optional fields let a resume tell the commits a cut-off turn made from commits made by anyone else (`src/dispatch/cut-off-work.ts`):
+// `head_after` is HEAD when the attempt stopped, written with the final update of every attempt (a stall, the ceiling, a failure, or completion),
+// and `reconcile_from` is the commit a resumed attempt's record is reconciled from (where the turn first started), written before the spawn only
+// when the commits made since then were shown to belong to the turn or were accepted by a person. An attempt OSA never saw end has no `head_after`,
+// and an entry written before these fields existed has neither: nothing is assumed for those.
+//
 // Writes are durable (temp file, fsync, rename, then a directory fsync on POSIX) and serialised per path inside this process, so two upserts
 // never interleave and a crash leaves either the old file or the new one. A file that exists but does not parse is never overwritten, and
 // entries are never deleted.
@@ -45,6 +51,10 @@ export const TurnLedgerEntry = z.strictObject({
   session: TurnLedgerSession,
   state: z.enum(TURN_STATES),
   head_before: Oid,
+  /** HEAD when the attempt stopped; absent while it runs, after a crash, and in entries written before this field existed. */
+  head_after: Oid.optional(),
+  /** Resumed attempts only: where the turn first started, the base its record is reconciled from. */
+  reconcile_from: Oid.optional(),
   commits: z.array(Oid),
   /** Repo-relative POSIX path of this attempt's hand-over record. */
   handoff_path: z.string().min(1),

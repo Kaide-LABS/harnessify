@@ -281,6 +281,13 @@ export interface TurnRequest {
    * build their session argv; an adapter whose support is none ignores it.
    */
   readonly session?: TurnSession;
+  /**
+   * Resumed turns only: the commit the turn first started from (the previous turn's `head_after`, or the phase's first `head_before`). The record is
+   * then reconciled from here instead of from the HEAD at spawn, so commits a cut-off attempt already made count as this turn's work (its
+   * `artifacts_read` are hashed here, `commits` run from here). Absent = reconcile from HEAD at spawn, as for every ordinary turn. Set only when
+   * those commits were shown to belong to the turn or a person accepted them (`src/dispatch/cut-off-work.ts`). A ProviderAdapter must never read it.
+   */
+  readonly reconcileFrom?: string;
 }
 
 /** The raw result of spawning a child process, before any provider-specific interpretation. */

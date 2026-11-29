@@ -13,7 +13,7 @@ import type { BabyPrd } from "../domain/intake.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
-import { commitPaths, revParse } from "../verify/git.ts";
+import { commitPaths, commitSummaries, revParse } from "../verify/git.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { NO_EXPLICIT_KEYS, applyFeatureFlags, describeFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
@@ -121,6 +121,11 @@ export interface OsaCommandOptions {
   readonly resumeBuild?: boolean;
   /** With `resumeBuild`: a provider session id to reopen for the unfinished build turn (for a run recorded without one). Unused when the build is not carried on at a turn. */
   readonly resumeSessionId?: string;
+  /**
+   * With `resumeBuild`: the full HEAD commit id a person reviewed and accepts as the unfinished turn's own work, for commits OSA cannot show belong to
+   * it (see `../dispatch/cut-off-work.ts`). Unused, and the warnings say so, when there is nothing to accept.
+   */
+  readonly resumeAcceptHead?: string;
   /**
    * For the post-spec gate: proceed only if zero risky assumptions (default --yes behaviour); with this flag, proceed regardless
    * of risky items and record them in the report/summary. `--accept-risky` without `--yes` is a usage error (exit 2).
@@ -967,11 +972,15 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           totalPhases: carried.spec.totalPhases,
           plan: slotPlan(),
           ...(opts.resumeSessionId !== undefined ? { sessionId: opts.resumeSessionId } : {}),
+          ...(opts.resumeAcceptHead !== undefined ? { acceptCutOffHead: opts.resumeAcceptHead } : {}),
         })
       : null;
-  const turnResume = buildResume?.kind === "drive" ? buildResume.turnResume : undefined;
+  let turnResume = buildResume?.kind === "drive" ? buildResume.turnResume : undefined;
   if (opts.resumeSessionId !== undefined && buildResume !== null && buildResume.kind !== "refused" && (turnResume === undefined || turnResume.unfinished === null)) {
     warnings.push("The session id you gave was not used: the build was not carried on at an unfinished turn, so there was no conversation to reopen.");
+  }
+  if (opts.resumeAcceptHead !== undefined && buildResume !== null && buildResume.kind !== "refused" && turnResume?.cutOff?.acceptedByPerson !== true) {
+    warnings.push("The commit id you accepted was not used: the build had no commits of an unfinished turn that OSA could not show were that turn's own.");
   }
   if (buildResume === null) {
     try {
@@ -984,6 +993,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     }
   } else if (buildResume.kind === "refused") {
     await searcher.close();
+    // Recorded so the run stays resumable: the person can fix what the refusal names, or accept the commits it lists, and call osa_build again.
+    await events.emit("build_resume_refused", { reason: buildResume.reason });
     return {
       ...base,
       generated_at: new Date().toISOString(),
@@ -1007,7 +1018,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         const existing = await readFile(repoRelToAbs(opts.repoDir, ctxRel), "utf8");
         if (!existing.includes(carriedCorrections.trim())) {
           await writeFile(repoRelToAbs(opts.repoDir, ctxRel), existing.trimEnd() + carriedCorrections, "utf8");
-          await commitPaths(opts.repoDir, `chore: assumption corrections added to the phase context for OSA run ${runId}`, [step14DirRel(runId)]);
+          const headBefore = await revParse(opts.repoDir, "HEAD");
+          const headAfter = await commitPaths(opts.repoDir, `chore: assumption corrections added to the phase context for OSA run ${runId}`, [step14DirRel(runId)]);
+          // OSA's own commit moved HEAD after the resume was planned; the plan follows it so the counted commits still end at HEAD.
+          const planned = turnResume?.cutOff;
+          if (turnResume !== undefined && planned !== undefined && planned.head === headBefore && headAfter !== headBefore) {
+            turnResume = { ...turnResume, cutOff: { ...planned, head: headAfter, commits: [...planned.commits, headAfter] } };
+          }
         }
       } catch (err) {
         warnings.push(`The assumption corrections could not be added to the phase context (${err instanceof Error ? err.message : String(err)}); the builder may not see them.`);
@@ -1034,9 +1051,25 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         warnings.push(`The build was carried on after every turn of phase ${String(k + 1)} had finished: ${kept}`);
       } else {
         const reopened = unfinished.reopen !== null;
+        const cutOff = turnResume.cutOff;
+        const counted =
+          cutOff === undefined
+            ? ""
+            : cutOff.acceptedByPerson
+              ? ` ${String(cutOff.commits.length)} commit(s) since the turn first started are counted as its work.`
+              : ` ${String(cutOff.commits.length)} commit(s) since the turn first started are counted as its work: OSA's record of where each attempt stopped shows they are the turn's own.`;
+        if (cutOff?.acceptedByPerson === true) {
+          const accepted = await commitSummaries(opts.repoDir, cutOff.unproven);
+          const list = accepted.map((c) => `${c.id} ${c.subject}`).join("; ");
+          warnings.push(
+            `A person accepted ${String(accepted.length)} commit(s) as the work of the cut-off turn ${String(unfinished.slotIndex + 1)} of phase ${String(k + 1)}, because OSA could not show they were its own (${cutOff.why ?? "unproven"}): ${list}. ` +
+              `They were accepted by naming HEAD ${cutOff.unproven.at(-1) ?? cutOff.head}; the turn's record, checks and reviewer diff start at ${cutOff.base}.`,
+          );
+          await events.emit("build_turn_commits_accepted", { phase: k + 1, slot_index: unfinished.slotIndex, accepted_by: "person", head: cutOff.unproven.at(-1) ?? cutOff.head, base: cutOff.base, commits: [...cutOff.unproven], why: cutOff.why });
+        }
         const reason = reopened ? unfinished.cutOffReason : (unfinished.notReopenedReason ?? "the turn had not started");
         warnings.push(
-          `The build was carried on at turn ${String(unfinished.slotIndex + 1)} of phase ${String(k + 1)}: ${kept} ` +
+          `The build was carried on at turn ${String(unfinished.slotIndex + 1)} of phase ${String(k + 1)}: ${kept}${counted} ` +
             (reopened ? "The unfinished turn reopened its earlier conversation." : `The unfinished turn ran in a new session: ${reason}.`),
         );
         await events.emit("build_turn_resumed", { phase: k + 1, slot_index: unfinished.slotIndex, reopened, reason });

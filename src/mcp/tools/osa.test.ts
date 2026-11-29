@@ -1510,6 +1510,16 @@ test("feature D: a correction target that matches nothing, or two different corr
   await waitForJobs();
 });
 
+test("osa_build's accept_cut_off_head: only a full lower-case commit id is accepted, and the tool description says it is for the person to set", () => {
+  const base = { repo_dir: "/tmp/x", run_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6", spec_sha256: "a".repeat(64), decision: "lock" as const };
+  const id = "0123456789abcdef0123456789abcdef01234567";
+  assert.equal(BuildInput.parse({ ...base }).accept_cut_off_head, undefined);
+  assert.equal(BuildInput.parse({ ...base, accept_cut_off_head: ` ${id} ` }).accept_cut_off_head, id);
+  for (const bad of ["abc1234", "HEAD", id.toUpperCase(), `${id}0000000000000000000000000000000000000000000000`, "   "]) assert.throws(() => BuildInput.parse({ ...base, accept_cut_off_head: bad }), `${bad} is not a full commit id`);
+  assert.match(BUILD_TOOL_DESCRIPTION, /accept_cut_off_head/);
+  assert.match(BUILD_TOOL_DESCRIPTION, /never set it yourself/);
+});
+
 // ---- Phase 3: session_id on osa_build (reopen a provider conversation for the unfinished build turn) ----
 
 test("osa_build's session_id: accepted and trimmed, an empty or overlong one is rejected, and the tool description says what it does", () => {

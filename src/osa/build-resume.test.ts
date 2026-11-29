@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { tempGitRepo } from "./fixtures.test.ts";
 import { lastFinishedPhase, phaseBoundaryMessage, planBuildResume } from "./build-resume.ts";
 import type { TurnPlan } from "../dispatch/plan.ts";
-import { upsertTurnLedgerEntry } from "../dispatch/turn-ledger.ts";
+import type { TurnLedgerEntry } from "../dispatch/turn-ledger.ts";
+import { readTurnLedger, upsertTurnLedgerEntry } from "../dispatch/turn-ledger.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
 import { writeHandoffRecord } from "../domain/relay.ts";
 import { handoffPath } from "../util/paths.ts";
@@ -122,6 +123,7 @@ async function stalledInPhase2(): Promise<{ repo: string; boundary: string; head
     session: { support: "caller-chosen", id: "00000000-0000-4000-8000-000000000001", mode: "create" },
     state: "stopped",
     head_before: boundary,
+    head_after: head,
     commits: [head],
     handoff_path: `.osa/runs/${PHASE2_RUN}/handoff/2/000-executor-claude-code.json`,
     failure_kind: "stalled",
@@ -293,4 +295,119 @@ test("operator session id: one that contradicts the id the ledger recorded for t
   const same = await planBuildResume({ ...input(repo), plan: TURN_PLAN, sessionId: "00000000-0000-4000-8000-000000000001" });
   assert.ok(same.kind === "drive");
   assert.equal(git(repo, "rev-parse", "HEAD"), head);
+});
+
+// ---- commits the unfinished turn made since it first started ------------------------------------------------------------------------------
+
+async function ledgerEntryOf(repo: string): Promise<TurnLedgerEntry> {
+  return ((await readTurnLedger(repo, RUN))?.entries ?? [])[0] as TurnLedgerEntry;
+}
+
+/** What a crash leaves for the stalled turn: its entry as written before the spawn, with no recorded stop. */
+async function crashedInPhase2(): Promise<{ repo: string; boundary: string; head: string }> {
+  const s = await stalledInPhase2();
+  const { head_after: _gone, ...rest } = await ledgerEntryOf(s.repo);
+  await upsertTurnLedgerEntry(s.repo, RUN, { ...rest, state: "started", failure_kind: null, ended_at: null });
+  return s;
+}
+
+/** The stalled turn's stop was recorded, and someone committed after it. */
+async function movedInPhase2(): Promise<{ repo: string; boundary: string; head: string }> {
+  const s = await stalledInPhase2();
+  const head = await commit(s.repo, "src/by-hand.txt", "by hand\n", "fix typo by hand");
+  return { ...s, head };
+}
+
+/** Slot 0 finished (a record on the branch); slot 1 committed after it; there is no ledger. */
+async function preChangeWithCutOffCommit(): Promise<{ repo: string; boundary: string; head: string; slot0Head: string }> {
+  const s = await preChangePhase2();
+  const head = await commit(s.repo, "src/phase2-b.txt", "b\n", "phase 2 turn 1 part");
+  return { ...s, slot0Head: s.head, head };
+}
+
+const unprovable = [
+  ["a crash or restart with no recorded stop", crashedInPhase2, /never saw attempt 0 of this turn stop/],
+  ["HEAD moved after the recorded stop", movedInPhase2, /HEAD moved after OSA recorded where the last attempt of this turn stopped/],
+  ["a run recorded before the ledger existed", preChangeWithCutOffCommit, /no record of an attempt/],
+] as const;
+
+for (const [name, make, why] of unprovable) {
+  test(`${name}: the resume is refused before anything runs, lists the commits and how to accept them, and changes nothing`, async () => {
+    const s = await make();
+    const slots = name.startsWith("a run recorded") ? [slotOf("executor", "codex-cli"), slotOf("executor", "claude-code"), slotOf("reviewer", "codex-cli")] : TURN_PLAN;
+    const before = repoState(s.repo);
+    const plan = await planBuildResume({ ...input(s.repo), plan: slots });
+    assert.equal(plan.kind, "refused", JSON.stringify(plan));
+    const reason = plan.kind === "refused" ? plan.reason : "";
+    assert.match(reason, why);
+    assert.match(reason, /cannot be shown to be its own work/);
+    assert.match(reason, new RegExp(`- ${s.head.slice(0, 7)}[0-9a-f]* `), "the HEAD commit is listed by its short id");
+    assert.match(reason, /- [0-9a-f]{7,} (phase 2 turn 1|fix typo by hand|phase 2 turn 1 part)/, "with its subject");
+    assert.match(reason, new RegExp(`accept_cut_off_head set to the current HEAD commit id ${s.head}`));
+    assert.match(reason, /nothing was run and nothing was changed/);
+    assert.equal(repoState(s.repo), before, "HEAD, refs, index and working tree are as they were");
+  });
+
+  test(`${name}: naming the HEAD that was reviewed accepts the commits, and nothing is changed`, async () => {
+    const s = await make();
+    const slots = name.startsWith("a run recorded") ? [slotOf("executor", "codex-cli"), slotOf("executor", "claude-code"), slotOf("reviewer", "codex-cli")] : TURN_PLAN;
+    const before = repoState(s.repo);
+    const plan = await planBuildResume({ ...input(s.repo), plan: slots, acceptCutOffHead: s.head });
+    assert.ok(plan.kind === "drive", JSON.stringify(plan));
+    const work = plan.turnResume?.cutOff;
+    assert.equal(work?.acceptedByPerson, true);
+    assert.equal(work?.head, s.head);
+    assert.ok((work?.unproven.length ?? 0) > 0);
+    assert.equal(repoState(s.repo), before);
+  });
+
+  test(`${name}: a stale or wrong commit id is refused, listing the commits again`, async () => {
+    const s = await make();
+    const slots = name.startsWith("a run recorded") ? [slotOf("executor", "codex-cli"), slotOf("executor", "claude-code"), slotOf("reviewer", "codex-cli")] : TURN_PLAN;
+    const stale = git(s.repo, "rev-parse", "HEAD~1");
+    for (const given of [stale, "0".repeat(40)]) {
+      const before = repoState(s.repo);
+      const plan = await planBuildResume({ ...input(s.repo), plan: slots, acceptCutOffHead: given });
+      assert.equal(plan.kind, "refused", JSON.stringify(plan));
+      const reason = plan.kind === "refused" ? plan.reason : "";
+      assert.ok(reason.includes(`The commit id you gave (${given}) was not accepted: it is not the current HEAD (${s.head})`), reason);
+      assert.match(reason, /^The commit id you gave[\s\S]*- [0-9a-f]{7,} /);
+      assert.equal(repoState(s.repo), before);
+    }
+  });
+}
+
+test("commits the ledger shows are the cut-off turn's need no acceptance, and an id given anyway changes nothing", async () => {
+  const { repo, head } = await stalledInPhase2();
+  const plain = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.ok(plain.kind === "drive");
+  assert.equal(plain.turnResume?.cutOff?.commits.length, 1);
+  assert.deepStrictEqual(plain.turnResume?.cutOff?.unproven, []);
+  assert.equal(plain.turnResume?.cutOff?.acceptedByPerson, false);
+  const given = await planBuildResume({ ...input(repo), plan: TURN_PLAN, acceptCutOffHead: head });
+  assert.ok(given.kind === "drive");
+  assert.equal(given.turnResume?.cutOff?.acceptedByPerson, false, "nothing was unproven, so nothing was accepted");
+});
+
+test("a cut-off turn with no commits since it started needs nothing, whatever the ledger records", async () => {
+  const { repo, boundary } = await buildUpTo(1);
+  await upsertTurnLedgerEntry(repo, RUN, {
+    phase: 2,
+    phase_run_id: PHASE2_RUN,
+    turn_index: 0,
+    slot_index: 0,
+    archetype: "executor",
+    provider: "claude-code",
+    session: { support: "none", id: null, mode: "none" },
+    state: "started",
+    head_before: boundary,
+    commits: [],
+    handoff_path: `.osa/runs/${PHASE2_RUN}/handoff/2/000-executor-claude-code.json`,
+    failure_kind: null,
+    started_at: "2026-01-01T00:00:00.000Z",
+    ended_at: null,
+  });
+  const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.ok(plan.kind === "drive", JSON.stringify(plan));
+  assert.equal(plan.turnResume?.cutOff, undefined);
 });

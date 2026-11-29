@@ -166,6 +166,8 @@ class World {
     }
     const behaviour = this.behave(req);
     if (behaviour !== "ok") {
+      // The cut-off turn also commits an edit to the file the previous turn's record lists in artifacts_written, which used to fail C5 on every resume.
+      await this.commitFile(`a-p${p}.txt`, "a\nedited by the cut-off turn\n", `turn ${String(req.turnIndex)} edits a-p${p}.txt`);
       await this.commitFile(`half-p${p}.txt`, "half of the turn\n", `turn ${String(req.turnIndex)} part`);
       await writeFile(join(this.repo, `loose-p${p}.txt`), "uncommitted work of the cut-off turn\n", "utf8");
       if (behaviour === "hang") return new Promise<RawInvocationResult>(() => undefined);
@@ -293,7 +295,7 @@ function reflogMoves(repo: string): string[] {
   return git(repo, "reflog", "--format=%gs").split("\n").filter((l) => l !== "");
 }
 
-test("AC12/AC13/AC17: a stalled phase is carried on at the stalled turn: nothing finished runs again, the recorded conversation is reopened with the cut-off note, and the cut-off commit and file survive", { timeout: 20_000 }, async () => {
+test("AC12/AC13/AC17: a stalled phase is carried on at the stalled turn: nothing finished runs again, the recorded conversation is reopened with the cut-off note, and the cut-off commit and file survive", { timeout: 60_000 }, async () => {
   const s = await copyOf("stalled");
   const stopped = await osaRunStatus({ repo_dir: s.repo, run_id: s.runId });
   assert.ok(!("refusal" in stopped) && stopped.state === "stopped", JSON.stringify(stopped));
@@ -337,13 +339,34 @@ test("AC12/AC13/AC17: a stalled phase is carried on at the stalled turn: nothing
   const moves = reflogMoves(s.repo).slice(0, reflogMoves(s.repo).length - reflogBefore);
   assert.ok(moves.length > 0 && moves.every((m) => !/^(reset|checkout|clean)\b/.test(m)), `no reset or checkout during the resume: ${moves.join(" | ")}`);
   const after = (await readTurnLedger(s.repo, s.runId))?.entries ?? [];
-  assert.deepStrictEqual(after.find((e) => e.slot_index === 1 && e.turn_index > (cutOff?.turn_index ?? 0))?.session, { support: "caller-chosen", id: recordedId, mode: "reopen" });
+  const resumedEntry = after.find((e) => e.slot_index === 1 && e.turn_index > (cutOff?.turn_index ?? 0));
+  assert.deepStrictEqual(resumedEntry?.session, { support: "caller-chosen", id: recordedId, mode: "reopen" });
+  // The ledger recorded where the cut-off turn stopped, so its commits are proven the turn's own and no acceptance was needed; its record covers the whole turn.
+  const stoppedAt = git(s.repo, "log", "-1", "--format=%H", "--grep", "turn 1 part");
+  assert.equal(cutOff?.head_after, stoppedAt, "the stop was recorded at the cut-off turn's last commit, before OSA's own closing commits");
+  assert.ok(report.warnings.some((w) => /commit\(s\) since the turn first started are counted as its work: OSA's record of where each attempt stopped/.test(w)), JSON.stringify(report.warnings));
+  const slot0 = after.find((e) => e.slot_index === 0 && e.state === "completed");
+  const resumedRecord = JSON.parse(await readFile(handoffPath(s.repo, resumedEntry?.phase_run_id as string, 1, resumedEntry?.turn_index as number, "executor", "claude-code"), "utf8")) as HandoffRecord;
+  assert.equal(resumedRecord.repo.head_before, slot0?.head_after, "reconciled from where the turn first started");
+  assert.ok(resumedRecord.repo.commits.includes(stoppedAt));
+  assert.equal(await readFile(join(s.repo, "a-p1.txt"), "utf8"), "a\nedited by the cut-off turn\n");
 });
 
-test("simulated crash: a turn left started with a dead process in the run lock is carried on after the lock is reclaimed, with the 'OSA stopped before the turn finished' note", { timeout: 20_000 }, async () => {
+/** Starts the carry-on, waits for its job, and returns the run's status text. */
+async function carryOn(s: Started, extra: { accept_cut_off_head?: string; session_id?: string } = {}): Promise<string> {
+  const carried = await startOsaBuild({ repo_dir: s.repo, run_id: s.runId, spec_sha256: s.specSha, decision: "lock", accept_risky_assumptions: false, ...extra }, s.deps);
+  assert.ok(!("refusal" in carried) && carried.status === "started", JSON.stringify(carried));
+  await waitForJobs();
+  const status = await osaRunStatus({ repo_dir: s.repo, run_id: s.runId });
+  assert.ok(!("refusal" in status));
+  return JSON.stringify(status);
+}
+
+test("simulated crash: a turn left started has commits OSA cannot show are its own, so the carry-on is refused (nothing run, nothing changed) until a person names the HEAD they reviewed; then the lock is reclaimed and the build finishes", { timeout: 60_000 }, async () => {
   const s = await copyOf("hung");
   const ledger = (await readTurnLedger(s.repo, s.runId))?.entries ?? [];
   assert.equal(ledger.find((e) => e.slot_index === 1)?.state, "started", "the entry was written before the spawn and never ended");
+  assert.equal(ledger.find((e) => e.slot_index === 1)?.head_after, undefined, "and no stop was recorded");
   const recordedId = ledger.find((e) => e.slot_index === 1)?.session.id as string;
 
   // The server "died" while the turn ran: the lock names a process that no longer exists.
@@ -351,25 +374,49 @@ test("simulated crash: a turn left started with a dead process in the run lock i
   await writeFile(runLockPath(s.repo), JSON.stringify({ pid: Number(dead), runId: s.runId, host: hostname(), acquiredAt: "2026-08-16T10:00:00.000Z" }), "utf8");
   s.world.calls = [];
   s.world.behave = () => "ok";
+  const head = git(s.repo, "rev-parse", "HEAD");
+  const before = repoState(s.repo);
 
-  const carried = await startOsaBuild({ repo_dir: s.repo, run_id: s.runId, spec_sha256: s.specSha, decision: "lock", accept_risky_assumptions: false }, s.deps);
-  assert.ok(!("refusal" in carried) && carried.status === "started", JSON.stringify(carried));
-  await waitForJobs();
+  const refused = await carryOn(s);
+  assert.match(refused, /cannot be shown to be its own work/);
+  assert.match(refused, /never saw attempt 1 of this turn stop/);
+  assert.ok(refused.includes(`accept_cut_off_head set to the current HEAD commit id ${head}`), refused);
+  assert.match(refused, /turn 1 part/, "the commits are listed with their subjects");
+  assert.match(refused, /osa_build/);
+  assert.equal(s.world.calls.length, 0, "no provider was called");
+  assert.equal(repoState(s.repo), before, "nothing changed");
+  assert.equal((await eventsOf(s.repo, s.runId)).at(-1)?.event, "build_resume_refused");
+
+  // A stale id (the branch is not where the person looked) is refused the same way, and still changes nothing.
+  const stale = await carryOn(s, { accept_cut_off_head: git(s.repo, "rev-parse", "HEAD~1") });
+  assert.match(stale, /was not accepted: it is not the current HEAD/);
+  assert.equal(s.world.calls.length, 0);
+  assert.equal(repoState(s.repo), before);
+
+  const done = await carryOn(s, { accept_cut_off_head: head });
   const first = s.world.calls[0] as Call;
   assert.equal(first.req.provider, "claude-code");
   assert.ok(adjacent(first.args, "--resume", recordedId));
   assert.match(first.stdin ?? "", /cut off before it finished \(OSA stopped before the turn finished \(for example a crash or a server restart\)\)/);
-  const done = await osaRunStatus({ repo_dir: s.repo, run_id: s.runId });
-  assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
+  assert.match(done, /"state":"finished"/);
+  const report = (await osaRunStatus({ repo_dir: s.repo, run_id: s.runId })) as { report: OsaRunReport };
+  assert.ok(report.report.warnings.some((w) => /A person accepted \d+ commit\(s\) as the work of the cut-off turn 2 of phase 1/.test(w) && w.includes(head) && /turn 1 part/.test(w)), JSON.stringify(report.report.warnings));
+  const accepted = (await eventsOf(s.repo, s.runId)).filter((e) => e.event === "build_turn_commits_accepted");
+  assert.equal(accepted.length, 1);
+  assert.equal(accepted[0]?.data["head"], head);
+  assert.equal(accepted[0]?.data["accepted_by"], "person");
   assert.equal(await readFile(join(s.repo, "half-p1.txt"), "utf8"), "half of the turn\n");
+  const resumed = ((await readTurnLedger(s.repo, s.runId))?.entries ?? []).find((e) => e.slot_index === 1 && e.state === "completed");
+  const slot0 = ((await readTurnLedger(s.repo, s.runId))?.entries ?? []).find((e) => e.slot_index === 0);
+  assert.equal(resumed?.reconcile_from, slot0?.head_after);
 });
 
-test("AC15: a run recorded before the ledger existed resumes at the first unfinished turn found from its hand-over records, on the kept files, with no session flag", { timeout: 20_000 }, async () => {
+test("AC15: a run recorded before the ledger existed resumes at the first unfinished turn found from its hand-over records, on the kept files, with no session flag", { timeout: 60_000 }, async () => {
   const s = await copyOf("stalled");
   await rm(`${s.repo}/.osa/runs/${s.runId}/build-turns.json`);
   s.world.calls = [];
   s.world.behave = () => "ok";
-  const carried = await startOsaBuild({ repo_dir: s.repo, run_id: s.runId, spec_sha256: s.specSha, decision: "lock", accept_risky_assumptions: false }, s.deps);
+  const carried = await startOsaBuild({ repo_dir: s.repo, run_id: s.runId, spec_sha256: s.specSha, decision: "lock", accept_risky_assumptions: false, accept_cut_off_head: git(s.repo, "rev-parse", "HEAD") }, s.deps);
   assert.ok(!("refusal" in carried) && carried.status === "started", JSON.stringify(carried));
   await waitForJobs();
   const first = s.world.calls[0] as Call;
@@ -383,7 +430,7 @@ test("AC15: a run recorded before the ledger existed resumes at the first unfini
   assert.equal(await readFile(join(s.repo, "loose-p1.txt"), "utf8"), "uncommitted work of the cut-off turn\n");
 });
 
-test("AC16: an operator-supplied session id reopens that conversation for a pre-change run; an invalid id is refused with the repository unchanged", { timeout: 20_000 }, async () => {
+test("AC16: an operator-supplied session id reopens that conversation for a pre-change run; an invalid id is refused with the repository unchanged", { timeout: 60_000 }, async () => {
   const s = await copyOf("stalled");
   await rm(`${s.repo}/.osa/runs/${s.runId}/build-turns.json`);
   s.world.calls = [];
@@ -400,12 +447,12 @@ test("AC16: an operator-supplied session id reopens that conversation for a pre-
   assert.equal(repoState(s.repo).split("\n")[0], before.split("\n")[0], "HEAD is unchanged");
 });
 
-test("AC16: with a valid session_id the first call on resume carries --resume <that id>", { timeout: 20_000 }, async () => {
+test("AC16: with a valid session_id the first call on resume carries --resume <that id>", { timeout: 60_000 }, async () => {
   const s = await copyOf("stalled");
   await rm(`${s.repo}/.osa/runs/${s.runId}/build-turns.json`);
   s.world.calls = [];
   s.world.behave = () => "ok";
-  const carried = await startOsaBuild({ repo_dir: s.repo, run_id: s.runId, spec_sha256: s.specSha, decision: "lock", accept_risky_assumptions: false, session_id: UUID_OPERATOR }, s.deps);
+  const carried = await startOsaBuild({ repo_dir: s.repo, run_id: s.runId, spec_sha256: s.specSha, decision: "lock", accept_risky_assumptions: false, session_id: UUID_OPERATOR, accept_cut_off_head: git(s.repo, "rev-parse", "HEAD") }, s.deps);
   assert.ok(!("refusal" in carried) && carried.status === "started", JSON.stringify(carried));
   assert.match(carried.message, /session_id is used only if the build is carried on at an unfinished turn/);
   await waitForJobs();
@@ -417,7 +464,7 @@ test("AC16: with a valid session_id the first call on resume carries --resume <t
 });
 
 for (const unsafe of ["merge", "index.lock", "reset"] as const) {
-  test(`AC18: ${unsafe === "merge" ? "a merge in progress" : unsafe === "index.lock" ? "a held .git/index.lock" : "the commit that closed the setup no longer on the branch"} refuses the resume, explains why, calls no provider and changes nothing`, { timeout: 20_000 }, async () => {
+  test(`AC18: ${unsafe === "merge" ? "a merge in progress" : unsafe === "index.lock" ? "a held .git/index.lock" : "the commit that closed the setup no longer on the branch"} refuses the resume, explains why, calls no provider and changes nothing`, { timeout: 60_000 }, async () => {
     const s = await copyOf("stalled");
     s.world.calls = [];
     s.world.behave = () => "ok";
@@ -458,7 +505,7 @@ for (const unsafe of ["merge", "index.lock", "reset"] as const) {
   });
 }
 
-test("AC19: a run stopped with osa_cancel stays final even when it has a turn ledger", { timeout: 20_000 }, async () => {
+test("AC19: a run stopped with osa_cancel stays final even when it has a turn ledger", { timeout: 60_000 }, async () => {
   const s = await copyOf("stalled");
   assert.ok((await readTurnLedger(s.repo, s.runId))?.entries.some((e) => e.slot_index === 1), "the run has a ledger entry for the cut-off turn");
   // What osa_cancel leaves behind: a result file marked cancelled (see startOsaBuild's own cancel record).

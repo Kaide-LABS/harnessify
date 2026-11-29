@@ -194,6 +194,7 @@ async function interruptedPhase(root: string): Promise<Interrupted> {
     session: { support: "caller-chosen", id: RECORDED, mode: "create" },
     state: "stopped",
     head_before: slot0Head,
+    head_after: cutOffCommit,
     commits: [cutOffCommit],
     handoff_path: toRepoRelPosix(repo, handoffPath(repo, RUN_ID, 1, 1, "executor", "claude-code")),
     failure_kind: "stalled",
@@ -205,6 +206,20 @@ async function interruptedPhase(root: string): Promise<Interrupted> {
   const planned = await planTurnResumeFromLedger({ repoDir: repo, osaRunId: OSA_RUN_ID, phase: 1, plan: planTurnSequence(config(repo)) });
   assert.ok(planned !== null && !("refused" in planned));
   return { repo, base, slot0Head, cutOffCommit, baseRefs, aRef, turnResume: planned };
+}
+
+/**
+ * More commits by the cut-off turn after the phase was planned: its ledger entry is told where it really stopped, and the phase is planned again,
+ * so the commits are the turn's (a plan made at another HEAD is not run).
+ */
+async function stoppedLater(it: Interrupted): Promise<Interrupted> {
+  const ledger = await readTurnLedger(it.repo, OSA_RUN_ID);
+  const stalled = ledger?.entries.find((e) => e.turn_index === 1) as TurnLedgerEntry;
+  const head = await git(it.repo, ["rev-parse", "HEAD"]);
+  await upsertTurnLedgerEntry(it.repo, OSA_RUN_ID, { ...stalled, head_after: head, commits: [...stalled.commits, head] });
+  const planned = await planTurnResumeFromLedger({ repoDir: it.repo, osaRunId: OSA_RUN_ID, phase: 1, plan: planTurnSequence(config(it.repo)) });
+  assert.ok(planned !== null && !("refused" in planned));
+  return { ...it, turnResume: planned };
 }
 
 async function withRoot<T>(fn: (root: string) => Promise<T>): Promise<T> {
@@ -451,11 +466,12 @@ const A_DIRTY = "a, edited by the cut-off turn\n";
 
 test("AC17: after a continuity failure of the resumed attempt, the retry sees every uncommitted change the cut-off turn left, as it was", { timeout: 20_000 }, async () => {
   await withRoot(async (root) => {
-    const it = await interruptedPhase(root);
+    const planned0 = await interruptedPhase(root);
     // Besides its commit and loose.txt, the cut-off turn committed gone.txt and then deleted it, and left uncommitted edits to half.txt and
     // to a.txt (which the previous turn's record lists in artifacts_written). A file git ignores and OSA's own .osa/ files sit next to them
     // and must be neither committed nor destroyed.
-    await commitFile(it.repo, "gone.txt", "deleted by the cut-off turn\n", "turn 1 part 2");
+    await commitFile(planned0.repo, "gone.txt", "deleted by the cut-off turn\n", "turn 1 part 2");
+    const it = await stoppedLater(planned0);
     await rm(join(it.repo, "gone.txt"));
     await writeFile(join(it.repo, "half.txt"), HALF_DIRTY, "utf8");
     await writeFile(join(it.repo, "a.txt"), A_DIRTY, "utf8");
@@ -501,10 +517,12 @@ test("AC17: after a continuity failure of the resumed attempt, the retry sees ev
     );
     assert.match(calls[1]?.stdin ?? "", /work from before the interruption is kept/);
 
-    // The retry's record is reconciled from where the resume began, as before: the cut-off turn's commits are not counted as its work.
+    // The retry's record is reconciled from where the turn first started (the previous turn's head_after), so the cut-off turn's commit is part of
+    // it; the reset above still stopped at where the resume began, which is why that commit is still there.
     const retryRecord = JSON.parse(await readFile(handoffPath(it.repo, RUN_ID, 1, 3, "executor", "claude-code"), "utf8")) as HandoffRecord;
-    assert.equal(retryRecord.repo.head_before, resumeBaseline);
-    assert.ok(!retryRecord.repo.commits.includes(it.cutOffCommit));
+    assert.equal(retryRecord.repo.head_before, it.slot0Head);
+    assert.notEqual(it.slot0Head, resumeBaseline);
+    assert.ok(retryRecord.repo.commits.includes(it.cutOffCommit));
 
     // The reviewer's diff covers the restored work; ignored files and .osa/ were never committed and are still there.
     const reviewer = calls.at(-1) as Call;
@@ -519,10 +537,11 @@ test("AC17: after a continuity failure of the resumed attempt, the retry sees ev
 
 test("AC17: the retry gets the cut-off turn's uncommitted files back byte for byte under core.autocrlf=true and .gitattributes eol rules", { timeout: 20_000 }, async () => {
   await withRoot(async (root) => {
-    const it = await interruptedPhase(root);
-    await git(it.repo, ["config", "core.autocrlf", "true"]);
-    await commitFile(it.repo, ".gitattributes", "*.crlf text eol=crlf\n*.lf text eol=lf\n*.dat binary\n", "turn 1 part 2");
-    await commitFile(it.repo, "tracked.crlf", "tracked\n", "turn 1 part 3");
+    const planned0 = await interruptedPhase(root);
+    await git(planned0.repo, ["config", "core.autocrlf", "true"]);
+    await commitFile(planned0.repo, ".gitattributes", "*.crlf text eol=crlf\n*.lf text eol=lf\n*.dat binary\n", "turn 1 part 2");
+    await commitFile(planned0.repo, "tracked.crlf", "tracked\n", "turn 1 part 3");
+    const it = await stoppedLater(planned0);
     const before: Record<string, Buffer> = {
       "loose.txt": Buffer.from("uncommitted work of turn 1\nwith LF endings\n"),
       "half.txt": Buffer.from("half of turn 1\nedited, LF, not committed\n"),
