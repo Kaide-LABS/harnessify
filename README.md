@@ -138,7 +138,7 @@ Known limitations:
 
 ### Build-turn sessions
 
-Before each build turn starts, OSA records the turn's slot, provider, conversation (session) id, state and starting commit in `.osa/runs/<run-id>/build-turns.json`. The entry is written and flushed to disk before the provider process is started, and updated when the turn ends (`completed`, `failed`, or `stopped` for a stall or ceiling stop, with the commits it made). A turn that OSA never saw finish, because OSA itself was killed, stays `started`; that is how the next phase of this work finds the unfinished turn. Every attempt (a retry after a network outage, a missing hand-over record or a continuity failure) gets its own entry and its own new session id. `resume-state.json` is not changed.
+Before each build turn starts, OSA records the turn's slot, provider, conversation (session) id, state and starting commit in `.osa/runs/<run-id>/build-turns.json`. The entry is written and flushed to disk before the provider process is started, and updated when the turn ends (`completed`, `failed`, or `stopped` for a stall or ceiling stop, with the commits it made). A turn that OSA never saw finish, because OSA itself was killed, stays `started`; that is how a resume finds the unfinished turn (see below). Every attempt (a retry after a network outage, a missing hand-over record or a continuity failure) gets its own entry and its own new session id. `resume-state.json` is not changed.
 
 | Provider | Session support | Flag used | Verified against (installed help) |
 |---|---|---|---|
@@ -150,9 +150,20 @@ Before each build turn starts, OSA records the turn's slot, provider, conversati
 
 The table is the `SESSION_SUPPORT` constant in `src/adapters/session-support.ts` (checked on 2026-11-29 with `--help` and `--version` only); re-check it when a provider CLI is upgraded.
 
-- A provider marked `none` starts a new session for each turn, with no session flag. When a turn is resumed (the next phase of this work), such a provider runs in a new session on the kept files, with a note saying so.
+- A provider marked `none` starts a new session for each turn, with no session flag. When a turn is resumed (see below), such a provider runs in a new session on the kept files, with a note saying so.
 - OpenCode 1.x does not create a session under a given id. If a turn's `--session` is refused before the provider did any work (no commit, no file change), OSA runs that turn once more with no session; the refused attempt stays in the ledger as `failed` with `failure_kind` `session_rejected`. A refusal after work was done is not retried.
 - Session ids are not secrets, but they identify local conversation files of the provider, and the ledger lives under `.osa/`; keep that directory out of version control.
+
+### Resuming a build at the unfinished turn
+
+An interrupted or errored build is carried on with `osa_build` (same `run_id`, the `spec_sha256` from `osa_status`). A build that stopped part-way through a phase (a stall, the hard ceiling, a provider failure, a crash or a server restart; not a run stopped with `osa_cancel`, which stays final) restarts at the **turn that did not finish**:
+
+- The turns that finished are not run again: their reconciled hand-over records are reused. A turn counts as finished only when its record is completed, its commit is still on the branch and it passes the continuity checks against the turn before it.
+- Nothing is reset, cleaned or checked out. Every commit and every uncommitted file the cut-off turn left stays where it is, and the turn is told so. If a resumed turn then fails the continuity checks, the repository is rewound only to where the resume began, never past the cut-off turn's work.
+- The unfinished turn **reopens its recorded conversation** (`--resume <id>` for `claude-code`, `--session <id>` for `opencode-cli`) with a short fixed note: it was cut off, why, that its work is still in the repository, and that it should carry on and write its hand-over record. When the conversation cannot be reopened (the provider is marked `none`, no id was recorded, a different provider now holds that seat, or the provider refuses the id) only that turn runs in a **new session** on the kept files, with a note saying so. Later turns run normally. OSA records the resume as a `build_turn_resumed` event and says so in the build's warnings.
+- A run recorded before the turn ledger existed has no recorded id: it still resumes at the first unfinished turn, which OSA finds from the phase's hand-over records, in a new session. To reopen a conversation for that turn, pass `session_id` to `osa_build` (a UUID for `claude-code`, a `ses_` id for `opencode-cli`). OSA refuses an id in the wrong format, one for a provider that cannot reopen by id, and one that contradicts the id the run recorded for that turn. `session_id` is ignored, and the warnings say so, when the build is not carried on at a turn.
+
+**Safety check.** Before anything is planned, a read-only check looks at the repository. It refuses, says why and changes nothing (HEAD, refs, index and working tree stay as they were) when: a merge, rebase, cherry-pick, revert or bisect is in progress; `.git/index.lock` exists; the index has unmerged files; HEAD is detached or the branch has no commits; a commit the resume relies on (the commit that closed the phase before, or a finished turn's) is no longer on the branch; or the working tree is missing. What to do: finish or abort the git operation, delete a stale `.git/index.lock` yourself only when no git process is running (OSA never deletes it), switch back to the build branch, then call `osa_build` again.
 
 Provider names accept `claude`/`codex`/`antigravity`/`opencode`/`copilot` as short aliases. **`providers.modelOverrides`** matters if a
 provider CLI's own default model has gone stale (e.g. `{"codex-cli": "gpt-6-luna"}`): it applies to every OSA call and build turn.
