@@ -640,6 +640,35 @@ function spawnMonitored(
       child.stdin?.end();
     }
 
+    // POSIX: the child leads its own process group (`detached`), so a terminal SIGINT or the death of OSA would leave the whole provider tree
+    // running, writing to the repo and spending credits. Kill the group when OSA itself is told to stop or exits, and drop the hooks on settle.
+    let detachExitHooks: () => void = () => undefined;
+    const groupPid = child.pid;
+    if (process.platform !== "win32" && groupPid !== undefined) {
+      const killGroup = (): void => {
+        try {
+          process.kill(-groupPid, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+      };
+      const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+      const onSignal = (sig: NodeJS.Signals): void => {
+        killGroup();
+        detachExitHooks();
+        // Adding a handler cancels the default exit; restore it when nobody else is listening for this signal.
+        if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+      };
+      const handlers = signals.map((sig) => [sig, () => onSignal(sig)] as const);
+      for (const [sig, h] of handlers) process.on(sig, h);
+      process.on("exit", killGroup);
+      detachExitHooks = (): void => {
+        for (const [sig, h] of handlers) process.off(sig, h);
+        process.off("exit", killGroup);
+        detachExitHooks = () => undefined;
+      };
+    }
+
     let ceilingTimer: NodeJS.Timeout | undefined;
     const clearTimers = (): void => {
       if (ceilingTimer !== undefined) clearTimeout(ceilingTimer);
@@ -743,6 +772,7 @@ function spawnMonitored(
       }
       settled = true;
       clearTimers();
+      detachExitHooks();
       if (drainTimer !== undefined) clearTimeout(drainTimer);
       cancelSignal?.removeEventListener("abort", onAbort);
       resolve({
@@ -762,6 +792,7 @@ function spawnMonitored(
       if (relaunchArgs !== null && !settled && stop === undefined && !terminating) {
         settled = true;
         clearTimers();
+        detachExitHooks();
         cancelSignal?.removeEventListener("abort", onAbort);
         resolve(spawnMonitored(o, a, "cmd.exe", relaunchArgs, false, true, startedAt, true));
         return;

@@ -103,11 +103,38 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "semantic": { "baseUrl": "", "model": "", "apiKeyEnv": "OSA_EMBEDDINGS_API_KEY", "candidateLimit": 300 },
                 "cbm": { "binaryPath": "", "workDir": "", "indexMode": "full" } },
   "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
-  "providers": { "independence": "auto", "turnTimeoutMs": 1800000, "textTimeoutMs": 900000 }
+  "providers": { "independence": "auto", "turnTimeoutMs": 7200000, "turnStallMs": 600000, "textTimeoutMs": 900000 }
   // optional: "providers.pair", "providers.seatModels", "providers.models", "providers.rolePins", "providers.modelOverrides",
   //           "agents.implicationProvider", "agents.applicationProvider"  (see "Providers, models and review independence")
 }
 ```
+
+### Build-turn monitoring
+
+A build turn is no longer cut off at a fixed time. It is stopped only after `providers.turnStallMs` (default 600000 = 10 minutes) with no sign of life, or when it reaches `providers.turnTimeoutMs`.
+
+- **`turnTimeoutMs` now means the hard ceiling** on one build turn's total time (default 7200000 = 2 hours, whatever the turn is doing). It used to be a fixed 30-minute turn limit. Existing configs that set it keep loading unchanged, and an explicitly set value now caps each build turn at that value.
+- Both settings range from 1000 to 7200000 ms. A stall window larger than the ceiling means the ceiling decides.
+- Signs of life: process output; changed or new non-ignored repository files (`.osa/` and `node_modules/` are excluded); new commits; growth of the provider's own session log (Claude Code `~/.claude/projects/...` or `CLAUDE_CONFIG_DIR`; the OpenCode data directory; Codex `CODEX_HOME/sessions`; Copilot `COPILOT_HOME`; none for Antigravity); and running child processes of the provider, such as a long silent test suite.
+- Claude Code's JSON output prints only at the end, so its stdout is not relied on.
+- Non-build calls (intake, research, spec, review agents, step 14) still use `textTimeoutMs` as a fixed limit.
+- Cost: a turn that keeps showing activity can run up to the ceiling, 2 hours by default, and a phase has 3 turns, so up to 6 hours of provider time. Lower `providers.turnTimeoutMs` to cap spend.
+
+A stopped turn reports why, for example:
+
+```
+claude-code: The build turn stalled: no sign of life for 10m 0s (stall window 10m 0s), so it was stopped. Last sign of life: file change in the repository (files changed: src/a.ts) at 2026-01-01T09:30:00.000Z.
+claude-code: The build turn hit the hard ceiling of 2h 0m 0s (providers.turnTimeoutMs) and was stopped. Last sign of life: process output (stdout (+120 bytes)) at 2026-01-01T11:29:58.000Z.
+```
+
+On a stop the whole provider process tree is killed (`taskkill /T /F` on Windows, including the `cmd.exe` shim; the process group on Linux and macOS, also when OSA itself is interrupted). Files and commits the turn made are left in place; nothing is reset or deleted.
+
+Known limitations:
+
+- A provider child that never exits (a helper such as an MCP or language server) makes a hung turn look alive until the ceiling.
+- The file-change check looks at the first 2000 changed or untracked non-ignored paths; activity beyond that, or in untracked build-output directories not covered by `.gitignore`, is not distinguished.
+- A stop can kill the provider in the middle of a git write and leave a `.git/index.lock`, a partial commit or a half-written file. OSA does not remove a lock; delete a stale `.git/index.lock` yourself before running again.
+- Session-log locations are best effort and may differ between provider versions; when none is found a long silent turn with no file, commit or child-process activity is stopped at the stall window.
 
 Provider names accept `claude`/`codex`/`antigravity`/`opencode`/`copilot` as short aliases. **`providers.modelOverrides`** matters if a
 provider CLI's own default model has gone stale (e.g. `{"codex-cli": "gpt-6-luna"}`): it applies to every OSA call and build turn.
