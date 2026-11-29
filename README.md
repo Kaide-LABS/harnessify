@@ -134,7 +134,25 @@ Known limitations:
 - A provider child that never exits (a helper such as an MCP or language server) makes a hung turn look alive until the ceiling.
 - The file-change check looks at the first 2000 changed or untracked non-ignored paths; activity beyond that, or in untracked build-output directories not covered by `.gitignore`, is not distinguished.
 - A stop can kill the provider in the middle of a git write and leave a `.git/index.lock`, a partial commit or a half-written file. OSA does not remove a lock; delete a stale `.git/index.lock` yourself before running again.
-- Session-log locations are best effort and may differ between provider versions; when none is found a long silent turn with no file, commit or child-process activity is stopped at the stall window.
+- Session-log locations are best effort and may differ between provider versions; when none is found a long silent turn with no file, commit or child-process activity is stopped at the stall window, and the stop message says that no session log was found (and where OSA looked).
+
+### Build-turn sessions
+
+Before each build turn starts, OSA records the turn's slot, provider, conversation (session) id, state and starting commit in `.osa/runs/<run-id>/build-turns.json`. The entry is written and flushed to disk before the provider process is started, and updated when the turn ends (`completed`, `failed`, or `stopped` for a stall or ceiling stop, with the commits it made). A turn that OSA never saw finish, because OSA itself was killed, stays `started`; that is how the next phase of this work finds the unfinished turn. Every attempt (a retry after a network outage, a missing hand-over record or a continuity failure) gets its own entry and its own new session id. `resume-state.json` is not changed.
+
+| Provider | Session support | Flag used | Verified against (installed help) |
+|---|---|---|---|
+| `claude-code` | caller-chosen (OSA picks a UUID) | `--session-id <uuid>`; `--resume <uuid>` to reopen | claude 2.1.211: `--session-id <uuid>  Use a specific session ID for the conversation (must be a valid UUID)`; `-r, --resume [value]  Resume a conversation by session ID, or open interactive picker with optional search term` |
+| `opencode-cli` | caller-chosen (OSA picks a `ses_` id) | `--session <id>` (creates it if missing, continues it if present) | opencode v2.1.1, `opencode run --help`: `--session, -s string  Session ID to continue, or to create if it does not exist` |
+| `codex-cli` | none | none | codex-cli 0.160.0: `resume` takes an id Codex generated itself; no flag starts a new session under a given id |
+| `copilot-cli` | none | none | not installed on the verifying machine |
+| `antigravity-cli` | none | none | agy 1.5.19: `--conversation  Resume a previous conversation by ID` (an existing conversation only) |
+
+The table is the `SESSION_SUPPORT` constant in `src/adapters/session-support.ts` (checked on 2026-11-29 with `--help` and `--version` only); re-check it when a provider CLI is upgraded.
+
+- A provider marked `none` starts a new session for each turn, with no session flag. When a turn is resumed (the next phase of this work), such a provider runs in a new session on the kept files, with a note saying so.
+- OpenCode 1.x does not create a session under a given id. If a turn's `--session` is refused before the provider did any work (no commit, no file change), OSA runs that turn once more with no session; the refused attempt stays in the ledger as `failed` with `failure_kind` `session_rejected`. A refusal after work was done is not retried.
+- Session ids are not secrets, but they identify local conversation files of the provider, and the ledger lives under `.osa/`; keep that directory out of version control.
 
 Provider names accept `claude`/`codex`/`antigravity`/`opencode`/`copilot` as short aliases. **`providers.modelOverrides`** matters if a
 provider CLI's own default model has gone stale (e.g. `{"codex-cli": "gpt-6-luna"}`): it applies to every OSA call and build turn.
