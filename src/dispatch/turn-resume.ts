@@ -130,6 +130,96 @@ function reopenFor(attempts: readonly TurnLedgerEntry[], latest: TurnLedgerEntry
   return { reopen: { id: withId.session.id, mode: "reopen" }, reason: null };
 }
 
+/** Why a turn of a run recorded before OSA kept turn sessions is run in a new session. */
+const PRE_LEDGER_CUT_OFF = "the run was recorded before OSA kept turn sessions";
+
+/**
+ * Turn plan for a phase with no ledger entries, from its reconciled hand-over records (a run recorded before the turn ledger existed).
+ * Returns null when no usable record is found. Read-only.
+ *
+ * A record is usable when it is a completed, non-draft record of this phase's spec whose turn started on top of the phase boundary and whose
+ * work is still on the branch (a continuity-failed attempt was hard-reset away and drops out here). The phase run with the latest
+ * `completed_at` is the interrupted one. Its records, in file order, fill the slots from the first as long as each one has the slot's role and
+ * continues the one before it; the next slot is the unfinished one, which runs in a new session because no session id was recorded for it.
+ */
+export async function planTurnResumeFromRecords(input: {
+  readonly repoDir: string;
+  readonly phase: number;
+  readonly specPath: string;
+  readonly boundary: string;
+  readonly plan: readonly TurnPlan[];
+}): Promise<TurnResumeStart | null> {
+  const { repoDir, phase, specPath, boundary, plan } = input;
+  let runDirs: string[];
+  try {
+    runDirs = await readdir(repoRelToAbs(repoDir, `${OSA_DIR_NAME}/runs`));
+  } catch {
+    return null;
+  }
+  const head = await revParse(repoDir, "HEAD");
+  const groups = new Map<string, { nnn: number; record: HandoffRecord }[]>();
+  for (const dir of runDirs) {
+    let names: string[];
+    try {
+      names = await readdir(repoRelToAbs(repoDir, `${OSA_DIR_NAME}/runs/${dir}/handoff/${String(phase)}`));
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const m = /^(\d+)-.*\.json$/.exec(name);
+      if (m === null) continue;
+      let record: HandoffRecord;
+      try {
+        record = await readHandoffRecord(repoRelToAbs(repoDir, `${OSA_DIR_NAME}/runs/${dir}/handoff/${String(phase)}/${name}`));
+      } catch {
+        continue;
+      }
+      if (record.run_id !== dir || record.phase !== phase || record.spec_ref.path !== specPath || record.status !== "completed") continue;
+      if (!(await safeIsAncestor(repoDir, boundary, record.repo.head_before))) continue;
+      if (!(await safeIsAncestor(repoDir, record.repo.head_after, head))) continue;
+      groups.set(dir, [...(groups.get(dir) ?? []), { nnn: Number(m[1]), record }]);
+    }
+  }
+  let phaseRunId: string | null = null;
+  let latest = "";
+  for (const [dir, found] of groups) {
+    const at = found.reduce((max, f) => (f.record.completed_at > max ? f.record.completed_at : max), "");
+    if (phaseRunId === null || at > latest) {
+      phaseRunId = dir;
+      latest = at;
+    }
+  }
+  if (phaseRunId === null) return null;
+
+  const ordered = (groups.get(phaseRunId) ?? []).sort((a, b) => a.nnn - b.nnn);
+  const completed: { slotIndex: number; turnIndex: number; record: HandoffRecord }[] = [];
+  for (const found of ordered) {
+    const slot = plan[completed.length];
+    if (slot === undefined || found.record.role !== slot.archetype) break;
+    if (completed.length > 0) {
+      try {
+        if ((await verifyContinuation(repoDir, (completed.at(-1) as { record: HandoffRecord }).record, found.record)).verdict !== "CONTINUED") break;
+      } catch {
+        break;
+      }
+    }
+    completed.push({ slotIndex: completed.length, turnIndex: found.nnn, record: found.record });
+  }
+
+  const unfinished: UnfinishedTurn | null =
+    completed.length >= plan.length
+      ? null
+      : { slotIndex: completed.length, lastAttempt: null, reopen: null, cutOffReason: PRE_LEDGER_CUT_OFF, notReopenedReason: "no session id was recorded for it" };
+  return {
+    phase,
+    phaseRunId,
+    completed,
+    unfinished,
+    nextTurnIndex: 1 + (await highestHandoffIndex(repoDir, phaseRunId, phase)),
+    firstSlotHeadBefore: completed[0]?.record.repo.head_before ?? boundary,
+  };
+}
+
 /** Builds the turn plan of the interrupted phase from the ledger. Returns null when the ledger has no entry for `phase`. Read-only. */
 export async function planTurnResumeFromLedger(input: {
   readonly repoDir: string;

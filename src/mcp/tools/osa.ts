@@ -108,6 +108,8 @@ export const BuildInput = z.strictObject({
   accepted_assumptions: z.array(z.union([z.number().int().min(1), z.string().min(1)])).default([]),
   assumption_corrections: z.array(z.strictObject({ target: z.union([z.number().int().min(1), z.string().min(1)]), correction: z.string().trim().min(1) })).default([]),
   stop_after_phase: z.number().int().min(1).optional(),
+  /** Reopen this provider session for the unfinished build turn when resuming a run recorded without one. Only used when the build is resumed at a turn; ignored otherwise. */
+  session_id: z.string().trim().min(1).max(200).optional(),
 });
 export type BuildInput = z.input<typeof BuildInput>;
 
@@ -205,7 +207,9 @@ export const BUILD_TOOL_DESCRIPTION =
   "Risky assumptions can be decided one at a time instead of all at once: accepted_assumptions lists the ones the person accepted, each by its 1-based number in the " +
   "risky list or by its exact text, and assumption_corrections gives {target, correction} for ones the person corrects (the correction overrides the assumption for the " +
   "whole build and also counts as accepting it); a selector that matches nothing refuses the call and nothing is built. Set these only from what the person said. " +
-  "stop_after_phase=N finishes phase N, with its review and notes, then pauses the build (state paused) until the person approves the next phase by calling osa_build again. Typically " +
+  "stop_after_phase=N finishes phase N, with its review and notes, then pauses the build (state paused) until the person approves the next phase by calling osa_build again. " +
+  "A build that stopped part-way through a phase carries on at the turn that did not finish, reopening that turn's recorded conversation; session_id gives the conversation to reopen " +
+  "for a run recorded without one (claude-code: a UUID, opencode-cli: a ses_ id) and is ignored when the build is not carried on at a turn. Typically " +
   "30 to 60 minutes. The result's seats echo the provider and model the build will use. Follow with osa_status.";
 export const CANCEL_TOOL_DESCRIPTION =
   "Stop a run that is working in the background (research, spec or build) right now: the agent processes it started are killed and nothing further is " +
@@ -522,7 +526,7 @@ async function cancelledResumableState(repoDir: string, runId: string): Promise<
  * Starts the pipeline for a run as a background job of this process and records its result when it ends. With `resume`, the pipeline skips intake,
  * research and spec and carries on from the post-spec gate using the state saved there (see osa/resume-state.ts).
  */
-function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
+function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly resumeSessionId?: string; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
   const run = a.deps.run ?? runOsaCommand;
   const startedAt = new Date().toISOString();
   const resultPath = `${runDir(a.repoDir, a.runId)}/mcp-result.json`;
@@ -545,6 +549,7 @@ function launchRunJob(a: { readonly repoDir: string; readonly runId: string; rea
         fromDraft: true,
         ...(a.resume ? { fromSpec: true } : {}),
         ...(a.resumeBuild === true ? { resumeBuild: true } : {}),
+        ...(a.resumeSessionId !== undefined ? { resumeSessionId: a.resumeSessionId } : {}),
         ...(a.acceptedAssumptions !== undefined ? { acceptedAssumptions: a.acceptedAssumptions } : {}),
         ...(a.assumptionCorrections !== undefined ? { assumptionCorrections: a.assumptionCorrections } : {}),
         ...(a.stopAfterPhase !== undefined ? { stopAfterPhase: a.stopAfterPhase } : {}),
@@ -761,13 +766,18 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     if (erroredBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.errored.json`);
     if (pausedBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.paused.json`);
     await writeStoredCorrections(input.repo_dir, input.run_id, corrections);
-    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
+    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, ...(input.session_id !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeSessionId: input.session_id } : {}), acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
   }
   const finishedBefore = resumedBuild !== null ? await lastFinishedPhase(input.repo_dir, input.run_id) : (erroredBuild?.lastFinished ?? pausedBuild?.lastFinished ?? 0);
-  return {
-    run_id: input.run_id,
-    status: "started",
-    message: gate !== undefined
+  const buildCarriedOn = resumedBuild !== null || erroredBuild !== null || pausedBuild !== null;
+  const sessionNote =
+    input.session_id === undefined
+      ? ""
+      : buildCarriedOn
+        ? " session_id is used only if the build is carried on at an unfinished turn; if it is not, it is ignored and the build's warnings say so."
+        : " session_id was not used: this is not a build carried on at an unfinished turn.";
+  const message =
+    gate !== undefined
       ? "The spec is confirmed and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status."
       : pausedBuild !== null
         ? `The paused build is resumed: phases 1 to ${String(finishedBefore)} had finished and are kept, and it carries on from phase ${String(finishedBefore + 1)}. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
@@ -775,9 +785,8 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
         ? `The build is carried on: ${finishedBefore === 0 ? "no phase had finished, so it restarts from phase 1" : `phases 1 to ${String(finishedBefore)} had finished and are kept`}; work left by the interrupted phase is folded back and that phase is redone. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
         : afterCancel !== null
           ? "The spec is confirmed. The run had been stopped or its spec declined before the build began, so it is carried on from its saved spec (the research and spec are not repeated; the cancel record is kept as mcp-result.cancelled.json) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status."
-          : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.",
-    seats: await readResolvedSeats(input.repo_dir, input.run_id),
-  };
+          : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.";
+  return { run_id: input.run_id, status: "started", message: message + sessionNote, seats: await readResolvedSeats(input.repo_dir, input.run_id) };
 }
 
 // ---- osa_cancel ------------------------------------------------------------------------------------------------------------------

@@ -16,7 +16,7 @@ import type { TurnPlan } from "./plan.ts";
 import type { TurnLedgerEntry } from "./turn-ledger.ts";
 import { upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
-import { buildResumeNote, planTurnResumeFromLedger, resumeNoteKindFor } from "./turn-resume.ts";
+import { buildResumeNote, planTurnResumeFromLedger, planTurnResumeFromRecords, resumeNoteKindFor } from "./turn-resume.ts";
 
 const OSA_RUN = "9b2f1c3e-0a4d-4f6e-8c11-5d7a2e9b3f40";
 const PRUN = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
@@ -278,4 +278,80 @@ test("no ledger, or no entry for the phase: null", { timeout: 20_000 }, async ()
   assert.equal(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }), null);
   await upsertTurnLedgerEntry(f.repo, OSA_RUN, { ...entry(f, { turn_index: 0, slot_index: 0, provider: "codex-cli" }), phase: 2 });
   assert.equal(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }), null);
+});
+
+// ---- runs recorded before the ledger existed: the turn plan is read from the hand-over records alone ----
+
+function asRecordsPlan(result: Awaited<ReturnType<typeof planTurnResumeFromRecords>>): TurnResumeStart {
+  assert.ok(result !== null, "expected a plan from the records");
+  return result;
+}
+
+test("records: slot 0 finished and nothing else: carry on at slot 1 in a new session, with the 'recorded before OSA kept turn sessions' reason", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  const plan = asRecordsPlan(await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: SPEC, boundary: f.base, plan: PLAN_CLAUDE }));
+  assert.equal(plan.phaseRunId, PRUN);
+  assert.deepStrictEqual(plan.completed.map((c) => [c.slotIndex, c.turnIndex]), [[0, 0]]);
+  assert.deepStrictEqual(plan.completed[0]?.record, s0.record);
+  const u = plan.unfinished;
+  assert.ok(u !== null);
+  assert.equal(u.slotIndex, 1);
+  assert.equal(u.lastAttempt, null);
+  assert.equal(u.reopen, null);
+  assert.equal(u.cutOffReason, "the run was recorded before OSA kept turn sessions");
+  assert.equal(u.notReopenedReason, "no session id was recorded for it");
+  assert.equal(resumeNoteKindFor(u), "cut_off_new_session");
+  assert.match(buildResumeNote("cut_off_new_session", u), /could not be reopened \(no session id was recorded for it\), so this is a new session/);
+  assert.equal(plan.firstSlotHeadBefore, f.base);
+  assert.equal(plan.nextTurnIndex, 1);
+});
+
+test("records: no usable record for the phase: null (the phase-level path then runs)", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  assert.equal(await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: SPEC, boundary: f.base, plan: PLAN_CLAUDE }), null);
+  const s0 = await slot0Done(f);
+  git(f.repo, "reset", "-q", "--hard", f.base);
+  assert.equal(
+    await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: SPEC, boundary: f.base, plan: PLAN_CLAUDE }),
+    null,
+    `a record whose work (${s0.head.slice(0, 7)}) is no longer on the branch is not used`,
+  );
+});
+
+test("records: a record of another spec, or one that began before the phase boundary, is not used", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  await slot0Done(f);
+  assert.equal(await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: "other/PHASE_1_SPEC.md", boundary: f.base, plan: PLAN_CLAUDE }), null);
+  const later = git(f.repo, "rev-parse", "HEAD");
+  assert.equal(await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: SPEC, boundary: later, plan: PLAN_CLAUDE }), null, "the record's turn began before this boundary");
+});
+
+test("records: the second record must have its slot's role and continue the first; the first mismatch ends the finished turns", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  await slot1Done(f, s0, false);
+  const plan = asRecordsPlan(await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: SPEC, boundary: f.base, plan: PLAN_CLAUDE }));
+  assert.deepStrictEqual(plan.completed.map((c) => c.slotIndex), [0], "slot 1's record fails continuity (C5), so slot 1 is unfinished");
+  assert.equal(plan.unfinished?.slotIndex, 1);
+  assert.equal(plan.nextTurnIndex, 2, "past the hand-over file that was not accepted");
+});
+
+test("records: every slot finished: nothing unfinished; two phase runs: the one that finished last is used", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  const s1 = await slot1Done(f, s0);
+  const head = await commit(f.repo, "PHASE_2_SPEC.md", "# phase 2\n");
+  const next = { path: "PHASE_2_SPEC.md", sha256: await sha256File(join(f.repo, "PHASE_2_SPEC.md")) };
+  await writeHandoffRecord(handoffPath(f.repo, PRUN, 1, 2, "reviewer", "codex-cli"), record(f, { turnIndex: 2, role: "reviewer", provider: "codex-cli", headBefore: s1.head, headAfter: head, read: [s1.bRef], written: [next] }));
+  const all = asRecordsPlan(await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: SPEC, boundary: f.base, plan: PLAN_CLAUDE }));
+  assert.equal(all.unfinished, null);
+  assert.deepStrictEqual(all.completed.map((c) => c.slotIndex), [0, 1, 2]);
+  assert.equal(all.nextTurnIndex, 3);
+
+  // An earlier run of the same phase (its record completed before) loses to the later one.
+  const old = { ...(all.completed[0]?.record as HandoffRecord), run_id: PRUN_OLD, completed_at: "2026-08-15T10:00:00Z" };
+  await writeHandoffRecord(handoffPath(f.repo, PRUN_OLD, 1, 0, "executor", "codex-cli"), old);
+  const again = asRecordsPlan(await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: SPEC, boundary: f.base, plan: PLAN_CLAUDE }));
+  assert.equal(again.phaseRunId, PRUN);
 });

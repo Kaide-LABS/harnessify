@@ -119,6 +119,8 @@ export interface OsaCommandOptions {
    * build-resume.ts) instead of from phase 1: the phases already built are kept, and the interrupted phase is folded back and redone.
    */
   readonly resumeBuild?: boolean;
+  /** With `resumeBuild`: a provider session id to reopen for the unfinished build turn (for a run recorded without one). Unused when the build is not carried on at a turn. */
+  readonly resumeSessionId?: string;
   /**
    * For the post-spec gate: proceed only if zero risky assumptions (default --yes behaviour); with this flag, proceed regardless
    * of risky items and record them in the report/summary. `--accept-risky` without `--yes` is a usage error (exit 2).
@@ -958,9 +960,19 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     );
   const buildResume =
     opts.resumeBuild === true
-      ? await planBuildResume({ repoDir: opts.repoDir, runId, specPath: carried.spec.specPath, totalPhases: carried.spec.totalPhases, plan: slotPlan() })
+      ? await planBuildResume({
+          repoDir: opts.repoDir,
+          runId,
+          specPath: carried.spec.specPath,
+          totalPhases: carried.spec.totalPhases,
+          plan: slotPlan(),
+          ...(opts.resumeSessionId !== undefined ? { sessionId: opts.resumeSessionId } : {}),
+        })
       : null;
   const turnResume = buildResume?.kind === "drive" ? buildResume.turnResume : undefined;
+  if (opts.resumeSessionId !== undefined && buildResume !== null && buildResume.kind !== "refused" && (turnResume === undefined || turnResume.unfinished === null)) {
+    warnings.push("The session id you gave was not used: the build was not carried on at an unfinished turn, so there was no conversation to reopen.");
+  }
   if (buildResume === null) {
     try {
       const firstQuery = `${outcome.prd.tldr.join(" ")} ${await readFile(specAbs, "utf8")}`;

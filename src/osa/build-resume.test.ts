@@ -8,6 +8,9 @@ import { tempGitRepo } from "./fixtures.test.ts";
 import { lastFinishedPhase, phaseBoundaryMessage, planBuildResume } from "./build-resume.ts";
 import type { TurnPlan } from "../dispatch/plan.ts";
 import { upsertTurnLedgerEntry } from "../dispatch/turn-ledger.ts";
+import type { HandoffRecord } from "../domain/relay.ts";
+import { writeHandoffRecord } from "../domain/relay.ts";
+import { handoffPath } from "../util/paths.ts";
 
 const RUN = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd";
 const SPEC1 = "runs/abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd/spec/PHASE_1_SPEC.md";
@@ -185,4 +188,109 @@ test("a refusal changes nothing: the closing commit is gone from history, or the
   assert.equal(refusedSpec.kind, "refused");
   assert.match(refusedSpec.kind === "refused" ? refusedSpec.reason : "", /spec for phase 3/);
   assert.equal(git(noSpec.repo, "rev-parse", "HEAD"), headBeforeSpec, "nothing was reset");
+});
+
+// ---- a run recorded before the ledger existed (hand-over records only), and an operator-supplied session id ----
+
+const UUID_A = "00000000-0000-4000-8000-0000000000aa";
+const UUID_B = "00000000-0000-4000-8000-0000000000bb";
+const OPENCODE_ID = `ses_${"a".repeat(26)}`;
+const slotOf = (archetype: "executor" | "reviewer", provider: "claude-code" | "codex-cli" | "opencode-cli"): TurnPlan => ({ archetype, provider, reviewerReviewedOwnWork: false });
+
+/** Phase 1 closed; phase 2's first turn (an executor) finished and committed a.txt; no build-turn ledger exists. */
+async function preChangePhase2(): Promise<{ repo: string; boundary: string; head: string }> {
+  const { repo, boundary } = await buildUpTo(1);
+  const head = await commit(repo, "src/phase2-a.txt", "a\n", "phase 2 turn 0");
+  const spec = { path: SPEC(2), sha256: "0".repeat(64) };
+  const rec: HandoffRecord = {
+    schema_version: 1,
+    run_id: PHASE2_RUN,
+    phase: 2,
+    turn_index: 0,
+    role: "executor",
+    provider: "claude-code",
+    model_tier: "high-volume-low-effort",
+    started_at: "2026-08-16T10:00:00Z",
+    completed_at: "2026-08-16T10:05:00Z",
+    repo: { branch: "master", head_before: boundary, head_after: head, commits: [head] },
+    spec_ref: spec,
+    artifacts_read: [spec],
+    artifacts_written: [],
+    status: "completed",
+    work_done: "did work",
+    next_steps: [],
+    open_questions: [],
+    halt: null,
+  };
+  await writeHandoffRecord(handoffPath(repo, PHASE2_RUN, 2, 0, "executor", "claude-code"), rec);
+  await writeFile(`${repo}/src/phase2-loose.txt`, "uncommitted\n", "utf8");
+  return { repo, boundary, head };
+}
+
+test("a run recorded without a ledger resumes at the first unfinished turn found from its hand-over records: no reset, the kept files untouched", async () => {
+  const { repo, head } = await preChangePhase2();
+  const before = repoState(repo);
+  const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.ok(plan.kind === "drive", JSON.stringify(plan));
+  assert.equal(plan.foldedCommits, 0);
+  assert.equal(plan.startingPhase, 2);
+  assert.equal(plan.turnResume?.phaseRunId, PHASE2_RUN);
+  assert.deepStrictEqual(plan.turnResume?.completed.map((c) => c.slotIndex), [0]);
+  assert.equal(plan.turnResume?.unfinished?.slotIndex, 1);
+  assert.equal(plan.turnResume?.unfinished?.reopen, null);
+  assert.equal(git(repo, "rev-parse", "HEAD"), head);
+  assert.equal(repoState(repo), before);
+});
+
+test("a phase with neither ledger entries nor hand-over records takes the phase-level path, as before", async () => {
+  const { repo, boundary } = await buildUpTo(1);
+  await commit(repo, "src/phase2-part.txt", "half\n", "phase 2 turn 1");
+  const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.deepEqual(plan, { kind: "drive", lastFinishedPhase: 1, startingPhase: 2, startingSpecPath: SPEC(2), foldedCommits: 1 });
+  assert.equal(git(repo, "rev-parse", "HEAD"), boundary);
+});
+
+test("operator session id: a valid claude-code UUID for the unfinished turn of a pre-change run is reopened", async () => {
+  const { repo } = await preChangePhase2();
+  const claudeSlot1: readonly TurnPlan[] = [slotOf("executor", "codex-cli"), slotOf("executor", "claude-code"), slotOf("reviewer", "codex-cli")];
+  const plan = await planBuildResume({ ...input(repo), plan: claudeSlot1, sessionId: UUID_A });
+  assert.ok(plan.kind === "drive", JSON.stringify(plan));
+  assert.deepStrictEqual(plan.turnResume?.unfinished?.reopen, { id: UUID_A, mode: "reopen" });
+  assert.equal(plan.turnResume?.unfinished?.notReopenedReason, null);
+});
+
+test("operator session id: an id in the wrong format, or for a provider with no caller-chosen sessions, is refused and nothing changes", async () => {
+  const { repo } = await preChangePhase2();
+  const before = repoState(repo);
+  const claudeSlot1: readonly TurnPlan[] = [slotOf("executor", "codex-cli"), slotOf("executor", "claude-code"), slotOf("reviewer", "codex-cli")];
+  const wrong = await planBuildResume({ ...input(repo), plan: claudeSlot1, sessionId: "not-a-uuid" });
+  assert.equal(wrong.kind, "refused");
+  assert.match(wrong.kind === "refused" ? wrong.reason : "", /claude-code.*a UUID.*Nothing was changed/);
+  const codex = await planBuildResume({ ...input(repo), plan: TURN_PLAN, sessionId: UUID_A });
+  assert.equal(codex.kind, "refused");
+  assert.match(codex.kind === "refused" ? codex.reason : "", /codex-cli.*does not reopen a conversation/);
+  assert.equal(repoState(repo), before);
+});
+
+test("operator session id: an opencode-cli slot takes a ses_ id and refuses a UUID", async () => {
+  const { repo } = await preChangePhase2();
+  const opencodeSlot1: readonly TurnPlan[] = [slotOf("executor", "codex-cli"), slotOf("executor", "opencode-cli"), slotOf("reviewer", "codex-cli")];
+  const ok = await planBuildResume({ ...input(repo), plan: opencodeSlot1, sessionId: OPENCODE_ID });
+  assert.ok(ok.kind === "drive");
+  assert.deepStrictEqual(ok.turnResume?.unfinished?.reopen, { id: OPENCODE_ID, mode: "reopen" });
+  const bad = await planBuildResume({ ...input(repo), plan: opencodeSlot1, sessionId: UUID_A });
+  assert.equal(bad.kind, "refused");
+  assert.match(bad.kind === "refused" ? bad.reason : "", /ses_/);
+});
+
+test("operator session id: one that contradicts the id the ledger recorded for the turn is refused; the same id is accepted", async () => {
+  const { repo, head } = await stalledInPhase2();
+  const before = repoState(repo);
+  const other = await planBuildResume({ ...input(repo), plan: TURN_PLAN, sessionId: UUID_B });
+  assert.equal(other.kind, "refused");
+  assert.match(other.kind === "refused" ? other.reason : "", /recorded session 00000000-0000-4000-8000-000000000001 for this turn; leave session_id out/);
+  assert.equal(repoState(repo), before);
+  const same = await planBuildResume({ ...input(repo), plan: TURN_PLAN, sessionId: "00000000-0000-4000-8000-000000000001" });
+  assert.ok(same.kind === "drive");
+  assert.equal(git(repo, "rev-parse", "HEAD"), head);
 });
