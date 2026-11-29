@@ -29,7 +29,8 @@ const TurnLedgerSession = z
     id: z.string().min(1).nullable(),
     mode: z.enum(["create", "reopen", "none"]),
   })
-  .refine((s) => (s.id === null) === (s.support === "none"), { message: "session.id must be null exactly when session.support is \"none\"", path: ["id"] })
+  // A caller-chosen provider may also carry no id: the re-run after it refused a created id (OpenCode 1.x) runs without a session.
+  .refine((s) => s.support !== "none" || s.id === null, { message: "session.id must be null when session.support is \"none\"", path: ["id"] })
   .refine((s) => (s.mode === "none") === (s.id === null), { message: "session.mode must be \"none\" exactly when session.id is null", path: ["mode"] });
 
 export const TurnLedgerEntry = z.strictObject({

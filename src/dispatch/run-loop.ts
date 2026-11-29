@@ -27,7 +27,7 @@ import { ExitCode, LockHeldError, MissingHandoffError, exitCodeFor } from "../do
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
-import { commitsBetween, diffText, resetHard, resetSoft, revParse } from "../verify/git.ts";
+import { commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeChanges } from "../verify/git.ts";
 import { sessionSupportFor } from "../adapters/session-support.ts";
 import type { TurnSession } from "../domain/session.ts";
 import { newSessionId } from "../domain/session.ts";
@@ -36,7 +36,7 @@ import { upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
-import { handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
+import { OSA_DIR_NAME, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { cancellableSleep, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
@@ -259,6 +259,8 @@ interface DispatchOneAttemptInput {
   readonly slotIndex: number;
   /** {@link RunDispatchDeps.sessionIdFn}, threaded through. */
   readonly sessionIdFn?: RunDispatchDeps["sessionIdFn"];
+  /** Run this attempt without a provider session (the slot's provider rejected a caller-chosen id earlier). */
+  readonly noSession?: boolean;
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
@@ -279,6 +281,17 @@ async function commitsSince(repoDir: string, headBefore: string): Promise<string
     return [...(await commitsBetween(repoDir, headBefore, await revParse(repoDir, "HEAD")))];
   } catch {
     return [];
+  }
+}
+
+/** True when the provider refused the session id it was given and the attempt left HEAD and the working tree exactly as they were. */
+async function rejectedCreateMadeNoWork(repoDir: string, headBefore: string, failure: unknown): Promise<boolean> {
+  const details = (failure as { details?: Record<string, unknown> } | null | undefined)?.details;
+  if (details?.["sessionRejected"] !== true) return false;
+  try {
+    return (await revParse(repoDir, "HEAD")) === headBefore && !(await workingTreeChanges(repoDir, [OSA_DIR_NAME])).hasAny;
+  } catch {
+    return false;
   }
 }
 
@@ -334,7 +347,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   // starting commit behind for resume. A failed write is not swallowed: a turn must never run unrecorded.
   const support = sessionSupportFor(slot.provider);
   const session: TurnSession | undefined =
-    support.kind === "caller-chosen" && support.idFormat !== null
+    support.kind === "caller-chosen" && support.idFormat !== null && input.noSession !== true
       ? { id: (input.sessionIdFn ?? newSessionId)(support.idFormat), mode: "create" }
       : undefined;
   const ledgerRunId = config.ledger_run_id ?? config.run_id;
@@ -376,8 +389,9 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     throw err;
   }
   const completed = result.outcome.ok && result.record?.status === "completed";
+  const rejectedWithoutWork = !result.outcome.ok && session !== undefined && slot.provider === "opencode-cli" && (await rejectedCreateMadeNoWork(config.repo_dir, headBefore, result.outcome.failure));
   // An ok outcome whose record says blocked/halted is a failed attempt with no error object; its record status names it.
-  const failureKind = completed ? null : result.outcome.ok ? (result.record?.status ?? null) : failureKindOf(result.outcome.failure);
+  const failureKind = completed ? null : rejectedWithoutWork ? "session_rejected" : result.outcome.ok ? (result.record?.status ?? null) : failureKindOf(result.outcome.failure);
   await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
     ...entry,
     state: finishedTurnState(failureKind, completed),
@@ -385,7 +399,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     failure_kind: failureKind,
     ended_at: new Date().toISOString(),
   });
-  return { req: sessionReq, result };
+  return { req: sessionReq, result, sessionRejected: rejectedWithoutWork };
 }
 
 function nonCompleteSummary(
@@ -553,11 +567,12 @@ async function runTurnLoop(
     let turnIndex = attemptCounter;
     attemptCounter += 1;
     const roleInstructions = slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer;
-    let { result } = await dispatchOneAttempt({
+    let slotNoSession = false;
+    let { result, sessionRejected } = await dispatchOneAttempt({
       config,
       deps: buildTurnDeps(adapter, runProcessFn),
       ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}), ...(slotNoSession ? { noSession: true } : {}),
       slotIndex,
       slot,
       turnIndex,
@@ -569,6 +584,31 @@ async function runTurnLoop(
       roleTaskInstructions: roleInstructions,
     });
     warnings.push(...result.chatLogWarnings);
+
+    // OpenCode 1.x does not create a session under a caller-chosen id. A create that was refused before the provider did any work is run
+    // once more for the same slot with no session; the refused attempt stays in the ledger as failed/session_rejected.
+    if (sessionRejected) {
+      turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
+      slotNoSession = true;
+      turnIndex = attemptCounter;
+      attemptCounter += 1;
+      ({ result } = await dispatchOneAttempt({
+        config,
+        deps: buildTurnDeps(adapter, runProcessFn),
+        ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
+        noSession: true,
+        slotIndex,
+        slot,
+        turnIndex,
+        specRef,
+        prevRecord,
+        diff,
+        nextArtifactPath,
+        retryNote: null,
+        roleTaskInstructions: roleInstructions,
+      }));
+      warnings.push(...result.chatLogWarnings);
+    }
 
     // A network drop or provider outage (the provider could not be reached) is not a verdict on the work, so the SAME turn is run again after
     // a back-off instead of ending the run. Without this, a one-minute outage during the reviewer's turn stopped the whole phase and forced it to
@@ -592,7 +632,7 @@ async function runTurnLoop(
         config,
         deps: buildTurnDeps(adapter, runProcessFn),
         ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}), ...(slotNoSession ? { noSession: true } : {}),
         slotIndex,
         slot,
         turnIndex,
@@ -624,7 +664,7 @@ async function runTurnLoop(
         config,
         deps: buildTurnDeps(adapter, runProcessFn),
         ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+        ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}), ...(slotNoSession ? { noSession: true } : {}),
         slotIndex,
         slot,
         turnIndex,
@@ -743,7 +783,7 @@ async function runTurnLoop(
       config,
       deps: buildTurnDeps(adapter, runProcessFn),
       ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
-      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}), ...(slotNoSession ? { noSession: true } : {}),
       slotIndex,
       slot,
       turnIndex: retryTurnIndex,

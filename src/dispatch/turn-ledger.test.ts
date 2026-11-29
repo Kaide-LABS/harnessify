@@ -106,16 +106,21 @@ test("an upsert that cannot create the ledger directory throws LedgerError", asy
   });
 });
 
-test("the session refinements: id null exactly when support is none, mode none exactly when id is null", async () => {
+test("the session refinements: none support carries no id, mode none exactly when id is null, a caller-chosen provider may run without an id", async () => {
   await withRepo(async (dir) => {
     await upsertTurnLedgerEntry(dir, OSA_RUN, entry({ provider: "codex-cli", session: { support: "none", id: null, mode: "none" } }));
     for (const session of [
       { support: "none", id: "x", mode: "create" },
+      { support: "none", id: null, mode: "create" },
       { support: "caller-chosen", id: null, mode: "create" },
+      { support: "caller-chosen", id: null, mode: "reopen" },
       { support: "caller-chosen", id: "x", mode: "none" },
     ] as const) {
       await assert.rejects(upsertTurnLedgerEntry(dir, OSA_RUN, entry({ turn_index: 5, session })), LedgerError, JSON.stringify(session));
     }
     assert.equal((await readTurnLedger(dir, OSA_RUN))?.entries.length, 1);
+    // The re-run after a refused created id (OpenCode 1.x) is a caller-chosen provider running without a session.
+    await upsertTurnLedgerEntry(dir, OSA_RUN, entry({ turn_index: 6, session: { support: "caller-chosen", id: null, mode: "none" } }));
+    assert.equal((await readTurnLedger(dir, OSA_RUN))?.entries.length, 2);
   });
 });
