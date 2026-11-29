@@ -9,9 +9,9 @@ import { test } from "node:test";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
 import { writeHandoffRecord } from "../domain/relay.ts";
 import type { ProviderId } from "../domain/run.ts";
-import { tempGitRepo } from "../osa/fixtures.test.ts";
 import { handoffPath, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
+import { initConfiguredRepo, repoTemplate } from "../util/repo-template.test.ts";
 import type { TurnPlan } from "./plan.ts";
 import type { TurnLedgerEntry } from "./turn-ledger.ts";
 import { upsertTurnLedgerEntry } from "./turn-ledger.ts";
@@ -45,10 +45,17 @@ interface Fixture {
   readonly specRef: FileRef;
 }
 
+// The starting repository (one initial commit, then the phase spec committed): built with git once, copied for each test.
+let preparedBase: { readonly base: string; readonly specRef: FileRef } | undefined;
+const specRepo = repoTemplate(async (dir) => {
+  await initConfiguredRepo(dir, { email: "osa-test@example.com", name: "osa-test", readme: "# fixture\n" });
+  const base = await commit(dir, SPEC, "# phase 1\n");
+  preparedBase = { base, specRef: { path: SPEC, sha256: await sha256File(join(dir, SPEC)) } };
+});
+
 async function fixture(): Promise<Fixture> {
-  const repo = await tempGitRepo("osa-turn-resume-");
-  const base = await commit(repo, SPEC, "# phase 1\n");
-  return { repo, base, specRef: { path: SPEC, sha256: await sha256File(join(repo, SPEC)) } };
+  const repo = await specRepo.copyToTemp("osa-turn-resume-");
+  return { repo, ...(preparedBase as NonNullable<typeof preparedBase>) };
 }
 
 function record(f: Fixture, o: { turnIndex: number; role: "executor" | "reviewer"; provider: ProviderId; headBefore: string; headAfter: string; read: readonly FileRef[]; written: readonly FileRef[] }): HandoffRecord {

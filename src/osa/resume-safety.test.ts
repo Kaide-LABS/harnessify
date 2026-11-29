@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { initConfiguredRepo, repoTemplate } from "../util/repo-template.test.ts";
 import { workingTreeFingerprint } from "../verify/git.ts";
 import { tempGitRepo } from "./fixtures.test.ts";
 import { checkResumeSafety } from "./resume-safety.ts";
@@ -49,15 +50,23 @@ async function snapshot(repo: string): Promise<Snapshot> {
 
 /** A repository whose `main` and `side` branches change the same line of `f.txt`, so merging, rebasing or cherry-picking conflicts. */
 async function conflictingRepo(): Promise<{ repo: string; sideTip: string }> {
-  const repo = await tempGitRepo("osa-resume-safety-");
-  git(repo, "branch", "-M", "main");
-  await commit(repo, "f.txt", "base\n", "base");
-  git(repo, "checkout", "-q", "-b", "side");
-  const sideTip = await commit(repo, "f.txt", "side\n", "side change");
-  git(repo, "checkout", "-q", "main");
-  await commit(repo, "f.txt", "main\n", "main change");
-  return { repo, sideTip };
+  // Built with git once (about a dozen process starts), then a private copy per test.
+  return { repo: await conflictTemplate.copyToTemp("osa-resume-safety-"), sideTip: preparedSideTip };
 }
+
+let preparedSideTip = "";
+const conflictTemplate = repoTemplate(
+  async (repo) => {
+    await initConfiguredRepo(repo, { email: "osa-test@example.com", name: "osa-test", readme: "# fixture\n" });
+    git(repo, "branch", "-M", "main");
+    await commit(repo, "f.txt", "base\n", "base");
+    git(repo, "checkout", "-q", "-b", "side");
+    preparedSideTip = await commit(repo, "f.txt", "side\n", "side change");
+    git(repo, "checkout", "-q", "main");
+    await commit(repo, "f.txt", "main\n", "main change");
+  },
+  { refreshIndex: true },
+);
 
 async function expectOnly(repo: string, pattern: RegExp, requiredAncestors: readonly string[] = []): Promise<void> {
   const before = await snapshot(repo);

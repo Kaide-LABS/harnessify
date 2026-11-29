@@ -1,7 +1,9 @@
 // The build-turn activity watchdog in runProcess, exercised with fake provider CLIs and short injected windows (stall 400 ms, poll 50 ms):
 // a silent process stalls, every kind of sign of life keeps a turn alive, and the hard ceiling stops a process that always looks busy.
 // On a loaded machine (the full suite) the windows and the fakes' timings are stretched together by `loadScale()`, so a slow process start
-// is not mistaken for a stall; on an idle machine the factor is 1.
+// is not mistaken for a stall; on an idle machine the factor is 1. Only AC5 runs the real process-tree probe (a PowerShell/ps snapshot per
+// round, so its windows also follow `measureLoad()`); the other tests give the probe a process table with no children, since they check
+// the commit, file and output evidence, not the table.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,13 +17,16 @@ import { describeStop } from "../dispatch/failure-kind.ts";
 import {
   appendEvery,
   commitEvery,
+  commitScale,
   fakeEnv,
   initRepo,
   loadScale,
   measureLoad,
+  noChildProcesses,
   printEvery,
   silentAfterHello,
   silentChild,
+  STRETCHED_TEST_MS,
   writeFilesEvery,
   writeScript,
 } from "../dispatch/fake-provider-kit.test.ts";
@@ -57,12 +62,12 @@ function monitored(script: string, cwd: string, probes: readonly ActivityProbe[]
   });
 }
 
-test("AC1: a provider that goes silent is stopped as stalled, naming output as the last sign of life", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+test("AC1: a provider that goes silent is stopped as stalled, naming output as the last sign of life", { timeout: STRETCHED_TEST_MS }, async () => {
+  const k = await loadScale({ git: true });
   await withTmp(async (dir) => {
     const repo = await newRepo(dir);
     const script = await writeScript(dir, "silent.mjs", silentAfterHello(60_000));
-    const r = await monitored(script, repo, [commitProbe(repo), fileChangeProbe(repo), processTreeProbe()], Math.min(15_000, 10_000 * k), k);
+    const r = await monitored(script, repo, [commitProbe(repo), fileChangeProbe(repo), processTreeProbe(noChildProcesses)], Math.min(15_000, 10_000 * k), k);
     assert.ok(r.stop !== undefined, "expected a watchdog stop");
     assert.equal(r.stop.reason, "stall", JSON.stringify(r.stop));
     assert.equal(r.timedOut, true);
@@ -75,14 +80,13 @@ test("AC1: a provider that goes silent is stopped as stalled, naming output as t
   });
 });
 
-test("AC2: a provider that only keeps changing repo files is not stopped before the ceiling", { timeout: 20_000 }, async () => {
-  const { k, snapshotMs } = await measureLoad();
+test("AC2: a provider that only keeps changing repo files is not stopped before the ceiling", { timeout: STRETCHED_TEST_MS }, async () => {
+  const k = await loadScale({ git: true });
   await withTmp(async (dir) => {
     const repo = await newRepo(dir);
     const script = await writeScript(dir, "files.mjs", writeFilesEvery(repo, 100, 60_000));
-    // Seeing a file change takes two completed rounds, and each round lasts at least one process-table snapshot.
-    const ceiling = Math.min(15_000, Math.max(2500 * k, 3 * snapshotMs + 1000));
-    const r = await monitored(script, repo, [fileChangeProbe(repo), processTreeProbe()], ceiling, k);
+    const ceiling = Math.min(15_000, 2500 * k);
+    const r = await monitored(script, repo, [fileChangeProbe(repo), processTreeProbe(noChildProcesses)], ceiling, k);
     assert.ok(r.stop !== undefined);
     assert.equal(r.stop.reason, "ceiling", JSON.stringify(r.stop));
     assert.ok(r.stop.stoppedAt - r.stop.startedAt >= ceiling, `stopped after ${String(r.stop.stoppedAt - r.stop.startedAt)} ms`);
@@ -90,7 +94,7 @@ test("AC2: a provider that only keeps changing repo files is not stopped before 
   });
 });
 
-test("AC3: a growing session log keeps a silent provider alive; without the probe it stalls", { timeout: 20_000 }, async () => {
+test("AC3: a growing session log keeps a silent provider alive; without the probe it stalls", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const file = join(dir, "logs", "session.jsonl");
@@ -103,10 +107,10 @@ test("AC3: a growing session log keeps a silent provider alive; without the prob
   });
 });
 
-test("AC4: new commits keep a silent provider alive; without the probe it stalls", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+test("AC4: new commits keep a silent provider alive; without the probe it stalls", { timeout: STRETCHED_TEST_MS }, async () => {
   await withTmp(async (dir) => {
     const repo = await newRepo(dir);
+    const k = await commitScale(repo);
     const script = await writeScript(dir, "commits.mjs", commitEvery(repo, 200, 1500 * k));
     const r = await monitored(script, repo, [commitProbe(repo)], 10_000 * k, k);
     assert.equal(r.exitCode, 0, `stderr: ${r.stderr}; stop: ${JSON.stringify(r.stop)}`);
@@ -116,8 +120,8 @@ test("AC4: new commits keep a silent provider alive; without the probe it stalls
   });
 });
 
-test("AC5: a silent child process that outlives the stall window keeps the provider alive; without the probe it stalls", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+test("AC5: a silent child process that outlives the stall window keeps the provider alive; without the probe it stalls", { timeout: STRETCHED_TEST_MS }, async () => {
+  const { k } = await measureLoad();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "child.mjs", silentChild(1500 * k));
     const r = await monitored(script, dir, [processTreeProbe()], 10_000 * k, k);
@@ -128,7 +132,7 @@ test("AC5: a silent child process that outlives the stall window keeps the provi
   });
 });
 
-test("AC6: a provider that is always busy is stopped at the hard ceiling", { timeout: 20_000 }, async () => {
+test("AC6: a provider that is always busy is stopped at the hard ceiling", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "print.mjs", printEvery(100));

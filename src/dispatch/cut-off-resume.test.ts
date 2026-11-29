@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { before, test } from "node:test";
 import { ClaudeCodeAdapter } from "../adapters/claude-code.ts";
 import { InternalError } from "../domain/errors.ts";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
@@ -17,10 +17,12 @@ import { writeHandoffRecord } from "../domain/relay.ts";
 import type { ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
+import type { RepoTemplate } from "../util/repo-template.test.ts";
+import { repoTemplate } from "../util/repo-template.test.ts";
 import { sha256File } from "../util/hash.ts";
 import { handoffPath } from "../util/paths.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
-import { initRepo } from "./fake-provider-kit.test.ts";
+import { initRepo, withoutProcessTreeProbe } from "./fake-provider-kit.test.ts";
 import { planTurnSequence } from "./plan.ts";
 import { runDispatch } from "./run-loop.ts";
 import type { TurnLedgerEntry } from "./turn-ledger.ts";
@@ -33,6 +35,11 @@ const OSA_RUN_ID = "9b2f1c3e-0a4d-4f6e-8c11-5d7a2e9b3f40";
 const ALL_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
 const MONITOR = { stallMs: 700, pollMs: 50, ceilingMs: 15_000 };
 const HANG = ["-e", "setTimeout(() => undefined, 60000)"];
+
+// The cut-off phases are prepared once (see `before` below), so a test only copies one. One that then runs a dispatch (or two) does about a hundred git
+// calls, each a process start; the others plan and refuse, a dozen calls. Limits are four times what they take where a start takes twice as long as idle.
+const DISPATCH_TEST_MS = 45_000;
+const NO_DISPATCH_TEST_MS = 30_000;
 
 function healthyPreflight(): Promise<PreflightSummary> {
   return Promise.resolve({
@@ -153,7 +160,8 @@ class World {
     this.attempts = attempts;
     this.slot1Calls = 0;
   }
-  private slot0Calls = 0;
+  /** How many times slot 0 has been called (a copy of a finished phase carries on counting from the original's value). */
+  slot0Calls = 0;
 
   constructor(repo: string) {
     this.repo = repo;
@@ -172,7 +180,7 @@ class World {
     this.calls.push({ req, args: [...o.args] });
     const ok: RawInvocationResult = { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
     const repo = this.repo;
-    const hang = () => runProcess({ ...o, command: process.execPath, args: HANG });
+    const hang = () => runProcess(withoutProcessTreeProbe({ ...o, command: process.execPath, args: HANG }));
     if (req.archetype === "reviewer") {
       await commitFile(repo, "PHASE_2_SPEC.md", "# phase 2\n", `turn ${String(req.turnIndex)}`);
       const next = await ref(repo, "PHASE_2_SPEC.md");
@@ -230,10 +238,65 @@ async function withRoot<T>(fn: (root: string) => Promise<T>): Promise<T> {
   }
 }
 
-/** Runs the phase until the cut-off turn is stopped by the stall watchdog: slot 1 (default) or slot 0. */
-async function cutOffPhase(root: string, o: { readonly script?: Attempt[]; readonly stallSlot0?: boolean } = {}): Promise<Cut> {
+interface CutOffOptions {
+  readonly script?: Attempt[];
+  readonly stallSlot0?: boolean;
+}
+
+type CutFacts = Omit<Cut, "world" | "repo"> & { readonly baseRefs: readonly FileRef[]; readonly aRef: FileRef | null; readonly slot0Calls: number };
+
+/**
+ * Each kind of cut-off phase is stopped for real (a hung fake provider and the stall watchdog) once per test process, in a template directory;
+ * every test works on its own copy of the resulting repository, which is plain files, and on a fresh world that carries on from the same state.
+ */
+const cutOffTemplates = new Map<string, { readonly template: RepoTemplate; readonly facts: { value?: CutFacts } }>();
+
+function cutOffTemplate(o: CutOffOptions): { readonly template: RepoTemplate; readonly facts: { value?: CutFacts } } {
+  const key = JSON.stringify([o.script ?? ["stall"], o.stallSlot0 === true]);
+  let prepared = cutOffTemplates.get(key);
+  if (prepared === undefined) {
+    const facts: { value?: CutFacts } = {};
+    prepared = {
+      facts,
+      template: repoTemplate(async (dir) => {
+        const built = await stopCutOffPhase(dir, o);
+        facts.value = { base: built.cut.base, slot0Head: built.cut.slot0Head, stoppedAt: built.cut.stoppedAt, baseRefs: built.cut.world.baseRefs, aRef: built.cut.world.aRef, slot0Calls: built.cut.world.slot0Calls };
+      }),
+    };
+    cutOffTemplates.set(key, prepared);
+  }
+  return prepared;
+}
+
+/** The three kinds of cut-off phase the tests start from. */
+const KINDS: readonly CutOffOptions[] = [{}, { stallSlot0: true }, { script: ["stall-no-commit"] }];
+
+// Stopping a hung process for real (the watchdog, then the process-tree kill) is the slow part of this file, so the three kinds are prepared here, under
+// their own limit, and no test's limit has to cover it. A kind that could not be prepared here is tried again by the first test that needs it.
+before(
+  async () => {
+    for (const kind of KINDS) await cutOffTemplate(kind).template.warm().catch(() => undefined);
+  },
+  { timeout: 180_000 },
+);
+
+/** The phase until the cut-off turn is stopped by the stall watchdog: slot 1 (default) or slot 0. A private copy for the caller. */
+async function cutOffPhase(root: string, o: CutOffOptions = {}): Promise<Cut> {
+  const prepared = cutOffTemplate(o);
   const repo = join(root, "repo");
   await mkdir(repo);
+  await prepared.template.copyInto(repo);
+  const { baseRefs, aRef, slot0Calls, ...cut } = prepared.facts.value as CutFacts;
+  const world = new World(repo);
+  world.baseRefs = [...baseRefs];
+  world.aRef = aRef;
+  world.slot0Calls = slot0Calls;
+  world.script = o.script ?? ["stall"];
+  world.stallSlot0 = o.stallSlot0 === true;
+  return { ...cut, world, repo };
+}
+
+async function stopCutOffPhase(repo: string, o: CutOffOptions): Promise<{ readonly cut: Cut }> {
   await initRepo(repo);
   await writeFile(join(repo, ".gitignore"), ".osa/\n", "utf8");
   for (const f of ["PHASE_1_SPEC.md", "baby_prd.md", "context.md"]) await writeFile(join(repo, f), `${f}\n`, "utf8");
@@ -250,7 +313,7 @@ async function cutOffPhase(root: string, o: { readonly script?: Attempt[]; reado
   const stalled = entries.find((e) => e.state === "stopped");
   assert.equal(stalled?.failure_kind, "stalled");
   const slot0 = entries.find((e) => e.slot_index === 0 && e.state === "completed");
-  return { world, repo, base, slot0Head: slot0?.head_after ?? null, stoppedAt: await git(repo, ["rev-parse", "HEAD"]) };
+  return { cut: { world, repo, base, slot0Head: slot0?.head_after ?? null, stoppedAt: await git(repo, ["rev-parse", "HEAD"]) } };
 }
 
 async function plan(repo: string): Promise<TurnResumeStart> {
@@ -282,7 +345,7 @@ async function repoState(repo: string): Promise<string> {
   return [await git(repo, ["rev-parse", "HEAD"]), await git(repo, ["rev-parse", "--all"]), await git(repo, ["status", "--porcelain", "--untracked-files=all"])].join("\n");
 }
 
-test("the ledger records HEAD when a stalled attempt stops", { timeout: 45_000 }, async () => {
+test("the ledger records HEAD when a stalled attempt stops", { timeout: NO_DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root);
     const entries = (await readTurnLedger(cut.repo, OSA_RUN_ID))?.entries ?? [];
@@ -293,7 +356,7 @@ test("the ledger records HEAD when a stalled attempt stops", { timeout: 45_000 }
   });
 });
 
-test("C5: a cut-off turn that committed an edit to a file the previous turn wrote is resumed, and its record covers the whole turn", { timeout: 45_000 }, async () => {
+test("C5: a cut-off turn that committed an edit to a file the previous turn wrote is resumed, and its record covers the whole turn", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root);
     const planned = await plan(cut.repo);
@@ -319,7 +382,7 @@ test("C5: a cut-off turn that committed an edit to a file the previous turn wrot
   });
 });
 
-test("a retry after a continuity failure of the resumed attempt keeps the cut-off turn's commits and files, and is reconciled from where the turn started", { timeout: 45_000 }, async () => {
+test("a retry after a continuity failure of the resumed attempt keeps the cut-off turn's commits and files, and is reconciled from where the turn started", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root);
     const planned = await plan(cut.repo);
@@ -345,7 +408,7 @@ test("a retry after a continuity failure of the resumed attempt keeps the cut-of
   });
 });
 
-test("a second interruption followed by a second resume: both rounds of commits are the turn's, still reconciled from where it first started", { timeout: 45_000 }, async () => {
+test("a second interruption followed by a second resume: both rounds of commits are the turn's, still reconciled from where it first started", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root);
     const planned = await plan(cut.repo);
@@ -370,7 +433,7 @@ test("a second interruption followed by a second resume: both rounds of commits 
   });
 });
 
-test("slot 0: a cut-off first turn that committed is resumed and its record starts where the phase's first turn started", { timeout: 45_000 }, async () => {
+test("slot 0: a cut-off first turn that committed is resumed and its record starts where the phase's first turn started", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root, { stallSlot0: true });
     const planned = await plan(cut.repo);
@@ -387,7 +450,7 @@ test("slot 0: a cut-off first turn that committed is resumed and its record star
   });
 });
 
-test("a cut-off turn that made no commits is unchanged: no commits are counted, the record starts at HEAD when the resume began", { timeout: 45_000 }, async () => {
+test("a cut-off turn that made no commits is unchanged: no commits are counted, the record starts at HEAD when the resume began", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root, { script: ["stall-no-commit"] });
     const planned = await plan(cut.repo);
@@ -404,7 +467,7 @@ test("a cut-off turn that made no commits is unchanged: no commits are counted, 
   });
 });
 
-test("an older ledger without head_after and with no commits since the turn started still resumes", { timeout: 45_000 }, async () => {
+test("an older ledger without head_after and with no commits since the turn started still resumes", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root, { script: ["stall-no-commit"] });
     await asIfCrashed(cut.repo, "stopped");
@@ -418,7 +481,7 @@ test("an older ledger without head_after and with no commits since the turn star
 
 type Unprovable = "crash" | "moved" | "no ledger";
 for (const kind of ["crash", "moved", "no ledger"] as const satisfies readonly Unprovable[]) {
-  test(`${kind}: commits OSA cannot show are the turn's are listed and never counted; dispatch refuses before any provider and changes nothing`, { timeout: 45_000 }, async () => {
+  test(`${kind}: commits OSA cannot show are the turn's are listed and never counted; dispatch refuses before any provider and changes nothing`, { timeout: NO_DISPATCH_TEST_MS }, async () => {
     await withRoot(async (root) => {
       const cut = await cutOffPhase(root);
       let planned: TurnResumeStart;
@@ -451,7 +514,7 @@ for (const kind of ["crash", "moved", "no ledger"] as const satisfies readonly U
   });
 }
 
-test("accepted commits are counted: the resumed record covers them, and the ledger entry records the base", { timeout: 45_000 }, async () => {
+test("accepted commits are counted: the resumed record covers them, and the ledger entry records the base", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root);
     await asIfCrashed(cut.repo);
@@ -467,7 +530,7 @@ test("accepted commits are counted: the resumed record covers them, and the ledg
   });
 });
 
-test("a plan made at one HEAD is not run at another: nothing is run", { timeout: 45_000 }, async () => {
+test("a plan made at one HEAD is not run at another: nothing is run", { timeout: NO_DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const cut = await cutOffPhase(root);
     const planned = await plan(cut.repo);

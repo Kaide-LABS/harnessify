@@ -1,9 +1,9 @@
 // Shared fixtures for OSA pipeline tests. Named *.test.ts so the boundary scan and the publish build exclude it;
 // it contains only data builders (the runner reports it as an empty, passing file).
 
-import { execFileSync } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { seedRepoInto } from "../util/repo-template.test.ts";
 import type { BabyPrd } from "../domain/intake.ts";
 import { StageError } from "../domain/errors.ts";
 import type { ProviderId } from "../domain/run.ts";
@@ -60,19 +60,10 @@ export function scriptedTextCall(replies: readonly (string | Error)[]): { call: 
   return { call, requests };
 }
 
-/** A fresh temp git repo with one commit. */
+/** A fresh temp git repo with one commit (a private copy of a repository built once per test process, see repo-template.test.ts). */
 export async function tempGitRepo(prefix = "osa-test-"): Promise<string> {
   const dir = await mkdtemp(`${tmpdir()}/${prefix}`);
-  const run = (...args: string[]): void => {
-    execFileSync("git", args, { cwd: dir, stdio: "ignore" });
-  };
-  run("init", "-q");
-  run("config", "user.email", "osa-test@example.com");
-  run("config", "user.name", "osa-test");
-  run("config", "commit.gpgsign", "false");
-  await writeFile(`${dir}/README.md`, "# fixture\n", "utf8");
-  run("add", "-A");
-  run("commit", "-q", "-m", "initial");
+  await seedRepoInto(dir, { email: "osa-test@example.com", name: "osa-test", readme: "# fixture\n" });
   return dir;
 }
 

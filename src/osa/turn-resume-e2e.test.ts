@@ -8,7 +8,8 @@ import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
+import type { TestOptions } from "node:test";
 import { ClaudeCodeAdapter } from "../adapters/claude-code.ts";
 import { runDispatch } from "../dispatch/run-loop.ts";
 import type { RunDispatchDeps } from "../dispatch/run-loop.ts";
@@ -18,7 +19,7 @@ import { OsaConfig } from "../domain/osa-config.ts";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
 import { writeHandoffRecord } from "../domain/relay.ts";
 import type { ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../domain/run.ts";
-import { forgetJobsAsIfRestarted, osaRunStatus, planOsaRun, startOsaBuild, startOsaSpec, waitForJobs } from "../mcp/tools/osa.ts";
+import { cancelOsaRun, forgetJobsAsIfRestarted, osaRunStatus, planOsaRun, runningJobs, startOsaBuild, startOsaSpec, waitForJobs } from "../mcp/tools/osa.ts";
 import type { OsaToolDeps } from "../mcp/tools/osa.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
@@ -29,10 +30,19 @@ import { runLockPath, handoffPath } from "../util/paths.ts";
 import { blobContentAt } from "../verify/git.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import type { OsaRunReport } from "./pipeline.ts";
+import { withoutProcessTreeProbe } from "../dispatch/fake-provider-kit.test.ts";
 import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
 
 const ALL_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
 const MONITOR = { stallMs: 1_500, pollMs: 100, ceilingMs: 20_000 };
+
+// The templates are built once (see `before` below), so a test copies one and carries the run on. A carry-on that finishes the build runs the pipeline's
+// dispatch, step 14 and final check: about 150 git calls (the fakes' own commits and checks included), each a process start, 14 to 38 s where a start takes
+// twice as long as on an idle machine. The limits are about 2.5 times that (the whole pipeline cannot be made cheaper without changing it). A test that
+// only refuses the carry-on, or only reads a run's state, does a few dozen calls and takes 2 to 5 s.
+const CARRY_ON_LONG_TEST_MS = 90_000;
+const CARRY_ON_TEST_MS = 60_000;
+const REFUSED_TEST_MS = 30_000;
 const ONE_PHASE = FAKE_SPEC_REPLY.replace("=== TOTAL_PHASES ===\n2\n", "=== TOTAL_PHASES ===\n1\n");
 const UUID_OPERATOR = "00000000-0000-4000-8000-0000000000cc";
 
@@ -171,7 +181,7 @@ class World {
       await this.commitFile(`half-p${p}.txt`, "half of the turn\n", `turn ${String(req.turnIndex)} part`);
       await writeFile(join(this.repo, `loose-p${p}.txt`), "uncommitted work of the cut-off turn\n", "utf8");
       if (behaviour === "hang") return new Promise<RawInvocationResult>(() => undefined);
-      return runProcess({ ...o, command: process.execPath, args: ["-e", "setTimeout(() => undefined, 60000)"] });
+      return runProcess(withoutProcessTreeProbe({ ...o, command: process.execPath, args: ["-e", "setTimeout(() => undefined, 60000)"] }));
     }
     await this.commitFile(`b-p${p}.txt`, `b ${String(req.turnIndex)}\n`, `turn ${String(req.turnIndex)}`);
     const bRef = { path: `b-p${p}.txt`, sha256: await sha256File(join(this.repo, `b-p${p}.txt`)) };
@@ -206,8 +216,12 @@ class World {
   }
 }
 
+// How long a template build waits for the pipeline to reach a point (not a delay: it goes on as soon as it is there). Generous because every
+// git call in the pipeline is a process start.
+const PIPELINE_WAIT_MS = 300_000;
+
 async function awaitingGate(repo: string, runId: string): Promise<string> {
-  for (let i = 0; i < 600; i++) {
+  for (const end = Date.now() + PIPELINE_WAIT_MS; Date.now() < end; ) {
     const st = await osaRunStatus({ repo_dir: repo, run_id: runId });
     if (!("refusal" in st) && st.state === "awaiting_confirmation" && st.stage === "spec") return st.spec_sha256 as string;
     if (!("refusal" in st) && (st.state === "stopped" || st.state === "finished")) throw new Error(`the run ended before the gate: ${st.message}`);
@@ -243,7 +257,7 @@ async function buildTemplate(behave: (req: TurnRequest) => Behaviour, hang: bool
   const approved = await startOsaBuild({ repo_dir: repo, run_id: plan.run_id, spec_sha256: specSha, decision: "lock", accept_risky_assumptions: false }, deps);
   assert.ok(!("refusal" in approved) && approved.status === "started", JSON.stringify(approved));
   if (hang) {
-    for (let i = 0; i < 300 && !world.calls.some((c) => c.req.provider === "claude-code"); i++) await new Promise((r) => setTimeout(r, 100));
+    for (const end = Date.now() + PIPELINE_WAIT_MS; Date.now() < end && !world.calls.some((c) => c.req.provider === "claude-code"); ) await new Promise((r) => setTimeout(r, 100));
     // The server "died" while the turn ran: its jobs are gone, and the run lock names a process that no longer exists.
     forgetJobsAsIfRestarted();
   } else {
@@ -252,30 +266,89 @@ async function buildTemplate(behave: (req: TurnRequest) => Behaviour, hang: bool
   return { repo, runId: plan.run_id, specSha, world, deps };
 }
 
-let stalledTemplate: Started | null = null;
-let hungTemplate: Started | null = null;
+type Kind = "stalled" | "hung";
+const templates = new Map<Kind, Promise<Started>>();
 
+/** The template of a kind, built the first time it is asked for. A build that failed is not kept: the next ask builds again. */
+function templateOf(kind: Kind): Promise<Started> {
+  let t = templates.get(kind);
+  if (t === undefined) {
+    const built =
+      kind === "stalled"
+        ? buildTemplate(stallAtSlot1, false)
+        : buildTemplate((req) => (req.phase === 1 && req.provider === "claude-code" && req.archetype === "executor" ? "hang" : "ok"), true);
+    t = built;
+    templates.set(kind, built);
+    built.catch(() => {
+      if (templates.get(kind) === built) templates.delete(kind);
+    });
+  }
+  return t;
+}
+
+// Building the two templates (a whole plan, spec and build through the real pipeline, each git call a process start) is most of this file's work, so
+// it is done here under its own limit and no test's limit has to cover it. A template that could not be built here is built again by the first
+// test that needs it, so one failed build does not fail every test. The pipeline's job table is per process, so the builds run one after the other.
 before(
   async () => {
-    stalledTemplate = await buildTemplate(stallAtSlot1, false);
-    hungTemplate = await buildTemplate((req) => (req.phase === 1 && req.provider === "claude-code" && req.archetype === "executor" ? "hang" : "ok"), true);
+    for (const kind of ["stalled", "hung"] as const) await templateOf(kind).catch(() => undefined);
   },
-  { timeout: 90_000 },
+  { timeout: 600_000 },
 );
 
 after(async () => {
-  for (const t of [stalledTemplate, hungTemplate]) if (t !== null) await rm(t.repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+  for (const kind of ["stalled", "hung"] as const) {
+    const t = await templates.get(kind)?.catch(() => undefined);
+    if (t !== undefined) await rm(t.repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+  }
 });
 
+const copies: Started[] = [];
+
 /** A private copy of a template: its repository (history, files, ledger, records) plus a fresh fake world that carries on from there. */
-async function copyOf(kind: "stalled" | "hung"): Promise<Started> {
-  const t = (kind === "stalled" ? stalledTemplate : hungTemplate) as Started;
+async function copyOf(kind: Kind): Promise<Started> {
+  const t = await templateOf(kind);
   const repo = await mkdtemp(join(tmpdir(), "osa-turn-resume-"));
   await cp(t.repo, repo, { recursive: true });
   const world = new World();
   world.repo = repo;
-  return { repo, runId: t.runId, specSha: t.specSha, world, deps: world.deps() };
+  const copy = { repo, runId: t.runId, specSha: t.specSha, world, deps: world.deps() };
+  copies.push(copy);
+  return copy;
 }
+
+const bodies: Promise<void>[] = [];
+
+/**
+ * `test`, remembering how the body ends. A test that times out is reported at once, but its body goes on running, and a body that is still working
+ * when the next test starts would be working on the same run id (see below).
+ */
+function scenario(name: string, options: TestOptions, body: () => Promise<void>): void {
+  test(name, options, () => {
+    const run = body();
+    bodies.push(run.then(() => undefined, () => undefined));
+    return run;
+  });
+}
+
+// Every copy carries the template's run id, and the job table is per process and keyed by run id, so a job left running by one test (or started by
+// the body of a test that already timed out) would be found by the next one. After each test, whatever its copy still has running is stopped until
+// the body has ended, then the table is emptied and the repository removed, so a slow or failed test cannot make another one fail.
+afterEach(async () => {
+  const mine = copies.splice(0);
+  let ended = false;
+  const bodiesEnded = Promise.all(bodies.splice(0)).then(() => {
+    ended = true;
+  });
+  for (const end = Date.now() + 60_000; !ended && Date.now() < end; ) {
+    for (const c of mine) {
+      if (runningJobs().includes(c.runId)) await cancelOsaRun({ repo_dir: c.repo, run_id: c.runId }, { waitMs: 10_000 }).catch(() => undefined);
+    }
+    await Promise.race([bodiesEnded, new Promise((r) => setTimeout(r, 250))]);
+  }
+  forgetJobsAsIfRestarted();
+  for (const c of mine) await rm(c.repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+});
 
 const eventsOf = async (repo: string, runId: string): Promise<{ event: string; data: Record<string, unknown> }[]> =>
   (await readFile(`${repo}/.osa/runs/${runId}/events.jsonl`, "utf8")).split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as { event: string; data: Record<string, unknown> });
@@ -295,7 +368,7 @@ function reflogMoves(repo: string): string[] {
   return git(repo, "reflog", "--format=%gs").split("\n").filter((l) => l !== "");
 }
 
-test("AC12/AC13/AC17: a stalled phase is carried on at the stalled turn: nothing finished runs again, the recorded conversation is reopened with the cut-off note, and the cut-off commit and file survive", { timeout: 60_000 }, async () => {
+scenario("AC12/AC13/AC17: a stalled phase is carried on at the stalled turn: nothing finished runs again, the recorded conversation is reopened with the cut-off note, and the cut-off commit and file survive", { timeout: CARRY_ON_LONG_TEST_MS }, async () => {
   const s = await copyOf("stalled");
   const stopped = await osaRunStatus({ repo_dir: s.repo, run_id: s.runId });
   assert.ok(!("refusal" in stopped) && stopped.state === "stopped", JSON.stringify(stopped));
@@ -362,7 +435,7 @@ async function carryOn(s: Started, extra: { accept_cut_off_head?: string; sessio
   return JSON.stringify(status);
 }
 
-test("simulated crash: a turn left started has commits OSA cannot show are its own, so the carry-on is refused (nothing run, nothing changed) until a person names the HEAD they reviewed; then the lock is reclaimed and the build finishes", { timeout: 60_000 }, async () => {
+scenario("simulated crash: a turn left started has commits OSA cannot show are its own, so the carry-on is refused (nothing run, nothing changed) until a person names the HEAD they reviewed; then the lock is reclaimed and the build finishes", { timeout: CARRY_ON_LONG_TEST_MS }, async () => {
   const s = await copyOf("hung");
   const ledger = (await readTurnLedger(s.repo, s.runId))?.entries ?? [];
   assert.equal(ledger.find((e) => e.slot_index === 1)?.state, "started", "the entry was written before the spawn and never ended");
@@ -411,7 +484,7 @@ test("simulated crash: a turn left started has commits OSA cannot show are its o
   assert.equal(resumed?.reconcile_from, slot0?.head_after);
 });
 
-test("AC15: a run recorded before the ledger existed resumes at the first unfinished turn found from its hand-over records, on the kept files, with no session flag", { timeout: 60_000 }, async () => {
+scenario("AC15: a run recorded before the ledger existed resumes at the first unfinished turn found from its hand-over records, on the kept files, with no session flag", { timeout: CARRY_ON_TEST_MS }, async () => {
   const s = await copyOf("stalled");
   await rm(`${s.repo}/.osa/runs/${s.runId}/build-turns.json`);
   s.world.calls = [];
@@ -430,7 +503,7 @@ test("AC15: a run recorded before the ledger existed resumes at the first unfini
   assert.equal(await readFile(join(s.repo, "loose-p1.txt"), "utf8"), "uncommitted work of the cut-off turn\n");
 });
 
-test("AC16: an operator-supplied session id reopens that conversation for a pre-change run; an invalid id is refused with the repository unchanged", { timeout: 60_000 }, async () => {
+scenario("AC16: an operator-supplied session id reopens that conversation for a pre-change run; an invalid id is refused with the repository unchanged", { timeout: REFUSED_TEST_MS }, async () => {
   const s = await copyOf("stalled");
   await rm(`${s.repo}/.osa/runs/${s.runId}/build-turns.json`);
   s.world.calls = [];
@@ -447,7 +520,7 @@ test("AC16: an operator-supplied session id reopens that conversation for a pre-
   assert.equal(repoState(s.repo).split("\n")[0], before.split("\n")[0], "HEAD is unchanged");
 });
 
-test("AC16: with a valid session_id the first call on resume carries --resume <that id>", { timeout: 60_000 }, async () => {
+scenario("AC16: with a valid session_id the first call on resume carries --resume <that id>", { timeout: CARRY_ON_TEST_MS }, async () => {
   const s = await copyOf("stalled");
   await rm(`${s.repo}/.osa/runs/${s.runId}/build-turns.json`);
   s.world.calls = [];
@@ -464,7 +537,7 @@ test("AC16: with a valid session_id the first call on resume carries --resume <t
 });
 
 for (const unsafe of ["merge", "index.lock", "reset"] as const) {
-  test(`AC18: ${unsafe === "merge" ? "a merge in progress" : unsafe === "index.lock" ? "a held .git/index.lock" : "the commit that closed the setup no longer on the branch"} refuses the resume, explains why, calls no provider and changes nothing`, { timeout: 60_000 }, async () => {
+  scenario(`AC18: ${unsafe === "merge" ? "a merge in progress" : unsafe === "index.lock" ? "a held .git/index.lock" : "the commit that closed the setup no longer on the branch"} refuses the resume, explains why, calls no provider and changes nothing`, { timeout: REFUSED_TEST_MS }, async () => {
     const s = await copyOf("stalled");
     s.world.calls = [];
     s.world.behave = () => "ok";
@@ -505,7 +578,7 @@ for (const unsafe of ["merge", "index.lock", "reset"] as const) {
   });
 }
 
-test("AC19: a run stopped with osa_cancel stays final even when it has a turn ledger", { timeout: 60_000 }, async () => {
+scenario("AC19: a run stopped with osa_cancel stays final even when it has a turn ledger", { timeout: REFUSED_TEST_MS }, async () => {
   const s = await copyOf("stalled");
   assert.ok((await readTurnLedger(s.repo, s.runId))?.entries.some((e) => e.slot_index === 1), "the run has a ledger entry for the cut-off turn");
   // What osa_cancel leaves behind: a result file marked cancelled (see startOsaBuild's own cancel record).

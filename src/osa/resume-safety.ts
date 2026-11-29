@@ -7,7 +7,7 @@
 // one plain sentence the person can act on.
 
 import { stat } from "node:fs/promises";
-import { gitPathOf, hasUnmergedEntries, headState, isAncestor, isInsideWorkTree, revParse } from "../verify/git.ts";
+import { gitPathsOf, hasUnmergedEntries, headState, isAncestor, isInsideWorkTree, revParse } from "../verify/git.ts";
 
 export interface ResumeSafetyInput {
   readonly repoDir: string;
@@ -44,13 +44,14 @@ export async function checkResumeSafety(input: ResumeSafetyInput): Promise<Resum
   }
   const reasons: string[] = [];
 
+  const paths = await gitPathsOf(repoDir, [...IN_PROGRESS.map(([name]) => name), "index.lock"]);
   const operations = new Set<string>();
-  for (const [name, text] of IN_PROGRESS) {
-    if (await exists(await gitPathOf(repoDir, name))) operations.add(text);
+  for (const [i, [, text]] of IN_PROGRESS.entries()) {
+    if (await exists(paths[i] as string)) operations.add(text);
   }
   for (const text of operations) reasons.push(`${text}; finish it or abort it first`);
 
-  if (await exists(await gitPathOf(repoDir, "index.lock"))) {
+  if (await exists(paths[IN_PROGRESS.length] as string)) {
     reasons.push(
       "another git process is running, or a stale .git/index.lock was left behind (for example by a stopped turn); delete it yourself if no git process is running",
     );

@@ -14,6 +14,7 @@ import { writeHandoffRecord } from "../domain/relay.ts";
 import type { ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
+import { repoTemplate } from "../util/repo-template.test.ts";
 import { sha256File } from "../util/hash.ts";
 import { handoffPath, toRepoRelPosix } from "../util/paths.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
@@ -32,6 +33,10 @@ const RECORDED = "00000000-0000-4000-8000-0000000000aa";
 const PROVIDERS = ["codex-cli", "claude-code"] as const;
 const ALL_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
 const MONITOR = { stallMs: 5_000, pollMs: 50, ceilingMs: 15_000 };
+
+// A test that runs a whole dispatch (some of them twice) does about a hundred git calls, each a process start: 7 to 16 s where a start takes twice as long as
+// on an idle machine. The limit is four times that, for the parallel suite on a loaded machine.
+const DISPATCH_TEST_MS = 60_000;
 
 function healthyPreflight(): Promise<PreflightSummary> {
   return Promise.resolve({
@@ -149,10 +154,25 @@ interface Interrupted {
   readonly turnResume: TurnResumeStart;
 }
 
-/** A phase whose slot 0 (codex-cli) finished and whose slot 1 (claude-code, session RECORDED) stalled after one commit and one loose file. */
+/**
+ * A phase whose slot 0 (codex-cli) finished and whose slot 1 (claude-code, session RECORDED) stalled after one commit and one loose file. It is
+ * built with git once, in the template directory, and every test works on its own copy: the history, files, ledger and records are plain files,
+ * and the plan holds only commit ids and records (no paths), so the same facts hold for each copy.
+ */
+let preparedFacts: Omit<Interrupted, "repo"> | undefined;
+const interruptedTemplate = repoTemplate(async (dir) => {
+  const { repo: _built, ...facts } = await buildInterruptedPhase(dir);
+  preparedFacts = facts;
+});
+
 async function interruptedPhase(root: string): Promise<Interrupted> {
   const repo = join(root, "repo");
   await mkdir(repo);
+  await interruptedTemplate.copyInto(repo);
+  return { ...(preparedFacts as Omit<Interrupted, "repo">), repo };
+}
+
+async function buildInterruptedPhase(repo: string): Promise<Interrupted> {
   await initRepo(repo);
   await writeFile(join(repo, ".gitignore"), ".osa/\n", "utf8");
   for (const f of ["PHASE_1_SPEC.md", "baby_prd.md", "context.md"]) await writeFile(join(repo, f), `${f}\n`, "utf8");
@@ -290,7 +310,7 @@ function deps(it: Interrupted, log: TurnRequest[], runProcessFn: typeof runProce
   };
 }
 
-test("AC12/AC13/AC17: resume dispatches slot 1 first with --resume <recorded id> and the cut-off note; slot 0 is not run; nothing is reset", { timeout: 20_000 }, async () => {
+test("AC12/AC13/AC17: resume dispatches slot 1 first with --resume <recorded id> and the cut-off note; slot 0 is not run; nothing is reset", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const it = await interruptedPhase(root);
     assert.equal(it.turnResume.nextTurnIndex, 2);
@@ -337,7 +357,7 @@ test("AC12/AC13/AC17: resume dispatches slot 1 first with --resume <recorded id>
   });
 });
 
-test("AC14: a refused reopen re-runs only that turn in a new session with the 'could not be reopened' note; the reviewer runs normally", { timeout: 20_000 }, async () => {
+test("AC14: a refused reopen re-runs only that turn in a new session with the 'could not be reopened' note; the reviewer runs normally", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const it = await interruptedPhase(root);
     const log: TurnRequest[] = [];
@@ -364,7 +384,7 @@ test("AC14: a refused reopen re-runs only that turn in a new session with the 'c
   });
 });
 
-test("AC17: a continuity failure of the resumed attempt resets only to where the resume began; the cut-off turn's commit stays", { timeout: 20_000 }, async () => {
+test("AC17: a continuity failure of the resumed attempt resets only to where the resume began; the cut-off turn's commit stays", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const it = await interruptedPhase(root);
     const log: TurnRequest[] = [];
@@ -464,7 +484,7 @@ const HALF_DIRTY = "half of turn 1, and more that was not committed\n";
 const LOOSE = "uncommitted work of turn 1\n";
 const A_DIRTY = "a, edited by the cut-off turn\n";
 
-test("AC17: after a continuity failure of the resumed attempt, the retry sees every uncommitted change the cut-off turn left, as it was", { timeout: 20_000 }, async () => {
+test("AC17: after a continuity failure of the resumed attempt, the retry sees every uncommitted change the cut-off turn left, as it was", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const planned0 = await interruptedPhase(root);
     // Besides its commit and loose.txt, the cut-off turn committed gone.txt and then deleted it, and left uncommitted edits to half.txt and
@@ -535,7 +555,7 @@ test("AC17: after a continuity failure of the resumed attempt, the retry sees ev
   });
 });
 
-test("AC17: the retry gets the cut-off turn's uncommitted files back byte for byte under core.autocrlf=true and .gitattributes eol rules", { timeout: 20_000 }, async () => {
+test("AC17: the retry gets the cut-off turn's uncommitted files back byte for byte under core.autocrlf=true and .gitattributes eol rules", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const planned0 = await interruptedPhase(root);
     await git(planned0.repo, ["config", "core.autocrlf", "true"]);
@@ -575,7 +595,7 @@ test("AC17: the retry gets the cut-off turn's uncommitted files back byte for by
   });
 });
 
-test("AC17: a resumed attempt passes continuity when the cut-off turn left an uncommitted edit to a file the previous turn wrote", { timeout: 20_000 }, async () => {
+test("AC17: a resumed attempt passes continuity when the cut-off turn left an uncommitted edit to a file the previous turn wrote", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const it = await interruptedPhase(root);
     await writeFile(join(it.repo, "a.txt"), "a, edited by the cut-off turn\n", "utf8");
@@ -592,7 +612,7 @@ test("AC17: a resumed attempt passes continuity when the cut-off turn left an un
   });
 });
 
-test("AC17: a second interruption after a restored continuity retry plans the same slot again and keeps both rounds of uncommitted work", { timeout: 20_000 }, async () => {
+test("AC17: a second interruption after a restored continuity retry plans the same slot again and keeps both rounds of uncommitted work", { timeout: DISPATCH_TEST_MS }, async () => {
   await withRoot(async (root) => {
     const it = await interruptedPhase(root);
     const bad: Slot1Step = async (repo) => {

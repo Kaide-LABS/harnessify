@@ -10,9 +10,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ContinuityError, InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
+import { mapOrdered } from "../util/ordered-map.ts";
 import { recordOwnCommit } from "./own-commits.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
+
+/** How many independent read-only git calls of one list run at once (see `mapOrdered`). */
+const READS_IN_PARALLEL = 6;
 
 async function git(repoDir: string, args: readonly string[], extra: { readonly env?: Readonly<Record<string, string>> } = {}) {
   return runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS, ...extra });
@@ -112,7 +116,8 @@ export async function blobOidAt(repoDir: string, oid: string, repoRelPath: strin
  * because callers use "absent at that commit" as a real signal rather than an error (see
  * `src/dispatch/record.ts`, which drops rather than fails on such an entry).
  *
- * Built as two plumbing calls, not one: {@link blobOidAt} (`git rev-parse <oid>:<path>`) resolves
+ * The path is first read with a single `git cat-file blob <oid>:<path>`, which gives the same bytes; the rest of this comment describes the two-step form
+ * that decides every case that call does not succeed in. Built as two plumbing calls, not one: {@link blobOidAt} (`git rev-parse <oid>:<path>`) resolves
  * the blob first, which is what supplies the clean absent signal, and `git cat-file blob <blobOid>`
  * then emits that blob's stored bytes verbatim. `git show <oid>:<path>` would have collapsed both
  * steps into one command, but at the cost of the distinct absent signal and of `show`'s
@@ -130,6 +135,12 @@ export async function blobOidAt(repoDir: string, oid: string, repoRelPath: strin
  * also raises rather than reporting "missing".
  */
 export async function blobContentAt(repoDir: string, oid: string, repoRelPath: string): Promise<string | null> {
+  // Fast path: `git cat-file blob <oid>:<path>` resolves and reads in one process start and emits the very bytes the two-step form below does. Whenever it
+  // does not succeed (the path is absent, or is not a blob), the two-step form decides between `null` and the error exactly as before.
+  const direct = await git(repoDir, ["cat-file", "blob", `${oid}:${repoRelPath}`]);
+  if (direct.exitCode === 0) {
+    return direct.stdout;
+  }
   const blobOid = await blobOidAt(repoDir, oid, repoRelPath);
   if (blobOid === null) {
     return null;
@@ -514,12 +525,11 @@ export async function uncommittedPaths(repoDir: string, excludeDirs: readonly st
 
 /**
  * `git show -s --format=%B <oid>`, called once per OID (never batched with a separator, which
- * could appear inside a message body). Returns each commit's full raw message body, in the same
- * order as `oids`.
+ * could appear inside a message body), a few at a time. Returns each commit's full raw message body,
+ * in the same order as `oids`.
  */
 export async function commitMessages(repoDir: string, oids: readonly string[]): Promise<readonly string[]> {
-  const messages: string[] = [];
-  for (const oid of oids) {
+  return mapOrdered(oids, READS_IN_PARALLEL, async (oid) => {
     const result = await git(repoDir, ["show", "-s", "--format=%B", oid]);
     if (result.exitCode !== 0) {
       throw new InternalError(`git show -s --format=%B ${oid} failed in ${repoDir}: ${result.stderr.trim()}`, {
@@ -529,9 +539,8 @@ export async function commitMessages(repoDir: string, oids: readonly string[]): 
         stderr: result.stderr,
       });
     }
-    messages.push(result.stdout);
-  }
-  return messages;
+    return result.stdout;
+  });
 }
 
 /** One commit as a person reads it: the abbreviated id and the first line of the message. */
@@ -545,16 +554,14 @@ export interface CommitSummary {
  * {@link InternalError}.
  */
 export async function commitSummaries(repoDir: string, oids: readonly string[]): Promise<readonly CommitSummary[]> {
-  const out: CommitSummary[] = [];
-  for (const oid of oids) {
+  return mapOrdered(oids, READS_IN_PARALLEL, async (oid): Promise<CommitSummary> => {
     const result = await git(repoDir, ["show", "-s", "--format=%h%x00%s", oid]);
     if (result.exitCode !== 0) {
       throw new InternalError(`git show -s ${oid} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, oid, exitCode: result.exitCode, stderr: result.stderr });
     }
     const [id = oid.slice(0, 7), subject = ""] = result.stdout.replace(/\r?\n$/, "").split("\0");
-    out.push({ id, subject });
-  }
-  return out;
+    return { id, subject };
+  });
 }
 
 /**
@@ -601,6 +608,16 @@ export async function gitPathOf(repoDir: string, name: string): Promise<string> 
   }
   // The path is printed relative to the working directory git ran in (repoDir) unless it is already absolute.
   return resolve(repoDir, result.stdout.trim());
+}
+
+/** {@link gitPathOf} for several names in ONE git call (`rev-parse` accepts repeated `--git-path`), in the order of `names`. */
+export async function gitPathsOf(repoDir: string, names: readonly string[]): Promise<readonly string[]> {
+  const result = await gitReadOnly(repoDir, ["rev-parse", ...names.flatMap((name) => ["--git-path", name])]);
+  const lines = result.stdout.split(/\r?\n/).filter((line) => line !== "");
+  if (result.exitCode !== 0 || lines.length !== names.length) {
+    throw new InternalError(`git rev-parse --git-path ${names.join(" --git-path ")} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, names, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  return lines.map((line) => resolve(repoDir, line.trim()));
 }
 
 /** True when `git ls-files -u -z` lists any unmerged index entry. */

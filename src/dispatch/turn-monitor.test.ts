@@ -11,8 +11,9 @@ import { InternalError, MissingHandoffError, TurnTimeoutError } from "../domain/
 import type { RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
+import { repoTemplate } from "../util/repo-template.test.ts";
 import { encodeClaudeProjectDir } from "./activity.ts";
-import { appendEvery, commitEvery, initRepo, loadScale, measureLoad, printEvery, silentAfterHello, silentChild, writeFilesEvery, writeScript } from "./fake-provider-kit.test.ts";
+import { appendEvery, commitEvery, commitScale, initRepo, loadScale, measureBoot, measureLoad, printEvery, silentAfterHello, silentChild, STRETCHED_TEST_MS, writeFilesEvery, writeScript } from "./fake-provider-kit.test.ts";
 import { defaultActivityProbes } from "./activity.ts";
 import type { ActivityProbeInput } from "./activity.ts";
 import { runTurn } from "./turn.ts";
@@ -56,17 +57,22 @@ async function git(dir: string, args: readonly string[]): Promise<string> {
   return r.stdout;
 }
 
+// The repository every test starts from: built with git once, copied for each test.
+const artifactRepo = repoTemplate(async (repo) => {
+  await initRepo(repo);
+  await writeFile(join(repo, "baby_prd.md"), "baby prd\n", "utf8");
+  await writeFile(join(repo, "context.md"), "context\n", "utf8");
+  await writeFile(join(repo, "PHASE_1_SPEC.md"), "spec\n", "utf8");
+  await git(repo, ["add", "baby_prd.md", "context.md", "PHASE_1_SPEC.md"]);
+  await git(repo, ["commit", "-q", "-m", "add the loopr artifacts"]);
+});
+
 async function withRepo<T>(fn: (root: string, repo: string) => Promise<T>): Promise<T> {
   const root = await mkdtemp(join(tmpdir(), "osa-turn-monitor-"));
   const repo = join(root, "repo");
   try {
     await mkdir(repo);
-    await initRepo(repo);
-    await writeFile(join(repo, "baby_prd.md"), "baby prd\n", "utf8");
-    await writeFile(join(repo, "context.md"), "context\n", "utf8");
-    await writeFile(join(repo, "PHASE_1_SPEC.md"), "spec\n", "utf8");
-    await git(repo, ["add", "baby_prd.md", "context.md", "PHASE_1_SPEC.md"]);
-    await git(repo, ["commit", "-q", "-m", "add the loopr artifacts"]);
+    await artifactRepo.copyInto(repo);
     return await fn(root, repo);
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -102,8 +108,8 @@ function failureOf(r: RunTurnResult): Error & { details?: Record<string, unknown
   return r.outcome.failure as Error & { details?: Record<string, unknown> };
 }
 
-test("AC1 (runTurn): a silent provider is stopped as stalled and the message names the last sign of life and its time", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+test("AC1 (runTurn): a silent provider is stopped as stalled and the message names the last sign of life and its time", { timeout: STRETCHED_TEST_MS }, async () => {
+  const k = await loadScale({ git: true });
   await withRepo(async (root, repo) => {
     const script = await writeScript(root, "silent.mjs", silentAfterHello(60_000));
     const t0 = Date.now();
@@ -118,8 +124,8 @@ test("AC1 (runTurn): a silent provider is stopped as stalled and the message nam
   });
 });
 
-test("AC2 (runTurn): a provider that only changes files is stopped at the ceiling, not before, and its files stay on disk", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+test("AC2 (runTurn): a provider that only changes files is stopped at the ceiling, not before, and its files stay on disk", { timeout: STRETCHED_TEST_MS }, async () => {
+  const k = await loadScale({ git: true });
   await withRepo(async (root, repo) => {
     const ceilingMs = 2500 * k;
     const script = await writeScript(root, "files.mjs", writeFilesEvery(repo, 100, 60_000));
@@ -133,8 +139,8 @@ test("AC2 (runTurn): a provider that only changes files is stopped at the ceilin
   });
 });
 
-test("AC3 (runTurn): a provider whose only activity is a growing session log is not stalled", { timeout: 20_000 }, async () => {
-  const { k, bootMs } = await measureLoad();
+test("AC3 (runTurn): a provider whose only activity is a growing session log is not stalled", { timeout: STRETCHED_TEST_MS }, async () => {
+  const { k, bootMs } = await measureBoot({ git: true });
   // The stall clock starts at spawn, and the fake's first append can only come after node has booted. A window shorter than that boot (a loaded
   // machine) would be a true stall, not a false one, so the window is at least three boots long; the run lasts well over three windows.
   const stallMs = Math.min(3000, Math.max(400 * k, 3 * bootMs));
@@ -149,9 +155,9 @@ test("AC3 (runTurn): a provider whose only activity is a growing session log is 
   });
 });
 
-test("AC4 (runTurn): a provider that only makes commits is not stalled, and its commits stay in git log", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+test("AC4 (runTurn): a provider that only makes commits is not stalled, and its commits stay in git log", { timeout: STRETCHED_TEST_MS }, async () => {
   await withRepo(async (root, repo) => {
+    const k = await commitScale(repo);
     const before = (await git(repo, ["rev-parse", "HEAD"])).trim();
     const script = await writeScript(root, "commits.mjs", commitEvery(repo, 200, 1500 * k));
     const result = await runTurn(req(repo, 15_000, 400 * k), { adapter: new FakeCliAdapter(script), activityProbesFn: withoutProcessTree });
@@ -161,7 +167,7 @@ test("AC4 (runTurn): a provider that only makes commits is not stalled, and its 
   });
 });
 
-test("a stalled provider's commits are not rolled back", { timeout: 20_000 }, async () => {
+test("a stalled provider's commits are not rolled back", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withRepo(async (root, repo) => {
     const before = (await git(repo, ["rev-parse", "HEAD"])).trim();
@@ -173,8 +179,9 @@ test("a stalled provider's commits are not rolled back", { timeout: 20_000 }, as
   });
 });
 
-test("AC5 (runTurn): a silent child process longer than the stall window does not stall the turn", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+test("AC5 (runTurn): a silent child process longer than the stall window does not stall the turn", { timeout: STRETCHED_TEST_MS }, async () => {
+  // The one test here that runs the real process-tree probe: its rounds last a whole process-table snapshot, and the child must still be alive for one.
+  const { k } = await measureLoad();
   await withRepo(async (root, repo) => {
     const script = await writeScript(root, "child.mjs", silentChild(1500 * k));
     const result = await runTurn(req(repo, 15_000, 400 * k), { adapter: new FakeCliAdapter(script) });
@@ -182,7 +189,7 @@ test("AC5 (runTurn): a silent child process longer than the stall window does no
   });
 });
 
-test("AC6 (runTurn): a provider that keeps printing hits the hard ceiling, naming process output", { timeout: 20_000 }, async () => {
+test("AC6 (runTurn): a provider that keeps printing hits the hard ceiling, naming process output", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withRepo(async (root, repo) => {
     const script = await writeScript(root, "print.mjs", printEvery(100));

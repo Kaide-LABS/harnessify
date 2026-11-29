@@ -15,7 +15,7 @@ import { processTreeProbe, sessionLogProbe, sessionLogTargets } from "../dispatc
 import { describeStop } from "../dispatch/failure-kind.ts";
 import type { ProcessStop } from "../domain/run.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
-import { fakeEnv, grandchildForever, loadScale, silentAfterHello, writeScript } from "../dispatch/fake-provider-kit.test.ts";
+import { fakeEnv, grandchildForever, loadScale, silentAfterHello, STRETCHED_TEST_MS, writeScript } from "../dispatch/fake-provider-kit.test.ts";
 
 const POLL_MS = 50;
 
@@ -32,7 +32,7 @@ function monitored(script: string, cwd: string, probes: readonly ActivityProbe[]
   return runProcess({ command: process.execPath, args: [script], cwd, env: fakeEnv(), timeoutMs: ceilingMs, activity: { stallMs, pollMs: POLL_MS, probes } });
 }
 
-test("a probe slower than three stall windows that reports busy does not cause a stall", { timeout: 20_000 }, async () => {
+test("a probe slower than three stall windows that reports busy does not cause a stall", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(1800 * k));
@@ -49,7 +49,7 @@ test("a probe slower than three stall windows that reports busy does not cause a
   });
 });
 
-test("throwing and failing probes do not crash the run; a silent fake still stalls and at most 3 errors are listed", { timeout: 20_000 }, async () => {
+test("throwing and failing probes do not crash the run; a silent fake still stalls and at most 3 errors are listed", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
@@ -65,7 +65,7 @@ test("throwing and failing probes do not crash the run; a silent fake still stal
   });
 });
 
-test("a stall window above the ceiling: the ceiling decides, through clamping and directly", { timeout: 20_000 }, async () => {
+test("a stall window above the ceiling: the ceiling decides, through clamping and directly", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
@@ -87,15 +87,28 @@ test("a process that exits while a probe round is in flight settles normally, wi
     const onRejection = (reason: unknown): void => void rejections.push(reason);
     process.on("unhandledRejection", onRejection);
     try {
+      let probeFailed: () => void = () => undefined;
+      const probeRan = new Promise<void>((r) => {
+        probeFailed = r;
+      });
       const slow: ActivityProbe = {
         kind: "file_change",
         async sample() {
-          await new Promise((r) => setTimeout(r, 400));
-          throw new Error("late failure");
+          try {
+            await new Promise((r) => setTimeout(r, 400));
+            throw new Error("late failure");
+          } finally {
+            probeFailed();
+          }
         },
       };
       const raw = await monitored(script, dir, [slow], 60_000, 15_000);
-      await new Promise((r) => setTimeout(r, 600));
+      // Until the probe has failed (it may never have started if the process was gone before the first round), and one more turn of the event loop
+      // for an unhandled rejection to be reported, instead of a fixed guess at its duration.
+      let giveUp: NodeJS.Timeout | undefined;
+      await Promise.race([probeRan, new Promise<void>((r) => (giveUp = setTimeout(r, 1500)))]);
+      clearTimeout(giveUp);
+      await new Promise((r) => setImmediate(r));
       assert.equal(raw.exitCode, 0);
       assert.equal(raw.stop, undefined);
       assert.deepStrictEqual(rejections, []);
@@ -105,7 +118,7 @@ test("a process that exits while a probe round is in flight settles normally, wi
   });
 });
 
-test("probe rounds never overlap, even when a probe is slower than the poll interval", { timeout: 20_000 }, async () => {
+test("probe rounds never overlap, even when a probe is slower than the poll interval", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(1500 * k));
@@ -130,7 +143,7 @@ test("probe rounds never overlap, even when a probe is slower than the poll inte
   });
 });
 
-test("aborting the cancel scope kills a monitored run promptly, with no stop recorded", { timeout: 20_000 }, async () => {
+test("aborting the cancel scope kills a monitored run promptly, with no stop recorded", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
@@ -145,7 +158,7 @@ test("aborting the cancel scope kills a monitored run promptly, with no stop rec
   });
 });
 
-test("a process-table listing that fails is no evidence: a silent fake still stalls and the error is kept", { timeout: 20_000 }, async () => {
+test("a process-table listing that fails is no evidence: a silent fake still stalls and the error is kept", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
@@ -156,7 +169,7 @@ test("a process-table listing that fails is no evidence: a silent fake still sta
   });
 });
 
-test("a tracked PID of the test runner itself is never killed by a stop", { timeout: 20_000 }, async () => {
+test("a tracked PID of the test runner itself is never killed by a stop", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
@@ -171,7 +184,7 @@ test("opencode session-log targets on win32 without LOCALAPPDATA are empty", { s
   assert.deepStrictEqual(sessionLogTargets({ provider: "opencode-cli", repoDir: "r", cwd: "r", env: {}, homeDir: "h" }), []);
 });
 
-test("only the process-tree probe's PIDs are killed at a stop: another probe's PIDs, OSA's own and an unrelated child survive", { timeout: 20_000 }, async () => {
+test("only the process-tree probe's PIDs are killed at a stop: another probe's PIDs, OSA's own and an unrelated child survive", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
@@ -195,7 +208,7 @@ test("the process-tree probe never lists OSA's own PID as trackable", { timeout:
   assert.deepStrictEqual(probe.trackedPids?.(), [10, 11]);
 });
 
-test("a stall with no provider session log on disk says so in the stop message", { timeout: 20_000 }, async () => {
+test("a stall with no provider session log on disk says so in the stop message", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));
@@ -208,7 +221,7 @@ test("a stall with no provider session log on disk says so in the stop message",
   });
 });
 
-test("a session log that exists adds no note to the stop message", { timeout: 20_000 }, async () => {
+test("a session log that exists adds no note to the stop message", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
     const script = await writeScript(dir, "s.mjs", silentAfterHello(60_000));

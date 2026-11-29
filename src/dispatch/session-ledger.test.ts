@@ -18,10 +18,11 @@ import { writeHandoffRecord } from "../domain/relay.ts";
 import type { ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { AdapterRegistry, Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
+import { repoTemplate } from "../util/repo-template.test.ts";
 import { sha256File } from "../util/hash.ts";
 import { buildTurnsPath, chatLogPath, handoffPath } from "../util/paths.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
-import { fakeEnv, initRepo, loadScale, writeScript } from "./fake-provider-kit.test.ts";
+import { fakeEnv, initRepo, loadScale, STRETCHED_TEST_MS, withoutProcessTreeProbe, writeScript } from "./fake-provider-kit.test.ts";
 import { runDispatch } from "./run-loop.ts";
 import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import type { TurnLedgerEntry } from "./turn-ledger.ts";
@@ -32,6 +33,10 @@ const OSA_RUN_ID = "9b2f1c3e-0a4d-4f6e-8c11-5d7a2e9b3f40";
 const ALL_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
 const SESSION_FLAGS = ["--session", "--session-id", "--resume", "--conversation", "--continue"];
 const OPENCODE_FINISHED = '{"type":"step_finish","part":{"reason":"stop"}}\n';
+
+// A test that runs a whole phase (or two) does tens of git calls, each a process start, and takes 8 to 11 s where a start takes twice as long as on an
+// idle machine; the limit leaves room for the parallel suite on a loaded one.
+const PHASE_TEST_MS = 45_000;
 
 function healthyPreflight(): Promise<PreflightSummary> {
   return Promise.resolve({
@@ -94,15 +99,20 @@ async function commitFile(dir: string, rel: string, content: string, message: st
   await git(dir, ["commit", "--quiet", "-m", message]);
 }
 
+// The repository every test starts from: built with git once, copied for each test.
+const artifactRepo = repoTemplate(async (repo) => {
+  await initRepo(repo);
+  for (const f of ["PHASE_1_SPEC.md", "baby_prd.md", "context.md"]) await writeFile(join(repo, f), `${f}\n`, "utf8");
+  await git(repo, ["add", "."]);
+  await git(repo, ["commit", "-q", "-m", "add the loopr artifacts"]);
+});
+
 async function withRepo<T>(fn: (repo: string, root: string) => Promise<T>): Promise<T> {
   const root = await mkdtemp(join(tmpdir(), "osa-session-ledger-"));
   const repo = join(root, "repo");
   try {
     await mkdir(repo);
-    await initRepo(repo);
-    for (const f of ["PHASE_1_SPEC.md", "baby_prd.md", "context.md"]) await writeFile(join(repo, f), `${f}\n`, "utf8");
-    await git(repo, ["add", "."]);
-    await git(repo, ["commit", "-q", "-m", "add the loopr artifacts"]);
+    await artifactRepo.copyInto(repo);
     return await fn(repo, root);
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -299,7 +309,7 @@ for (const [id, real] of [
   });
 }
 
-test("a three-slot phase records three completed entries with their commits; ledger_run_id puts the file under that id", { timeout: 20_000 }, async () => {
+test("a three-slot phase records three completed entries with their commits; ledger_run_id puts the file under that id", { timeout: PHASE_TEST_MS }, async () => {
   await withRepo(async (repo) => {
     const claude = new DelegatingAdapter("claude-code", new ClaudeCodeAdapter());
     const codex = new DelegatingAdapter("codex-cli", new CodexCliAdapter());
@@ -334,7 +344,7 @@ test("a three-slot phase records three completed entries with their commits; led
   });
 });
 
-test("two phases of one drive append to one ledger, keeping a pre-existing entry and the first phase's entries", { timeout: 20_000 }, async () => {
+test("two phases of one drive append to one ledger, keeping a pre-existing entry and the first phase's entries", { timeout: PHASE_TEST_MS }, async () => {
   await withRepo(async (repo) => {
     const providers = ["claude-code", "codex-cli"] as const;
     const adapters: Partial<AdapterRegistry> = { "claude-code": new DelegatingAdapter("claude-code", new ClaudeCodeAdapter()), "codex-cli": new DelegatingAdapter("codex-cli", null) };
@@ -385,8 +395,8 @@ test("two phases of one drive append to one ledger, keeping a pre-existing entry
   });
 });
 
-test("a stalled turn leaves its entry stopped with failure_kind stalled and the commits it made", { timeout: 20_000 }, async () => {
-  const k = await loadScale();
+test("a stalled turn leaves its entry stopped with failure_kind stalled and the commits it made", { timeout: STRETCHED_TEST_MS }, async () => {
+  const k = await loadScale({ git: true });
   await withRepo(async (repo, root) => {
     const script = await writeScript(
       root,
@@ -408,8 +418,7 @@ test("a stalled turn leaves its entry stopped with failure_kind stalled and the 
     const claude = new ScriptAdapter("claude-code", null);
     const headBefore = (await git(repo, ["rev-parse", "HEAD"])).trim();
     // The process-table probe shells out to PowerShell on Windows and is not what this test is about.
-    const runProcessFn: typeof runProcess = (o) =>
-      runProcess(o.activity === undefined ? o : { ...o, activity: { ...o.activity, probes: o.activity.probes.filter((p) => p.kind !== "child_process") } });
+    const runProcessFn: typeof runProcess = (o) => runProcess(withoutProcessTreeProbe(o));
     const result = await runDispatch(config(repo, ["claude-code", "codex-cli"]), {
       adapters: { "claude-code": claude, "codex-cli": new DelegatingAdapter("codex-cli", null) },
       runProcessFn,
@@ -429,7 +438,7 @@ test("a stalled turn leaves its entry stopped with failure_kind stalled and the 
   });
 });
 
-test("an unexpected error from the spawn leaves the entry failed and propagates; inside the spawn the entry is still started", { timeout: 20_000 }, async () => {
+test("an unexpected error from the spawn leaves the entry failed and propagates; inside the spawn the entry is still started", { timeout: PHASE_TEST_MS }, async () => {
   await withRepo(async (repo) => {
     let insideState: string | undefined;
     const runProcessFn: typeof runProcess = async () => {
@@ -452,7 +461,7 @@ test("an unexpected error from the spawn leaves the entry failed and propagates;
   });
 });
 
-test("a ledger that cannot be written means the provider is never spawned", { timeout: 20_000 }, async () => {
+test("a ledger that cannot be written means the provider is never spawned", { timeout: PHASE_TEST_MS }, async () => {
   await withRepo(async (repo) => {
     await mkdir(join(repo, ".osa", "runs"), { recursive: true });
     await writeFile(join(repo, ".osa", "runs", OSA_RUN_ID), "not a directory", "utf8");
@@ -473,7 +482,7 @@ test("a ledger that cannot be written means the provider is never spawned", { ti
   });
 });
 
-test("OpenCode refusing a created session before doing any work: re-run once without a session; the refused entry is failed/session_rejected", { timeout: 20_000 }, async () => {
+test("OpenCode refusing a created session before doing any work: re-run once without a session; the refused entry is failed/session_rejected", { timeout: PHASE_TEST_MS }, async () => {
   await withRepo(async (repo) => {
     const opencode = new DelegatingAdapter("opencode-cli", new OpenCodeCliAdapter(), true);
     const codex = new DelegatingAdapter("codex-cli", null);
@@ -513,7 +522,7 @@ test("OpenCode refusing a created session before doing any work: re-run once wit
   });
 });
 
-test("a refused session after the provider already changed files is not re-run", { timeout: 20_000 }, async () => {
+test("a refused session after the provider already changed files is not re-run", { timeout: PHASE_TEST_MS }, async () => {
   await withRepo(async (repo) => {
     const opencode = new DelegatingAdapter("opencode-cli", new OpenCodeCliAdapter(), true);
     let calls = 0;
