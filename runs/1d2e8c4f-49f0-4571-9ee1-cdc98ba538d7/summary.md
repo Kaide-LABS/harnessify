@@ -7,22 +7,63 @@
 - You will know it works when the automated tests, using simulated AI tools and short timers, show stalled and over-limit steps reported correctly. They must also show a resume that continues only the unfinished step without losing any work.
 
 ## It did not finish
-One of the AI tools needed for the build was not ready (missing, out of date, or not signed in), so nothing could be built.
+The finished project did not pass the final check against the requirements.
 
 ## Stage by stage
 
-### Stage 1 (did not complete)
+### Stage 1
 #### What was built
-Nothing. This stage did not finish, and it stopped before any work began. None of the planned changes exist yet: the smarter build-step timer, the saving of AI conversations, and the ability to resume.
+
+This stage is finished. A build step is no longer cut off after a fixed 30 minutes. OSA now watches for signs that the AI is still working, such as saved changes, edited files, its conversation log growing, or programs it is running. It stops a step only after 10 quiet minutes, or after 2 hours in total. When it stops a step, it says why and when the AI last showed activity. Work already done is kept, and any leftover helper programs are shut down. The plan for the next stage, saving conversations and resuming, has been written. That part is not built yet.
 
 #### What was decided
-No choices were made for you. The stage stopped before any decisions came up.
+
+- OSA ignores a standard Windows background helper, because counting it made every AI look busy all the time.
+- OSA never stops a step on its very first check, because slow first checks were stopping steps that were still working.
+- On a busy computer, tests allow more time, so they don't fail just because the machine is slow.
 
 #### What is uncertain
-- **The stage did not complete.** Before starting, the system checks that the AI tool it uses to do the work is ready. That check failed.
-- The system tried to find out whether the AI tool is signed in, and the attempt itself returned an error. So we don't know whether it is signed in or not. This is different from being signed out. It just means the answer couldn't be read.
-- **What you need to do:** ask whoever set up the AI tool on this computer to check its sign-in status by hand. Once that's fixed, run this stage again from the start.
-- I'm assuming no files were changed, since the stage stopped before doing any work. The facts I was given don't say so directly.
+
+- The full set of tests has not yet passed in one run on this busy computer. Some tests ran out of time, but none gave a wrong result.
+- One test sometimes fails and then passes when run again.
+- A few smaller safety items are still unfinished or untested on Mac and Linux.
+- In the worst case, one phase could run for about 6 hours.
+
+### Stage 2
+#### What was built
+
+Stage 2 is finished. Before each build step starts, OSA now saves a record of which AI conversation that step will use. The record is saved before any work begins, and it is updated when the step finishes, stops or fails. This record is what will later let a stopped run pick up where it left off. When a step stalls, OSA now explains more clearly why. It is also more careful to stop only its own processes. The written guide was updated, and a detailed plan for the next stage was written.
+
+#### What was decided
+
+- Two of the AI tools, Claude Code and OpenCode, get saved conversations. Three others, Codex, Copilot and Antigravity, don't, because they can't start a conversation under a name OSA picks.
+- If OpenCode refuses a new conversation before doing any work, OpenCode runs that step again without one, so the build keeps going.
+
+#### What is uncertain
+
+- Resuming a stopped run is not built yet. That is the next stage.
+- The full set of tests was never run all at once. It was run in parts, and those parts passed.
+- One test only runs on Mac or Linux, so it has never been run.
+- Two unrelated tests failed once when the computer was busy, then passed.
+- A step marked "finished" in the record may still not have been accepted.
+- Copilot wasn't installed, so it wasn't checked.
+
+### Stage 3
+#### What was built
+
+When a build stops partway through, it can now restart at the step that didn't finish. Steps that already finished are skipped, and the AI goes back to its earlier conversation with a note that it was cut off. Before restarting, the system checks that the project is in a safe state. If it isn't, it explains why and changes nothing. Builds started before this change can also be resumed. A guide explaining all of this was written.
+
+#### What was decided
+
+- If the AI's earlier conversation can't be found, the step restarts in a new conversation, so the build can still go on.
+- You can provide a conversation to continue, but it is refused if it doesn't match the one on record, to avoid mixing up work.
+- A finished step whose saved work later went missing is redone, not refused, so the build can carry on.
+
+#### What is uncertain
+
+- The stage completed, but the reviewer found a real risk. In one failure case during a restart, unsaved work from the step that was cut off can be erased. This goes against the promise that no work is lost, and you need to decide how to handle it.
+- The full test suite was never run in one go on a machine that wasn't busy. One slow test sometimes ran out of time.
+- One test only runs on Mac or Linux and has not been run yet.
 
 ## Choices made for you
 - (you confirmed this risky one) Existing turnTimeoutMs is reinterpreted as the hard ceiling for build turns, so a config that sets it caps the turn at that value. Its default for build turns changes from 30 minutes to 2 hours, and a separate new setting holds the stall window.
@@ -35,29 +76,31 @@ No choices were made for you. The stage stopped before any decisions came up.
 - (you confirmed this risky one) Conditions that make resume unsafe include: a git merge, rebase or cherry-pick in progress; a held index.lock; HEAD no longer containing the recorded commits of completed turns; or a missing working tree. In these cases OSA stops with an explanation and does not modify anything.
 - (you confirmed this risky one) The cut-off note added to the resumed or fallback prompt is a short fixed text appended to the existing turn prompt, not a rewritten prompt.
 - (you confirmed this risky one) Stall and ceiling stops are classified with the existing failure-kind module as new resumable failure kinds, separate from network-outage retries. They are not retried automatically within the same run.
-- **Builds can run for up to 2 hours (up from 30 minutes).** This is still a single time limit you can change, so long jobs aren't cut off too early.
-- **A build is also stopped if it shows no signs of life for 10 minutes.** This is a separate setting you can change. Signs of life include printed output, new saves to the project, changed files, growing log files and helper programs still running. A frozen build gets caught quickly instead of tying things up for hours.
-- **Only the building and reviewing steps are watched this way.** The other writing steps (gathering requirements, research, writing the spec) keep their current fixed time limits.
-- **When a build is stopped, the program it started and all of that program's helper programs are shut down too, on Windows, Mac and Linux.** Nothing is left running in the background. One side effect on Mac and Linux: pressing Ctrl+C in the terminal no longer reaches the build tool directly. The normal cancel option still stops everything.
-- **Stopped builds give a clear message.** It says whether the build "stalled" or "hit the hard ceiling," and when the last sign of life was seen. The build is not retried automatically, so you decide what happens next.
-- **Monitoring is careful not to stop a working build by mistake.** It never reads the contents of the AI tools' logs, only whether they are growing. If a check itself fails, the error is added to the message instead of being hidden.
-- **Later phases let you pick up an unfinished build where it stopped.** Each build step is recorded so it survives a crash. You can give a session id when resuming, but only through the existing build-resume option, not a new command. Older runs still open normally.
-- **The original design and the locked requirements stay as they are.** The design was kept after an outside review because it is simpler and more reliable. The settings are documented in the README's existing settings section; no new document is added.
+- Each build step can now run for up to 2 hours instead of 30 minutes, so long jobs aren't cut off early. There's still just one time limit setting.
+- A new setting stops a build step that shows no activity for 10 minutes (adjustable), so a stuck tool doesn't waste your time. If this is set longer than the overall limit, the overall limit wins.
+- "Activity" means output from the tool, new saved work, changed project files, growing tool log files or helper programs still running. Slow checks on Windows won't wrongly mark a step as stuck, and a check that fails never counts as a sign of activity.
+- Only the building and build-review steps are watched this way. Planning, research and writing steps keep their current fixed time limits.
+- When a step is stopped, the tool and every helper program it started are shut down, on Windows and on Mac/Linux. One side effect: on Mac/Linux, pressing Ctrl+C in the terminal no longer stops these tools directly, but OSA's own cancel still stops everything.
+- A stopped step fails the same way a timeout does today, so anything that reacts to that result keeps working. The message will say "stalled" or "hit the hard ceiling" and give the last time activity was seen. Stopped steps are not retried automatically.
+- Later phases will save a record of each build step, so you can resume an unfinished step after a crash and optionally give the tool's session ID. This is only possible through OSA's build resume option, as there is no command-line resume command. Older runs still load.
+- The approved requirements stay as they are, one research suggestion to change them was set aside, and the new settings are explained in the existing settings section of the README. I assumed testing and internal design choices don't matter to you, so I left them out.
 
 ## How it was checked
 - Research: 85 official documentation source(s), 0 academic paper(s) and 3 existing project(s) were consulted.
 - A second AI reviewed the research, but could not open the web sources, so it only checked for consistency.
 - Every build stage was written by one AI and reviewed by a different one, and every change was recorded in git.
 
+## Does it actually work?
+- The final check could NOT be carried out (claude-code: The AI provider took too long to answer and was stopped.), so the result is unverified.
+
 ## What to look at
-- The research check by opencode-cli was consistency-only: it has no web access to open the cited sources.
-- 61 research claim(s) were not confirmed by the independent check.
+- This run was carried on from its saved spec: intake, research and spec were not repeated.
+- The build was carried on from phase 1: phases 1 to 0 were already finished and kept. 2 commit(s) from the interrupted attempt were folded back into the working tree so the reviewer still sees that work.
 
 ## For engineers (technical detail)
 
 _Everything above is written for non-engineers; this is the raw detail behind it._
 
-- `Phase 1's own runDispatch() call did not complete successfully: executor_providers[0] names opencode-cli, which is not healthy: OpenCode's credential state could NOT be determined (opencode auth list exited 1). This is not the same as being signed out; run 'opencode auth list' yourself..`
 - `decision: 'providers.turnTimeoutMs' is now the hard ceiling for build turns. Its allowed range stays 1000–7200000 ms and its default changes from 1800000 to 7200000. No separate 'turnCeilingMs' key is added, so there is only one ceiling setting.`
 - `decision: New key 'providers.turnStallMs' sets the stall window: integer, 1000–7200000, default 600000. A stall window equal to or longer than the ceiling is accepted without a validation error. The ceiling then decides.`
 - `decision: 'RunConfig.turn_stall_ms' and 'DriveConfig.turn_stall_ms' are optional with no schema default. Existing test fixtures that build these objects by hand therefore still typecheck. The default is applied in one place, 'src/domain/turn-limits.ts'.`
@@ -89,4 +132,4 @@ _Everything above is written for non-engineers; this is the raw detail behind it
 - `decision: One recommendation in the research report, to amend acceptance criterion 10, is ignored. The locked PRD is immutable.`
 - `decision: Documentation goes into README.md's existing config section. No new document is created.`
 - `decision: Architecture: kept the original plan after an independent review -- The PRD tells us to reuse 'src/util/exec.ts' as the process runner, and our design keeps the code that kills the process tree and reports results in one place. Alternative 1 would split that work across two processes and add a message protocol between them. It would also add another launch layer on top of the Windows 'cmd.exe' shim, which makes the AC21 tree-kill tests harder and goes against the reuse constraint. Alternative 1's main benefit is that monitoring keeps running after OSA itself crashes, but the PRD does`
-- `tokens (estimated): 701112 total -- file_exploration 0%, research_input 50%, handoffs 0%, spec_prd 35%, tool_output 0%, model_output 15%`
+- `tokens (estimated): 1539016 total -- file_exploration 10%, research_input 0%, handoffs 6%, spec_prd 3%, tool_output 1%, model_output 80%`
