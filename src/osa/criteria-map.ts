@@ -1,0 +1,196 @@
+// Deterministic check that every locked acceptance criterion (AC<n>) is mapped to a phase. Pure functions: the spec stage and the
+// reviewer-time check both call it, so a criterion lost between phase specs fails the run instead of passing silently.
+
+export type MappingKind = "context" | "phase";
+
+export interface MappingRow {
+  readonly ids: number[];
+  readonly phases: number[];
+}
+
+export interface MappingParse {
+  readonly found: boolean;
+  readonly rows: MappingRow[];
+  readonly malformed: string[];
+}
+
+export interface CoverageInput {
+  readonly criteriaCount: number;
+  readonly totalPhases: number;
+  readonly context: string;
+  readonly phaseSpecs: readonly { readonly phase: number; readonly text: string }[];
+  readonly upTo: number;
+}
+
+export type CoverageResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly unmapped: string[];
+      readonly unknown: string[];
+      readonly badPhases: number[];
+      readonly missingSection: ("context" | number)[];
+    };
+
+export function criterionIds(count: number): string[] {
+  return Array.from({ length: count }, (_, i) => `AC${String(i + 1)}`);
+}
+
+const MAX_RANGE = 1000;
+const HEADING = /^(#{1,6})\s+(.*\S)\s*$/;
+const FENCE = /^\s*(```|~~~)/;
+const MAPPING_TITLE = /^acceptance[- ]criteria mapping/i;
+const RANGE = /^(?:AC)?(\d+)\s*[-–]\s*(?:AC)?(\d+)$/i;
+const SINGLE = /^(?:AC)?(\d+)$/i;
+
+function stripNotes(text: string): string {
+  return text.replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " ");
+}
+
+function expandIds(text: string, into: number[], malformed: string[]): void {
+  for (const raw of stripNotes(text).split(/[,;]|\band\b/i)) {
+    const token = raw.trim();
+    if (token === "") continue;
+    const range = RANGE.exec(token);
+    if (range?.[1] !== undefined && range[2] !== undefined) {
+      const a = Number(range[1]);
+      const b = Number(range[2]);
+      if (a > b || b - a > MAX_RANGE) {
+        malformed.push(token);
+        continue;
+      }
+      for (let n = a; n <= b; n++) into.push(n);
+      continue;
+    }
+    const single = SINGLE.exec(token);
+    if (single?.[1] !== undefined) {
+      into.push(Number(single[1]));
+      continue;
+    }
+    if (/\d/.test(token) || /^AC/i.test(token)) malformed.push(token);
+  }
+}
+
+function phasesFrom(text: string, into: number[], malformed: string[]): void {
+  for (const raw of text.split(",")) {
+    const token = raw.replace(/^\s*phase\s*/i, "").trim();
+    if (token === "") continue;
+    if (/^\d+$/.test(token)) into.push(Number(token));
+    else malformed.push(token);
+  }
+}
+
+function isSeparatorRow(cells: string[]): boolean {
+  return cells.every((c) => /^:?-+:?$/.test(c));
+}
+
+function parseTableRow(line: string, kind: MappingKind, rows: MappingRow[], malformed: string[]): void {
+  const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  if (cells.length === 0 || isSeparatorRow(cells)) return;
+  const ids: number[] = [];
+  const phases: number[] = [];
+  const idCell = cells[0] ?? "";
+  expandIds(idCell, ids, malformed);
+  if (kind === "context" && cells[1] !== undefined) phasesFrom(cells[1], phases, malformed);
+  if (ids.length > 0) rows.push({ ids, phases });
+}
+
+function parseBullet(line: string, kind: MappingKind, rows: MappingRow[], malformed: string[]): void {
+  const body = line.replace(/^\s*[-*+]\s+/, "");
+  const cut = body.search(/[:|]/);
+  const idText = cut === -1 ? body : body.slice(0, cut);
+  const rest = cut === -1 ? "" : body.slice(cut + 1);
+  const ids: number[] = [];
+  const phases: number[] = [];
+  expandIds(idText, ids, malformed);
+  if (kind === "context") phasesFrom(rest, phases, malformed);
+  if (ids.length > 0) rows.push({ ids, phases });
+}
+
+/** Reads every acceptance-criteria mapping section of a markdown document. Fenced code blocks are skipped. Pure. */
+export function parseMappingSection(markdown: string, kind: MappingKind): MappingParse {
+  const rows: MappingRow[] = [];
+  const malformed: string[] = [];
+  let found = false;
+  let sectionLevel: number | null = null;
+  let inFence = false;
+  for (const line of markdown.split(/\r?\n/)) {
+    if (FENCE.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const heading = HEADING.exec(line);
+    if (heading?.[1] !== undefined && heading[2] !== undefined) {
+      const level = heading[1].length;
+      if (sectionLevel !== null && level <= sectionLevel) sectionLevel = null;
+      if (sectionLevel === null && MAPPING_TITLE.test(heading[2].replace(/[*_`]/g, "").trim())) {
+        sectionLevel = level;
+        found = true;
+      }
+      continue;
+    }
+    if (sectionLevel === null) continue;
+    if (line.trim().startsWith("|")) parseTableRow(line, kind, rows, malformed);
+    else if (/^\s*[-*+]\s+/.test(line)) parseBullet(line, kind, rows, malformed);
+  }
+  return { found, rows, malformed };
+}
+
+/**
+ * Checks that every criterion AC1..AC<criteriaCount> is covered at `upTo`: by a written phase spec (j <= upTo) that lists it, or by
+ * context.md mapping it to a later phase. Ignores malformed lines, so they can only make the result fail. Pure.
+ */
+export function checkCoverage(input: CoverageInput): CoverageResult {
+  const unmapped: string[] = [];
+  const unknown: string[] = [];
+  const badPhases: number[] = [];
+  const missingSection: ("context" | number)[] = [];
+
+  const context = parseMappingSection(input.context, "context");
+  if (!context.found) missingSection.push("context");
+  const contextPhases = new Map<number, number[]>();
+  for (const row of context.rows) {
+    for (const id of row.ids) {
+      if (id < 1 || id > input.criteriaCount) {
+        unknown.push(`AC${String(id)}`);
+        continue;
+      }
+      for (const phase of row.phases) {
+        if (phase < 1 || phase > input.totalPhases) {
+          if (!badPhases.includes(phase)) badPhases.push(phase);
+          continue;
+        }
+        contextPhases.set(id, [...(contextPhases.get(id) ?? []), phase]);
+      }
+    }
+  }
+
+  const specCovered = new Set<number>();
+  for (const spec of input.phaseSpecs) {
+    if (spec.phase > input.upTo) continue;
+    const parsed = parseMappingSection(spec.text, "phase");
+    if (!parsed.found) {
+      missingSection.push(spec.phase);
+      continue;
+    }
+    for (const row of parsed.rows) {
+      for (const id of row.ids) {
+        if (id < 1 || id > input.criteriaCount) {
+          unknown.push(`AC${String(id)}`);
+          continue;
+        }
+        specCovered.add(id);
+      }
+    }
+  }
+
+  for (let id = 1; id <= input.criteriaCount; id++) {
+    if (specCovered.has(id)) continue;
+    const later = contextPhases.get(id)?.some((p) => p > input.upTo) ?? false;
+    if (!later) unmapped.push(`AC${String(id)}`);
+  }
+
+  const ok = unmapped.length === 0 && unknown.length === 0 && badPhases.length === 0 && missingSection.length === 0;
+  return ok ? { ok: true } : { ok: false, unmapped, unknown: [...new Set(unknown)], badPhases, missingSection };
+}
