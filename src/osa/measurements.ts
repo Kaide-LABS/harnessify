@@ -160,6 +160,8 @@ export const MeasurementRecord = z.strictObject({
   phases: z.array(PhaseSpan),
   turns: z.array(Turn),
   osa_suite_runs: z.array(OsaSuiteRun),
+  /** Byte sizes of each phase spec (phase 1 from the spec stage, later ones at the reviewer-time check). Optional so older records still load. */
+  spec_sizes: z.array(z.strictObject({ phase: z.number().int().min(1), bytes: z.number().int().nonnegative() })).optional(),
   agent_test_reports: z.array(AgentTestReport),
   agent_reported_test_runs: z.array(AgentReportedTestRun),
   not_observable: z
@@ -416,6 +418,15 @@ export class MeasurementRecorder {
     return this.update((draft) => {
       if (draft.osa_process.per_phase_full_suite === value) return false;
       draft.osa_process.per_phase_full_suite = value;
+      return true;
+    });
+  }
+
+  recordSpecSize(phase: number, bytes: number): Promise<void> {
+    return this.update((draft) => {
+      const sizes = draft.spec_sizes ?? [];
+      if (sizes.some((size) => size.phase === phase)) return false;
+      draft.spec_sizes = [...sizes, { phase, bytes }].sort((a, b) => a.phase - b.phase);
       return true;
     });
   }

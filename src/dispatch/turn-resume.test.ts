@@ -390,3 +390,62 @@ test("records: every slot finished: nothing unfinished; two phase runs: the one 
   const again = asRecordsPlan(await planTurnResumeFromRecords({ repoDir: f.repo, phase: 1, specPath: SPEC, boundary: f.base, plan: PLAN_CLAUDE }));
   assert.equal(again.phaseRunId, PRUN);
 });
+
+test("a stopped fix attempt on slot 1: slot 1 is the unfinished turn, resumed as the fix with its base at slot 1's record", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  const s1 = await slot1Done(f, s0);
+  const fixHead = await commit(f.repo, "fix.txt", "fixed\n");
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 2, slot_index: 1, provider: "claude-code", head_before: s1.head, head_after: fixHead, state: "stopped", failure_kind: "stalled", commits: [fixHead], purpose: "fix", ended_at: "x" }),
+  );
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+  assert.deepStrictEqual(plan.completed.map((c) => c.slotIndex), [0, 1]);
+  assert.equal(plan.unfinished?.slotIndex, 1);
+  assert.equal(plan.unfinished?.purpose, "fix");
+  assert.equal(plan.unfinished?.lastAttempt?.turn_index, 2);
+  assert.equal(plan.cutOff?.base, s1.head);
+  assert.deepStrictEqual(plan.cutOff?.unproven, []);
+  assert.equal(plan.nextTurnIndex, 3);
+});
+
+test("a finished spec_fix attempt on the reviewer slot is the record the reviewer slot carries on from", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  const s1 = await slot1Done(f, s0);
+  const reviewHead = await commit(f.repo, "PHASE_2_SPEC.md", "# phase 2 v1\n");
+  const oldRef = { path: "PHASE_2_SPEC.md", sha256: await sha256File(join(f.repo, "PHASE_2_SPEC.md")) };
+  await writeHandoffRecord(handoffPath(f.repo, PRUN, 1, 2, "reviewer", "codex-cli"), record(f, { turnIndex: 2, role: "reviewer", provider: "codex-cli", headBefore: s1.head, headAfter: reviewHead, read: [s1.bRef], written: [oldRef] }));
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, entry(f, { turn_index: 2, slot_index: 2, provider: "codex-cli", head_before: s1.head, head_after: reviewHead, state: "completed", commits: [reviewHead], ended_at: "x" }));
+  const fixHead = await commit(f.repo, "PHASE_2_SPEC.md", "# phase 2 v2\n");
+  const newRef = { path: "PHASE_2_SPEC.md", sha256: await sha256File(join(f.repo, "PHASE_2_SPEC.md")) };
+  await writeHandoffRecord(handoffPath(f.repo, PRUN, 1, 3, "reviewer", "codex-cli"), record(f, { turnIndex: 3, role: "reviewer", provider: "codex-cli", headBefore: reviewHead, headAfter: fixHead, read: [oldRef], written: [newRef] }));
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, entry(f, { turn_index: 3, slot_index: 2, provider: "codex-cli", head_before: reviewHead, head_after: fixHead, state: "completed", commits: [fixHead], purpose: "spec_fix", ended_at: "x" }));
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+  assert.equal(plan.unfinished, null);
+  assert.deepStrictEqual(plan.completed.map((c) => [c.slotIndex, c.turnIndex]), [[0, 0], [1, 1], [2, 3]]);
+});
+
+test("a stopped spec_fix attempt on the reviewer slot: the reviewer slot is unfinished as that attempt, based at the reviewer's record", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  const s1 = await slot1Done(f, s0);
+  const reviewHead = await commit(f.repo, "PHASE_2_SPEC.md", "# phase 2 v1\n");
+  const oldRef = { path: "PHASE_2_SPEC.md", sha256: await sha256File(join(f.repo, "PHASE_2_SPEC.md")) };
+  await writeHandoffRecord(handoffPath(f.repo, PRUN, 1, 2, "reviewer", "codex-cli"), record(f, { turnIndex: 2, role: "reviewer", provider: "codex-cli", headBefore: s1.head, headAfter: reviewHead, read: [s1.bRef], written: [oldRef] }));
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, entry(f, { turn_index: 2, slot_index: 2, provider: "codex-cli", head_before: s1.head, head_after: reviewHead, state: "completed", commits: [reviewHead], ended_at: "x" }));
+  const fixHead = await commit(f.repo, "PHASE_2_SPEC.md", "# phase 2 v2\n");
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 3, slot_index: 2, provider: "codex-cli", head_before: reviewHead, head_after: fixHead, state: "stopped", failure_kind: "stalled", commits: [fixHead], purpose: "spec_fix", ended_at: "x" }),
+  );
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+  assert.equal(plan.unfinished?.slotIndex, 2);
+  assert.equal(plan.unfinished?.purpose, "spec_fix");
+  assert.deepStrictEqual(plan.completed.map((c) => [c.slotIndex, c.turnIndex]), [[0, 0], [1, 1], [2, 2]]);
+  assert.equal(plan.cutOff?.base, reviewHead);
+  assert.deepStrictEqual(plan.cutOff?.unproven, []);
+});

@@ -140,3 +140,49 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 - **New behaviour**: exit code 26 is `TESTS_NOT_PASSED`. `test_suite_run` events with `kind: "phase"` are appended. `measurements.json` has `osa_process.per_phase_full_suite: true` when a gate is in use. A test command that changed files outside `.osa/` gives one warning per run with a count and no names. Saving the pin still stops the run when it fails, now with "OSA could not save the test command for this run (<path>); nothing was built."
 - **Justification**: make the new states visible without leaking content.
 - **Opt-out**: none.
+
+## Phase 4: shorter specs and a deterministic acceptance-criterion mapping
+
+### 1. Spec and reviewer prompts ask for behaviour, not near-code
+
+- **Previous behaviour**: the spec-author prompt asked for a spec "concrete enough that an agent with no other context can implement Phase 1", and the reviewer's next-phase-spec instructions asked for the same. Specs were 26 to 45 KB of near-code in a measured run.
+- **New behaviour**: both prompts ask for behaviour, interfaces (signatures and data shapes), constraints, edge cases and tests, discourage function bodies and step-by-step code, and keep acceptance criteria, security constraints and cross-phase contracts. Length is guidance only (about 15 KB or less) and never a reason to drop required content. The spec author also writes an "Acceptance-criteria mapping" section using `AC<n>` IDs, and `context.md` gets a required mapping table. The final-phase branch of the reviewer prompt is unchanged.
+- **Justification**: shorter specs cut the time spent reading and writing them, and the acceptance-criterion check below keeps the criteria from being lost.
+- **Opt-out**: none. A run that started earlier keeps its old `context.md` and is handled by entry 5.
+
+### 2. The spec stage fails when an acceptance criterion is not mapped to a phase
+
+- **Previous behaviour**: nothing checked that every locked criterion appeared in a phase spec.
+- **New behaviour**: after the spec stage writes its files, OSA checks that every `AC<n>` of the locked PRD is mapped to some phase, and that `context.md` lists every criterion at least once. A failure uses the spec stage's existing single retry, with the unmapped IDs named and no criterion text. A second failure stops the spec stage, as spec failures do today. The check is deterministic and reads only IDs.
+- **Justification**: a criterion that no phase builds is lost silently today. The check makes that a visible stop.
+- **Opt-out**: none.
+
+### 3. The next phase spec is checked when the reviewer writes it, with one corrective reviewer attempt
+
+- **Previous behaviour**: the reviewer's next phase spec was checked only for existing structure (it exists, it is declared, it passes the continuity checks).
+- **New behaviour**: for a non-final phase, once the reviewer's record is `CONTINUED` and before the test-suite acceptance run, OSA checks the next spec against the locked criteria. If criteria are unmapped, the reviewer gets one corrective attempt (same slot, provider and diff, `purpose: "spec_fix"` in the ledger) with a note naming the IDs. The attempt's record is checked for continuity against the reviewer's accepted record and must declare the next spec. The check then runs again. If it still fails, or the reviewer slot has already used its continuity retry (counted from the ledger), the run stops with exit code 27 (`AC_MAPPING_INCOMPLETE`): all commits and uncommitted work are kept, and carrying the run on re-runs the check without granting another corrective attempt. The final phase has no next spec, so it is not checked.
+- **Justification**: the same unmapped criterion is cheapest to fix while the reviewer that wrote the spec still has its context.
+- **Opt-out**: none for runs that have a mapping section. A run without one is in entry 5.
+
+### 4. Windows test commands resolve a `.cmd` shim before the spawn
+
+- **Previous behaviour**: on Windows a bare test command such as `npm test` was run through its `.cmd` shim, which resolved `%~dp0` to the working directory, so the detected npm command could never pass.
+- **New behaviour**: a bare program name that resolves on PATH to a `.cmd` or `.bat` shim is launched through `cmd.exe` with the shim's absolute path. The pinned argv, its hash and the drift checks are unchanged, and a program that is not found is still recorded as `could_not_start`. Linux and macOS are unchanged.
+- **Justification**: without this, per-phase acceptance is unreachable on Windows for the most common detected command.
+- **Opt-out**: none.
+
+### 5. Runs whose context has no mapping section keep their old process
+
+- **Previous behaviour**: not applicable.
+- **New behaviour**: a run whose `context.md` has no acceptance-criteria mapping section (it started before this change) gets no reviewer-time check, and the build prints one warning saying so. Its spec stage is unchanged. Nothing is rewritten.
+- **Justification**: an interrupted older run finishes under the process it started with.
+- **Opt-out**: none; the old process is the only one such a run has.
+
+### 6. `measurements.json` records spec sizes
+
+- **Previous behaviour**: spec sizes were not recorded.
+- **New behaviour**: `measurements.json` has an optional `spec_sizes` list, `{ phase, bytes }`, with the phase 1 spec's size from the spec stage and each reviewer-written spec's size at its check. It holds byte counts only, never spec text. Older records without it still load. No decision reads it.
+- **Justification**: the before/after comparison in `MEASURING.md` needs the spec sizes.
+- **Opt-out**: none.
+
+Also in Phase 4: the ledger's `purpose` field may be `"spec_fix"` (exit codes end at 27), and a continuity retry is now counted from the ledger, so a resumed phase cannot be given a second retry. A cut-off `fix` attempt is resumed exactly, instead of the reviewer being resumed over code it did not review.

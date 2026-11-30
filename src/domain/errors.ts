@@ -42,6 +42,7 @@ export const ExitCode = {
   INTAKE_FAILED: 21,
   /** A phase's test command did not pass for the commit being reviewed or accepted, after at most one fix turn (PHASE_3_SPEC.md, B1b). */
   TESTS_NOT_PASSED: 26,
+  AC_MAPPING_INCOMPLETE: 27,
   /** The operator chose Cancel at the lock; nothing was dispatched (OSA WS2). Not a fault. */
   LOCK_CANCELLED: 22,
   /** A pipeline stage's own precondition failed (e.g. a spec with zero documentation sources) (OSA WS3). */

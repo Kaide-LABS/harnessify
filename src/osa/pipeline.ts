@@ -6,7 +6,7 @@
 // whole pipeline is testable with fakes and no provider CLI.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, PrdLockViolationError, UsageError } from "../domain/errors.ts";
 import type { BabyPrd } from "../domain/intake.ts";
@@ -63,6 +63,7 @@ import { isTextCapable } from "../ports/text-provider.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
+import { buildPhaseSpecCheck } from "./spec-mapping-check.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import type { TestsMode } from "./step14.ts";
@@ -874,6 +875,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     // Write spec-gate.json after the spec is finalized (not committed, per AC 15).
     specGateRecord = await writeSpecGate(opts.repoDir, runId, outcome.record.sha256);
     void measurements.endStage("spec", "ok");
+    try {
+      void measurements.recordSpecSize(1, (await stat(repoRelToAbs(opts.repoDir, spec.specPath))).size);
+    } catch {
+      // A size that cannot be read is simply not measured; the build goes on.
+    }
     const pin = await pinTestCommand(opts.repoDir, runId, config, events);
     testPin = pin;
 
@@ -1393,6 +1399,18 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     },
   };
 
+  const specCheck = await buildPhaseSpecCheck({
+    repoDir: opts.repoDir,
+    specPath: carried.spec.specPath,
+    contextPath: carried.spec.contextPath,
+    criteriaCount: outcome.prd.acceptanceCriteria.length,
+    totalPhases: carried.spec.totalPhases,
+    onSpecSize: (phase, bytes) => void measurements.recordSpecSize(phase, bytes),
+  });
+  if (specCheck === null) {
+    warnings.push("This run's context has no acceptance-criteria mapping (it started before OSA checked it), so later phase specs are not checked.");
+  }
+
   let driven: Awaited<ReturnType<typeof runDrive>>;
   try {
     driven =
@@ -1401,6 +1419,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         : await runDrive(driveConfig, {
             ...(deps.drive ?? {}),
             ...(suiteGate !== null ? { suiteGate } : {}),
+            ...(specCheck !== null ? { specCheck } : {}),
             runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
             hooks,
             ...(turnResume !== undefined ? { turnResume } : {}),
@@ -1536,6 +1555,8 @@ export function plainStop(_problems: readonly string[], exitCode: number): strin
       return "One AI tool passed along its private reasoning instead of just its results, which the build forbids, so it was stopped.";
     case ExitCode.TESTS_NOT_PASSED:
       return "The project's tests did not pass for a finished stage, even after one fix attempt, so the build stopped with its tests unverified. All work is kept and the build can be carried on.";
+    case ExitCode.AC_MAPPING_INCOMPLETE:
+      return "The next stage's plan did not cover every acceptance criterion, even after one corrective attempt, so the build stopped. All work is kept and the build can be carried on once the plan is fixed.";
     case ExitCode.CONTINUITY_FAILED:
       return "The second AI tool could not confirm that the first one's work had been carried on correctly, even after a second try.";
     case ExitCode.BOUNDARY_VIOLATION:

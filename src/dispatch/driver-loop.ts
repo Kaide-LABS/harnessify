@@ -26,6 +26,7 @@ import { driverLogPath, repoRelToAbs } from "../util/paths.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
 import type { PhaseSuiteGate } from "./suite-gate-types.ts";
+import type { PhaseSpecCheck } from "./spec-check-types.ts";
 import type { DriverDecision, DriverDecisionContext, DriverStepInput } from "./driver-state.ts";
 import { checkDriverStartCoherence, classifyDriverState, decideDriverStep } from "./driver-state.ts";
 
@@ -93,6 +94,8 @@ export interface DriveDispatchDeps {
   readonly runDispatchFn?: typeof runDispatch;
   /** The per-phase test-suite gate, forwarded unchanged to every phase's `runDispatch`. Absent => no suite runs, as before. */
   readonly suiteGate?: PhaseSuiteGate;
+  /** The reviewer-time check of the next phase spec, forwarded unchanged to every phase's `runDispatch`. Absent => no check, as before. */
+  readonly specCheck?: PhaseSpecCheck;
   /** OSA: callbacks around every dispatched phase. Absent => behaviour is byte-identical to before. */
   readonly hooks?: DrivePhaseHooks;
   /**

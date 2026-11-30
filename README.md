@@ -310,6 +310,10 @@ Every stage logs a stable event to `.osa/runs/<run-id>/events.jsonl` (`assumptio
 New exit codes: `19` stopped at the confirmation after the spec (risky assumptions, unattended without `--accept-risky`), `20` locked PRD changed, `21` intake failed,
 `22` cancelled at the confirmation, `23` a stage's own contract failed (e.g. zero documentation sources), `24` the application check failed.
 
+## Acceptance-criterion IDs and the mapping check
+
+Every acceptance criterion of the locked PRD has a stable ID: `AC<n>` is the n-th item of its acceptance-criteria list. The spec author maps each ID to a phase in an "Acceptance-criteria mapping" section, and `context.md` lists every ID with its phase. OSA checks that mapping deterministically: the spec stage fails if an ID is not mapped to any phase, and after each later phase spec the reviewer writes, the same check runs. A reviewer whose next spec leaves an ID out gets one corrective attempt, and if that does not fix it the run stops with exit code 27 and all work kept. The check reads only IDs, never criterion text, and it does not judge the size of a spec.
+
 ## Measurements
 
 Each run also writes a local timing and test record to `.osa/runs/<run-id>/measurements.json`. It is never committed and holds no prompts, secrets or test output. How to read it and how to compare two versions fairly is in [docs/osa/MEASURING.md](docs/osa/MEASURING.md); changed defaults are listed in [docs/osa/DEFAULT_CHANGES.md](docs/osa/DEFAULT_CHANGES.md).

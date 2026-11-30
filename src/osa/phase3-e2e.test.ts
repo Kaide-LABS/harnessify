@@ -28,6 +28,7 @@ import { handoffPath, measurementsPath, suiteRunsPath, testCommandPath } from ".
 import { blobContentAt } from "../verify/git.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { MeasurementRecord } from "./measurements.ts";
+import { contextListedIds } from "./criteria-map.ts";
 import { MemoryEventSink } from "./events.ts";
 import type { GateIO } from "./lock.ts";
 import type { OsaCommandOptions, OsaDeps, OsaRunReport } from "./pipeline.ts";
@@ -110,6 +111,8 @@ class FakeWorld {
   fixFile: string | null = null;
   /** When set, the fix turn also leaves this file in the working tree, uncommitted. */
   fixLeaves: string | null = null;
+  /** When set, a reviewer's first next spec leaves this criterion out of its mapping section (the corrective attempt puts it back). */
+  dropCriterion: number | null = null;
   private ids = 0;
 
   readonly sessionIdFn = (format: "uuid" | "opencode"): string => {
@@ -166,9 +169,17 @@ class FakeWorld {
     if (req.archetype === "reviewer") {
       this.reviewerHeads.set(req.phase, git(this.repo, "rev-parse", "HEAD"));
       this.reviewerPrompts.set(req.phase, req.prompt);
-      await this.commitFile(req.expectedArtifactPath as string, "# next\n", `turn ${String(req.turnIndex)}`);
+      const contextText = await readFile(join(this.repo, req.contextPath), "utf8");
+      const correcting = req.prompt.includes("SPEC MAPPING NOTICE");
+      const priorSpec: FileRef[] = correcting ? [{ path: req.expectedArtifactPath as string, sha256: await sha256File(`${this.repo}/${req.expectedArtifactPath as string}`) }] : [];
+      const dropped = correcting ? null : this.dropCriterion;
+      const rows = [...contextListedIds(contextText)]
+        .filter((n) => n !== dropped)
+        .map((n) => `| AC${String(n)} | ${String(req.phase + 1)} |`)
+        .join("\n");
+      await this.commitFile(req.expectedArtifactPath as string, `# next\n\n## Acceptance-criteria mapping\n\n| Criterion | Phase |\n|---|---|\n${rows}\n`, `turn ${String(req.turnIndex)}`);
       const next = { path: req.expectedArtifactPath as string, sha256: await sha256File(`${this.repo}/${req.expectedArtifactPath as string}`) };
-      await this.record(req, [...base, this.lastWritten.get(req.phase) as FileRef], [next]);
+      await this.record(req, [...base, this.lastWritten.get(req.phase) as FileRef, ...priorSpec], [next]);
       return ok;
     }
     if (req.provider === "codex-cli") {
@@ -551,4 +562,26 @@ test("AC6: the spec-author prompt, the protocol instructions and the first execu
     }
   }
   assert.ok(protocol.includes("about two minutes"), "the two-minute foreground rule stays");
+});
+
+// ---- B3 (PHASE_4_SPEC.md): a reviewer that leaves a criterion out of the next spec ----
+
+test("B3: a next spec that leaves AC2 unmapped gets one corrective reviewer attempt, the run is accepted, and spec_sizes holds byte counts only", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite("ok");
+  const world = new FakeWorld();
+  world.repo = repo;
+  world.dropCriterion = 2;
+  const spec = FAKE_SPEC_REPLY.replace("| AC2 | 1 |", "| AC2 | 2 |").replace("- AC2: a missing file prints an error and exits non-zero (Part B test)\n", "");
+  const report = await runOsaCommand(opts(repo), world.deps(configWith({ command: suite.argv }), spec, { gateIo: gate() }));
+
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.equal(world.log.filter((r) => r.archetype === "reviewer" && r.prompt.includes("SPEC MAPPING NOTICE")).length, 1, "one corrective reviewer attempt");
+  const ledger = (await readTurnLedger(repo, RUN_ID))?.entries ?? [];
+  assert.equal(ledger.filter((e) => e.purpose === "spec_fix").length, 1);
+  const raw = await readFile(measurementsPath(repo, RUN_ID), "utf8");
+  const record = MeasurementRecord.parse(JSON.parse(raw));
+  assert.deepEqual(record.spec_sizes?.map((s) => s.phase), [1, 2]);
+  assert.ok((record.spec_sizes ?? []).every((s) => Number.isInteger(s.bytes) && s.bytes > 0));
+  assert.equal(raw.includes("Build the counter."), false, "no spec text in the measurement record");
 });

@@ -58,8 +58,8 @@ export const TurnLedgerEntry = z.strictObject({
   commits: z.array(Oid),
   /** Repo-relative POSIX path of this attempt's hand-over record. */
   handoff_path: z.string().min(1),
-  /** `"fix"` for the one bounded fix turn after a failing test-suite run; absent on every other attempt. */
-  purpose: z.enum(["fix"]).optional(),
+  /** `"fix"` for the one bounded fix turn after a failing test-suite run; `"spec_fix"` for the corrective reviewer attempt after an unmapped criterion; absent otherwise. */
+  purpose: z.enum(["fix", "spec_fix"]).optional(),
   /** FailureKind of a failed/stopped turn, else null. */
   failure_kind: z.string().nullable(),
   /** ISO-8601 UTC. */

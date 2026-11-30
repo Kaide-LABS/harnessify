@@ -31,6 +31,8 @@ export interface UnfinishedTurn {
   readonly reopen: TurnSession | null; // mode is always "reopen" when present
   /** Why it was cut off, for the note. */
   readonly cutOffReason: string;
+  /** `"fix"` or `"spec_fix"` when the unfinished attempt is a purpose attempt of this slot; its slot's ordinary record is the one before it. */
+  readonly purpose?: "fix" | "spec_fix";
   /** When `reopen` is null and the slot had an attempt: why the conversation is not reopened. Null for a slot that was never started. */
   readonly notReopenedReason: string | null;
   /**
@@ -277,13 +279,13 @@ export async function planTurnResumeFromLedger(input: {
   const head = await revParse(repoDir, "HEAD");
   const completed: { slotIndex: number; turnIndex: number; record: HandoffRecord }[] = [];
   let unfinishedSlot: number | null = null;
+  let unfinishedPurpose: "fix" | "spec_fix" | null = null;
   for (let slotIndex = 0; slotIndex < plan.length; slotIndex++) {
     // The bounded fix turn after a failing test run (`purpose: "fix"`) is another attempt of the slot, checked against the slot's own accepted record
     // rather than the previous slot's, so it is set apart: the slot's accepted record is its newest ordinary attempt, and a finished fix turn
     // on top of it becomes the record the next slot carries on from.
     const slotEntries = bySlot.get(slotIndex) ?? [];
-    const fixEntry = slotEntries.find((e) => e.purpose === "fix");
-    let latest = slotEntries.filter((e) => e.purpose !== "fix").at(-1);
+    let latest = slotEntries.filter((e) => e.purpose === undefined).at(-1);
     let record = latest !== undefined ? await finishedRecordOf(repoDir, latest, head) : null;
     let finished = record !== null;
     if (finished && completed.length > 0) {
@@ -298,22 +300,35 @@ export async function planTurnResumeFromLedger(input: {
       unfinishedSlot = slotIndex;
       break;
     }
-    if (fixEntry !== undefined && record !== null) {
-      const fixRecord = await finishedRecordOf(repoDir, fixEntry, head);
-      let fixed = false;
-      if (fixRecord !== null) {
+    // A purpose attempt (`fix`, `spec_fix`) is another attempt of the slot, checked against the slot's own accepted record. A finished one on top
+    // of it becomes the record the next slot carries on from; an unfinished one is the turn to resume exactly, with the slot's record as its base.
+    for (const purpose of ["fix", "spec_fix"] as const) {
+      const purposeEntry = slotEntries.find((e) => e.purpose === purpose);
+      if (purposeEntry === undefined || record === null) continue;
+      const purposeRecord = await finishedRecordOf(repoDir, purposeEntry, head);
+      let accepted = false;
+      if (purposeRecord !== null) {
         try {
-          fixed = (await verifyContinuation(repoDir, record, fixRecord)).verdict === "CONTINUED";
+          accepted = (await verifyContinuation(repoDir, record, purposeRecord)).verdict === "CONTINUED";
         } catch {
-          fixed = false;
+          accepted = false;
         }
       }
-      if (fixed) {
-        record = fixRecord;
-        latest = fixEntry;
+      if (accepted) {
+        record = purposeRecord;
+        latest = purposeEntry;
+        continue;
+      }
+      if (purposeEntry.state !== "completed") {
+        unfinishedPurpose = purpose;
+        break;
       }
     }
     completed.push({ slotIndex, turnIndex: (latest as TurnLedgerEntry).turn_index, record: record as HandoffRecord });
+    if (unfinishedPurpose !== null) {
+      unfinishedSlot = slotIndex;
+      break;
+    }
   }
 
   if (unfinishedSlot !== null) {
@@ -337,7 +352,10 @@ export async function planTurnResumeFromLedger(input: {
   if (unfinishedSlot !== null) {
     const slot = plan[unfinishedSlot] as TurnPlan;
     const attempts = bySlot.get(unfinishedSlot) ?? [];
-    const lastAttempt = [...attempts].reverse().find((e) => e.state !== "completed") ?? null;
+    const lastAttempt =
+      unfinishedPurpose !== null
+        ? (attempts.filter((e) => e.purpose === unfinishedPurpose).at(-1) ?? null)
+        : ([...attempts].reverse().find((e) => e.state !== "completed") ?? null);
     if (lastAttempt === null) {
       // Never started, or its only attempts finished but were not accepted (their work is no longer on the branch or failed continuity).
       const hadAttempt = attempts.length > 0;
@@ -350,7 +368,15 @@ export async function planTurnResumeFromLedger(input: {
       };
     } else {
       const { reopen, reason } = reopenFor(attempts, lastAttempt, slot);
-      unfinished = { slotIndex: unfinishedSlot, lastAttempt, reopen, cutOffReason: cutOffReasonOf(lastAttempt), notReopenedReason: reason, recordedSessionIds: recordedIdsOf(attempts, slot) };
+      unfinished = {
+        slotIndex: unfinishedSlot,
+        lastAttempt,
+        reopen,
+        cutOffReason: cutOffReasonOf(lastAttempt),
+        notReopenedReason: reason,
+        recordedSessionIds: recordedIdsOf(attempts, slot),
+        ...(unfinishedPurpose !== null ? { purpose: unfinishedPurpose } : {}),
+      };
     }
   }
 

@@ -39,6 +39,7 @@ import { newSessionId } from "../domain/session.ts";
 import type { TurnLedgerEntry, TurnState } from "./turn-ledger.ts";
 import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
+import type { PhaseSpecCheck } from "./spec-check-types.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
@@ -179,6 +180,17 @@ export interface RunDispatchDeps {
    * The phase's test-suite gate (`src/osa/suite-gate.ts`). Absent means no suite runs and the prompts and results are exactly as before.
    */
   readonly suiteGate?: PhaseSuiteGate;
+  /**
+   * Checks the next phase spec against the locked acceptance criteria once the reviewer's record is CONTINUED. Absent means no check, as before.
+   */
+  readonly specCheck?: PhaseSpecCheck;
+}
+
+function buildSpecFixNote(nextSpecPath: string, unmapped: readonly string[]): string {
+  return (
+    `SPEC MAPPING NOTICE: OSA checked ${nextSpecPath} against the locked PRD and these acceptance criteria are not mapped to any phase: ${unmapped.join(", ")}. ` +
+    "Add them to the spec's 'Acceptance-criteria mapping' section, or to a later phase, and commit. Change nothing else."
+  );
 }
 
 /**
@@ -347,7 +359,7 @@ interface DispatchOneAttemptInput {
   /** The test-suite result the reviewer is told about (`buildReviewerPrompt`); null for an executor slot and for a run without a gate. */
   readonly suiteResult: SuiteReview | null;
   /** `"fix"` for the bounded fix turn after a failing suite run; written to the ledger entry. */
-  readonly purpose?: "fix";
+  readonly purpose?: "fix" | "spec_fix";
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
@@ -385,6 +397,11 @@ async function continuityRetriesSpent(config: RunConfig): Promise<Set<number>> {
 async function fixTurnRan(config: RunConfig): Promise<boolean> {
   const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
   return (ledger?.entries ?? []).some((entry) => entry.phase_run_id === config.run_id && entry.purpose === "fix");
+}
+
+async function specFixRan(config: RunConfig): Promise<boolean> {
+  const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
+  return (ledger?.entries ?? []).some((entry) => entry.phase_run_id === config.run_id && entry.purpose === "spec_fix");
 }
 
 function failureKindOf(err: unknown): string | null {
@@ -679,6 +696,7 @@ async function runTurnLoop(
   let firstTurnHeadBefore: string | null = null;
   const gate = deps?.suiteGate;
   const continuityRetried = await continuityRetriesSpent(config);
+  let reviewerSuiteReview: SuiteReview | null = null;
 
   const notPassedResult = (verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunResult => ({
     ok: false,
@@ -705,7 +723,9 @@ async function runTurnLoop(
     readonly slot: TurnPlan;
     readonly prev: HandoffRecord | null;
     readonly note: string | null;
-    readonly purpose?: "fix";
+    readonly purpose?: "fix" | "spec_fix";
+    readonly diff?: string | null;
+    readonly suiteResult?: SuiteReview | null;
   }) =>
     dispatchOneAttempt({
       config,
@@ -718,12 +738,98 @@ async function runTurnLoop(
       turnIndex: args.index,
       specRef,
       prevRecord: args.prev,
-      diff: null,
+      diff: args.diff ?? null,
       nextArtifactPath,
       retryNote: args.note,
       roleTaskInstructions: args.slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer,
-      suiteResult: null,
+      suiteResult: args.suiteResult ?? null,
     });
+
+  const reviewerSlotIndex = plan.map((slot) => slot.archetype).lastIndexOf("reviewer");
+
+  const enforceNextSpecMapping = async (): Promise<RunResult | null> => {
+    const check = deps?.specCheck;
+    if (check === undefined || config.is_final_phase || reviewerSlotIndex < 0) return null;
+    const first = await check.check({ phase: config.phase, nextSpecPath: nextArtifactPath });
+    if (first.ok) return null;
+    const mappingFailed = (problem: string): RunResult => ({
+      ok: false,
+      exitCode: ExitCode.AC_MAPPING_INCOMPLETE,
+      turns,
+      halt: null,
+      problems: [problem],
+      warnings: [...warnings],
+    });
+    const reviewerRecord = prevRecord as HandoffRecord;
+    const budgetSpent = (await continuityRetriesSpent(config)).has(reviewerSlotIndex) || (await specFixRan(config));
+    if (budgetSpent) return mappingFailed(first.problem);
+
+    const reviewerSlot = plan[reviewerSlotIndex] as TurnPlan;
+    const fixIndex = attemptCounter;
+    attemptCounter += 1;
+    const diff = await diffText(config.repo_dir, firstTurnHeadBefore ?? "", reviewerRecord.repo.head_before);
+    const fix = await dispatchAttempt({
+      index: fixIndex,
+      slotIndex: reviewerSlotIndex,
+      slot: reviewerSlot,
+      prev: reviewerRecord,
+      note: buildSpecFixNote(nextArtifactPath, first.unmapped),
+      purpose: "spec_fix",
+      diff,
+      suiteResult: reviewerSuiteReview,
+    });
+    warnings.push(...fix.result.chatLogWarnings);
+    if (!fix.result.outcome.ok) {
+      turns.push(nonCompleteSummary(fixIndex, reviewerSlot, "failed", false));
+      return {
+        ok: false,
+        exitCode: exitCodeFor(fix.result.outcome.failure),
+        turns,
+        halt: null,
+        problems: [fix.result.outcome.failure?.message ?? "turn failed with no further detail"],
+        warnings: [...warnings],
+      };
+    }
+    const fixRecord = fix.result.record as HandoffRecord;
+    if (fixRecord.status !== "completed") {
+      turns.push(nonCompleteSummary(fixIndex, reviewerSlot, fixRecord.status, false));
+      return {
+        ok: false,
+        exitCode: ExitCode.RUN_HALTED,
+        turns,
+        halt: fixRecord.halt,
+        problems: [fixRecord.halt?.message ?? `turn reported status "${fixRecord.status}"`],
+        warnings: [...warnings],
+      };
+    }
+    const fixVerdict = await verifyContinuation(config.repo_dir, reviewerRecord, fixRecord);
+    turns.push({
+      turnIndex: fixIndex,
+      archetype: reviewerSlot.archetype,
+      provider: reviewerSlot.provider,
+      status: "completed",
+      continuityVerdict: fixVerdict.verdict,
+      retried: false,
+    });
+    if (fixVerdict.verdict !== "CONTINUED") {
+      return {
+        ok: false,
+        exitCode: ExitCode.CONTINUITY_FAILED,
+        turns,
+        halt: null,
+        problems: [
+          `continuity check failed after the spec mapping fix for ${reviewerSlot.archetype}/${reviewerSlot.provider}: verdict ` +
+            `${fixVerdict.verdict} (failed: ${fixVerdict.failedCheckIds.join(", ") || "none"}).`,
+        ],
+        warnings: [...warnings],
+      };
+    }
+    prevRecord = fixRecord;
+    const again = await check.check({ phase: config.phase, nextSpecPath: nextArtifactPath });
+    return again.ok ? null : mappingFailed(again.problem);
+  };
+
+  const finishPhase = async (): Promise<RunResult> => (await enforceNextSpecMapping()) ?? (await acceptAndFinish());
 
   // PHASE_10_SPEC.md §6.1: exactly once per run, before any turn is dispatched and therefore
   // before any chat-log file can exist -- a log written before its directory is ignored would be
@@ -761,7 +867,7 @@ async function runTurnLoop(
       prevRecord = done.record;
     }
     if (turnResume.unfinished === null) {
-      return acceptAndFinish();
+      return finishPhase();
     }
     // Commits the unfinished turn made since it first started are counted as its work only when they were shown to be its own or a person accepted
     // them (`./cut-off-work.ts`). A plan that says otherwise is refused here, before any provider is called, as a second line behind the resume
@@ -874,11 +980,13 @@ async function runTurnLoop(
         if (verdict.kind === "not_passed") return notPassedResult(verdict);
       }
       suiteReview = suiteReviewFor(verdict);
+      reviewerSuiteReview = suiteReview;
     }
 
     let diff: string | null = null;
     if (slot.archetype === "reviewer") {
-      diff = await diffText(config.repo_dir, firstTurnHeadBefore ?? "", (prevRecord as HandoffRecord).repo.head_after);
+      const reviewerBase = resumedTurn?.purpose === "spec_fix" ? (prevRecord as HandoffRecord).repo.head_before : (prevRecord as HandoffRecord).repo.head_after;
+      diff = await diffText(config.repo_dir, firstTurnHeadBefore ?? "", reviewerBase);
     }
 
     // The first slot's baseline for the reviewer's diff. Read before the turn starts because a
@@ -910,6 +1018,7 @@ async function runTurnLoop(
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
+        ...(resumedTurn?.purpose !== undefined ? { purpose: resumedTurn.purpose } : {}),
         slotIndex,
         slot,
         turnIndex: index,
@@ -1178,5 +1287,5 @@ async function runTurnLoop(
     await discardResumeSnapshot(openSnapshot);
   }
 
-  return acceptAndFinish();
+  return finishPhase();
 }
