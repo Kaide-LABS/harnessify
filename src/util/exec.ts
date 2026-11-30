@@ -140,6 +140,8 @@ export interface RunProcessOptions {
    * instead of the direct child alone. Off by default, so every existing caller keeps its behaviour.
    */
   readonly killTree?: boolean;
+  /** Spawn with `windowsVerbatimArguments`: only for a `cmd.exe` line built by {@link buildWindowsCmdRelaunch}. */
+  readonly windowsVerbatimArguments?: boolean;
 }
 
 /** What a probe is told about the monitored process. */
@@ -510,7 +512,7 @@ export function runProcess(o: RunProcessOptions): Promise<RawInvocationResult> {
     const now = o.activity.now ?? Date.now;
     return spawnMonitored(o, o.activity, o.command, o.args, o.noShellFallback !== true, false, now(), false);
   }
-  return spawnOnce(o, o.command, o.args, o.noShellFallback !== true);
+  return spawnOnce(o, o.command, o.args, o.noShellFallback !== true, o.windowsVerbatimArguments === true);
 }
 
 // ---- activity-monitored spawn (build turns) --------------------------------------------------------------------------------------

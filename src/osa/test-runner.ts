@@ -8,7 +8,7 @@ import { delimiter, dirname, join } from "node:path";
 import { z } from "zod";
 import type { RawInvocationResult } from "../domain/run.ts";
 import { writeDurably } from "../dispatch/turn-ledger.ts";
-import { currentRunCancelled, runProcess } from "../util/exec.ts";
+import { buildWindowsCmdRelaunch, currentRunCancelled, runProcess } from "../util/exec.ts";
 import { testCommandEnv } from "../util/safe-env.ts";
 import { suiteOutputPath, suiteRunsPath } from "../util/paths.ts";
 import { revParse, uncommittedPaths } from "../verify/git.ts";
@@ -155,6 +155,22 @@ async function isResolvable(program: string, env: Readonly<Record<string, string
 }
 
 /**
+ * Windows only. A bare program name that PATH and PATHEXT resolve to a `.cmd` or `.bat` shim, returned as its absolute path. Node cannot spawn
+ * a shim directly, so the caller runs it through `cmd.exe`, which sets `%~dp0` to the shim's own folder.
+ */
+async function cmdShimPath(program: string, env: Readonly<Record<string, string>>): Promise<string | null> {
+  if (process.platform !== "win32" || program.includes("/") || program.includes("\\") || /\.exe$/i.test(program)) return null;
+  const exts = envValue(env, "PATHEXT").split(";").filter((e) => /^\.(cmd|bat)$/i.test(e));
+  for (const dir of envValue(env, "PATH").split(delimiter).filter((d) => d !== "")) {
+    for (const ext of exts) {
+      const candidate = join(dir, `${program}${ext}`);
+      if (await isFile(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/**
  * Windows only. `npm` there is a `.cmd` shim that finds npm-cli through `%~dp0`; relaunched through `cmd.exe` with the project as the working
  * directory, that resolves to the project and npm fails to start. So `npm` is run as `node <install>\node_modules\npm\bin\npm-cli.js <args>`,
  * with the install taken from the `npm.cmd` the same PATH lookup finds, and the `node.exe` beside it as the shim itself would use. Anything
@@ -235,7 +251,13 @@ export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteO
   const before = await uncommittedSet(repoDir);
   let raw: RawInvocationResult | null = null;
   try {
-    const launch = await npmLaunch(program, args, env);
+    const npm = await npmLaunch(program, args, env);
+    const shim = npm.command === program ? await cmdShimPath(program, env) : null;
+    const launch =
+      shim === null
+        ? { ...npm, verbatim: false }
+        : { command: "cmd.exe", args: buildWindowsCmdRelaunch(shim, args) ?? [], verbatim: true };
+    if (launch.verbatim && launch.args.length === 0) return unspawned("could_not_start");
     raw = await (input.runProcessFn ?? runProcess)({
       command: launch.command,
       args: launch.args,
@@ -244,6 +266,7 @@ export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteO
       timeoutMs: pin.timeout_ms,
       maxOutputBytes: MAX_CAPTURED_OUTPUT_BYTES,
       killTree: true,
+      ...(launch.verbatim ? { windowsVerbatimArguments: true } : {}),
     });
   } catch {
     raw = null;

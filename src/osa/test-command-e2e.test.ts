@@ -30,8 +30,7 @@ import type { GateIO } from "./lock.ts";
 import type { OsaCommandOptions, OsaDeps } from "./pipeline.ts";
 import { runOsaCommand } from "./pipeline.ts";
 import { readPin } from "./test-command.ts";
-import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
-import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
+import { readSuiteRuns } from "./test-runner.ts";
 import { loadScale } from "../dispatch/fake-provider-kit.test.ts";
 import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
 
@@ -361,9 +360,7 @@ test("a test command changed during the build is reported once and the approved 
     await commitAll(dir, "change the test script");
   };
   const events = new MemoryEventSink(RUN_ID);
-  // The pinned command is `npm test`; running it needs npm on this machine's PATH, which the test does not depend on, so the run is stood in for.
-  const runTestSuiteFn = (input: RunTestSuiteInput): Promise<TestSuiteOutcome> => runTestSuite({ ...input, pin: { ...input.pin, argv: [process.execPath, "-e", "process.exit(0)"] } });
-  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({}), { events, gateIo: gate(true, []), runTestSuiteFn }));
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({}), { events, gateIo: gate(true, []) }));
   assert.equal(report.ok, true, report.problems.join("; "));
   assert.equal(events.events.filter((e) => e.event === "test_command_changed").length, 1);
   assert.equal(report.warnings.filter((w) => w.includes("changed during the build")).length, 1);

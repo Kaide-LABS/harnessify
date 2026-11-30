@@ -24,7 +24,7 @@ import { checkC5ArtifactAttestation, verifyContinuation } from "../verify/contin
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import { runDispatch } from "./run-loop.ts";
 import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
-import { readTurnLedger } from "./turn-ledger.ts";
+import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
 
 const GIT_TIMEOUT_MS = 120_000;
 const RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
@@ -2201,6 +2201,68 @@ test("runDispatch with a suite gate: a cancel during the suite run is not a pass
     assert.equal(claude.seenRequests.length, 1, "no reviewer turn is dispatched");
     assert.notEqual(await revParse(dir, "HEAD"), headBefore, "the executors' commits are still there");
     assert.equal(await readRunLock(dir), null, "the run lock was released");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch with a suite gate: a slot whose continuity retry is already spent in the ledger gets no fix turn", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+    for (const turnIndex of [90, 91]) {
+      await upsertTurnLedgerEntry(dir, RUN_ID, {
+        phase: 1,
+        phase_run_id: RUN_ID,
+        turn_index: turnIndex,
+        slot_index: 1,
+        archetype: "executor",
+        provider: "codex-cli",
+        session: { support: "none", id: null, mode: "none" },
+        state: "completed",
+        head_before: "0".repeat(40),
+        commits: [],
+        handoff_path: `.osa/runs/${RUN_ID}/handoff/1/${String(turnIndex)}-executor-codex-cli.json`,
+        failure_kind: null,
+        started_at: "2026-08-16T10:00:00.000Z",
+        ended_at: "2026-08-16T10:05:00.000Z",
+      });
+    }
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const { gate, points } = scriptedGate({ before_review: [failed("b".repeat(40))], acceptance: [] });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review"]);
+    assert.equal(codex.seenRequests.length, 1, "no fix turn: the slot already spent its continuity retry in the ledger");
   } finally {
     await cleanup(dir);
   }
