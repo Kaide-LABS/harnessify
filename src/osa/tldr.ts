@@ -14,6 +14,7 @@ export interface TldrInput {
   readonly researchSkipped: boolean;
   readonly flaggedClaims: readonly string[];
   readonly reviewText: string;
+  readonly testCommandLines?: readonly string[];
 }
 
 /** Successful TL;DR or a stop-and-report message. */
@@ -47,6 +48,11 @@ export function buildApprovalTldr(input: TldrInput): TldrResult {
   // Build plan.
   lines.push(`**Plan:** ${String(input.totalPhases)} build phase(s)`);
   lines.push("");
+
+  if (input.testCommandLines !== undefined && input.testCommandLines.length > 0) {
+    lines.push(...input.testCommandLines);
+    lines.push("");
+  }
 
   // Assumptions summary: risky, defaulted, and flagged research items.
   const assumptionLines: string[] = [];

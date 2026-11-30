@@ -48,6 +48,15 @@ test("docs/osa/DEFAULT_CHANGES.md lists the Phase 1 changes with a justification
   assert.match(doc, /no existing configuration default/i);
 });
 
+test("docs/osa/DEFAULT_CHANGES.md has a Phase 2 section that names tests.timeoutMs and the baseline run", async () => {
+  const doc = await text("docs/osa/DEFAULT_CHANGES.md");
+  assert.match(doc, /^## Phase 2\b/m);
+  const phase2 = doc.slice(doc.search(/^## Phase 2\b/m));
+  assert.ok(phase2.includes("tests.timeoutMs"), "Phase 2 names tests.timeoutMs");
+  assert.ok(phase2.includes("baseline run"), "Phase 2 names the baseline run");
+  assert.match(phase2, /Opt-out/);
+});
+
 test("the README points to the measurement documents", async () => {
   const readme = await text("README.md");
   assert.ok(readme.includes("docs/osa/MEASURING.md"));
@@ -55,7 +64,7 @@ test("the README points to the measurement documents", async () => {
 });
 
 test("no decision code imports the measurement module: only the recorder, its tests and the pipeline that writes it", async () => {
-  const allowed = new Set(["src/osa/measurements.ts", "src/osa/measurements.test.ts", "src/osa/measurements-compat.test.ts", "src/osa/measurements-e2e.test.ts", "src/osa/measuring-doc.test.ts", "src/osa/pipeline.ts"]);
+  const allowed = new Set(["src/osa/measurements.ts", "src/osa/measurements.test.ts", "src/osa/measurements-compat.test.ts", "src/osa/measurements-e2e.test.ts", "src/osa/test-command-e2e.test.ts", "src/osa/measuring-doc.test.ts", "src/osa/pipeline.ts"]);
   const files = (await readdir(join(ROOT, "src"), { recursive: true })).filter((f) => f.endsWith(".ts"));
   const importers: string[] = [];
   for (const file of files) {

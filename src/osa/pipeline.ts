@@ -85,6 +85,10 @@ import type { Seat } from "../domain/independence.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { isReusableSpec, markProgress } from "./progress.ts";
+import { approvePin, checkTestCommandDrift, createPin, describeTestCommand, readPin, resolveTestCommand, writePin } from "./test-command.ts";
+import type { TestCommandPin } from "./test-command.ts";
+import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
+import type { SuiteRunEntry, SuiteRunStore } from "./test-runner.ts";
 
 /** Flags of `osa "<prompt>"`. */
 export interface OsaCommandOptions {
@@ -180,8 +184,8 @@ export interface OsaDeps {
   readonly openCbm?: () => Promise<CodeSearchEngine>;
   /** Test seam: the process runner trim-1 is probed and run with (only ever called when `trim.enabled` is true). */
   readonly trimSpawn?: typeof runProcess;
-  /** Test seam for the measurement record's file access (`src/osa/measurements.ts`); production uses the real file. */
-  readonly measurements?: MeasurementDeps;
+  /** Test seam for the measurement record's file access (`src/osa/measurements.ts`); production uses the real file. `flushWaitMs` bounds the final flush. */
+  readonly measurements?: MeasurementDeps & { readonly flushWaitMs?: number };
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -274,7 +278,18 @@ function lockLabel(outcome: LockOutcome): OsaRunReport["lock"] {
  * invariant (provider failure at intake, PRD tampering) throws a `OsaError`.
  */
 export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {}): Promise<OsaRunReport> {
-  const track: StopTracker = { config: null, events: null, runId: null, prdGenerated: null, prdLocked: null, stage: "research", recorded: false, measurements: null };
+  const track: StopTracker = {
+    config: null,
+    events: null,
+    runId: null,
+    prdGenerated: null,
+    prdLocked: null,
+    stage: "research",
+    recorded: false,
+    measurements: null,
+    warnings: null,
+    flushWaitMs: deps.measurements?.flushWaitMs ?? MEASUREMENT_FLUSH_WAIT_MS,
+  };
   try {
     const report = await runOsaCommandInner(opts, deps, track);
     await closeMeasurements(track);
@@ -299,9 +314,13 @@ interface StopTracker {
   /** True once the normal end-of-run memory write has been reached (so the wrapper never records the same run twice). */
   recorded: boolean;
   measurements: MeasurementRecorder | null;
+  /** The run's warnings array, shared with the report, so a warning pushed while flushing still reaches the caller. */
+  warnings: string[] | null;
+  flushWaitMs: number;
 }
 
 const MEASUREMENT_FLUSH_WAIT_MS = 5_000;
+const MEASUREMENT_FLUSH_TIMEOUT_WARNING = "OSA could not finish writing this run's measurement record in time; the build itself was not affected.";
 
 /** Ends every stage still open as stopped, then waits a bounded time for pending measurement writes; a hung write never holds up the run. */
 async function closeMeasurements(track: StopTracker): Promise<void> {
@@ -309,10 +328,88 @@ async function closeMeasurements(track: StopTracker): Promise<void> {
   if (recorder === null) return;
   try {
     for (const stage of MEASUREMENT_STAGES) void recorder.endStage(stage, "stopped");
-    const waited = new Promise<void>((resolve) => setTimeout(resolve, MEASUREMENT_FLUSH_WAIT_MS).unref());
-    await Promise.race([recorder.flush(), waited]);
+    const waited = new Promise<"timed_out">((resolve) => setTimeout(() => resolve("timed_out"), track.flushWaitMs).unref());
+    const flushed = recorder.flush().then(() => "flushed" as const);
+    const outcome = await Promise.race([flushed, waited]);
+    const warnings = track.warnings;
+    if (outcome === "timed_out" && warnings !== null && !warnings.some((w) => w.includes("measurement record"))) warnings.push(MEASUREMENT_FLUSH_TIMEOUT_WARNING);
   } catch {
     // Measurements are a side channel: they never change the report or the error the caller sees.
+  }
+}
+
+async function reportTestCommandDrift(repoDir: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, warnings: string[], phase: number): Promise<void> {
+  try {
+    for (const drift of await checkTestCommandDrift(repoDir, pin, config, phase)) {
+      warnings.push(`The approved test command or the script it runs changed during the build (${drift.kind}, phase ${String(phase)}); OSA keeps using the approved command.`);
+      await events.emit("test_command_changed", { kind: drift.kind, phase });
+    }
+  } catch {
+    // A drift check never changes the build's control flow.
+  }
+}
+
+async function pinTestCommand(repoDir: string, runId: string, config: OsaConfig, events: EventSink): Promise<TestCommandPin> {
+  const pin = createPin(runId, await resolveTestCommand(repoDir, config), config, new Date());
+  await writePin(repoDir, pin);
+  await events.emit("test_command_pinned", { status: pin.status, source: pin.source });
+  return pin;
+}
+
+/** The pin saved for a run carried on from its gate. Null (with one warning) when the run predates the pin or the pin cannot be read; never re-detected. */
+async function loadSavedTestPin(repoDir: string, runId: string, warnings: string[]): Promise<TestCommandPin | null> {
+  try {
+    const pin = await readPin(repoDir, runId);
+    if (pin !== null) return pin;
+  } catch {
+    warnings.push("The test command saved for this run could not be read, so its tests are unverified; the saved file was left unchanged.");
+    return null;
+  }
+  warnings.push("This run was started by an earlier OSA version and has no saved test command, so its tests are unverified.");
+  return null;
+}
+
+function mirrorSuiteRun(measurements: MeasurementRecorder, entry: SuiteRunEntry): void {
+  void measurements.recordSuiteRun({
+    id: entry.id,
+    kind: entry.kind,
+    phase: entry.phase,
+    phase_run_id: entry.phase_run_id,
+    tested_commit: entry.tested_commit,
+    result: entry.result,
+    duration_ms: entry.duration_ms,
+    started_at: entry.started_at,
+    stale: false,
+  });
+}
+
+/** One baseline run on the starting commit, once per run. Never stops the build: a result that is not a pass becomes one warning. */
+async function runBaseline(repoDir: string, runId: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, measurements: MeasurementRecorder, warnings: string[]): Promise<void> {
+  if (!pin.approved || pin.argv === null || !pin.baseline_enabled) return;
+  let store: SuiteRunStore | null;
+  try {
+    store = await readSuiteRuns(repoDir, runId);
+  } catch {
+    warnings.push("The test-suite record for this run could not be read, so the baseline test run was skipped.");
+    return;
+  }
+  if (store?.runs.some((r) => r.kind === "baseline") === true) return;
+
+  await reportTestCommandDrift(repoDir, pin, config, events, warnings, 0);
+  void measurements.startStage("baseline");
+  try {
+    const { entry } = await runTestSuite({ repoDir, osaRunId: runId, pin, kind: "baseline", phase: 0, phaseRunId: null });
+    mirrorSuiteRun(measurements, entry);
+    await events.emit("test_suite_run", { kind: "baseline", phase: 0, result: entry.result, duration_ms: entry.duration_ms });
+    if (entry.result === "failed") {
+      warnings.push(`The test suite was already failing before the build (baseline at ${(entry.tested_commit ?? "unknown").slice(0, 12)}).`);
+    } else if (entry.result !== "passed") {
+      warnings.push(`OSA could not tell whether tests were failing before the build (${entry.result}).`);
+    }
+    void measurements.endStage("baseline", "ok");
+  } catch {
+    void measurements.endStage("baseline", "stopped");
+    warnings.push("The baseline test run could not be recorded, so the build continues without it.");
   }
 }
 
@@ -447,6 +544,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   track.runId = runId;
   track.config = config;
   const warnings: string[] = [...loaded.warnings];
+  track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
   const measurements = await openMeasurements(opts, runId, config, warnings, events, deps.measurements);
   track.measurements = measurements;
@@ -457,8 +555,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         "unattended run (it locks automatically only when there are no risky assumptions).",
     );
   }
+  let startingCommit: string;
   try {
-    await revParse(opts.repoDir, "HEAD");
+    startingCommit = await revParse(opts.repoDir, "HEAD");
   } catch {
     throw new UsageError(
       `"${opts.repoDir}" is not a git repository with at least one commit. osa builds inside git (it verifies every ` +
@@ -466,6 +565,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       { repoDir: opts.repoDir },
     );
   }
+  void measurements.setStartingCommit(startingCommit);
 
   await events.emit("run_started", { prompt_chars: opts.prompt.length, files: opts.files.length, unattended: opts.yes });
   await events.emit("config_loaded", { source: loaded.source, warnings: loaded.warnings });
@@ -613,6 +713,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   });
   let carried: Pick<ResumeState, "spec" | "research" | "architecture" | "implications" | "tldr">;
   let specGateRecord: SpecGateRecord;
+  let testPin: TestCommandPin | null = null;
   const reusable = opts.fromSpec === true ? null : await isReusableSpec(opts.repoDir, runId, outcome.record.sha256);
   if (opts.fromSpec === true || reusable?.reusable === true) {
     const saved = await readResumeState(opts.repoDir, runId);
@@ -626,6 +727,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       return stoppedAtSpec([err instanceof Error ? err.message : String(err)]);
     }
     carried = { spec: saved.spec, research: saved.research, architecture: saved.architecture, implications: saved.implications, tldr: saved.tldr };
+    testPin = await loadSavedTestPin(opts.repoDir, runId, warnings);
     track.stage = "spec";
     warnings.push("This run was carried on from its saved spec: intake, research and spec were not repeated.");
     await events.emit("run_resumed", { spec_gate_sha256: specGateRecord.spec_gate_sha256 });
@@ -760,6 +862,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     // Write spec-gate.json after the spec is finalized (not committed, per AC 15).
     specGateRecord = await writeSpecGate(opts.repoDir, runId, outcome.record.sha256);
     void measurements.endStage("spec", "ok");
+    const pin = await pinTestCommand(opts.repoDir, runId, config, events);
+    testPin = pin;
 
     const researchSummary: NonNullable<OsaRunReport["research"]> = {
       skipped: research.skipped,
@@ -786,6 +890,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       researchSkipped: research.skipped,
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
+      testCommandLines: describeTestCommand(pin),
     });
 
     if ("stop" in tldrResult) {
@@ -995,6 +1100,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       problems: [redirect],
     };
   }
+
+  // The person approved the spec, and with it the test command shown in the TL;DR. Nothing executes it before this point.
+  if (testPin !== null && testPin.argv !== null && !testPin.approved) {
+    testPin = await approvePin(opts.repoDir, testPin, new Date());
+    await events.emit("test_command_approved", { status: testPin.status });
+  }
+  if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings);
 
   // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
   await events.emit("build_started", {});
@@ -1218,6 +1330,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         } catch (err) {
           violation = err;
         }
+        if (testPin !== null) await reportTestCommandDrift(opts.repoDir, testPin, config, events, warnings, ctx.phase);
         let nextSpecText = "";
         try {
           nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");

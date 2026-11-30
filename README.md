@@ -103,11 +103,15 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "semantic": { "baseUrl": "", "model": "", "apiKeyEnv": "OSA_EMBEDDINGS_API_KEY", "candidateLimit": 300 },
                 "cbm": { "binaryPath": "", "workDir": "", "indexMode": "full" } },
   "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
-  "providers": { "independence": "auto", "turnTimeoutMs": 7200000, "turnStallMs": 600000, "textTimeoutMs": 900000 }
+  "providers": { "independence": "auto", "turnTimeoutMs": 7200000, "turnStallMs": 600000, "textTimeoutMs": 900000 },
+  "tests":     { "detect": true, "baseline": true, "timeoutMs": 1800000 }
   // optional: "providers.pair", "providers.seatModels", "providers.models", "providers.rolePins", "providers.modelOverrides",
   //           "agents.implicationProvider", "agents.applicationProvider"  (see "Providers, models and review independence")
+  //           "tests.command": ["npm", "test"]  (an argv array; no shell text)
 }
 ```
+
+The test command is the project's own: `tests.command` if you set one, otherwise detected from `package.json` `scripts.test` or the pytest, go and cargo markers. It is shown in the approval summary and runs only after you approve. Once approved it runs once on the starting commit as a baseline, so an existing failure is reported as pre-existing (`tests.baseline: false` turns this off). Each run is limited to `tests.timeoutMs` (30 minutes by default) and its whole process tree is stopped at that limit; no output-silence limit applies. OSA secrets and provider credentials are removed from its environment. Set `tests.detect: false` to stop detection, in which case tests are reported as unverified.
 
 ### Build-turn monitoring
 

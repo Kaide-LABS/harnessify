@@ -15,10 +15,11 @@ Writes are atomic (temporary file, fsync, rename). Two OSA processes on the same
 - `environment`: platform, CPU architecture, Node version, git version, OSA version and CPU count.
 - `seats`: the two executor providers, their models, and the builder and reviewer models from config (model names only).
 - `osa_process`: the process level and flags. Phase 1 always writes `full`, with per-phase full suite and parallel parts both off.
-- `stages`: wall time of each pipeline stage (`intake`, `research`, `spec`, `gate`, `build`, `application`, `summary`), with `outcome` `ok` or `stopped`.
+- `starting_commit`: the full HEAD commit id read when the run started, or absent in records written before Phase 2. Use it for "same starting commit" in the comparison below.
+- `stages`: wall time of each pipeline stage (`intake`, `research`, `spec`, `gate`, `baseline`, `build`, `application`, `summary`), with `outcome` `ok` or `stopped`. `baseline` is the one test run on the starting commit, after approval and before the first phase; it is absent when no baseline runs.
 - `phases`: one span per phase dispatch, with the dispatch's own wall time (`dispatch_wall_ms`), the whole phase's wall time (`wall_ms`, which includes step 14), `ok`, `exit_code` and `resumed`.
 - `turns`: one entry per provider attempt, taken from the build-turn ledger: phase, turn index, slot, role, provider, state, a known failure kind (anything else is stored as `null`), and wall time.
-- `osa_suite_runs`: OSA's own full-suite runs (result, duration, tested commit, `stale`). Empty in Phase 1; filled from Phase 3 on.
+- `osa_suite_runs`: OSA's own test-command runs (kind `baseline` or `phase`, result, duration, tested commit, `stale`). This is a mirror. The authority for any acceptance decision is `.osa/runs/<id>/suite-runs.json`, and no decision code reads this record. Output is never in either file; it is kept only as a local tail under `.osa/runs/<id>/suite-output/`.
 - `agent_test_reports`: whether each turn left a self-report file: `present`, `absent` or `unreadable`.
 - `agent_reported_test_runs`: the runs an agent said it made, labelled `source: "agent-reported"`, with scope, result and duration only.
 - `not_observable`: the list below, always present.
@@ -51,7 +52,7 @@ Speed claims for OSA must come from measured numbers produced this way. Running 
 - **Defects found as well as speed**: a variant that is faster but finds fewer defects is not an improvement. Count each of these per run:
   1. continuity retries and verdicts: from `build-turns.json` (attempts above turn index 0 of a slot are retries) and the continuity outcome of each handoff record in `.osa/runs/<phase-run-id>/handoff/`;
   2. reviewer-reported problems: the `status`, `work_done` and `open_questions` of the reviewer's handoff record in `.osa/runs/<phase-run-id>/handoff/`;
-  3. OSA full-suite failures: `osa_suite_runs` in `measurements.json` (from Phase 3 on; zero before);
+  3. OSA test-command failures: `osa_suite_runs` in `measurements.json`, read with `suite-runs.json` as the source. Baseline runs (`kind: "baseline"`) are reported separately and are not counted as defects in the build;
   4. application-check met and unmet: `runs/<osa-run-id>/application/evidence.json`, and the `application_check` event in `events.jsonl`;
   5. defects found afterwards by one fixed post-run check, applied identically to every run. The check is fixed before the comparison starts and is not yet defined in the repository;
   6. escaped defects: defects found by a person after the run. Counted the same way for every run, from the same date.
