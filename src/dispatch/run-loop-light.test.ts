@@ -20,6 +20,9 @@ import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
 import { planTurnResumeFromLedger } from "./turn-resume.ts";
+import { guardedRiskCheck, recordedRiskStop } from "../osa/light-risk-check.ts";
+import { readProcessLevel, writeProcessLevel } from "../osa/process-level.ts";
+import type { RiskStop } from "../osa/light-risk-check.ts";
 
 const GIT_TIMEOUT_MS = 120_000;
 const RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
@@ -462,6 +465,89 @@ test("light run: a fix turn cut off after its commit is resumed exactly, and the
     assert.equal(resumed.ok, true, resumed.problems.join("; "));
     assert.equal(codex.seenRequests.length, 3, "the first executor turn, the cut-off fix, and the resumed fix");
     assert.equal(claude.seenRequests.length, 1, "the reviewer runs once, after the resumed fix");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+async function seedLevelRecord(dir: string, riskStop: RiskStop | null): Promise<void> {
+  await writeProcessLevel(dir, {
+    schema_version: 1,
+    run_id: RUN_ID,
+    classified: "light",
+    level: "light",
+    source: "classifier",
+    reasons: [],
+    signals: [],
+    acknowledgement: null,
+    limits: null,
+    ...(riskStop !== null ? { risk_stop: riskStop } : {}),
+    decided_at: "2026-01-01T00:00:00.000Z",
+  });
+}
+
+test("light run: a stop recorded on its phase is accepted by a carry-on for exactly those paths, and the phase passes with no new provider call (carry-over 2)", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    await seedLevelRecord(dir, null);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const first = await runDispatch(lightConfig(dir), {
+      adapters: adaptersFor(claude, codex),
+      runProcessFn: lightRunner(dir),
+      preflightFn: fakeHealthyPreflight,
+      riskCheck: guardedRiskCheck({ inner: scriptedRiskCheck([RISKY_MIGRATION]).check, repoDir: dir, runId: RUN_ID, stop: null, accept: false, skipStopPhase: false, by: "flag" }),
+    });
+    assert.equal(first.exitCode, ExitCode.LIGHT_RISK_STOP);
+    const stop = await recordedRiskStop(dir, RUN_ID);
+    assert.deepEqual(stop?.paths, ["migrations/001.sql"]);
+    const callsBefore = claude.seenRequests.length + codex.seenRequests.length;
+
+    const turnResume = asResumeStart(await planTurnResumeFromLedger({ repoDir: dir, osaRunId: RUN_ID, phase: 1, plan: planTurnSequence(lightConfig(dir)) }));
+    const carried = await runDispatch(lightConfig(dir), {
+      adapters: adaptersFor(claude, codex),
+      runProcessFn: lightRunner(dir),
+      preflightFn: fakeHealthyPreflight,
+      riskCheck: guardedRiskCheck({ inner: scriptedRiskCheck([RISKY_MIGRATION]).check, repoDir: dir, runId: RUN_ID, stop, accept: true, skipStopPhase: false, by: "mcp" }),
+      turnResume,
+    });
+    assert.equal(carried.ok, true, carried.problems.join("; "));
+    assert.equal(claude.seenRequests.length + codex.seenRequests.length, callsBefore, "no new provider call");
+    const record = await readProcessLevel(dir, RUN_ID);
+    assert.ok(record.kind === "ok" && record.record.risk_stop === undefined, "the stop is cleared");
+    assert.ok(record.kind === "ok" && record.record.acknowledgement?.signals.includes("risk-path:migrations/001.sql"), "the accepted path is recorded");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("light run carried on to full: a resumed light phase that is not the stop's phase is still checked, and a new risky path stops it (carry-over 3)", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    await seedLevelRecord(dir, null);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    await runDispatch(lightConfig(dir), {
+      adapters: adaptersFor(claude, codex),
+      runProcessFn: lightRunner(dir),
+      preflightFn: fakeHealthyPreflight,
+      riskCheck: guardedRiskCheck({ inner: scriptedRiskCheck([RISKY_MIGRATION]).check, repoDir: dir, runId: RUN_ID, stop: null, accept: false, skipStopPhase: false, by: "flag" }),
+    });
+    await seedLevelRecord(dir, { phase: 2, paths: ["package.json"], at: "2026-01-01T00:00:00.000Z" });
+    const callsBefore = claude.seenRequests.length + codex.seenRequests.length;
+
+    const turnResume = asResumeStart(await planTurnResumeFromLedger({ repoDir: dir, osaRunId: RUN_ID, phase: 1, plan: planTurnSequence(lightConfig(dir)) }));
+    const inner = scriptedRiskCheck([RISKY_MIGRATION]);
+    const carried = await runDispatch(lightConfig(dir), {
+      adapters: adaptersFor(claude, codex),
+      runProcessFn: lightRunner(dir),
+      preflightFn: fakeHealthyPreflight,
+      riskCheck: guardedRiskCheck({ inner: inner.check, repoDir: dir, runId: RUN_ID, stop: { phase: 2, paths: ["package.json"], at: "2026-01-01T00:00:00.000Z" }, accept: false, skipStopPhase: true, by: "flag" }),
+      turnResume,
+    });
+    assert.equal(carried.exitCode, ExitCode.LIGHT_RISK_STOP, carried.problems.join("; "));
+    assert.equal(inner.calls.length, 1, "the resumed light phase was checked");
+    assert.equal(claude.seenRequests.length + codex.seenRequests.length, callsBefore, "no new provider call");
   } finally {
     await cleanup(dir);
   }
