@@ -30,7 +30,8 @@ import type { GateIO } from "./lock.ts";
 import type { OsaCommandOptions, OsaDeps } from "./pipeline.ts";
 import { runOsaCommand } from "./pipeline.ts";
 import { readPin } from "./test-command.ts";
-import { readSuiteRuns } from "./test-runner.ts";
+import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
+import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
 import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
 
 const ALL_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
@@ -212,6 +213,19 @@ async function fakeSuite(exitCode: number): Promise<{ argv: string[]; marker: st
   return { argv: [process.execPath, script, marker, String(exitCode)], marker, dir };
 }
 
+/** A fake test command that fails on its first run (the baseline) and passes on every later one. */
+async function fakeSuiteFailingFirst(): Promise<{ argv: string[]; marker: string; dir: string }> {
+  const dir = await mkdtemp(join(tmpdir(), "osa-suite-"));
+  const script = join(dir, "suite.cjs");
+  const marker = join(dir, "runs.txt");
+  await writeFile(
+    script,
+    ['const fs = require("node:fs");', "const first = !fs.existsSync(process.argv[2]);", 'fs.appendFileSync(process.argv[2], "run\\n");', "process.exit(first ? 1 : 0);", ""].join("\n"),
+    "utf8",
+  );
+  return { argv: [process.execPath, script, marker], marker, dir };
+}
+
 async function markerLines(marker: string): Promise<number> {
   return existsSync(marker) ? (await readFile(marker, "utf8")).split("\n").filter((l) => l !== "").length : 0;
 }
@@ -290,21 +304,21 @@ test("an approved run executes the test command once as the baseline and mirrors
   const head = git(repo, "rev-parse", "HEAD");
   const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv }), { events, gateIo: gate(true, []) }));
   assert.equal(report.ok, true, report.problems.join("; "));
-  assert.equal(await markerLines(suite.marker), 1, "only the baseline ran");
+  assert.equal(await markerLines(suite.marker), 3, "the baseline, and the final phase twice (its reviewer writes BUILD_COMPLETE.md at the root)");
 
   const pin = await readPin(repo, RUN_ID);
   assert.equal(pin?.approved, true);
   assert.equal(pin?.status, "configured");
 
   const store = await readSuiteRuns(repo, RUN_ID);
-  assert.equal(store?.runs.length, 1);
+  assert.deepEqual(store?.runs.map((r) => r.kind), ["baseline", "phase", "phase"]);
   const baseline = store?.runs[0];
   assert.equal(baseline?.kind, "baseline");
   assert.equal(baseline?.result, "passed");
   assert.match(baseline?.tested_commit ?? "", FULL_SHA);
 
   const record = MeasurementRecord.parse(JSON.parse(await readFile(measurementsPath(repo, RUN_ID), "utf8")));
-  assert.equal(record.osa_suite_runs.length, 1);
+  assert.equal(record.osa_suite_runs.length, 3);
   assert.equal(record.osa_suite_runs[0]?.tested_commit, baseline?.tested_commit);
   assert.equal(record.osa_suite_runs[0]?.stale, false);
   assert.ok(record.stages.some((s) => s.stage === "baseline" && s.ended_at !== null));
@@ -316,7 +330,7 @@ test("an approved run executes the test command once as the baseline and mirrors
 
 test("a baseline that fails is reported as already failing once, and the build still completes", { timeout: E2E_TEST_MS }, async () => {
   const repo = await tempGitRepo();
-  const suite = await fakeSuite(1);
+  const suite = await fakeSuiteFailingFirst();
   const world = new FakeWorld();
   world.repo = repo;
   const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv }), { gateIo: gate(true, []) }));
@@ -325,28 +339,30 @@ test("a baseline that fails is reported as already failing once, and the build s
   assert.equal((await readSuiteRuns(repo, RUN_ID))?.runs[0]?.result, "failed");
 });
 
-test("with the baseline switched off, the test command never runs and no baseline is stored", { timeout: E2E_TEST_MS }, async () => {
+test("with the baseline switched off, no baseline is stored and the command runs only for the phase", { timeout: E2E_TEST_MS }, async () => {
   const repo = await tempGitRepo();
   const suite = await fakeSuite(0);
   const world = new FakeWorld();
   world.repo = repo;
   const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv, baseline: false }), { gateIo: gate(true, []) }));
   assert.equal(report.ok, true, report.problems.join("; "));
-  assert.equal(await markerLines(suite.marker), 0);
-  assert.equal(await readSuiteRuns(repo, RUN_ID), null);
+  assert.equal(await markerLines(suite.marker), 2, "the phase run, and a second one because the final phase's reviewer wrote BUILD_COMPLETE.md at the root");
+  assert.deepEqual((await readSuiteRuns(repo, RUN_ID))?.runs.map((r) => r.kind), ["phase", "phase"]);
 });
 
 test("a test command changed during the build is reported once and the approved command keeps running", { timeout: E2E_TEST_MS }, async () => {
   const repo = await tempGitRepo();
-  await writePackageJson(repo, { test: 'node -e "process.exit(0)"' });
+  await writePackageJson(repo, { test: "node --version" });
   const world = new FakeWorld();
   world.repo = repo;
   world.beforeExecutor = async (dir) => {
-    await writeFile(join(dir, "package.json"), JSON.stringify({ name: "fixture", version: "1.0.0", scripts: { test: 'node -e "process.exit(0) "' } }, null, 2), "utf8");
+    await writeFile(join(dir, "package.json"), JSON.stringify({ name: "fixture", version: "1.0.0", scripts: { test: "node --version " } }, null, 2), "utf8");
     await commitAll(dir, "change the test script");
   };
   const events = new MemoryEventSink(RUN_ID);
-  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({}), { events, gateIo: gate(true, []) }));
+  // The pinned command is `npm test`; running it needs npm on this machine's PATH, which the test does not depend on, so the run is stood in for.
+  const runTestSuiteFn = (input: RunTestSuiteInput): Promise<TestSuiteOutcome> => runTestSuite({ ...input, pin: { ...input.pin, argv: [process.execPath, "-e", "process.exit(0)"] } });
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({}), { events, gateIo: gate(true, []), runTestSuiteFn }));
   assert.equal(report.ok, true, report.problems.join("; "));
   assert.equal(events.events.filter((e) => e.event === "test_command_changed").length, 1);
   assert.equal(report.warnings.filter((w) => w.includes("changed during the build")).length, 1);

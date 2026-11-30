@@ -201,3 +201,19 @@ test("describe: the TL;DR lines for detected, none, unknown and non-npm sources"
   const noBaseline = describeTestCommand(createPin(RUN_ID, await resolveTestCommand(dir, OsaConfig.parse({ tests: { baseline: false } })), OsaConfig.parse({ tests: { baseline: false } }), NOW));
   assert.ok(!noBaseline[0]?.includes("baseline"));
 });
+
+test("writePin: an unwritable run directory gives a plain message and writes nothing", async (t) => {
+  const dir = await repoWith(t, { "package.json": pkg("node t.js") });
+  const resolution = await resolveTestCommand(dir, DEFAULT_CONFIG);
+  const pin = createPin(RUN_ID, resolution, DEFAULT_CONFIG, NOW);
+  // A file where the run's directory should be.
+  await mkdir(join(dir, ".osa", "runs"), { recursive: true });
+  await writeFile(join(dir, ".osa", "runs", RUN_ID), "in the way", "utf8");
+
+  await assert.rejects(writePin(dir, pin), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.equal(err.message, `OSA could not save the test command for this run (.osa/runs/${RUN_ID}/test-command.json); nothing was built.`);
+    return true;
+  });
+  assert.equal(await readFile(join(dir, ".osa", "runs", RUN_ID), "utf8"), "in the way");
+});

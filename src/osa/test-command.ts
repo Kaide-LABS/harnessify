@@ -7,8 +7,9 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import { writeDurably } from "../dispatch/turn-ledger.ts";
+import { InternalError } from "../domain/errors.ts";
 import { sha256String } from "../util/hash.ts";
-import { testCommandPath } from "../util/paths.ts";
+import { testCommandPath, toRepoRelPosix } from "../util/paths.ts";
 
 export const TEST_COMMAND_SOURCES = ["config", "package.json", "pytest", "go", "cargo"] as const;
 export type TestCommandSource = (typeof TEST_COMMAND_SOURCES)[number];
@@ -202,7 +203,15 @@ export async function readPin(repoDir: string, osaRunId: string): Promise<TestCo
 /** Writes the pin durably. A pin file that exists but does not parse is never overwritten. */
 export async function writePin(repoDir: string, pin: TestCommandPin): Promise<void> {
   await readPin(repoDir, pin.run_id);
-  await writeDurably(testCommandPath(repoDir, pin.run_id), `${JSON.stringify(TestCommandPin.parse(pin), null, 2)}\n`);
+  const path = testCommandPath(repoDir, pin.run_id);
+  const text = `${JSON.stringify(TestCommandPin.parse(pin), null, 2)}\n`;
+  try {
+    await writeDurably(path, text);
+  } catch {
+    // Still a hard error: a run with no saved test command would be silently unverified.
+    const rel = toRepoRelPosix(repoDir, path);
+    throw new InternalError(`OSA could not save the test command for this run (${rel}); nothing was built.`, { path: rel });
+  }
 }
 
 /** Marks the pin approved. A pin without an argv cannot be approved and is returned unchanged. */

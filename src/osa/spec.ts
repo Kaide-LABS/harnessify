@@ -83,6 +83,7 @@ export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "rep
     "- Every documentation URL you cite must come from the research report's documentation sources. Never invent URLs.",
     "- The spec must be concrete enough that an agent with no other context can implement Phase 1: exact files, interfaces, behaviour, tests.",
     "- Map every PRD acceptance criterion to the phase that satisfies it, and to a concrete check.",
+    "- Tell agents to run the tests relevant to the files they change, and the tests of code that depends on those files where that can be determined. Do not tell agents to run the whole test suite repeatedly: OSA runs it once per code state and gives the reviewer the result.",
     "- EXECUTION MODEL: each build phase is carried out by TWO coding agents in sequence (they cannot talk to each other; the second",
     "  continues from the first's commits) and then reviewed by a third pass. EVERY agent must finish with at least one real commit, so",
     "  the Phase 1 spec MUST be split into '## Part A (first agent)' and '## Part B (second agent)', each with its own concrete deliverables",

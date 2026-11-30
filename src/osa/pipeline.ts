@@ -65,6 +65,7 @@ import type { ResearchStageInput, ResearchStageResult } from "../research/stage.
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
+import type { TestsMode } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
 import { plainChoices } from "./plain-choices.ts";
 import { caveatFor, createCodeSearcher } from "../code-index/searcher.ts";
@@ -88,6 +89,9 @@ import { isReusableSpec, markProgress } from "./progress.ts";
 import { approvePin, checkTestCommandDrift, createPin, describeTestCommand, readPin, resolveTestCommand, writePin } from "./test-command.ts";
 import type { TestCommandPin } from "./test-command.ts";
 import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
+import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
+import { createSuiteGate } from "./suite-gate.ts";
+import type { SuiteGate } from "./suite-gate.ts";
 import type { SuiteRunEntry, SuiteRunStore } from "./test-runner.ts";
 
 /** Flags of `osa "<prompt>"`. */
@@ -186,6 +190,8 @@ export interface OsaDeps {
   readonly trimSpawn?: typeof runProcess;
   /** Test seam for the measurement record's file access (`src/osa/measurements.ts`); production uses the real file. `flushWaitMs` bounds the final flush. */
   readonly measurements?: MeasurementDeps & { readonly flushWaitMs?: number };
+  /** Test seam: replaces `runTestSuite` for the baseline run and the per-phase gate. Production runs the approved command itself. */
+  readonly runTestSuiteFn?: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome>;
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -357,11 +363,12 @@ async function pinTestCommand(repoDir: string, runId: string, config: OsaConfig,
 }
 
 /** The pin saved for a run carried on from its gate. Null (with one warning) when the run predates the pin or the pin cannot be read; never re-detected. */
-async function loadSavedTestPin(repoDir: string, runId: string, warnings: string[]): Promise<TestCommandPin | null> {
+async function loadSavedTestPin(repoDir: string, runId: string, warnings: string[], unreadable: { value: boolean }): Promise<TestCommandPin | null> {
   try {
     const pin = await readPin(repoDir, runId);
     if (pin !== null) return pin;
   } catch {
+    unreadable.value = true;
     warnings.push("The test command saved for this run could not be read, so its tests are unverified; the saved file was left unchanged.");
     return null;
   }
@@ -384,7 +391,7 @@ function mirrorSuiteRun(measurements: MeasurementRecorder, entry: SuiteRunEntry)
 }
 
 /** One baseline run on the starting commit, once per run. Never stops the build: a result that is not a pass becomes one warning. */
-async function runBaseline(repoDir: string, runId: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, measurements: MeasurementRecorder, warnings: string[]): Promise<void> {
+async function runBaseline(repoDir: string, runId: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, measurements: MeasurementRecorder, warnings: string[], runSuite: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome> = runTestSuite): Promise<void> {
   if (!pin.approved || pin.argv === null || !pin.baseline_enabled) return;
   let store: SuiteRunStore | null;
   try {
@@ -398,8 +405,9 @@ async function runBaseline(repoDir: string, runId: string, pin: TestCommandPin, 
   await reportTestCommandDrift(repoDir, pin, config, events, warnings, 0);
   void measurements.startStage("baseline");
   try {
-    const { entry } = await runTestSuite({ repoDir, osaRunId: runId, pin, kind: "baseline", phase: 0, phaseRunId: null });
+    const { entry, changedPaths } = await runSuite({ repoDir, osaRunId: runId, pin, kind: "baseline", phase: 0, phaseRunId: null });
     mirrorSuiteRun(measurements, entry);
+    if (changedPaths > 0) warnings.push(`The test command changed ${String(changedPaths)} file(s) outside .osa/ while it ran; they were left in place.`);
     await events.emit("test_suite_run", { kind: "baseline", phase: 0, result: entry.result, duration_ms: entry.duration_ms });
     if (entry.result === "failed") {
       warnings.push(`The test suite was already failing before the build (baseline at ${(entry.tested_commit ?? "unknown").slice(0, 12)}).`);
@@ -714,6 +722,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   let carried: Pick<ResumeState, "spec" | "research" | "architecture" | "implications" | "tldr">;
   let specGateRecord: SpecGateRecord;
   let testPin: TestCommandPin | null = null;
+  const savedPinUnreadable = { value: false };
   const reusable = opts.fromSpec === true ? null : await isReusableSpec(opts.repoDir, runId, outcome.record.sha256);
   if (opts.fromSpec === true || reusable?.reusable === true) {
     const saved = await readResumeState(opts.repoDir, runId);
@@ -727,7 +736,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       return stoppedAtSpec([err instanceof Error ? err.message : String(err)]);
     }
     carried = { spec: saved.spec, research: saved.research, architecture: saved.architecture, implications: saved.implications, tldr: saved.tldr };
-    testPin = await loadSavedTestPin(opts.repoDir, runId, warnings);
+    testPin = await loadSavedTestPin(opts.repoDir, runId, warnings, savedPinUnreadable);
     track.stage = "spec";
     warnings.push("This run was carried on from its saved spec: intake, research and spec were not repeated.");
     await events.emit("run_resumed", { spec_gate_sha256: specGateRecord.spec_gate_sha256 });
@@ -1106,7 +1115,17 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     testPin = await approvePin(opts.repoDir, testPin, new Date());
     await events.emit("test_command_approved", { status: testPin.status });
   }
-  if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings);
+  if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, deps.runTestSuiteFn);
+
+  // One test-suite run per code state for every phase, gated before the review. A run with no saved test command (an earlier OSA version, or a pin that
+  // cannot be read) gets no gate and keeps its original process; a pin of `none` or `unknown` gets a gate that only reports the tests as unverified.
+  const suiteGate: SuiteGate | null =
+    testPin === null
+      ? null
+      : createSuiteGate({ repoDir: opts.repoDir, osaRunId: runId, pin: testPin, measurements: { recordSuiteRun: async (entry) => measurements.recordSuiteRun(entry) }, events, ...(deps.runTestSuiteFn !== undefined ? { runTestSuiteFn: deps.runTestSuiteFn } : {}) });
+  if (suiteGate !== null) void measurements.setPerPhaseFullSuite(true);
+  const testsMode: TestsMode = suiteGate !== null ? "gate" : savedPinUnreadable.value ? "unreadable" : "legacy";
+  const testLines: { phase: number; line: string }[] = [];
 
   // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
   await events.emit("build_started", {});
@@ -1354,7 +1373,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           earlier: oneLiners,
           ...(opts.assumptionCorrections !== undefined ? { assumptionCorrections: opts.assumptionCorrections } : {}),
           ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
+          testsMode,
         });
+        if (s14.testsLine !== null) testLines.push({ phase: ctx.phase, line: s14.testsLine });
         stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
         phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
         oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
@@ -1374,6 +1395,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         ? { ok: true, exitCode: ExitCode.OK, finalStateId: "D3_BUILD_COMPLETE_PRESENT", phases: [], problems: [], warnings: [], pausedAfterPhase: null }
         : await runDrive(driveConfig, {
             ...(deps.drive ?? {}),
+            ...(suiteGate !== null ? { suiteGate } : {}),
             runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
             hooks,
             ...(turnResume !== undefined ? { turnResume } : {}),
@@ -1384,6 +1406,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     await syncMeasurementTurns(opts.repoDir, runId, measurements);
   }
   warnings.push(...driven.warnings);
+  if (suiteGate !== null) warnings.push(...suiteGate.warnings);
   void measurements.endStage("build", driven.ok ? "ok" : "stopped");
 
   // ---- application check: only a build that finished can be exercised; unmet criteria FAIL the run ----
@@ -1440,6 +1463,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     outcome: driven.ok && driven.pausedAfterPhase === null && !applicationFailed ? "finished" : "stopped",
     stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
     stages: stageNotes,
+    testLines,
+    ...(testsMode === "legacy" ? { testsLegacy: true } : {}),
     lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
     ...(opts.acceptRisky === true ? { lockedDefaultedAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "defaulted").map((a) => a.text) } : {}),
     specDecisions: plain.rewritten ? plain.bullets : [`${String(rawDecisions.length)} technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.`],
@@ -1504,6 +1529,8 @@ export function plainStop(_problems: readonly string[], exitCode: number): strin
       return "One AI tool's hand-over note to the next could not be read, so the build was stopped rather than carry on from a possibly wrong state.";
     case ExitCode.ISOLATION_LEAK:
       return "One AI tool passed along its private reasoning instead of just its results, which the build forbids, so it was stopped.";
+    case ExitCode.TESTS_NOT_PASSED:
+      return "The project's tests did not pass for a finished stage, even after one fix attempt, so the build stopped with its tests unverified. All work is kept and the build can be carried on.";
     case ExitCode.CONTINUITY_FAILED:
       return "The second AI tool could not confirm that the first one's work had been carried on correctly, even after a second try.";
     case ExitCode.BOUNDARY_VIOLATION:

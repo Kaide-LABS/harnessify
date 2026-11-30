@@ -23,7 +23,7 @@ import { plannerSeatOf } from "./seats.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
 import { readHandoffRecord } from "../domain/relay.ts";
 import type { TextCall } from "../ports/text-provider.ts";
-import type { RunResult } from "../dispatch/run-loop.ts";
+import type { RunResult, RunTests } from "../dispatch/run-loop.ts";
 import { trimHandoff } from "../trim/handoff.ts";
 import type { HandoffDeps } from "../trim/handoff.ts";
 import { estimateTokens } from "../trim/trimmer.ts";
@@ -199,6 +199,9 @@ export function deterministicSummary(f: PhaseFacts): string {
   return ["## What was built", ...built, "", "## What was decided", ...decided, "", "## What is uncertain", ...uncertain, ""].join("\n");
 }
 
+/** How a phase's tests are reported: by OSA's gate, for a run that predates test commands, or for a saved command that could not be read. */
+export type TestsMode = "gate" | "legacy" | "unreadable";
+
 /** Inputs of {@link runStep14}. */
 export interface Step14Input {
   readonly repoDir: string;
@@ -223,6 +226,11 @@ export interface Step14Input {
   readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[];
   /** Skip the commit (tests that do not use a git repo). */
   readonly commit?: boolean;
+  /**
+   * How this phase's tests are reported. "gate": OSA ran (or tried to run) the approved command and the outcome is `result.tests`.
+   * "legacy": the run has no saved test command. Absent: no "Tests:" line is written.
+   */
+  readonly testsMode?: TestsMode;
 }
 
 /** What step 14 produced. */
@@ -232,7 +240,23 @@ export interface Step14Result {
   readonly executorContextPath: string;
   readonly summarySource: "model" | "deterministic";
   readonly summary: string;
+  /** The deterministic "Tests:" line written into the phase note; null when no mode was given. */
+  readonly testsLine: string | null;
   readonly trimApplied: boolean;
+}
+
+const sha12 = (commit: string | null): string => (commit === null ? "an unknown commit" : commit.slice(0, 12));
+
+/** The one deterministic "Tests:" line of a phase note, built from OSA's own result only (never model text or test output). Pure. */
+export function testsLine(tests: RunTests | undefined, mode: TestsMode): string {
+  if (tests === undefined) {
+    if (mode === "legacy") return "Tests: unverified (this run started before OSA ran test commands).";
+    if (mode === "unreadable") return "Tests: unverified (the test command saved for this run could not be read).";
+    return "Tests: unverified (the stage stopped before OSA could run the tests).";
+  }
+  if (tests.state === "passed") return `Tests: passed at ${sha12(tests.commit)}.`;
+  if (tests.state === "unverified") return `Tests: unverified (${tests.reason ?? "no reason recorded"}).`;
+  return `Tests: did not pass at ${sha12(tests.commit)} (${tests.reason ?? "no detail recorded"}).`;
 }
 
 /** Runs step 14 for one phase. Always writes both files. */
@@ -286,7 +310,12 @@ export async function runStep14(input: Step14Input): Promise<Step14Result> {
     summary = deterministicSummary(facts);
   }
   const summaryPath = `${dir}/phase-${String(input.phase)}-summary.md`;
-  await writeFile(repoRelToAbs(input.repoDir, summaryPath), `# Stage ${String(input.phase)}${input.isFinalPhase ? " (final)" : ""}\n\n${summary}`, "utf8");
+  const testsText = input.testsMode === undefined ? null : testsLine(input.result.tests, input.testsMode);
+  await writeFile(
+    repoRelToAbs(input.repoDir, summaryPath),
+    `# Stage ${String(input.phase)}${input.isFinalPhase ? " (final)" : ""}\n\n${summary}${testsText !== null ? `\n${testsText}\n` : ""}`,
+    "utf8",
+  );
 
   if (input.commit !== false) {
     await commitPaths(input.repoDir, `chore: step 14 handoff for phase ${String(input.phase)} of OSA run ${input.runId}`, [dir]);
@@ -301,7 +330,7 @@ export async function runStep14(input: Step14Input): Promise<Step14Result> {
     handoffPath,
     summaryPath,
   });
-  return { handoffPath, summaryPath, executorContextPath, summarySource: source, summary, trimApplied };
+  return { handoffPath, summaryPath, executorContextPath, summarySource: source, summary, testsLine: testsText, trimApplied };
 }
 
 /**
@@ -327,8 +356,14 @@ export function assumptionCorrectionBlock(corrections: readonly { readonly assum
   return `\n\nAuthoritative assumption corrections (these override the matching assumption in the plan):\n${corrections.map((c) => `- ${c.assumption} -> ${c.correction}`).join("\n")}\n`;
 }
 
+/** The testing rule every executor is given: targeted tests only, because OSA runs the full suite itself. */
+export const TESTING_RULE = [
+  "## Testing",
+  "Run the tests relevant to the files you change, and the tests of code that depends on those files where you can tell. OSA runs the project's full test suite itself once per code state before the review and gives the reviewer the result, so do not run the full suite repeatedly.",
+].join("\n");
+
 /** The initial executor-context file (before any phase has run). Pure. */
 export function initialExecutorContext(indexContext = ""): string {
-  const base = `No earlier phase has run yet; this is the first phase. The locked PRD, the context file and the phase spec are your whole brief.\n\n${TURN_RULES}\n`;
+  const base = `No earlier phase has run yet; this is the first phase. The locked PRD, the context file and the phase spec are your whole brief.\n\n${TURN_RULES}\n\n${TESTING_RULE}\n`;
   return indexContext.trim() === "" ? base : `${base}\n${indexContext.trimEnd()}\n`;
 }

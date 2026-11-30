@@ -411,6 +411,15 @@ export class MeasurementRecorder {
     });
   }
 
+  /** True when OSA runs the full test suite once per code state for each phase (a suite gate is in use). */
+  setPerPhaseFullSuite(value: boolean): Promise<void> {
+    return this.update((draft) => {
+      if (draft.osa_process.per_phase_full_suite === value) return false;
+      draft.osa_process.per_phase_full_suite = value;
+      return true;
+    });
+  }
+
   setSeats(seats: MeasurementSeats): Promise<void> {
     return this.update((draft) => {
       draft.seats = seats;

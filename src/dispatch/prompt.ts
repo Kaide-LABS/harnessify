@@ -208,10 +208,11 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "stop, even when the previous turn already did the work or you changed nothing. This session is " +
       "headless: nobody can message you after you stop and no background job can wake you, so never start a " +
       "command in the background and then end your turn to wait for it. If a command may take longer than " +
-      "about two minutes (a whole test suite, a long build), run a narrower one instead (the tests of the " +
-      "files you changed), or run it in the foreground with an explicit timeout, and write the record from " +
-      "what you have actually seen. A turn that ends with only a note that it is waiting for something, and " +
-      "no record, is refused.",
+      "about two minutes (a long build, a large set of tests), run a narrower one instead, or run it in the " +
+      "foreground with an explicit timeout, and write the record from what you have actually seen. Run the " +
+      "tests relevant to the files you changed, and the tests of code that depends on those files where you " +
+      "can tell. OSA runs the project's full test suite itself before the review, so do not run it " +
+      "repeatedly. A turn that ends with only a note that it is waiting for something, and no record, is refused.",
     "",
     "You must commit your work to git before your turn ends. Stage and commit every file you " +
       "created or modified this turn (git add, then git commit), so that at least one new commit " +
