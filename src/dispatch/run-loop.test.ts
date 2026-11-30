@@ -2078,3 +2078,57 @@ test("runDispatch without a suite gate: no suite paragraph reaches the reviewer 
     await cleanup(dir);
   }
 });
+
+test("runDispatch with a suite gate: a failing suite gets no fix turn when the last executor slot already used its continuity retry", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        // Bad attempt: reverts foo.txt entirely, so the continuity check asks for a redo.
+        await commitFile(dir, "foo.txt", "v0\n", "turn1 (bad, reverts turn0)");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else {
+        await commitFiles(dir, { "foo.txt": "v1\n", "bar.txt": "v1\n" }, "turn1 retry (good)");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const { gate, points } = scriptedGate({ before_review: [failed("b".repeat(40))], acceptance: [failed("b".repeat(40))] });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review"]);
+    assert.equal(codex.seenRequests.length, 2, "the original attempt and its continuity retry only; no fix turn");
+    assert.equal(claude.seenRequests.length, 1, "no reviewer turn");
+    const ledger = await readTurnLedger(dir, RUN_ID);
+    assert.equal(ledger?.entries.some((entry) => entry.purpose === "fix"), false);
+  } finally {
+    await cleanup(dir);
+  }
+});
