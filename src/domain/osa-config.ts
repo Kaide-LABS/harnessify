@@ -64,6 +64,25 @@ export const TRIM_ENGINES = ["trim1", "noop"] as const;
 /** trim-1's three documented operating points (docs/osa/TRIM1_NOTES.md). */
 export const TRIM_POINTS = ["conservative", "balanced", "aggressive"] as const;
 
+/** Caps a light run applies (process level, B2). Integers >= 1. */
+export const LightLimitsSchema = z.strictObject({
+  maxResearchItems: z.number().int().min(1).max(64).default(3),
+  maxDocsTargets: z.number().int().min(1).max(64).default(3),
+  maxSourcesPerTarget: z.number().int().min(1).max(20).default(3),
+  maxPhases: z.number().int().min(1).max(8).default(2),
+  maxCriteria: z.number().int().min(1).max(40).default(10),
+  maxInScope: z.number().int().min(1).max(30).default(6),
+});
+export type LightLimits = z.infer<typeof LightLimitsSchema>;
+
+const ProcessConfig = z.strictObject({
+  /** `auto` lets the classifier decide; `light` / `full` override it (the `--level` flag wins over this). */
+  level: z.enum(["auto", "light", "full"]).default("auto"),
+  /** Extra path globs that count as a risky area. Added to the built-in list, never replacing it. */
+  riskyPaths: z.array(z.string().min(1).max(300)).max(100).default([]),
+  light: LightLimitsSchema.prefault({}),
+});
+
 const IntakeConfig = z.strictObject({
   /** Auto-lock (unattended / `--yes`) only when there are zero `risky` assumptions. */
   autoLockWhenNoRisky: z.boolean().default(true),
@@ -306,6 +325,7 @@ export const OsaConfig = z
     memory: MemoryConfig.prefault({}),
     providers: ProvidersConfig.prefault({}),
     tests: TestsConfig.prefault({}),
+    process: ProcessConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),
   });

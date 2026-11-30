@@ -9,8 +9,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, PrdLockViolationError, UsageError } from "../domain/errors.ts";
-import type { BabyPrd } from "../domain/intake.ts";
+import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
+import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, writeProcessLevel } from "./process-level.ts";
+import type { LevelRequest, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
 import { commitPaths, commitSummaries, gitVersion, revParse } from "../verify/git.ts";
@@ -151,6 +153,12 @@ export interface OsaCommandOptions {
   readonly acceptedAssumptions?: readonly string[];
   readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[];
   readonly stopAfterPhase?: number;
+  /** `--level light|full` (MCP `level`): overrides the classifier before research; wins over `process.level`. */
+  readonly level?: ProcessLevel;
+  /** `--accept-light-risk` (MCP `accept_light_risk`): acknowledges light for work flagged as risky. Only meaningful with `level: "light"`. */
+  readonly acceptLightRisk?: boolean;
+  /** Who gave the acknowledgement, recorded with it. Defaults to the command line. */
+  readonly acceptLightRiskBy?: "flag" | "mcp";
 }
 
 /** Collaborators; every field defaults to the real thing. */
@@ -518,6 +526,34 @@ async function captureThrownStop(repoDir: string, t: StopTracker, err: unknown):
   await captureGlobally(repoDir, record, t.events);
 }
 
+/**
+ * The process level for this run. A fresh intake classifies, applies the flag, config and acknowledgement rules, and writes the record once;
+ * a run carried on from its draft or gate reads the record back. No record means full (older runs). Throws UsageError to refuse light.
+ */
+async function settleProcessLevel(input: {
+  readonly repoDir: string;
+  readonly runId: string;
+  readonly prd: BabyPrd;
+  readonly assessment: ProcessAssessment | null;
+  readonly config: OsaConfig;
+  readonly events: EventSink;
+  readonly decide: boolean;
+  readonly request: LevelRequest;
+}): Promise<ProcessLevelRecord | null> {
+  if (!input.decide) {
+    const read = await readProcessLevel(input.repoDir, input.runId);
+    if (read.kind === "unreadable") throw new Error(`${read.path} exists but cannot be read (${read.message}); the run stops rather than guess its process level.`);
+    return read.kind === "ok" ? read.record : null;
+  }
+  const classification = classifyProcessLevel({ prd: input.prd, assessment: input.assessment, riskyPaths: input.config.process.riskyPaths, limits: input.config.process.light });
+  const decision = decideProcessLevel(classification, input.request);
+  if (!decision.ok) throw new UsageError(decision.message, { flag: "--accept-light-risk" });
+  const record = buildProcessLevelRecord({ runId: input.runId, classification, decision, limits: input.config.process.light, decidedAt: new Date().toISOString() });
+  await writeProcessLevel(input.repoDir, record);
+  await input.events.emit("process_level_decided", { level: record.level, classified: record.classified, source: record.source, signals: record.signals.map((s) => s.id) });
+  return record;
+}
+
 async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
   const runId = deps.runId ?? randomUUID();
   const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS, pairSet: true };
@@ -600,16 +636,18 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const prdAbs = repoRelToAbs(opts.repoDir, prdPath);
   void measurements.startStage("intake");
   let prd: BabyPrd;
+  let assessment = null as ProcessAssessment | null;
   if (opts.fromDraft === true) {
     prd = parseBabyPrd(await readFile(prdAbs, "utf8"));
   } else {
-    const intakeWith = async (answers: Readonly<Record<string, string>> | undefined): Promise<BabyPrd> =>
-      (
-        await runIntake(
-          { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems, quoteStatedRules: config.intake.quoteStatedRules, ...(answers !== undefined && Object.keys(answers).length > 0 ? { answers } : {}) },
-          { textCall, provider: plannerSeatOf(config).provider, model: plannerSeatOf(config).model, cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
-        )
-      ).prd;
+    const intakeWith = async (answers: Readonly<Record<string, string>> | undefined): Promise<BabyPrd> => {
+      const intake = await runIntake(
+        { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems, quoteStatedRules: config.intake.quoteStatedRules, ...(answers !== undefined && Object.keys(answers).length > 0 ? { answers } : {}) },
+        { textCall, provider: plannerSeatOf(config).provider, model: plannerSeatOf(config).model, cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
+      );
+      assessment = intake.processAssessment;
+      return intake.prd;
+    };
     prd = await intakeWith(opts.answers);
     // The nudge (S-11): for a broad request in a real terminal, offer the recommended questions. Never blocking: Enter accepts the suggested answer, and
     // when nothing was answered the plan stands (the suggestions stay as `defaulted` assumptions). Answered questions cost one more intake call.
@@ -628,6 +666,17 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   }
   track.prdGenerated = prd;
   void measurements.endStage("intake", "ok");
+  const processRecord = await settleProcessLevel({
+    repoDir: opts.repoDir,
+    runId,
+    prd,
+    assessment,
+    config,
+    events,
+    decide: opts.fromDraft !== true,
+    request: { flag: opts.level ?? null, config: config.process.level, acceptLightRisk: opts.acceptLightRisk === true, acknowledgedBy: opts.acceptLightRiskBy ?? "flag" },
+  });
+  const processLevel: ProcessLevel = processRecord?.level ?? "full";
   if (opts.stopAfterPlan === true) {
     return {
       schema_version: 1,
@@ -746,13 +795,16 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     // ---- research (unattended from here on; the locked PRD is re-verified between every stage) ----
     await assertPrdUnchanged(opts.repoDir, runId, "before research", events, pinned);
     void measurements.startStage("research");
+    const lightResearch = processLevel === "light" ? capLightResearch(outcome.prd, config.process.light) : null;
+    warnings.push(...(lightResearch?.warnings ?? []));
     const research: ResearchStageResult = await runResearchStage({
       repoDir: opts.repoDir,
       runId,
-      prd: outcome.prd,
+      prd: lightResearch?.prd ?? outcome.prd,
       config,
       textCall,
       events,
+      ...(processLevel === "light" ? { maxSourcesPerTarget: config.process.light.maxSourcesPerTarget } : {}),
       ...(deps.research ?? {}),
     });
     warnings.push(...research.warnings);
@@ -774,6 +826,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       docs: research.docs,
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       ...(memory !== null ? { extraSections: [{ title: "Project memory (earlier runs on this project)", body: memory }] } : {}),
+      ...(processLevel === "light" ? { maxPhases: config.process.light.maxPhases } : {}),
       config,
       textCall,
       events,
@@ -909,6 +962,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
       testCommandLines: describeTestCommand(pin),
+      processLevelLines: processLevelTldrLines(processRecord),
     });
 
     if ("stop" in tldrResult) {
@@ -953,7 +1007,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       tldr: [...tldrLines],
     };
     // Saved now, at the gate, so a server restart while the person decides does not cost the research and spec (see resume-state.ts).
-    await writeResumeState(opts.repoDir, { schema_version: 1, run_id: runId, ...carried, created_at: new Date().toISOString() });
+    await writeResumeState(opts.repoDir, {
+      schema_version: 1,
+      run_id: runId,
+      ...carried,
+      ...(processRecord !== null ? { process_level: { level: processRecord.level, classified: processRecord.classified, source: processRecord.source } } : {}),
+      created_at: new Date().toISOString(),
+    });
   }
   try { await markProgress(opts.repoDir, runId, "agents", new Date().toISOString()); await events.emit("progress_marked", { stage: "agents" }); } catch (err) { warnings.push(`Could not persist agents progress: ${err instanceof Error ? err.message : String(err)}`); }
   const { architecture, implications } = carried;

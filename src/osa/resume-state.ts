@@ -35,6 +35,8 @@ export const ResumeState = z.strictObject({
   implications: z.strictObject({ acceptanceAdded: z.number().int().nonnegative(), outOfScopeAdded: z.number().int().nonnegative() }).nullable(),
   /** The deterministic approval TL;DR, one entry per line. */
   tldr: z.array(z.string()),
+  /** The process level in force when the run reached the gate (absent for runs that predate it, which are full). */
+  process_level: z.strictObject({ level: z.enum(["light", "full"]), classified: z.enum(["light", "full"]), source: z.enum(["classifier", "config", "flag", "gate"]) }).optional(),
   created_at: z.string().min(1),
 });
 export type ResumeState = z.infer<typeof ResumeState>;

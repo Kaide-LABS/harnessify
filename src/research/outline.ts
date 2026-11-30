@@ -57,7 +57,7 @@ export const DOCS_FIELDS: readonly FieldSpec[] = [
 ];
 
 /** Builds the outline for `prd`. Pure and deterministic. */
-export function buildOutline(prd: BabyPrd, config: OsaConfig): Outline {
+export function buildOutline(prd: BabyPrd, config: OsaConfig, maxSourcesPerTarget?: number): Outline {
   const plan = prd.researchPlan;
   const usedSlugs = new Set<string>(RESERVED_RESULT_SLUGS);
   const unique = (slug: string): string => {
@@ -102,6 +102,7 @@ export function buildOutline(prd: BabyPrd, config: OsaConfig): Outline {
       docsRequired: config.research.docsRequired,
       academic: { enabled: config.research.academic, queries: config.research.academic ? plan.academicQueries : [] },
       githubLookup: { enabled: config.research.githubLookup, queries: config.research.githubLookup ? plan.priorArtQueries : [] },
+      ...(maxSourcesPerTarget !== undefined ? { maxSourcesPerTarget } : {}),
     },
   });
 }

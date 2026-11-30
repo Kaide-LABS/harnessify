@@ -425,8 +425,8 @@ export class MeasurementRecorder {
   recordSpecSize(phase: number, bytes: number): Promise<void> {
     return this.update((draft) => {
       const sizes = draft.spec_sizes ?? [];
-      if (sizes.some((size) => size.phase === phase)) return false;
-      draft.spec_sizes = [...sizes, { phase, bytes }].sort((a, b) => a.phase - b.phase);
+      if (sizes.some((size) => size.phase === phase && size.bytes === bytes)) return false;
+      draft.spec_sizes = [...sizes.filter((size) => size.phase !== phase), { phase, bytes }].sort((a, b) => a.phase - b.phase);
       return true;
     });
   }

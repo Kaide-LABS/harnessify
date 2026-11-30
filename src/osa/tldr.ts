@@ -15,6 +15,8 @@ export interface TldrInput {
   readonly flaggedClaims: readonly string[];
   readonly reviewText: string;
   readonly testCommandLines?: readonly string[];
+  /** The process level lines (level, source, reasons, acknowledgement), shown before the approval question. */
+  readonly processLevelLines?: readonly string[];
 }
 
 /** Successful TL;DR or a stop-and-report message. */
@@ -48,6 +50,11 @@ export function buildApprovalTldr(input: TldrInput): TldrResult {
   // Build plan.
   lines.push(`**Plan:** ${String(input.totalPhases)} build phase(s)`);
   lines.push("");
+
+  if (input.processLevelLines !== undefined && input.processLevelLines.length > 0) {
+    lines.push(...input.processLevelLines);
+    lines.push("");
+  }
 
   if (input.testCommandLines !== undefined && input.testCommandLines.length > 0) {
     lines.push(...input.testCommandLines);

@@ -41,6 +41,8 @@ export interface SpecStageInput {
   /** Claims the cross-provider check did not confirm; the author must not rely on them. */
   readonly flaggedClaims: readonly string[];
   readonly extraSections?: readonly SpecExtraSection[];
+  /** A light run's phase cap: the prompt states it and a reply with more phases is rejected (one retry, then the stage fails). */
+  readonly maxPhases?: number;
   readonly config: OsaConfig;
   readonly textCall: TextCall;
   readonly events: EventSink;
@@ -71,7 +73,7 @@ export function specDirRel(runId: string): string {
 }
 
 /** Builds the spec-author prompt. Pure. */
-export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acceptanceCriteria" | "reportMarkdown" | "flaggedClaims" | "extraSections" | "docs">): string {
+export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acceptanceCriteria" | "reportMarkdown" | "flaggedClaims" | "extraSections" | "docs" | "maxPhases">): string {
   const lines: string[] = [
     "You are the spec author for OSA (One-Shot Anything). A human locked the baby PRD below and will NOT answer questions.",
     "Write the project context and the PHASE 1 implementation spec that coding agents will build from.",
@@ -95,7 +97,7 @@ export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acc
     "  integration or end-to-end tests, README/usage docs). Even for a tiny project, Part B must contain genuinely separate work.",
     "",
     "Reply with EXACTLY these four sections, each starting with its marker on its own line, and nothing before the first marker:",
-    "=== TOTAL_PHASES ===        a single integer 1-" + String(MAX_PLANNED_PHASES) + ": how many build phases the whole project needs (keep it as small as honestly possible)",
+    "=== TOTAL_PHASES ===        a single integer 1-" + String(input.maxPhases ?? MAX_PLANNED_PHASES) + ": how many build phases the whole project needs (keep it as small as honestly possible" + (input.maxPhases !== undefined ? `; this is a light run, so at most ${String(input.maxPhases)} phases)` : ")"),
     "=== SPEC_ASSUMPTIONS ===    bullet list, one decision/assumption per line (or the single line '- none')",
     "=== CONTEXT.MD ===          markdown: stack and why, repo layout, conventions, constraints, glossary, a one-paragraph research digest, the phase plan (what each phase delivers), a REQUIRED '## Planned architecture' section (the architecture you chose and why, in 1-3 paragraphs -- an independent reviewer will challenge it), and a REQUIRED '## Acceptance-criteria mapping' table (criterion, phase) that lists every AC<n> ID",
     "=== PHASE_1_SPEC.MD ===     markdown: Goal; Scope; '## Part A (first agent)' and '## Part B (second agent)' (each: files, interfaces and behaviour, edge cases and tests); '## Acceptance-criteria mapping' (every AC<n> ID this phase covers); '## Documentation sources' (bulleted URLs); 'Out of scope for this phase'",
@@ -255,6 +257,9 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
     }
     try {
       parsed = parseSpecReply(call.outcome.text);
+      if (input.maxPhases !== undefined && parsed.totalPhases > input.maxPhases) {
+        throw new StageError(`This is a light run: the spec may plan at most ${String(input.maxPhases)} phases, and the reply planned ${String(parsed.totalPhases)}.`);
+      }
       assertTwoParts(parsed.specMd);
       const coverage = checkCoverage({
         criteriaCount: input.acceptanceCriteria.length,

@@ -45,6 +45,8 @@ One-shot:
                                             --yes approves only when no assumption is risky (else exit 19);
                                             --yes --accept-risky approves everything and records it.
                                             --spec-only stops after research and the spec (no build).
+                                            --level light|full overrides the process level OSA decides from the request;
+                                            --accept-light-risk (with --level light) acknowledges light for work flagged as risky.
 
 Code index:
   osa index [--repo-dir <path>] [--json]    Build or refresh the local semantic code index (.osa/index, git-ignored).
@@ -343,6 +345,8 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   let json = false;
   let build = true;
   let stopAfterSpec = false;
+  let level: "light" | "full" | undefined;
+  let acceptLightRisk = false;
   let features: FeatureFlags = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string;
@@ -354,6 +358,15 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
       yes = true;
     } else if (arg === "--accept-risky") {
       acceptRisky = true;
+    } else if (arg === "--level") {
+      const value = args[i + 1];
+      if (value !== "light" && value !== "full") {
+        throw new UsageError(`--level must be light or full${value === undefined ? "" : `; got "${value}"`}.`, { flag: "--level" });
+      }
+      level = value;
+      i += 1;
+    } else if (arg === "--accept-light-risk") {
+      acceptLightRisk = true;
     } else if (arg === "--from-spec") {
       // The pipeline option exists but resuming from a finished spec is not implemented (it would stop with a stub message), and the CLI cannot name the run to resume.
       throw new UsageError("--from-spec is not available yet: resuming from a finished spec is not implemented. Run again, or use --stop-after-spec to stop after the spec.", { flag: "--from-spec" });
@@ -382,6 +395,9 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   if (acceptRisky && !yes) {
     throw new UsageError("--accept-risky is only valid with --yes.", { flag: "--accept-risky" });
   }
+  if (acceptLightRisk && level !== "light") {
+    throw new UsageError("--accept-light-risk is only valid with --level light.", { flag: "--accept-light-risk" });
+  }
 
   const prompt = words.join(" ").trim();
   if (prompt === "" || (words.length === 1 && !/\s/.test(prompt))) {
@@ -397,6 +413,8 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
     build,
     acceptRisky,
     stopAfterSpec,
+    ...(level !== undefined ? { level } : {}),
+    ...(acceptLightRisk ? { acceptLightRisk: true, acceptLightRiskBy: "flag" as const } : {}),
     ...(Object.keys(features).length > 0 ? { features } : {})
   };
 }

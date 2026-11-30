@@ -43,6 +43,10 @@ export const PlanInput = z.strictObject({
   files: z.array(z.string().min(1)).max(20).default([]),
   /** Answers to intake's recommended questions, keyed by the question text. */
   answers: z.record(z.string(), z.string()).default({}),
+  /** Process level override: `light` or `full`. Absent = OSA decides from the request. */
+  level: z.enum(["light", "full"]).optional(),
+  /** Acknowledges light for work flagged as risky. Only valid with `level: "light"`. */
+  accept_light_risk: z.boolean().optional(),
 });
 export type PlanInput = z.infer<typeof PlanInput>;
 
@@ -424,7 +428,18 @@ function ok<T extends object>(value: T): CallToolResult {
 /** Runs intake and returns the plan. Pure of MCP types so a test can call it directly. */
 export async function planOsaRun(input: PlanInput, deps: OsaToolDeps = {}): Promise<PlanOutput> {
   const run = deps.run ?? runOsaCommand;
-  const baseOpts: OsaCommandOptions = { prompt: input.prompt, files: input.files, repoDir: input.repo_dir, yes: false, json: true, build: false, stopAfterPlan: true };
+  if (input.accept_light_risk === true && input.level !== "light") throw new UsageError("accept_light_risk is only valid with level \"light\".");
+  const baseOpts: OsaCommandOptions = {
+    prompt: input.prompt,
+    files: input.files,
+    repoDir: input.repo_dir,
+    yes: false,
+    json: true,
+    build: false,
+    stopAfterPlan: true,
+    ...(input.level !== undefined ? { level: input.level } : {}),
+    ...(input.accept_light_risk === true ? { acceptLightRisk: true, acceptLightRiskBy: "mcp" as const } : {}),
+  };
   const opts = Object.keys(input.answers).length > 0 ? { ...baseOpts, answers: input.answers } : baseOpts;
   const report = await run(
     opts,

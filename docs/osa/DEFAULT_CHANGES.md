@@ -167,7 +167,7 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 ### 4. Windows test commands resolve a `.cmd` shim before the spawn
 
 - **Previous behaviour**: on Windows a bare test command such as `npm test` was run through its `.cmd` shim, which resolved `%~dp0` to the working directory, so the detected npm command could never pass.
-- **New behaviour**: a bare program name that resolves on PATH to a `.cmd` or `.bat` shim is launched through `cmd.exe` with the shim's absolute path. The pinned argv, its hash and the drift checks are unchanged, and a program that is not found is still recorded as `could_not_start`. Linux and macOS are unchanged.
+- **New behaviour**: on Windows `npm` itself is launched as `node <install>\node_modules\npm\bin\npm-cli.js <args>` (`npmLaunch` in `src/osa/test-runner.ts`). Any other bare program name that resolves on PATH to a `.cmd` or `.bat` shim is launched through `cmd.exe` with the shim's absolute path (`buildWindowsCmdRelaunch` in `src/util/exec.ts`). An install without that npm layout falls back to the old launch. The pinned argv, its hash and the drift checks are unchanged, and a program that is not found is still recorded as `could_not_start`. Linux and macOS are unchanged.
 - **Justification**: without this, per-phase acceptance is unreachable on Windows for the most common detected command.
 - **Opt-out**: none.
 

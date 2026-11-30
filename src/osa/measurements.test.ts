@@ -340,3 +340,20 @@ test("ten concurrent mutating calls all end up in the final file", async (t) => 
   await recorder.flush();
   assert.equal((await readRecord(repo)).phases.length, 10);
 });
+
+test("a phase's spec size is replaced by the newest size, and spec text never reaches the record", async (t) => {
+  const repo = await tempRepo(t);
+  const marker = "MARKER-SPEC-TEXT-7f3a9c";
+  const specText = `# Phase 2\n${marker}\n${"x".repeat(400)}\n`;
+  const recorder = await MeasurementRecorder.open(repo, RUN_ID, "new", { now: clock(T0).now });
+  await recorder.recordSpecSize(1, 1000);
+  await recorder.recordSpecSize(2, 500);
+  await recorder.recordSpecSize(2, Buffer.byteLength(specText));
+  await recorder.flush();
+  const record = await readRecord(repo);
+  assert.deepEqual(record.spec_sizes, [
+    { phase: 1, bytes: 1000 },
+    { phase: 2, bytes: Buffer.byteLength(specText) },
+  ]);
+  assert.equal((await readFile(measurementsPath(repo, RUN_ID), "utf8")).includes(marker), false);
+});

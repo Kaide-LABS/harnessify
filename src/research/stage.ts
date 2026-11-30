@@ -53,6 +53,8 @@ export interface ResearchStageInput {
   readonly commit?: boolean;
   /** Path to the global memory database for documentation reuse (tests pass a temp path; production uses the default/`OSA_MEMORY_DB`). */
   readonly memoryDbPath?: string;
+  /** A light run's cap on sources per documentation target; absent for a full run. */
+  readonly maxSourcesPerTarget?: number;
 }
 
 /** What the stage produced. */
@@ -141,7 +143,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
   await mkdir(resultsDir, { recursive: true });
 
   // ---- 1. outline + fields: a pure function of the locked PRD ----
-  const outline = buildOutline(prd, config);
+  const outline = buildOutline(prd, config, input.maxSourcesPerTarget);
   const fields = buildFields(outline);
   await writeOutlineFiles(researchDir, outline, fields);
 

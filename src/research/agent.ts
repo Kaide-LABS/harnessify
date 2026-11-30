@@ -86,6 +86,7 @@ export function buildItemPrompt(ctx: ResearchRunContext, item: OutlineItem, repa
     "",
     `Overall topic: ${ctx.outline.topic}`,
     `Research time range: ${ctx.outline.execution.timeRange} (prefer sources from this period; say when you rely on older ones).`,
+    ...(item.kind === "docs" && ctx.outline.execution.maxSourcesPerTarget !== undefined ? [`Cite at most ${String(ctx.outline.execution.maxSourcesPerTarget)} sources for this item (a light run's cap).`] : []),
     "",
     "The build, in brief (locked; do not question it):",
     ctx.prdBrief.trim(),
