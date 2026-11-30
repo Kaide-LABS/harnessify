@@ -66,28 +66,24 @@ After each stage of a build, OSA now runs the project's full set of tests once a
 ### Stage 4 (did not complete)
 #### What was built
 
-OSA can now check that every one of the project's goals is assigned to a stage of the plan. When OSA writes the plan, it runs this check. If any goals are missing, it tries once more and names the ones it missed. The plan-writing instructions now also ask for shorter plans. The related tests and safety checks passed.
+This stage did not finish. Some work is saved:
+
+- When OSA writes its plan, it now checks that every requirement is assigned to some part of the plan. If any are missing, it tries once more and names the missing ones. The plan's overview must also list every requirement.
+- The instructions OSA gives when writing plans now ask for shorter plans.
+- When a stopped run is restarted, OSA now counts the retries already used, so a restart no longer gets extra tries.
+- On Windows, OSA can now run the project's normal test command.
 
 #### What was decided
 
-- **One extra try** when goals are missing, to fix gaps without looping.
-- **Recheck only when the plan changes,** to avoid wasted work.
-- **OSA receives the full list of goals rather than just how many there are.** It needs the list to name what is missing.
+- OSA gets the number of requirements by counting the list, not from a separately stored number, so the two can't disagree.
+- A check that kept failing was removed, not left in, so the saved work stays clean.
 
 #### What is uncertain
 
-**This stage did not finish. It stopped and reported that it was stuck.**
-
-- **Not started:** about half the planned work, including:
-  - a second check that runs at review time
-  - a clear stop message when goals stay missing
-  - recording how long plans are
-  - a warning for older runs
-  - two leftover fixes from earlier stages
-  - the written guides
-- **Windows fix unconfirmed:** a fix for running tests on Windows failed once and passed later. Its Windows-specific cases were never confirmed. You need to decide whether to keep it.
-- **Not run:** the full test suite.
-- **Needs your call:** two small points where the work differs from the original plan.
+- **The stage stopped before it was done.** The second half is not started: checking requirements again at review time, one correction attempt, a clear stop message, measuring plan size, and the written guides.
+- On Windows, some helper programs still fail to start, and there is no fix yet.
+- One large group of checks ran out of time. The full set of checks was never run.
+- You have two choices to make: keep the partial Windows change or undo it, and accept the "count the list" approach or not.
 
 ## Choices made for you
 - (you confirmed this risky one) 'What cannot be observed' covers at least: how many test runs agents actually make inside provider sessions (only self-reports are available), and time spent inside the provider waiting for tokens versus running tools
@@ -104,14 +100,14 @@ OSA can now check that every one of the project's goals is assigned to a stage o
 - (you confirmed this risky one) The worktree base path defaults to a short directory such as a drive-root-level or user-temp folder named after the run ID, recorded in run state; it is configurable
 - (you confirmed this risky one) Parts get their own node_modules only when the person configures an install step; by default parts run without installing, and tests needing dependencies run after integration in the main tree
 - (you confirmed this risky one) The default changes are: per-phase OSA full-suite run turned on when a test command is approved, and spec templates changed to targeted testing; parallel stays off and the process level defaults to full
-- Speed measurements are saved only on your own computer, next to each run's other records. They never go into your project's shared history, so they won't clutter it or create extra saved versions.
-- Measuring is always on and can't be turned off. This is a new default, and it's listed in a document of changed defaults, so it won't surprise you.
-- Timings are taken from records the tool already keeps for each work step, with each stage also timed from start to finish. Reusing those records makes the numbers more reliable.
-- The AI helpers can optionally report their own test results. Only counts and fixed choices are kept, never their free-form writing, so nothing unexpected ends up in your records.
-- Your records keep which AI service and model was used, because you need that to compare runs fairly. Prompts, private settings, test output and the helpers' own wording are never stored.
-- If the measurement file is damaged, the tool leaves it alone and warns you once instead of overwriting it. If saving fails, you get one warning and it keeps trying, so you don't lose data.
-- Full test-suite results are only planned for now and will show up from the third stage of the work. Until then that section will be empty, which is expected.
-- The work is split into small stages that each work on their own: measurement first, then the remaining improvements in the order you asked for. You can stop safely after any stage. Running parts side by side comes last, and only after a written design compares the safe options. Riskier alternatives were rejected because they added risk without saving time.
+- Speed measurements are always recorded, with no way to turn them off, and they stay on your own computer. They are never saved into your project's history. This change is listed in the notes on new default behavior.
+- Timings come from records the tool already keeps for each step and each work stage. The numbers are reliable and add no extra work.
+- When the AI helper runs tests, it can fill in a short optional report. Only counts and fixed choices are kept, never its own wording, so the AI can't sneak text into your records.
+- The records keep which AI services and model names were used, so before-and-after comparisons are fair. Your instructions, settings, test output and anything the AI wrote are never kept.
+- If an earlier record is damaged, it is never overwritten. Measuring stops for that run and you get one warning. If saving fails, you get one warning and the tool keeps trying, so nothing is lost.
+- The first stage sets up the format for full test-run results but doesn't fill it in yet. Those results only appear from stage three.
+- The work is split into small stages that can each be used on their own, and you can stop safely after any of them. The order is measurement, then test checks after each change, then the other speedups, and running parts side by side comes last.
+- The original plan was kept after an outside review because the alternatives added risk without saving time. Running parts side by side gets its own later design decision, made only from official guidance, before any of it is built. I took "B1–B4" to mean the four planned speed improvements.
 
 ## How it was checked
 - Research: 35 official documentation source(s), 8 academic paper(s) and 3 existing project(s) were consulted.
@@ -120,8 +116,7 @@ OSA can now check that every one of the project's goals is assigned to a stage o
 
 ## What to look at
 - This run was carried on from its saved spec: intake, research and spec were not repeated.
-- The build was carried on at turn 1 of phase 4: phases 1 to 3 and 0 finished turn(s) of phase 4 were kept, and nothing was reset. 3 commit(s) since the turn first started are counted as its work: OSA's record of where each attempt stopped shows they are the turn's own. The unfinished turn reopened its earlier conversation.
-- phase 4: Turn 1 of phase 4 (executor/claude-code): the provider could not find its earlier conversation 96999a54-13f9-467e-b115-9543b460c343, so the turn ran again in a new session (279422f0-ed72-4d0f-9610-06fe8ba44dcd). The old id is kept in the build-turn ledger (attempt 2 of .osa/runs/f920b7d5-89b1-4f02-8330-2928ae67efc6/build-turns.json); to try it again, call osa_build with it as session_id.
+- The build was carried on at turn 1 of phase 4: phases 1 to 3 and 0 finished turn(s) of phase 4 were kept, and nothing was reset. 7 commit(s) since the turn first started are counted as its work: OSA's record of where each attempt stopped shows they are the turn's own. The unfinished turn reopened its earlier conversation.
 
 ## For engineers (technical detail)
 
@@ -143,4 +138,4 @@ _Everything above is written for non-engineers; this is the raw detail behind it
 - `decision: The worktree locking advice and the routine prune advice are contradicted or unconfirmed in the research report. They are not used here. Phase 6 decides from the official git-worktree page alone.`
 - `decision: The "verifiable-integration" research topic was not completed. Phase 6 must choose between merge and cherry-pick from the official git-merge and git-cherry-pick pages and record the choice in the B4 design note.`
 - `decision: Architecture: kept the original plan after an independent review -- The deciding trade-off is how much risk each alternative adds compared with what it gives back, measured against the PRD's rule to reuse what already exists. The PRD requires reusing the existing process runner, stall monitor and turn ledger. Alternative 1, the sidecar verifier, would add a second supervised process, a channel between processes, and new crash and resume cases on Windows, and it saves no time. Alternative 2, git notes, would write refs into the user's repository. That side effect is not requested, and`
-- `tokens (estimated): 57021 total -- file_exploration 25%, research_input 0%, handoffs 19%, spec_prd 31%, tool_output 2%, model_output 24%`
+- `tokens (estimated): 78395 total -- file_exploration 32%, research_input 0%, handoffs 16%, spec_prd 23%, tool_output 2%, model_output 27%`
