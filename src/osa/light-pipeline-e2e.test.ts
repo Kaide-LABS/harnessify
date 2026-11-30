@@ -125,3 +125,44 @@ test("a carry-on of a build with no recorded history is refused by the safety ch
   assert.match(carried.problems.join(" "), /cannot be carried on safely/);
   assert.equal(await readFile(processLevelPath(repoDir, RUN_ID), "utf8"), before, "the decision record is unchanged");
 });
+
+function failingDispatch(): NonNullable<OsaDeps["drive"]> {
+  return {
+    runDispatchFn: (async () => ({ ok: false, exitCode: 1, turns: [], halt: null, problems: ["stopped for the test"], warnings: [] })) as never,
+  };
+}
+
+test("a light build stopped at its first phase, then carried on with the flag and no recorded stop, warns and acknowledges nothing", async () => {
+  const repoDir = await tempGitRepo();
+  const model = fakeModel({ prd: lightPrd() });
+  const stopped = await runOsaCommand(base(repoDir, {}), depsFor(model, new MemoryEventSink(RUN_ID), failingDispatch()));
+  assert.equal(stopped.ok, false, "the first build stopped");
+
+  const carried = await runOsaCommand(
+    base(repoDir, { fromDraft: true, fromSpec: true, resumeBuild: true, acceptLightRisk: true, acceptLightRiskBy: "mcp" }),
+    depsFor(model, new MemoryEventSink(RUN_ID), fakeDispatch(repoDir, [])),
+  );
+  assert.ok(carried.warnings.some((w) => w.includes("accept_light_risk was not used")), JSON.stringify({ problems: carried.problems, warnings: carried.warnings }));
+  const record = JSON.parse(await readFile(processLevelPath(repoDir, RUN_ID), "utf8")) as { acknowledgement: unknown; risk_stop?: unknown };
+  assert.equal(record.acknowledgement, null, "nothing was acknowledged");
+  assert.equal(record.risk_stop, undefined, "no stop was invented");
+});
+
+test("a stopped light build carried on to full with resumeBuild records the switch from the gate and runs its phases", async () => {
+  const repoDir = await tempGitRepo();
+  const model = fakeModel({ prd: lightPrd() });
+  const stopped = await runOsaCommand(base(repoDir, {}), depsFor(model, new MemoryEventSink(RUN_ID), failingDispatch()));
+  assert.equal(stopped.ok, false, "the first build stopped");
+
+  const seen: Seen[] = [];
+  const carried = await runOsaCommand(
+    base(repoDir, { fromDraft: true, fromSpec: true, resumeBuild: true, level: "full" }),
+    depsFor(model, new MemoryEventSink(RUN_ID), fakeDispatch(repoDir, seen)),
+  );
+  assert.equal(carried.ok, true, JSON.stringify(carried.problems));
+  const record = JSON.parse(await readFile(processLevelPath(repoDir, RUN_ID), "utf8")) as { level: string; classified: string; source: string };
+  assert.equal(record.level, "full");
+  assert.equal(record.classified, "light");
+  assert.equal(record.source, "gate");
+  assert.ok(seen.length >= 1, "the carried-on build dispatched its phases");
+});
