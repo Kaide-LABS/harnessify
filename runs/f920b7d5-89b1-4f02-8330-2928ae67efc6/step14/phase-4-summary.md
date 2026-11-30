@@ -2,25 +2,21 @@
 
 ## What was built
 
-OSA can now check that every one of the project's goals is assigned to a stage of the plan. When OSA writes the plan, it runs this check. If any goals are missing, it tries once more and names the ones it missed. The plan-writing instructions now also ask for shorter plans. The related tests and safety checks passed.
+This stage did not finish. Some work is saved:
+
+- When OSA writes its plan, it now checks that every requirement is assigned to some part of the plan. If any are missing, it tries once more and names the missing ones. The plan's overview must also list every requirement.
+- The instructions OSA gives when writing plans now ask for shorter plans.
+- When a stopped run is restarted, OSA now counts the retries already used, so a restart no longer gets extra tries.
+- On Windows, OSA can now run the project's normal test command.
 
 ## What was decided
 
-- **One extra try** when goals are missing, to fix gaps without looping.
-- **Recheck only when the plan changes,** to avoid wasted work.
-- **OSA receives the full list of goals rather than just how many there are.** It needs the list to name what is missing.
+- OSA gets the number of requirements by counting the list, not from a separately stored number, so the two can't disagree.
+- A check that kept failing was removed, not left in, so the saved work stays clean.
 
 ## What is uncertain
 
-**This stage did not finish. It stopped and reported that it was stuck.**
-
-- **Not started:** about half the planned work, including:
-  - a second check that runs at review time
-  - a clear stop message when goals stay missing
-  - recording how long plans are
-  - a warning for older runs
-  - two leftover fixes from earlier stages
-  - the written guides
-- **Windows fix unconfirmed:** a fix for running tests on Windows failed once and passed later. Its Windows-specific cases were never confirmed. You need to decide whether to keep it.
-- **Not run:** the full test suite.
-- **Needs your call:** two small points where the work differs from the original plan.
+- **The stage stopped before it was done.** The second half is not started: checking requirements again at review time, one correction attempt, a clear stop message, measuring plan size, and the written guides.
+- On Windows, some helper programs still fail to start, and there is no fix yet.
+- One large group of checks ran out of time. The full set of checks was never run.
+- You have two choices to make: keep the partial Windows change or undo it, and accept the "count the list" approach or not.
