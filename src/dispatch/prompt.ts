@@ -62,6 +62,15 @@ function handoffRecordFieldSpecLines(role: "executor" | "reviewer"): readonly st
   ];
 }
 
+/**
+ * True when a phase spec splits the work into a `## Part A` and a `## Part B` section (the same headings `assertTwoParts()` in
+ * `src/osa/spec.ts` requires of a generated spec). A spec with only one of them, or none, is treated as unsplit: each builder's
+ * assigned work is then the whole phase. Pure.
+ */
+export function specHasPartSplit(specText: string): boolean {
+  return /^#{1,4}\s*Part A\b/im.test(specText) && /^#{1,4}\s*Part B\b/im.test(specText);
+}
+
 /** A very large diff would make an invocation's `stdin` payload unboundedly large; capped here. */
 const DIFF_CAP_CHARS = 20_000;
 
@@ -104,6 +113,16 @@ export function sanitizeProjectRolePrompt(raw: string): string {
   ].join("\n");
 }
 
+/**
+ * Which of the phase's two builder turns a prompt is for, and whether its spec splits the work into a Part A and a Part B. The first
+ * builder owns Part A and the second Part B; with no split, each is assigned the whole phase. It is the turn's slot in the plan
+ * (`planTurnSequence`), never its provider: role pins can put both builder turns on one seat.
+ */
+export interface BuilderAssignment {
+  readonly position: "first" | "second";
+  readonly partSplit: boolean;
+}
+
 /** Parameters for {@link buildProtocolInstructions}. */
 export interface ProtocolInstructionParams {
   readonly handoffAbsPath: string;
@@ -113,6 +132,64 @@ export interface ProtocolInstructionParams {
   readonly babyPrdRepoRelPath: string;
   /** Repo-relative path to loopr's `context.md` for this build (PHASE_4_SPEC.md §6.2, new). */
   readonly contextRepoRelPath: string;
+  /**
+   * An executor turn's place in the phase. Omitted = the wording says "your own part of the spec" without naming one. Never read for a
+   * reviewer, which judges the whole phase.
+   */
+  readonly builder?: BuilderAssignment;
+}
+
+/** The paragraph that tells a builder which turn it is and which part of the spec is its own. */
+function builderAssignmentParagraph(b: BuilderAssignment): string {
+  const turn = b.position === "first" ? "the FIRST of the two builder turns, and the review follows both" : "the SECOND of the two builder turns, after the first builder and before the review";
+  const carry = b.position === "second" ? " Part A was the first builder's: your job is to continue its real work, not to restart it." : "";
+  if (!b.partSplit) {
+    return (
+      `Your place in this phase: you are ${turn}. This spec has no Part A / Part B split, so your assigned work is the whole phase: ` +
+      "every item, deliverable and test the spec lists." +
+      (b.position === "first" ? " The second builder follows you." : " The first builder has already worked on it: your job is to continue its real work, not to restart it, and to finish what is still undone.")
+    );
+  }
+  const own = b.position === "first" ? "Part A" : "Part B";
+  const heading = b.position === "first" ? "## Part A (first agent)" : "## Part B (second agent)";
+  const other = b.position === "first" ? " Part B is the second builder's part and is done after you; leave it to them." : "";
+  return (
+    `Your place in this phase: you are ${turn}. Your own part of the spec is ${own} (the "${heading}" section): every item, deliverable and ` +
+    `test the spec lists under ${own}, including any carried-over fix listed there.${other}${carry}`
+  );
+}
+
+/** What "completed" means to a builder, the check it makes before it writes its record, and when it may report "blocked" or "halted". */
+function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
+  let completed: string;
+  if (b === undefined) {
+    completed =
+      'For you, status: "completed" means that your own part of the work the spec assigns you is done: every item it assigns you, including ' +
+      "carried-over fixes and tests listed under it, is finished and committed. Work that belongs to the other builder being unfinished is " +
+      'expected and is never a reason to report status: "blocked" or "halted".';
+  } else if (!b.partSplit) {
+    completed =
+      'For you, status: "completed" means that your own work, the whole phase, is done: every item the spec lists, including carried-over ' +
+      "fixes and tests, is finished and committed.";
+  } else {
+    const own = b.position === "first" ? "Part A" : "Part B";
+    const other = b.position === "first" ? "Part B" : "Part A";
+    const reason =
+      b.position === "first"
+        ? `${other} being unfinished is expected (it is the second builder's work, still to come) and is never a reason to report status: "blocked" or "halted".`
+        : `${other} being unfinished is never a reason to report status: "blocked" or "halted" either: name any such gap in open_questions and carry on with ${own}.`;
+    completed =
+      `For you, status: "completed" means that your own part, ${own}, is done: every item the spec assigns to ${own}, including carried-over ` +
+      `fixes and tests listed under it, is finished and committed. ${reason}`;
+  }
+  const mine = b !== undefined && !b.partSplit ? "your assigned work" : "your own part";
+  return [
+    completed,
+    `Before you write the hand-over record, check ${mine} item by item against the spec, and run the tests and checks it names for it. Keep ` +
+      `working on anything still undone: do not stop while an item of ${mine} is open and you can still do it. Report status: "blocked" or ` +
+      `status: "halted" (with a populated halt object) only when you cannot do an item of ${mine}, and then name that item and say why in ` +
+      `work_done. Never report status: "completed" while any item of ${mine} is undone or while your own checks fail.`,
+  ].join(" ");
 }
 
 /**
@@ -172,13 +249,21 @@ export interface ProtocolInstructionParams {
  * required artifacts are now asked for identically, so the prompt's coverage matches exactly what
  * `assertLooprArtifactsReferenced()` enforces. Implements PHASE_3_SPEC.md §6.2, PHASE_4_SPEC.md
  * §6.2.
+ *
+ * [DECISION] A builder turn never receives the whole-phase completion rule ("never report completed when the phase is not actually done");
+ * only the reviewer does. Two builders share each phase, and a real run had the first one report "blocked" because the second builder's
+ * Part B was still undone, which stopped the phase before the second builder ran. A builder is instead told which turn it is and which part
+ * of the spec is its own ({@link BuilderAssignment}), and "completed" means that part is done; the other part being unfinished is expected.
+ * The honest-halt duty is kept, scoped to the builder's own part: it still reports "blocked"/"halted" when it cannot do an item of it.
  */
 export function buildProtocolInstructions(p: ProtocolInstructionParams): string {
+  const isBuilder = p.role === "executor";
   return [
     `You are participating in an OSA dispatched ${p.role} turn.`,
     `Read the phase spec at repo-relative path "${p.specRepoRelPath}", do the work it describes, ` +
       `and record it in artifacts_read.`,
     "",
+    ...(p.builder !== undefined && isBuilder ? [builderAssignmentParagraph(p.builder), ""] : []),
     `Read loopr's foundational problem-statement artifact for this build at repo-relative path ` +
       `"${p.babyPrdRepoRelPath}" and record it in artifacts_read.`,
     "",
@@ -216,7 +301,7 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "work in the working tree exactly as it is, say so plainly in work_done, and finish your turn. " +
       "OSA detects working-tree changes after your process exits and commits them on your " +
       "behalf. In that specific case only, an uncommitted working tree is not a reason to report " +
-      'status: "blocked": if the actual task the spec asked for is genuinely done, report status: ' +
+      `status: "blocked": if ${isBuilder ? "your own part of the work the spec assigns you" : "the actual task the spec asked for"} is genuinely done, report status: ` +
       '"completed". This exception is about being unable, never about not having got round to it. ' +
       "If git works in your environment, the paragraph above applies in full and you must run the " +
       "commit yourself -- attempt it first, and fall back to this only after git has actually " +
@@ -239,9 +324,11 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "never under a key name that resembles one either. This is PRD §6.4's isolation rule, " +
       "enforced mechanically before your record is even parsed.",
     "",
-    'If you cannot complete the phase, report status: "blocked" or status: "halted" (with a ' +
-      'populated halt object) honestly. Never report status: "completed" when the phase is not ' +
-      "actually done.",
+    isBuilder
+      ? builderCompletionParagraph(p.builder)
+      : 'If you cannot complete the phase, report status: "blocked" or status: "halted" (with a ' +
+          'populated halt object) honestly. Never report status: "completed" when the phase is not ' +
+          "actually done.",
   ].join("\n");
 }
 
@@ -342,6 +429,12 @@ export interface BuildExecutorPromptParams {
    * that has no reason to know about this capability keeps parsing unchanged.
    */
   readonly roleTaskInstructions?: string | null;
+  /**
+   * Which builder turn this is and whether the spec splits the work into parts, from the turn's slot in the plan. Optional, like
+   * {@link roleTaskInstructions}, so a call site that has no reason to know keeps working: it is then read from `priorRecord` (none = the
+   * first builder) and the spec is taken to be split, which `assertTwoParts()` demands of every generated spec.
+   */
+  readonly builder?: BuilderAssignment;
 }
 
 /**
@@ -365,6 +458,7 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
       specRepoRelPath: params.specRepoRelPath,
       babyPrdRepoRelPath: params.babyPrdRepoRelPath,
       contextRepoRelPath: params.contextRepoRelPath,
+      builder: params.builder ?? { position: params.priorRecord === null ? "first" : "second", partSplit: true },
     }),
   );
   if (params.priorRecord !== null) {

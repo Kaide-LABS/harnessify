@@ -15,6 +15,7 @@ import {
   buildProtocolInstructions,
   buildReviewerPrompt,
   sanitizeProjectRolePrompt,
+  specHasPartSplit,
 } from "./prompt.ts";
 
 const HANDOFF_RECORD_FIELD_NAMES = [
@@ -719,4 +720,138 @@ test("buildExecutorPrompt's output never contains buildArtifactProductionInstruc
   assert.ok(reviewerOut.includes(productionInstructions));
   assert.ok(!executorOut.includes(productionInstructions));
   assert.ok(!executorOut.includes("You must genuinely produce loopr's next phase artifact"));
+});
+
+// A builder turn is told which part of the phase spec is its own, and what "completed" means for it. Found by a real run: the first builder
+// finished most of Part A, saw Part B undone, and reported "blocked" on the strength of "never report completed when the phase is not actually
+// done" -- which stopped the phase before the second builder ran.
+
+const SPLIT_SPEC = { partSplit: true } as const;
+const WHOLE_PHASE_SENTENCE = /Never report status: "completed" when the phase is not\s+actually done/;
+
+function builderPrompt(over: { position: "first" | "second"; partSplit: boolean; retryNote?: string | null; prior?: HandoffRecord | null }): string {
+  return buildExecutorPrompt({
+    role: "executor",
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: over.prior === undefined ? (over.position === "first" ? null : priorRecord()) : over.prior,
+    retryNote: over.retryNote ?? null,
+    builder: { position: over.position, partSplit: over.partSplit },
+  });
+}
+
+function assertNoWholePhaseCompletionRule(out: string): void {
+  assert.ok(!WHOLE_PHASE_SENTENCE.test(out), "the whole-phase completion sentence must not reach a builder");
+  assert.ok(!/If you cannot complete the phase/.test(out));
+  assert.ok(!/"completed" when the phase is not/i.test(out));
+  assert.ok(!/phase is not (actually )?(done|complete)/i.test(out));
+}
+
+test("the first builder is told plainly that it is the first builder and that Part A is its own part, with Part B left to the second builder", () => {
+  const out = builderPrompt({ position: "first", ...SPLIT_SPEC });
+  assert.ok(out.includes("you are the FIRST of the two builder turns"));
+  assert.ok(out.includes("Your own part of the spec is Part A"));
+  assert.ok(out.includes("including any carried-over fix listed there"));
+  assert.ok(out.includes("Part B is the second builder's part"));
+  assert.ok(!out.includes("Your own part of the spec is Part B"));
+  assert.ok(!out.includes("if you are the first agent"));
+  assertNoWholePhaseCompletionRule(out);
+});
+
+test("the second builder is told it is the second builder, that Part B is its own part, and keeps the duty to continue the first builder's real work", () => {
+  const out = builderPrompt({ position: "second", ...SPLIT_SPEC });
+  assert.ok(out.includes("you are the SECOND of the two builder turns"));
+  assert.ok(out.includes("Your own part of the spec is Part B"));
+  assert.ok(out.includes("continue its real work, not to restart it"));
+  assert.ok(!out.includes("Your own part of the spec is Part A"));
+  assert.ok(out.includes("You must genuinely open and read every file listed under artifacts_written above"));
+  assertNoWholePhaseCompletionRule(out);
+});
+
+test("for a builder, completed means its own part is done, the other part being unfinished is never a reason to block, and it must check item by item and keep working", () => {
+  for (const [position, own, other] of [["first", "Part A", "Part B"], ["second", "Part B", "Part A"]] as const) {
+    const out = builderPrompt({ position, ...SPLIT_SPEC });
+    assert.ok(out.includes(`status: "completed" means that your own part, ${own}, is done`), position);
+    assert.ok(out.includes("including carried-over fixes and tests listed under it"), position);
+    assert.ok(out.includes("finished and committed"), position);
+    assert.ok(out.includes(`${other}`) && /is never a reason to report status: "blocked" or "halted"/.test(out), position);
+    assert.ok(out.includes("Before you write the hand-over record, check your own part item by item"), position);
+    assert.ok(out.includes("Keep working on anything still undone"), position);
+    assert.ok(out.includes('only when you cannot do an item of your own part, and then name that item and say why'), position);
+    assert.ok(out.includes('Never report status: "completed" while any item of your own part is undone or while your own checks fail'), position);
+  }
+});
+
+test("a phase spec with no Part A / Part B split gives each builder the whole phase as its assigned work, and names no part", () => {
+  for (const position of ["first", "second"] as const) {
+    const out = builderPrompt({ position, partSplit: false });
+    assert.ok(out.includes("has no Part A / Part B split, so your assigned work is the whole phase"), position);
+    assert.ok(!out.includes("Your own part of the spec is Part"), position);
+    assert.ok(!out.includes("means that your own part, Part"), position);
+    assert.ok(out.includes('status: "completed" means that your own work, the whole phase, is done'), position);
+    assert.ok(out.includes(position === "first" ? "FIRST of the two builder turns" : "SECOND of the two builder turns"), position);
+    assertNoWholePhaseCompletionRule(out);
+  }
+});
+
+test("a retry or resume note changes nothing about the assignment: each slot's builder wording is still there, and no whole-phase sentence is", () => {
+  for (const note of ["RETRY NOTICE: your prior attempt ended without writing its hand-over record", "RETRY NOTICE: cut off by a network or provider outage", "RESUME NOTICE: this turn was cut off before it finished"]) {
+    const first = builderPrompt({ position: "first", ...SPLIT_SPEC, retryNote: note });
+    const second = builderPrompt({ position: "second", ...SPLIT_SPEC, retryNote: note });
+    assert.ok(first.includes(note) && second.includes(note));
+    assert.ok(first.includes("Your own part of the spec is Part A") && !first.includes("Your own part of the spec is Part B"));
+    assert.ok(second.includes("Your own part of the spec is Part B") && !second.includes("Your own part of the spec is Part A"));
+    assertNoWholePhaseCompletionRule(first);
+    assertNoWholePhaseCompletionRule(second);
+  }
+});
+
+test("the slot, not the prior record, decides the part: a second-slot builder with no prior record still gets Part B", () => {
+  const out = builderPrompt({ position: "second", ...SPLIT_SPEC, prior: null });
+  assert.ok(out.includes("Your own part of the spec is Part B"));
+});
+
+test("without an explicit assignment buildExecutorPrompt falls back on the prior record (none = first) and still carries no whole-phase rule", () => {
+  const base = { role: "executor", specRepoRelPath: "PHASE_1_SPEC.md", handoffAbsPath: "/repo/handoff.json", babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH, contextRepoRelPath: CONTEXT_REPO_REL_PATH, retryNote: null } as const;
+  const first = buildExecutorPrompt({ ...base, priorRecord: null });
+  const second = buildExecutorPrompt({ ...base, priorRecord: priorRecord() });
+  assert.ok(first.includes("you are the FIRST of the two builder turns"));
+  assert.ok(second.includes("you are the SECOND of the two builder turns"));
+  assertNoWholePhaseCompletionRule(first);
+  assertNoWholePhaseCompletionRule(second);
+});
+
+test("the git-sandbox exception tells a builder to report completed when ITS OWN part is done, not the whole spec's task", () => {
+  const out = builderPrompt({ position: "first", ...SPLIT_SPEC });
+  assert.ok(out.includes("if your own part of the work the spec assigns you is genuinely done"));
+  assert.ok(!out.includes("if the actual task the spec asked for is genuinely done"));
+});
+
+test("the reviewer's instructions keep their meaning: it judges the whole phase and receives no builder assignment", () => {
+  const out = buildReviewerPrompt({
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: priorRecord(),
+    diff: "diff",
+    expectedArtifactPath: "PHASE_2_SPEC.md",
+    isFinalPhase: false,
+    retryNote: null,
+  });
+  assert.ok(WHOLE_PHASE_SENTENCE.test(out));
+  assert.ok(out.includes("If you cannot complete the phase, report status: \"blocked\""));
+  assert.ok(!out.includes("builder turns"));
+  assert.ok(!out.includes("Your own part of the spec"));
+  assert.ok(out.includes("if the actual task the spec asked for is genuinely done"));
+});
+
+test("specHasPartSplit is true only when the spec has both a Part A and a Part B heading", () => {
+  assert.equal(specHasPartSplit("## Part A (first agent)\nx\n## Part B (second agent)\ny"), true);
+  assert.equal(specHasPartSplit("### Part A\nx\n# Part B\ny"), true);
+  assert.equal(specHasPartSplit("# Phase 1\nbuild everything"), false);
+  assert.equal(specHasPartSplit("## Part A\nonly one half"), false);
+  assert.equal(specHasPartSplit("Mentions Part A and Part B in prose only"), false);
 });

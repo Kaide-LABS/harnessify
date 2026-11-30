@@ -48,7 +48,8 @@ import { ensureChatLogGitignore } from "./chat-log.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt } from "./prompt.ts";
+import type { BuilderAssignment } from "./prompt.ts";
+import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit } from "./prompt.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
 import { runTurn } from "./turn.ts";
@@ -223,6 +224,8 @@ interface BuildPromptInput {
    * path (`executor_prompt_path`/`reviewer_prompt_path`) was not supplied for this run.
    */
   readonly roleTaskInstructions: string | null;
+  /** An executor slot's place in the phase (which builder turn, and whether the spec is split); unused for the reviewer slot. */
+  readonly builder: BuilderAssignment;
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -236,6 +239,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
       priorRecord: input.prevRecord,
       retryNote: input.retryNote,
       roleTaskInstructions: input.roleTaskInstructions,
+      builder: input.builder,
     });
   }
   // The reviewer slot always has a non-null prevRecord and diff -- it is never the first slot in
@@ -275,6 +279,8 @@ interface DispatchOneAttemptInput {
   readonly monitorOverride?: RunDispatchDeps["monitorOverride"];
   /** The slot's position in `planTurnSequence(...)`; every retry of a slot reuses it. */
   readonly slotIndex: number;
+  /** Whether the phase spec splits the work into a Part A and a Part B, read once per run. */
+  readonly specPartSplit: boolean;
   /** {@link RunDispatchDeps.sessionIdFn}, threaded through. */
   readonly sessionIdFn?: RunDispatchDeps["sessionIdFn"];
   /** Run this attempt without a provider session (the slot's provider rejected a caller-chosen id earlier). */
@@ -354,6 +360,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     isFinalPhase: config.is_final_phase,
     retryNote: input.retryNote,
     roleTaskInstructions: input.roleTaskInstructions,
+    builder: { position: input.slotIndex === 0 ? "first" : "second", partSplit: input.specPartSplit },
   });
   const req: TurnRequest = {
     runId: config.run_id,
@@ -569,6 +576,7 @@ async function runTurnLoop(
 
   const specSha256 = await sha256File(repoRelToAbs(config.repo_dir, config.spec_path));
   const specRef: FileRef = { path: config.spec_path, sha256: specSha256 };
+  const specPartSplit = specHasPartSplit(await readFile(repoRelToAbs(config.repo_dir, config.spec_path), "utf8"));
   const nextArtifactPath = nextPhaseSpecPath(config.spec_path, config.phase, config.is_final_phase);
   const roleTaskInstructions = await readRoleTaskInstructions(config);
 
@@ -694,6 +702,7 @@ async function runTurnLoop(
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
         slotIndex,
+        specPartSplit,
         slot,
         turnIndex: index,
         specRef,

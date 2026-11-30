@@ -220,6 +220,9 @@ test("REGRESSION (first live run): every executor context carries the turn rules
   const { TURN_RULES, initialExecutorContext } = await import("./step14.ts");
   assert.match(TURN_RULES, /one of two coding agents[\s\S]*Part A[\s\S]*Part B/);
   assert.match(TURN_RULES, /at least one real commit[\s\S]*do not report "nothing to do"[\s\S]*Never make an empty or cosmetic commit/);
+  assert.ok(!/if you are the first agent/i.test(TURN_RULES), "the shared context no longer guesses which agent the reader is");
+  assert.match(TURN_RULES, /your turn instructions say which agent you are[\s\S]*The review judges the whole phase/);
+  assert.ok(!/never report .completed. when the phase is not/i.test(TURN_RULES), "no whole-phase completion rule in the shared context");
   assert.ok(initialExecutorContext().includes(TURN_RULES), "the first phase gets the rules");
   assert.ok(initialExecutorContext("## Where to look first (code index)\n- x").includes("Where to look first"));
   const repoDir = await tempGitRepo();

@@ -689,3 +689,21 @@ test("AC17: a second interruption after a restored continuity retry plans the sa
     ]);
   });
 });
+
+test("a resumed unfinished slot-1 turn is still told it is the second builder (the template spec has no Part A / Part B split, so its assigned work is the whole phase), with no whole-phase completion rule", { timeout: DISPATCH_TEST_MS }, async () => {
+  await withRoot(async (root) => {
+    const it = await interruptedPhase(root);
+    const log: TurnRequest[] = [];
+    const calls: Call[] = [];
+    const result = await runDispatch(config(it.repo), deps(it, log, resumedProcess(it, log, calls, ["good"])));
+    assert.equal(result.ok, true, result.problems.join("; "));
+
+    const resumed = (calls[0] as Call).req.prompt;
+    assert.match(resumed, /RESUME NOTICE/);
+    assert.ok(resumed.includes("you are the SECOND of the two builder turns"));
+    assert.ok(resumed.includes("has no Part A / Part B split, so your assigned work is the whole phase"));
+    assert.ok(!/Never report status: "completed" when the phase is not\s+actually done/.test(resumed));
+    assert.ok(!resumed.includes("you are the FIRST"));
+    assert.match((calls[1] as Call).req.prompt, /Never report status: "completed" when the phase is not\s+actually done/, "the reviewer keeps the whole-phase rule");
+  });
+});
