@@ -3,10 +3,9 @@
 // the spec and architecture decided, what failed and how, and what the person changed at the lock -- never conversation.
 
 import type { BabyPrd } from "../domain/intake.ts";
-import { appendFacts, MEMORY_CATEGORIES, MEMORY_DIR_REL } from "./store.ts";
+import { appendFacts, MEMORY_CATEGORIES } from "./store.ts";
 import type { AppendResult, MemoryCategory } from "./store.ts";
 import type { EventSink } from "../osa/events.ts";
-import { commitPaths, isPathIgnored } from "../verify/git.ts";
 
 /** One phase as recorded by the run. */
 export interface PhaseRecord {
@@ -112,15 +111,13 @@ export interface WriteMemoryResult {
   readonly byCategory: Readonly<Record<MemoryCategory, AppendResult>>;
   readonly appended: number;
   readonly rejected: number;
-  readonly committed: boolean;
 }
 
 /**
- * Writes the facts derived from `record` and commits `.osa/memory` -- unless that path is git-ignored (memory is
- * "git-ignorable"), in which case it is left alone. Emits `memory_written`. Rejected facts (secret-shaped, too long)
- * are counted in the event and returned, never dropped silently.
+ * Writes the facts derived from `record` to `.osa/memory`. Nothing is committed: OSA's files under `.osa/` stay local.
+ * Emits `memory_written`. Rejected facts (secret-shaped, too long) are counted in the event and returned, never dropped silently.
  */
-export async function writeRunMemory(repoDir: string, record: RunRecord, opts: { readonly maxFacts?: number; readonly events?: EventSink; readonly commit?: boolean } = {}): Promise<WriteMemoryResult> {
+export async function writeRunMemory(repoDir: string, record: RunRecord, opts: { readonly maxFacts?: number; readonly events?: EventSink } = {}): Promise<WriteMemoryResult> {
   const facts = deriveFacts(record);
   const byCategory = {} as Record<MemoryCategory, AppendResult>;
   for (const c of MEMORY_CATEGORIES) {
@@ -128,11 +125,6 @@ export async function writeRunMemory(repoDir: string, record: RunRecord, opts: {
   }
   const appended = MEMORY_CATEGORIES.reduce((n, c) => n + byCategory[c].appended.length, 0);
   const rejected = MEMORY_CATEGORIES.reduce((n, c) => n + byCategory[c].rejected.length, 0);
-  let committed = false;
-  if (appended > 0 && opts.commit !== false && !(await isPathIgnored(repoDir, `${MEMORY_DIR_REL}/decisions.md`))) {
-    await commitPaths(repoDir, `chore: project memory from OSA run ${record.runId}`, [MEMORY_DIR_REL]);
-    committed = true;
-  }
   await opts.events?.emit("memory_written", {
     runId: record.runId,
     appended,
@@ -140,7 +132,6 @@ export async function writeRunMemory(repoDir: string, record: RunRecord, opts: {
     duplicates: MEMORY_CATEGORIES.reduce((n, c) => n + byCategory[c].duplicates.length, 0),
     byCategory: Object.fromEntries(MEMORY_CATEGORIES.map((c) => [c, byCategory[c].appended.length])),
     rejectedReasons: MEMORY_CATEGORIES.flatMap((c) => byCategory[c].rejected.map((x) => x.reason)),
-    committed,
   });
-  return { byCategory, appended, rejected, committed };
+  return { byCategory, appended, rejected };
 }

@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { ContinuityError, InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
 import { mapOrdered } from "../util/ordered-map.ts";
+import { OSA_DIR_NAME } from "../util/paths.ts";
 import { recordOwnCommit } from "./own-commits.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
@@ -305,7 +306,7 @@ export async function workingTreeChanges(
 }
 
 /**
- * [DET] `git add -A` (optionally undoing `excludeDirs` again with `git reset`) followed by
+ * [DET] `git add -A` (undoing `excludeDirs` and always `.osa/` again with `git reset`) followed by
  * `git commit -m <message>`, returning the new commit's full object id. `-A` is what makes this
  * total over all three change kinds {@link workingTreeChanges} detects -- modifications, additions
  * *and* deletions -- so the resulting commit is exactly "the working tree as the turn left it".
@@ -325,8 +326,8 @@ export async function workingTreeChanges(
  * possible states, and was verified against both: when the directory is absent from `HEAD` its
  * entries are dropped from the index entirely (back to untracked), and when it *is* tracked in
  * `HEAD` its entries are restored to their `HEAD` state (so no spurious deletion is staged). It is
- * skipped altogether when `excludeDirs` is empty, since a bare `git reset --` with no pathspec
- * would reset the whole index.
+ * always runs with `.osa/` among its pathspecs, so it can never degenerate into a bare `git reset --`
+ * that would reset the whole index.
  *
  * `message` is passed as a single `-m` argv element, never through a shell and never through a
  * file: `runProcess` spawns with `shell: false`, so no character in the message is interpretable.
@@ -351,16 +352,15 @@ export async function stageAllAndCommit(
     });
   }
 
-  if (excludeDirs.length > 0) {
-    const reset = await git(repoDir, ["reset", "--quiet", "--", ...excludeDirs.map((d) => `:(top)${d}`)]);
-    if (reset.exitCode !== 0) {
-      throw new InternalError(`git reset of excluded paths failed in ${repoDir}: ${reset.stderr.trim()}`, {
-        repoDir,
-        excludeDirs,
-        exitCode: reset.exitCode,
-        stderr: reset.stderr,
-      });
-    }
+  const excluded = [...new Set([OSA_DIR_NAME, ...excludeDirs])];
+  const reset = await git(repoDir, ["reset", "--quiet", "--", ...excluded.map((d) => `:(top)${d}`)]);
+  if (reset.exitCode !== 0) {
+    throw new InternalError(`git reset of excluded paths failed in ${repoDir}: ${reset.stderr.trim()}`, {
+      repoDir,
+      excludeDirs: excluded,
+      exitCode: reset.exitCode,
+      stderr: reset.stderr,
+    });
   }
 
   const committed = await git(repoDir, ["commit", "--quiet", "-m", message]);
@@ -564,6 +564,12 @@ export async function commitSummaries(repoDir: string, oids: readonly string[]):
   });
 }
 
+/** True for `.osa` and anything under it: OSA's own local files, which no OSA commit step may ever stage. */
+export function isOsaPath(path: string): boolean {
+  const p = path.replace(/\\/g, "/").replace(/^\.\//, "");
+  return p === OSA_DIR_NAME || p.startsWith(`${OSA_DIR_NAME}/`);
+}
+
 /**
  * Stages exactly `paths` (new or modified) and commits exactly them, leaving every other staged or
  * unstaged change alone -- unlike {@link stageAllAndCommit}, which sweeps the whole tree. Returns the
@@ -573,6 +579,10 @@ export async function commitSummaries(repoDir: string, oids: readonly string[]):
  * a later resume tells OSA's own bookkeeping commits from anyone else's.
  */
 export async function commitPaths(repoDir: string, message: string, paths: readonly string[]): Promise<string> {
+  const osaPath = paths.find(isOsaPath);
+  if (osaPath !== undefined) {
+    throw new InternalError(`refusing to commit "${osaPath}": files under ${OSA_DIR_NAME}/ are OSA's own and are never committed`, { repoDir, path: osaPath });
+  }
   const added = await git(repoDir, ["add", "--", ...paths]);
   if (added.exitCode !== 0) {
     throw new InternalError(`git add failed in ${repoDir}: ${added.stderr.trim()}`, { repoDir, paths, stderr: added.stderr });
@@ -678,10 +688,4 @@ export async function workingTreeFingerprint(repoDir: string, excludeDirs: reado
     hash.update(`${p}\0${String(size)}\0${String(mtimeMs)}\0`);
   }
   return hash.digest("hex");
-}
-
-/** True iff git ignores `path` (a repo-relative path) in `repoDir` (`git check-ignore -q`: exit 0 = ignored). */
-export async function isPathIgnored(repoDir: string, path: string): Promise<boolean> {
-  const r = await git(repoDir, ["check-ignore", "-q", "--", path]);
-  return r.exitCode === 0;
 }

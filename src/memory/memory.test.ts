@@ -178,22 +178,23 @@ test("preferences are what the person CHANGED at the lock (scope, acceptance cri
   assert.ok(!f.decisions.some((d) => d.startsWith("Accepted risky")), "no longer risky once the person re-tagged it");
 });
 
-test("writeRunMemory stores the facts, commits .osa/memory, logs memory_written, and REJECTS a secret-shaped fact visibly", async () => {
+test("writeRunMemory stores the facts, never commits .osa/memory, logs memory_written, and REJECTS a secret-shaped fact visibly", async () => {
   const repoDir = await tempGitRepo();
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir }).toString().trim();
   const events = new MemoryEventSink();
   const rec = baseRecord({ specAssumptions: ["Deploy key is sk-abcdefghijklmnopqrstuvwx"] });
   const r = await writeRunMemory(repoDir, rec, { events });
   assert.ok(r.appended > 3);
   assert.equal(r.rejected, 1);
-  assert.equal(r.committed, true);
   const e = events.events.find((x) => x.event === "memory_written");
   assert.equal(e?.data["rejected"], 1);
   assert.match(String((e?.data["rejectedReasons"] as string[])[0]), /secrets/);
-  assert.equal(execFileSync("git", ["status", "--porcelain", "--", ".osa/memory"], { cwd: repoDir }).toString().trim(), "");
+  assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir }).toString().trim(), head, "HEAD did not move");
+  assert.equal(execFileSync("git", ["ls-files", "--", ".osa"], { cwd: repoDir }).toString().trim(), "", "nothing under .osa is tracked");
   assert.ok(!(await readFile(memoryFile(repoDir, "decisions"), "utf8")).includes("sk-abc"));
 });
 
-test("memory that the project has git-ignored is written but NOT committed (it is git-ignorable)", async () => {
+test("memory is written and never committed, whether or not the project git-ignores it", async () => {
   const repoDir = await tempGitRepo();
   await writeFile(`${repoDir}/.gitignore`, ".osa/memory/\n", "utf8");
   execFileSync("git", ["add", ".gitignore"], { cwd: repoDir });
@@ -201,7 +202,6 @@ test("memory that the project has git-ignored is written but NOT committed (it i
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir }).toString().trim();
   const r = await writeRunMemory(repoDir, baseRecord());
   assert.ok(r.appended > 0);
-  assert.equal(r.committed, false);
   assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir }).toString().trim(), head);
   assert.ok((await readFacts(repoDir)).length > 0);
 });
@@ -285,7 +285,7 @@ test("WS8 round trip: memory is WRITTEN at the end of a run and READ at the next
   assert.match(decisions, /Accepted risky assumption: Input files may contain personal data/);
   assert.match(decisions, /Architecture: kept the planned architecture/);
   assert.match(await readFile(memoryFile(repoDir, "failures"), "utf8"), /Phase \d needed 1 retry\(ies\)/);
-  assert.equal(execFileSync("git", ["status", "--porcelain", "--", ".osa/memory"], { cwd: repoDir }).toString().trim(), "", "committed");
+  assert.equal(execFileSync("git", ["ls-files", "--", ".osa"], { cwd: repoDir }).toString().trim(), "", "not committed");
   assert.ok(first.warnings.every((w) => !/memory/i.test(w)));
 
   // the NEXT run reads it at intake...

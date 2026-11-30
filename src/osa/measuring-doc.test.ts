@@ -25,18 +25,92 @@ test("docs/osa/MEASURING.md describes the fair before/after comparison, the reco
   }
 });
 
-test("each defect measure in MEASURING.md names an artifact, and that artifact's name appears in the code that writes it", async () => {
-  const doc = await text("docs/osa/MEASURING.md");
-  const writers: [string, string][] = [
-    ["build-turns.json", "src/util/paths.ts"],
-    ["handoff", "src/util/paths.ts"],
-    ["evidence.json", "src/agents/application.ts"],
-    ["events.jsonl", "src/osa/events.ts"],
-  ];
-  for (const [artifact, file] of writers) {
-    assert.ok(doc.includes(artifact), `MEASURING.md names ${artifact}`);
-    assert.ok((await text(file)).includes(artifact), `${file} writes ${artifact}`);
+type Source = { readonly artifacts: readonly (readonly [string, string])[]; readonly fields: readonly (readonly [string, string])[] };
+
+const DEFECT_SOURCES: Readonly<Record<number, Source>> = {
+  1: {
+    artifacts: [
+      ["build-turns.json", "src/util/paths.ts"],
+      ["handoff", "src/util/paths.ts"],
+    ],
+    fields: [
+      ["turn_index", "src/dispatch/turn-ledger.ts"],
+      ["slot_index", "src/dispatch/turn-ledger.ts"],
+      ["continuity_verdict", "src/cli/run.ts"],
+    ],
+  },
+  2: {
+    artifacts: [["handoff", "src/util/paths.ts"]],
+    fields: [
+      ["status", "src/domain/relay.ts"],
+      ["work_done", "src/domain/relay.ts"],
+      ["open_questions", "src/domain/relay.ts"],
+    ],
+  },
+  3: {
+    artifacts: [
+      ["measurements.json", "src/util/paths.ts"],
+      ["suite-runs.json", "src/util/paths.ts"],
+      ["osa_suite_runs", "src/osa/measurements.ts"],
+    ],
+    fields: [
+      ["kind", "src/osa/test-runner.ts"],
+      ["stale", "src/osa/measurements.ts"],
+      ["result", "src/osa/measurements.ts"],
+      ["passed", "src/osa/suite-results.ts"],
+    ],
+  },
+  4: {
+    artifacts: [
+      ["evidence.json", "src/agents/application.ts"],
+      ["events.jsonl", "src/osa/events.ts"],
+      ["application_check", "src/osa/events.ts"],
+    ],
+    fields: [],
+  },
+  5: { artifacts: [], fields: [["starting_commit", "src/osa/measurements.ts"]] },
+  6: { artifacts: [], fields: [] },
+};
+
+function defectItems(doc: string): Map<number, string> {
+  const start = doc.indexOf("- **Defects found as well as speed**");
+  const end = doc.indexOf("## Reading a record");
+  assert.ok(start >= 0 && end > start, "MEASURING.md lists the defect measures");
+  const items = new Map<number, string>();
+  for (const m of doc.slice(start, end).matchAll(/^ {2}(\d)\. (.+)$/gm)) items.set(Number(m[1]), m[2] ?? "");
+  return items;
+}
+
+test("each defect measure in MEASURING.md names its source, and every artifact or field it names is written by the code named for it", async () => {
+  const items = defectItems(await text("docs/osa/MEASURING.md"));
+  assert.deepEqual([...items.keys()], [1, 2, 3, 4, 5, 6], "six defect measures");
+  for (const [n, source] of Object.entries(DEFECT_SOURCES)) {
+    const item = items.get(Number(n)) ?? "";
+    for (const [artifact, file] of source.artifacts) {
+      assert.ok(item.includes(artifact), `measure ${n} names ${artifact}`);
+      assert.ok((await text(file)).includes(artifact), `${file} writes ${artifact}`);
+    }
+    for (const [field, file] of source.fields) {
+      assert.ok(item.includes(field), `measure ${n} names the field ${field}`);
+      assert.ok((await text(file)).includes(field), `${file} holds the field ${field}`);
+    }
+    const covered = [...source.artifacts, ...source.fields];
+    for (const m of item.matchAll(/`([^`]+)`/g)) {
+      const token = m[1] ?? "";
+      const ok = covered.some(([name, file]) => token.includes(name) || token === file);
+      assert.ok(ok, `measure ${n} names \`${token}\`, which no source above accounts for`);
+    }
   }
+});
+
+test("measure 5 is stated as not yet defined and names what it will read; measure 6 is counted by a person and OSA writes nothing for it", async () => {
+  const items = defectItems(await text("docs/osa/MEASURING.md"));
+  const five = items.get(5) ?? "";
+  assert.ok(five.toLowerCase().includes("not yet defined"), "measure 5 says it is not yet defined");
+  assert.ok(five.includes("`starting_commit`"), "measure 5 names the git history it will read");
+  const six = items.get(6) ?? "";
+  assert.ok(six.includes("a person"), "measure 6 is counted by a person");
+  assert.ok(six.includes("OSA writes nothing"), "measure 6 says OSA writes no file or field for it");
 });
 
 test("docs/osa/DEFAULT_CHANGES.md lists the Phase 1 changes with a justification for each", async () => {

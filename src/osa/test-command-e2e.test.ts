@@ -423,7 +423,19 @@ test("the measurement record's starting commit is the HEAD read before the run",
   assert.equal(record.starting_commit, head);
 });
 
-test("no .osa path is committed by a fake-provider build (project memory off, which commits .osa/memory by design)", { timeout: E2E_TEST_MS }, async () => {
+test("a default build (project memory on) commits no path under .osa/ in any commit", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const world = new FakeWorld();
+  world.repo = repo;
+  const report = await runOsaCommand(opts(repo), world.deps(configWith({})));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.ok(existsSync(join(repo, ".osa", "memory", "decisions.md")), "project memory was written, so the check below is not vacuous");
+  const touched = git(repo, "log", "--all", "--format=", "--name-only").split("\n").filter((p) => p === ".osa" || p.startsWith(".osa/"));
+  assert.deepEqual(touched, [], "commits that touch a path under .osa/");
+  assert.equal(git(repo, "ls-files", "--", ".osa"), "", "tracked .osa paths");
+});
+
+test("no .osa path is committed by a fake-provider build with project memory off", { timeout: E2E_TEST_MS }, async () => {
   const repo = await tempGitRepo();
   const world = new FakeWorld();
   world.repo = repo;
