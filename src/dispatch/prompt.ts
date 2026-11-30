@@ -193,6 +193,26 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
 }
 
 /**
+ * The rule that a builder decides for itself instead of ending its turn with a question. A smaller builder model did most of its part, then
+ * ended its turn "blocked" on "which approach should resolve this shim?" and on whether a small spec/code field-name mismatch mattered; nobody
+ * can answer a headless turn, so the phase stopped. Builder-only: the reviewer's instructions are unchanged. It adds no permission: every
+ * prohibition stays, and a choice that would need one of them is reported "blocked".
+ */
+function builderDecisionParagraph(): string {
+  return [
+    "Nobody can answer you during this turn, so never end your turn to ask a question or to wait for a decision.",
+    "When you face a choice, including a small mismatch between the spec's wording and what actually works, pick the most conservative option " +
+      "that satisfies the locked PRD and the spec's intent, implement it, record the choice and the alternative you did not take in " +
+      "open_questions, and finish the item.",
+    'A question is never, by itself, a reason to report status: "blocked". Report status: "blocked" only after you have actually tried the item ' +
+      "and it cannot be done, and then name the item, what you tried and what failed in work_done.",
+    "Choosing never allows you to weaken, skip or delete a test or a check, edit the locked PRD, run a destructive git command, or do anything " +
+      'else the rules in this prompt and in your context file forbid. If the only way forward needs one of those, report status: "blocked" ' +
+      "and say so in work_done.",
+  ].join(" ");
+}
+
+/**
  * Renders the protocol instructions every dispatched turn receives: the exact `HandoffRecord`
  * shape to produce (name *and* value shape per field -- see
  * {@link handoffRecordFieldSpecLines}), where to write it, the isolation rule, the requirement to
@@ -325,7 +345,7 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "enforced mechanically before your record is even parsed.",
     "",
     isBuilder
-      ? builderCompletionParagraph(p.builder)
+      ? `${builderCompletionParagraph(p.builder)}\n\n${builderDecisionParagraph()}`
       : 'If you cannot complete the phase, report status: "blocked" or status: "halted" (with a ' +
           'populated halt object) honestly. Never report status: "completed" when the phase is not ' +
           "actually done.",

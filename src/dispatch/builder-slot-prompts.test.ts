@@ -24,6 +24,7 @@ const SPLIT_SPEC = "# Phase 1\n\n## Part A (first agent)\nthe core, plus the car
 const UNSPLIT_SPEC = "# Phase 1\nbuild the whole thing\n";
 const OUTAGE = "ERROR codex_models_manager: failed to refresh available models: unexpected status 502 Bad Gateway\nReconnecting... 5/5 (workspace routing discovery failed)";
 const WHOLE_PHASE_SENTENCE = /Never report status: "completed" when the phase is not\s+actually done/;
+const DECIDE_RULE = /Nobody can answer you during this turn[\s\S]*never end your turn to ask a question or to wait for a decision[\s\S]*pick the most conservative option[\s\S]*record the choice and the alternative you did not take in open_questions[\s\S]*A question is never, by itself, a reason to report status: "blocked"[\s\S]*Choosing never allows you to weaken, skip or delete a test or a check/;
 
 function healthyPreflight(): Promise<PreflightSummary> {
   return Promise.resolve({
@@ -195,6 +196,7 @@ function assertFirstBuilder(prompt: string, label: string): void {
   assert.ok(!prompt.includes("Your own part of the spec is Part B"), `${label}: not Part B`);
   assert.ok(!WHOLE_PHASE_SENTENCE.test(prompt), `${label}: no whole-phase completion sentence`);
   assert.ok(prompt.includes("Before you write the hand-over record, check your own part item by item"), `${label}: item-by-item check`);
+  assert.match(prompt, DECIDE_RULE, `${label}: decide-for-yourself rule`);
 }
 
 function assertSecondBuilder(prompt: string, label: string): void {
@@ -203,11 +205,13 @@ function assertSecondBuilder(prompt: string, label: string): void {
   assert.ok(!prompt.includes("Your own part of the spec is Part A"), `${label}: not Part A`);
   assert.ok(!WHOLE_PHASE_SENTENCE.test(prompt), `${label}: no whole-phase completion sentence`);
   assert.ok(prompt.includes("continue its real work, not to restart it"), `${label}: continue the first builder's work`);
+  assert.match(prompt, DECIDE_RULE, `${label}: decide-for-yourself rule`);
 }
 
 function assertReviewer(prompt: string, label: string): void {
   assert.ok(WHOLE_PHASE_SENTENCE.test(prompt), `${label}: the reviewer still judges the whole phase`);
   assert.ok(!prompt.includes("builder turns"), `${label}: no builder assignment`);
+  assert.ok(!prompt.includes("Nobody can answer you during this turn"), `${label}: no decide-for-yourself rule`);
 }
 
 test("a normal run: the first builder gets Part A, the second Part B, the reviewer keeps its whole-phase rule", { timeout: TEST_MS }, async () => {
@@ -266,6 +270,7 @@ test("a spec with no Part A / Part B split: each builder's assigned work is the 
     assert.ok(p.includes("has no Part A / Part B split, so your assigned work is the whole phase"), position);
     assert.ok(!p.includes("Your own part of the spec is Part"), position);
     assert.ok(!WHOLE_PHASE_SENTENCE.test(p), position);
+    assert.match(p, DECIDE_RULE, position);
   }
   assertReviewer(r.prompts[2] ?? "", "reviewer");
 });

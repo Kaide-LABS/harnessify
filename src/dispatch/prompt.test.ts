@@ -855,3 +855,54 @@ test("specHasPartSplit is true only when the spec has both a Part A and a Part B
   assert.equal(specHasPartSplit("## Part A\nonly one half"), false);
   assert.equal(specHasPartSplit("Mentions Part A and Part B in prose only"), false);
 });
+
+// A builder is also told to decide for itself. Found by a real run after the completion rule: a smaller builder did most of its part, then ended
+// its turn "blocked" with the question "which approach should resolve this shim?" and a second asking whether a small spec/code field-name mismatch
+// mattered. Nobody can answer a headless turn, so the whole phase stopped.
+
+const DECIDE_RULE_PARTS: readonly RegExp[] = [
+  /Nobody can answer you during this turn/,
+  /never end your turn to ask a question or to wait for a decision/,
+  /including a small mismatch between the spec's wording and what actually works/,
+  /pick the most conservative option that satisfies the locked PRD and the spec's intent, implement it/,
+  /record the choice and the alternative you did not take in open_questions, and finish the item/,
+  /A question is never, by itself, a reason to report status: "blocked"/,
+  /only after you have actually tried the item and it cannot be done, and then name the item, what you tried and what failed in work_done/,
+  /Choosing never allows you to weaken, skip or delete a test or a check, edit the locked PRD, run a destructive git command/,
+  /If the only way forward needs one of those, report status: "blocked" and say so in work_done/,
+];
+
+function assertDecideRule(out: string, label: string): void {
+  for (const part of DECIDE_RULE_PARTS) assert.match(out, part, `${label}: ${String(part)}`);
+}
+
+test("every builder prompt (first, second, split or not, retry or resume note) tells it to decide for itself instead of asking", () => {
+  const notes: (string | null)[] = [null, "RETRY NOTICE: your prior attempt ended without writing its hand-over record", "RESUME NOTICE: this turn was cut off before it finished"];
+  for (const position of ["first", "second"] as const) {
+    for (const partSplit of [true, false]) {
+      for (const retryNote of notes) {
+        assertDecideRule(builderPrompt({ position, partSplit, retryNote }), `${position}/${String(partSplit)}/${String(retryNote)}`);
+      }
+    }
+  }
+  const noAssignment = buildExecutorPrompt({ role: "executor", specRepoRelPath: "PHASE_1_SPEC.md", handoffAbsPath: "/repo/handoff.json", babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH, contextRepoRelPath: CONTEXT_REPO_REL_PATH, priorRecord: null, retryNote: null });
+  assertDecideRule(noAssignment, "no explicit assignment");
+});
+
+test("the decide-for-yourself rule does not reach the reviewer, and does not bring back the whole-phase sentence for a builder", () => {
+  const reviewer = buildReviewerPrompt({
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: priorRecord(),
+    diff: "diff",
+    expectedArtifactPath: "PHASE_2_SPEC.md",
+    isFinalPhase: false,
+    retryNote: "RETRY NOTICE: again",
+  });
+  assert.ok(!/Nobody can answer you during this turn/.test(reviewer));
+  assert.ok(!/pick the most conservative option/.test(reviewer));
+  assert.ok(!/never end your turn to ask a question/.test(reviewer));
+  assertNoWholePhaseCompletionRule(builderPrompt({ position: "first", ...SPLIT_SPEC }));
+});
