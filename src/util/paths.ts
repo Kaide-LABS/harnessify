@@ -99,6 +99,24 @@ export function buildTurnsPath(repoDir: string, osaRunId: string): string {
   return `${osaDir(repoDir)}/runs/${osaRunId}/build-turns.json`;
 }
 
+/** The per-run measurement record (`src/osa/measurements.ts`), next to the turn ledger. Local and never committed. */
+export function measurementsPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/measurements.json`;
+}
+
+/** Where an agent may write its optional self-report of test runs for one turn (`src/osa/measurements.ts`). */
+export function agentTestReportPath(
+  repoDir: string,
+  phaseRunId: string,
+  phase: number,
+  turnIndex: number,
+  role: string,
+  provider: string,
+): string {
+  const paddedTurnIndex = String(turnIndex).padStart(3, "0");
+  return `${osaDir(repoDir)}/runs/${phaseRunId}/test-reports/${phase}/${paddedTurnIndex}-${role}-${provider}.json`;
+}
+
 /** Where a resumed turn's uncommitted files are copied before its first attempt (`src/dispatch/resume-snapshot.ts`), one per resume. */
 export function resumeSnapshotDir(repoDir: string, runId: string, turnIndex: number): string {
   return `${osaDir(repoDir)}/runs/${runId}/resume-snapshot/${String(turnIndex).padStart(3, "0")}`;

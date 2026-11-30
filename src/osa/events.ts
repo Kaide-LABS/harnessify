@@ -63,6 +63,7 @@ export const OSA_EVENT_NAMES = [
   "build_turn_commits_accepted",
   "build_resume_refused",
   "stale_build_marker_archived",
+  "measurements_write_failed",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */
