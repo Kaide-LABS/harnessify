@@ -14,6 +14,7 @@ const noDocs: DocsReport = { sources: [], covered: [], uncovered: ["Node.js"] };
 const base = (over: Record<string, unknown> = {}) => ({
   runId: "77777777-7777-4777-8777-777777777777",
   prdMarkdown: "# Baby PRD\nthe locked text",
+  acceptanceCriteria: ["the counter prints the word count", "a missing file exits non-zero"],
   reportMarkdown: "# Research report\nfindings",
   docs,
   flaggedClaims: [] as string[],
@@ -23,8 +24,10 @@ const base = (over: Record<string, unknown> = {}) => ({
 });
 
 test("prompt: never ask questions, PRD immutable, includes PRD + report + doc sources + unconfirmed claims + extra sections", () => {
-  const p = buildSpecPrompt({ prdMarkdown: "PRD-TEXT", reportMarkdown: "REPORT-TEXT", docs, flaggedClaims: ["Node 99 exists"], extraSections: [{ title: "Architecture proposals", body: "ALT-ARCH" }] });
+  const p = buildSpecPrompt({ prdMarkdown: "PRD-TEXT", acceptanceCriteria: ["first criterion", "second criterion"], reportMarkdown: "REPORT-TEXT", docs, flaggedClaims: ["Node 99 exists"], extraSections: [{ title: "Architecture proposals", body: "ALT-ARCH" }] });
   assert.match(p, /NEVER ask a question/);
+  assert.match(p, /^AC1: first criterion$/m);
+  assert.match(p, /^AC2: second criterion$/m);
   assert.match(p, /locked PRD is immutable/);
   assert.match(p, /PRD-TEXT[\s\S]*REPORT-TEXT/);
   assert.match(p, /https:\/\/nodejs\.org\/docs/);
@@ -107,7 +110,7 @@ test("REGRESSION (first live run): a spec must split the phase into Part A and P
   assert.doesNotThrow(() => assertTwoParts("## Part A (first agent)\nx\n## Part B (second agent)\ny"));
   assert.throws(() => assertTwoParts("# Phase 1\nbuild everything"), (e: unknown) => e instanceof StageError && /Part A.*Part B/.test(e.message));
   assert.throws(() => assertTwoParts("## Part A\nonly one half"), StageError);
-  assert.match(buildSpecPrompt({ prdMarkdown: "P", reportMarkdown: "R", docs, flaggedClaims: [] }), /EXECUTION MODEL: each build phase is carried out by TWO coding agents[\s\S]*Part A[\s\S]*Part B/);
+  assert.match(buildSpecPrompt({ prdMarkdown: "P", acceptanceCriteria: [], reportMarkdown: "R", docs, flaggedClaims: [] }), /EXECUTION MODEL: each build phase is carried out by TWO coding agents[\s\S]*Part A[\s\S]*Part B/);
 
   // a reply without the parts is retried once with the problem quoted; two such replies fail loudly
   const noParts = FAKE_SPEC_REPLY.replace(/## Part A[\s\S]*?(?=## Documentation sources)/, "");
@@ -120,8 +123,41 @@ test("REGRESSION (first live run): a spec must split the phase into Part A and P
 });
 
 test("the spec author is told the PRD's 'Original request (authoritative)' section is the person's own wording and wins over the summary above it", () => {
-  const p = buildSpecPrompt({ prdMarkdown: "P", reportMarkdown: "R", docs, flaggedClaims: [] });
+  const p = buildSpecPrompt({ prdMarkdown: "P", acceptanceCriteria: [], reportMarkdown: "R", docs, flaggedClaims: [] });
   assert.match(p, /Original request \(authoritative\)' section, that is the person's own wording/);
   assert.match(p, /MUST appear in the spec exactly as stated/);
   assert.match(p, /the original request wins/);
+});
+
+test("AC26: a spec that leaves a criterion unmapped is retried once naming only the ID; a second identical reply fails; a long mapped spec passes", async () => {
+  const unmappedAc2 = FAKE_SPEC_REPLY.replace("- AC2: a missing file prints an error and exits non-zero (Part B test)\n", "");
+  const repoDir = await tempGitRepo();
+  const s = scriptedTextCall([unmappedAc2, FAKE_SPEC_REPLY]);
+  await runSpecStage({ ...base(), repoDir, textCall: s.call });
+  assert.equal(s.requests.length, 2);
+  const retry = s.requests[1]?.req.prompt ?? "";
+  assert.match(retry, /YOUR PREVIOUS REPLY WAS REJECTED[\s\S]*AC2/);
+  assert.doesNotMatch(retry.split("=== YOUR PREVIOUS REPLY WAS REJECTED ===")[1] ?? "", /exits non-zero/);
+
+  await assert.rejects(
+    runSpecStage({ ...base(), repoDir: await tempGitRepo(), textCall: scriptedTextCall([unmappedAc2, unmappedAc2]).call }),
+    (e: unknown) => e instanceof StageError && /does not map these acceptance criteria to any phase: AC2\./.test(e.message),
+  );
+
+  const long = FAKE_SPEC_REPLY.replace("## Documentation sources", `${"Detail line for the spec body.\n".repeat(2000)}## Documentation sources`);
+  await runSpecStage({ ...base(), repoDir: await tempGitRepo(), textCall: scriptedTextCall([long]).call });
+});
+
+test("AC27: the spec author and the non-final reviewer instructions ask for behaviour, interfaces, edge cases, tests, mapping and size as guidance; the final-phase branch is unchanged", async () => {
+  const { buildArtifactProductionInstructions } = await import("../dispatch/prompt.ts");
+  const p = buildSpecPrompt({ prdMarkdown: "P", acceptanceCriteria: [], reportMarkdown: "R", docs, flaggedClaims: [] });
+  const reviewer = buildArtifactProductionInstructions("runs/x/spec/PHASE_2_SPEC.md", false);
+  for (const text of [p, reviewer]) {
+    assert.match(text, /behaviour, interfaces/);
+    assert.match(text, /edge cases and tests/);
+    assert.match(text, /Do NOT write near-code/);
+    assert.match(text, /Acceptance-criteria mapping/);
+    assert.match(text, /Length is guidance only/);
+  }
+  assert.doesNotMatch(buildArtifactProductionInstructions("runs/x/spec/PHASE_3_SPEC.md", true), /near-code/);
 });

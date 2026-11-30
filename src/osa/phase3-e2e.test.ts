@@ -529,7 +529,7 @@ test("a test command that writes files gives one warning per run with a count an
 // ---- test 9: AC6, the targeted-testing wording ----
 
 test("AC6: the spec-author prompt, the protocol instructions and the first executor context tell agents to run targeted tests and never to run the full suite repeatedly", () => {
-  const specPrompt = buildSpecPrompt({ prdMarkdown: "PRD", reportMarkdown: "REPORT", flaggedClaims: [], extraSections: [], docs: { sources: [], covered: [], uncovered: [] } });
+  const specPrompt = buildSpecPrompt({ prdMarkdown: "PRD", acceptanceCriteria: [], reportMarkdown: "REPORT", flaggedClaims: [], extraSections: [], docs: { sources: [], covered: [], uncovered: [] } });
   const protocol = buildProtocolInstructions({
     handoffAbsPath: "/repo/.osa/runs/abc/handoff/1/000-executor-claude-code.json",
     role: "executor",

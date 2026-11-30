@@ -421,6 +421,16 @@ export function buildArtifactProductionInstructions(expectedArtifactPath: string
     `Commit "${expectedArtifactPath}", along with every other file you changed this turn, in this ` +
       "turn's own git commit -- the commit requirement in the protocol instructions above covers " +
       "this file too.",
+    ...(isFinalPhase
+      ? []
+      : [
+          "State behaviour, interfaces (signatures and data shapes), constraints, edge cases and tests. " +
+            "Do NOT write near-code: no function bodies or step-by-step code. Code blocks only for interface or type declarations and data formats.",
+          "Keep every acceptance criterion, security constraint and cross-phase contract. Include an 'Acceptance-criteria mapping' section that " +
+            "lists each AC<n> ID (the n-th item of the locked PRD's acceptance-criteria list) with the phase that covers it; OSA checks it. " +
+            "Length is guidance only (aim for roughly 15 KB or less) and is never a reason to drop required content.",
+          "Tell the next agents to run only the tests relevant to the files they touch and their dependents; do not ask for repeated full-suite runs.",
+        ]),
   ].join("\n");
 }
 
