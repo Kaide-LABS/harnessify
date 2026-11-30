@@ -198,6 +198,7 @@ the second turn, whose work seat 0 then reviews. A seat is a provider **and a mo
   *unverified (a default model on one side)* > *same model*. A model tends to favour its own output, which is why a
   different family or a stronger model is better, and why OSA tells you when it could not arrange one.
 - The same rule picks the **lateral architecture** agent's seat, the research cross-check's reviewer, and the other agents.
+- **Your personal instructions stay out.** OSA does not load your personal memory files (for Claude Code: `~/.claude/CLAUDE.md`, or `CLAUDE.md` in `CLAUDE_CONFIG_DIR`, your `~/.claude/rules`, and its saved auto-memory notes) into the agents it runs, because a personal rule written for chat can derail a headless turn that nobody can answer. The project's own instructions (`CLAUDE.md` and `.claude/rules` in the repository) still load.
 
 ### Per-role assignment (`roles`) and the red team
 
