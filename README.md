@@ -320,6 +320,12 @@ OSA chooses a process for each run. **Full** is today's process: the configured 
 
 To override it, use `--level light` or `--level full` (or `level` in the MCP start input). Light for work the classifier flagged (a risk keyword, a risky assumption, or a risky path) needs an acknowledgement: `--accept-light-risk`, or `accept_light_risk` over MCP. The record stores the acknowledgement and the risky paths it covers. In a light run, a change to a risky area, or to a file outside the paths the intake declared, stops the phase with exit code 28 before it is accepted. Carry the build on through `osa_build` (MCP) with `level: "full"`, or with `accept_light_risk: true` to accept exactly those paths and keep the run light; the command line has no carry-on, so a stopped build is carried on through the MCP tool. Runs from before this change have no record and stay full.
 
+At the approval gate, `osa_build` with `level` switches the build's level: research and the spec are not redone, and only the build's slot plan and risk check follow the new level. Light over flagged work still needs `accept_light_risk`. The command-line gate stays a yes or no, so the command line sets the level only with `--level` at the start.
+
+### Parallel parts
+
+Parallel parts are off by default. `build.parallel` in `osa.config.json` (`enabled`, `maxParts` up to 2, `worktreeRoot`, `installCommand`) is validated now, but in this version `enabled: true` only adds a warning and the build still runs one part after another. The design note `docs/osa/PARALLEL_PARTS.md` compares worktrees with per-part clones, picks merge for integration, sets out the failure handling, and records the decision: NO-GO, because per-part exact-turn resume is not yet shown to hold as strongly as for a sequential phase.
+
 ## Measurements
 
 Each run also writes a local timing and test record to `.osa/runs/<run-id>/measurements.json`. It is never committed and holds no prompts, secrets or test output. How to read it and how to compare two versions fairly is in [docs/osa/MEASURING.md](docs/osa/MEASURING.md); changed defaults are listed in [docs/osa/DEFAULT_CHANGES.md](docs/osa/DEFAULT_CHANGES.md).

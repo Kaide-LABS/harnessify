@@ -1589,7 +1589,7 @@ test("osa_build's session_id reaches the pipeline when a build is carried on; wi
   assert.ok((done.report as OsaRunReport).warnings.some((w) => /session id you gave was not used/.test(w)), JSON.stringify((done.report as OsaRunReport).warnings));
 });
 
-test("osa_build carries level and accept_light_risk through to the carried-on run; light is refused; the gate refuses them while it is waiting", async () => {
+test("osa_build carries level and accept_light_risk through to the carried-on run; light is refused on a carry-on; accept_light_risk alone is refused at the gate", async () => {
   const repoDir = await tempGitRepo();
   const deps = withFakeBuild(realDeps(false), repoDir);
   const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
@@ -1597,12 +1597,12 @@ test("osa_build carries level and accept_light_risk through to the carried-on ru
   const gate = await awaitingGate(repoDir, plan.run_id);
   const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock" as const, accept_risky_assumptions: false };
 
-  const lightAttempt = await startOsaBuild({ ...base, level: "light" }, deps);
-  assert.ok("refusal" in lightAttempt && /cannot switch to light/.test(lightAttempt.refusal), JSON.stringify(lightAttempt));
-  const gateAttempt = await startOsaBuild({ ...base, level: "full" }, deps);
-  assert.ok("refusal" in gateAttempt && /approval gate/.test(gateAttempt.refusal), JSON.stringify(gateAttempt));
+  const acceptAlone = await startOsaBuild({ ...base, accept_light_risk: true }, deps);
+  assert.ok("refusal" in acceptAlone && /applies only to a switch to light at the approval gate/.test(acceptAlone.refusal), JSON.stringify(acceptAlone));
 
   forgetJobsAsIfRestarted();
+  const lightAttempt = await startOsaBuild({ ...base, level: "light" }, deps);
+  assert.ok("refusal" in lightAttempt && /cannot switch to light/.test(lightAttempt.refusal), JSON.stringify(lightAttempt));
   const captured: OsaCommandOptions[] = [];
   const recording: OsaToolDeps = { ...deps, run: (opts, extra) => { captured.push(opts); return runOsaCommand(opts, extra); } };
   const resumed = await startOsaBuild({ ...base, level: "full", accept_light_risk: true }, recording);

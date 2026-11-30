@@ -28,6 +28,9 @@ import { isReusableSpec } from "../../osa/progress.ts";
 import { NOT_STARTED_FINAL_STATE, classifyErroredBuild } from "../../osa/errored-build.ts";
 import { resolveAssumptions } from "../../osa/assumptions.ts";
 import { PrdLockRecord, prdLockRecordPath } from "../../osa/lock.ts";
+import { readProcessLevel, switchLevelAtGate } from "../../osa/process-level.ts";
+import type { ProcessLevel } from "../../osa/process-level.ts";
+import { LightLimitsSchema } from "../../domain/osa-config.ts";
 import { buildFreshnessWarning } from "../../verify/build-stamp.ts";
 import { runCancelScope } from "../../util/exec.ts";
 import { osaDir } from "../../util/paths.ts";
@@ -119,9 +122,15 @@ export const BuildInput = z.strictObject({
    * refused the resume because it could not show those commits are the turn's (the refusal lists them and gives this id). Never set it without the person's review.
    */
   accept_cut_off_head: z.string().trim().regex(/^[0-9a-f]{40,64}$/, "must be the full commit id as git prints it (lower-case hex)").optional(),
-  /** Carrying on a build stopped at a light run's risky-area check: "full" keeps the rest of the build full. "light" is refused: a build under way never switches to light. */
+  /**
+   * At the approval gate: "light" or "full" switches the build's level (research and spec are not redone). Carrying on a build stopped at a light run's
+   * risky-area check: "full" keeps the rest of the build full; "light" is refused, because a build under way never switches to light.
+   */
   level: z.enum(["light", "full"]).optional(),
-  /** Carrying on a build stopped at a light run's risky-area check: accepts exactly the paths that stopped it, for the phase that stopped. */
+  /**
+   * At the gate with level "light": acknowledges light for work flagged as risky. Carrying on a build stopped at a light run's risky-area check: accepts
+   * exactly the paths that stopped it, for the phase that stopped.
+   */
   accept_light_risk: z.boolean().optional(),
 });
 export type BuildInput = z.input<typeof BuildInput>;
@@ -357,6 +366,7 @@ interface LateBuildOptions {
   acceptedAssumptions?: readonly string[];
   assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[];
   stopAfterPhase?: number;
+  gateLevel?: { readonly level: ProcessLevel; readonly acceptLightRisk: boolean };
 }
 
 /** The run ids this process is currently building. */
@@ -590,6 +600,7 @@ function launchRunJob(a: { readonly repoDir: string; readonly runId: string; rea
         acceptedAssumptions: { enumerable: true, get: () => late.acceptedAssumptions ?? withAnswers.acceptedAssumptions },
         assumptionCorrections: { enumerable: true, get: () => late.assumptionCorrections ?? withAnswers.assumptionCorrections },
         stopAfterPhase: { enumerable: true, get: () => late.stopAfterPhase ?? withAnswers.stopAfterPhase },
+        gateLevel: { enumerable: true, get: () => late.gateLevel },
       });
       report = await runCancelScope(abort.signal, () =>
         run(
@@ -730,10 +741,10 @@ export async function startOsaSpec(input: SpecInput, deps: OsaToolDeps = {}): Pr
  * cannot be applied to a spec that changed after it was shown. "lock" lets the pipeline carry on into the build in the same background job.
  */
 export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): Promise<BuildOutput | { readonly refusal: string }> {
-  if (input.level === "light") return { refusal: "A build already under way cannot switch to light. Carry it on with level \"full\", or start a new run for light. Nothing was built." };
   const gate = pendingGates.get(input.run_id);
-  if (gate !== undefined && (input.level !== undefined || input.accept_light_risk === true)) {
-    return { refusal: "level and accept_light_risk apply only to a build carried on from a light run's risky-area stop; this build is still waiting at the approval gate, so they are not applied. Nothing was built." };
+  if (gate === undefined && input.level === "light") return { refusal: "A build already under way cannot switch to light. Carry it on with level \"full\", or start a new run for light. Nothing was built." };
+  if (gate !== undefined && input.accept_light_risk === true && input.level !== "light") {
+    return { refusal: "accept_light_risk applies only to a switch to light at the approval gate (level \"light\"). Nothing was built." };
   }
   // No gate in memory: the run may have been lost to a server restart while it waited, with its spec and saved state on disk. It is then carried on
   // from the gate, in a new job, instead of being redone.
@@ -768,6 +779,14 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     }
     return { run_id: input.run_id, status: "cancelled", message: "The spec was declined; nothing was built. The research and spec are kept under runs/. The run is not final: once it has ended (osa_status), osa_build with decision \"lock\" and the same spec_sha256 builds it from this spec, or osa_spec carries it on (config changes, such as a different reviewer, are re-read).", seats: null };
   }
+  let gateLevel: { level: ProcessLevel; acceptLightRisk: boolean } | undefined;
+  if (gate !== undefined && input.level !== undefined) {
+    const read = await readProcessLevel(input.repo_dir, input.run_id);
+    if (read.kind !== "ok") return { refusal: `The process level record for run ${input.run_id} is missing or unreadable, so the level cannot be switched. Nothing was built.` };
+    const switched = switchLevelAtGate(read.record, { level: input.level, acceptLightRisk: input.accept_light_risk === true, at: new Date().toISOString(), limits: read.record.limits ?? LightLimitsSchema.parse({}) });
+    if (!switched.ok) return { refusal: `${switched.message} Nothing was built.` };
+    gateLevel = { level: input.level, acceptLightRisk: input.accept_light_risk === true };
+  }
   let risky: string[] = [];
   try {
     risky = parseBabyPrd(await readFile(draftPath(input.repo_dir, input.run_id), "utf8")).assumptions.filter((a) => a.risk === "risky").map((a) => a.text);
@@ -788,6 +807,7 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     gate.late.acceptedAssumptions = resolved.acceptedTexts;
     gate.late.assumptionCorrections = corrections;
     if (input.stop_after_phase !== undefined) gate.late.stopAfterPhase = input.stop_after_phase;
+    if (gateLevel !== undefined) gate.late.gateLevel = gateLevel;
     gate.resolve(true);
   } else {
     const request = await readJson(`${runDir(input.repo_dir, input.run_id)}/plan-request.json`, PlanRequestFile);

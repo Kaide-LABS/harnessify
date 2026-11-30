@@ -238,6 +238,9 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
     throw new StageError(`Every research item failed (${failed.map((f) => f.slug).join(", ")}); there is nothing to build a spec from.`, { failed: failed.map((f) => f.slug) });
   }
   for (const f of failed) warnings.push(`Research item "${f.slug}" could not be completed: ${f.problems.join(" ")}`);
+  for (const o of outcomes) {
+    if (o.sourcesCut !== undefined) warnings.push(`Light run: documentation item "${o.slug}" cited more sources than the cap; ${String(o.sourcesCut)} were cut (process.light.maxSourcesPerTarget).`);
+  }
 
   // ---- 4. mandatory documentation ----
   const results = new Map(outcomes.map((o) => [o.slug, o.result] as const));

@@ -232,3 +232,70 @@ Also in Phase 4: the ledger's `purpose` field may be `"spec_fix"` (exit codes en
 - **Opt-out**: none.
 
 Also in Phase 5: the run's process level is recorded in `measurements.json` (`process_level`), the ledger and phase turns are unchanged, and resume-state records the process level for a run carried on at its gate. No new runtime dependency is added.
+
+## Phase 6: worktree safety, the parallel-parts decision and Phase 5 carry-overs
+
+### 1. `build.parallel` config section (off, limit 2)
+
+- **Previous behaviour**: no parallel parts; no `build` section.
+- **New behaviour**: `build.parallel` with `enabled` (default `false`), `maxParts` (integer 1 to 2, default 2), optional absolute `worktreeRoot`, and optional `installCommand` (an argv array, validated and never run). With `enabled: true` the run adds one warning that the build still runs sequentially; nothing else changes.
+- **Justification**: AC28 requires parallel parts to be off by default with a part limit of 2. The section is validated now so that a config written for Phase 7 parses today.
+- **Opt-out**: leave it out. A config without `build` parses and builds exactly as before.
+
+### 2. Part worktree registry and default root
+
+- **Previous behaviour**: OSA created no worktrees.
+- **New behaviour**: `.osa/runs/<run-id>/worktrees.json` records every part worktree before it exists (`intended`, then `created`, then `removing`, then `removed` or `kept`). The default root is `<temp>/osa-wt/<first 8 hex of the run id>`, checked against the main tree (outside it, and not containing it) and recorded before first use. Removal never deletes recursively through a junction or symlink. Nothing is created unless parallel parts ship.
+- **Justification**: AC32 and the PRD's "no worktree left behind silently" need the record before the worktree exists, and junction-safe removal needs its own test.
+- **Opt-out**: not applicable in this version; no worktree is created by any build.
+
+### 3. Light risky-area stop: carry-on through `osa_build` (carry-over 1)
+
+- **Previous behaviour**: the exit 28 message told the person to carry on with `--level full` or `--accept-light-risk`, but the CLI has no carry-on and `osa_build` had no such fields.
+- **New behaviour**: `osa_build` accepts `level` and `accept_light_risk` for a build carried on from a stop. `level: "light"` on a carry-on is refused. The message, the CLI help and the README name `osa_build` as the carry-on route.
+- **Justification**: exit 28 must be resolvable, or AC25's "asks the person" has no follow-through.
+- **Opt-out**: do not pass the fields.
+
+### 4. Acknowledgement covers only the stopped paths (carry-over 2)
+
+- **Previous behaviour**: on a resumed build, `accept_light_risk` acknowledged any failing risk check, including later phases the person never saw.
+- **New behaviour**: a stop is recorded in `process-level.json` as `risk_stop` (`phase`, `paths`, `at`). A carry-on with `accept_light_risk` acknowledges exactly `risk_stop.paths` for `risk_stop.phase`, clears the stop, and leaves every later check strict. With no recorded stop, the flag acknowledges nothing and the run warns.
+- **Justification**: an acknowledgement is only meaningful for what the person was shown.
+- **Opt-out**: do not pass `accept_light_risk` on a carry-on.
+
+### 5. Carry-on to full checks the resumed light phase (carry-over 3)
+
+- **Previous behaviour**: a carry-on with `--level full` gave the resumed phase its light slot plan and no risk check, so a light phase cut off mid-build finished unchecked.
+- **New behaviour**: the phase named by the recorded stop is not checked again. Any other resumed light phase is checked as before, still with its light slot plan.
+- **Justification**: a risk check that is skipped only because the build was carried on to full must not skip a phase that never stopped.
+- **Opt-out**: none needed; a full run never runs the check.
+
+### 6. Gate level switch (carry-over 4)
+
+- **Previous behaviour**: a level could be chosen only at the start (`--level`, or `level` on `osa_plan`). `osa_build` refused `level` and `accept_light_risk` while a run waited at the gate.
+- **New behaviour**: `osa_build` with `level` at the approval gate switches the build's level. The switch writes `source: "gate"` and keeps `classified`. Light over flagged work needs `accept_light_risk`, and without it the call is refused and nothing is built. Research and the spec are not redone; only the build's slot plan and risk check follow the new level. The interactive CLI gate stays yes/no; the CLI sets the level only with `--level` at the start.
+- **Justification**: the person must be able to override the level in either direction before the build starts, with the same acknowledgement rule as at the start.
+- **Opt-out**: do not pass `level` at the gate.
+
+### 7. Sources per documentation target are cut in a light run (carry-over 5)
+
+- **Previous behaviour**: `maxSourcesPerTarget` was only an instruction to the research agent ("cite at most N"); a reply citing more was kept whole.
+- **New behaviour**: in a light run, each documentation item keeps the first N sources in the agent's order. The cut count is reported in a warning. A full run is unchanged. The result file on disk keeps the agent's reply; the cut applies to what the report and the spec use.
+- **Justification**: a cap that is only a request does not bound research.
+- **Opt-out**: a full run (see entry 1 of Phase 5).
+
+### 8. Record fields `declared_paths` and `risk_stop` (carry-over 7)
+
+- **Previous behaviour**: `process-level.json` had no declared paths or stop.
+- **New behaviour**: `declared_paths` (from the intake assessment) and `risk_stop` are optional fields. Records written before this phase, with neither field, still parse; a test checks it.
+- **Justification**: a carry-on cannot re-read the intake assessment, and a stop must survive a process restart.
+- **Opt-out**: not applicable; the fields are written only when a light run has them.
+
+### 9. Phase 4 and Phase 5 records and the sequential build
+
+- **Previous behaviour**: no parallel part code path existed.
+- **New behaviour**: unchanged. The sequential build, its slot plans, retries, continuity, attestation, hashing, stall monitor, exact-turn resume and suite gate are not modified. The design decision is in `docs/osa/PARALLEL_PARTS.md` (NO-GO: per-part exact-turn resume is not yet shown to hold).
+- **Justification**: the PRD allows parallel execution only if exact-turn resume holds per part; it does not yet.
+- **Opt-out**: not applicable.
+
+No new runtime dependency is added.

@@ -323,6 +323,22 @@ export function buildProcessLevelRecord(input: {
   };
 }
 
+/**
+ * A level chosen at the approval gate (PHASE_6_SPEC.md, carry-over 4). `classified` stays as it was; light over flagged work needs the acknowledgement,
+ * exactly as at the start. Returns the record to write, or the refusal. Pure.
+ */
+export function switchLevelAtGate(
+  record: ProcessLevelRecord,
+  request: { readonly level: ProcessLevel; readonly acceptLightRisk: boolean; readonly at: string; readonly limits: LightLimits },
+): { readonly ok: true; readonly record: ProcessLevelRecord } | { readonly ok: false; readonly message: string } {
+  if (request.level === "full") return { ok: true, record: { ...record, level: "full", source: "gate", limits: null } };
+  const classification: Classification = { level: record.classified, reasons: record.reasons, signals: record.signals };
+  const decision = decideProcessLevel(classification, { flag: "light", config: "auto", acceptLightRisk: request.acceptLightRisk, acknowledgedBy: "mcp" });
+  if (!decision.ok) return { ok: false, message: decision.message };
+  const acknowledgement = decision.acknowledgement === null ? null : { at: request.at, by: decision.acknowledgement.by, signals: [...decision.acknowledgement.signals] };
+  return { ok: true, record: { ...record, level: "light", source: "gate", limits: { ...request.limits }, acknowledgement } };
+}
+
 export function processLevelPath(repoDir: string, runId: string): string {
   return `${osaDir(repoDir)}/runs/${runId}/process-level.json`;
 }

@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { ExitCode, PrdLockViolationError, UsageError } from "../domain/errors.ts";
 import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
-import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, writeProcessLevel } from "./process-level.ts";
+import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, switchLevelAtGate, writeProcessLevel } from "./process-level.ts";
 import type { LevelRequest, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
 import { buildLightRiskCheck, guardedRiskCheck, recordedRiskStop } from "./light-risk-check.ts";
 import type { PhaseRiskCheck } from "../dispatch/risk-check-types.ts";
@@ -161,6 +161,8 @@ export interface OsaCommandOptions {
   readonly acceptLightRisk?: boolean;
   /** Who gave the acknowledgement, recorded with it. Defaults to the command line. */
   readonly acceptLightRiskBy?: "flag" | "mcp";
+  /** A level chosen at the approval gate (MCP osa_build); applied once the gate approves, before the build reads the level. */
+  readonly gateLevel?: { readonly level: ProcessLevel; readonly acceptLightRisk: boolean };
 }
 
 /** Collaborators; every field defaults to the real thing. */
@@ -704,9 +706,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     decide: opts.fromDraft !== true,
     request: { flag: opts.level ?? null, config: config.process.level, acceptLightRisk: opts.acceptLightRisk === true, acknowledgedBy: opts.acceptLightRiskBy ?? "flag" },
   });
-  const processRecord = settled.record;
+  let processRecord = settled.record;
   const carriedFrom = settled.carriedFrom;
-  const processLevel: ProcessLevel = processRecord?.level ?? "full";
+  let processLevel: ProcessLevel = processRecord?.level ?? "full";
   if (processRecord !== null) void measurements.setProcessLevel({ level: processRecord.level, classified: processRecord.classified, source: processRecord.source });
   if (opts.stopAfterPlan === true) {
     return {
@@ -1208,6 +1210,17 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       warnings,
       problems: [redirect],
     };
+  }
+
+  // A level chosen at the gate applies to the build only: research and spec are not redone, and the slot plan and risk check read the new level.
+  if (opts.gateLevel !== undefined && processRecord !== null && opts.gateLevel.level !== processRecord.level) {
+    const switched = switchLevelAtGate(processRecord, { level: opts.gateLevel.level, acceptLightRisk: opts.gateLevel.acceptLightRisk, at: new Date().toISOString(), limits: config.process.light });
+    if (!switched.ok) throw new UsageError(switched.message, { flag: "--level" });
+    await writeProcessLevel(opts.repoDir, switched.record);
+    await events.emit("process_level_decided", { level: switched.record.level, classified: switched.record.classified, source: switched.record.source, signals: switched.record.signals.map((s) => s.id) });
+    processRecord = switched.record;
+    processLevel = switched.record.level;
+    void measurements.setProcessLevel({ level: switched.record.level, classified: switched.record.classified, source: switched.record.source });
   }
 
   // The person approved the spec, and with it the test command shown in the TL;DR. Nothing executes it before this point.
