@@ -83,6 +83,8 @@ const DriveConfigShape = z.strictObject({
   chat_log_gitignored: z.boolean().default(true),
   /** Pause cleanly after completing this phase (1-based), instead of dispatching the next one; absent means run to completion. The pause is enforced by `runDrive`'s orchestration, not the pure decision core. */
   stop_after_phase: z.number().int().min(1).optional(),
+  /** Threaded into every phase's `RunConfig.process_level` by `buildPhaseRunConfig`; absent means full. */
+  process_level: z.enum(["light", "full"]).optional(),
 });
 
 /**

@@ -134,3 +134,25 @@ test("planTurnSequence row 7: {A: reviewer} only, B unpinned, produces the same 
   ]);
 });
 
+
+test("planTurnSequence light: one executor and one reviewer, the reviewer on the seat the full plan gives it", () => {
+  const light = planTurnSequence(baseConfig({ process_level: "light" }));
+  assert.deepEqual(light, [
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+    { archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false },
+  ]);
+});
+
+test("planTurnSequence light with role_pins: the same pin rules as full, and the executor is the sole remaining seat", () => {
+  const light = planTurnSequence(baseConfig({ process_level: "light", role_pins: { "claude-code": "reviewer" } }));
+  assert.deepEqual(light, [
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+    { archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false },
+  ]);
+});
+
+test("planTurnSequence: an absent or full process level gives the three-slot sequence unchanged", () => {
+  const absent = planTurnSequence(baseConfig());
+  assert.equal(absent.length, 3);
+  assert.deepEqual(planTurnSequence(baseConfig({ process_level: "full" })), absent);
+});

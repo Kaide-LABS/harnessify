@@ -357,3 +357,12 @@ test("a phase's spec size is replaced by the newest size, and spec text never re
   ]);
   assert.equal((await readFile(measurementsPath(repo, RUN_ID), "utf8")).includes(marker), false);
 });
+
+test("the process level is recorded in measurements.json with its level, classification and source", async (t) => {
+  const repo = await tempRepo(t);
+  const recorder = await MeasurementRecorder.open(repo, RUN_ID, "new", { now: clock(T0).now });
+  await recorder.setProcessLevel({ level: "light", classified: "light", source: "classifier" });
+  await recorder.flush();
+  const record = await readRecord(repo);
+  assert.deepEqual(record.process_level, { level: "light", classified: "light", source: "classifier" });
+});

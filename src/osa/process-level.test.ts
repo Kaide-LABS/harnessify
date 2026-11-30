@@ -259,3 +259,13 @@ test("a reply without a process assessment still parses, and a malformed one is 
 test("the process level file lives under the run's .osa directory", () => {
   assert.match(processLevelPath("C:/repo", "77777777-7777-4777-8777-777777777777"), /runs\/77777777-7777-4777-8777-777777777777\/process-level\.json$/);
 });
+
+test("the assessment reason and prompt text never reach the classification or the decision record (PHASE_5_SPEC.md, B2 test 7)", () => {
+  const marker = "MARKER-REASON-TEXT-5d19a0";
+  const classification = classifyProcessLevel({ prd: prd(), assessment: { ...LIGHT, reason: marker }, riskyPaths: [], limits: LIMITS });
+  const decision = decideProcessLevel(classification, { flag: null, config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" });
+  assert.equal(decision.ok, true);
+  if (!decision.ok) return;
+  const record = buildProcessLevelRecord({ runId: "3fa85f64-5717-4562-b3fc-2c963f66afa6", classification, decision, limits: LIMITS, declaredPaths: LIGHT.declaredPaths, decidedAt: "2026-11-30T10:00:00Z" });
+  assert.equal(JSON.stringify(record).includes(marker), false);
+});

@@ -283,6 +283,8 @@ export const ProcessLevelRecord = z.strictObject({
   signals: z.array(ProcessSignalSchema),
   acknowledgement: z.strictObject({ at: z.string().min(1), by: z.enum(["flag", "gate", "mcp"]), signals: z.array(z.string()) }).nullable(),
   limits: LightLimitsSchema.nullable(),
+  /** The intake's declared paths, the files a light build may touch; absent on records written before the risky-area check. */
+  declared_paths: z.array(z.string()).optional(),
   decided_at: z.string().min(1),
 });
 export type ProcessLevelRecord = z.infer<typeof ProcessLevelRecord>;
@@ -293,9 +295,10 @@ export function buildProcessLevelRecord(input: {
   readonly classification: Classification;
   readonly decision: Extract<LevelDecision, { ok: true }>;
   readonly limits: LightLimits;
+  readonly declaredPaths?: readonly string[];
   readonly decidedAt: string;
 }): ProcessLevelRecord {
-  const { runId, classification, decision, limits, decidedAt } = input;
+  const { runId, classification, decision, limits, declaredPaths, decidedAt } = input;
   const light = decision.level === "light";
   return {
     schema_version: 1,
@@ -307,6 +310,7 @@ export function buildProcessLevelRecord(input: {
     signals: classification.signals.map((s) => ({ id: s.id, points: s.points, detail: s.detail })),
     acknowledgement: decision.acknowledgement === null ? null : { at: decidedAt, by: decision.acknowledgement.by, signals: [...decision.acknowledgement.signals] },
     limits: light ? { ...limits } : null,
+    ...(declaredPaths !== undefined ? { declared_paths: [...declaredPaths] } : {}),
     decided_at: decidedAt,
   };
 }

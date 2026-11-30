@@ -13,6 +13,8 @@ import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, writeProcessLevel } from "./process-level.ts";
 import type { LevelRequest, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
+import { RISK_PATH_SIGNAL_PREFIX, acknowledgedRiskPaths, buildLightRiskCheck } from "./light-risk-check.ts";
+import type { PhaseRiskCheck } from "../dispatch/risk-check-types.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
 import { commitPaths, commitSummaries, gitVersion, revParse } from "../verify/git.ts";
@@ -539,19 +541,53 @@ async function settleProcessLevel(input: {
   readonly events: EventSink;
   readonly decide: boolean;
   readonly request: LevelRequest;
-}): Promise<ProcessLevelRecord | null> {
+}): Promise<{ readonly record: ProcessLevelRecord | null; readonly carriedFrom: ProcessLevel | null }> {
   if (!input.decide) {
     const read = await readProcessLevel(input.repoDir, input.runId);
     if (read.kind === "unreadable") throw new Error(`${read.path} exists but cannot be read (${read.message}); the run stops rather than guess its process level.`);
-    return read.kind === "ok" ? read.record : null;
+    return read.kind === "ok" ? carryOnProcessLevel(input, read.record) : { record: null, carriedFrom: null };
   }
   const classification = classifyProcessLevel({ prd: input.prd, assessment: input.assessment, riskyPaths: input.config.process.riskyPaths, limits: input.config.process.light });
   const decision = decideProcessLevel(classification, input.request);
   if (!decision.ok) throw new UsageError(decision.message, { flag: "--accept-light-risk" });
-  const record = buildProcessLevelRecord({ runId: input.runId, classification, decision, limits: input.config.process.light, decidedAt: new Date().toISOString() });
+  const record = buildProcessLevelRecord({
+    runId: input.runId,
+    classification,
+    decision,
+    limits: input.config.process.light,
+    declaredPaths: input.assessment?.declaredPaths ?? [],
+    decidedAt: new Date().toISOString(),
+  });
   await writeProcessLevel(input.repoDir, record);
   await input.events.emit("process_level_decided", { level: record.level, classified: record.classified, source: record.source, signals: record.signals.map((s) => s.id) });
-  return record;
+  return { record, carriedFrom: null };
+}
+
+/**
+ * A build carried on from a stop may switch its rest to full, never to light midway. Switching records `source: "gate"` and reports the level the
+ * carried-on phase started under, so that phase keeps its own slot plan.
+ */
+async function carryOnProcessLevel(
+  input: { readonly repoDir: string; readonly events: EventSink; readonly request: LevelRequest },
+  record: ProcessLevelRecord,
+): Promise<{ readonly record: ProcessLevelRecord; readonly carriedFrom: ProcessLevel | null }> {
+  if (input.request.flag === null || input.request.flag === record.level) return { record, carriedFrom: null };
+  if (input.request.flag === "light") {
+    throw new UsageError("A build already under way cannot switch to light. Carry on with --level full, or start a new run for light.", { flag: "--level" });
+  }
+  const updated: ProcessLevelRecord = { ...record, level: "full", source: "gate" };
+  await writeProcessLevel(input.repoDir, updated);
+  await input.events.emit("process_level_decided", { level: updated.level, classified: updated.classified, source: updated.source, signals: updated.signals.map((s) => s.id) });
+  return { record: updated, carriedFrom: record.level };
+}
+
+/** Stores the paths a person accepted at a risky-area stop, with the signal IDs that name them. */
+async function acknowledgeRiskPaths(repoDir: string, runId: string, paths: readonly string[], by: "flag" | "mcp"): Promise<void> {
+  const read = await readProcessLevel(repoDir, runId);
+  if (read.kind !== "ok") return;
+  const prior = read.record.acknowledgement?.signals ?? [];
+  const signals = [...prior, ...paths.map((path) => `${RISK_PATH_SIGNAL_PREFIX}${path}`)];
+  await writeProcessLevel(repoDir, { ...read.record, acknowledgement: { at: new Date().toISOString(), by, signals } });
 }
 
 async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
@@ -666,7 +702,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   }
   track.prdGenerated = prd;
   void measurements.endStage("intake", "ok");
-  const processRecord = await settleProcessLevel({
+  const settled = await settleProcessLevel({
     repoDir: opts.repoDir,
     runId,
     prd,
@@ -676,7 +712,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     decide: opts.fromDraft !== true,
     request: { flag: opts.level ?? null, config: config.process.level, acceptLightRisk: opts.acceptLightRisk === true, acknowledgedBy: opts.acceptLightRiskBy ?? "flag" },
   });
+  const processRecord = settled.record;
+  const carriedFrom = settled.carriedFrom;
   const processLevel: ProcessLevel = processRecord?.level ?? "full";
+  if (processRecord !== null) void measurements.setProcessLevel({ level: processRecord.level, classified: processRecord.classified, source: processRecord.source });
   if (opts.stopAfterPlan === true) {
     return {
       schema_version: 1,
@@ -1250,11 +1289,18 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...(config.providers.reviewerModel !== undefined ? { reviewer_model: config.providers.reviewerModel } : {}),
     ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
     ...(opts.stopAfterPhase !== undefined ? { stop_after_phase: opts.stopAfterPhase } : {}),
+    ...(processLevel === "light" ? { process_level: "light" as const } : {}),
   };
   const slotPlan = (): readonly TurnPlan[] =>
     planTurnSequence(
       buildPhaseRunConfig(
-        DriveConfig.parse({ ...sharedDriveSettings, driver_run_id: randomUUID(), starting_phase: 1, starting_spec_path: carried.spec.specPath }),
+        DriveConfig.parse({
+          ...sharedDriveSettings,
+          ...(carriedFrom === "light" ? { process_level: "light" as const } : {}),
+          driver_run_id: randomUUID(),
+          starting_phase: 1,
+          starting_spec_path: carried.spec.specPath,
+        }),
         1,
         carried.spec.specPath,
         false,
@@ -1471,6 +1517,24 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     warnings.push("This run's context has no acceptance-criteria mapping (it started before OSA checked it), so later phase specs are not checked.");
   }
 
+  const riskAcknowledged = acknowledgedRiskPaths(processRecord);
+  const riskInner =
+    processLevel === "light" && processRecord !== null
+      ? buildLightRiskCheck({ repoDir: opts.repoDir, riskyPaths: config.process.riskyPaths, declaredPaths: processRecord.declared_paths ?? [], acknowledgedPaths: riskAcknowledged })
+      : null;
+  const riskCheck: PhaseRiskCheck | null =
+    riskInner === null
+      ? null
+      : {
+          check: async (input) => {
+            const result = await riskInner.check(input);
+            if (result.ok || opts.resumeBuild !== true || opts.acceptLightRisk !== true) return result;
+            for (const path of result.paths) riskAcknowledged.add(path);
+            await acknowledgeRiskPaths(opts.repoDir, runId, result.paths, opts.acceptLightRiskBy ?? "flag");
+            return { ok: true };
+          },
+        };
+
   let driven: Awaited<ReturnType<typeof runDrive>>;
   try {
     driven =
@@ -1480,6 +1544,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
             ...(deps.drive ?? {}),
             ...(suiteGate !== null ? { suiteGate } : {}),
             ...(specCheck !== null ? { specCheck } : {}),
+            ...(riskCheck !== null ? { riskCheck } : {}),
+            ...(carriedFrom === "light" ? { resumedPhaseProcessLevel: "light" as const } : {}),
             runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
             hooks,
             ...(turnResume !== undefined ? { turnResume } : {}),
@@ -1615,6 +1681,8 @@ export function plainStop(_problems: readonly string[], exitCode: number): strin
       return "One AI tool passed along its private reasoning instead of just its results, which the build forbids, so it was stopped.";
     case ExitCode.TESTS_NOT_PASSED:
       return "The project's tests did not pass for a finished stage, even after one fix attempt, so the build stopped with its tests unverified. All work is kept and the build can be carried on.";
+    case ExitCode.LIGHT_RISK_STOP:
+      return "This build runs light, and a file changed in a risky area or outside the paths its intake declared, so the stage was not accepted and the build stopped. All work is kept. Carry on with full (--level full), or accept those paths (--accept-light-risk).";
     case ExitCode.AC_MAPPING_INCOMPLETE:
       return "The next stage's plan did not cover every acceptance criterion, even after one corrective attempt, so the build stopped. All work is kept and the build can be carried on once the plan is fixed.";
     case ExitCode.CONTINUITY_FAILED:

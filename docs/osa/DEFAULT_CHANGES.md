@@ -186,3 +186,49 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 - **Opt-out**: none.
 
 Also in Phase 4: the ledger's `purpose` field may be `"spec_fix"` (exit codes end at 27), and a continuity retry is now counted from the ledger, so a resumed phase cannot be given a second retry. A cut-off `fix` attempt is resumed exactly, instead of the reviewer being resumed over code it did not review.
+
+## Phase 5: process level (light or full)
+
+### 1. Every run is full unless the classifier earns light
+
+- **Previous behaviour**: every run used the full process: research at its configured limits, the spec, and three build turns per phase (two executors and a reviewer).
+- **New behaviour**: after intake, OSA classifies the run as `light` or `full` (`src/osa/process-level.ts`). Light is chosen only when every check passes: the intake assessment says light, small and easy to reverse with declared paths; the PRD has no risky assumption, a narrow scope and few criteria and in-scope lines; no risk keyword appears in the TL;DR, in-scope lines, criteria or constraints; and no declared path is risky or outside the repository. Any failed check is full, with its reason shown. The default is `process.level: "auto"`, which gives full unless those checks pass. The decision is written once to `.osa/runs/<id>/process-level.json` and shown before approval.
+- **Justification**: small, low-risk work can finish with less process, and the classifier can only make a run lighter when there is positive evidence. Uncertainty, disagreement and missing evidence all give full.
+- **Opt-out**: `process.level: "full"` in config or `--level full` on the command line (or `level: "full"` in MCP). A run with no decision record, including every run from before this change, is full.
+
+### 2. Light runs have capped research and fewer spec phases
+
+- **Previous behaviour**: research used `research.maxItems` for free items and the configured per-target source count, and the spec could plan any number of phases.
+- **New behaviour**: a light run uses `process.light` limits: `maxResearchItems` (3), `maxDocsTargets` (3), `maxSourcesPerTarget` (3), `maxPhases` (2). Caps cut the planned lists in plan order and record a warning; they never add items. The spec author is told the phase limit, and an over-long reply gets the spec stage's existing single retry. Full runs keep today's limits.
+- **Justification**: light work does not need the research and phase breadth of a full build, and capping it is where most of a light run's time goes.
+- **Opt-out**: a full run (see entry 1).
+
+### 3. A light phase has one executor turn and one reviewer turn
+
+- **Previous behaviour**: each phase ran two executor turns and a reviewer turn, with the suite gate before the review.
+- **New behaviour**: a light phase runs one executor slot and one reviewer slot. The executor is the seat whose diff the full plan's reviewer reviews, and the reviewer keeps the seat the full plan gives it, so reviewer independence is never lower than in a full run. Role pins apply as they do today, and the suite gate runs once after the executor, with its one bounded fix turn on that executor.
+- **Justification**: one executor and one independent reviewer is the minimum that keeps review independence, and it removes a turn per phase.
+- **Opt-out**: a full run (see entry 1).
+
+### 4. A light phase that touches a risky area stops before it is accepted (exit 28)
+
+- **Previous behaviour**: no check of which files a phase changed, beyond the phase's own tests and review.
+- **New behaviour**: after the reviewer record is CONTINUED and after the spec mapping check, a light phase's changed files are checked. A file is risky when it matches a built-in risky pattern (such as `migrations/`, `**/*.sql`, `package.json`, lockfiles, `.github/**`, auth paths), a configured `process.riskyPaths` pattern, or matches none of the paths the intake declared; `runs/` and `.osa/` are not checked. A risky file stops the phase before the acceptance suite with exit code 28 (`LIGHT_RISK_STOP`), all work kept, and at most 20 paths named. The person then carries on with `--level full`, or accepts the paths with `--accept-light-risk`.
+- **Justification**: a light run is the one place where a phase is accepted with less process, so a change to a risky area is the case that must still get the full treatment.
+- **Opt-out**: a full run never runs this check.
+
+### 5. New flags and MCP fields
+
+- **Previous behaviour**: no process-level flags.
+- **New behaviour**: `--level light|full` and `--accept-light-risk` (the latter requires `--level light` for a new run; on a carry-on it accepts the paths of a risky-area stop). The MCP start input gains `level` and `accept_light_risk`. Light over a classified full that has a risk signal needs an acknowledgement; without it the run refuses light before research, names the signals and runs nothing. A build already under way can switch to full on carry-on, never to light.
+- **Justification**: the person must be able to override the classifier in either direction, and a light risk must be acknowledged on the record.
+- **Opt-out**: do not pass the flags; the default is `auto`.
+
+### 6. Carry-over from Phase 4: Windows test commands
+
+- **Previous behaviour**: `DEFAULT_CHANGES.md` Phase 4 entry 4 described only the `.cmd` shim path.
+- **New behaviour**: that entry (corrected in this phase) describes both launches: on Windows `npm` runs as `node <install>\node_modules\npm\bin\npm-cli.js`, and other shims go through `cmd.exe`.
+- **Justification**: the entry must match the code it describes.
+- **Opt-out**: none.
+
+Also in Phase 5: the run's process level is recorded in `measurements.json` (`process_level`), the ledger and phase turns are unchanged, and resume-state records the process level for a run carried on at its gate. No new runtime dependency is added.

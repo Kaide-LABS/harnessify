@@ -162,6 +162,8 @@ export const MeasurementRecord = z.strictObject({
   osa_suite_runs: z.array(OsaSuiteRun),
   /** Byte sizes of each phase spec (phase 1 from the spec stage, later ones at the reviewer-time check). Optional so older records still load. */
   spec_sizes: z.array(z.strictObject({ phase: z.number().int().min(1), bytes: z.number().int().nonnegative() })).optional(),
+  /** The run's process level and where it came from (PHASE_5_SPEC.md, B2); absent means a run from before it was recorded, which is full. */
+  process_level: z.strictObject({ level: z.enum(["light", "full"]), classified: z.enum(["light", "full"]), source: z.enum(["classifier", "config", "flag", "gate"]) }).optional(),
   agent_test_reports: z.array(AgentTestReport),
   agent_reported_test_runs: z.array(AgentReportedTestRun),
   not_observable: z
@@ -427,6 +429,13 @@ export class MeasurementRecorder {
       const sizes = draft.spec_sizes ?? [];
       if (sizes.some((size) => size.phase === phase && size.bytes === bytes)) return false;
       draft.spec_sizes = [...sizes.filter((size) => size.phase !== phase), { phase, bytes }].sort((a, b) => a.phase - b.phase);
+      return true;
+    });
+  }
+
+  setProcessLevel(level: { readonly level: "light" | "full"; readonly classified: "light" | "full"; readonly source: "classifier" | "config" | "flag" | "gate" }): Promise<void> {
+    return this.update((draft) => {
+      draft.process_level = { level: level.level, classified: level.classified, source: level.source };
       return true;
     });
   }

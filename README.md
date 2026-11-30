@@ -314,6 +314,12 @@ New exit codes: `19` stopped at the confirmation after the spec (risky assumptio
 
 Every acceptance criterion of the locked PRD has a stable ID: `AC<n>` is the n-th item of its acceptance-criteria list. The spec author maps each ID to a phase in an "Acceptance-criteria mapping" section, and `context.md` lists every ID with its phase. OSA checks that mapping deterministically: the spec stage fails if an ID is not mapped to any phase, and after each later phase spec the reviewer writes, the same check runs. A reviewer whose next spec leaves an ID out gets one corrective attempt, and if that does not fix it the run stops with exit code 27 and all work kept. The check reads only IDs, never criterion text, and it does not judge the size of a spec.
 
+## Light and full process
+
+OSA chooses a process for each run. **Full** is today's process: the configured research, the spec, and two executor turns and a reviewer turn per phase. **Light** is used only when the classifier finds positive evidence that the work is small, easy to reverse, and touches no risky area. Light caps research (3 free items, 3 docs targets, 3 sources per target), limits the spec to 2 phases, and gives each phase one executor turn and one independent reviewer turn. The decision and its reasons are shown before approval and saved to `.osa/runs/<id>/process-level.json`.
+
+To override it, use `--level light` or `--level full` (or `level` in the MCP start input). Light for work the classifier flagged (a risk keyword, a risky assumption, or a risky path) needs an acknowledgement: `--accept-light-risk`, or `accept_light_risk` over MCP. The record stores the acknowledgement and the risky paths it covers. In a light run, a change to a risky area, or to a file outside the paths the intake declared, stops the phase with exit code 28 before it is accepted. Carry on with `--level full`, or with `--accept-light-risk` to accept those paths and keep the run light. Runs from before this change have no record and stay full.
+
 ## Measurements
 
 Each run also writes a local timing and test record to `.osa/runs/<run-id>/measurements.json`. It is never committed and holds no prompts, secrets or test output. How to read it and how to compare two versions fairly is in [docs/osa/MEASURING.md](docs/osa/MEASURING.md); changed defaults are listed in [docs/osa/DEFAULT_CHANGES.md](docs/osa/DEFAULT_CHANGES.md).

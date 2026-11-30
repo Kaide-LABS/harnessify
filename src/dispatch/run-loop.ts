@@ -40,6 +40,7 @@ import type { TurnLedgerEntry, TurnState } from "./turn-ledger.ts";
 import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
 import type { PhaseSpecCheck } from "./spec-check-types.ts";
+import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
@@ -184,6 +185,10 @@ export interface RunDispatchDeps {
    * Checks the next phase spec against the locked acceptance criteria once the reviewer's record is CONTINUED. Absent means no check, as before.
    */
   readonly specCheck?: PhaseSpecCheck;
+  /**
+   * Checks a light phase's changed files once its reviewer record is CONTINUED and before its acceptance suite runs. Absent, or a full run, means no check.
+   */
+  readonly riskCheck?: PhaseRiskCheck;
 }
 
 function buildSpecFixNote(nextSpecPath: string, unmapped: readonly string[]): string {
@@ -375,7 +380,6 @@ function lastExecutorBefore(plan: readonly TurnPlan[], slotIndex: number): numbe
   return -1;
 }
 
-/** True when this phase already had its one fix turn, in this process or in an earlier one (the ledger is the record across a resume). */
 /**
  * The slots whose continuity retry is already spent: a slot with more than one ordinary attempt (no `purpose`) for this phase run. Derived from
  * the ledger so a resumed phase cannot grant a second retry the budget no longer allows.
@@ -394,6 +398,7 @@ async function continuityRetriesSpent(config: RunConfig): Promise<Set<number>> {
   return slotsWithSpentRetry(ledger?.entries ?? [], config.run_id);
 }
 
+/** True when this phase already had its one fix turn, in this process or in an earlier one (the ledger is the record across a resume). */
 async function fixTurnRan(config: RunConfig): Promise<boolean> {
   const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
   return (ledger?.entries ?? []).some((entry) => entry.phase_run_id === config.run_id && entry.purpose === "fix");
@@ -829,7 +834,15 @@ async function runTurnLoop(
     return again.ok ? null : mappingFailed(again.problem);
   };
 
-  const finishPhase = async (): Promise<RunResult> => (await enforceNextSpecMapping()) ?? (await acceptAndFinish());
+  const enforceLightRisk = async (): Promise<RunResult | null> => {
+    const check = deps?.riskCheck;
+    if (check === undefined || config.process_level !== "light" || prevRecord === null) return null;
+    const result = await check.check({ phase: config.phase, baseSha: firstTurnHeadBefore ?? prevRecord.repo.head_before, headSha: prevRecord.repo.head_after });
+    if (result.ok) return null;
+    return { ok: false, exitCode: ExitCode.LIGHT_RISK_STOP, turns, halt: null, problems: [result.problem], warnings: [...warnings] };
+  };
+
+  const finishPhase = async (): Promise<RunResult> => (await enforceNextSpecMapping()) ?? (await enforceLightRisk()) ?? (await acceptAndFinish());
 
   // PHASE_10_SPEC.md §6.1: exactly once per run, before any turn is dispatched and therefore
   // before any chat-log file can exist -- a log written before its directory is ignored would be
