@@ -154,6 +154,27 @@ async function isResolvable(program: string, env: Readonly<Record<string, string
   return false;
 }
 
+/**
+ * Windows only. `npm` there is a `.cmd` shim that finds npm-cli through `%~dp0`; relaunched through `cmd.exe` with the project as the working
+ * directory, that resolves to the project and npm fails to start. So `npm` is run as `node <install>\node_modules\npm\bin\npm-cli.js <args>`,
+ * with the install taken from the `npm.cmd` the same PATH lookup finds, and the `node.exe` beside it as the shim itself would use. Anything
+ * else, and any install that does not have that layout, is returned unchanged. The pinned argv is not touched; this changes only the spawn.
+ */
+async function npmLaunch(program: string, args: readonly string[], env: Readonly<Record<string, string>>): Promise<{ command: string; args: readonly string[] }> {
+  const unchanged = { command: program, args };
+  if (process.platform !== "win32") return unchanged;
+  const name = program.toLowerCase();
+  if (name !== "npm" && name !== "npm.cmd") return unchanged;
+  for (const dir of envValue(env, "PATH").split(delimiter).filter((d) => d !== "")) {
+    if (!(await isFile(join(dir, "npm.cmd")))) continue;
+    const cli = join(dir, "node_modules", "npm", "bin", "npm-cli.js");
+    if (!(await isFile(cli))) return unchanged;
+    const nodeBeside = join(dir, "node.exe");
+    return { command: (await isFile(nodeBeside)) ? nodeBeside : process.execPath, args: [cli, ...args] };
+  }
+  return unchanged;
+}
+
 function classify(raw: RawInvocationResult | null, cancelled: boolean): SuiteRunResult {
   if (cancelled) return "cancelled";
   if (raw === null) return "could_not_start";
@@ -214,9 +235,10 @@ export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteO
   const before = await uncommittedSet(repoDir);
   let raw: RawInvocationResult | null = null;
   try {
+    const launch = await npmLaunch(program, args, env);
     raw = await (input.runProcessFn ?? runProcess)({
-      command: program,
-      args,
+      command: launch.command,
+      args: launch.args,
       cwd: repoDir,
       env,
       timeoutMs: pin.timeout_ms,

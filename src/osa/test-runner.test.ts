@@ -222,3 +222,70 @@ test("runTestSuite writes suite-output/.gitignore before the first log, and git 
   const status = await runProcess({ command: "git", args: ["status", "--porcelain"], cwd: dir, timeoutMs: 60_000 });
   assert.equal(status.stdout.includes("suite-output"), false);
 });
+
+async function npmProject(dir: string, testScript: string): Promise<void> {
+  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "fake-project", version: "1.0.0", scripts: { test: testScript, "check:ok": testScript } }), "utf8");
+  await writeFile(join(dir, "marker-ok.mjs"), "console.log('OSA-NPM-MARKER-OK');\n", "utf8");
+  await writeFile(join(dir, "marker-bad.mjs"), "console.log('OSA-NPM-MARKER-BAD');\nprocess.exit(4);\n", "utf8");
+}
+
+test("npm test runs a fake project's test script from another working directory: the marker is printed and the exit code is 0", { timeout: 60_000 }, async (t) => {
+  const dir = await repo(t);
+  await npmProject(dir, "node marker-ok.mjs");
+  assert.notEqual(process.cwd(), dir);
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(["npm", "test"], 50_000), kind: "baseline", phase: 0, phaseRunId: null });
+  const log = await readFile(join(dir, outcome.entry.output_log ?? "missing.log"), "utf8");
+  assert.ok(log.includes("OSA-NPM-MARKER-OK"), log);
+  assert.equal(outcome.entry.exit_code, 0, log);
+  assert.equal(outcome.entry.result, "passed");
+});
+
+test("npm run <script> also runs from the project folder", { timeout: 60_000 }, async (t) => {
+  const dir = await repo(t);
+  await npmProject(dir, "node marker-ok.mjs");
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(["npm", "run", "check:ok"], 50_000), kind: "baseline", phase: 0, phaseRunId: null });
+  const log = await readFile(join(dir, outcome.entry.output_log ?? "missing.log"), "utf8");
+  assert.ok(log.includes("OSA-NPM-MARKER-OK"), log);
+  assert.equal(outcome.entry.result, "passed");
+});
+
+test("npm test with a failing script is a failure with a non-zero exit code, not a pass", { timeout: 60_000 }, async (t) => {
+  const dir = await repo(t);
+  await npmProject(dir, "node marker-bad.mjs");
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(["npm", "test"], 50_000), kind: "baseline", phase: 0, phaseRunId: null });
+  const log = await readFile(join(dir, outcome.entry.output_log ?? "missing.log"), "utf8");
+  assert.ok(log.includes("OSA-NPM-MARKER-BAD"), log);
+  assert.notEqual(outcome.entry.exit_code, 0);
+  assert.equal(outcome.entry.result, "failed");
+});
+
+test("a non-npm program keeps its command line unchanged", async (t) => {
+  const dir = await repo(t);
+  const seen: Parameters<typeof runProcess>[0][] = [];
+  const spy: typeof runProcess = (o) => {
+    seen.push(o);
+    return runProcess({ ...o, command: process.execPath, args: ["-e", "0"] });
+  };
+  await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, "x.js", "--flag"]), kind: "baseline", phase: 0, phaseRunId: null, runProcessFn: spy });
+  assert.equal(seen[0]?.command, process.execPath);
+  assert.deepEqual(seen[0]?.args, ["x.js", "--flag"]);
+});
+
+test("npm: Windows runs npm-cli through node with the pinned arguments; elsewhere the command line is unchanged", async (t) => {
+  const dir = await repo(t);
+  const seen: Parameters<typeof runProcess>[0][] = [];
+  const spy: typeof runProcess = (o) => {
+    seen.push(o);
+    return runProcess({ ...o, command: process.execPath, args: ["-e", "0"] });
+  };
+  await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(["npm", "run", "check:ok"]), kind: "baseline", phase: 0, phaseRunId: null, runProcessFn: spy });
+  const call = seen[0];
+  if (process.platform === "win32") {
+    assert.match(call?.command ?? "", /node(\.exe)?$/i);
+    assert.match(call?.args[0] ?? "", /node_modules[\\/]npm[\\/]bin[\\/]npm-cli\.js$/);
+    assert.deepEqual(call?.args.slice(1), ["run", "check:ok"]);
+  } else {
+    assert.equal(call?.command, "npm");
+    assert.deepEqual(call?.args, ["run", "check:ok"]);
+  }
+});
