@@ -113,6 +113,8 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
 
 The test command is the project's own: `tests.command` if you set one, otherwise detected from `package.json` `scripts.test` or the pytest, go and cargo markers. It is shown in the approval summary and runs only after you approve. Once approved it runs once on the starting commit as a baseline, so an existing failure is reported as pre-existing (`tests.baseline: false` turns this off). Each run is limited to `tests.timeoutMs` (30 minutes by default) and its whole process tree is stopped at that limit; no output-silence limit applies. OSA secrets and provider credentials are removed from its environment. Set `tests.detect: false` to stop detection, in which case tests are reported as unverified.
 
+Before each phase's review, OSA runs the approved command itself, once for each state of the code, and tells the reviewer the result and the commit it was run on; a phase is accepted only on a pass for the code being accepted. A failing run gets one fix turn from the existing retry budget; if it still does not pass, the run stops with exit code 26 (`TESTS_NOT_PASSED`), all work is kept, and carrying the build on runs the tests again. A project with no command, or one OSA cannot determine, is reported as "tests unverified", never as passed. Agents are asked to run only the tests relevant to the files they change. See `docs/osa/DEFAULT_CHANGES.md` (Phase 3) and `docs/osa/MEASURING.md`.
+
 ### Build-turn monitoring
 
 A build turn is no longer cut off at a fixed time. It is stopped only after `providers.turnStallMs` (default 600000 = 10 minutes) with no sign of life, or when it reaches `providers.turnTimeoutMs`.

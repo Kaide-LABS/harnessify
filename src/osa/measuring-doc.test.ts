@@ -57,6 +57,25 @@ test("docs/osa/DEFAULT_CHANGES.md has a Phase 2 section that names tests.timeout
   assert.match(phase2, /Opt-out/);
 });
 
+test("docs/osa/DEFAULT_CHANGES.md has a Phase 3 section with previous behaviour, new behaviour, justification and opt-out for each change", async () => {
+  const doc = await text("docs/osa/DEFAULT_CHANGES.md");
+  assert.match(doc, /^## Phase 3\b/m);
+  const phase3 = doc.slice(doc.search(/^## Phase 3\b/m));
+  const entries = phase3.split(/^### /m).slice(1);
+  assert.ok(entries.length >= 7, "Phase 3 lists its changes");
+  for (const entry of entries) {
+    for (const label of ["Previous behaviour", "New behaviour", "Justification", "Opt-out"]) {
+      assert.ok(entry.includes(`**${label}**`), `"${entry.split("\n")[0] ?? ""}" has ${label}`);
+    }
+  }
+  for (const phrase of ["TESTS_NOT_PASSED", "exit code 26", "suite-output/.gitignore", "Tests:", "once per code state", "tests.detect: false"]) {
+    assert.ok(phase3.includes(phrase), `Phase 3 mentions "${phrase}"`);
+  }
+  const measuring = await text("docs/osa/MEASURING.md");
+  for (const phrase of ["per_phase_full_suite", "stale", 'kind: "phase"']) assert.ok(measuring.includes(phrase), `MEASURING.md mentions ${phrase}`);
+  assert.ok((await text("README.md")).includes("TESTS_NOT_PASSED"), "the README names TESTS_NOT_PASSED");
+});
+
 test("the README points to the measurement documents", async () => {
   const readme = await text("README.md");
   assert.ok(readme.includes("docs/osa/MEASURING.md"));
@@ -64,7 +83,7 @@ test("the README points to the measurement documents", async () => {
 });
 
 test("no decision code imports the measurement module: only the recorder, its tests and the pipeline that writes it", async () => {
-  const allowed = new Set(["src/osa/measurements.ts", "src/osa/measurements.test.ts", "src/osa/measurements-compat.test.ts", "src/osa/measurements-e2e.test.ts", "src/osa/test-command-e2e.test.ts", "src/osa/measuring-doc.test.ts", "src/osa/pipeline.ts"]);
+  const allowed = new Set(["src/osa/measurements.ts", "src/osa/measurements.test.ts", "src/osa/measurements-compat.test.ts", "src/osa/measurements-e2e.test.ts", "src/osa/test-command-e2e.test.ts", "src/osa/phase3-e2e.test.ts", "src/osa/measuring-doc.test.ts", "src/osa/pipeline.ts"]);
   const files = (await readdir(join(ROOT, "src"), { recursive: true })).filter((f) => f.endsWith(".ts"));
   const importers: string[] = [];
   for (const file of files) {
