@@ -6,7 +6,7 @@
 
 import { lstat, mkdir, readdir, realpath, rmdir, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { InternalError } from "../domain/errors.ts";
 import { ensureWorktreeRegistry, readWorktreeRegistry, recordWorktreeEntry } from "../dispatch/worktree-registry.ts";
 import type { WorktreeEntry, WorktreeState } from "../dispatch/worktree-registry.ts";
@@ -24,6 +24,12 @@ async function git(cwd: string, args: readonly string[]) {
 
 function firstLine(text: string): string {
   return text.trim().split(/\r?\n/)[0] ?? "";
+}
+
+/** git prints progress ("Preparing worktree ...") before its own error line, so the error is the first `fatal:` or `error:` line. */
+function gitErrorLine(text: string): string {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  return lines.find((line) => /^(fatal|error):/.test(line)) ?? lines[0] ?? "";
 }
 
 /** A path as a comparable string: forward slashes, no trailing separator, case-folded on Windows. */
@@ -158,7 +164,12 @@ export async function createPartWorktree(
   await recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, "intended", null));
   if (hooks.afterIntent !== undefined) await hooks.afterIntent();
   const added = await git(input.repoDir, ["worktree", "add", "-b", branch, path, input.baseSha]);
-  if (added.exitCode !== 0) return { created: false, reason: `git worktree add failed: ${firstLine(added.stderr)}` };
+  if (added.exitCode !== 0) {
+    const reason = `git worktree add failed: ${gitErrorLine(added.stderr)}`;
+    const state: WorktreeState = (await exists(path)) ? "kept" : "removed";
+    await recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, state, reason));
+    return { created: false, reason };
+  }
   await recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, "created", null));
   return { created: true, path, branch, warnings: resolved.warnings };
 }
@@ -178,19 +189,23 @@ function entry(part: string, path: string, branch: string, baseSha: string, stat
   return { part, path, branch, base_sha: baseSha, state, reason, updated_at: new Date().toISOString() };
 }
 
-/** Removes the link itself, never what it points at: a symlink or a junction is unlinked, or removed with rmdir when it is a directory link. */
-async function removeLinksUnder(dir: string): Promise<void> {
+/**
+ * Removes the links under `dir` that git does not track: a symlink is unlinked, a junction removed with rmdir. A tracked link is left for
+ * `git worktree remove`, because removing it here would delete a file git tracks before git is asked.
+ */
+async function removeLinksUnder(root: string, dir: string, tracked: ReadonlySet<string>): Promise<void> {
   for (const name of await readdir(dir)) {
     const path = join(dir, name);
     const info = await lstat(path);
     if (info.isSymbolicLink()) {
+      if (tracked.has(relative(root, path).split(sep).join("/"))) continue;
       try {
         await unlink(path);
       } catch {
         await rmdir(path);
       }
     } else if (info.isDirectory()) {
-      await removeLinksUnder(path);
+      await removeLinksUnder(root, path, tracked);
     }
   }
 }
@@ -221,8 +236,11 @@ export async function removePartWorktree(input: { readonly repoDir: string; read
   if (count > 0) return keep(`the part branch has ${String(count)} commit(s) not on the phase branch`);
 
   if (await exists(input.path)) {
+    const listing = await git(input.path, ["ls-files", "-z"]);
+    if (listing.exitCode !== 0) return keep(`git ls-files failed in the worktree: ${firstLine(listing.stderr)}`);
+    const tracked = new Set(listing.stdout.split("\0").filter((p) => p !== ""));
     try {
-      await removeLinksUnder(input.path);
+      await removeLinksUnder(input.path, input.path, tracked);
     } catch (err) {
       return keep(`a link in the worktree could not be removed: ${err instanceof Error ? err.message : String(err)}`);
     }

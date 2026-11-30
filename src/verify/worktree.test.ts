@@ -9,6 +9,7 @@ import { basename, dirname, join } from "node:path";
 import { tempGitRepo } from "../osa/fixtures.test.ts";
 import { readWorktreeRegistry } from "../dispatch/worktree-registry.ts";
 import { runProcess } from "../util/exec.ts";
+import { worktreeRunPrefix } from "../util/paths.ts";
 import { createPartWorktree, listWorktrees, reconcileWorktrees, removePartWorktree, repositoryHasSubmodules, resolveWorktreeRoot } from "./worktree.ts";
 
 const RUN = "11111111-2222-4333-8444-555555555555";
@@ -224,4 +225,60 @@ test("a registry that exists but does not parse is never overwritten", async () 
   await writeFile(registryPath, "{ not json", "utf8");
   await assert.rejects(createPartWorktree({ repoDir, root: join(scratch, "wt"), runId: RUN, part: "x", baseSha }), /not valid JSON|not overwritten/);
   assert.equal(await readFile(registryPath, "utf8"), "{ not json");
+});
+
+test("a git worktree add that git refuses after the intent is recorded as removed with git's line when nothing is at the path", async () => {
+  const { repoDir, scratch, baseSha } = await fixture();
+  const branch = `osa/${worktreeRunPrefix(RUN)}/part-refused`;
+  const refused = await createPartWorktree({ repoDir, root: join(scratch, "wt"), runId: RUN, part: "refused", baseSha }, {
+    afterIntent: () => git(repoDir, ["branch", branch, baseSha]).then(() => undefined),
+  });
+  assert.equal(refused.created, false);
+  assert.match(refused.created ? "" : refused.reason, /git worktree add failed: .*already exists/);
+  const entry = (await readWorktreeRegistry(repoDir, RUN))?.entries.find((e) => e.part === "refused");
+  assert.equal(entry?.state, "removed", "the entry is not left intended");
+  assert.match(entry?.reason ?? "", /already exists/);
+  assert.equal((await reconcileWorktrees(repoDir, RUN)).recordedMissing.some((e) => e.part === "refused"), false);
+  assert.equal(await git(repoDir, ["rev-parse", "--verify", `refs/heads/${branch}`]), baseSha, "the branch that git would not replace is kept");
+});
+
+test("a git worktree add that git refuses with something at the path records the entry as kept and deletes nothing", async () => {
+  const { repoDir, scratch, baseSha } = await fixture();
+  const root = join(scratch, "wt");
+  const path = join(root, "blocked");
+  const refused = await createPartWorktree({ repoDir, root, runId: RUN, part: "blocked", baseSha }, {
+    afterIntent: () => writeFile(path, "someone's file\n", "utf8"),
+  });
+  assert.equal(refused.created, false);
+  assert.match(refused.created ? "" : refused.reason, /git worktree add failed/);
+  const entry = (await readWorktreeRegistry(repoDir, RUN))?.entries.find((e) => e.part === "blocked");
+  assert.equal(entry?.state, "kept");
+  assert.match(entry?.reason ?? "", /already exists|fatal/);
+  assert.equal(await readFile(path, "utf8"), "someone's file\n", "nothing at the path is deleted");
+});
+
+test("(a) a tracked file symlink in the part's commit is left to git: OSA does not remove it, and the worktree is removed (skipped where git checks symlinks out as plain files)", async (t) => {
+  const { repoDir, scratch, phaseBranch } = await fixture();
+  await writeFile(join(repoDir, "target.txt"), "the target\n", "utf8");
+  try {
+    await symlink("target.txt", join(repoDir, "flink"));
+  } catch {
+    t.skip("this platform refuses to create a symbolic link");
+    return;
+  }
+  await git(repoDir, ["add", "flink", "target.txt"]);
+  await git(repoDir, ["commit", "-m", "track a symlink"]);
+  const baseSha = await git(repoDir, ["rev-parse", "HEAD"]);
+  const created = await createPartWorktree({ repoDir, root: join(scratch, "wt"), runId: RUN, part: "tracked", baseSha });
+  assert.equal(created.created, true, created.created ? "" : created.reason);
+  if (!created.created) return;
+  if (!(await lstat(join(created.path, "flink"))).isSymbolicLink()) {
+    t.skip("git checked the symlink out as a plain file on this platform");
+    return;
+  }
+  const removed = await removePartWorktree({ repoDir, runId: RUN, path: created.path, branch: created.branch, phaseBranch });
+  assert.equal(removed.removed, true, removed.removed ? "" : removed.reason);
+  assert.equal(await exists(created.path), false, "the worktree is gone");
+  assert.equal((await readWorktreeRegistry(repoDir, RUN))?.entries.find((e) => e.part === "tracked")?.state, "removed");
+  assert.equal(await readFile(join(repoDir, "target.txt"), "utf8"), "the target\n", "the symlink's target is untouched");
 });
