@@ -43,7 +43,7 @@ export function buildLightRiskCheck(input: LightRiskCheckInput): PhaseRiskCheck 
         paths: offending,
         problem:
           `Phase ${String(phase)} was built as a light run, and it changed ${String(offending.length)} file(s) in a risky area or outside the paths its intake declared: ` +
-          `${named}${more}. The phase is not accepted and all work is kept. Carry on with full (--level full), or accept these paths (--accept-light-risk).`,
+          `${named}${more}. The phase is not accepted and all work is kept. Carry on with full (osa_build with level "full"), or accept these paths (osa_build with accept_light_risk: true).`,
       };
     },
   };

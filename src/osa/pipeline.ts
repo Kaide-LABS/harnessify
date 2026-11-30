@@ -995,7 +995,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
       testCommandLines: describeTestCommand(pin),
-      processLevelLines: processLevelTldrLines(processRecord),
+      processLevelLines: [...processLevelTldrLines(processRecord), ...(config.build.parallel.enabled ? [SEQUENTIAL_BUILD_WARNING] : [])],
     });
 
     if ("stop" in tldrResult) {
@@ -1221,7 +1221,12 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     processRecord = switched.record;
     processLevel = switched.record.level;
     void measurements.setProcessLevel({ level: switched.record.level, classified: switched.record.classified, source: switched.record.source });
+    const specPhases = carried.spec.totalPhases;
+    if (switched.record.level === "light" && specPhases > config.process.light.maxPhases) {
+      warnings.push(`The spec has ${String(specPhases)} phases, more than the light limit of ${String(config.process.light.maxPhases)} (process.light.maxPhases). The spec is not redone, so all ${String(specPhases)} phases run light.`);
+    }
   }
+  if (processLevel === "light" && (processRecord?.declared_paths ?? []).length === 0) warnings.push(LIGHT_NO_PATHS_WARNING);
 
   // The person approved the spec, and with it the test command shown in the TL;DR. Nothing executes it before this point.
   if (testPin !== null && testPin.argv !== null && !testPin.approved) {
@@ -1677,8 +1682,10 @@ export function firstBullet(summary: string): string {
   return (m?.[1] ?? "see the stage summary").trim().slice(0, 200);
 }
 
-/** Shown when `build.parallel.enabled` is set: parallel parts are not available yet, so the build stays sequential (PHASE_6_SPEC.md, B4a). */
-export const SEQUENTIAL_BUILD_WARNING = "Parallel parts are not available in this version; the build runs sequentially.";
+/** Shown in the approval TL;DR and the run warnings when `build.parallel.enabled` is set: parallel parts are not available, so the build stays sequential (PHASE_7_SPEC.md). */
+export const SEQUENTIAL_BUILD_WARNING = "Parallel parts: requested in config, not available in this version (see docs/osa/PARALLEL_PARTS.md); the build runs one phase at a time.";
+
+const LIGHT_NO_PATHS_WARNING = "This light build declares no paths, so the first phase that changes any file will stop for the person at the risky-area check.";
 
 /**
  * A plain-language reason for a stopped build, chosen by what KIND of failure it was (the exit code), never by pasting

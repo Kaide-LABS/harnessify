@@ -30,7 +30,7 @@ import { resolveAssumptions } from "../../osa/assumptions.ts";
 import { PrdLockRecord, prdLockRecordPath } from "../../osa/lock.ts";
 import { readProcessLevel, switchLevelAtGate } from "../../osa/process-level.ts";
 import type { ProcessLevel } from "../../osa/process-level.ts";
-import { LightLimitsSchema } from "../../domain/osa-config.ts";
+import { loadOsaConfig } from "../../util/config-file.ts";
 import { buildFreshnessWarning } from "../../verify/build-stamp.ts";
 import { runCancelScope } from "../../util/exec.ts";
 import { osaDir } from "../../util/paths.ts";
@@ -783,7 +783,8 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
   if (gate !== undefined && input.level !== undefined) {
     const read = await readProcessLevel(input.repo_dir, input.run_id);
     if (read.kind !== "ok") return { refusal: `The process level record for run ${input.run_id} is missing or unreadable, so the level cannot be switched. Nothing was built.` };
-    const switched = switchLevelAtGate(read.record, { level: input.level, acceptLightRisk: input.accept_light_risk === true, at: new Date().toISOString(), limits: read.record.limits ?? LightLimitsSchema.parse({}) });
+    const config = deps.pipeline?.config ?? (await loadOsaConfig(input.repo_dir)).config;
+    const switched = switchLevelAtGate(read.record, { level: input.level, acceptLightRisk: input.accept_light_risk === true, at: new Date().toISOString(), limits: config.process.light });
     if (!switched.ok) return { refusal: `${switched.message} Nothing was built.` };
     gateLevel = { level: input.level, acceptLightRisk: input.accept_light_risk === true };
   }

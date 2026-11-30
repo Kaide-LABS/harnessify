@@ -62,6 +62,19 @@ test("light risk check: a migration file stops the phase and names the path", as
   });
 });
 
+test("light risk check: the stop names osa_build for carrying on, not the command-line flags", async () => {
+  await withRepo(["migrations/001.sql"], async (dir, base, head) => {
+    const check = buildLightRiskCheck({ repoDir: dir, riskyPaths: [], declaredPaths: ["migrations/**"], acknowledgedPaths: new Set() });
+    const result = await check.check({ phase: 1, baseSha: base, headSha: head });
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.match(result.problem, /osa_build with level "full"/);
+      assert.match(result.problem, /osa_build with accept_light_risk: true/);
+      assert.doesNotMatch(result.problem, /--accept-light-risk|--level full/);
+    }
+  });
+});
+
 test("light risk check: a changed file outside the declared paths stops the phase", async () => {
   await withRepo(["docs/notes.md"], async (dir, base, head) => {
     const check = buildLightRiskCheck({ repoDir: dir, riskyPaths: [], declaredPaths: ["src/**"], acknowledgedPaths: new Set() });

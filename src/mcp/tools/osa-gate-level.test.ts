@@ -118,6 +118,22 @@ test("a switch to light over flagged work is refused without the acknowledgement
   await waitForJobs();
 });
 
+test("a gate switch to light uses the config's light limits, and the record written at the gate carries them", async () => {
+  const repoDir = await tempGitRepo();
+  const seen: Seen[] = [];
+  const shared = depsFor(prdWith({ assessment: null }), repoDir, seen);
+  const deps: OsaToolDeps = { pipeline: { ...shared.pipeline, config: OsaConfig.parse({ process: { light: { maxPhases: 1 } } }) } };
+  const { runId, sha } = await waitingAtGate(repoDir, deps);
+
+  const released = await startOsaBuild({ repo_dir: repoDir, run_id: runId, spec_sha256: sha, decision: "lock", accept_risky_assumptions: false, level: "light" }, deps);
+  assert.ok(!("refusal" in released) && released.status === "started", JSON.stringify(released));
+  await waitForJobs();
+
+  const record = JSON.parse(await readFile(processLevelPath(repoDir, runId), "utf8")) as { level: string; limits: { maxPhases: number } | null };
+  assert.equal(record.level, "light");
+  assert.equal(record.limits?.maxPhases, 1);
+});
+
 test("with the acknowledgement the same switch is recorded with who gave it, and the phases run light", async () => {
   const repoDir = await tempGitRepo();
   const seen: Seen[] = [];
