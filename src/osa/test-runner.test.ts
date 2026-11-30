@@ -289,3 +289,11 @@ test("npm: Windows runs npm-cli through node with the pinned arguments; elsewher
     assert.deepEqual(call?.args, ["run", "check:ok"]);
   }
 });
+
+test("Windows: a real npm test whose script is node --version passes", { timeout: 90_000, skip: process.platform !== "win32" }, async (t) => {
+  const dir = await repo(t);
+  await npmProject(dir, "node --version");
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(["npm", "test"], 80_000), kind: "baseline", phase: 0, phaseRunId: null });
+  const log = await readFile(join(dir, outcome.entry.output_log ?? "missing.log"), "utf8");
+  assert.equal(outcome.entry.result, "passed", log);
+});

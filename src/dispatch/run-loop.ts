@@ -364,6 +364,24 @@ function lastExecutorBefore(plan: readonly TurnPlan[], slotIndex: number): numbe
 }
 
 /** True when this phase already had its one fix turn, in this process or in an earlier one (the ledger is the record across a resume). */
+/**
+ * The slots whose continuity retry is already spent: a slot with more than one ordinary attempt (no `purpose`) for this phase run. Derived from
+ * the ledger so a resumed phase cannot grant a second retry the budget no longer allows.
+ */
+export function slotsWithSpentRetry(entries: readonly Pick<TurnLedgerEntry, "phase_run_id" | "slot_index" | "purpose">[], phaseRunId: string): Set<number> {
+  const counts = new Map<number, number>();
+  for (const entry of entries) {
+    if (entry.phase_run_id !== phaseRunId || entry.purpose !== undefined) continue;
+    counts.set(entry.slot_index, (counts.get(entry.slot_index) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, n]) => n > 1).map(([slot]) => slot));
+}
+
+async function continuityRetriesSpent(config: RunConfig): Promise<Set<number>> {
+  const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
+  return slotsWithSpentRetry(ledger?.entries ?? [], config.run_id);
+}
+
 async function fixTurnRan(config: RunConfig): Promise<boolean> {
   const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
   return (ledger?.entries ?? []).some((entry) => entry.phase_run_id === config.run_id && entry.purpose === "fix");
@@ -660,7 +678,7 @@ async function runTurnLoop(
   let prevRecord: HandoffRecord | null = null;
   let firstTurnHeadBefore: string | null = null;
   const gate = deps?.suiteGate;
-  const continuityRetried = new Set<number>();
+  const continuityRetried = await continuityRetriesSpent(config);
 
   const notPassedResult = (verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunResult => ({
     ok: false,

@@ -161,3 +161,11 @@ test("AC27: the spec author and the non-final reviewer instructions ask for beha
   }
   assert.doesNotMatch(buildArtifactProductionInstructions("runs/x/spec/PHASE_3_SPEC.md", true), /near-code/);
 });
+
+test("AC26: context.md must list every criterion at least once, even when the phase specs cover them", async () => {
+  const contextMissingAc2 = FAKE_SPEC_REPLY.replace("| AC2 | 1 |\n", "");
+  await assert.rejects(
+    runSpecStage({ ...base(), repoDir: await tempGitRepo(), textCall: scriptedTextCall([contextMissingAc2, contextMissingAc2]).call }),
+    (e: unknown) => e instanceof StageError && /context\.md does not list these acceptance criteria[\s\S]*AC2/.test(e.message),
+  );
+});

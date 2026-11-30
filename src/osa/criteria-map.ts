@@ -137,6 +137,13 @@ export function parseMappingSection(markdown: string, kind: MappingKind): Mappin
   return { found, rows, malformed };
 }
 
+/** The criterion IDs context.md lists in its mapping section, in any phase. Pure. */
+export function contextListedIds(context: string): Set<number> {
+  const listed = new Set<number>();
+  for (const row of parseMappingSection(context, "context").rows) for (const id of row.ids) listed.add(id);
+  return listed;
+}
+
 /**
  * Checks that every criterion AC1..AC<criteriaCount> is covered at `upTo`: by a written phase spec (j <= upTo) that lists it, or by
  * context.md mapping it to a later phase. Ignores malformed lines, so they can only make the result fail. Pure.

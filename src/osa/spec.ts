@@ -10,7 +10,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { StageError } from "../domain/errors.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
-import { checkCoverage, type CoverageResult } from "./criteria-map.ts";
+import { checkCoverage, contextListedIds, criterionIds, type CoverageResult } from "./criteria-map.ts";
 import { plannerSeatOf } from "./seats.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import type { DocsReport } from "../research/docs.ts";
@@ -158,6 +158,12 @@ export function assertTwoParts(specMd: string): void {
   }
 }
 
+function assertContextListsAll(contextMd: string, criteriaCount: number): void {
+  const listed = contextListedIds(contextMd);
+  const missing = criterionIds(criteriaCount).filter((_, i) => !listed.has(i + 1));
+  if (missing.length > 0) throw new StageError(`context.md does not list these acceptance criteria in its mapping section: ${missing.join(", ")}.`);
+}
+
 function describeCoverage(coverage: Extract<CoverageResult, { ok: false }>): string {
   const parts: string[] = [];
   if (coverage.unmapped.length > 0) parts.push(`The spec does not map these acceptance criteria to any phase: ${coverage.unmapped.join(", ")}.`);
@@ -258,6 +264,7 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
         upTo: 1,
       });
       if (!coverage.ok) throw new StageError(describeCoverage(coverage));
+      assertContextListsAll(parsed.contextMd, input.acceptanceCriteria.length);
       await assertNoPlantedDirectives(`${parsed.specMd}
 ${parsed.contextMd}`, input.prdMarkdown, input.events);
     } catch (err) {
