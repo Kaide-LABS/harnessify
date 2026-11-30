@@ -119,6 +119,10 @@ export const BuildInput = z.strictObject({
    * refused the resume because it could not show those commits are the turn's (the refusal lists them and gives this id). Never set it without the person's review.
    */
   accept_cut_off_head: z.string().trim().regex(/^[0-9a-f]{40,64}$/, "must be the full commit id as git prints it (lower-case hex)").optional(),
+  /** Carrying on a build stopped at a light run's risky-area check: "full" keeps the rest of the build full. "light" is refused: a build under way never switches to light. */
+  level: z.enum(["light", "full"]).optional(),
+  /** Carrying on a build stopped at a light run's risky-area check: accepts exactly the paths that stopped it, for the phase that stopped. */
+  accept_light_risk: z.boolean().optional(),
 });
 export type BuildInput = z.input<typeof BuildInput>;
 
@@ -548,7 +552,7 @@ async function cancelledResumableState(repoDir: string, runId: string): Promise<
  * Starts the pipeline for a run as a background job of this process and records its result when it ends. With `resume`, the pipeline skips intake,
  * research and spec and carries on from the post-spec gate using the state saved there (see osa/resume-state.ts).
  */
-function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly resumeSessionId?: string; readonly resumeAcceptHead?: string; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
+function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly resumeSessionId?: string; readonly resumeAcceptHead?: string; readonly level?: "full"; readonly acceptLightRisk?: boolean; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
   const run = a.deps.run ?? runOsaCommand;
   const startedAt = new Date().toISOString();
   const resultPath = `${runDir(a.repoDir, a.runId)}/mcp-result.json`;
@@ -576,6 +580,8 @@ function launchRunJob(a: { readonly repoDir: string; readonly runId: string; rea
         ...(a.acceptedAssumptions !== undefined ? { acceptedAssumptions: a.acceptedAssumptions } : {}),
         ...(a.assumptionCorrections !== undefined ? { assumptionCorrections: a.assumptionCorrections } : {}),
         ...(a.stopAfterPhase !== undefined ? { stopAfterPhase: a.stopAfterPhase } : {}),
+        ...(a.level !== undefined ? { level: a.level } : {}),
+        ...(a.acceptLightRisk === true ? { acceptLightRisk: true, acceptLightRiskBy: "mcp" as const } : {}),
       };
       const withAnswers = Object.keys(a.request.answers ?? {}).length > 0 ? { ...baseOpts, answers: a.request.answers } : baseOpts;
       // The build decision may arrive after this pipeline is already waiting at the gate (see LateBuildOptions): those three options are read live.
@@ -724,7 +730,11 @@ export async function startOsaSpec(input: SpecInput, deps: OsaToolDeps = {}): Pr
  * cannot be applied to a spec that changed after it was shown. "lock" lets the pipeline carry on into the build in the same background job.
  */
 export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): Promise<BuildOutput | { readonly refusal: string }> {
+  if (input.level === "light") return { refusal: "A build already under way cannot switch to light. Carry it on with level \"full\", or start a new run for light. Nothing was built." };
   const gate = pendingGates.get(input.run_id);
+  if (gate !== undefined && (input.level !== undefined || input.accept_light_risk === true)) {
+    return { refusal: "level and accept_light_risk apply only to a build carried on from a light run's risky-area stop; this build is still waiting at the approval gate, so they are not applied. Nothing was built." };
+  }
   // No gate in memory: the run may have been lost to a server restart while it waited, with its spec and saved state on disk. It is then carried on
   // from the gate, in a new job, instead of being redone.
   const lostAtGate = gate === undefined ? await resumableState(input.repo_dir, input.run_id) : null;
@@ -789,7 +799,7 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     if (erroredBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.errored.json`);
     if (pausedBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.paused.json`);
     await writeStoredCorrections(input.repo_dir, input.run_id, corrections);
-    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, ...(input.session_id !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeSessionId: input.session_id } : {}), ...(input.accept_cut_off_head !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeAcceptHead: input.accept_cut_off_head } : {}), acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
+    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, ...(input.session_id !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeSessionId: input.session_id } : {}), ...(input.accept_cut_off_head !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeAcceptHead: input.accept_cut_off_head } : {}), acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), ...(input.level === "full" ? { level: "full" as const } : {}), ...(input.accept_light_risk === true ? { acceptLightRisk: true } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
   }
   const finishedBefore = resumedBuild !== null ? await lastFinishedPhase(input.repo_dir, input.run_id) : (erroredBuild?.lastFinished ?? pausedBuild?.lastFinished ?? 0);
   const buildCarriedOn = resumedBuild !== null || erroredBuild !== null || pausedBuild !== null;

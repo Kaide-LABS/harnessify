@@ -283,8 +283,16 @@ export const ProcessLevelRecord = z.strictObject({
   signals: z.array(ProcessSignalSchema),
   acknowledgement: z.strictObject({ at: z.string().min(1), by: z.enum(["flag", "gate", "mcp"]), signals: z.array(z.string()) }).nullable(),
   limits: LightLimitsSchema.nullable(),
-  /** The intake's declared paths, the files a light build may touch; absent on records written before the risky-area check. */
+  /**
+   * The intake's declared paths, the files a light build may touch. Optional: absent on records written before the risky-area check (Phase 5),
+   * and such a record still parses.
+   */
   declared_paths: z.array(z.string()).optional(),
+  /**
+   * The unresolved risky-area stop of a light phase: the phase, the paths that stopped it and when. Written when the phase stops at its check,
+   * cleared when a carry-on resolves it (accepted, or carried on to full). Optional: absent on older records and when nothing is pending.
+   */
+  risk_stop: z.strictObject({ phase: z.number().int().min(1), paths: z.array(z.string()).min(1), at: z.string().min(1) }).optional(),
   decided_at: z.string().min(1),
 });
 export type ProcessLevelRecord = z.infer<typeof ProcessLevelRecord>;

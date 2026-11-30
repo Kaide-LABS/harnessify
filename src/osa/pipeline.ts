@@ -13,7 +13,7 @@ import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, writeProcessLevel } from "./process-level.ts";
 import type { LevelRequest, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
-import { RISK_PATH_SIGNAL_PREFIX, acknowledgedRiskPaths, buildLightRiskCheck } from "./light-risk-check.ts";
+import { buildLightRiskCheck, guardedRiskCheck, recordedRiskStop } from "./light-risk-check.ts";
 import type { PhaseRiskCheck } from "../dispatch/risk-check-types.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
@@ -581,15 +581,6 @@ async function carryOnProcessLevel(
   return { record: updated, carriedFrom: record.level };
 }
 
-/** Stores the paths a person accepted at a risky-area stop, with the signal IDs that name them. */
-async function acknowledgeRiskPaths(repoDir: string, runId: string, paths: readonly string[], by: "flag" | "mcp"): Promise<void> {
-  const read = await readProcessLevel(repoDir, runId);
-  if (read.kind !== "ok") return;
-  const prior = read.record.acknowledgement?.signals ?? [];
-  const signals = [...prior, ...paths.map((path) => `${RISK_PATH_SIGNAL_PREFIX}${path}`)];
-  await writeProcessLevel(repoDir, { ...read.record, acknowledgement: { at: new Date().toISOString(), by, signals } });
-}
-
 async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
   const runId = deps.runId ?? randomUUID();
   const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS, pairSet: true };
@@ -625,6 +616,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   track.runId = runId;
   track.config = config;
   const warnings: string[] = [...loaded.warnings];
+  if (config.build.parallel.enabled) warnings.push(SEQUENTIAL_BUILD_WARNING);
   track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
   const measurements = await openMeasurements(opts, runId, config, warnings, events, deps.measurements);
@@ -1517,23 +1509,28 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     warnings.push("This run's context has no acceptance-criteria mapping (it started before OSA checked it), so later phase specs are not checked.");
   }
 
-  const riskAcknowledged = acknowledgedRiskPaths(processRecord);
+  const carriedOn = opts.resumeBuild === true;
+  const recordedStop = carriedOn ? await recordedRiskStop(opts.repoDir, runId) : null;
+  if (carriedOn && opts.acceptLightRisk === true && recordedStop === null) {
+    warnings.push("accept_light_risk was not used: no risky-area stop is recorded for this run, so nothing was acknowledged.");
+  }
+  // A check runs for every light phase; a carried-on build's resumed light phase is checked even when the rest of the build is full.
   const riskInner =
-    processLevel === "light" && processRecord !== null
-      ? buildLightRiskCheck({ repoDir: opts.repoDir, riskyPaths: config.process.riskyPaths, declaredPaths: processRecord.declared_paths ?? [], acknowledgedPaths: riskAcknowledged })
+    (processLevel === "light" || carriedFrom === "light") && processRecord !== null
+      ? buildLightRiskCheck({ repoDir: opts.repoDir, riskyPaths: config.process.riskyPaths, declaredPaths: processRecord.declared_paths ?? [], acknowledgedPaths: new Set() })
       : null;
   const riskCheck: PhaseRiskCheck | null =
     riskInner === null
       ? null
-      : {
-          check: async (input) => {
-            const result = await riskInner.check(input);
-            if (result.ok || opts.resumeBuild !== true || opts.acceptLightRisk !== true) return result;
-            for (const path of result.paths) riskAcknowledged.add(path);
-            await acknowledgeRiskPaths(opts.repoDir, runId, result.paths, opts.acceptLightRiskBy ?? "flag");
-            return { ok: true };
-          },
-        };
+      : guardedRiskCheck({
+          inner: riskInner,
+          repoDir: opts.repoDir,
+          runId,
+          stop: recordedStop,
+          accept: carriedOn && opts.acceptLightRisk === true,
+          skipStopPhase: carriedFrom === "light",
+          by: opts.acceptLightRiskBy ?? "flag",
+        });
 
   let driven: Awaited<ReturnType<typeof runDrive>>;
   try {
@@ -1667,6 +1664,9 @@ export function firstBullet(summary: string): string {
   return (m?.[1] ?? "see the stage summary").trim().slice(0, 200);
 }
 
+/** Shown when `build.parallel.enabled` is set: parallel parts are not available yet, so the build stays sequential (PHASE_6_SPEC.md, B4a). */
+export const SEQUENTIAL_BUILD_WARNING = "Parallel parts are not available in this version; the build runs sequentially.";
+
 /**
  * A plain-language reason for a stopped build, chosen by what KIND of failure it was (the exit code), never by pasting
  * the raw error: paths, JSON fragments and stack text belong in the summary's "For engineers" section. Pure.
@@ -1682,7 +1682,7 @@ export function plainStop(_problems: readonly string[], exitCode: number): strin
     case ExitCode.TESTS_NOT_PASSED:
       return "The project's tests did not pass for a finished stage, even after one fix attempt, so the build stopped with its tests unverified. All work is kept and the build can be carried on.";
     case ExitCode.LIGHT_RISK_STOP:
-      return "This build runs light, and a file changed in a risky area or outside the paths its intake declared, so the stage was not accepted and the build stopped. All work is kept. Carry on with full (--level full), or accept those paths (--accept-light-risk).";
+      return "This build runs light, and a file changed in a risky area or outside the paths its intake declared, so the stage was not accepted and the build stopped. All work is kept. Carry the build on from osa_build with level full, or with accept_light_risk to accept those paths.";
     case ExitCode.AC_MAPPING_INCOMPLETE:
       return "The next stage's plan did not cover every acceptance criterion, even after one corrective attempt, so the build stopped. All work is kept and the build can be carried on once the plan is fixed.";
     case ExitCode.CONTINUITY_FAILED:

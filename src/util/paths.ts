@@ -109,6 +109,21 @@ export function testCommandPath(repoDir: string, osaRunId: string): string {
   return `${osaDir(repoDir)}/runs/${osaRunId}/test-command.json`;
 }
 
+/** The durable registry of every part worktree one OSA run creates (`src/dispatch/worktree-registry.ts`). Local and never committed. */
+export function worktreeRegistryPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/worktrees.json`;
+}
+
+/** The first 8 hex characters of an OSA run id: the short name a part worktree root and branch use (PHASE_6_SPEC.md, B4a). */
+export function worktreeRunPrefix(osaRunId: string): string {
+  return osaRunId.replace(/-/g, "").slice(0, 8);
+}
+
+/** The default part worktree root for one run: `<tempDir>/osa-wt/<8 hex chars>`, outside the main working tree (PHASE_6_SPEC.md, B4a). */
+export function defaultWorktreeRoot(tempDir: string, osaRunId: string): string {
+  return `${tempDir.replace(/[\\/]+$/, "")}/osa-wt/${worktreeRunPrefix(osaRunId)}`;
+}
+
 /** The durable store of every full test-suite attempt of one OSA run (`src/osa/test-runner.ts`). */
 export function suiteRunsPath(repoDir: string, osaRunId: string): string {
   return `${osaDir(repoDir)}/runs/${osaRunId}/suite-runs.json`;

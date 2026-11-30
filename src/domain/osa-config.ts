@@ -314,6 +314,23 @@ const TestsConfig = z.strictObject({
   detect: z.boolean().default(true),
 });
 
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
+
+const BuildParallelConfig = z.strictObject({
+  /** Off by default. In this version `true` only adds a warning: the build still runs sequentially. */
+  enabled: z.boolean().default(false),
+  /** How many parts may run at once when parallel parts ship (integer 1 to 2 in this version). */
+  maxParts: z.number().int().min(1).max(2).default(2),
+  /** Absolute directory for part worktrees. Absent = the default root under the user temp directory. */
+  worktreeRoot: z.string().min(1).refine((p) => ABSOLUTE_PATH.test(p), { message: "worktreeRoot must be an absolute path" }).optional(),
+  /** Argv of the install step for a part's own dependencies. Parsed and validated only: nothing runs it in this version. */
+  installCommand: z.array(z.string().min(1)).min(1).optional(),
+});
+
+const BuildConfig = z.strictObject({
+  parallel: BuildParallelConfig.prefault({}),
+});
+
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */
 export const OsaConfig = z
   .strictObject({
@@ -326,6 +343,7 @@ export const OsaConfig = z
     providers: ProvidersConfig.prefault({}),
     tests: TestsConfig.prefault({}),
     process: ProcessConfig.prefault({}),
+    build: BuildConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),
   });
