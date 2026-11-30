@@ -2,16 +2,25 @@
 
 ## What was built
 
-Nothing new works yet. Stage 4 stopped before any of its planned work was done. The assistant found an unfinished fix left over from an earlier attempt. That fix is meant to let the system start its tests properly on Windows computers. When the assistant checked it, 8 of its 9 checks passed and one failed, so the fix is not working yet.
+OSA can now check that every one of the project's goals is assigned to a stage of the plan. When OSA writes the plan, it runs this check. If any goals are missing, it tries once more and names the ones it missed. The plan-writing instructions now also ask for shorter plans. The related tests and safety checks passed.
 
 ## What was decided
 
-- The assistant held back the leftover fix instead of approving it, because one of its checks failed.
-- The system then saved the unfinished changes automatically so they wouldn't be lost. Saving them doesn't mean they were approved.
+- **One extra try** when goals are missing, to fix gaps without looping.
+- **Recheck only when the plan changes,** to avoid wasted work.
+- **OSA receives the full list of goals rather than just how many there are.** It needs the list to name what is missing.
 
 ## What is uncertain
 
-- **This stage did not finish.** It was tried twice: the first try failed and the second got stuck.
-- None of the stage's main work has been started. I assume this is about making sure each goal in a plan is matched to a way of checking it, and having the reviewer confirm that.
-- **This needs your decision:** if the Windows fix can't pass its checks on this computer, should it be kept or dropped?
-- A leftover record from an earlier run got bundled in with these changes. It isn't part of this stage's work and may need to be removed.
+**This stage did not finish. It stopped and reported that it was stuck.**
+
+- **Not started:** about half the planned work, including:
+  - a second check that runs at review time
+  - a clear stop message when goals stay missing
+  - recording how long plans are
+  - a warning for older runs
+  - two leftover fixes from earlier stages
+  - the written guides
+- **Windows fix unconfirmed:** a fix for running tests on Windows failed once and passed later. Its Windows-specific cases were never confirmed. You need to decide whether to keep it.
+- **Not run:** the full test suite.
+- **Needs your call:** two small points where the work differs from the original plan.
