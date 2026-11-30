@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { z } from "zod";
 import type { RawInvocationResult } from "../domain/run.ts";
 import { writeDurably } from "../dispatch/turn-ledger.ts";
@@ -164,6 +164,17 @@ function classify(raw: RawInvocationResult | null, cancelled: boolean): SuiteRun
   return "failed";
 }
 
+async function ensureSuiteOutputIgnore(outputDir: string): Promise<void> {
+  const ignorePath = join(outputDir, ".gitignore");
+  try {
+    await stat(ignorePath);
+    return;
+  } catch (err) {
+    if (!isNotFound(err)) return;
+  }
+  await writeDurably(ignorePath, "*\n");
+}
+
 function outputTail(raw: RawInvocationResult): string {
   const bytes = Buffer.from(raw.stdout + raw.stderr, "utf8");
   return bytes.subarray(Math.max(0, bytes.length - OUTPUT_TAIL_BYTES)).toString("utf8");
@@ -224,6 +235,7 @@ export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteO
   if (raw !== null) {
     try {
       const logPath = suiteOutputPath(repoDir, osaRunId, common.id);
+      await ensureSuiteOutputIgnore(dirname(logPath));
       await writeDurably(logPath, outputTail(raw));
       outputLog = `.osa/runs/${osaRunId}/suite-output/${common.id}.log`;
     } catch {

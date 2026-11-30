@@ -447,6 +447,8 @@ export interface BuildReviewerPromptParams {
    */
   readonly roleTaskInstructions?: string | null;
   readonly testReportAbsPath?: string;
+  /** OSA's own test-suite result for this phase, built by {@link suiteReviewParagraph}; omitted when no gate is in use. */
+  readonly suiteResult?: SuiteReview;
 }
 
 /**
@@ -461,6 +463,19 @@ export interface BuildReviewerPromptParams {
  * previous `HandoffRecord`'s allow-listed fields -- never from provider log files". Implements
  * PHASE_3_SPEC.md §6.2, PHASE_4_SPEC.md §6.2.
  */
+/** OSA's own test-suite result as the reviewer is told it. Built by OSA from the verdict only; never model text or test output. */
+export type SuiteReview =
+  | { readonly kind: "passed"; readonly commit: string; readonly durationMs: number | null }
+  | { readonly kind: "unverified"; readonly reason: string };
+
+export function suiteReviewParagraph(review: SuiteReview): string {
+  if (review.kind === "passed") {
+    const took = review.durationMs === null ? "" : ` (${(review.durationMs / 1000).toFixed(1)} s)`;
+    return `OSA ran the project's test command on commit ${review.commit}: passed${took}.`;
+  }
+  return `OSA did not run the project's tests for this phase: ${review.reason}. Treat the tests as unverified.`;
+}
+
 export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
   const parts: string[] = [getRole("reviewer").profileSummary];
   if (params.roleTaskInstructions !== null && params.roleTaskInstructions !== undefined) {
@@ -479,6 +494,9 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
     buildHandoffContext(params.priorRecord),
     `Diff under review (${params.specRepoRelPath}'s executor turns):\n${truncateDiff(params.diff)}`,
   );
+  if (params.suiteResult !== undefined) {
+    parts.push(suiteReviewParagraph(params.suiteResult));
+  }
   if (params.retryNote !== null) {
     parts.push(params.retryNote);
   }

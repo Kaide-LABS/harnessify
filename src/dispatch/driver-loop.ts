@@ -25,6 +25,7 @@ import { runProcess } from "../util/exec.ts";
 import { driverLogPath, repoRelToAbs } from "../util/paths.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
+import type { PhaseSuiteGate } from "./suite-gate-types.ts";
 import type { DriverDecision, DriverDecisionContext, DriverStepInput } from "./driver-state.ts";
 import { checkDriverStartCoherence, classifyDriverState, decideDriverStep } from "./driver-state.ts";
 
@@ -90,6 +91,8 @@ export interface DriveDispatchDeps {
   readonly preflightFn?: typeof runPreflight;
   /** Test seam only, mirroring the other three's own "defaults to the real thing, so the real call site is byte-identical" pattern -- lets driver-loop.test.ts inject a fake `runDispatch` entirely for D1/D2/D3/D4/D5 fixtures that do not need a real per-phase turn dispatch. */
   readonly runDispatchFn?: typeof runDispatch;
+  /** The per-phase test-suite gate, forwarded unchanged to every phase's `runDispatch`. Absent => no suite runs, as before. */
+  readonly suiteGate?: PhaseSuiteGate;
   /** OSA: callbacks around every dispatched phase. Absent => behaviour is byte-identical to before. */
   readonly hooks?: DrivePhaseHooks;
   /**

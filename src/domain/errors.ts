@@ -40,6 +40,8 @@ export const ExitCode = {
   PRD_LOCK_VIOLATION: 20,
   /** Intake could not produce a valid TL;DR + baby PRD (provider failure or unparseable output) (OSA WS2). */
   INTAKE_FAILED: 21,
+  /** A phase's test command did not pass for the commit being reviewed or accepted, after at most one fix turn (PHASE_3_SPEC.md, B1b). */
+  TESTS_NOT_PASSED: 26,
   /** The operator chose Cancel at the lock; nothing was dispatched (OSA WS2). Not a fault. */
   LOCK_CANCELLED: 22,
   /** A pipeline stage's own precondition failed (e.g. a spec with zero documentation sources) (OSA WS3). */

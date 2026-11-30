@@ -212,3 +212,13 @@ test("a passing run that writes files reports how many paths outside .osa/ chang
   assert.equal(outcome.entry.result, "passed");
   assert.equal(outcome.changedPaths, 1);
 });
+
+test("runTestSuite writes suite-output/.gitignore before the first log, and git status lists no suite-output path", async (t) => {
+  const dir = await repo(t);
+  const outside = await scratch(t);
+  const script = await writeScript(outside, "pass.mjs", "process.exit(0);\n");
+  await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, script]), kind: "phase", phase: 1, phaseRunId: null });
+  assert.equal(await readFile(join(dir, ".osa", "runs", RUN_ID, "suite-output", ".gitignore"), "utf8"), "*\n");
+  const status = await runProcess({ command: "git", args: ["status", "--porcelain"], cwd: dir, timeoutMs: 60_000 });
+  assert.equal(status.stdout.includes("suite-output"), false);
+});
