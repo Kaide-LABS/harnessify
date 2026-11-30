@@ -1267,6 +1267,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         text = "";
       }
       const summary = text.replace(/^# Stage[^\n]*\n+/, "").trim();
+      const keptTestsLine = text.match(/^Tests: .+$/m)?.[0];
+      if (keptTestsLine !== undefined) testLines.push({ phase: p, line: keptTestsLine });
       stageNotes.push({ phase: p, ok: true, summary: summary === "" ? "(this phase finished before the build was interrupted; its note was not kept)" : summary });
       oneLiners.push(`phase ${String(p)}: ${firstBullet(summary)}`);
       phaseRecords.push({ phase: p, ok: true, retriedTurns: 0, problems: [] });

@@ -278,8 +278,13 @@ export async function planTurnResumeFromLedger(input: {
   const completed: { slotIndex: number; turnIndex: number; record: HandoffRecord }[] = [];
   let unfinishedSlot: number | null = null;
   for (let slotIndex = 0; slotIndex < plan.length; slotIndex++) {
-    const latest = bySlot.get(slotIndex)?.at(-1);
-    const record = latest !== undefined ? await finishedRecordOf(repoDir, latest, head) : null;
+    // The bounded fix turn after a failing test run (`purpose: "fix"`) is another attempt of the slot, checked against the slot's own accepted record
+    // rather than the previous slot's, so it is set apart: the slot's accepted record is its newest ordinary attempt, and a finished fix turn
+    // on top of it becomes the record the next slot carries on from.
+    const slotEntries = bySlot.get(slotIndex) ?? [];
+    const fixEntry = slotEntries.find((e) => e.purpose === "fix");
+    let latest = slotEntries.filter((e) => e.purpose !== "fix").at(-1);
+    let record = latest !== undefined ? await finishedRecordOf(repoDir, latest, head) : null;
     let finished = record !== null;
     if (finished && completed.length > 0) {
       const previous = (completed.at(-1) as { record: HandoffRecord }).record;
@@ -292,6 +297,21 @@ export async function planTurnResumeFromLedger(input: {
     if (!finished) {
       unfinishedSlot = slotIndex;
       break;
+    }
+    if (fixEntry !== undefined && record !== null) {
+      const fixRecord = await finishedRecordOf(repoDir, fixEntry, head);
+      let fixed = false;
+      if (fixRecord !== null) {
+        try {
+          fixed = (await verifyContinuation(repoDir, record, fixRecord)).verdict === "CONTINUED";
+        } catch {
+          fixed = false;
+        }
+      }
+      if (fixed) {
+        record = fixRecord;
+        latest = fixEntry;
+      }
     }
     completed.push({ slotIndex, turnIndex: (latest as TurnLedgerEntry).turn_index, record: record as HandoffRecord });
   }

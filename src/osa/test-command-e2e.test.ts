@@ -32,6 +32,7 @@ import { runOsaCommand } from "./pipeline.ts";
 import { readPin } from "./test-command.ts";
 import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
 import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
+import { loadScale } from "../dispatch/fake-provider-kit.test.ts";
 import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
 
 const ALL_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
@@ -444,8 +445,14 @@ test("a measurement flush that never settles returns the run ok, with exactly on
   const repo = await tempGitRepo();
   const world = new FakeWorld();
   world.repo = repo;
+  const k = await loadScale();
   const report = await runOsaCommand(opts(repo), world.deps(configWith({}), { measurements: { write: () => new Promise<void>(() => undefined), flushWaitMs: 300 } }));
+  const returnedAt = Date.now();
   assert.equal(report.ok, true, report.problems.join("; "));
+  // The report is built just before the flush wait starts, so the gap is how long the hung write held the end of the run.
+  const heldMs = returnedAt - Date.parse(report.generated_at);
+  assert.ok(heldMs >= 200, `the run waited for the flush bound (${String(heldMs)} ms)`);
+  assert.ok(heldMs < 300 + 5_000 * k, `the run was held for ${String(heldMs)} ms, more than the flush bound plus the margin`);
   assert.equal(report.stage, "done");
   assert.equal(report.warnings.filter((w) => w.includes("measurement record")).length, 1);
   assert.match(report.warnings.find((w) => w.includes("measurement record")) ?? "", /in time/);
