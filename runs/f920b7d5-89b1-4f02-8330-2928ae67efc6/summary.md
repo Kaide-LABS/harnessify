@@ -7,7 +7,7 @@
 - Every run will record timings and test results locally. You'll know it works when the new tests, typecheck and boundary scan pass and the recorded numbers can be compared between runs.
 
 ## It did not finish
-The build paused after phase 6.
+The finished project did not pass the final check against the requirements.
 
 ## Stage by stage
 
@@ -114,6 +114,27 @@ This stage finished. However:
 - The reviewer found problems, which are planned for the next stage. For example, switching to lighter at approval doesn't apply its limits, and the approval summary doesn't show the change.
 - The saved chat logs may contain what look like passwords or keys. Nothing was hidden or removed, so please check them.
 
+### Stage 7
+#### What was built
+This stage finished the project's last round of fixes and checks.
+- If someone turns on the option to build parts at the same time, OSA now says plainly, when they approve, that it will still build one part at a time.
+- When a small task runs into a risky area and stops, the message now tells you exactly how to restart it with the full process.
+- OSA now warns about two more situations when a task is switched to the lighter process.
+- Cleanup after a build is more careful, and it never deletes files when setup fails.
+- New tests confirm that older saved or interrupted builds still pick up where they left off.
+- Every automatic check passed, and a final completion record was written.
+
+#### What was decided
+- Building parts at the same time stays off and unused, because there was not enough evidence that it is safe.
+- A task that goes over the size limit still uses the lighter process, with a warning, so work isn't blocked.
+
+#### What is uncertain
+- The stage is complete.
+- No speed improvement has been measured with real use yet. Don't claim the builds are faster until that is done.
+- One cleanup test could not run on this computer, and one unusual failure case has no test.
+- A warning may repeat every time a stopped build is restarted.
+- The conversation logs may contain passwords or keys, saved without hiding them. Please have them checked.
+
 ## Choices made for you
 - (you confirmed this risky one) 'What cannot be observed' covers at least: how many test runs agents actually make inside provider sessions (only self-reports are available), and time spent inside the provider waiting for tokens versus running tools
 - (you confirmed this risky one) Agents' targeted test selection is guided by prompt instructions (spec and context.md); OSA does not run or enforce the per-turn tests itself, and the per-phase full run is the guarantee
@@ -129,27 +150,31 @@ This stage finished. However:
 - (you confirmed this risky one) The worktree base path defaults to a short directory such as a drive-root-level or user-temp folder named after the run ID, recorded in run state; it is configurable
 - (you confirmed this risky one) Parts get their own node_modules only when the person configures an install step; by default parts run without installing, and tests needing dependencies run after integration in the main tree
 - (you confirmed this risky one) The default changes are: per-phase OSA full-suite run turned on when a test command is approved, and spec templates changed to targeted testing; parallel stays off and the process level defaults to full
-- Speed measurements are saved only on your own computer and never added to your project's saved history, so they don't clutter it or create extra saves.
-- Measuring is always on and can't be switched off. This is listed with the other changed defaults, so you know it's new.
-- Timings come from records the tool already keeps reliably, so the numbers stay accurate even if a run stops partway.
-- The AI helpers can optionally report how their test runs went. Only counts and fixed labels are kept, never their own wording, so nothing unexpected gets into your records.
-- The record keeps which AI services and models were used, so you can compare runs fairly. It never keeps instructions, private settings, test output or the helpers' free text.
-- If a saved measurement file is damaged, it is left untouched and you get one warning. If saving fails, you also get one warning and it keeps trying, so you don't lose data and aren't flooded with messages.
-- The work is split into small steps in this order: measuring, safer test checks, then the other speed-ups, with working on several parts at once coming last. Each step works on its own, so you can stop after any of them. Results for the full set of tests only appear from step 3 on.
-- The plan keeps the simplest safe design and reuses existing parts. It rejects options that add risk or write extra data into your project. The questions about working on several parts at once will be settled later using official git guides only. The research on those questions was unclear or unfinished.
+- Speed measurements are always recorded, with no way to turn them off. They stay only on your computer and never go into your project's saved history. This is listed as a new default.
+- Timings come from records the tool already keeps of each step. That makes them reliable and adds little new risk.
+- The AI agents can report their own test runs, but only as counts and fixed categories. None of their free-form wording gets in, and how agents hand work to each other stays the same.
+- Model names and provider names are kept so you can compare runs that used the same models. Prompts, private settings, test output and agent comments are never stored.
+- If a saved measurement file is damaged, it's never overwritten. Measuring stops for that run and you get one warning. If saving fails, you're warned once and it keeps trying, so no data is lost.
+- Full test-suite results are planned now but appear only from Phase 3. Until then that part of the record will be empty.
+- The work is split into small phases that each work on their own, so the project can stop safely after any of them. The order is: measuring first, then testing each change, then the other speed-ups, with running parts in parallel last.
+- Running parts in parallel waits on a later written decision. It will rely on official git guidance only, and it will compare separate copies of the project before any of that work is built. Riskier designs were rejected: a second background checker, and writing extra data into your project.
 
 ## How it was checked
 - Research: 35 official documentation source(s), 8 academic paper(s) and 3 existing project(s) were consulted.
 - A second AI reviewed the research, but could not open the web sources, so it only checked for consistency.
 - Every build stage was written by one AI and reviewed by a different one, and every change was recorded in git.
 
+## Does it actually work?
+- The final check could NOT be carried out (claude-code: The AI provider took too long to answer and was stopped.), so the result is unverified.
+
 ## What to look at
 - This run was carried on from its saved spec: intake, research and spec were not repeated.
-- The build was carried on from phase 6: phases 1 to 5 were already finished and kept. 1 commit(s) from the interrupted attempt were folded back into the working tree so the reviewer still sees that work.
-- phase 6: chat log: credential-shaped content detected in phase 6 turn 0 (executor/claude-code, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
-- phase 6: chat log: credential-shaped content detected in phase 6 turn 1 (executor/claude-code, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
-- phase 6: chat log: credential-shaped content detected in phase 6 turn 2 (reviewer/opencode-cli, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
-- phase 6: chat log: credential-shaped content detected in phase 6 turn 2 (reviewer/opencode-cli, response entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- The build was carried on from phase 7: phases 1 to 6 were already finished and kept. 1 commit(s) from the interrupted attempt were folded back into the working tree so the reviewer still sees that work.
+- phase 7: chat log: credential-shaped content detected in phase 7 turn 0 (executor/claude-code, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- phase 7: chat log: credential-shaped content detected in phase 7 turn 0 (executor/claude-code, response entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- phase 7: chat log: credential-shaped content detected in phase 7 turn 1 (executor/claude-code, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- phase 7: chat log: credential-shaped content detected in phase 7 turn 2 (reviewer/opencode-cli, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- phase 7: chat log: credential-shaped content detected in phase 7 turn 2 (reviewer/opencode-cli, response entry). The log was written verbatim -- nothing was redacted, masked, or altered.
 
 ## For engineers (technical detail)
 
@@ -170,4 +195,4 @@ _Everything above is written for non-engineers; this is the raw detail behind it
 - `decision: The worktree locking advice and the routine prune advice are contradicted or unconfirmed in the research report. They are not used here. Phase 6 decides from the official git-worktree page alone.`
 - `decision: The "verifiable-integration" research topic was not completed. Phase 6 must choose between merge and cherry-pick from the official git-merge and git-cherry-pick pages and record the choice in the B4 design note.`
 - `decision: Architecture: kept the original plan after an independent review -- The deciding trade-off is how much risk each alternative adds compared with what it gives back, measured against the PRD's rule to reuse what already exists. The PRD requires reusing the existing process runner, stall monitor and turn ledger. Alternative 1, the sidecar verifier, would add a second supervised process, a channel between processes, and new crash and resume cases on Windows, and it saves no time. Alternative 2, git notes, would write refs into the user's repository. That side effect is not requested, and`
-- `tokens (estimated): 413814 total -- file_exploration 41%, research_input 0%, handoffs 10%, spec_prd 7%, tool_output 1%, model_output 42%`
+- `tokens (estimated): 310981 total -- file_exploration 30%, research_input 0%, handoffs 13%, spec_prd 8%, tool_output 1%, model_output 48%`
