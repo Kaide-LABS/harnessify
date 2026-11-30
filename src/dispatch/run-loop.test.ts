@@ -18,6 +18,7 @@ import { runCancelScope, runProcess } from "../util/exec.ts";
 import { acquireRunLock, readRunLock, releaseRunLock } from "../util/lock.ts";
 import { chatLogPath, handoffPath } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
+import { revParse } from "../verify/git.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { checkC5ArtifactAttestation, verifyContinuation } from "../verify/continuity.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
@@ -2128,6 +2129,78 @@ test("runDispatch with a suite gate: a failing suite gets no fix turn when the l
     assert.equal(claude.seenRequests.length, 1, "no reviewer turn");
     const ledger = await readTurnLedger(dir, RUN_ID);
     assert.equal(ledger?.entries.some((entry) => entry.purpose === "fix"), false);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch with a suite gate: a cancel during the suite run is not a pass, ends the run as a cancelled turn does, keeps the work and releases the lock", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+    const controller = new AbortController();
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async (options) => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        // The fix turn: a real spawn inside the aborted cancel scope stops at once, as any turn would.
+        return runProcess({ command: process.execPath, args: ["-e", "0"], cwd: options.cwd, timeoutMs: 30_000 });
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const cancelledVerdict: SuiteVerdict = {
+      kind: "not_passed",
+      testedCommit: "c".repeat(40),
+      result: "cancelled",
+      entryId: "entry-cancelled",
+      logPath: null,
+      baseline: "cannot_tell",
+    };
+    const points: string[] = [];
+    const gate: PhaseSuiteGate = {
+      verify: async ({ point }) => {
+        points.push(point);
+        controller.abort();
+        return cancelledVerdict;
+      },
+    };
+
+    const headBefore = await revParse(dir, "HEAD");
+    const settled = await runCancelScope(controller.signal, () =>
+      runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate }).then(
+        (r) => ({ threw: false as const, result: r }),
+        (err: unknown) => ({ threw: true as const, err }),
+      ),
+    );
+
+    if (settled.threw) assert.ok(settled.err instanceof RunCancelledError, "the cancel surfaces as a cancelled turn does");
+    else assert.equal(settled.result.ok, false, "a cancelled suite run is never reported as a success");
+    assert.deepEqual(points, ["before_review"], "the suite was never accepted at any other point");
+    assert.equal(claude.seenRequests.length, 1, "no reviewer turn is dispatched");
+    assert.notEqual(await revParse(dir, "HEAD"), headBefore, "the executors' commits are still there");
+    assert.equal(await readRunLock(dir), null, "the run lock was released");
   } finally {
     await cleanup(dir);
   }

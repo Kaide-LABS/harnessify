@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { OsaConfig } from "../domain/osa-config.ts";
-import { runProcess } from "../util/exec.ts";
+import { runCancelScope, runProcess } from "../util/exec.ts";
 import { suiteRunsPath } from "../util/paths.ts";
 import { revParse } from "../verify/git.ts";
 import { writeDurably } from "../dispatch/turn-ledger.ts";
@@ -192,4 +192,25 @@ test("verify: a failure is labelled pre-existing when the baseline failed, and c
   const gate2 = createSuiteGate({ repoDir: other, osaRunId: RUN_ID, pin: pinFor(otherScript), measurements, events });
   const none = await gate2.verify({ phase: 1, phaseRunId: RUN_ID, point: "before_review" });
   assert.equal(none.kind === "not_passed" && none.baseline, "cannot_tell");
+});
+
+test("verify: a cancel while the command runs is recorded as cancelled, is not a pass, and the same gate does not run it again", { timeout: 60_000 }, async (t) => {
+  const dir = await repo(t);
+  const hang = join(dir, "..", `hang-${String(Math.random()).slice(2)}.mjs`);
+  await writeFile(hang, "setTimeout(() => process.exit(0), 60000);\n", "utf8");
+  const { measurements, mirrored } = recorder();
+  const s = spy();
+  const gate = createSuiteGate({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(hang), measurements, events, runTestSuiteFn: s.run });
+
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 1500);
+  const verdict = await runCancelScope(controller.signal, () => gate.verify({ phase: 1, phaseRunId: RUN_ID, point: "before_review" }));
+  assert.equal(verdict.kind, "not_passed");
+  assert.equal(verdict.kind === "not_passed" && verdict.result, "cancelled");
+  assert.equal(mirrored.at(-1)?.result, "cancelled");
+  assert.equal(s.calls.length, 1);
+
+  const again = await gate.verify({ phase: 1, phaseRunId: RUN_ID, point: "acceptance" });
+  assert.equal(again.kind, "not_passed");
+  assert.equal(s.calls.length, 1);
 });
