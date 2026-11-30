@@ -7,7 +7,7 @@
 - Every run will record timings and test results locally. You'll know it works when the new tests, typecheck and boundary scan pass and the recorded numbers can be compared between runs.
 
 ## It did not finish
-The build paused after phase 4.
+The build paused after phase 5.
 
 ## Stage by stage
 
@@ -78,6 +78,26 @@ The stage was completed. OSA now checks that every requirement in a project plan
 - **Small gaps:** a few tests and one guide entry are missing. They are scheduled for the next stage.
 - **This project doesn't use the new check:** it started before the check existed.
 
+### Stage 5
+#### What was built
+
+OSA can now judge at the start whether a task is small and low-risk, and it saves that decision. A small task gets a lighter process: one builder and one reviewer instead of three steps, less research and a shorter plan. If a light task touches a sensitive area, or files it didn't say it would touch, OSA stops it and keeps the work. You can also choose light or full yourself. The saved timing records now show which process was used.
+
+#### What was decided
+
+- Changes to OSA's own core parts always get the full process, to be careful.
+- The approval question stays a simple yes or no, so it stays simple.
+- If you force a light task without listing which files it will touch, it stops at its first change, to be careful.
+- The limit on research sources is a request to the agent and is not enforced.
+
+#### What is uncertain
+
+- The stage finished, but the option to carry on after a safety stop can't be used yet.
+- Accepting the risk once also accepts every later warning in that build.
+- Some whole-process tests are missing. All tests ran in four groups but never in one pass.
+- Saved chat logs may contain passwords or keys. Nothing was hidden, so please check them.
+- These fixes have been moved to the next stage.
+
 ## Choices made for you
 - (you confirmed this risky one) 'What cannot be observed' covers at least: how many test runs agents actually make inside provider sessions (only self-reports are available), and time spent inside the provider waiting for tokens versus running tools
 - (you confirmed this risky one) Agents' targeted test selection is guided by prompt instructions (spec and context.md); OSA does not run or enforce the per-turn tests itself, and the per-phase full run is the guarantee
@@ -93,14 +113,14 @@ The stage was completed. OSA now checks that every requirement in a project plan
 - (you confirmed this risky one) The worktree base path defaults to a short directory such as a drive-root-level or user-temp folder named after the run ID, recorded in run state; it is configurable
 - (you confirmed this risky one) Parts get their own node_modules only when the person configures an install step; by default parts run without installing, and tests needing dependencies run after integration in the main tree
 - (you confirmed this risky one) The default changes are: per-phase OSA full-suite run turned on when a test command is approved, and spec templates changed to targeted testing; parallel stays off and the process level defaults to full
-- Speed measurements are always recorded, with no way to turn them off, and they stay on your computer. They never get saved into your project's history. This is listed in the notes on changed defaults so it won't surprise you.
-- Timings come from records the tool already keeps for each step, so the numbers are reliable and nothing new runs in the background.
-- Agents can optionally report the tests they ran. Only counts and fixed categories are kept, never their free-form text, so nothing unexpected or sensitive ends up in the measurements.
-- The measurements keep which AI services and model names were used, so "before" and "after" runs can be fairly compared on the same models. Your instructions, settings, test output and agent comments are never saved.
-- If the measurement file is damaged, it is left alone, and measuring stops for that run with one warning. If saving fails, you get one warning and it keeps trying. Your work is never lost or blocked because of measuring.
-- Full test-suite results get their place in the measurements now but stay empty until a later stage, so the first stage won't show them yet.
-- How to compare before and after, and what changed by default, are written up in two plain guides, since the project has no change log.
-- The work ships in small stages that each stand on their own and can safely stop after any one: measurement first, then safer test checks, then the other improvements, with running parts side by side last. The original plan was kept after a review because the alternatives added risk, or changed your project's history, without saving time. How parts are kept separate and joined back together will be decided later, using only official guidance, before any of it is built.
+- Timing and test results are saved only on your own computer and never added to your project's saved history, so your project stays clean.
+- Timing is always recorded and can't be turned off. This is listed in the notes on changed default behaviour so it doesn't catch you by surprise.
+- Times come from records the tool already keeps for each step, so the numbers stay reliable even if a run crashes.
+- The AI helpers can also report their own test runs, but only counts and fixed labels are kept. Their written comments, your prompts, settings and test output are never stored. Model names are kept so you can compare runs that used the same models.
+- If the saved timing record is damaged, it is left untouched and you get one warning. If saving fails, you're warned once and the tool keeps trying, so no data is lost and nothing is overwritten by mistake.
+- Full test-suite timing won't show up until a later stage of the project. For now that part of the record stays empty.
+- How to compare before and after, and a list of changed defaults, are written up in the project's guides. There is no separate change history file.
+- The work is split into small stages that can each be used on their own, in the order you asked for. Running parts of the work side by side comes last, after a written decision based only on official guides, and that decision also weighs a simpler alternative. Riskier options were turned down, including one that would have written extra data into your project.
 
 ## How it was checked
 - Research: 35 official documentation source(s), 8 academic paper(s) and 3 existing project(s) were consulted.
@@ -109,8 +129,10 @@ The stage was completed. OSA now checks that every requirement in a project plan
 
 ## What to look at
 - This run was carried on from its saved spec: intake, research and spec were not repeated.
-- The build was carried on at turn 1 of phase 4: phases 1 to 3 and 0 finished turn(s) of phase 4 were kept, and nothing was reset. 10 commit(s) since the turn first started are counted as its work: OSA's record of where each attempt stopped shows they are the turn's own. The unfinished turn reopened its earlier conversation.
-- phase 4: chat log: credential-shaped content detected in phase 4 turn 7 (reviewer/opencode-cli, response entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- The build was carried on from phase 5: phases 1 to 4 were already finished and kept. 1 commit(s) from the interrupted attempt were folded back into the working tree so the reviewer still sees that work.
+- phase 5: chat log: credential-shaped content detected in phase 5 turn 1 (executor/claude-code, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- phase 5: chat log: credential-shaped content detected in phase 5 turn 2 (reviewer/opencode-cli, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- phase 5: chat log: credential-shaped content detected in phase 5 turn 2 (reviewer/opencode-cli, response entry). The log was written verbatim -- nothing was redacted, masked, or altered.
 
 ## For engineers (technical detail)
 
@@ -131,4 +153,4 @@ _Everything above is written for non-engineers; this is the raw detail behind it
 - `decision: The worktree locking advice and the routine prune advice are contradicted or unconfirmed in the research report. They are not used here. Phase 6 decides from the official git-worktree page alone.`
 - `decision: The "verifiable-integration" research topic was not completed. Phase 6 must choose between merge and cherry-pick from the official git-merge and git-cherry-pick pages and record the choice in the B4 design note.`
 - `decision: Architecture: kept the original plan after an independent review -- The deciding trade-off is how much risk each alternative adds compared with what it gives back, measured against the PRD's rule to reuse what already exists. The PRD requires reusing the existing process runner, stall monitor and turn ledger. Alternative 1, the sidecar verifier, would add a second supervised process, a channel between processes, and new crash and resume cases on Windows, and it saves no time. Alternative 2, git notes, would write refs into the user's repository. That side effect is not requested, and`
-- `tokens (estimated): 327565 total -- file_exploration 26%, research_input 0%, handoffs 13%, spec_prd 10%, tool_output 2%, model_output 48%`
+- `tokens (estimated): 327000 total -- file_exploration 27%, research_input 0%, handoffs 13%, spec_prd 8%, tool_output 2%, model_output 50%`
