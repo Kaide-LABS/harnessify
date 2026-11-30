@@ -1,0 +1,214 @@
+// The test-suite runner with real fake test commands: result mapping, the store, the scrubbed environment, the whole-tree kill on timeout and
+// cancel, the output cap and the absence of a stall window. Fake commands are small Node scripts run through the real runProcess.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { OsaConfig } from "../domain/osa-config.ts";
+import { runCancelScope, runProcess } from "../util/exec.ts";
+import { isPidAlive } from "../util/process-tree.ts";
+import { suiteRunsPath } from "../util/paths.ts";
+import { revParse } from "../verify/git.ts";
+import { tempGitRepo } from "./fixtures.test.ts";
+import { createPin, type TestCommandPin } from "./test-command.ts";
+import { readSuiteRuns, runTestSuite, SuiteRunStoreError } from "./test-runner.ts";
+
+const RUN_ID = "66666666-6666-4666-8666-666666666666";
+const NOW = new Date("2026-01-01T00:00:00.000Z");
+const CONFIG = OsaConfig.parse({});
+
+async function scratch(t: { after: (fn: () => Promise<void>) => void }): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "osa-runner-"));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  return dir;
+}
+
+async function repo(t: { after: (fn: () => Promise<void>) => void }): Promise<string> {
+  const dir = await tempGitRepo();
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  return dir;
+}
+
+function pinFor(argv: string[] | null, timeoutMs = 30_000, approved = true): TestCommandPin {
+  const base = createPin(RUN_ID, argv === null ? { status: "none" } : { status: "detected", argv, source: "package.json", script: null }, CONFIG, NOW);
+  return { ...base, timeout_ms: timeoutMs, approved: approved && argv !== null, approved_at: approved ? NOW.toISOString() : null };
+}
+
+async function writeScript(dir: string, name: string, body: string): Promise<string> {
+  const path = join(dir, name);
+  await writeFile(path, body, "utf8");
+  return path;
+}
+
+async function waitForFile(path: string, ms: number): Promise<void> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      await readFile(path, "utf8");
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  throw new Error(`${path} never appeared`);
+}
+
+async function waitDead(pid: number, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (isPidAlive(pid) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+  return !isPidAlive(pid);
+}
+
+// A parent that starts a child process which sleeps for a minute, writes the child's pid and then sleeps too.
+function treeScript(pidFile: string): string {
+  return [
+    'import { spawn } from "node:child_process";',
+    'import { writeFileSync } from "node:fs";',
+    'const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });',
+    `writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
+    "setTimeout(() => {}, 60000);",
+    "",
+  ].join("\n");
+}
+
+test("AC14 (unit): an unapproved pin and a pin without argv never call the process runner", async (t) => {
+  const dir = await scratch(t);
+  let calls = 0;
+  const spy: typeof runProcess = (o) => {
+    calls += 1;
+    return runProcess(o);
+  };
+  const unapproved = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(["node", "x.js"], 30_000, false), kind: "baseline", phase: 0, phaseRunId: null, runProcessFn: spy, now: () => NOW });
+  assert.equal(unapproved.entry.result, "could_not_start");
+  assert.equal(unapproved.entry.tested_commit, null);
+
+  const none = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(null), kind: "phase", phase: 1, phaseRunId: "77777777-7777-4777-8777-777777777777", runProcessFn: spy, now: () => NOW });
+  assert.equal(none.entry.result, "no_command");
+  assert.equal(calls, 0);
+  assert.equal((await readSuiteRuns(dir, RUN_ID))?.runs.length, 2);
+});
+
+test("result mapping: exit 0 passes, exit 3 fails with its code, a missing program could not start; each keeps HEAD and a distinct id", async (t) => {
+  const dir = await repo(t);
+  const head = await revParse(dir, "HEAD");
+  const ok = await writeScript(dir, "ok.mjs", "process.exit(0);\n");
+  const bad = await writeScript(dir, "bad.mjs", "process.exit(3);\n");
+
+  const passed = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, ok]), kind: "baseline", phase: 0, phaseRunId: null });
+  assert.equal(passed.entry.result, "passed");
+  assert.equal(passed.entry.tested_commit, head);
+
+  const failed = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, bad]), kind: "phase", phase: 1, phaseRunId: "77777777-7777-4777-8777-777777777777" });
+  assert.equal(failed.entry.result, "failed");
+  assert.equal(failed.entry.exit_code, 3);
+
+  const missing = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(["osa-no-such-program-7f3a"]), kind: "phase", phase: 1, phaseRunId: "77777777-7777-4777-8777-777777777777" });
+  assert.equal(missing.entry.result, "could_not_start");
+
+  const store = await readSuiteRuns(dir, RUN_ID);
+  assert.equal(store?.runs.length, 3);
+  assert.equal(new Set(store?.runs.map((r) => r.id)).size, 3);
+  assert.equal(JSON.parse(await readFile(suiteRunsPath(dir, RUN_ID), "utf8")).runs.length, 3);
+});
+
+test("a corrupt store is never rewritten and the attempt throws", async (t) => {
+  const dir = await scratch(t);
+  const path = suiteRunsPath(dir, RUN_ID);
+  await mkdir(join(dir, ".osa", "runs", RUN_ID), { recursive: true });
+  await writeFile(path, "{ corrupt", "utf8");
+  await assert.rejects(runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor(null), kind: "phase", phase: 1, phaseRunId: null }), SuiteRunStoreError);
+  assert.equal(await readFile(path, "utf8"), "{ corrupt");
+});
+
+test("AC16: the test process gets no OSA or provider credential, and keeps unrelated project variables", async (t) => {
+  const dir = await repo(t);
+  const dump = join(dir, "env.json");
+  const script = await writeScript(dir, "env.mjs", `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(dump)}, JSON.stringify(process.env));\n`);
+  const marker = "osa-test-marker-7f3a";
+  const keys = ["OSA_GITHUB_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "PROJECT_VAR"];
+  const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  try {
+    process.env.OSA_GITHUB_TOKEN = marker;
+    process.env.GITHUB_TOKEN = marker;
+    process.env.ANTHROPIC_API_KEY = marker;
+    process.env.OPENAI_API_KEY = marker;
+    process.env.PROJECT_VAR = "project-ok";
+    const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, script]), kind: "baseline", phase: 0, phaseRunId: null });
+    assert.equal(outcome.entry.result, "passed");
+  } finally {
+    for (const k of keys) {
+      if (before[k] === undefined) delete process.env[k];
+      else process.env[k] = before[k];
+    }
+  }
+  const seen = JSON.parse(await readFile(dump, "utf8")) as Record<string, string>;
+  for (const k of ["OSA_GITHUB_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) assert.equal(seen[k], undefined, k);
+  assert.equal(Object.values(seen).includes(marker), false);
+  assert.equal(seen.PROJECT_VAR, "project-ok");
+});
+
+test("AC17: a timeout kills the whole process tree, including a child process", { timeout: 30_000 }, async (t) => {
+  const dir = await repo(t);
+  const pidFile = join(dir, "child.pid");
+  const script = await writeScript(dir, "tree.mjs", treeScript(pidFile));
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, script], 2000), kind: "phase", phase: 1, phaseRunId: null });
+  assert.equal(outcome.entry.result, "timed_out");
+  await waitForFile(pidFile, 5000);
+  const pid = Number(await readFile(pidFile, "utf8"));
+  assert.equal(await waitDead(pid, 10_000), true);
+});
+
+test("AC17: a cancel kills the whole process tree and the attempt is recorded as cancelled", { timeout: 30_000 }, async (t) => {
+  const dir = await repo(t);
+  const pidFile = join(dir, "child.pid");
+  const script = await writeScript(dir, "tree.mjs", treeScript(pidFile));
+  const controller = new AbortController();
+  const run = runCancelScope(controller.signal, () =>
+    runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, script], 30_000), kind: "phase", phase: 1, phaseRunId: null }),
+  );
+  await waitForFile(pidFile, 15_000);
+  controller.abort();
+  const outcome = await run;
+  assert.equal(outcome.entry.result, "cancelled");
+  const pid = Number(await readFile(pidFile, "utf8"));
+  assert.equal(await waitDead(pid, 10_000), true);
+});
+
+test("AC18: a silent test run longer than a stall window but shorter than its timeout is not killed, and no activity option is passed", { timeout: 30_000 }, async (t) => {
+  const dir = await repo(t);
+  const script = await writeScript(dir, "quiet.mjs", "setTimeout(() => process.exit(0), 2000);\n");
+  const seen: Parameters<typeof runProcess>[0][] = [];
+  const spy: typeof runProcess = (o) => {
+    seen.push(o);
+    return runProcess(o);
+  };
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, script], 8000), kind: "phase", phase: 1, phaseRunId: null, runProcessFn: spy });
+  assert.equal(outcome.entry.result, "passed");
+  assert.equal(seen.length, 1);
+  assert.equal("activity" in (seen[0] ?? {}), false);
+  assert.equal(seen[0]?.killTree, true);
+});
+
+test("output: only the last 16 KiB is kept in a local log and no output reaches the store", async (t) => {
+  const dir = await repo(t);
+  const script = await writeScript(dir, "noisy.mjs", "process.stdout.write('START-MARKER' + 'x'.repeat(102400));\n");
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, script]), kind: "phase", phase: 1, phaseRunId: null });
+  assert.equal(outcome.entry.result, "passed");
+  assert.ok(outcome.entry.output_log !== null);
+  const log = await readFile(join(dir, outcome.entry.output_log ?? ""), "utf8");
+  assert.ok(Buffer.byteLength(log, "utf8") <= 16 * 1024);
+  assert.equal(log.includes("START-MARKER"), false);
+  const store = await readFile(suiteRunsPath(dir, RUN_ID), "utf8");
+  assert.equal(store.includes("START-MARKER"), false);
+  assert.equal(store.includes("xxxxxxxxxx"), false);
+});
+
+test("a passing run that writes files reports how many paths outside .osa/ changed", async (t) => {
+  const dir = await repo(t);
+  const script = await writeScript(dir, "touch.mjs", "import { writeFileSync } from 'node:fs';\nwriteFileSync('made-by-tests.txt', 'x');\n");
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, script]), kind: "phase", phase: 1, phaseRunId: null });
+  assert.equal(outcome.entry.result, "passed");
+  assert.equal(outcome.changedPaths, 1);
+});

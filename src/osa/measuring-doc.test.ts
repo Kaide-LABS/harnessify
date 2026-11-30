@@ -55,7 +55,7 @@ test("the README points to the measurement documents", async () => {
 });
 
 test("no decision code imports the measurement module: only the recorder, its tests and the pipeline that writes it", async () => {
-  const allowed = new Set(["src/osa/measurements.ts", "src/osa/measurements.test.ts", "src/osa/measurements-e2e.test.ts", "src/osa/measuring-doc.test.ts", "src/osa/pipeline.ts"]);
+  const allowed = new Set(["src/osa/measurements.ts", "src/osa/measurements.test.ts", "src/osa/measurements-compat.test.ts", "src/osa/measurements-e2e.test.ts", "src/osa/measuring-doc.test.ts", "src/osa/pipeline.ts"]);
   const files = (await readdir(join(ROOT, "src"), { recursive: true })).filter((f) => f.endsWith(".ts"));
   const importers: string[] = [];
   for (const file of files) {

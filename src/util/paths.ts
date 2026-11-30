@@ -104,6 +104,21 @@ export function measurementsPath(repoDir: string, osaRunId: string): string {
   return `${osaDir(repoDir)}/runs/${osaRunId}/measurements.json`;
 }
 
+/** The approved test command of one OSA run (`src/osa/test-command.ts`), next to its turn ledger. Local and never committed. */
+export function testCommandPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/test-command.json`;
+}
+
+/** The durable store of every full test-suite attempt of one OSA run (`src/osa/test-runner.ts`). */
+export function suiteRunsPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/suite-runs.json`;
+}
+
+/** The local output tail of one suite-run attempt (`src/osa/test-runner.ts`). Never committed. */
+export function suiteOutputPath(repoDir: string, osaRunId: string, suiteRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/suite-output/${suiteRunId}.log`;
+}
+
 /** Where an agent may write its optional self-report of test runs for one turn (`src/osa/measurements.ts`). */
 export function agentTestReportPath(
   repoDir: string,

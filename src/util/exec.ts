@@ -71,6 +71,11 @@ export function runCancelScope<T>(signal: AbortSignal, fn: () => Promise<T>): Pr
   return cancelScope.run(signal, fn);
 }
 
+/** True when the surrounding run has been cancelled (outside a cancel scope: always false). */
+export function currentRunCancelled(): boolean {
+  return cancelScope.getStore()?.aborted === true;
+}
+
 /**
  * Waits `ms`, but rejects with `RunCancelledError` the moment the surrounding run is cancelled (or immediately if it already was), so a
  * back-off wait never delays `osa_cancel`. Outside a cancel scope it is a plain timer.
@@ -130,6 +135,11 @@ export interface RunProcessOptions {
    * fixed-timeout path, unchanged.
    */
   readonly activity?: ActivityMonitorOptions;
+  /**
+   * Fixed-timeout path only: a timeout or a cancel kills the whole process tree (the process group on POSIX, `taskkill /T` on Windows)
+   * instead of the direct child alone. Off by default, so every existing caller keeps its behaviour.
+   */
+  readonly killTree?: boolean;
 }
 
 /** What a probe is told about the monitored process. */
@@ -352,6 +362,7 @@ function spawnOnce(
         shell: false,
         windowsHide: true,
         windowsVerbatimArguments,
+        ...(o.killTree === true && process.platform !== "win32" ? { detached: true } : {}),
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (err) {
@@ -389,9 +400,21 @@ function spawnOnce(
       child.stdin?.end();
     }
 
+    let markChildClosed: () => void = () => undefined;
+    const childClosed = new Promise<void>((r) => {
+      markChildClosed = r;
+    });
+    const terminateTree = (): void => {
+      if (o.killTree === true) {
+        void killTreeAndWait(child, childClosed).catch(() => undefined);
+        return;
+      }
+      killProcessTree(child);
+    };
+
     const cancelSignal = cancelScope.getStore();
     const onAbort = (): void => {
-      killProcessTree(child);
+      terminateTree();
     };
     if (cancelSignal !== undefined) {
       if (cancelSignal.aborted) {
@@ -403,6 +426,10 @@ function spawnOnce(
 
     const killTimer: NodeJS.Timeout = setTimeout(() => {
       timedOut = true;
+      if (o.killTree === true) {
+        terminateTree();
+        return;
+      }
       if (process.platform === "win32") {
         // The provider CLIs sit behind a cmd.exe shim: SIGTERM would end only the shim and leave the real process running (and holding
         // the output pipes, so this call would not return). Take the whole tree down, as cancel does.
@@ -456,6 +483,7 @@ function spawnOnce(
     });
 
     child.on("close", (code, signal) => {
+      markChildClosed();
       settle(code, signal);
     });
   });

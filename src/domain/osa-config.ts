@@ -284,6 +284,17 @@ const ProvidersConfig = z.strictObject({
   textTimeoutMs: z.number().int().min(1000).max(7_200_000).default(900_000),
 });
 
+const TestsConfig = z.strictObject({
+  /** The project's test command as an argv: element 0 is the program, the rest are arguments. No shell parsing. Absent = detect it. */
+  command: z.array(z.string().min(1)).min(1).optional(),
+  /** Total run time allowed for one test-suite run. No stall window applies to the test process. */
+  timeoutMs: z.number().int().min(10_000).max(14_400_000).default(1_800_000),
+  /** After approval, run the suite once on the starting commit to tell pre-existing failures from new ones. */
+  baseline: z.boolean().default(true),
+  /** Detect the command from project files when `command` is absent. When false and no command is set, tests are reported as unverified. */
+  detect: z.boolean().default(true),
+});
+
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */
 export const OsaConfig = z
   .strictObject({
@@ -294,6 +305,7 @@ export const OsaConfig = z
     index: IndexConfig.prefault({}),
     memory: MemoryConfig.prefault({}),
     providers: ProvidersConfig.prefault({}),
+    tests: TestsConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),
   });

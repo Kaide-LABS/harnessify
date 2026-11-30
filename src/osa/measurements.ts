@@ -8,6 +8,7 @@ import type { TurnLedgerEntry } from "../dispatch/turn-ledger.ts";
 import { TURN_STATES, writeDurably } from "../dispatch/turn-ledger.ts";
 import { ProviderIdSchema } from "../domain/run.ts";
 import { measurementsPath } from "../util/paths.ts";
+import { SUITE_RESULTS } from "./suite-results.ts";
 
 export const NOT_OBSERVABLE = [
   "How many test runs agents make inside their provider sessions, and their results: only the agents' own optional reports are available (agent_reported_test_runs), and OSA does not verify them.",
@@ -19,18 +20,18 @@ export const NOT_OBSERVABLE = [
 export const MEASUREMENT_SESSION_KINDS = ["new", "from_draft", "from_spec", "resume_build"] as const;
 export type MeasurementSessionKind = (typeof MEASUREMENT_SESSION_KINDS)[number];
 
-export const MEASUREMENT_STAGES = ["intake", "research", "spec", "gate", "build", "application", "summary"] as const;
+export const MEASUREMENT_STAGES = ["intake", "research", "spec", "gate", "baseline", "build", "application", "summary"] as const;
 export type MeasurementStage = (typeof MEASUREMENT_STAGES)[number];
 
 /** The `FailureKind` values from `src/dispatch/failure-kind.ts`. A ledger failure kind outside this list is stored as null. */
 export const KNOWN_FAILURE_KINDS = ["timeout", "stalled", "ceiling", "cli_missing", "auth", "network", "rate_limit", "malformed_output", "nonzero_exit"] as const;
 
-const SUITE_RESULTS = ["passed", "failed", "timed_out", "cancelled", "could_not_start", "no_command"] as const;
 const RESULTS_THAT_NEED_A_COMMIT = ["passed", "failed", "timed_out", "cancelled"] as const;
 const REPORT_SCOPES = ["targeted", "full", "unknown"] as const;
 const REPORT_RESULTS = ["passed", "failed", "unknown"] as const;
 
 const TESTED_COMMIT = /^[0-9a-f]{40,64}$/;
+const STARTING_COMMIT = /^[0-9a-f]{40,64}$/;
 const MAX_AGENT_REPORT_BYTES = 65_536;
 const MAX_AGENT_REPORT_ITEMS = 50;
 const MAX_REPORT_DURATION_SECONDS = 86_400;
@@ -149,6 +150,8 @@ export const MeasurementRecord = z.strictObject({
   osa_run_id: z.uuid(),
   created_at: Iso,
   updated_at: Iso,
+  /** HEAD when the run started. Optional so records written before this field existed still load. */
+  starting_commit: z.string().regex(STARTING_COMMIT).nullable().optional(),
   sessions: z.array(Session),
   environment: Environment.nullable(),
   seats: Seats.nullable(),
@@ -396,6 +399,14 @@ export class MeasurementRecorder {
   setEnvironment(environment: MeasurementEnvironment): Promise<void> {
     return this.update((draft) => {
       draft.environment = environment;
+      return true;
+    });
+  }
+
+  setStartingCommit(sha: string): Promise<void> {
+    return this.update((draft) => {
+      if (draft.starting_commit !== undefined) return false;
+      draft.starting_commit = sha;
       return true;
     });
   }
