@@ -41,7 +41,7 @@ import { upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
-import { OSA_DIR_NAME, buildTurnsPath, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
+import { OSA_DIR_NAME, agentTestReportPath, buildTurnsPath, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { cancellableSleep, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
@@ -223,6 +223,8 @@ interface BuildPromptInput {
    * path (`executor_prompt_path`/`reviewer_prompt_path`) was not supplied for this run.
    */
   readonly roleTaskInstructions: string | null;
+  /** Where this turn may write its optional self-report of test runs (`src/osa/measurements.ts`). */
+  readonly testReportAbsPath: string;
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -236,6 +238,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
       priorRecord: input.prevRecord,
       retryNote: input.retryNote,
       roleTaskInstructions: input.roleTaskInstructions,
+      testReportAbsPath: input.testReportAbsPath,
     });
   }
   // The reviewer slot always has a non-null prevRecord and diff -- it is never the first slot in
@@ -251,6 +254,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     isFinalPhase: input.isFinalPhase,
     retryNote: input.retryNote,
     roleTaskInstructions: input.roleTaskInstructions,
+    testReportAbsPath: input.testReportAbsPath,
   });
 }
 
@@ -354,6 +358,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     isFinalPhase: config.is_final_phase,
     retryNote: input.retryNote,
     roleTaskInstructions: input.roleTaskInstructions,
+    testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
   });
   const req: TurnRequest = {
     runId: config.run_id,

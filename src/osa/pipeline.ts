@@ -13,11 +13,17 @@ import type { BabyPrd } from "../domain/intake.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
-import { commitPaths, commitSummaries, revParse } from "../verify/git.ts";
+import { commitPaths, commitSummaries, gitVersion, revParse } from "../verify/git.ts";
+import { packageRoot } from "../verify/build-stamp.ts";
+import { cpus } from "node:os";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { NO_EXPLICIT_KEYS, applyFeatureFlags, describeFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
-import { repoRelToAbs } from "../util/paths.ts";
+import { agentTestReportPath, repoRelToAbs } from "../util/paths.ts";
+import { readTurnLedger } from "../dispatch/turn-ledger.ts";
+import type { TurnLedgerEntry } from "../dispatch/turn-ledger.ts";
+import { MEASUREMENT_STAGES, MeasurementRecorder, readAgentTestReport } from "./measurements.ts";
+import type { MeasurementDeps, MeasurementEnvironment, MeasurementSeats, MeasurementSessionKind } from "./measurements.ts";
 import { parseBabyPrd, renderBabyPrd } from "./baby-prd.ts";
 import { FileEventSink } from "./events.ts";
 import type { EventSink } from "./events.ts";
@@ -174,6 +180,8 @@ export interface OsaDeps {
   readonly openCbm?: () => Promise<CodeSearchEngine>;
   /** Test seam: the process runner trim-1 is probed and run with (only ever called when `trim.enabled` is true). */
   readonly trimSpawn?: typeof runProcess;
+  /** Test seam for the measurement record's file access (`src/osa/measurements.ts`); production uses the real file. */
+  readonly measurements?: MeasurementDeps;
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -266,13 +274,16 @@ function lockLabel(outcome: LockOutcome): OsaRunReport["lock"] {
  * invariant (provider failure at intake, PRD tampering) throws a `OsaError`.
  */
 export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {}): Promise<OsaRunReport> {
-  const track: StopTracker = { config: null, events: null, runId: null, prdGenerated: null, prdLocked: null, stage: "research", recorded: false };
+  const track: StopTracker = { config: null, events: null, runId: null, prdGenerated: null, prdLocked: null, stage: "research", recorded: false, measurements: null };
   try {
-    return await runOsaCommandInner(opts, deps, track);
+    const report = await runOsaCommandInner(opts, deps, track);
+    await closeMeasurements(track);
+    return report;
   } catch (err) {
     // A run that stops by an exception after the lock (a tampered PRD, a failed research or spec stage) is the most useful thing to remember,
     // so it is captured too -- fail-soft, and the original error is what the caller sees.
     await captureThrownStop(opts.repoDir, track, err).catch(() => undefined);
+    await closeMeasurements(track);
     throw err;
   }
 }
@@ -287,6 +298,81 @@ interface StopTracker {
   stage: "research" | "spec" | "build";
   /** True once the normal end-of-run memory write has been reached (so the wrapper never records the same run twice). */
   recorded: boolean;
+  measurements: MeasurementRecorder | null;
+}
+
+const MEASUREMENT_FLUSH_WAIT_MS = 5_000;
+
+/** Ends every stage still open as stopped, then waits a bounded time for pending measurement writes; a hung write never holds up the run. */
+async function closeMeasurements(track: StopTracker): Promise<void> {
+  const recorder = track.measurements;
+  if (recorder === null) return;
+  try {
+    for (const stage of MEASUREMENT_STAGES) void recorder.endStage(stage, "stopped");
+    const waited = new Promise<void>((resolve) => setTimeout(resolve, MEASUREMENT_FLUSH_WAIT_MS).unref());
+    await Promise.race([recorder.flush(), waited]);
+  } catch {
+    // Measurements are a side channel: they never change the report or the error the caller sees.
+  }
+}
+
+function measurementSessionKind(opts: OsaCommandOptions): MeasurementSessionKind {
+  if (opts.resumeBuild === true) return "resume_build";
+  if (opts.fromSpec === true) return "from_spec";
+  if (opts.fromDraft === true) return "from_draft";
+  return "new";
+}
+
+async function measurementEnvironment(repoDir: string): Promise<MeasurementEnvironment> {
+  const git = await gitVersion(repoDir).catch(() => null);
+  let osaVersion: string | null = null;
+  try {
+    const pkg = JSON.parse(await readFile(`${packageRoot()}/package.json`, "utf8")) as { version?: unknown };
+    osaVersion = typeof pkg.version === "string" ? pkg.version : null;
+  } catch {
+    osaVersion = null;
+  }
+  return { platform: process.platform, arch: process.arch, node_version: process.version, git_version: git, osa_version: osaVersion, cpu_count: cpus().length };
+}
+
+async function openMeasurements(opts: OsaCommandOptions, runId: string, config: OsaConfig, warnings: string[], events: EventSink, mdeps: MeasurementDeps | undefined): Promise<MeasurementRecorder> {
+  const recorder = await MeasurementRecorder.open(opts.repoDir, runId, measurementSessionKind(opts), {
+    ...(mdeps ?? {}),
+    onFailure: (message) => {
+      warnings.push(`OSA could not write this run's measurement record (${message}); the build itself was not affected.`);
+      void events.emit("measurements_write_failed", { reason: message });
+    },
+  });
+  const [executorA, executorB] = config.providers.pair;
+  const seats: MeasurementSeats = {
+    executor_providers: [executorA, executorB],
+    seat_models: [config.providers.seatModels[0] ?? null, config.providers.seatModels[1] ?? null],
+    builder_model: config.providers.builderModel ?? null,
+    reviewer_model: config.providers.reviewerModel ?? null,
+  };
+  void recorder.setEnvironment(await measurementEnvironment(opts.repoDir));
+  void recorder.setSeats(seats);
+  return recorder;
+}
+
+/** Reads the durable ledger into the measurement record. A ledger that cannot be read is simply not measured. */
+async function syncMeasurementTurns(repoDir: string, runId: string, recorder: MeasurementRecorder): Promise<readonly TurnLedgerEntry[]> {
+  try {
+    const entries = (await readTurnLedger(repoDir, runId))?.entries ?? [];
+    void recorder.syncTurns(entries);
+    return entries;
+  } catch {
+    return [];
+  }
+}
+
+async function closePhaseMeasurements(repoDir: string, runId: string, recorder: MeasurementRecorder, phase: number, phaseRunId: string): Promise<void> {
+  const entries = await syncMeasurementTurns(repoDir, runId, recorder);
+  for (const entry of entries.filter((e) => e.phase_run_id === phaseRunId && e.phase === phase)) {
+    const report = await readAgentTestReport(agentTestReportPath(repoDir, phaseRunId, phase, entry.turn_index, entry.archetype, entry.provider));
+    void recorder.recordAgentReport(phase, phaseRunId, entry.turn_index, report);
+  }
+  void recorder.endPhase(phase, phaseRunId);
 }
 
 /** Saves a run's record to the global store and reports it as one event. Fail-soft: a failure becomes `global_memory_failed` with a class, nothing else. */
@@ -362,6 +448,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   track.config = config;
   const warnings: string[] = [...loaded.warnings];
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
+  const measurements = await openMeasurements(opts, runId, config, warnings, events, deps.measurements);
+  track.measurements = measurements;
 
   if (!opts.yes && !interactive) {
     throw new UsageError(
@@ -401,6 +489,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // ---- intake (or, when continuing a confirmed plan, the draft the person was shown) ----
   const prdPath = babyPrdRelPath(runId);
   const prdAbs = repoRelToAbs(opts.repoDir, prdPath);
+  void measurements.startStage("intake");
   let prd: BabyPrd;
   if (opts.fromDraft === true) {
     prd = parseBabyPrd(await readFile(prdAbs, "utf8"));
@@ -429,6 +518,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     await writeFile(prdAbs, renderBabyPrd(prd), "utf8");
   }
   track.prdGenerated = prd;
+  void measurements.endStage("intake", "ok");
   if (opts.stopAfterPlan === true) {
     return {
       schema_version: 1,
@@ -543,6 +633,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   } else {
     // ---- research (unattended from here on; the locked PRD is re-verified between every stage) ----
     await assertPrdUnchanged(opts.repoDir, runId, "before research", events, pinned);
+    void measurements.startStage("research");
     const research: ResearchStageResult = await runResearchStage({
       repoDir: opts.repoDir,
       runId,
@@ -553,11 +644,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       ...(deps.research ?? {}),
     });
     warnings.push(...research.warnings);
+    void measurements.endStage("research", "ok");
     await assertPrdUnchanged(opts.repoDir, runId, "after research", events, pinned);
     try { await markProgress(opts.repoDir, runId, "research", new Date().toISOString()); await events.emit("progress_marked", { stage: "research" }); } catch (err) { warnings.push(`Could not persist research progress: ${err instanceof Error ? err.message : String(err)}`); }
 
     // ---- spec (research output -> spec input is a trimmed handoff; the PRD itself is passed verbatim) ----
     track.stage = "spec";
+    void measurements.startStage("spec");
     const prdMarkdown = await readFile(prdAbs, "utf8");
     const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
     const spec: SpecStageResult = await runSpecStage({
@@ -666,6 +759,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
     // Write spec-gate.json after the spec is finalized (not committed, per AC 15).
     specGateRecord = await writeSpecGate(opts.repoDir, runId, outcome.record.sha256);
+    void measurements.endStage("spec", "ok");
 
     const researchSummary: NonNullable<OsaRunReport["research"]> = {
       skipped: research.skipped,
@@ -850,6 +944,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const gateIo: GateIO = deps.gateIo ?? (deps.io !== undefined ? gateIoFromLockIo(deps.io) : makeTerminalGateIO());
 
   // Show the TL;DR to the person first.
+  void measurements.startStage("gate");
   gateIo.show(tldrLines.join("\n"));
 
   // Run the gate (confirms in interactive mode, or decides unattended).
@@ -863,6 +958,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     mode: gateMode,
   });
 
+  void measurements.endStage("gate", gateOutcome.kind === "locked" ? "ok" : "stopped");
   if (gateOutcome.kind === "refused") {
     await recordMemory({ outcome: "stopped", stoppedBecause: "Build not approved: risky assumptions need a human decision.", application: null });
     return {
@@ -902,6 +998,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
   // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
   await events.emit("build_started", {});
+  void measurements.startStage("build");
   if (opts.acceptedAssumptions !== undefined) await events.emit("assumption_accepted", { count: opts.acceptedAssumptions.length, assumptions: [...opts.acceptedAssumptions] });
   if (opts.assumptionCorrections !== undefined) for (const c of opts.assumptionCorrections) await events.emit("assumption_corrected", { assumption: c.assumption, correction: c.correction });
   track.stage = "build";
@@ -1108,46 +1205,52 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const hooks: DrivePhaseHooks = {
     beforePhase: async (ctx) => {
       acct.setPhase(ctx.phase);
+      void measurements.startPhase(ctx.phase, ctx.runConfig.run_id, turnResume?.phase === ctx.phase);
       await assertPrdUnchanged(opts.repoDir, runId, `before phase ${String(ctx.phase)}`, events, pinned);
     },
     afterPhase: async (ctx, result) => {
-      // A tampered PRD is a hard failure -- but step 14 still reports the phase first, so the person is told.
-      let violation: unknown = null;
+      void measurements.phaseDispatchEnded(ctx.phase, ctx.runConfig.run_id, result.ok, result.exitCode);
       try {
-        await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events, pinned);
-      } catch (err) {
-        violation = err;
+        // A tampered PRD is a hard failure -- but step 14 still reports the phase first, so the person is told.
+        let violation: unknown = null;
+        try {
+          await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events, pinned);
+        } catch (err) {
+          violation = err;
+        }
+        let nextSpecText = "";
+        try {
+          nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
+        } catch {
+          // final phase, or the reviewer wrote no next spec: query by the PRD alone
+        }
+        const indexContext = await indexContextFor(`${outcome.prd.tldr.join(" ")} ${nextSpecText}`);
+        const s14 = await runStep14({
+          indexContext,
+          repoDir: opts.repoDir,
+          runId,
+          phaseRunId: ctx.runConfig.run_id,
+          phase: ctx.phase,
+          isFinalPhase: ctx.isFinalPhase,
+          result,
+          prd: outcome.prd,
+          config,
+          textCall,
+          events,
+          trim: trimDeps,
+          earlier: oneLiners,
+          ...(opts.assumptionCorrections !== undefined ? { assumptionCorrections: opts.assumptionCorrections } : {}),
+          ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
+        });
+        stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
+        phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
+        oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
+        await acct.emit(events, ctx.phase);
+        acct.setPhase(null);
+        if (violation !== null) throw violation;
+      } finally {
+        await closePhaseMeasurements(opts.repoDir, runId, measurements, ctx.phase, ctx.runConfig.run_id);
       }
-      let nextSpecText = "";
-      try {
-        nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
-      } catch {
-        // final phase, or the reviewer wrote no next spec: query by the PRD alone
-      }
-      const indexContext = await indexContextFor(`${outcome.prd.tldr.join(" ")} ${nextSpecText}`);
-      const s14 = await runStep14({
-        indexContext,
-        repoDir: opts.repoDir,
-        runId,
-        phaseRunId: ctx.runConfig.run_id,
-        phase: ctx.phase,
-        isFinalPhase: ctx.isFinalPhase,
-        result,
-        prd: outcome.prd,
-        config,
-        textCall,
-        events,
-        trim: trimDeps,
-        earlier: oneLiners,
-        ...(opts.assumptionCorrections !== undefined ? { assumptionCorrections: opts.assumptionCorrections } : {}),
-        ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
-      });
-      stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
-      phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
-      oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
-      await acct.emit(events, ctx.phase);
-      acct.setPhase(null);
-      if (violation !== null) throw violation;
     },
   };
 
@@ -1165,8 +1268,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   } finally {
     // The semantic index (when index.engine is "cbm") holds a child process; it never outlives the build.
     await searcher.close();
+    await syncMeasurementTurns(opts.repoDir, runId, measurements);
   }
   warnings.push(...driven.warnings);
+  void measurements.endStage("build", driven.ok ? "ok" : "stopped");
 
   // ---- application check: only a build that finished can be exercised; unmet criteria FAIL the run ----
   let application: ApplicationVerdict | null = null;
@@ -1176,6 +1281,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   if (driven.ok && driven.pausedAfterPhase === null && config.agents.application) {
     const canExecute = deps.canExecute ?? defaultCanExecute;
     const provider = chooseApplicationProvider(config.agents, config.providers.pair, canExecute);
+    void measurements.startStage("application");
     application = await runApplicationAgent({
       repoDir: opts.repoDir,
       prd: outcome.prd,
@@ -1192,6 +1298,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     });
     const appDir = await writeApplicationReport(opts.repoDir, runId, application);
     await commitPaths(opts.repoDir, `chore: application check for OSA run ${runId}`, [appDir]);
+    void measurements.endStage("application", "ok");
   } else if (driven.ok && driven.pausedAfterPhase === null) {
     warnings.push("The application check is switched off (agents.application is false): nobody ran the finished project against the acceptance criteria.");
   }
@@ -1203,6 +1310,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...carried.spec.specAssumptions,
     ...(architecture !== null ? [`Architecture: ${architecture.chosen === "planned" ? "kept the original plan" : `switched to "${architecture.chosen}"`} after an independent review -- ${architecture.why}`] : []),
   ];
+  void measurements.startStage("summary");
   const plain = await plainChoices({
     decisions: rawDecisions,
     textCall,
@@ -1228,6 +1336,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
   });
   await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId}`, [summaryPath]);
+  void measurements.endStage("summary", "ok");
   await assertPrdUnchanged(opts.repoDir, runId, "end of run", events, pinned);
 
   // A deliberate pause is not an outcome: recording it as "stopped" would put a planned stop into the project and global memory as a failure.

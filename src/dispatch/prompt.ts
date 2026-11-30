@@ -113,6 +113,17 @@ export interface ProtocolInstructionParams {
   readonly babyPrdRepoRelPath: string;
   /** Repo-relative path to loopr's `context.md` for this build (PHASE_4_SPEC.md §6.2, new). */
   readonly contextRepoRelPath: string;
+  /** Where this turn may write its optional self-report of test runs (`src/osa/measurements.ts`); the paragraph is omitted when absent. */
+  readonly testReportAbsPath?: string;
+}
+
+function testReportParagraph(path: string): string {
+  return (
+    `Optional self-report of tests: if you ran any tests during this turn, you may write a JSON file to the exact path "${path}" of the form ` +
+    '{"test_runs":[{"scope":"targeted","result":"passed","duration_seconds":12}]}, one entry per test command you ran, where scope is "targeted" ' +
+    '(only some tests) or "full" (the whole test suite) and result is "passed" or "failed". Put no commands, test output, file contents or secrets in it. ' +
+    "OSA keeps only these values, labels them as your own report, and never treats them as proof that tests passed. If you ran no tests, do not write the file."
+  );
 }
 
 /**
@@ -226,6 +237,7 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "AI-attribution or model-generation trailer of any kind (no co-authored-by line naming an AI " +
       'assistant or model, no "generated with" tool credit, no emoji generation credit). A commit ' +
       "carrying one of those fails the whole run outright as a boundary violation, with no retry.",
+    ...(p.testReportAbsPath !== undefined ? ["", testReportParagraph(p.testReportAbsPath)] : []),
     "",
     "The repo and spec_ref values you write are advisory only: OSA independently " +
       "recomputes both from its own git and file-hash inspection after your turn ends, and " +
@@ -342,6 +354,7 @@ export interface BuildExecutorPromptParams {
    * that has no reason to know about this capability keeps parsing unchanged.
    */
   readonly roleTaskInstructions?: string | null;
+  readonly testReportAbsPath?: string;
 }
 
 /**
@@ -365,6 +378,7 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
       specRepoRelPath: params.specRepoRelPath,
       babyPrdRepoRelPath: params.babyPrdRepoRelPath,
       contextRepoRelPath: params.contextRepoRelPath,
+      ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
     }),
   );
   if (params.priorRecord !== null) {
@@ -432,6 +446,7 @@ export interface BuildReviewerPromptParams {
    * pre-existing-call-site reason.
    */
   readonly roleTaskInstructions?: string | null;
+  readonly testReportAbsPath?: string;
 }
 
 /**
@@ -458,6 +473,7 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
       specRepoRelPath: params.specRepoRelPath,
       babyPrdRepoRelPath: params.babyPrdRepoRelPath,
       contextRepoRelPath: params.contextRepoRelPath,
+      ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
     }),
     buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase),
     buildHandoffContext(params.priorRecord),

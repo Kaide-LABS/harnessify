@@ -304,6 +304,10 @@ Every stage logs a stable event to `.osa/runs/<run-id>/events.jsonl` (`assumptio
 New exit codes: `19` stopped at the confirmation after the spec (risky assumptions, unattended without `--accept-risky`), `20` locked PRD changed, `21` intake failed,
 `22` cancelled at the confirmation, `23` a stage's own contract failed (e.g. zero documentation sources), `24` the application check failed.
 
+## Measurements
+
+Each run also writes a local timing and test record to `.osa/runs/<run-id>/measurements.json`. It is never committed and holds no prompts, secrets or test output. How to read it and how to compare two versions fairly is in [docs/osa/MEASURING.md](docs/osa/MEASURING.md); changed defaults are listed in [docs/osa/DEFAULT_CHANGES.md](docs/osa/DEFAULT_CHANGES.md).
+
 ## The lower-level commands (unchanged)
 
 `osa run --config <path>` dispatches one phase's turn sequence; `osa drive --config <path>` dispatches phases
