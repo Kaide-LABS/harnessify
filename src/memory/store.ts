@@ -3,10 +3,10 @@
 // (this project's user preferences). Written at run end from the run's record, read at the next intake.
 //
 // Format of a line:   - <fact> _(run <8 hex>, <YYYY-MM-DD>)_
-// The directory is NOT git-ignored by default (project memory is worth sharing), but it may be: the pipeline commits
-// it only when it is not ignored, so it can never be swept into an agent's fallback commit as an untracked file.
+// OSA never commits anything under this directory: it is OSA's own local state, like the rest of `.osa/`.
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { detectInjection } from "../osa/untrusted.ts";
 import { findSecret } from "./secrets.ts";
 
@@ -154,6 +154,8 @@ export async function appendFacts(
   }
   if (appended.length > 0 || compacted > 0) {
     await mkdir(memoryDir(repoDir), { recursive: true });
+    // Keeps this folder out of the project's git history even under a broad `git add`: the memory is local and never committed.
+    await atomicWrite(join(memoryDir(repoDir), ".gitignore"), "*\n");
     await atomicWrite(memoryFile(repoDir, category), `${HEADERS[category]}\n${lines.join("\n")}\n`);
   }
   return { appended, duplicates, rejected, compacted };

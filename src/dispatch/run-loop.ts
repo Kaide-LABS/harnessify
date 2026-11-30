@@ -37,11 +37,14 @@ import { sessionSupportFor } from "../adapters/session-support.ts";
 import type { TurnSession } from "../domain/session.ts";
 import { newSessionId } from "../domain/session.ts";
 import type { TurnLedgerEntry, TurnState } from "./turn-ledger.ts";
-import { upsertTurnLedgerEntry } from "./turn-ledger.ts";
+import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
+import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
+import type { PhaseSpecCheck } from "./spec-check-types.ts";
+import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
-import { OSA_DIR_NAME, buildTurnsPath, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
+import { OSA_DIR_NAME, agentTestReportPath, buildTurnsPath, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { cancellableSleep, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
@@ -49,7 +52,7 @@ import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment } from "./prompt.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit } from "./prompt.ts";
+import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type SuiteReview } from "./prompt.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
 import { runTurn } from "./turn.ts";
@@ -89,6 +92,56 @@ export interface RunResult {
    * unaffected. Implements PHASE_7_SPEC.md §6.2.
    */
   readonly warnings: readonly string[];
+  /** Present only for a run with a test-suite gate (PHASE_3_SPEC.md, B1b). Absent for every other run. */
+  readonly tests?: RunTests;
+}
+
+/** The test-suite outcome of the phase as the run ended. `commit` is the commit the outcome belongs to. */
+export interface RunTests {
+  readonly state: "passed" | "unverified" | "not_passed";
+  readonly commit: string | null;
+  readonly reason: string | null;
+}
+
+const UNVERIFIED_SENTENCES: Record<"no_command" | "unknown_command" | "not_approved" | "store_unreadable", string> = {
+  no_command: "no test command is configured or detected for this run",
+  unknown_command: "the project's test command could not be identified",
+  not_approved: "the test command was not approved",
+  store_unreadable: "OSA could not read its test-suite record",
+};
+
+const BASELINE_WORDS = { pre_existing: "pre-existing", new: "new", cannot_tell: "cannot tell" } as const;
+
+function suiteReviewFor(verdict: Exclude<SuiteVerdict, { kind: "not_passed" }>): SuiteReview {
+  if (verdict.kind === "passed") return { kind: "passed", commit: verdict.testedCommit, durationMs: verdict.durationMs };
+  return { kind: "unverified", reason: UNVERIFIED_SENTENCES[verdict.reason] };
+}
+
+function testsFor(verdict: Exclude<SuiteVerdict, { kind: "not_passed" }>): RunTests {
+  if (verdict.kind === "passed") return { state: "passed", commit: verdict.testedCommit, reason: null };
+  return { state: "unverified", commit: null, reason: UNVERIFIED_SENTENCES[verdict.reason] };
+}
+
+function notPassedTests(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunTests {
+  return { state: "not_passed", commit: verdict.testedCommit, reason: `${verdict.result} (${BASELINE_WORDS[verdict.baseline]})` };
+}
+
+function notPassedProblem(phase: number, verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): string {
+  const sha = verdict.testedCommit === null ? "an unknown commit" : verdict.testedCommit.slice(0, 12);
+  return (
+    `Phase ${String(phase)}: the test command did not pass at ${sha} (${verdict.result}, ${BASELINE_WORDS[verdict.baseline]}). ` +
+    "The run stopped as unverified; all work is kept and it can be carried on."
+  );
+}
+
+function buildFixNote(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): string {
+  const sha = verdict.testedCommit ?? "(unknown commit)";
+  const log = verdict.logPath ?? "(no output log was written)";
+  return (
+    `FIX NOTICE: OSA ran the project's test command at commit ${sha} and it ${verdict.result}. ` +
+    `The last 16 KiB of its output is in ${log}. Fix the cause, run the relevant tests, and commit. ` +
+    "Do not change the test command or package.json scripts.test."
+  );
 }
 
 /**
@@ -125,6 +178,25 @@ export interface RunDispatchDeps {
    * nothing before the resume point is reset. Absent = every slot is dispatched, exactly as before.
    */
   readonly turnResume?: TurnResumeStart;
+  /**
+   * The phase's test-suite gate (`src/osa/suite-gate.ts`). Absent means no suite runs and the prompts and results are exactly as before.
+   */
+  readonly suiteGate?: PhaseSuiteGate;
+  /**
+   * Checks the next phase spec against the locked acceptance criteria once the reviewer's record is CONTINUED. Absent means no check, as before.
+   */
+  readonly specCheck?: PhaseSpecCheck;
+  /**
+   * Checks a light phase's changed files once its reviewer record is CONTINUED and before its acceptance suite runs. Absent, or a full run, means no check.
+   */
+  readonly riskCheck?: PhaseRiskCheck;
+}
+
+function buildSpecFixNote(nextSpecPath: string, unmapped: readonly string[]): string {
+  return (
+    `SPEC MAPPING NOTICE: OSA checked ${nextSpecPath} against the locked PRD and these acceptance criteria are not mapped to any phase: ${unmapped.join(", ")}. ` +
+    "Add them to the spec's 'Acceptance-criteria mapping' section, or to a later phase, and commit. Change nothing else."
+  );
 }
 
 /**
@@ -226,6 +298,9 @@ interface BuildPromptInput {
   readonly roleTaskInstructions: string | null;
   /** An executor slot's place in the phase (which builder turn, and whether the spec is split); unused for the reviewer slot. */
   readonly builder: BuilderAssignment;
+  /** Where this turn may write its optional self-report of test runs (`src/osa/measurements.ts`). */
+  readonly testReportAbsPath: string;
+  readonly suiteResult: SuiteReview | null;
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -240,6 +315,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
       retryNote: input.retryNote,
       roleTaskInstructions: input.roleTaskInstructions,
       builder: input.builder,
+      testReportAbsPath: input.testReportAbsPath,
     });
   }
   // The reviewer slot always has a non-null prevRecord and diff -- it is never the first slot in
@@ -255,6 +331,8 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     isFinalPhase: input.isFinalPhase,
     retryNote: input.retryNote,
     roleTaskInstructions: input.roleTaskInstructions,
+    testReportAbsPath: input.testReportAbsPath,
+    ...(input.suiteResult !== null ? { suiteResult: input.suiteResult } : {}),
   });
 }
 
@@ -289,12 +367,52 @@ interface DispatchOneAttemptInput {
   readonly reopenSession?: TurnSession;
   /** Resume only: where the turn first started, so the commits a cut-off attempt made are part of this attempt's record (`TurnRequest.reconcileFrom`). */
   readonly reconcileFrom?: string;
+  /** The test-suite result the reviewer is told about (`buildReviewerPrompt`); null for an executor slot and for a run without a gate. */
+  readonly suiteResult: SuiteReview | null;
+  /** `"fix"` for the bounded fix turn after a failing suite run; written to the ledger entry. */
+  readonly purpose?: "fix" | "spec_fix";
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
 function finishedTurnState(failureKind: unknown, completed: boolean): TurnState {
   if (completed) return "completed";
   return failureKind === "stalled" || failureKind === "ceiling" ? "stopped" : "failed";
+}
+
+function lastExecutorBefore(plan: readonly TurnPlan[], slotIndex: number): number {
+  for (let index = slotIndex - 1; index >= 0; index -= 1) {
+    if (plan[index]?.archetype === "executor") return index;
+  }
+  return -1;
+}
+
+/**
+ * The slots whose continuity retry is already spent: a slot with more than one ordinary attempt (no `purpose`) for this phase run. Derived from
+ * the ledger so a resumed phase cannot grant a second retry the budget no longer allows.
+ */
+export function slotsWithSpentRetry(entries: readonly Pick<TurnLedgerEntry, "phase_run_id" | "slot_index" | "purpose">[], phaseRunId: string): Set<number> {
+  const counts = new Map<number, number>();
+  for (const entry of entries) {
+    if (entry.phase_run_id !== phaseRunId || entry.purpose !== undefined) continue;
+    counts.set(entry.slot_index, (counts.get(entry.slot_index) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, n]) => n > 1).map(([slot]) => slot));
+}
+
+async function continuityRetriesSpent(config: RunConfig): Promise<Set<number>> {
+  const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
+  return slotsWithSpentRetry(ledger?.entries ?? [], config.run_id);
+}
+
+/** True when this phase already had its one fix turn, in this process or in an earlier one (the ledger is the record across a resume). */
+async function fixTurnRan(config: RunConfig): Promise<boolean> {
+  const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
+  return (ledger?.entries ?? []).some((entry) => entry.phase_run_id === config.run_id && entry.purpose === "fix");
+}
+
+async function specFixRan(config: RunConfig): Promise<boolean> {
+  const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
+  return (ledger?.entries ?? []).some((entry) => entry.phase_run_id === config.run_id && entry.purpose === "spec_fix");
 }
 
 function failureKindOf(err: unknown): string | null {
@@ -361,6 +479,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     retryNote: input.retryNote,
     roleTaskInstructions: input.roleTaskInstructions,
     builder: { position: input.slotIndex === 0 ? "first" : "second", partSplit: input.specPartSplit },
+    testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
+    suiteResult: input.suiteResult,
   });
   const req: TurnRequest = {
     runId: config.run_id,
@@ -408,6 +528,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     state: "started",
     head_before: headBefore,
     ...(input.reconcileFrom !== undefined ? { reconcile_from: input.reconcileFrom } : {}),
+    ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
     commits: [],
     handoff_path: toRepoRelPosix(config.repo_dir, handoffAbsPath),
     failure_kind: null,
@@ -586,6 +707,151 @@ async function runTurnLoop(
   let attemptCounter = 0;
   let prevRecord: HandoffRecord | null = null;
   let firstTurnHeadBefore: string | null = null;
+  const gate = deps?.suiteGate;
+  const continuityRetried = await continuityRetriesSpent(config);
+  let reviewerSuiteReview: SuiteReview | null = null;
+
+  const notPassedResult = (verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunResult => ({
+    ok: false,
+    exitCode: ExitCode.TESTS_NOT_PASSED,
+    turns,
+    halt: null,
+    problems: [notPassedProblem(config.phase, verdict)],
+    warnings: [...warnings],
+    tests: notPassedTests(verdict),
+  });
+
+  const acceptAndFinish = async (): Promise<RunResult> => {
+    if (gate === undefined) {
+      return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
+    }
+    const verdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "acceptance" });
+    if (verdict.kind === "not_passed") return notPassedResult(verdict);
+    return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings], tests: testsFor(verdict) };
+  };
+
+  const dispatchAttempt = (args: {
+    readonly index: number;
+    readonly slotIndex: number;
+    readonly slot: TurnPlan;
+    readonly prev: HandoffRecord | null;
+    readonly note: string | null;
+    readonly purpose?: "fix" | "spec_fix";
+    readonly diff?: string | null;
+    readonly suiteResult?: SuiteReview | null;
+  }) =>
+    dispatchOneAttempt({
+      config,
+      deps: buildTurnDeps(adapters[args.slot.provider] ?? ADAPTER_REGISTRY[args.slot.provider], runProcessFn),
+      ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
+      ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+      ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
+      slotIndex: args.slotIndex,
+      specPartSplit,
+      slot: args.slot,
+      turnIndex: args.index,
+      specRef,
+      prevRecord: args.prev,
+      diff: args.diff ?? null,
+      nextArtifactPath,
+      retryNote: args.note,
+      roleTaskInstructions: args.slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer,
+      suiteResult: args.suiteResult ?? null,
+    });
+
+  const reviewerSlotIndex = plan.map((slot) => slot.archetype).lastIndexOf("reviewer");
+
+  const enforceNextSpecMapping = async (): Promise<RunResult | null> => {
+    const check = deps?.specCheck;
+    if (check === undefined || config.is_final_phase || reviewerSlotIndex < 0) return null;
+    const first = await check.check({ phase: config.phase, nextSpecPath: nextArtifactPath });
+    if (first.ok) return null;
+    const mappingFailed = (problem: string): RunResult => ({
+      ok: false,
+      exitCode: ExitCode.AC_MAPPING_INCOMPLETE,
+      turns,
+      halt: null,
+      problems: [problem],
+      warnings: [...warnings],
+    });
+    const reviewerRecord = prevRecord as HandoffRecord;
+    const budgetSpent = (await continuityRetriesSpent(config)).has(reviewerSlotIndex) || (await specFixRan(config));
+    if (budgetSpent) return mappingFailed(first.problem);
+
+    const reviewerSlot = plan[reviewerSlotIndex] as TurnPlan;
+    const fixIndex = attemptCounter;
+    attemptCounter += 1;
+    const diff = await diffText(config.repo_dir, firstTurnHeadBefore ?? "", reviewerRecord.repo.head_before);
+    const fix = await dispatchAttempt({
+      index: fixIndex,
+      slotIndex: reviewerSlotIndex,
+      slot: reviewerSlot,
+      prev: reviewerRecord,
+      note: buildSpecFixNote(nextArtifactPath, first.unmapped),
+      purpose: "spec_fix",
+      diff,
+      suiteResult: reviewerSuiteReview,
+    });
+    warnings.push(...fix.result.chatLogWarnings);
+    if (!fix.result.outcome.ok) {
+      turns.push(nonCompleteSummary(fixIndex, reviewerSlot, "failed", false));
+      return {
+        ok: false,
+        exitCode: exitCodeFor(fix.result.outcome.failure),
+        turns,
+        halt: null,
+        problems: [fix.result.outcome.failure?.message ?? "turn failed with no further detail"],
+        warnings: [...warnings],
+      };
+    }
+    const fixRecord = fix.result.record as HandoffRecord;
+    if (fixRecord.status !== "completed") {
+      turns.push(nonCompleteSummary(fixIndex, reviewerSlot, fixRecord.status, false));
+      return {
+        ok: false,
+        exitCode: ExitCode.RUN_HALTED,
+        turns,
+        halt: fixRecord.halt,
+        problems: [fixRecord.halt?.message ?? `turn reported status "${fixRecord.status}"`],
+        warnings: [...warnings],
+      };
+    }
+    const fixVerdict = await verifyContinuation(config.repo_dir, reviewerRecord, fixRecord);
+    turns.push({
+      turnIndex: fixIndex,
+      archetype: reviewerSlot.archetype,
+      provider: reviewerSlot.provider,
+      status: "completed",
+      continuityVerdict: fixVerdict.verdict,
+      retried: false,
+    });
+    if (fixVerdict.verdict !== "CONTINUED") {
+      return {
+        ok: false,
+        exitCode: ExitCode.CONTINUITY_FAILED,
+        turns,
+        halt: null,
+        problems: [
+          `continuity check failed after the spec mapping fix for ${reviewerSlot.archetype}/${reviewerSlot.provider}: verdict ` +
+            `${fixVerdict.verdict} (failed: ${fixVerdict.failedCheckIds.join(", ") || "none"}).`,
+        ],
+        warnings: [...warnings],
+      };
+    }
+    prevRecord = fixRecord;
+    const again = await check.check({ phase: config.phase, nextSpecPath: nextArtifactPath });
+    return again.ok ? null : mappingFailed(again.problem);
+  };
+
+  const enforceLightRisk = async (): Promise<RunResult | null> => {
+    const check = deps?.riskCheck;
+    if (check === undefined || config.process_level !== "light" || prevRecord === null) return null;
+    const result = await check.check({ phase: config.phase, baseSha: firstTurnHeadBefore ?? prevRecord.repo.head_before, headSha: prevRecord.repo.head_after });
+    if (result.ok) return null;
+    return { ok: false, exitCode: ExitCode.LIGHT_RISK_STOP, turns, halt: null, problems: [result.problem], warnings: [...warnings] };
+  };
+
+  const finishPhase = async (): Promise<RunResult> => (await enforceNextSpecMapping()) ?? (await enforceLightRisk()) ?? (await acceptAndFinish());
 
   // PHASE_10_SPEC.md §6.1: exactly once per run, before any turn is dispatched and therefore
   // before any chat-log file can exist -- a log written before its directory is ignored would be
@@ -623,7 +889,7 @@ async function runTurnLoop(
       prevRecord = done.record;
     }
     if (turnResume.unfinished === null) {
-      return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
+      return finishPhase();
     }
     // Commits the unfinished turn made since it first started are counted as its work only when they were shown to be its own or a person accepted
     // them (`./cut-off-work.ts`). A plan that says otherwise is refused here, before any provider is called, as a second line behind the resume
@@ -667,9 +933,82 @@ async function runTurnLoop(
 
     const adapter = adapters[slot.provider] ?? ADAPTER_REGISTRY[slot.provider];
 
+    let suiteReview: SuiteReview | null = null;
+    if (gate !== undefined && slot.archetype === "reviewer") {
+      let verdict: SuiteVerdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
+      if (verdict.kind === "not_passed") {
+        const lastExecutor = lastExecutorBefore(plan, slotIndex);
+        const fixAllowed = lastExecutor !== -1 && !continuityRetried.has(lastExecutor) && !(await fixTurnRan(config));
+        if (!fixAllowed) return notPassedResult(verdict);
+        const executorSlot = plan[lastExecutor] as TurnPlan;
+        const fixIndex = attemptCounter;
+        attemptCounter += 1;
+        const fix = await dispatchAttempt({
+          index: fixIndex,
+          slotIndex: lastExecutor,
+          slot: executorSlot,
+          prev: prevRecord,
+          note: buildFixNote(verdict),
+          purpose: "fix",
+        });
+        warnings.push(...fix.result.chatLogWarnings);
+        if (!fix.result.outcome.ok) {
+          turns.push(nonCompleteSummary(fixIndex, executorSlot, "failed", false));
+          return {
+            ok: false,
+            exitCode: exitCodeFor(fix.result.outcome.failure),
+            turns,
+            halt: null,
+            problems: [fix.result.outcome.failure?.message ?? "turn failed with no further detail"],
+            warnings: [...warnings],
+          };
+        }
+        const fixRecord = fix.result.record as HandoffRecord;
+        if (fixRecord.status !== "completed") {
+          turns.push(nonCompleteSummary(fixIndex, executorSlot, fixRecord.status, false));
+          return {
+            ok: false,
+            exitCode: ExitCode.RUN_HALTED,
+            turns,
+            halt: fixRecord.halt,
+            problems: [fixRecord.halt?.message ?? `turn reported status "${fixRecord.status}"`],
+            warnings: [...warnings],
+          };
+        }
+        const fixVerdict = await verifyContinuation(config.repo_dir, prevRecord as HandoffRecord, fixRecord);
+        turns.push({
+          turnIndex: fixIndex,
+          archetype: executorSlot.archetype,
+          provider: executorSlot.provider,
+          status: "completed",
+          continuityVerdict: fixVerdict.verdict,
+          retried: false,
+        });
+        if (fixVerdict.verdict !== "CONTINUED") {
+          return {
+            ok: false,
+            exitCode: ExitCode.CONTINUITY_FAILED,
+            turns,
+            halt: null,
+            problems: [
+              `continuity check failed after the test fix turn for ${executorSlot.archetype}/${executorSlot.provider}: verdict ` +
+                `${fixVerdict.verdict} (failed: ${fixVerdict.failedCheckIds.join(", ") || "none"}).`,
+            ],
+            warnings: [...warnings],
+          };
+        }
+        prevRecord = fixRecord;
+        verdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
+        if (verdict.kind === "not_passed") return notPassedResult(verdict);
+      }
+      suiteReview = suiteReviewFor(verdict);
+      reviewerSuiteReview = suiteReview;
+    }
+
     let diff: string | null = null;
     if (slot.archetype === "reviewer") {
-      diff = await diffText(config.repo_dir, firstTurnHeadBefore ?? "", (prevRecord as HandoffRecord).repo.head_after);
+      const reviewerBase = resumedTurn?.purpose === "spec_fix" ? (prevRecord as HandoffRecord).repo.head_before : (prevRecord as HandoffRecord).repo.head_after;
+      diff = await diffText(config.repo_dir, firstTurnHeadBefore ?? "", reviewerBase);
     }
 
     // The first slot's baseline for the reviewer's diff. Read before the turn starts because a
@@ -701,6 +1040,7 @@ async function runTurnLoop(
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
+        ...(resumedTurn?.purpose !== undefined ? { purpose: resumedTurn.purpose } : {}),
         slotIndex,
         specPartSplit,
         slot,
@@ -711,6 +1051,7 @@ async function runTurnLoop(
         nextArtifactPath,
         retryNote,
         roleTaskInstructions: roleInstructions,
+        suiteResult: suiteReview,
       });
 
     const resumeNoteKind = resumedTurn !== null ? resumeNoteKindFor(resumedTurn) : null;
@@ -895,6 +1236,7 @@ async function runTurnLoop(
     // resume began, which holds the cut-off turn's commits); the retry's record is still reconciled from `reconcileFrom`, where the turn first
     // started, because that is the commit the previous record's artifacts were attested at. Resetting to the base would discard the cut-off turn's
     // commits, and reconciling from `resumeBaseline` would hash `artifacts_read` after them and fail C5 again.
+    continuityRetried.add(slotIndex);
     await resetHard(config.repo_dir, resumeBaseline ?? prevRecord.repo.head_after);
     if (resumeSnapshot !== null) {
       await restoreResumeSnapshot(config.repo_dir, resumeSnapshot);
@@ -968,5 +1310,5 @@ async function runTurnLoop(
     await discardResumeSnapshot(openSnapshot);
   }
 
-  return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
+  return finishPhase();
 }

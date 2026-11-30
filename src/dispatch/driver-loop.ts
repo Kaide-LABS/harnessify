@@ -25,6 +25,9 @@ import { runProcess } from "../util/exec.ts";
 import { driverLogPath, repoRelToAbs } from "../util/paths.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
+import type { PhaseSuiteGate } from "./suite-gate-types.ts";
+import type { PhaseSpecCheck } from "./spec-check-types.ts";
+import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import type { DriverDecision, DriverDecisionContext, DriverStepInput } from "./driver-state.ts";
 import { checkDriverStartCoherence, classifyDriverState, decideDriverStep } from "./driver-state.ts";
 
@@ -90,6 +93,17 @@ export interface DriveDispatchDeps {
   readonly preflightFn?: typeof runPreflight;
   /** Test seam only, mirroring the other three's own "defaults to the real thing, so the real call site is byte-identical" pattern -- lets driver-loop.test.ts inject a fake `runDispatch` entirely for D1/D2/D3/D4/D5 fixtures that do not need a real per-phase turn dispatch. */
   readonly runDispatchFn?: typeof runDispatch;
+  /** The per-phase test-suite gate, forwarded unchanged to every phase's `runDispatch`. Absent => no suite runs, as before. */
+  readonly suiteGate?: PhaseSuiteGate;
+  /** The reviewer-time check of the next phase spec, forwarded unchanged to every phase's `runDispatch`. Absent => no check, as before. */
+  readonly specCheck?: PhaseSpecCheck;
+  /** The light-run risky-area check, forwarded unchanged to every phase's `runDispatch`. Absent => no check, as before. */
+  readonly riskCheck?: PhaseRiskCheck;
+  /**
+   * Resume only: the level the interrupted phase started under, when the person has since chosen another for the rest of the build. That phase
+   * keeps its own slot plan; every other phase follows `DriveConfig.process_level`. Absent = the resumed phase uses the drive's level.
+   */
+  readonly resumedPhaseProcessLevel?: "light" | "full";
   /** OSA: callbacks around every dispatched phase. Absent => behaviour is byte-identical to before. */
   readonly hooks?: DrivePhaseHooks;
   /**
@@ -195,7 +209,13 @@ export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath
     ...(config.reviewer_model !== undefined ? { reviewer_model: config.reviewer_model } : {}),
     ...(config.turn_stall_ms !== undefined ? { turn_stall_ms: config.turn_stall_ms } : {}),
     ...(config.ledger_run_id !== undefined ? { ledger_run_id: config.ledger_run_id } : {}),
+    ...(config.process_level !== undefined ? { process_level: config.process_level } : {}),
   };
+}
+
+function withProcessLevel(config: DriveConfig, level: "light" | "full"): DriveConfig {
+  const { process_level: _previous, ...rest } = config;
+  return level === "light" ? { ...rest, process_level: "light" } : rest;
 }
 
 /**
@@ -310,7 +330,9 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const specPath = decision.nextSpecPath as string;
     const isFinalPhase = phase >= config.target_total_phases;
     const turnResume = deps?.turnResume?.phase === phase ? deps.turnResume : undefined;
-    const runConfig = buildPhaseRunConfig(config, phase, specPath, isFinalPhase, turnResume?.phaseRunId);
+    const resumedLevel = turnResume !== undefined ? deps?.resumedPhaseProcessLevel : undefined;
+    const phaseConfig: DriveConfig = resumedLevel === undefined || resumedLevel === config.process_level ? config : withProcessLevel(config, resumedLevel);
+    const runConfig = buildPhaseRunConfig(phaseConfig, phase, specPath, isFinalPhase, turnResume?.phaseRunId);
     let phaseDeps: DriveDispatchDeps | undefined = deps;
     if (deps?.turnResume !== undefined) {
       const { turnResume: _ignored, ...withoutResume } = deps;

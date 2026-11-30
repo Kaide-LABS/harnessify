@@ -99,6 +99,54 @@ export function buildTurnsPath(repoDir: string, osaRunId: string): string {
   return `${osaDir(repoDir)}/runs/${osaRunId}/build-turns.json`;
 }
 
+/** The per-run measurement record (`src/osa/measurements.ts`), next to the turn ledger. Local and never committed. */
+export function measurementsPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/measurements.json`;
+}
+
+/** The approved test command of one OSA run (`src/osa/test-command.ts`), next to its turn ledger. Local and never committed. */
+export function testCommandPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/test-command.json`;
+}
+
+/** The durable registry of every part worktree one OSA run creates (`src/dispatch/worktree-registry.ts`). Local and never committed. */
+export function worktreeRegistryPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/worktrees.json`;
+}
+
+/** The first 8 hex characters of an OSA run id: the short name a part worktree root and branch use (PHASE_6_SPEC.md, B4a). */
+export function worktreeRunPrefix(osaRunId: string): string {
+  return osaRunId.replace(/-/g, "").slice(0, 8);
+}
+
+/** The default part worktree root for one run: `<tempDir>/osa-wt/<8 hex chars>`, outside the main working tree (PHASE_6_SPEC.md, B4a). */
+export function defaultWorktreeRoot(tempDir: string, osaRunId: string): string {
+  return `${tempDir.replace(/[\\/]+$/, "")}/osa-wt/${worktreeRunPrefix(osaRunId)}`;
+}
+
+/** The durable store of every full test-suite attempt of one OSA run (`src/osa/test-runner.ts`). */
+export function suiteRunsPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/suite-runs.json`;
+}
+
+/** The local output tail of one suite-run attempt (`src/osa/test-runner.ts`). Never committed. */
+export function suiteOutputPath(repoDir: string, osaRunId: string, suiteRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/suite-output/${suiteRunId}.log`;
+}
+
+/** Where an agent may write its optional self-report of test runs for one turn (`src/osa/measurements.ts`). */
+export function agentTestReportPath(
+  repoDir: string,
+  phaseRunId: string,
+  phase: number,
+  turnIndex: number,
+  role: string,
+  provider: string,
+): string {
+  const paddedTurnIndex = String(turnIndex).padStart(3, "0");
+  return `${osaDir(repoDir)}/runs/${phaseRunId}/test-reports/${phase}/${paddedTurnIndex}-${role}-${provider}.json`;
+}
+
 /** Where a resumed turn's uncommitted files are copied before its first attempt (`src/dispatch/resume-snapshot.ts`), one per resume. */
 export function resumeSnapshotDir(repoDir: string, runId: string, turnIndex: number): string {
   return `${osaDir(repoDir)}/runs/${runId}/resume-snapshot/${String(turnIndex).padStart(3, "0")}`;

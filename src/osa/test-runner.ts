@@ -1,0 +1,302 @@
+// Runs the approved test command once and records the attempt in the durable suite-run store (`.osa/runs/<id>/suite-runs.json`). Only a
+// `passed` result is ever a pass. The command runs through `runProcess` as an argv with no shell, a scrubbed environment and a total timeout,
+// and the whole process tree is killed on timeout or cancel. No stall window applies to it.
+
+import { randomUUID } from "node:crypto";
+import { readFile, stat } from "node:fs/promises";
+import { delimiter, dirname, join } from "node:path";
+import { z } from "zod";
+import type { RawInvocationResult } from "../domain/run.ts";
+import { writeDurably } from "../dispatch/turn-ledger.ts";
+import { buildWindowsCmdRelaunch, currentRunCancelled, runProcess } from "../util/exec.ts";
+import { testCommandEnv } from "../util/safe-env.ts";
+import { suiteOutputPath, suiteRunsPath } from "../util/paths.ts";
+import { revParse, uncommittedPaths } from "../verify/git.ts";
+import { SUITE_RESULTS, type SuiteRunResult } from "./suite-results.ts";
+import type { TestCommandPin } from "./test-command.ts";
+
+const OUTPUT_TAIL_BYTES = 16 * 1024;
+const MAX_CAPTURED_OUTPUT_BYTES = 2_000_000;
+const WINDOWS_COMMAND_NOT_RECOGNISED = 9009;
+
+const Iso = z.iso.datetime();
+const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+const FullCommit = z.string().regex(/^[0-9a-f]{40,64}$/);
+
+export const SuiteRunEntry = z.strictObject({
+  id: z.uuid(),
+  kind: z.enum(["baseline", "phase"]),
+  phase: z.number().int().nonnegative(),
+  phase_run_id: z.uuid().nullable(),
+  tested_commit: FullCommit.nullable(),
+  result: z.enum(SUITE_RESULTS),
+  exit_code: z.number().int().nullable(),
+  duration_ms: z.number().nonnegative().nullable(),
+  started_at: Iso,
+  ended_at: Iso,
+  command_sha256: Sha256.nullable(),
+  output_log: z.string().nullable(),
+});
+export type SuiteRunEntry = z.infer<typeof SuiteRunEntry>;
+
+export const SuiteRunStore = z.strictObject({
+  schema_version: z.literal(1),
+  run_id: z.uuid(),
+  runs: z.array(SuiteRunEntry),
+});
+export type SuiteRunStore = z.infer<typeof SuiteRunStore>;
+
+export class SuiteRunStoreError extends Error {
+  readonly path: string;
+
+  constructor(path: string, problem: string) {
+    super(`The test-suite store ${path} ${problem}; it was left unchanged`);
+    this.path = path;
+  }
+}
+
+export interface RunTestSuiteInput {
+  readonly repoDir: string;
+  readonly osaRunId: string;
+  readonly pin: TestCommandPin;
+  readonly kind: "baseline" | "phase";
+  readonly phase: number;
+  readonly phaseRunId: string | null;
+  readonly runProcessFn?: typeof runProcess;
+  readonly now?: () => Date;
+  readonly env?: Readonly<Record<string, string>>;
+}
+
+export interface TestSuiteOutcome {
+  readonly entry: SuiteRunEntry;
+  /** Paths outside `.osa/` that became uncommitted while the command ran. The files are left in place; OSA never deletes them. */
+  readonly changedPaths: number;
+}
+
+function isNotFound(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
+}
+
+/** The store of this run, or null when it has none yet. Throws {@link SuiteRunStoreError} when the file exists but does not parse. */
+export async function readSuiteRuns(repoDir: string, osaRunId: string): Promise<SuiteRunStore | null> {
+  const path = suiteRunsPath(repoDir, osaRunId);
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw new SuiteRunStoreError(path, "could not be read");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new SuiteRunStoreError(path, "is not valid JSON");
+  }
+  const checked = SuiteRunStore.safeParse(parsed);
+  if (!checked.success) throw new SuiteRunStoreError(path, "does not match the test-suite schema");
+  return checked.data;
+}
+
+async function appendEntry(repoDir: string, osaRunId: string, entry: SuiteRunEntry): Promise<void> {
+  const existing = await readSuiteRuns(repoDir, osaRunId);
+  const store: SuiteRunStore = { schema_version: 1, run_id: osaRunId, runs: [...(existing?.runs ?? []), entry] };
+  await writeDurably(suiteRunsPath(repoDir, osaRunId), `${JSON.stringify(SuiteRunStore.parse(store), null, 2)}\n`);
+}
+
+function processEnv(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (typeof v === "string") out[k] = v;
+  return out;
+}
+
+async function headOrNull(repoDir: string): Promise<string | null> {
+  try {
+    return await revParse(repoDir, "HEAD");
+  } catch {
+    return null;
+  }
+}
+
+async function uncommittedSet(repoDir: string): Promise<Set<string>> {
+  try {
+    return new Set((await uncommittedPaths(repoDir, [".osa"])).map((p) => p.path));
+  } catch {
+    return new Set();
+  }
+}
+
+function envValue(env: Readonly<Record<string, string>>, name: string): string {
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
+  return key === undefined ? "" : (env[key] ?? "");
+}
+
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether `program` names a file the spawn can reach. On Windows a command that is missing makes the `cmd.exe` relaunch exit 1, which cannot
+ * be told apart from a test that fails, so a missing program is detected here, before anything is spawned.
+ */
+async function isResolvable(program: string, env: Readonly<Record<string, string>>): Promise<boolean> {
+  if (program.includes("/") || program.includes("\\")) return isFile(program);
+  const exts = process.platform === "win32" ? ["", ...envValue(env, "PATHEXT").split(";").filter((e) => e !== "")] : [""];
+  for (const dir of envValue(env, "PATH").split(delimiter).filter((d) => d !== "")) {
+    for (const ext of exts) {
+      if (await isFile(join(dir, program + ext))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Windows only. A bare program name that PATH and PATHEXT resolve to a `.cmd` or `.bat` shim, returned as its absolute path. Node cannot spawn
+ * a shim directly, so the caller runs it through `cmd.exe`, which sets `%~dp0` to the shim's own folder.
+ */
+async function cmdShimPath(program: string, env: Readonly<Record<string, string>>): Promise<string | null> {
+  if (process.platform !== "win32" || program.includes("/") || program.includes("\\") || /\.exe$/i.test(program)) return null;
+  const exts = envValue(env, "PATHEXT").split(";").filter((e) => /^\.(cmd|bat)$/i.test(e));
+  for (const dir of envValue(env, "PATH").split(delimiter).filter((d) => d !== "")) {
+    for (const ext of exts) {
+      const candidate = join(dir, `${program}${ext}`);
+      if (await isFile(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Windows only. `npm` there is a `.cmd` shim that finds npm-cli through `%~dp0`; relaunched through `cmd.exe` with the project as the working
+ * directory, that resolves to the project and npm fails to start. So `npm` is run as `node <install>\node_modules\npm\bin\npm-cli.js <args>`,
+ * with the install taken from the `npm.cmd` the same PATH lookup finds, and the `node.exe` beside it as the shim itself would use. Anything
+ * else, and any install that does not have that layout, is returned unchanged. The pinned argv is not touched; this changes only the spawn.
+ */
+async function npmLaunch(program: string, args: readonly string[], env: Readonly<Record<string, string>>): Promise<{ command: string; args: readonly string[] }> {
+  const unchanged = { command: program, args };
+  if (process.platform !== "win32") return unchanged;
+  const name = program.toLowerCase();
+  if (name !== "npm" && name !== "npm.cmd") return unchanged;
+  for (const dir of envValue(env, "PATH").split(delimiter).filter((d) => d !== "")) {
+    if (!(await isFile(join(dir, "npm.cmd")))) continue;
+    const cli = join(dir, "node_modules", "npm", "bin", "npm-cli.js");
+    if (!(await isFile(cli))) return unchanged;
+    const nodeBeside = join(dir, "node.exe");
+    return { command: (await isFile(nodeBeside)) ? nodeBeside : process.execPath, args: [cli, ...args] };
+  }
+  return unchanged;
+}
+
+function classify(raw: RawInvocationResult | null, cancelled: boolean): SuiteRunResult {
+  if (cancelled) return "cancelled";
+  if (raw === null) return "could_not_start";
+  if (raw.timedOut) return "timed_out";
+  if (raw.exitCode === null && raw.signal === null) return "could_not_start";
+  if (raw.exitCode === 0) return "passed";
+  if (process.platform === "win32" && raw.exitCode === WINDOWS_COMMAND_NOT_RECOGNISED) return "could_not_start";
+  return "failed";
+}
+
+async function ensureSuiteOutputIgnore(outputDir: string): Promise<void> {
+  const ignorePath = join(outputDir, ".gitignore");
+  try {
+    await stat(ignorePath);
+    return;
+  } catch (err) {
+    if (!isNotFound(err)) return;
+  }
+  await writeDurably(ignorePath, "*\n");
+}
+
+function outputTail(raw: RawInvocationResult): string {
+  const bytes = Buffer.from(raw.stdout + raw.stderr, "utf8");
+  return bytes.subarray(Math.max(0, bytes.length - OUTPUT_TAIL_BYTES)).toString("utf8");
+}
+
+/**
+ * Runs the pinned command once and appends the attempt to the store. Never throws for a test outcome: every outcome is an entry. Throws only
+ * when the store itself cannot be read or written, and the caller decides what that means.
+ */
+export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteOutcome> {
+  const { repoDir, osaRunId, pin } = input;
+  const now = input.now ?? (() => new Date());
+  const startedAt = now().toISOString();
+  const common = {
+    id: randomUUID(),
+    kind: input.kind,
+    phase: input.phase,
+    phase_run_id: input.phaseRunId,
+    command_sha256: pin.command_sha256,
+    started_at: startedAt,
+  };
+  const unspawned = async (result: SuiteRunResult): Promise<TestSuiteOutcome> => {
+    const entry: SuiteRunEntry = { ...common, tested_commit: null, result, exit_code: null, duration_ms: null, ended_at: startedAt, output_log: null };
+    await appendEntry(repoDir, osaRunId, entry);
+    return { entry, changedPaths: 0 };
+  };
+
+  const [program, ...args] = pin.argv ?? [];
+  if (pin.argv === null || program === undefined) return unspawned("no_command");
+  if (!pin.approved) return unspawned("could_not_start");
+  const env = testCommandEnv(input.env ?? processEnv());
+  if (!(await isResolvable(program, env))) return unspawned("could_not_start");
+
+  const tested = await headOrNull(repoDir);
+  if (tested === null) return unspawned(currentRunCancelled() ? "cancelled" : "could_not_start");
+
+  const before = await uncommittedSet(repoDir);
+  let raw: RawInvocationResult | null = null;
+  try {
+    const npm = await npmLaunch(program, args, env);
+    const shim = npm.command === program ? await cmdShimPath(program, env) : null;
+    const launch =
+      shim === null
+        ? { ...npm, verbatim: false }
+        : { command: "cmd.exe", args: buildWindowsCmdRelaunch(shim, args) ?? [], verbatim: true };
+    if (launch.verbatim && launch.args.length === 0) return unspawned("could_not_start");
+    raw = await (input.runProcessFn ?? runProcess)({
+      command: launch.command,
+      args: launch.args,
+      cwd: repoDir,
+      env,
+      timeoutMs: pin.timeout_ms,
+      maxOutputBytes: MAX_CAPTURED_OUTPUT_BYTES,
+      killTree: true,
+      ...(launch.verbatim ? { windowsVerbatimArguments: true } : {}),
+    });
+  } catch {
+    raw = null;
+  }
+  const endedAt = now().toISOString();
+  const result = classify(raw, currentRunCancelled());
+
+  const changedPaths = [...(await uncommittedSet(repoDir))].filter((p) => !before.has(p)).length;
+
+  let outputLog: string | null = null;
+  if (raw !== null) {
+    try {
+      const logPath = suiteOutputPath(repoDir, osaRunId, common.id);
+      await ensureSuiteOutputIgnore(dirname(logPath));
+      await writeDurably(logPath, outputTail(raw));
+      outputLog = `.osa/runs/${osaRunId}/suite-output/${common.id}.log`;
+    } catch {
+      outputLog = null;
+    }
+  }
+
+  const entry: SuiteRunEntry = {
+    ...common,
+    tested_commit: tested,
+    result,
+    exit_code: raw?.exitCode ?? null,
+    duration_ms: raw?.durationMs ?? Math.max(0, Date.parse(endedAt) - Date.parse(startedAt)),
+    ended_at: endedAt,
+    output_log: outputLog,
+  };
+  await appendEntry(repoDir, osaRunId, entry);
+  return { entry, changedPaths };
+}

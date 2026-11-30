@@ -9,7 +9,7 @@ import { parseBabyPrd, renderBabyPrd } from "../../osa/baby-prd.ts";
 import { execFileSync } from "node:child_process";
 import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
 import { runOsaCommand } from "../../osa/pipeline.ts";
-import type { OsaDeps, OsaRunReport } from "../../osa/pipeline.ts";
+import type { OsaCommandOptions, OsaDeps, OsaRunReport } from "../../osa/pipeline.ts";
 import { MinIntervalLimiter } from "../../research/net/http.ts";
 import { NoopTrimmer } from "../../trim/trimmer.ts";
 import { sha256String } from "../../util/hash.ts";
@@ -1587,4 +1587,29 @@ test("osa_build's session_id reaches the pipeline when a build is carried on; wi
   const done = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
   assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
   assert.ok((done.report as OsaRunReport).warnings.some((w) => /session id you gave was not used/.test(w)), JSON.stringify((done.report as OsaRunReport).warnings));
+});
+
+test("osa_build carries level and accept_light_risk through to the carried-on run; light is refused on a carry-on; accept_light_risk alone is refused at the gate", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(realDeps(false), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const gate = await awaitingGate(repoDir, plan.run_id);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock" as const, accept_risky_assumptions: false };
+
+  const acceptAlone = await startOsaBuild({ ...base, accept_light_risk: true }, deps);
+  assert.ok("refusal" in acceptAlone && /applies only to a switch to light at the approval gate/.test(acceptAlone.refusal), JSON.stringify(acceptAlone));
+
+  forgetJobsAsIfRestarted();
+  const lightAttempt = await startOsaBuild({ ...base, level: "light" }, deps);
+  assert.ok("refusal" in lightAttempt && /cannot switch to light/.test(lightAttempt.refusal), JSON.stringify(lightAttempt));
+  const captured: OsaCommandOptions[] = [];
+  const recording: OsaToolDeps = { ...deps, run: (opts, extra) => { captured.push(opts); return runOsaCommand(opts, extra); } };
+  const resumed = await startOsaBuild({ ...base, level: "full", accept_light_risk: true }, recording);
+  assert.ok(!("refusal" in resumed) && resumed.status === "started", JSON.stringify(resumed));
+  await waitForJobs();
+  assert.equal(captured.length, 1, "the carried-on run was started once");
+  assert.equal(captured[0]?.level, "full");
+  assert.equal(captured[0]?.acceptLightRisk, true);
+  assert.equal(captured[0]?.acceptLightRiskBy, "mcp");
 });

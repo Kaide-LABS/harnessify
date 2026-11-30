@@ -64,6 +64,25 @@ export const TRIM_ENGINES = ["trim1", "noop"] as const;
 /** trim-1's three documented operating points (docs/osa/TRIM1_NOTES.md). */
 export const TRIM_POINTS = ["conservative", "balanced", "aggressive"] as const;
 
+/** Caps a light run applies (process level, B2). Integers >= 1. */
+export const LightLimitsSchema = z.strictObject({
+  maxResearchItems: z.number().int().min(1).max(64).default(3),
+  maxDocsTargets: z.number().int().min(1).max(64).default(3),
+  maxSourcesPerTarget: z.number().int().min(1).max(20).default(3),
+  maxPhases: z.number().int().min(1).max(8).default(2),
+  maxCriteria: z.number().int().min(1).max(40).default(10),
+  maxInScope: z.number().int().min(1).max(30).default(6),
+});
+export type LightLimits = z.infer<typeof LightLimitsSchema>;
+
+const ProcessConfig = z.strictObject({
+  /** `auto` lets the classifier decide; `light` / `full` override it (the `--level` flag wins over this). */
+  level: z.enum(["auto", "light", "full"]).default("auto"),
+  /** Extra path globs that count as a risky area. Added to the built-in list, never replacing it. */
+  riskyPaths: z.array(z.string().min(1).max(300)).max(100).default([]),
+  light: LightLimitsSchema.prefault({}),
+});
+
 const IntakeConfig = z.strictObject({
   /** Auto-lock (unattended / `--yes`) only when there are zero `risky` assumptions. */
   autoLockWhenNoRisky: z.boolean().default(true),
@@ -284,6 +303,34 @@ const ProvidersConfig = z.strictObject({
   textTimeoutMs: z.number().int().min(1000).max(7_200_000).default(900_000),
 });
 
+const TestsConfig = z.strictObject({
+  /** The project's test command as an argv: element 0 is the program, the rest are arguments. No shell parsing. Absent = detect it. */
+  command: z.array(z.string().min(1)).min(1).optional(),
+  /** Total run time allowed for one test-suite run. No stall window applies to the test process. */
+  timeoutMs: z.number().int().min(10_000).max(14_400_000).default(1_800_000),
+  /** After approval, run the suite once on the starting commit to tell pre-existing failures from new ones. */
+  baseline: z.boolean().default(true),
+  /** Detect the command from project files when `command` is absent. When false and no command is set, tests are reported as unverified. */
+  detect: z.boolean().default(true),
+});
+
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
+
+const BuildParallelConfig = z.strictObject({
+  /** Off by default. In this version `true` only adds a warning: the build still runs sequentially. */
+  enabled: z.boolean().default(false),
+  /** How many parts may run at once when parallel parts ship (integer 1 to 2 in this version). */
+  maxParts: z.number().int().min(1).max(2).default(2),
+  /** Absolute directory for part worktrees. Absent = the default root under the user temp directory. */
+  worktreeRoot: z.string().min(1).refine((p) => ABSOLUTE_PATH.test(p), { message: "worktreeRoot must be an absolute path" }).optional(),
+  /** Argv of the install step for a part's own dependencies. Parsed and validated only: nothing runs it in this version. */
+  installCommand: z.array(z.string().min(1)).min(1).optional(),
+});
+
+const BuildConfig = z.strictObject({
+  parallel: BuildParallelConfig.prefault({}),
+});
+
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */
 export const OsaConfig = z
   .strictObject({
@@ -294,6 +341,9 @@ export const OsaConfig = z
     index: IndexConfig.prefault({}),
     memory: MemoryConfig.prefault({}),
     providers: ProvidersConfig.prefault({}),
+    tests: TestsConfig.prefault({}),
+    process: ProcessConfig.prefault({}),
+    build: BuildConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),
   });

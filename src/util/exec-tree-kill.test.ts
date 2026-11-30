@@ -104,3 +104,24 @@ test("AC21 (Windows): a stop kills the tree behind a cmd.exe .cmd shim", { timeo
     }
   });
 });
+
+// Phase 2 review carry-over: `killTree` is off unless a caller asks for it, and then the spawn options are the ones every earlier caller had. On POSIX the
+// option shows as process-group leadership (`detached`); Windows has no group to lead, so the test is skipped there.
+test("killTree is off by default: the child stays in the caller's process group, and only killTree: true makes it lead its own", { timeout: 30_000, skip: process.platform === "win32" }, async () => {
+  await withTmp(async (dir) => {
+    const pgidOf = async (pid: number): Promise<string> => (await runProcess({ command: "ps", args: ["-o", "pgid=", "-p", String(pid)], cwd: dir, env: fakeEnv(), timeoutMs: 10_000 })).stdout.trim();
+    const own = await pgidOf(process.pid);
+    const script = await writeScript(
+      dir,
+      "pgid.mjs",
+      [`import { execFileSync } from "node:child_process";`, `process.stdout.write(execFileSync("ps", ["-o", "pgid=", "-p", String(process.pid)], { encoding: "utf8" }).trim());`, ""].join("\n"),
+    );
+    const base = { command: process.execPath, args: [script], cwd: dir, env: fakeEnv(), timeoutMs: 10_000 };
+    const byDefault = await runProcess(base);
+    const off = await runProcess({ ...base, killTree: false });
+    const on = await runProcess({ ...base, killTree: true });
+    assert.equal(byDefault.stdout, own, "the default spawn does not start a new process group");
+    assert.equal(off.stdout, own, "killTree: false is the default");
+    assert.notEqual(on.stdout, own, "killTree: true makes the child lead its own group");
+  });
+});

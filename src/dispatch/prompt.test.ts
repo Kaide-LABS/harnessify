@@ -906,3 +906,23 @@ test("the decide-for-yourself rule does not reach the reviewer, and does not bri
   assert.ok(!/never end your turn to ask a question/.test(reviewer));
   assertNoWholePhaseCompletionRule(builderPrompt({ position: "first", ...SPLIT_SPEC }));
 });
+
+test("the optional test self-report paragraph appears for both roles only when a path is given, and contains no percent sign", () => {
+  const reportPath = ".osa/runs/x/test-reports/1/000-executor-claude-code.json";
+  const executorBase = { role: "executor" as const, specRepoRelPath: "PHASE_1_SPEC.md", handoffAbsPath: "/repo/handoff.json", babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH, contextRepoRelPath: CONTEXT_REPO_REL_PATH, priorRecord: null, retryNote: null };
+  const reviewerBase = { specRepoRelPath: "PHASE_1_SPEC.md", handoffAbsPath: "/repo/handoff.json", babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH, contextRepoRelPath: CONTEXT_REPO_REL_PATH, priorRecord: priorRecord(), diff: "diff", expectedArtifactPath: "PHASE_2_SPEC.md", isFinalPhase: false, retryNote: null };
+
+  const executorWithout = buildExecutorPrompt(executorBase);
+  const executorWith = buildExecutorPrompt({ ...executorBase, testReportAbsPath: reportPath });
+  const reviewerWithout = buildReviewerPrompt(reviewerBase);
+  const reviewerWith = buildReviewerPrompt({ ...reviewerBase, testReportAbsPath: reportPath });
+
+  for (const [without, withPath] of [[executorWithout, executorWith], [reviewerWithout, reviewerWith]] as const) {
+    assert.ok(!without.includes("Optional self-report of tests"));
+    assert.ok(withPath.includes("Optional self-report of tests"));
+    assert.ok(withPath.includes(`"${reportPath}"`));
+    const paragraph = /Optional self-report of tests[\s\S]*?do not write the file\./.exec(withPath)?.[0] ?? "";
+    assert.equal(paragraph.includes("%"), false);
+    assert.equal(withPath.replace(/\n\n[^\n]*Optional self-report of tests[\s\S]*?do not write the file\./, ""), without);
+  }
+});

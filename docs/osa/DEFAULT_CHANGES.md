@@ -1,0 +1,361 @@
+# Changed defaults
+
+Every change to OSA's default behaviour is listed here, newest phase last. Each entry gives the change, the previous behaviour, the new behaviour, the justification, and how to opt out (or "none").
+
+## Phase 1: measurement
+
+### 1. Every run writes `.osa/runs/<id>/measurements.json`
+
+- **Previous behaviour**: a run left no timing or test record beyond its events and turn ledger.
+- **New behaviour**: every run writes a local measurement record (see `docs/osa/MEASURING.md`). It holds wall times, environment, seats, and what cannot be observed. It holds no prompts, secret values or test output.
+- **Justification**: needed for trustworthy before/after comparisons. The record is local and never committed, and a failure to write it gives one warning and never fails the build.
+- **Opt-out**: none.
+
+### 2. Build-turn prompts include an optional test self-report paragraph
+
+- **Previous behaviour**: build-turn prompts did not mention test reporting.
+- **New behaviour**: each executor and reviewer prompt has one more paragraph, inviting the agent to write an optional JSON self-report of the tests it ran, at a path OSA gives it. Agents that ran no tests are told not to write the file. The paragraph does not change what agents must do.
+- **Justification**: lets agents' own test runs be counted and labelled separately from OSA's results. OSA never treats a self-report as proof that tests passed.
+- **Opt-out**: none.
+
+### 3. No existing configuration default changed in Phase 1
+
+- **Previous behaviour**: as documented in each config key.
+- **New behaviour**: unchanged. The only additions are the two items above, and a new event name `measurements_write_failed`, which is emitted only when a measurement write fails.
+- **Justification**: Phase 1 is measurement only. Behaviour that affects scheduling, retries, continuity, attestation, the stall monitor and resume is not changed.
+- **Opt-out**: none.
+
+## Phase 2: test command and its safe runner
+
+### 1. The approval TL;DR shows the test command
+
+- **Previous behaviour**: the approval summary said nothing about tests.
+- **New behaviour**: the summary has one `**Test command:**` line naming the command, where it came from, and the total time limit. A repository with no command, or one OSA cannot determine, says so, and says its tests are unverified.
+- **Justification**: the person approves what will run, and sees when no tests will be checked.
+- **Opt-out**: none.
+
+### 2. After approval, the test command makes one baseline run
+
+- **Previous behaviour**: OSA never ran the project's tests.
+- **New behaviour**: once the person approves the spec, the detected or configured command runs once on the starting commit, before the first phase. A result other than a pass is recorded in `.osa/runs/<id>/suite-runs.json`, and one warning says whether tests were already failing before the build, or that OSA cannot tell. The build never stops because of the baseline.
+- **Justification**: separates failures that already existed from failures the build introduced, so neither is blamed on the build nor hidden.
+- **Opt-out**: `tests.baseline: false`.
+
+### 3. The test command is detected from project files
+
+- **Previous behaviour**: no test command existed.
+- **New behaviour**: when `tests.command` is not set, OSA reads the project's `package.json` `scripts.test` (npm, pnpm or yarn by lockfile), or the pytest, go or cargo markers. Two or more ecosystems give `unknown`. Detection never reads model text.
+- **Justification**: OSA needs a command to run, and the project already declares it.
+- **Opt-out**: `tests.detect: false`, or set `tests.command` to an argv array.
+
+### 4. Each test run has a 30 minute limit and no stall window
+
+- **Previous behaviour**: not applicable (no test runs).
+- **New behaviour**: each test run is killed after `tests.timeoutMs` (default 1 800 000 ms, that is 30 minutes), along with its whole process tree on every platform. No output-silence (stall) limit applies, so a quiet but long test run is not killed.
+- **Justification**: a silent test suite is normal; the total limit protects against a hang.
+- **Opt-out**: set `tests.timeoutMs` (10 000 to 14 400 000 ms).
+
+### 5. The test command's environment drops OSA secrets and provider credentials
+
+- **Previous behaviour**: not applicable.
+- **New behaviour**: the test process does not receive OSA's secrets or any provider credential variable. Other project variables pass through unchanged.
+- **Justification**: a project's tests run code the person wrote; they do not need OSA's or the providers' keys.
+- **Opt-out**: none.
+
+### 6. New warnings and events
+
+- **Previous behaviour**: no such warnings or events.
+- **New behaviour**: warnings for a baseline result that is not a pass, for a test command changed during the build (`test_command_changed`, one per kind and per run), for a pin that cannot be read, for a run that predates the test command, and for a measurement flush that times out. Events `test_command_pinned`, `test_command_approved`, `test_command_changed` and `test_suite_run` are appended. None of them carries the command's arguments, output or reason text.
+- **Justification**: make an unverified or changed state visible without leaking content.
+- **Opt-out**: none.
+
+### 7. `measurements.json` gains `starting_commit` and the `baseline` stage
+
+- **Previous behaviour**: records had no starting commit and no baseline stage.
+- **New behaviour**: `starting_commit` holds the HEAD read when the run started, and `baseline` is a stage. Records written by Phase 1 still load unchanged.
+- **Justification**: "same starting commit" is needed for the comparison in `docs/osa/MEASURING.md`.
+- **Opt-out**: none.
+
+### 8. Runs started by an older OSA have no pin and keep their old process
+
+- **Previous behaviour**: as before.
+- **New behaviour**: a run with no saved test command (or an unreadable one) is carried on without pinning, approving, the baseline, or drift checks. Its tests are reported as unverified.
+- **Justification**: an interrupted older run finishes under the process it started with.
+- **Opt-out**: none.
+
+## Phase 3: one test run per code state, before each review
+
+### 1. OSA runs the approved test command before each review and accepts a phase only on a pass
+
+- **Previous behaviour**: OSA never ran the project's tests after the baseline. A phase was accepted on the reviewer's verdict alone.
+- **New behaviour**: after a phase's executor turns and before its reviewer turn, OSA runs the approved test command itself, once per code state. A result belongs to the commit it was run on: any later code change (a fix turn, a continuity retry, a reviewer's change, a resume) makes it stale and the suite runs again. A commit that changes only files under `runs/` is not a code change, so step 14 and a reviewer who writes only the next spec never cause a second run. A final-phase reviewer who writes `BUILD_COMPLETE.md` at the repository root does, so that phase runs the suite twice. After the reviewer's turn the phase is accepted only if a pass exists for the code state being accepted. Every attempt is kept in `.osa/runs/<id>/suite-runs.json` and mirrored into `measurements.json`.
+- **Justification**: tests an agent says it ran are not evidence. Running them once per code state, by OSA, is the cheapest way to make acceptance rest on a real result.
+- **Opt-out**: none for runs with an approved command. `tests.detect: false` without `tests.command` turns tests off; the phases then report their tests as unverified.
+
+### 2. A failing suite gets at most one fix turn, then the run stops as unverified
+
+- **Previous behaviour**: not applicable.
+- **New behaviour**: a failed, timed-out, cancelled or not-started run is never a pass. If the last executor slot has not used its continuity retry and the phase has had no fix turn, it gets one more turn with a notice naming the commit, the result and the local log path (no output is copied into the prompt). That turn counts against the existing retry budget, not a new one. If the suite still does not pass, or there is no budget, the run stops with `TESTS_NOT_PASSED` (exit code 26): all commits and uncommitted files are kept and no reviewer turn runs. Carrying the run on starts at the reviewer: the suite runs again once, and a phase never gets a second fix turn. A failure found after the reviewer's turn gets no fix turn, because a fix would change code the reviewer did not review.
+- **Justification**: a failure is a reason to stop and say so, not to loop. One bounded fix keeps the cost of a cheap mistake low.
+- **Opt-out**: none.
+
+### 3. The reviewer prompt includes the suite result
+
+- **Previous behaviour**: the reviewer prompt said nothing about OSA's own test run.
+- **New behaviour**: when a gate is in use, the reviewer prompt has one paragraph: "OSA ran the project's test command on commit <full sha>: passed (<duration>)", or says the tests are unverified and why. The paragraph never carries the command, its output or model text. A failing suite never reaches the reviewer.
+- **Justification**: the reviewer can rely on the result and knows exactly which commit it describes.
+- **Opt-out**: none.
+
+### 4. Phase notes and the summary carry a "Tests:" line
+
+- **Previous behaviour**: no test result appeared in either.
+- **New behaviour**: each phase note ends with one deterministic line: "Tests: passed at <sha12>.", "Tests: unverified (<reason>).", or "Tests: did not pass at <sha12> (<result> (<pre-existing, new or cannot tell>))." The run summary has a "Tests" section with one line per stage. A run with no command, an unknown command, or no saved command says its tests are unverified and never says they passed. A run that started before OSA ran test commands says so.
+- **Justification**: the person sees at a glance what was and was not checked.
+- **Opt-out**: none.
+
+### 5. Agents are told to run targeted tests
+
+- **Previous behaviour**: the protocol instructions suggested a narrower command only for commands that would take over two minutes.
+- **New behaviour**: the spec-author prompt, the protocol instructions and the first executor context tell agents to run the tests relevant to the files they change, and the tests of code that depends on them where that can be determined, and not to run the whole suite repeatedly: OSA runs it once per code state. The two-minute foreground rule stays.
+- **Justification**: repeated full runs by agents cost the most time and are replaced by OSA's single run.
+- **Opt-out**: none.
+
+### 6. `suite-output/.gitignore` is written
+
+- **Previous behaviour**: not applicable (suite output was written only by the Phase 2 baseline).
+- **New behaviour**: before the first test log of a run is written, `.osa/runs/<id>/suite-output/.gitignore` is created with `*` when it is absent, so an agent's `git add -A` cannot commit test output. A file OSA did not write is never overwritten or deleted. This does not keep the rest of `.osa/` out of history, which is a separate decision.
+- **Justification**: test output may hold anything the project prints.
+- **Opt-out**: none.
+
+### 7. Runs that started earlier keep their old process
+
+- **Previous behaviour**: as before.
+- **New behaviour**: a run with no saved test command (or an unreadable one) has no gate: no suite runs, no suite paragraph for the reviewer, no fix turn. A run whose command is `none` or `unknown` has a gate that only reports "unverified".
+- **Justification**: an interrupted older run finishes under the process it started with.
+- **Opt-out**: none.
+
+### 8. New exit code, event data and a plain write failure
+
+- **Previous behaviour**: the exit codes ended at 25. A failure to save the test command at spec time surfaced as the raw file error.
+- **New behaviour**: exit code 26 is `TESTS_NOT_PASSED`. `test_suite_run` events with `kind: "phase"` are appended. `measurements.json` has `osa_process.per_phase_full_suite: true` when a gate is in use. A test command that changed files outside `.osa/` gives one warning per run with a count and no names. Saving the pin still stops the run when it fails, now with "OSA could not save the test command for this run (<path>); nothing was built."
+- **Justification**: make the new states visible without leaking content.
+- **Opt-out**: none.
+
+## Phase 4: shorter specs and a deterministic acceptance-criterion mapping
+
+### 1. Spec and reviewer prompts ask for behaviour, not near-code
+
+- **Previous behaviour**: the spec-author prompt asked for a spec "concrete enough that an agent with no other context can implement Phase 1", and the reviewer's next-phase-spec instructions asked for the same. Specs were 26 to 45 KB of near-code in a measured run.
+- **New behaviour**: both prompts ask for behaviour, interfaces (signatures and data shapes), constraints, edge cases and tests, discourage function bodies and step-by-step code, and keep acceptance criteria, security constraints and cross-phase contracts. Length is guidance only (about 15 KB or less) and never a reason to drop required content. The spec author also writes an "Acceptance-criteria mapping" section using `AC<n>` IDs, and `context.md` gets a required mapping table. The final-phase branch of the reviewer prompt is unchanged.
+- **Justification**: shorter specs cut the time spent reading and writing them, and the acceptance-criterion check below keeps the criteria from being lost.
+- **Opt-out**: none. A run that started earlier keeps its old `context.md` and is handled by entry 5.
+
+### 2. The spec stage fails when an acceptance criterion is not mapped to a phase
+
+- **Previous behaviour**: nothing checked that every locked criterion appeared in a phase spec.
+- **New behaviour**: after the spec stage writes its files, OSA checks that every `AC<n>` of the locked PRD is mapped to some phase, and that `context.md` lists every criterion at least once. A failure uses the spec stage's existing single retry, with the unmapped IDs named and no criterion text. A second failure stops the spec stage, as spec failures do today. The check is deterministic and reads only IDs.
+- **Justification**: a criterion that no phase builds is lost silently today. The check makes that a visible stop.
+- **Opt-out**: none.
+
+### 3. The next phase spec is checked when the reviewer writes it, with one corrective reviewer attempt
+
+- **Previous behaviour**: the reviewer's next phase spec was checked only for existing structure (it exists, it is declared, it passes the continuity checks).
+- **New behaviour**: for a non-final phase, once the reviewer's record is `CONTINUED` and before the test-suite acceptance run, OSA checks the next spec against the locked criteria. If criteria are unmapped, the reviewer gets one corrective attempt (same slot, provider and diff, `purpose: "spec_fix"` in the ledger) with a note naming the IDs. The attempt's record is checked for continuity against the reviewer's accepted record and must declare the next spec. The check then runs again. If it still fails, or the reviewer slot has already used its continuity retry (counted from the ledger), the run stops with exit code 27 (`AC_MAPPING_INCOMPLETE`): all commits and uncommitted work are kept, and carrying the run on re-runs the check without granting another corrective attempt. The final phase has no next spec, so it is not checked.
+- **Justification**: the same unmapped criterion is cheapest to fix while the reviewer that wrote the spec still has its context.
+- **Opt-out**: none for runs that have a mapping section. A run without one is in entry 5.
+
+### 4. Windows test commands resolve a `.cmd` shim before the spawn
+
+- **Previous behaviour**: on Windows a bare test command such as `npm test` was run through its `.cmd` shim, which resolved `%~dp0` to the working directory, so the detected npm command could never pass.
+- **New behaviour**: on Windows `npm` itself is launched as `node <install>\node_modules\npm\bin\npm-cli.js <args>` (`npmLaunch` in `src/osa/test-runner.ts`). Any other bare program name that resolves on PATH to a `.cmd` or `.bat` shim is launched through `cmd.exe` with the shim's absolute path (`buildWindowsCmdRelaunch` in `src/util/exec.ts`). An install without that npm layout falls back to the old launch. The pinned argv, its hash and the drift checks are unchanged, and a program that is not found is still recorded as `could_not_start`. Linux and macOS are unchanged.
+- **Justification**: without this, per-phase acceptance is unreachable on Windows for the most common detected command.
+- **Opt-out**: none.
+
+### 5. Runs whose context has no mapping section keep their old process
+
+- **Previous behaviour**: not applicable.
+- **New behaviour**: a run whose `context.md` has no acceptance-criteria mapping section (it started before this change) gets no reviewer-time check, and the build prints one warning saying so. Its spec stage is unchanged. Nothing is rewritten.
+- **Justification**: an interrupted older run finishes under the process it started with.
+- **Opt-out**: none; the old process is the only one such a run has.
+
+### 6. `measurements.json` records spec sizes
+
+- **Previous behaviour**: spec sizes were not recorded.
+- **New behaviour**: `measurements.json` has an optional `spec_sizes` list, `{ phase, bytes }`, with the phase 1 spec's size from the spec stage and each reviewer-written spec's size at its check. It holds byte counts only, never spec text. Older records without it still load. No decision reads it.
+- **Justification**: the before/after comparison in `MEASURING.md` needs the spec sizes.
+- **Opt-out**: none.
+
+Also in Phase 4: the ledger's `purpose` field may be `"spec_fix"` (exit codes end at 27), and a continuity retry is now counted from the ledger, so a resumed phase cannot be given a second retry. A cut-off `fix` attempt is resumed exactly, instead of the reviewer being resumed over code it did not review.
+
+## Phase 5: process level (light or full)
+
+### 1. Every run is full unless the classifier earns light
+
+- **Previous behaviour**: every run used the full process: research at its configured limits, the spec, and three build turns per phase (two executors and a reviewer).
+- **New behaviour**: after intake, OSA classifies the run as `light` or `full` (`src/osa/process-level.ts`). Light is chosen only when every check passes: the intake assessment says light, small and easy to reverse with declared paths; the PRD has no risky assumption, a narrow scope and few criteria and in-scope lines; no risk keyword appears in the TL;DR, in-scope lines, criteria or constraints; and no declared path is risky or outside the repository. Any failed check is full, with its reason shown. The default is `process.level: "auto"`, which gives full unless those checks pass. The decision is written once to `.osa/runs/<id>/process-level.json` and shown before approval.
+- **Justification**: small, low-risk work can finish with less process, and the classifier can only make a run lighter when there is positive evidence. Uncertainty, disagreement and missing evidence all give full.
+- **Opt-out**: `process.level: "full"` in config or `--level full` on the command line (or `level: "full"` in MCP). A run with no decision record, including every run from before this change, is full.
+
+### 2. Light runs have capped research and fewer spec phases
+
+- **Previous behaviour**: research used `research.maxItems` for free items and the configured per-target source count, and the spec could plan any number of phases.
+- **New behaviour**: a light run uses `process.light` limits: `maxResearchItems` (3), `maxDocsTargets` (3), `maxSourcesPerTarget` (3), `maxPhases` (2). Caps cut the planned lists in plan order and record a warning; they never add items. The spec author is told the phase limit, and an over-long reply gets the spec stage's existing single retry. Full runs keep today's limits.
+- **Justification**: light work does not need the research and phase breadth of a full build, and capping it is where most of a light run's time goes.
+- **Opt-out**: a full run (see entry 1).
+
+### 3. A light phase has one executor turn and one reviewer turn
+
+- **Previous behaviour**: each phase ran two executor turns and a reviewer turn, with the suite gate before the review.
+- **New behaviour**: a light phase runs one executor slot and one reviewer slot. The executor is the seat whose diff the full plan's reviewer reviews, and the reviewer keeps the seat the full plan gives it, so reviewer independence is never lower than in a full run. Role pins apply as they do today, and the suite gate runs once after the executor, with its one bounded fix turn on that executor.
+- **Justification**: one executor and one independent reviewer is the minimum that keeps review independence, and it removes a turn per phase.
+- **Opt-out**: a full run (see entry 1).
+
+### 4. A light phase that touches a risky area stops before it is accepted (exit 28)
+
+- **Previous behaviour**: no check of which files a phase changed, beyond the phase's own tests and review.
+- **New behaviour**: after the reviewer record is CONTINUED and after the spec mapping check, a light phase's changed files are checked. A file is risky when it matches a built-in risky pattern (such as `migrations/`, `**/*.sql`, `package.json`, lockfiles, `.github/**`, auth paths), a configured `process.riskyPaths` pattern, or matches none of the paths the intake declared; `runs/` and `.osa/` are not checked. A risky file stops the phase before the acceptance suite with exit code 28 (`LIGHT_RISK_STOP`), all work kept, and at most 20 paths named. The person then carries on with `--level full`, or accepts the paths with `--accept-light-risk`.
+- **Justification**: a light run is the one place where a phase is accepted with less process, so a change to a risky area is the case that must still get the full treatment.
+- **Opt-out**: a full run never runs this check.
+
+### 5. New flags and MCP fields
+
+- **Previous behaviour**: no process-level flags.
+- **New behaviour**: `--level light|full` and `--accept-light-risk` (the latter requires `--level light` for a new run; on a carry-on it accepts the paths of a risky-area stop). The MCP start input gains `level` and `accept_light_risk`. Light over a classified full that has a risk signal needs an acknowledgement; without it the run refuses light before research, names the signals and runs nothing. A build already under way can switch to full on carry-on, never to light.
+- **Justification**: the person must be able to override the classifier in either direction, and a light risk must be acknowledged on the record.
+- **Opt-out**: do not pass the flags; the default is `auto`.
+
+### 6. Carry-over from Phase 4: Windows test commands
+
+- **Previous behaviour**: `DEFAULT_CHANGES.md` Phase 4 entry 4 described only the `.cmd` shim path.
+- **New behaviour**: that entry (corrected in this phase) describes both launches: on Windows `npm` runs as `node <install>\node_modules\npm\bin\npm-cli.js`, and other shims go through `cmd.exe`.
+- **Justification**: the entry must match the code it describes.
+- **Opt-out**: none.
+
+Also in Phase 5: the run's process level is recorded in `measurements.json` (`process_level`), the ledger and phase turns are unchanged, and resume-state records the process level for a run carried on at its gate. No new runtime dependency is added.
+
+## Phase 6: worktree safety, the parallel-parts decision and Phase 5 carry-overs
+
+### 1. `build.parallel` config section (off, limit 2)
+
+- **Previous behaviour**: no parallel parts; no `build` section.
+- **New behaviour**: `build.parallel` with `enabled` (default `false`), `maxParts` (integer 1 to 2, default 2), optional absolute `worktreeRoot`, and optional `installCommand` (an argv array, validated and never run). With `enabled: true` the run adds one warning that the build still runs sequentially; nothing else changes.
+- **Justification**: AC28 requires parallel parts to be off by default with a part limit of 2. The section is validated now so that a config written for Phase 7 parses today.
+- **Opt-out**: leave it out. A config without `build` parses and builds exactly as before.
+
+### 2. Part worktree registry and default root
+
+- **Previous behaviour**: OSA created no worktrees.
+- **New behaviour**: `.osa/runs/<run-id>/worktrees.json` records every part worktree before it exists (`intended`, then `created`, then `removing`, then `removed` or `kept`). The default root is `<temp>/osa-wt/<first 8 hex of the run id>`, checked against the main tree (outside it, and not containing it) and recorded before first use. Removal never deletes recursively through a junction or symlink. Nothing is created unless parallel parts ship.
+- **Justification**: AC32 and the PRD's "no worktree left behind silently" need the record before the worktree exists, and junction-safe removal needs its own test.
+- **Opt-out**: not applicable in this version; no worktree is created by any build.
+
+### 3. Light risky-area stop: carry-on through `osa_build` (carry-over 1)
+
+- **Previous behaviour**: the exit 28 message told the person to carry on with `--level full` or `--accept-light-risk`, but the CLI has no carry-on and `osa_build` had no such fields.
+- **New behaviour**: `osa_build` accepts `level` and `accept_light_risk` for a build carried on from a stop. `level: "light"` on a carry-on is refused. The message, the CLI help and the README name `osa_build` as the carry-on route.
+- **Justification**: exit 28 must be resolvable, or AC25's "asks the person" has no follow-through.
+- **Opt-out**: do not pass the fields.
+
+### 4. Acknowledgement covers only the stopped paths (carry-over 2)
+
+- **Previous behaviour**: on a resumed build, `accept_light_risk` acknowledged any failing risk check, including later phases the person never saw.
+- **New behaviour**: a stop is recorded in `process-level.json` as `risk_stop` (`phase`, `paths`, `at`). A carry-on with `accept_light_risk` acknowledges exactly `risk_stop.paths` for `risk_stop.phase`, clears the stop, and leaves every later check strict. With no recorded stop, the flag acknowledges nothing and the run warns.
+- **Justification**: an acknowledgement is only meaningful for what the person was shown.
+- **Opt-out**: do not pass `accept_light_risk` on a carry-on.
+
+### 5. Carry-on to full checks the resumed light phase (carry-over 3)
+
+- **Previous behaviour**: a carry-on with `--level full` gave the resumed phase its light slot plan and no risk check, so a light phase cut off mid-build finished unchecked.
+- **New behaviour**: the phase named by the recorded stop is not checked again. Any other resumed light phase is checked as before, still with its light slot plan.
+- **Justification**: a risk check that is skipped only because the build was carried on to full must not skip a phase that never stopped.
+- **Opt-out**: none needed; a full run never runs the check.
+
+### 6. Gate level switch (carry-over 4)
+
+- **Previous behaviour**: a level could be chosen only at the start (`--level`, or `level` on `osa_plan`). `osa_build` refused `level` and `accept_light_risk` while a run waited at the gate.
+- **New behaviour**: `osa_build` with `level` at the approval gate switches the build's level. The switch writes `source: "gate"` and keeps `classified`. Light over flagged work needs `accept_light_risk`, and without it the call is refused and nothing is built. Research and the spec are not redone; only the build's slot plan and risk check follow the new level. The interactive CLI gate stays yes/no; the CLI sets the level only with `--level` at the start.
+- **Justification**: the person must be able to override the level in either direction before the build starts, with the same acknowledgement rule as at the start.
+- **Opt-out**: do not pass `level` at the gate.
+
+### 7. Sources per documentation target are cut in a light run (carry-over 5)
+
+- **Previous behaviour**: `maxSourcesPerTarget` was only an instruction to the research agent ("cite at most N"); a reply citing more was kept whole.
+- **New behaviour**: in a light run, each documentation item keeps the first N sources in the agent's order. The cut count is reported in a warning. A full run is unchanged. The result file on disk keeps the agent's reply; the cut applies to what the report and the spec use.
+- **Justification**: a cap that is only a request does not bound research.
+- **Opt-out**: a full run (see entry 1 of Phase 5).
+
+### 8. Record fields `declared_paths` and `risk_stop` (carry-over 7)
+
+- **Previous behaviour**: `process-level.json` had no declared paths or stop.
+- **New behaviour**: `declared_paths` (from the intake assessment) and `risk_stop` are optional fields. Records written before this phase, with neither field, still parse; a test checks it.
+- **Justification**: a carry-on cannot re-read the intake assessment, and a stop must survive a process restart.
+- **Opt-out**: not applicable; the fields are written only when a light run has them.
+
+### 9. Phase 4 and Phase 5 records and the sequential build
+
+- **Previous behaviour**: no parallel part code path existed.
+- **New behaviour**: unchanged. The sequential build, its slot plans, retries, continuity, attestation, hashing, stall monitor, exact-turn resume and suite gate are not modified. The design decision is in `docs/osa/PARALLEL_PARTS.md` (NO-GO: per-part exact-turn resume is not yet shown to hold).
+- **Justification**: the PRD allows parallel execution only if exact-turn resume holds per part; it does not yet.
+- **Opt-out**: not applicable.
+
+No new runtime dependency is added.
+
+## Phase 7: the sequential fallback under NO-GO, and the Phase 6 carry-overs
+
+No default changed in this phase other than the entries below. The sequential build, its slot plans, retries, continuity, attestation, hashing, stall monitor, exact-turn resume, suite gate and spec mapping check are not modified, and no build creates a worktree, a part branch or `worktrees.json`.
+
+### 1. Parallel-parts line and warning at approval (AC28, AC33)
+
+- **Previous behaviour**: with `build.parallel.enabled: true` the run warned once that the build runs sequentially; the approval TL;DR did not mention parallel parts.
+- **New behaviour**: with `enabled: true` the approval TL;DR gains one line, `Parallel parts: requested in config, not available in this version (see docs/osa/PARALLEL_PARTS.md); the build runs one phase at a time.` The run warning carries the same text and names the design note. It is given once per run, including a run carried on from its gate or from a stopped build. With the default config the TL;DR is unchanged.
+- **Justification**: the user who sets `enabled: true` should see before approval that it is not used, and why.
+- **Opt-out**: leave `build.parallel.enabled` at its default `false`.
+
+### 2. Risky-area stop names `osa_build` (carry-over 1)
+
+- **Previous behaviour**: the problem text of a light phase's risky-area stop named `--level full` and `--accept-light-risk`, which cannot carry a build on.
+- **New behaviour**: the problem text says `osa_build with level "full"` or `osa_build with accept_light_risk: true`, matching the plain stop message, the CLI help and the README. It no longer contains the flag names.
+- **Justification**: the message must name the route that exists.
+- **Opt-out**: not applicable; the wording only.
+
+### 3. Gate switch to light: no declared paths warns once (carry-over 2)
+
+- **Previous behaviour**: a light run whose record had no declared paths stopped its first changed file with exit 28 and no warning before the build.
+- **New behaviour**: a light run (a fresh run, a gate switch to light, or a carried-on light build) whose record has no declared paths gets one warning that the first changed file will stop the light phase. The check itself is unchanged: with no declared paths every changed file is outside them.
+- **Justification**: the person is told before the build, not at the stop.
+- **Opt-out**: declare paths in the intake, or build full.
+
+### 4. Gate switch to light: phase limit warns once (carry-over 3)
+
+- **Previous behaviour**: a gate switch to light built every phase light, with no word about the light phase limit.
+- **New behaviour**: a gate switch to light on a spec with more phases than `process.light.maxPhases` gives one warning naming the phase count and the limit. The spec is not redone, so all phases still run light.
+- **Justification**: the switch must say what it does with a long spec.
+- **Opt-out**: keep the spec within the limit, or build full.
+
+### 5. Gate switch validates with the config's light limits (carry-over 4)
+
+- **Previous behaviour**: `osa_build` checked a gate switch to light against the record's own limits (or the schema defaults), while the pipeline applied `process.light` from the config, so the two could differ.
+- **New behaviour**: both use the run's loaded `process.light`. The record written at the gate carries those limits. A record's own limits are not used for a switch.
+- **Justification**: one source of limits for a decision and its application.
+- **Opt-out**: not applicable.
+
+### 6. A refused `git worktree add` is recorded, not left intended (carry-over 5)
+
+- **Previous behaviour**: when git itself refused `git worktree add`, the registry entry stayed `intended` and every later reconcile reported it missing.
+- **New behaviour**: on a non-zero exit the entry is recorded as `kept` when anything exists at the path, otherwise as `removed`, with git's error line as the reason. The reason is the first line that starts with `fatal:` or `error:`, because git prints a progress line (`Preparing worktree ...`) before its error. Nothing is deleted. A crash (no exit status, process gone) still leaves `intended`. Worktrees are not created by any build in this version, so no user sees this state.
+- **Justification**: a refused add must not look like a crash that may have left a worktree.
+- **Opt-out**: not applicable.
+
+### 7. Tracked links are left to `git worktree remove` (carry-over 6)
+
+- **Previous behaviour**: removal unlinked every symbolic link in a part worktree, including links git tracks, so git then refused the removal and the worktree was kept with a change OSA had made.
+- **New behaviour**: removal reads the tracked set once with `git ls-files -z` in the worktree. A tracked link is not touched, and `git worktree remove` removes it. Untracked links and junctions are still removed one by one, never recursively. If `git ls-files` fails, the entry is kept with the reason and no link is removed.
+- **Justification**: OSA must not change a part's work before git is asked about it.
+- **Opt-out**: not applicable.
+
+### 8. Legacy runs are tested end to end (AC34)
+
+- **Previous behaviour**: legacy behaviour (a run with no `test-command.json`, `process-level.json`, `suite-runs.json` or `measurements.json`, and a context with no mapping section) was covered by unit tests and one pipeline test.
+- **New behaviour**: no behaviour change. `src/osa/legacy-run-e2e.test.ts` runs a saved run, an interrupted run resumed at its cut-off turn, and a Phase 5 record through the pipeline, with fake provider turns and a fake test command that only writes a marker.
+- **Justification**: the PRD's backward-compatibility promise is checked, not assumed.
+- **Opt-out**: not applicable.

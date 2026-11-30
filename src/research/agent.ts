@@ -65,6 +65,8 @@ export interface ItemOutcome {
   readonly result: Record<string, unknown> | null;
   /** For `reused`: the run this result came from (origin project and how old it is in whole days). */
   readonly reusedFrom?: { readonly project: string; readonly ageDays: number };
+  /** Sources dropped by a light run's cap on this documentation item; absent when none were dropped. */
+  readonly sourcesCut?: number;
 }
 
 /** Absolute path of an item's result file. */
@@ -86,6 +88,7 @@ export function buildItemPrompt(ctx: ResearchRunContext, item: OutlineItem, repa
     "",
     `Overall topic: ${ctx.outline.topic}`,
     `Research time range: ${ctx.outline.execution.timeRange} (prefer sources from this period; say when you rely on older ones).`,
+    ...(item.kind === "docs" && ctx.outline.execution.maxSourcesPerTarget !== undefined ? [`Cite at most ${String(ctx.outline.execution.maxSourcesPerTarget)} sources for this item (a light run's cap).`] : []),
     "",
     "The build, in brief (locked; do not question it):",
     ctx.prdBrief.trim(),
@@ -158,8 +161,24 @@ async function tryReuse(ctx: ResearchRunContext, item: OutlineItem): Promise<Ite
   return { slug: item.slug, status: "reused", problems: [], result: clean as Record<string, unknown>, reusedFrom: { project: candidate.project, ageDays: candidate.ageDays } };
 }
 
-/** Runs (or resumes, or reuses) one item. Never throws for a modelled failure. */
+/** Keeps the first `max` sources of a result, in the order the agent gave them. Pure. */
+export function capSources(result: Record<string, unknown>, max: number): { readonly result: Record<string, unknown>; readonly cut: number } {
+  const sources = result["sources"];
+  if (!Array.isArray(sources) || sources.length <= max) return { result, cut: 0 };
+  return { result: { ...result, sources: sources.slice(0, max) }, cut: sources.length - max };
+}
+
+/** Runs (or resumes, or reuses) one item. Never throws for a modelled failure. A light run keeps only the first sources of a documentation item. */
 export async function runItem(ctx: ResearchRunContext, item: OutlineItem): Promise<ItemOutcome> {
+  const outcome = await runItemUncapped(ctx, item);
+  const max = ctx.outline.execution.maxSourcesPerTarget;
+  if (item.kind !== "docs" || max === undefined || outcome.result === null) return outcome;
+  const capped = capSources(outcome.result, max);
+  if (capped.cut === 0) return outcome;
+  return { ...outcome, result: capped.result, sourcesCut: capped.cut };
+}
+
+async function runItemUncapped(ctx: ResearchRunContext, item: OutlineItem): Promise<ItemOutcome> {
   const existing = ctx.outline.execution.resume ? await readValidExisting(ctx, item) : null;
   if (existing !== null) {
     await ctx.events.emit("research_item_done", { slug: item.slug, status: "resumed", provider: ctx.researcher });

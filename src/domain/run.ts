@@ -105,6 +105,8 @@ const RunConfigShape = z.strictObject({
    * Implements PHASE_7_SPEC.md §3.1.
    */
   role_pins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
+  /** `"light"` gives one executor and one reviewer turn (`planTurnSequence`); absent means full, today's three-slot process (PHASE_5_SPEC.md, B2). */
+  process_level: z.enum(["light", "full"]).optional(),
   /** Hard ceiling for one build turn. */
   turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
   /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */

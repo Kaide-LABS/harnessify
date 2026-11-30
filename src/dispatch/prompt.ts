@@ -137,6 +137,8 @@ export interface ProtocolInstructionParams {
    * reviewer, which judges the whole phase.
    */
   readonly builder?: BuilderAssignment;
+  /** Where this turn may write its optional self-report of test runs (`src/osa/measurements.ts`); the paragraph is omitted when absent. */
+  readonly testReportAbsPath?: string;
 }
 
 /** The paragraph that tells a builder which turn it is and which part of the spec is its own. */
@@ -210,6 +212,15 @@ function builderDecisionParagraph(): string {
       'else the rules in this prompt and in your context file forbid. If the only way forward needs one of those, report status: "blocked" ' +
       "and say so in work_done.",
   ].join(" ");
+}
+
+function testReportParagraph(path: string): string {
+  return (
+    `Optional self-report of tests: if you ran any tests during this turn, you may write a JSON file to the exact path "${path}" of the form ` +
+    '{"test_runs":[{"scope":"targeted","result":"passed","duration_seconds":12}]}, one entry per test command you ran, where scope is "targeted" ' +
+    '(only some tests) or "full" (the whole test suite) and result is "passed" or "failed". Put no commands, test output, file contents or secrets in it. ' +
+    "OSA keeps only these values, labels them as your own report, and never treats them as proof that tests passed. If you ran no tests, do not write the file."
+  );
 }
 
 /**
@@ -302,10 +313,11 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "stop, even when the previous turn already did the work or you changed nothing. This session is " +
       "headless: nobody can message you after you stop and no background job can wake you, so never start a " +
       "command in the background and then end your turn to wait for it. If a command may take longer than " +
-      "about two minutes (a whole test suite, a long build), run a narrower one instead (the tests of the " +
-      "files you changed), or run it in the foreground with an explicit timeout, and write the record from " +
-      "what you have actually seen. A turn that ends with only a note that it is waiting for something, and " +
-      "no record, is refused.",
+      "about two minutes (a long build, a large set of tests), run a narrower one instead, or run it in the " +
+      "foreground with an explicit timeout, and write the record from what you have actually seen. Run the " +
+      "tests relevant to the files you changed, and the tests of code that depends on those files where you " +
+      "can tell. OSA runs the project's full test suite itself before the review, so do not run it " +
+      "repeatedly. A turn that ends with only a note that it is waiting for something, and no record, is refused.",
     "",
     "You must commit your work to git before your turn ends. Stage and commit every file you " +
       "created or modified this turn (git add, then git commit), so that at least one new commit " +
@@ -331,6 +343,7 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "AI-attribution or model-generation trailer of any kind (no co-authored-by line naming an AI " +
       'assistant or model, no "generated with" tool credit, no emoji generation credit). A commit ' +
       "carrying one of those fails the whole run outright as a boundary violation, with no retry.",
+    ...(p.testReportAbsPath !== undefined ? ["", testReportParagraph(p.testReportAbsPath)] : []),
     "",
     "The repo and spec_ref values you write are advisory only: OSA independently " +
       "recomputes both from its own git and file-hash inspection after your turn ends, and " +
@@ -455,6 +468,7 @@ export interface BuildExecutorPromptParams {
    * first builder) and the spec is taken to be split, which `assertTwoParts()` demands of every generated spec.
    */
   readonly builder?: BuilderAssignment;
+  readonly testReportAbsPath?: string;
 }
 
 /**
@@ -479,6 +493,7 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
       babyPrdRepoRelPath: params.babyPrdRepoRelPath,
       contextRepoRelPath: params.contextRepoRelPath,
       builder: params.builder ?? { position: params.priorRecord === null ? "first" : "second", partSplit: true },
+      ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
     }),
   );
   if (params.priorRecord !== null) {
@@ -520,6 +535,16 @@ export function buildArtifactProductionInstructions(expectedArtifactPath: string
     `Commit "${expectedArtifactPath}", along with every other file you changed this turn, in this ` +
       "turn's own git commit -- the commit requirement in the protocol instructions above covers " +
       "this file too.",
+    ...(isFinalPhase
+      ? []
+      : [
+          "State behaviour, interfaces (signatures and data shapes), constraints, edge cases and tests. " +
+            "Do NOT write near-code: no function bodies or step-by-step code. Code blocks only for interface or type declarations and data formats.",
+          "Keep every acceptance criterion, security constraint and cross-phase contract. Include an 'Acceptance-criteria mapping' section that " +
+            "lists each AC<n> ID (the n-th item of the locked PRD's acceptance-criteria list) with the phase that covers it; OSA checks it. " +
+            "Length is guidance only (aim for roughly 15 KB or less) and is never a reason to drop required content.",
+          "Tell the next agents to run only the tests relevant to the files they touch and their dependents; do not ask for repeated full-suite runs.",
+        ]),
   ].join("\n");
 }
 
@@ -546,6 +571,9 @@ export interface BuildReviewerPromptParams {
    * pre-existing-call-site reason.
    */
   readonly roleTaskInstructions?: string | null;
+  readonly testReportAbsPath?: string;
+  /** OSA's own test-suite result for this phase, built by {@link suiteReviewParagraph}; omitted when no gate is in use. */
+  readonly suiteResult?: SuiteReview;
 }
 
 /**
@@ -560,6 +588,19 @@ export interface BuildReviewerPromptParams {
  * previous `HandoffRecord`'s allow-listed fields -- never from provider log files". Implements
  * PHASE_3_SPEC.md §6.2, PHASE_4_SPEC.md §6.2.
  */
+/** OSA's own test-suite result as the reviewer is told it. Built by OSA from the verdict only; never model text or test output. */
+export type SuiteReview =
+  | { readonly kind: "passed"; readonly commit: string; readonly durationMs: number | null }
+  | { readonly kind: "unverified"; readonly reason: string };
+
+export function suiteReviewParagraph(review: SuiteReview): string {
+  if (review.kind === "passed") {
+    const took = review.durationMs === null ? "" : ` (${(review.durationMs / 1000).toFixed(1)} s)`;
+    return `OSA ran the project's test command on commit ${review.commit}: passed${took}.`;
+  }
+  return `OSA did not run the project's tests for this phase: ${review.reason}. Treat the tests as unverified.`;
+}
+
 export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
   const parts: string[] = [getRole("reviewer").profileSummary];
   if (params.roleTaskInstructions !== null && params.roleTaskInstructions !== undefined) {
@@ -572,11 +613,15 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
       specRepoRelPath: params.specRepoRelPath,
       babyPrdRepoRelPath: params.babyPrdRepoRelPath,
       contextRepoRelPath: params.contextRepoRelPath,
+      ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
     }),
     buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase),
     buildHandoffContext(params.priorRecord),
     `Diff under review (${params.specRepoRelPath}'s executor turns):\n${truncateDiff(params.diff)}`,
   );
+  if (params.suiteResult !== undefined) {
+    parts.push(suiteReviewParagraph(params.suiteResult));
+  }
   if (params.retryNote !== null) {
     parts.push(params.retryNote);
   }

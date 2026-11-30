@@ -16,7 +16,7 @@ import { InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "../dispatch/resume-snapshot.ts";
-import { blobContentAt, blobOidAt, commitSummaries, resetHard, uncommittedPaths } from "./git.ts";
+import { blobContentAt, blobOidAt, commitPaths, commitSummaries, resetHard, revParse, stageAllAndCommit, uncommittedPaths } from "./git.ts";
 
 const GIT_TIMEOUT_MS = 120_000;
 
@@ -352,6 +352,38 @@ test("commitSummaries gives each commit's abbreviated id and subject in order, a
     assert.ok(first.startsWith(summaries[0]?.id ?? "?") && (summaries[0]?.id.length ?? 0) < first.length);
     assert.ok(second.startsWith(summaries[1]?.id ?? "?"));
     await assert.rejects(commitSummaries(dir, ["f".repeat(40)]), (err: unknown) => err instanceof InternalError);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("commitPaths refuses any path under .osa and commits nothing, so OSA's own .osa/ files never enter history", async () => {
+  const dir = await freshRepo();
+  try {
+    const head = await commitFile(dir, "seed.txt", "seed\n", "seed");
+    await mkdir(`${dir}/.osa/memory`, { recursive: true });
+    await writeFile(`${dir}/.osa/memory/decisions.md`, "- a fact\n", "utf8");
+    for (const bad of [".osa", ".osa/", ".osa/memory", ".osa/memory/decisions.md", "./.osa/memory/decisions.md", ".osa\memory\decisions.md"]) {
+      await assert.rejects(commitPaths(dir, "chore: must not happen", [bad]), (err: unknown) => err instanceof InternalError, bad);
+    }
+    assert.equal(await revParse(dir, "HEAD"), head, "no commit was made");
+    assert.equal(await git(dir, ["ls-files", "--", ".osa"]), "", "nothing under .osa is tracked");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("stageAllAndCommit never commits a path under .osa, even when the caller passes no exclusion", async () => {
+  const dir = await freshRepo();
+  try {
+    const head = await commitFile(dir, "seed.txt", "seed\n", "seed");
+    await mkdir(`${dir}/.osa/memory`, { recursive: true });
+    await writeFile(`${dir}/.osa/memory/decisions.md`, "- a fact\n", "utf8");
+    await writeFile(`${dir}/work.txt`, "real work\n", "utf8");
+    const oid = await stageAllAndCommit(dir, "chore: capture leftovers");
+    assert.notEqual(oid, head);
+    assert.equal(await git(dir, ["ls-tree", "-r", "--name-only", "HEAD"]), "seed.txt\nwork.txt\n", "only the real work is committed");
+    assert.equal(await git(dir, ["ls-files", "--", ".osa"]), "", "nothing under .osa is tracked");
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

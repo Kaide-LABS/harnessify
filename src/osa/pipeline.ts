@@ -6,18 +6,28 @@
 // whole pipeline is testable with fakes and no provider CLI.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, PrdLockViolationError, UsageError } from "../domain/errors.ts";
-import type { BabyPrd } from "../domain/intake.ts";
+import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
+import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, switchLevelAtGate, writeProcessLevel } from "./process-level.ts";
+import type { LevelRequest, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
+import { buildLightRiskCheck, guardedRiskCheck, recordedRiskStop } from "./light-risk-check.ts";
+import type { PhaseRiskCheck } from "../dispatch/risk-check-types.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
-import { commitPaths, commitSummaries, revParse } from "../verify/git.ts";
+import { commitPaths, commitSummaries, gitVersion, revParse } from "../verify/git.ts";
+import { packageRoot } from "../verify/build-stamp.ts";
+import { cpus } from "node:os";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { NO_EXPLICIT_KEYS, applyFeatureFlags, describeFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
-import { repoRelToAbs } from "../util/paths.ts";
+import { agentTestReportPath, repoRelToAbs } from "../util/paths.ts";
+import { readTurnLedger } from "../dispatch/turn-ledger.ts";
+import type { TurnLedgerEntry } from "../dispatch/turn-ledger.ts";
+import { MEASUREMENT_STAGES, MeasurementRecorder, readAgentTestReport } from "./measurements.ts";
+import type { MeasurementDeps, MeasurementEnvironment, MeasurementSeats, MeasurementSessionKind } from "./measurements.ts";
 import { parseBabyPrd, renderBabyPrd } from "./baby-prd.ts";
 import { FileEventSink } from "./events.ts";
 import type { EventSink } from "./events.ts";
@@ -57,8 +67,10 @@ import { isTextCapable } from "../ports/text-provider.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
+import { buildPhaseSpecCheck } from "./spec-mapping-check.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
+import type { TestsMode } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
 import { plainChoices } from "./plain-choices.ts";
 import { caveatFor, createCodeSearcher } from "../code-index/searcher.ts";
@@ -79,6 +91,13 @@ import type { Seat } from "../domain/independence.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { isReusableSpec, markProgress } from "./progress.ts";
+import { approvePin, checkTestCommandDrift, createPin, describeTestCommand, readPin, resolveTestCommand, writePin } from "./test-command.ts";
+import type { TestCommandPin } from "./test-command.ts";
+import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
+import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
+import { createSuiteGate } from "./suite-gate.ts";
+import type { SuiteGate } from "./suite-gate.ts";
+import type { SuiteRunEntry, SuiteRunStore } from "./test-runner.ts";
 
 /** Flags of `osa "<prompt>"`. */
 export interface OsaCommandOptions {
@@ -136,6 +155,14 @@ export interface OsaCommandOptions {
   readonly acceptedAssumptions?: readonly string[];
   readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[];
   readonly stopAfterPhase?: number;
+  /** `--level light|full` (MCP `level`): overrides the classifier before research; wins over `process.level`. */
+  readonly level?: ProcessLevel;
+  /** `--accept-light-risk` (MCP `accept_light_risk`): acknowledges light for work flagged as risky. Only meaningful with `level: "light"`. */
+  readonly acceptLightRisk?: boolean;
+  /** Who gave the acknowledgement, recorded with it. Defaults to the command line. */
+  readonly acceptLightRiskBy?: "flag" | "mcp";
+  /** A level chosen at the approval gate (MCP osa_build); applied once the gate approves, before the build reads the level. */
+  readonly gateLevel?: { readonly level: ProcessLevel; readonly acceptLightRisk: boolean };
 }
 
 /** Collaborators; every field defaults to the real thing. */
@@ -174,6 +201,10 @@ export interface OsaDeps {
   readonly openCbm?: () => Promise<CodeSearchEngine>;
   /** Test seam: the process runner trim-1 is probed and run with (only ever called when `trim.enabled` is true). */
   readonly trimSpawn?: typeof runProcess;
+  /** Test seam for the measurement record's file access (`src/osa/measurements.ts`); production uses the real file. `flushWaitMs` bounds the final flush. */
+  readonly measurements?: MeasurementDeps & { readonly flushWaitMs?: number };
+  /** Test seam: replaces `runTestSuite` for the baseline run and the per-phase gate. Production runs the approved command itself. */
+  readonly runTestSuiteFn?: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome>;
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -266,13 +297,27 @@ function lockLabel(outcome: LockOutcome): OsaRunReport["lock"] {
  * invariant (provider failure at intake, PRD tampering) throws a `OsaError`.
  */
 export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {}): Promise<OsaRunReport> {
-  const track: StopTracker = { config: null, events: null, runId: null, prdGenerated: null, prdLocked: null, stage: "research", recorded: false };
+  const track: StopTracker = {
+    config: null,
+    events: null,
+    runId: null,
+    prdGenerated: null,
+    prdLocked: null,
+    stage: "research",
+    recorded: false,
+    measurements: null,
+    warnings: null,
+    flushWaitMs: deps.measurements?.flushWaitMs ?? MEASUREMENT_FLUSH_WAIT_MS,
+  };
   try {
-    return await runOsaCommandInner(opts, deps, track);
+    const report = await runOsaCommandInner(opts, deps, track);
+    await closeMeasurements(track);
+    return report;
   } catch (err) {
     // A run that stops by an exception after the lock (a tampered PRD, a failed research or spec stage) is the most useful thing to remember,
     // so it is captured too -- fail-soft, and the original error is what the caller sees.
     await captureThrownStop(opts.repoDir, track, err).catch(() => undefined);
+    await closeMeasurements(track);
     throw err;
   }
 }
@@ -287,6 +332,165 @@ interface StopTracker {
   stage: "research" | "spec" | "build";
   /** True once the normal end-of-run memory write has been reached (so the wrapper never records the same run twice). */
   recorded: boolean;
+  measurements: MeasurementRecorder | null;
+  /** The run's warnings array, shared with the report, so a warning pushed while flushing still reaches the caller. */
+  warnings: string[] | null;
+  flushWaitMs: number;
+}
+
+const MEASUREMENT_FLUSH_WAIT_MS = 5_000;
+const MEASUREMENT_FLUSH_TIMEOUT_WARNING = "OSA could not finish writing this run's measurement record in time; the build itself was not affected.";
+
+/** Ends every stage still open as stopped, then waits a bounded time for pending measurement writes; a hung write never holds up the run. */
+async function closeMeasurements(track: StopTracker): Promise<void> {
+  const recorder = track.measurements;
+  if (recorder === null) return;
+  try {
+    for (const stage of MEASUREMENT_STAGES) void recorder.endStage(stage, "stopped");
+    const waited = new Promise<"timed_out">((resolve) => setTimeout(() => resolve("timed_out"), track.flushWaitMs).unref());
+    const flushed = recorder.flush().then(() => "flushed" as const);
+    const outcome = await Promise.race([flushed, waited]);
+    const warnings = track.warnings;
+    if (outcome === "timed_out" && warnings !== null && !warnings.some((w) => w.includes("measurement record"))) warnings.push(MEASUREMENT_FLUSH_TIMEOUT_WARNING);
+  } catch {
+    // Measurements are a side channel: they never change the report or the error the caller sees.
+  }
+}
+
+async function reportTestCommandDrift(repoDir: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, warnings: string[], phase: number): Promise<void> {
+  try {
+    for (const drift of await checkTestCommandDrift(repoDir, pin, config, phase)) {
+      warnings.push(`The approved test command or the script it runs changed during the build (${drift.kind}, phase ${String(phase)}); OSA keeps using the approved command.`);
+      await events.emit("test_command_changed", { kind: drift.kind, phase });
+    }
+  } catch {
+    // A drift check never changes the build's control flow.
+  }
+}
+
+async function pinTestCommand(repoDir: string, runId: string, config: OsaConfig, events: EventSink): Promise<TestCommandPin> {
+  const pin = createPin(runId, await resolveTestCommand(repoDir, config), config, new Date());
+  await writePin(repoDir, pin);
+  await events.emit("test_command_pinned", { status: pin.status, source: pin.source });
+  return pin;
+}
+
+/** The pin saved for a run carried on from its gate. Null (with one warning) when the run predates the pin or the pin cannot be read; never re-detected. */
+async function loadSavedTestPin(repoDir: string, runId: string, warnings: string[], unreadable: { value: boolean }): Promise<TestCommandPin | null> {
+  try {
+    const pin = await readPin(repoDir, runId);
+    if (pin !== null) return pin;
+  } catch {
+    unreadable.value = true;
+    warnings.push("The test command saved for this run could not be read, so its tests are unverified; the saved file was left unchanged.");
+    return null;
+  }
+  warnings.push("This run was started by an earlier OSA version and has no saved test command, so its tests are unverified.");
+  return null;
+}
+
+function mirrorSuiteRun(measurements: MeasurementRecorder, entry: SuiteRunEntry): void {
+  void measurements.recordSuiteRun({
+    id: entry.id,
+    kind: entry.kind,
+    phase: entry.phase,
+    phase_run_id: entry.phase_run_id,
+    tested_commit: entry.tested_commit,
+    result: entry.result,
+    duration_ms: entry.duration_ms,
+    started_at: entry.started_at,
+    stale: false,
+  });
+}
+
+/** One baseline run on the starting commit, once per run. Never stops the build: a result that is not a pass becomes one warning. */
+async function runBaseline(repoDir: string, runId: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, measurements: MeasurementRecorder, warnings: string[], runSuite: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome> = runTestSuite): Promise<void> {
+  if (!pin.approved || pin.argv === null || !pin.baseline_enabled) return;
+  let store: SuiteRunStore | null;
+  try {
+    store = await readSuiteRuns(repoDir, runId);
+  } catch {
+    warnings.push("The test-suite record for this run could not be read, so the baseline test run was skipped.");
+    return;
+  }
+  if (store?.runs.some((r) => r.kind === "baseline") === true) return;
+
+  await reportTestCommandDrift(repoDir, pin, config, events, warnings, 0);
+  void measurements.startStage("baseline");
+  try {
+    const { entry, changedPaths } = await runSuite({ repoDir, osaRunId: runId, pin, kind: "baseline", phase: 0, phaseRunId: null });
+    mirrorSuiteRun(measurements, entry);
+    if (changedPaths > 0) warnings.push(`The test command changed ${String(changedPaths)} file(s) outside .osa/ while it ran; they were left in place.`);
+    await events.emit("test_suite_run", { kind: "baseline", phase: 0, result: entry.result, duration_ms: entry.duration_ms });
+    if (entry.result === "failed") {
+      warnings.push(`The test suite was already failing before the build (baseline at ${(entry.tested_commit ?? "unknown").slice(0, 12)}).`);
+    } else if (entry.result !== "passed") {
+      warnings.push(`OSA could not tell whether tests were failing before the build (${entry.result}).`);
+    }
+    void measurements.endStage("baseline", "ok");
+  } catch {
+    void measurements.endStage("baseline", "stopped");
+    warnings.push("The baseline test run could not be recorded, so the build continues without it.");
+  }
+}
+
+function measurementSessionKind(opts: OsaCommandOptions): MeasurementSessionKind {
+  if (opts.resumeBuild === true) return "resume_build";
+  if (opts.fromSpec === true) return "from_spec";
+  if (opts.fromDraft === true) return "from_draft";
+  return "new";
+}
+
+async function measurementEnvironment(repoDir: string): Promise<MeasurementEnvironment> {
+  const git = await gitVersion(repoDir).catch(() => null);
+  let osaVersion: string | null = null;
+  try {
+    const pkg = JSON.parse(await readFile(`${packageRoot()}/package.json`, "utf8")) as { version?: unknown };
+    osaVersion = typeof pkg.version === "string" ? pkg.version : null;
+  } catch {
+    osaVersion = null;
+  }
+  return { platform: process.platform, arch: process.arch, node_version: process.version, git_version: git, osa_version: osaVersion, cpu_count: cpus().length };
+}
+
+async function openMeasurements(opts: OsaCommandOptions, runId: string, config: OsaConfig, warnings: string[], events: EventSink, mdeps: MeasurementDeps | undefined): Promise<MeasurementRecorder> {
+  const recorder = await MeasurementRecorder.open(opts.repoDir, runId, measurementSessionKind(opts), {
+    ...(mdeps ?? {}),
+    onFailure: (message) => {
+      warnings.push(`OSA could not write this run's measurement record (${message}); the build itself was not affected.`);
+      void events.emit("measurements_write_failed", { reason: message });
+    },
+  });
+  const [executorA, executorB] = config.providers.pair;
+  const seats: MeasurementSeats = {
+    executor_providers: [executorA, executorB],
+    seat_models: [config.providers.seatModels[0] ?? null, config.providers.seatModels[1] ?? null],
+    builder_model: config.providers.builderModel ?? null,
+    reviewer_model: config.providers.reviewerModel ?? null,
+  };
+  void recorder.setEnvironment(await measurementEnvironment(opts.repoDir));
+  void recorder.setSeats(seats);
+  return recorder;
+}
+
+/** Reads the durable ledger into the measurement record. A ledger that cannot be read is simply not measured. */
+async function syncMeasurementTurns(repoDir: string, runId: string, recorder: MeasurementRecorder): Promise<readonly TurnLedgerEntry[]> {
+  try {
+    const entries = (await readTurnLedger(repoDir, runId))?.entries ?? [];
+    void recorder.syncTurns(entries);
+    return entries;
+  } catch {
+    return [];
+  }
+}
+
+async function closePhaseMeasurements(repoDir: string, runId: string, recorder: MeasurementRecorder, phase: number, phaseRunId: string): Promise<void> {
+  const entries = await syncMeasurementTurns(repoDir, runId, recorder);
+  for (const entry of entries.filter((e) => e.phase_run_id === phaseRunId && e.phase === phase)) {
+    const report = await readAgentTestReport(agentTestReportPath(repoDir, phaseRunId, phase, entry.turn_index, entry.archetype, entry.provider));
+    void recorder.recordAgentReport(phase, phaseRunId, entry.turn_index, report);
+  }
+  void recorder.endPhase(phase, phaseRunId);
 }
 
 /** Saves a run's record to the global store and reports it as one event. Fail-soft: a failure becomes `global_memory_failed` with a class, nothing else. */
@@ -326,6 +530,59 @@ async function captureThrownStop(repoDir: string, t: StopTracker, err: unknown):
   await captureGlobally(repoDir, record, t.events);
 }
 
+/**
+ * The process level for this run. A fresh intake classifies, applies the flag, config and acknowledgement rules, and writes the record once;
+ * a run carried on from its draft or gate reads the record back. No record means full (older runs). Throws UsageError to refuse light.
+ */
+async function settleProcessLevel(input: {
+  readonly repoDir: string;
+  readonly runId: string;
+  readonly prd: BabyPrd;
+  readonly assessment: ProcessAssessment | null;
+  readonly config: OsaConfig;
+  readonly events: EventSink;
+  readonly decide: boolean;
+  readonly request: LevelRequest;
+}): Promise<{ readonly record: ProcessLevelRecord | null; readonly carriedFrom: ProcessLevel | null }> {
+  if (!input.decide) {
+    const read = await readProcessLevel(input.repoDir, input.runId);
+    if (read.kind === "unreadable") throw new Error(`${read.path} exists but cannot be read (${read.message}); the run stops rather than guess its process level.`);
+    return read.kind === "ok" ? carryOnProcessLevel(input, read.record) : { record: null, carriedFrom: null };
+  }
+  const classification = classifyProcessLevel({ prd: input.prd, assessment: input.assessment, riskyPaths: input.config.process.riskyPaths, limits: input.config.process.light });
+  const decision = decideProcessLevel(classification, input.request);
+  if (!decision.ok) throw new UsageError(decision.message, { flag: "--accept-light-risk" });
+  const record = buildProcessLevelRecord({
+    runId: input.runId,
+    classification,
+    decision,
+    limits: input.config.process.light,
+    declaredPaths: input.assessment?.declaredPaths ?? [],
+    decidedAt: new Date().toISOString(),
+  });
+  await writeProcessLevel(input.repoDir, record);
+  await input.events.emit("process_level_decided", { level: record.level, classified: record.classified, source: record.source, signals: record.signals.map((s) => s.id) });
+  return { record, carriedFrom: null };
+}
+
+/**
+ * A build carried on from a stop may switch its rest to full, never to light midway. Switching records `source: "gate"` and reports the level the
+ * carried-on phase started under, so that phase keeps its own slot plan.
+ */
+async function carryOnProcessLevel(
+  input: { readonly repoDir: string; readonly events: EventSink; readonly request: LevelRequest },
+  record: ProcessLevelRecord,
+): Promise<{ readonly record: ProcessLevelRecord; readonly carriedFrom: ProcessLevel | null }> {
+  if (input.request.flag === null || input.request.flag === record.level) return { record, carriedFrom: null };
+  if (input.request.flag === "light") {
+    throw new UsageError("A build already under way cannot switch to light. Carry on with --level full, or start a new run for light.", { flag: "--level" });
+  }
+  const updated: ProcessLevelRecord = { ...record, level: "full", source: "gate" };
+  await writeProcessLevel(input.repoDir, updated);
+  await input.events.emit("process_level_decided", { level: updated.level, classified: updated.classified, source: updated.source, signals: updated.signals.map((s) => s.id) });
+  return { record: updated, carriedFrom: record.level };
+}
+
 async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
   const runId = deps.runId ?? randomUUID();
   const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS, pairSet: true };
@@ -361,7 +618,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   track.runId = runId;
   track.config = config;
   const warnings: string[] = [...loaded.warnings];
+  if (config.build.parallel.enabled) warnings.push(SEQUENTIAL_BUILD_WARNING);
+  track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
+  const measurements = await openMeasurements(opts, runId, config, warnings, events, deps.measurements);
+  track.measurements = measurements;
 
   if (!opts.yes && !interactive) {
     throw new UsageError(
@@ -369,8 +630,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         "unattended run (it locks automatically only when there are no risky assumptions).",
     );
   }
+  let startingCommit: string;
   try {
-    await revParse(opts.repoDir, "HEAD");
+    startingCommit = await revParse(opts.repoDir, "HEAD");
   } catch {
     throw new UsageError(
       `"${opts.repoDir}" is not a git repository with at least one commit. osa builds inside git (it verifies every ` +
@@ -378,6 +640,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       { repoDir: opts.repoDir },
     );
   }
+  void measurements.setStartingCommit(startingCommit);
 
   await events.emit("run_started", { prompt_chars: opts.prompt.length, files: opts.files.length, unattended: opts.yes });
   await events.emit("config_loaded", { source: loaded.source, warnings: loaded.warnings });
@@ -401,17 +664,20 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // ---- intake (or, when continuing a confirmed plan, the draft the person was shown) ----
   const prdPath = babyPrdRelPath(runId);
   const prdAbs = repoRelToAbs(opts.repoDir, prdPath);
+  void measurements.startStage("intake");
   let prd: BabyPrd;
+  let assessment = null as ProcessAssessment | null;
   if (opts.fromDraft === true) {
     prd = parseBabyPrd(await readFile(prdAbs, "utf8"));
   } else {
-    const intakeWith = async (answers: Readonly<Record<string, string>> | undefined): Promise<BabyPrd> =>
-      (
-        await runIntake(
-          { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems, quoteStatedRules: config.intake.quoteStatedRules, ...(answers !== undefined && Object.keys(answers).length > 0 ? { answers } : {}) },
-          { textCall, provider: plannerSeatOf(config).provider, model: plannerSeatOf(config).model, cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
-        )
-      ).prd;
+    const intakeWith = async (answers: Readonly<Record<string, string>> | undefined): Promise<BabyPrd> => {
+      const intake = await runIntake(
+        { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems, quoteStatedRules: config.intake.quoteStatedRules, ...(answers !== undefined && Object.keys(answers).length > 0 ? { answers } : {}) },
+        { textCall, provider: plannerSeatOf(config).provider, model: plannerSeatOf(config).model, cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
+      );
+      assessment = intake.processAssessment;
+      return intake.prd;
+    };
     prd = await intakeWith(opts.answers);
     // The nudge (S-11): for a broad request in a real terminal, offer the recommended questions. Never blocking: Enter accepts the suggested answer, and
     // when nothing was answered the plan stands (the suggestions stay as `defaulted` assumptions). Answered questions cost one more intake call.
@@ -429,6 +695,21 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     await writeFile(prdAbs, renderBabyPrd(prd), "utf8");
   }
   track.prdGenerated = prd;
+  void measurements.endStage("intake", "ok");
+  const settled = await settleProcessLevel({
+    repoDir: opts.repoDir,
+    runId,
+    prd,
+    assessment,
+    config,
+    events,
+    decide: opts.fromDraft !== true,
+    request: { flag: opts.level ?? null, config: config.process.level, acceptLightRisk: opts.acceptLightRisk === true, acknowledgedBy: opts.acceptLightRiskBy ?? "flag" },
+  });
+  let processRecord = settled.record;
+  const carriedFrom = settled.carriedFrom;
+  let processLevel: ProcessLevel = processRecord?.level ?? "full";
+  if (processRecord !== null) void measurements.setProcessLevel({ level: processRecord.level, classified: processRecord.classified, source: processRecord.source });
   if (opts.stopAfterPlan === true) {
     return {
       schema_version: 1,
@@ -523,6 +804,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   });
   let carried: Pick<ResumeState, "spec" | "research" | "architecture" | "implications" | "tldr">;
   let specGateRecord: SpecGateRecord;
+  let testPin: TestCommandPin | null = null;
+  const savedPinUnreadable = { value: false };
   const reusable = opts.fromSpec === true ? null : await isReusableSpec(opts.repoDir, runId, outcome.record.sha256);
   if (opts.fromSpec === true || reusable?.reusable === true) {
     const saved = await readResumeState(opts.repoDir, runId);
@@ -536,6 +819,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       return stoppedAtSpec([err instanceof Error ? err.message : String(err)]);
     }
     carried = { spec: saved.spec, research: saved.research, architecture: saved.architecture, implications: saved.implications, tldr: saved.tldr };
+    testPin = await loadSavedTestPin(opts.repoDir, runId, warnings, savedPinUnreadable);
     track.stage = "spec";
     warnings.push("This run was carried on from its saved spec: intake, research and spec were not repeated.");
     await events.emit("run_resumed", { spec_gate_sha256: specGateRecord.spec_gate_sha256 });
@@ -543,31 +827,39 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   } else {
     // ---- research (unattended from here on; the locked PRD is re-verified between every stage) ----
     await assertPrdUnchanged(opts.repoDir, runId, "before research", events, pinned);
+    void measurements.startStage("research");
+    const lightResearch = processLevel === "light" ? capLightResearch(outcome.prd, config.process.light) : null;
+    warnings.push(...(lightResearch?.warnings ?? []));
     const research: ResearchStageResult = await runResearchStage({
       repoDir: opts.repoDir,
       runId,
-      prd: outcome.prd,
+      prd: lightResearch?.prd ?? outcome.prd,
       config,
       textCall,
       events,
+      ...(processLevel === "light" ? { maxSourcesPerTarget: config.process.light.maxSourcesPerTarget } : {}),
       ...(deps.research ?? {}),
     });
     warnings.push(...research.warnings);
+    void measurements.endStage("research", "ok");
     await assertPrdUnchanged(opts.repoDir, runId, "after research", events, pinned);
     try { await markProgress(opts.repoDir, runId, "research", new Date().toISOString()); await events.emit("progress_marked", { stage: "research" }); } catch (err) { warnings.push(`Could not persist research progress: ${err instanceof Error ? err.message : String(err)}`); }
 
     // ---- spec (research output -> spec input is a trimmed handoff; the PRD itself is passed verbatim) ----
     track.stage = "spec";
+    void measurements.startStage("spec");
     const prdMarkdown = await readFile(prdAbs, "utf8");
     const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
     const spec: SpecStageResult = await runSpecStage({
       repoDir: opts.repoDir,
       runId,
       prdMarkdown,
+      acceptanceCriteria: outcome.prd.acceptanceCriteria,
       reportMarkdown: reportForSpec,
       docs: research.docs,
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       ...(memory !== null ? { extraSections: [{ title: "Project memory (earlier runs on this project)", body: memory }] } : {}),
+      ...(processLevel === "light" ? { maxPhases: config.process.light.maxPhases } : {}),
       config,
       textCall,
       events,
@@ -603,6 +895,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           alternativesText: renderAlternatives(lateral.report),
           alternativeNames: lateral.report.alternatives.map((a) => a.name),
           docs: research.docs,
+          acceptanceCriteria: outcome.prd.acceptanceCriteria,
+          totalPhases: spec.totalPhases,
           config,
           textCall,
           events,
@@ -666,6 +960,14 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
     // Write spec-gate.json after the spec is finalized (not committed, per AC 15).
     specGateRecord = await writeSpecGate(opts.repoDir, runId, outcome.record.sha256);
+    void measurements.endStage("spec", "ok");
+    try {
+      void measurements.recordSpecSize(1, (await stat(repoRelToAbs(opts.repoDir, spec.specPath))).size);
+    } catch {
+      // A size that cannot be read is simply not measured; the build goes on.
+    }
+    const pin = await pinTestCommand(opts.repoDir, runId, config, events);
+    testPin = pin;
 
     const researchSummary: NonNullable<OsaRunReport["research"]> = {
       skipped: research.skipped,
@@ -692,6 +994,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       researchSkipped: research.skipped,
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
+      testCommandLines: describeTestCommand(pin),
+      processLevelLines: [...processLevelTldrLines(processRecord), ...(config.build.parallel.enabled ? [SEQUENTIAL_BUILD_WARNING] : [])],
     });
 
     if ("stop" in tldrResult) {
@@ -736,7 +1040,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       tldr: [...tldrLines],
     };
     // Saved now, at the gate, so a server restart while the person decides does not cost the research and spec (see resume-state.ts).
-    await writeResumeState(opts.repoDir, { schema_version: 1, run_id: runId, ...carried, created_at: new Date().toISOString() });
+    await writeResumeState(opts.repoDir, {
+      schema_version: 1,
+      run_id: runId,
+      ...carried,
+      ...(processRecord !== null ? { process_level: { level: processRecord.level, classified: processRecord.classified, source: processRecord.source } } : {}),
+      created_at: new Date().toISOString(),
+    });
   }
   try { await markProgress(opts.repoDir, runId, "agents", new Date().toISOString()); await events.emit("progress_marked", { stage: "agents" }); } catch (err) { warnings.push(`Could not persist agents progress: ${err instanceof Error ? err.message : String(err)}`); }
   const { architecture, implications } = carried;
@@ -850,6 +1160,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const gateIo: GateIO = deps.gateIo ?? (deps.io !== undefined ? gateIoFromLockIo(deps.io) : makeTerminalGateIO());
 
   // Show the TL;DR to the person first.
+  void measurements.startStage("gate");
   gateIo.show(tldrLines.join("\n"));
 
   // Run the gate (confirms in interactive mode, or decides unattended).
@@ -863,6 +1174,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     mode: gateMode,
   });
 
+  void measurements.endStage("gate", gateOutcome.kind === "locked" ? "ok" : "stopped");
   if (gateOutcome.kind === "refused") {
     await recordMemory({ outcome: "stopped", stoppedBecause: "Build not approved: risky assumptions need a human decision.", application: null });
     return {
@@ -900,8 +1212,42 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     };
   }
 
+  // A level chosen at the gate applies to the build only: research and spec are not redone, and the slot plan and risk check read the new level.
+  if (opts.gateLevel !== undefined && processRecord !== null && opts.gateLevel.level !== processRecord.level) {
+    const switched = switchLevelAtGate(processRecord, { level: opts.gateLevel.level, acceptLightRisk: opts.gateLevel.acceptLightRisk, at: new Date().toISOString(), limits: config.process.light });
+    if (!switched.ok) throw new UsageError(switched.message, { flag: "--level" });
+    await writeProcessLevel(opts.repoDir, switched.record);
+    await events.emit("process_level_decided", { level: switched.record.level, classified: switched.record.classified, source: switched.record.source, signals: switched.record.signals.map((s) => s.id) });
+    processRecord = switched.record;
+    processLevel = switched.record.level;
+    void measurements.setProcessLevel({ level: switched.record.level, classified: switched.record.classified, source: switched.record.source });
+    const specPhases = carried.spec.totalPhases;
+    if (switched.record.level === "light" && specPhases > config.process.light.maxPhases) {
+      warnings.push(`The spec has ${String(specPhases)} phases, more than the light limit of ${String(config.process.light.maxPhases)} (process.light.maxPhases). The spec is not redone, so all ${String(specPhases)} phases run light.`);
+    }
+  }
+  if (processLevel === "light" && (processRecord?.declared_paths ?? []).length === 0) warnings.push(LIGHT_NO_PATHS_WARNING);
+
+  // The person approved the spec, and with it the test command shown in the TL;DR. Nothing executes it before this point.
+  if (testPin !== null && testPin.argv !== null && !testPin.approved) {
+    testPin = await approvePin(opts.repoDir, testPin, new Date());
+    await events.emit("test_command_approved", { status: testPin.status });
+  }
+  if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, deps.runTestSuiteFn);
+
+  // One test-suite run per code state for every phase, gated before the review. A run with no saved test command (an earlier OSA version, or a pin that
+  // cannot be read) gets no gate and keeps its original process; a pin of `none` or `unknown` gets a gate that only reports the tests as unverified.
+  const suiteGate: SuiteGate | null =
+    testPin === null
+      ? null
+      : createSuiteGate({ repoDir: opts.repoDir, osaRunId: runId, pin: testPin, measurements: { recordSuiteRun: async (entry) => measurements.recordSuiteRun(entry) }, events, ...(deps.runTestSuiteFn !== undefined ? { runTestSuiteFn: deps.runTestSuiteFn } : {}) });
+  if (suiteGate !== null) void measurements.setPerPhaseFullSuite(true);
+  const testsMode: TestsMode = suiteGate !== null ? "gate" : savedPinUnreadable.value ? "unreadable" : "legacy";
+  const testLines: { phase: number; line: string }[] = [];
+
   // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
   await events.emit("build_started", {});
+  void measurements.startStage("build");
   if (opts.acceptedAssumptions !== undefined) await events.emit("assumption_accepted", { count: opts.acceptedAssumptions.length, assumptions: [...opts.acceptedAssumptions] });
   if (opts.assumptionCorrections !== undefined) for (const c of opts.assumptionCorrections) await events.emit("assumption_corrected", { assumption: c.assumption, correction: c.correction });
   track.stage = "build";
@@ -953,11 +1299,18 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...(config.providers.reviewerModel !== undefined ? { reviewer_model: config.providers.reviewerModel } : {}),
     ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
     ...(opts.stopAfterPhase !== undefined ? { stop_after_phase: opts.stopAfterPhase } : {}),
+    ...(processLevel === "light" ? { process_level: "light" as const } : {}),
   };
   const slotPlan = (): readonly TurnPlan[] =>
     planTurnSequence(
       buildPhaseRunConfig(
-        DriveConfig.parse({ ...sharedDriveSettings, driver_run_id: randomUUID(), starting_phase: 1, starting_spec_path: carried.spec.specPath }),
+        DriveConfig.parse({
+          ...sharedDriveSettings,
+          ...(carriedFrom === "light" ? { process_level: "light" as const } : {}),
+          driver_run_id: randomUUID(),
+          starting_phase: 1,
+          starting_spec_path: carried.spec.specPath,
+        }),
         1,
         carried.spec.specPath,
         false,
@@ -1039,6 +1392,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         text = "";
       }
       const summary = text.replace(/^# Stage[^\n]*\n+/, "").trim();
+      const keptTestsLine = text.match(/^Tests: .+$/m)?.[0];
+      if (keptTestsLine !== undefined) testLines.push({ phase: p, line: keptTestsLine });
       stageNotes.push({ phase: p, ok: true, summary: summary === "" ? "(this phase finished before the build was interrupted; its note was not kept)" : summary });
       oneLiners.push(`phase ${String(p)}: ${firstBullet(summary)}`);
       phaseRecords.push({ phase: p, ok: true, retriedTurns: 0, problems: [] });
@@ -1108,48 +1463,92 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const hooks: DrivePhaseHooks = {
     beforePhase: async (ctx) => {
       acct.setPhase(ctx.phase);
+      void measurements.startPhase(ctx.phase, ctx.runConfig.run_id, turnResume?.phase === ctx.phase);
       await assertPrdUnchanged(opts.repoDir, runId, `before phase ${String(ctx.phase)}`, events, pinned);
     },
     afterPhase: async (ctx, result) => {
-      // A tampered PRD is a hard failure -- but step 14 still reports the phase first, so the person is told.
-      let violation: unknown = null;
+      void measurements.phaseDispatchEnded(ctx.phase, ctx.runConfig.run_id, result.ok, result.exitCode);
       try {
-        await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events, pinned);
-      } catch (err) {
-        violation = err;
+        // A tampered PRD is a hard failure -- but step 14 still reports the phase first, so the person is told.
+        let violation: unknown = null;
+        try {
+          await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events, pinned);
+        } catch (err) {
+          violation = err;
+        }
+        if (testPin !== null) await reportTestCommandDrift(opts.repoDir, testPin, config, events, warnings, ctx.phase);
+        let nextSpecText = "";
+        try {
+          nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
+        } catch {
+          // final phase, or the reviewer wrote no next spec: query by the PRD alone
+        }
+        const indexContext = await indexContextFor(`${outcome.prd.tldr.join(" ")} ${nextSpecText}`);
+        const s14 = await runStep14({
+          indexContext,
+          repoDir: opts.repoDir,
+          runId,
+          phaseRunId: ctx.runConfig.run_id,
+          phase: ctx.phase,
+          isFinalPhase: ctx.isFinalPhase,
+          result,
+          prd: outcome.prd,
+          config,
+          textCall,
+          events,
+          trim: trimDeps,
+          earlier: oneLiners,
+          ...(opts.assumptionCorrections !== undefined ? { assumptionCorrections: opts.assumptionCorrections } : {}),
+          ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
+          testsMode,
+        });
+        if (s14.testsLine !== null) testLines.push({ phase: ctx.phase, line: s14.testsLine });
+        stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
+        phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
+        oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
+        await acct.emit(events, ctx.phase);
+        acct.setPhase(null);
+        if (violation !== null) throw violation;
+      } finally {
+        await closePhaseMeasurements(opts.repoDir, runId, measurements, ctx.phase, ctx.runConfig.run_id);
       }
-      let nextSpecText = "";
-      try {
-        nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
-      } catch {
-        // final phase, or the reviewer wrote no next spec: query by the PRD alone
-      }
-      const indexContext = await indexContextFor(`${outcome.prd.tldr.join(" ")} ${nextSpecText}`);
-      const s14 = await runStep14({
-        indexContext,
-        repoDir: opts.repoDir,
-        runId,
-        phaseRunId: ctx.runConfig.run_id,
-        phase: ctx.phase,
-        isFinalPhase: ctx.isFinalPhase,
-        result,
-        prd: outcome.prd,
-        config,
-        textCall,
-        events,
-        trim: trimDeps,
-        earlier: oneLiners,
-        ...(opts.assumptionCorrections !== undefined ? { assumptionCorrections: opts.assumptionCorrections } : {}),
-        ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
-      });
-      stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
-      phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
-      oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
-      await acct.emit(events, ctx.phase);
-      acct.setPhase(null);
-      if (violation !== null) throw violation;
     },
   };
+
+  const specCheck = await buildPhaseSpecCheck({
+    repoDir: opts.repoDir,
+    specPath: carried.spec.specPath,
+    contextPath: carried.spec.contextPath,
+    criteriaCount: outcome.prd.acceptanceCriteria.length,
+    totalPhases: carried.spec.totalPhases,
+    onSpecSize: (phase, bytes) => void measurements.recordSpecSize(phase, bytes),
+  });
+  if (specCheck === null) {
+    warnings.push("This run's context has no acceptance-criteria mapping (it started before OSA checked it), so later phase specs are not checked.");
+  }
+
+  const carriedOn = opts.resumeBuild === true;
+  const recordedStop = carriedOn ? await recordedRiskStop(opts.repoDir, runId) : null;
+  if (carriedOn && opts.acceptLightRisk === true && recordedStop === null) {
+    warnings.push("accept_light_risk was not used: no risky-area stop is recorded for this run, so nothing was acknowledged.");
+  }
+  // A check runs for every light phase; a carried-on build's resumed light phase is checked even when the rest of the build is full.
+  const riskInner =
+    (processLevel === "light" || carriedFrom === "light") && processRecord !== null
+      ? buildLightRiskCheck({ repoDir: opts.repoDir, riskyPaths: config.process.riskyPaths, declaredPaths: processRecord.declared_paths ?? [], acknowledgedPaths: new Set() })
+      : null;
+  const riskCheck: PhaseRiskCheck | null =
+    riskInner === null
+      ? null
+      : guardedRiskCheck({
+          inner: riskInner,
+          repoDir: opts.repoDir,
+          runId,
+          stop: recordedStop,
+          accept: carriedOn && opts.acceptLightRisk === true,
+          skipStopPhase: carriedFrom === "light",
+          by: opts.acceptLightRiskBy ?? "flag",
+        });
 
   let driven: Awaited<ReturnType<typeof runDrive>>;
   try {
@@ -1158,6 +1557,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         ? { ok: true, exitCode: ExitCode.OK, finalStateId: "D3_BUILD_COMPLETE_PRESENT", phases: [], problems: [], warnings: [], pausedAfterPhase: null }
         : await runDrive(driveConfig, {
             ...(deps.drive ?? {}),
+            ...(suiteGate !== null ? { suiteGate } : {}),
+            ...(specCheck !== null ? { specCheck } : {}),
+            ...(riskCheck !== null ? { riskCheck } : {}),
+            ...(carriedFrom === "light" ? { resumedPhaseProcessLevel: "light" as const } : {}),
             runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
             hooks,
             ...(turnResume !== undefined ? { turnResume } : {}),
@@ -1165,8 +1568,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   } finally {
     // The semantic index (when index.engine is "cbm") holds a child process; it never outlives the build.
     await searcher.close();
+    await syncMeasurementTurns(opts.repoDir, runId, measurements);
   }
   warnings.push(...driven.warnings);
+  if (suiteGate !== null) warnings.push(...suiteGate.warnings);
+  void measurements.endStage("build", driven.ok ? "ok" : "stopped");
 
   // ---- application check: only a build that finished can be exercised; unmet criteria FAIL the run ----
   let application: ApplicationVerdict | null = null;
@@ -1176,6 +1582,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   if (driven.ok && driven.pausedAfterPhase === null && config.agents.application) {
     const canExecute = deps.canExecute ?? defaultCanExecute;
     const provider = chooseApplicationProvider(config.agents, config.providers.pair, canExecute);
+    void measurements.startStage("application");
     application = await runApplicationAgent({
       repoDir: opts.repoDir,
       prd: outcome.prd,
@@ -1192,6 +1599,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     });
     const appDir = await writeApplicationReport(opts.repoDir, runId, application);
     await commitPaths(opts.repoDir, `chore: application check for OSA run ${runId}`, [appDir]);
+    void measurements.endStage("application", "ok");
   } else if (driven.ok && driven.pausedAfterPhase === null) {
     warnings.push("The application check is switched off (agents.application is false): nobody ran the finished project against the acceptance criteria.");
   }
@@ -1203,6 +1611,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...carried.spec.specAssumptions,
     ...(architecture !== null ? [`Architecture: ${architecture.chosen === "planned" ? "kept the original plan" : `switched to "${architecture.chosen}"`} after an independent review -- ${architecture.why}`] : []),
   ];
+  void measurements.startStage("summary");
   const plain = await plainChoices({
     decisions: rawDecisions,
     textCall,
@@ -1219,6 +1628,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     outcome: driven.ok && driven.pausedAfterPhase === null && !applicationFailed ? "finished" : "stopped",
     stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
     stages: stageNotes,
+    testLines,
+    ...(testsMode === "legacy" ? { testsLegacy: true } : {}),
     lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
     ...(opts.acceptRisky === true ? { lockedDefaultedAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "defaulted").map((a) => a.text) } : {}),
     specDecisions: plain.rewritten ? plain.bullets : [`${String(rawDecisions.length)} technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.`],
@@ -1228,6 +1639,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
   });
   await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId}`, [summaryPath]);
+  void measurements.endStage("summary", "ok");
   await assertPrdUnchanged(opts.repoDir, runId, "end of run", events, pinned);
 
   // A deliberate pause is not an outcome: recording it as "stopped" would put a planned stop into the project and global memory as a failure.
@@ -1270,6 +1682,11 @@ export function firstBullet(summary: string): string {
   return (m?.[1] ?? "see the stage summary").trim().slice(0, 200);
 }
 
+/** Shown in the approval TL;DR and the run warnings when `build.parallel.enabled` is set: parallel parts are not available, so the build stays sequential (PHASE_7_SPEC.md). */
+export const SEQUENTIAL_BUILD_WARNING = "Parallel parts: requested in config, not available in this version (see docs/osa/PARALLEL_PARTS.md); the build runs one phase at a time.";
+
+const LIGHT_NO_PATHS_WARNING = "This light build declares no paths, so the first phase that changes any file will stop for the person at the risky-area check.";
+
 /**
  * A plain-language reason for a stopped build, chosen by what KIND of failure it was (the exit code), never by pasting
  * the raw error: paths, JSON fragments and stack text belong in the summary's "For engineers" section. Pure.
@@ -1282,6 +1699,12 @@ export function plainStop(_problems: readonly string[], exitCode: number): strin
       return "One AI tool's hand-over note to the next could not be read, so the build was stopped rather than carry on from a possibly wrong state.";
     case ExitCode.ISOLATION_LEAK:
       return "One AI tool passed along its private reasoning instead of just its results, which the build forbids, so it was stopped.";
+    case ExitCode.TESTS_NOT_PASSED:
+      return "The project's tests did not pass for a finished stage, even after one fix attempt, so the build stopped with its tests unverified. All work is kept and the build can be carried on.";
+    case ExitCode.LIGHT_RISK_STOP:
+      return "This build runs light, and a file changed in a risky area or outside the paths its intake declared, so the stage was not accepted and the build stopped. All work is kept. Carry the build on from osa_build with level full, or with accept_light_risk to accept those paths.";
+    case ExitCode.AC_MAPPING_INCOMPLETE:
+      return "The next stage's plan did not cover every acceptance criterion, even after one corrective attempt, so the build stopped. All work is kept and the build can be carried on once the plan is fixed.";
     case ExitCode.CONTINUITY_FAILED:
       return "The second AI tool could not confirm that the first one's work had been carried on correctly, even after a second try.";
     case ExitCode.BOUNDARY_VIOLATION:

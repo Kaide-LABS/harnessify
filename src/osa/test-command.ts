@@ -1,0 +1,302 @@
+// The project's test command for one OSA run: where it comes from, the pin that fixes it for the run, its approval and the drift checks.
+// The only inputs are the config and files in the target repository. No model-written text is ever read, so the command cannot be
+// steered by a reply, a spec or a handoff record.
+
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import type { OsaConfig } from "../domain/osa-config.ts";
+import { writeDurably } from "../dispatch/turn-ledger.ts";
+import { InternalError } from "../domain/errors.ts";
+import { sha256String } from "../util/hash.ts";
+import { testCommandPath, toRepoRelPosix } from "../util/paths.ts";
+
+export const TEST_COMMAND_SOURCES = ["config", "package.json", "pytest", "go", "cargo"] as const;
+export type TestCommandSource = (typeof TEST_COMMAND_SOURCES)[number];
+
+export const DRIFT_KINDS = ["config_changed", "script_changed", "script_unreadable"] as const;
+export type DriftKind = (typeof DRIFT_KINDS)[number];
+
+const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+const Iso = z.iso.datetime();
+
+const PinScript = z.strictObject({ file: z.literal("package.json"), key: z.string().min(1), sha256: Sha256 });
+
+const DriftEntry = z.strictObject({
+  kind: z.enum(DRIFT_KINDS),
+  detected_at: Iso,
+  phase: z.number().int().nonnegative().nullable(),
+});
+export type TestCommandDrift = z.infer<typeof DriftEntry>;
+
+export const TestCommandPin = z.strictObject({
+  schema_version: z.literal(1),
+  run_id: z.uuid(),
+  status: z.enum(["configured", "detected", "none", "unknown"]),
+  argv: z.array(z.string().min(1)).min(1).nullable(),
+  source: z.enum(TEST_COMMAND_SOURCES).nullable(),
+  reason: z.string().nullable(),
+  timeout_ms: z.number().int().positive(),
+  baseline_enabled: z.boolean(),
+  command_sha256: Sha256.nullable(),
+  script: PinScript.nullable(),
+  approved: z.boolean(),
+  approved_at: Iso.nullable(),
+  pinned_at: Iso,
+  drift: z.array(DriftEntry),
+});
+export type TestCommandPin = z.infer<typeof TestCommandPin>;
+
+export type TestCommandResolution =
+  | { readonly status: "configured"; readonly argv: string[]; readonly source: "config"; readonly script: null }
+  | { readonly status: "detected"; readonly argv: string[]; readonly source: Exclude<TestCommandSource, "config">; readonly script: z.infer<typeof PinScript> | null }
+  | { readonly status: "none" }
+  | { readonly status: "unknown"; readonly reason: string };
+
+export class TestCommandPinError extends Error {
+  readonly path: string;
+
+  constructor(path: string, problem: string) {
+    super(`The test command pin ${path} ${problem}; it was left unchanged`);
+    this.path = path;
+  }
+}
+
+const PLACEHOLDER_TEST_SCRIPT = 'echo "Error: no test specified" && exit 1';
+const UNREADABLE_PACKAGE = "package.json could not be read or is not valid JSON";
+const AMBIGUOUS_PROJECT = "more than one test ecosystem was found in the project";
+const UNINSPECTABLE_PROJECT = "the project files could not be inspected";
+
+function isNotFound(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readOptional(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw err;
+  }
+}
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveUnchecked(repoDir: string, config: OsaConfig): Promise<TestCommandResolution> {
+  const { command, detect } = config.tests;
+  if (command !== undefined) return { status: "configured", argv: [...command], source: "config", script: null };
+  if (!detect) return { status: "none" };
+
+  const matches: Extract<TestCommandResolution, { status: "detected" }>[] = [];
+
+  const packageText = await readOptional(join(repoDir, "package.json"));
+  if (packageText !== null) {
+    let pkg: unknown;
+    try {
+      pkg = JSON.parse(packageText);
+    } catch {
+      return { status: "unknown", reason: UNREADABLE_PACKAGE };
+    }
+    const script = isRecord(pkg) && isRecord(pkg.scripts) ? pkg.scripts.test : undefined;
+    if (typeof script === "string" && script.trim() !== "" && script.trim() !== PLACEHOLDER_TEST_SCRIPT) {
+      const pm = (await fileExists(join(repoDir, "pnpm-lock.yaml"))) ? "pnpm" : (await fileExists(join(repoDir, "yarn.lock"))) ? "yarn" : "npm";
+      matches.push({
+        status: "detected",
+        argv: [pm, "test"],
+        source: "package.json",
+        script: { file: "package.json", key: "test", sha256: sha256String(script) },
+      });
+    }
+  }
+
+  const pyproject = (await readOptional(join(repoDir, "pyproject.toml"))) ?? "";
+  if ((await fileExists(join(repoDir, "pytest.ini"))) || /^\[tool\.pytest/m.test(pyproject)) {
+    matches.push({ status: "detected", argv: ["python", "-m", "pytest"], source: "pytest", script: null });
+  }
+  if (await fileExists(join(repoDir, "go.mod"))) {
+    matches.push({ status: "detected", argv: ["go", "test", "./..."], source: "go", script: null });
+  }
+  if (await fileExists(join(repoDir, "Cargo.toml"))) {
+    matches.push({ status: "detected", argv: ["cargo", "test"], source: "cargo", script: null });
+  }
+
+  if (matches.length === 0) return { status: "none" };
+  const [only] = matches;
+  if (matches.length > 1 || only === undefined) return { status: "unknown", reason: AMBIGUOUS_PROJECT };
+  return only;
+}
+
+/** Where the test command comes from. Reads only `config` and files in `repoDir`; never throws. */
+export async function resolveTestCommand(repoDir: string, config: OsaConfig): Promise<TestCommandResolution> {
+  try {
+    return await resolveUnchecked(repoDir, config);
+  } catch {
+    return { status: "unknown", reason: UNINSPECTABLE_PROJECT };
+  }
+}
+
+function pinBase(osaRunId: string, config: OsaConfig, pinnedAt: string): Pick<TestCommandPin, "schema_version" | "run_id" | "timeout_ms" | "baseline_enabled" | "approved" | "approved_at" | "pinned_at" | "drift"> {
+  return {
+    schema_version: 1,
+    run_id: osaRunId,
+    timeout_ms: config.tests.timeoutMs,
+    baseline_enabled: config.tests.baseline,
+    approved: false,
+    approved_at: null,
+    pinned_at: pinnedAt,
+    drift: [],
+  };
+}
+
+/** A new, unapproved pin for the run. The command is fixed here and never recomputed for the run. */
+export function createPin(osaRunId: string, resolution: TestCommandResolution, config: OsaConfig, now: Date): TestCommandPin {
+  const base = pinBase(osaRunId, config, now.toISOString());
+  if (resolution.status === "configured" || resolution.status === "detected") {
+    return {
+      ...base,
+      status: resolution.status,
+      argv: resolution.argv,
+      source: resolution.source,
+      reason: null,
+      command_sha256: sha256String(JSON.stringify(resolution.argv)),
+      script: resolution.script,
+    };
+  }
+  if (resolution.status === "none") {
+    return { ...base, status: "none", argv: null, source: null, reason: null, command_sha256: null, script: null };
+  }
+  return { ...base, status: "unknown", argv: null, source: null, reason: resolution.reason, command_sha256: null, script: null };
+}
+
+/** The pin of a run, or null when the file is absent. Throws {@link TestCommandPinError} when it exists but does not parse. */
+export async function readPin(repoDir: string, osaRunId: string): Promise<TestCommandPin | null> {
+  const path = testCommandPath(repoDir, osaRunId);
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw new TestCommandPinError(path, "could not be read");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new TestCommandPinError(path, "is not valid JSON");
+  }
+  const checked = TestCommandPin.safeParse(parsed);
+  if (!checked.success) throw new TestCommandPinError(path, "does not match the test command schema");
+  return checked.data;
+}
+
+/** Writes the pin durably. A pin file that exists but does not parse is never overwritten. */
+export async function writePin(repoDir: string, pin: TestCommandPin): Promise<void> {
+  await readPin(repoDir, pin.run_id);
+  const path = testCommandPath(repoDir, pin.run_id);
+  const text = `${JSON.stringify(TestCommandPin.parse(pin), null, 2)}\n`;
+  try {
+    await writeDurably(path, text);
+  } catch {
+    // Still a hard error: a run with no saved test command would be silently unverified.
+    const rel = toRepoRelPosix(repoDir, path);
+    throw new InternalError(`OSA could not save the test command for this run (${rel}); nothing was built.`, { path: rel });
+  }
+}
+
+/** Marks the pin approved. A pin without an argv cannot be approved and is returned unchanged. */
+export async function approvePin(repoDir: string, pin: TestCommandPin, now: Date): Promise<TestCommandPin> {
+  if (pin.argv === null) return pin;
+  const approved: TestCommandPin = { ...pin, approved: true, approved_at: now.toISOString() };
+  await writePin(repoDir, approved);
+  return approved;
+}
+
+function sameArgv(a: readonly string[], b: readonly string[] | null): boolean {
+  return b !== null && a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+type ScriptState = "unchanged" | "changed" | "unreadable";
+
+async function scriptState(repoDir: string, script: NonNullable<TestCommandPin["script"]>): Promise<ScriptState> {
+  let text: string | null;
+  try {
+    text = await readOptional(join(repoDir, script.file));
+  } catch {
+    return "unreadable";
+  }
+  if (text === null) return "unreadable";
+  let pkg: unknown;
+  try {
+    pkg = JSON.parse(text);
+  } catch {
+    return "unreadable";
+  }
+  const value = isRecord(pkg) && isRecord(pkg.scripts) ? pkg.scripts[script.key] : undefined;
+  if (typeof value !== "string") return "unreadable";
+  return sha256String(value) === script.sha256 ? "unchanged" : "changed";
+}
+
+/**
+ * Compares the pinned command with the config and the package.json script it calls. Each kind is recorded once per run: only kinds not
+ * already in the pin are appended to the pin file and returned. The pinned argv is never changed.
+ */
+export async function checkTestCommandDrift(repoDir: string, pin: TestCommandPin, config: OsaConfig, phase: number | null): Promise<TestCommandDrift[]> {
+  const found: DriftKind[] = [];
+  const configCommand = config.tests.command;
+  const configChanged = configCommand !== undefined ? !sameArgv(configCommand, pin.argv) : pin.source === "config";
+  if (configChanged) found.push("config_changed");
+  if (pin.script !== null) {
+    const state = await scriptState(repoDir, pin.script);
+    if (state === "changed") found.push("script_changed");
+    if (state === "unreadable") found.push("script_unreadable");
+  }
+  if (found.length === 0) return [];
+
+  const current = (await readPin(repoDir, pin.run_id)) ?? pin;
+  const known = new Set(current.drift.map((entry) => entry.kind));
+  const detectedAt = new Date().toISOString();
+  const fresh = found.filter((kind) => !known.has(kind)).map((kind) => ({ kind, detected_at: detectedAt, phase }));
+  if (fresh.length === 0) return [];
+  await writePin(repoDir, { ...current, drift: [...current.drift, ...fresh] });
+  return fresh;
+}
+
+const SOURCE_LABEL: Record<TestCommandSource, string> = {
+  config: "set in tests.command",
+  "package.json": "detected from package.json scripts.test",
+  pytest: "detected from the pytest configuration",
+  go: "detected from go.mod",
+  cargo: "detected from Cargo.toml",
+};
+
+function formatLimit(ms: number): string {
+  return ms >= 60_000 ? `${Math.round(ms / 60_000)} minutes` : `${Math.round(ms / 1000)} seconds`;
+}
+
+/** The lines shown in the approval TL;DR for this pin. */
+export function describeTestCommand(pin: TestCommandPin): string[] {
+  if (pin.status === "none") return ["**Test command:** none found. Tests will be reported as unverified."];
+  if (pin.status === "unknown") {
+    return [`**Test command:** could not be determined (${pin.reason ?? "unknown reason"}). Tests will be reported as unverified. Set tests.command in the config to choose one.`];
+  }
+  const shown = (pin.argv ?? []).join(" ");
+  const label = pin.source === null ? "" : ` (${SOURCE_LABEL[pin.source]})`;
+  const limit = `limits each run to ${formatLimit(pin.timeout_ms)}`;
+  const tail = pin.baseline_enabled ? `. After you approve, OSA runs it once now as a baseline and ${limit}.` : `. OSA ${limit}.`;
+  const lines = [`**Test command:** \`${shown}\`${label}${tail}`];
+  if (pin.source === "pytest" || pin.source === "go" || pin.source === "cargo") {
+    lines.push("Changes to this ecosystem's test configuration are not monitored.");
+  }
+  return lines;
+}

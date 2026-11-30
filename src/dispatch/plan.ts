@@ -51,7 +51,7 @@ export function otherExecutorProvider(config: RunConfig, id: ProviderId): Provid
 }
 
 /** The fields of a {@link RunConfig} that decide who writes and who reviews. */
-export type TurnPlanInput = Pick<RunConfig, "executor_providers" | "seat_models" | "role_pins" | "reviewer_provider" | "builder_model" | "reviewer_model">;
+export type TurnPlanInput = Pick<RunConfig, "executor_providers" | "seat_models" | "role_pins" | "reviewer_provider" | "builder_model" | "reviewer_model" | "process_level">;
 
 /** `true` iff `config.role_pins` pins `provider` to `role`. */
 function isPinned(config: TurnPlanInput, provider: ProviderId, role: RolePin): boolean {
@@ -109,5 +109,9 @@ export function planTurnSequence(config: TurnPlanInput): readonly TurnPlan[] {
     reviewerReviewedOwnWork: own,
   });
   const ownWork = seat(reviewer).provider === seat(diffWriter).provider && modelOf("reviewer", reviewer) === modelOf("executor", diffWriter);
+  if (config.process_level === "light") {
+    // One executor, on the seat whose diff the full plan's reviewer reviews, so the reviewer keeps the seat it would have had.
+    return [slot("executor", diffWriter, false), slot("reviewer", reviewer, ownWork)];
+  }
   return [slot("executor", execA, false), slot("executor", execB, false), slot("reviewer", reviewer, ownWork)];
 }
