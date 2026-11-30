@@ -299,3 +299,63 @@ Also in Phase 5: the run's process level is recorded in `measurements.json` (`pr
 - **Opt-out**: not applicable.
 
 No new runtime dependency is added.
+
+## Phase 7: the sequential fallback under NO-GO, and the Phase 6 carry-overs
+
+No default changed in this phase other than the entries below. The sequential build, its slot plans, retries, continuity, attestation, hashing, stall monitor, exact-turn resume, suite gate and spec mapping check are not modified, and no build creates a worktree, a part branch or `worktrees.json`.
+
+### 1. Parallel-parts line and warning at approval (AC28, AC33)
+
+- **Previous behaviour**: with `build.parallel.enabled: true` the run warned once that the build runs sequentially; the approval TL;DR did not mention parallel parts.
+- **New behaviour**: with `enabled: true` the approval TL;DR gains one line, `Parallel parts: requested in config, not available in this version (see docs/osa/PARALLEL_PARTS.md); the build runs one phase at a time.` The run warning carries the same text and names the design note. It is given once per run, including a run carried on from its gate or from a stopped build. With the default config the TL;DR is unchanged.
+- **Justification**: the user who sets `enabled: true` should see before approval that it is not used, and why.
+- **Opt-out**: leave `build.parallel.enabled` at its default `false`.
+
+### 2. Risky-area stop names `osa_build` (carry-over 1)
+
+- **Previous behaviour**: the problem text of a light phase's risky-area stop named `--level full` and `--accept-light-risk`, which cannot carry a build on.
+- **New behaviour**: the problem text says `osa_build with level "full"` or `osa_build with accept_light_risk: true`, matching the plain stop message, the CLI help and the README. It no longer contains the flag names.
+- **Justification**: the message must name the route that exists.
+- **Opt-out**: not applicable; the wording only.
+
+### 3. Gate switch to light: no declared paths warns once (carry-over 2)
+
+- **Previous behaviour**: a light run whose record had no declared paths stopped its first changed file with exit 28 and no warning before the build.
+- **New behaviour**: a light run (a fresh run, a gate switch to light, or a carried-on light build) whose record has no declared paths gets one warning that the first changed file will stop the light phase. The check itself is unchanged: with no declared paths every changed file is outside them.
+- **Justification**: the person is told before the build, not at the stop.
+- **Opt-out**: declare paths in the intake, or build full.
+
+### 4. Gate switch to light: phase limit warns once (carry-over 3)
+
+- **Previous behaviour**: a gate switch to light built every phase light, with no word about the light phase limit.
+- **New behaviour**: a gate switch to light on a spec with more phases than `process.light.maxPhases` gives one warning naming the phase count and the limit. The spec is not redone, so all phases still run light.
+- **Justification**: the switch must say what it does with a long spec.
+- **Opt-out**: keep the spec within the limit, or build full.
+
+### 5. Gate switch validates with the config's light limits (carry-over 4)
+
+- **Previous behaviour**: `osa_build` checked a gate switch to light against the record's own limits (or the schema defaults), while the pipeline applied `process.light` from the config, so the two could differ.
+- **New behaviour**: both use the run's loaded `process.light`. The record written at the gate carries those limits. A record's own limits are not used for a switch.
+- **Justification**: one source of limits for a decision and its application.
+- **Opt-out**: not applicable.
+
+### 6. A refused `git worktree add` is recorded, not left intended (carry-over 5)
+
+- **Previous behaviour**: when git itself refused `git worktree add`, the registry entry stayed `intended` and every later reconcile reported it missing.
+- **New behaviour**: on a non-zero exit the entry is recorded as `kept` when anything exists at the path, otherwise as `removed`, with git's error line as the reason. The reason is the first line that starts with `fatal:` or `error:`, because git prints a progress line (`Preparing worktree ...`) before its error. Nothing is deleted. A crash (no exit status, process gone) still leaves `intended`. Worktrees are not created by any build in this version, so no user sees this state.
+- **Justification**: a refused add must not look like a crash that may have left a worktree.
+- **Opt-out**: not applicable.
+
+### 7. Tracked links are left to `git worktree remove` (carry-over 6)
+
+- **Previous behaviour**: removal unlinked every symbolic link in a part worktree, including links git tracks, so git then refused the removal and the worktree was kept with a change OSA had made.
+- **New behaviour**: removal reads the tracked set once with `git ls-files -z` in the worktree. A tracked link is not touched, and `git worktree remove` removes it. Untracked links and junctions are still removed one by one, never recursively. If `git ls-files` fails, the entry is kept with the reason and no link is removed.
+- **Justification**: OSA must not change a part's work before git is asked about it.
+- **Opt-out**: not applicable.
+
+### 8. Legacy runs are tested end to end (AC34)
+
+- **Previous behaviour**: legacy behaviour (a run with no `test-command.json`, `process-level.json`, `suite-runs.json` or `measurements.json`, and a context with no mapping section) was covered by unit tests and one pipeline test.
+- **New behaviour**: no behaviour change. `src/osa/legacy-run-e2e.test.ts` runs a saved run, an interrupted run resumed at its cut-off turn, and a Phase 5 record through the pipeline, with fake provider turns and a fake test command that only writes a marker.
+- **Justification**: the PRD's backward-compatibility promise is checked, not assumed.
+- **Opt-out**: not applicable.

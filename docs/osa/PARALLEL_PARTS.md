@@ -79,3 +79,5 @@ In both cases the run stops for the person, the parts stay as they are, and noth
 If the decision in section 4 were GO, Phase 7 would build parts running concurrently with a per-part ledger, continuity, attestation and resume, the declared-versus-actual and overlap checks of section 5, integration by merge as in section 2, one full-suite run on the integrated commit, one independent review of the combined result, and the failure handling of section 3 with tests for each row. Phase 7 would also need the `installCommand` runner that Phase 6 validates but does not run.
 
 Because the decision is NO-GO, Phase 7 does only the following: harden the sequential fallback, keep `build.parallel.enabled: true` as a warning-and-sequential setting, and leave the parallel path unbuilt. Parallel execution can be reconsidered in a later phase once a per-part ledger and resume are designed and measured.
+
+Status after Phase 7: not built; the sequential fallback is tested (see DEFAULT_CHANGES.md Phase 7).
