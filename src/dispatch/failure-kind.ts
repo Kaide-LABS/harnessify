@@ -92,6 +92,16 @@ const RATE_TEXT = [
   /\b(?:requests|tokens) per (?:minute|day|hour)\b/i,
   /\bcapacity (?:limit|reached)\b/i,
 ];
+// Usage-limit MESSAGES from the provider tools ("You've hit your limit", "Weekly limit reached", "usage_limit_reached"). Each needs the
+// limit-message phrasing, so ordinary prose such as "the daily limit was reached" or "add a daily limit" does not match. Checked on stderr
+// always. On stdout only when the process did not exit 0, and only its last LIMIT_STDOUT_TAIL characters, where a provider prints its error:
+// the agent's own work earlier in stdout (code, a quoted spec line) can carry these words. Stdout of a clean run is never checked.
+const LIMIT_STDOUT_TAIL = 600;
+const LIMIT_MESSAGE_TEXT = [
+  /\b(?:hit|reached) your (?:[\w-]+ ){0,2}limit\b/i,
+  /\b(?:usage|daily|weekly|monthly|hourly|session|\d+-hour) limit reached\b/i,
+  /usage_limit_(?:reached|exceeded)\b/i,
+];
 
 /** Classifies a failed provider process. Pure. `malformed` = the adapter judged an exit-0 reply unusable. */
 export function classifyFailure(raw: RawInvocationResult, opts: { readonly malformed?: boolean } = {}): Classified {
@@ -110,7 +120,8 @@ export function classifyFailure(raw: RawInvocationResult, opts: { readonly malfo
   if (raw.exitCode !== 0 && NETWORK_TEXT.some((re) => re.test(text))) {
     return { kind: "network", plain: "The AI provider could not be reached (a network drop or a provider-side outage). It usually clears within minutes." };
   }
-  if (RATE_TEXT.some((re) => re.test(text))) {
+  const limitText = raw.exitCode === 0 ? raw.stderr : `${raw.stderr}\n${raw.stdout.slice(-LIMIT_STDOUT_TAIL)}`;
+  if (RATE_TEXT.some((re) => re.test(text)) || LIMIT_MESSAGE_TEXT.some((re) => re.test(limitText))) {
     return { kind: "rate_limit", plain: "The AI provider is limiting requests right now (a usage limit, or it is busy). Wait a while, then run again." };
   }
   if (opts.malformed === true || (raw.exitCode === 0 && text.trim() !== "")) {

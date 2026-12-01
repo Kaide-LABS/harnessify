@@ -41,6 +41,7 @@ import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
 import type { Lease, ProviderHealth, Scheduler } from "./scheduler.ts";
 import { FALLBACK_KINDS } from "./scheduler.ts";
+import { buildTakeoverNote, takeoverFacts } from "./takeover-note.ts";
 import type { PhaseSpecCheck } from "./spec-check-types.ts";
 import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import { runPreflight } from "../verify/preflight.ts";
@@ -205,9 +206,10 @@ export interface RunDispatchDeps {
    */
   readonly scheduler?: Scheduler;
   /**
-   * `providers.fallback`. "auto": a builder attempt that failed with cli_missing, auth or rate_limit is run once more on a backup provider from the
-   * scheduler's pool, as a new attempt in the same slot (`pickBackup`; the reviewer's provider is never the backup). Absent or "off" = no fallback,
-   * exactly as before. Has no effect without `scheduler`.
+   * `providers.fallback`. "auto": a turn that failed with cli_missing, auth or rate_limit is run once more on a backup provider from the scheduler's
+   * pool, as a new attempt in the same slot, with a takeover note (`takeover-note.ts`). A builder or fix turn never moves onto a reviewer's
+   * provider; a reviewer or spec-fix turn moves only to a provider that wrote no builder turn in the phase. At most once per slot and purpose.
+   * Absent or "off" = no fallback, exactly as before. Has no effect without `scheduler`.
    */
   readonly fallback?: "off" | "auto";
   /**
@@ -431,11 +433,11 @@ function lastExecutorBefore(plan: readonly TurnPlan[], slotIndex: number): numbe
 /** The ledger fields the retry accounting reads. The fallback fields are optional so an older caller that passes only the first three still works. */
 type LedgerAttempt = Pick<TurnLedgerEntry, "phase_run_id" | "slot_index" | "purpose"> & Partial<Pick<TurnLedgerEntry, "turn_index" | "provider" | "failure_kind">>;
 
-/** The ordinary attempts (no `purpose`) of one phase run, grouped by slot and oldest first. */
-function ordinaryAttemptsBySlot(entries: readonly LedgerAttempt[], phaseRunId: string): Map<number, LedgerAttempt[]> {
+/** The attempts of one phase run with the given `purpose` (none for an ordinary attempt), grouped by slot and oldest first. */
+function attemptsBySlot(entries: readonly LedgerAttempt[], phaseRunId: string, purpose: "fix" | "spec_fix" | undefined): Map<number, LedgerAttempt[]> {
   const bySlot = new Map<number, LedgerAttempt[]>();
   for (const entry of entries) {
-    if (entry.phase_run_id !== phaseRunId || entry.purpose !== undefined) continue;
+    if (entry.phase_run_id !== phaseRunId || entry.purpose !== purpose) continue;
     bySlot.set(entry.slot_index, [...(bySlot.get(entry.slot_index) ?? []), entry]);
   }
   for (const attempts of bySlot.values()) attempts.sort((a, b) => (a.turn_index ?? 0) - (b.turn_index ?? 0));
@@ -457,7 +459,7 @@ function isReplacedByFallback(attempt: LedgerAttempt | undefined, next: LedgerAt
  */
 export function slotsWithSpentRetry(entries: readonly LedgerAttempt[], phaseRunId: string): Set<number> {
   const spent = new Set<number>();
-  for (const [slot, attempts] of ordinaryAttemptsBySlot(entries, phaseRunId)) {
+  for (const [slot, attempts] of attemptsBySlot(entries, phaseRunId, undefined)) {
     const counted = attempts.filter((attempt, i) => !isReplacedByFallback(attempt, attempts[i + 1])).length;
     if (counted > 1) spent.add(slot);
   }
@@ -469,22 +471,30 @@ async function continuityRetriesSpent(config: RunConfig): Promise<Set<number>> {
   return slotsWithSpentRetry(ledger?.entries ?? [], config.run_id);
 }
 
-/** True when a fallback already ran for this slot in this phase run, in this process or an earlier one (the ledger is the record across a resume). */
-async function fallbackRanFor(config: RunConfig, slotIndex: number): Promise<boolean> {
+/**
+ * True when a fallback already ran for this slot and purpose in this phase run, in this process or an earlier one (the ledger is the record across
+ * a resume).
+ */
+async function fallbackRanFor(config: RunConfig, slotIndex: number, purpose: "fix" | "spec_fix" | undefined): Promise<boolean> {
   const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
-  const attempts = ordinaryAttemptsBySlot(ledger?.entries ?? [], config.run_id).get(slotIndex) ?? [];
+  const attempts = attemptsBySlot(ledger?.entries ?? [], config.run_id, purpose).get(slotIndex) ?? [];
   return attempts.some((attempt, i) => isReplacedByFallback(attempts[i - 1], attempt));
 }
 
 /**
- * The health a fallback picks from: the failed provider and every reviewer's provider are not candidates, so a fallback never has the reviewer
- * check the work of its own provider.
+ * The health a fallback picks from: the failed provider and the providers it must not move to (see `fallbackFor`) are not candidates.
  */
-function fallbackHealth(failed: ProviderId, reviewers: readonly ProviderId[]): ProviderHealth {
+function fallbackHealth(failed: ProviderId, excluded: readonly ProviderId[]): ProviderHealth {
   const health: ProviderHealth = {};
   health[failed] = "unhealthy";
-  for (const provider of reviewers) health[provider] = "unhealthy";
+  for (const provider of excluded) health[provider] = "unhealthy";
   return health;
+}
+
+/** Notes that are present, joined into one retry note. */
+function joinNotes(...notes: readonly (string | null)[]): string | null {
+  const present = notes.filter((note): note is string => note !== null);
+  return present.length > 0 ? present.join("\n\n") : null;
 }
 
 /** True when this phase already had its one fix turn, in this process or in an earlier one (the ledger is the record across a resume). */
@@ -682,7 +692,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     failure_kind: failureKind,
     ended_at: new Date().toISOString(),
   });
-  return { req: sessionReq, result, sessionRejected: rejectedWithoutWork, sessionMode: session?.mode ?? null };
+  return { req: sessionReq, result, sessionRejected: rejectedWithoutWork, sessionMode: session?.mode ?? null, headBefore };
 }
 
 /** The unfinished items a blocked first builder hands to the second one: its next steps, else what it wrote about the item it could not do. */
@@ -891,8 +901,80 @@ async function runTurnLoop(
   };
 
   const reviewerSlotIndex = plan.map((slot) => slot.archetype).lastIndexOf("reviewer");
-  const reviewerProviders = plan.filter((slot) => slot.archetype === "reviewer").map((slot) => slot.provider);
   const fallbackScheduler = deps?.fallback === "auto" ? deps.scheduler : undefined;
+  const ledgerRunId = config.ledger_run_id ?? config.run_id;
+
+  /** The providers of this phase's turns of one archetype: the planned seats and every provider the ledger shows, so a fallback moving a seat counts. */
+  const seatProviders = async (archetype: TurnPlan["archetype"]): Promise<ProviderId[]> => {
+    const ledger = await readTurnLedger(config.repo_dir, ledgerRunId);
+    const ran = (ledger?.entries ?? []).filter((entry) => entry.phase_run_id === config.run_id && entry.archetype === archetype).map((entry) => entry.provider);
+    return [...plan.filter((slot) => slot.archetype === archetype).map((slot) => slot.provider), ...ran];
+  };
+
+  /**
+   * The one backup a failed turn may move to, or null for no fallback. A builder or a fix turn never moves onto a reviewer's provider; a reviewer or
+   * a spec fix moves only to a provider that wrote no builder turn in this phase. At most one fallback per slot and purpose (`fallbackRanFor`).
+   */
+  const fallbackFor = async (args: {
+    readonly slotIndex: number;
+    readonly archetype: TurnPlan["archetype"];
+    readonly purpose: "fix" | "spec_fix" | undefined;
+    readonly provider: ProviderId;
+    readonly kind: string | null;
+  }): Promise<ProviderId | null> => {
+    if (fallbackScheduler === undefined || args.kind === null || !FALLBACK_KINDS.has(args.kind)) return null;
+    if (await fallbackRanFor(config, args.slotIndex, args.purpose)) return null;
+    const excluded = args.archetype === "reviewer" ? [...(await seatProviders("executor")), ...(await seatProviders("reviewer"))] : await seatProviders("reviewer");
+    return fallbackScheduler.pickBackup(args.provider, args.kind, fallbackHealth(args.provider, excluded));
+  };
+
+  type AttemptArgs = Parameters<typeof dispatchAttempt>[0];
+  /**
+   * A fix or spec-fix turn with its one fallback. When the turn fails with a fallback kind and `fallbackFor` names a backup, the failed attempt is
+   * rewound to where it started (its commits and changes stay in the working tree) and the backup runs the same turn as a new attempt, with the
+   * takeover note. The failed attempt stays in the ledger as failed. Returns the final attempt, its turn index and its slot.
+   */
+  const dispatchWithFallback = async (
+    args: AttemptArgs,
+    purpose: "fix" | "spec_fix",
+  ): Promise<{ readonly attempt: Awaited<ReturnType<typeof dispatchOneAttempt>>; readonly turnIndex: number; readonly slot: TurnPlan }> => {
+    const first = await dispatchAttempt(args);
+    const kind = first.result.outcome.ok ? null : failureKindOf(first.result.outcome.failure);
+    const backup = await fallbackFor({ slotIndex: args.slotIndex, archetype: args.slot.archetype, purpose, provider: args.slot.provider, kind });
+    if (backup === null) return { attempt: first, turnIndex: args.index, slot: args.slot };
+    warnings.push(...first.result.chatLogWarnings);
+    const failedProvider = args.slot.provider;
+    turns.push(nonCompleteSummary(args.index, args.slot, "failed", false));
+    const takeover = buildTakeoverNote({ provider: failedProvider, failureKind: kind ?? "unknown", facts: await takeoverFacts(config.repo_dir, first.headBefore) });
+    refuseIfCapReached(attemptCounter);
+    const index = attemptCounter;
+    attemptCounter += 1;
+    const slot: TurnPlan = { archetype: args.slot.archetype, provider: backup, reviewerReviewedOwnWork: false };
+    await resetSoft(config.repo_dir, first.headBefore);
+    const second = await dispatchAttempt({ ...args, index, slot, note: joinNotes(args.note, takeover) });
+    warnings.push(
+      `Turn ${String(args.index)} (${args.slot.archetype}/${failedProvider}) failed (${kind ?? "unknown"}), so it was run again on ${backup} as turn ${String(index)}; the failed attempt is kept in the build-turn ledger.`,
+    );
+    return { attempt: second, turnIndex: index, slot };
+  };
+
+  /**
+   * The providers that wrote the work the reviewer at `reviewerIndex` reviews: every executor slot before it, with its planned provider and the
+   * provider of every builder attempt the ledger shows on it. That keeps an attempt a fallback replaced, and an earlier attempt that made commits.
+   */
+  const reviewedWriterProviders = async (reviewerIndex: number): Promise<Set<ProviderId>> => {
+    const ledger = await readTurnLedger(config.repo_dir, ledgerRunId);
+    const writerSlots = plan.flatMap((slot, index) => (slot.archetype === "executor" && index < reviewerIndex ? [index] : []));
+    const providers = new Set<ProviderId>();
+    for (const index of writerSlots) {
+      const planned = plan[index];
+      if (planned !== undefined) providers.add(planned.provider);
+    }
+    for (const entry of ledger?.entries ?? []) {
+      if (entry.phase_run_id === config.run_id && entry.archetype === "executor" && writerSlots.includes(entry.slot_index)) providers.add(entry.provider);
+    }
+    return providers;
+  };
 
   const enforceNextSpecMapping = async (): Promise<RunResult | null> => {
     const check = deps?.specCheck;
@@ -915,19 +997,25 @@ async function runTurnLoop(
     const fixIndex = attemptCounter;
     attemptCounter += 1;
     const diff = await diffText(config.repo_dir, firstTurnHeadBefore ?? "", reviewerRecord.repo.head_before);
-    const fix = await dispatchAttempt({
-      index: fixIndex,
-      slotIndex: reviewerSlotIndex,
-      slot: reviewerSlot,
-      prev: reviewerRecord,
-      note: buildSpecFixNote(nextArtifactPath, first.unmapped),
-      purpose: "spec_fix",
-      diff,
-      suiteResult: reviewerSuiteReview,
-    });
+    const fixed = await dispatchWithFallback(
+      {
+        index: fixIndex,
+        slotIndex: reviewerSlotIndex,
+        slot: reviewerSlot,
+        prev: reviewerRecord,
+        note: buildSpecFixNote(nextArtifactPath, first.unmapped),
+        purpose: "spec_fix",
+        diff,
+        suiteResult: reviewerSuiteReview,
+      },
+      "spec_fix",
+    );
+    const fix = fixed.attempt;
+    const fixTurnIndex = fixed.turnIndex;
+    const fixSlot = fixed.slot;
     warnings.push(...fix.result.chatLogWarnings);
     if (!fix.result.outcome.ok) {
-      turns.push(nonCompleteSummary(fixIndex, reviewerSlot, "failed", false));
+      turns.push(nonCompleteSummary(fixTurnIndex, fixSlot, "failed", false));
       return {
         ok: false,
         exitCode: exitCodeFor(fix.result.outcome.failure),
@@ -939,7 +1027,7 @@ async function runTurnLoop(
     }
     const fixRecord = fix.result.record as HandoffRecord;
     if (fixRecord.status !== "completed") {
-      turns.push(nonCompleteSummary(fixIndex, reviewerSlot, fixRecord.status, false));
+      turns.push(nonCompleteSummary(fixTurnIndex, fixSlot, fixRecord.status, false));
       return {
         ok: false,
         exitCode: ExitCode.RUN_HALTED,
@@ -951,9 +1039,9 @@ async function runTurnLoop(
     }
     const fixVerdict = await verifyContinuation(config.repo_dir, reviewerRecord, fixRecord);
     turns.push({
-      turnIndex: fixIndex,
-      archetype: reviewerSlot.archetype,
-      provider: reviewerSlot.provider,
+      turnIndex: fixTurnIndex,
+      archetype: fixSlot.archetype,
+      provider: fixSlot.provider,
       status: "completed",
       continuityVerdict: fixVerdict.verdict,
       retried: false,
@@ -965,7 +1053,7 @@ async function runTurnLoop(
         turns,
         halt: null,
         problems: [
-          `continuity check failed after the spec mapping fix for ${reviewerSlot.archetype}/${reviewerSlot.provider}: verdict ` +
+          `continuity check failed after the spec mapping fix for ${fixSlot.archetype}/${fixSlot.provider}: verdict ` +
             `${fixVerdict.verdict} (failed: ${fixVerdict.failedCheckIds.join(", ") || "none"}).`,
         ],
         warnings: [...warnings],
@@ -1058,12 +1146,6 @@ async function runTurnLoop(
       continue;
     }
     const resumedTurn = slotIndex === resumeSlotIndex ? (turnResume?.unfinished ?? null) : null;
-    if (slot.archetype === "reviewer" && slot.reviewerReviewedOwnWork) {
-      warnings.push(
-        `Turn ${String(attemptCounter)} (reviewer/${slot.provider}) is reviewing its own prior work: ` +
-          `the reviewer seat and the seat whose diff it reviews are the same provider and the same model (role_pins left no other seat eligible, or no second model was set).`,
-      );
-    }
 
     let adapter = adapters[slot.provider] ?? ADAPTER_REGISTRY[slot.provider];
 
@@ -1077,17 +1159,16 @@ async function runTurnLoop(
         const executorSlot = plan[lastExecutor] as TurnPlan;
         const fixIndex = attemptCounter;
         attemptCounter += 1;
-        const fix = await dispatchAttempt({
-          index: fixIndex,
-          slotIndex: lastExecutor,
-          slot: executorSlot,
-          prev: prevRecord,
-          note: buildFixNote(verdict),
-          purpose: "fix",
-        });
+        const fixed = await dispatchWithFallback(
+          { index: fixIndex, slotIndex: lastExecutor, slot: executorSlot, prev: prevRecord, note: buildFixNote(verdict), purpose: "fix" },
+          "fix",
+        );
+        const fix = fixed.attempt;
+        const fixTurnIndex = fixed.turnIndex;
+        const fixSlot = fixed.slot;
         warnings.push(...fix.result.chatLogWarnings);
         if (!fix.result.outcome.ok) {
-          turns.push(nonCompleteSummary(fixIndex, executorSlot, "failed", false));
+          turns.push(nonCompleteSummary(fixTurnIndex, fixSlot, "failed", false));
           return {
             ok: false,
             exitCode: exitCodeFor(fix.result.outcome.failure),
@@ -1099,7 +1180,7 @@ async function runTurnLoop(
         }
         const fixRecord = fix.result.record as HandoffRecord;
         if (fixRecord.status !== "completed") {
-          turns.push(nonCompleteSummary(fixIndex, executorSlot, fixRecord.status, false));
+          turns.push(nonCompleteSummary(fixTurnIndex, fixSlot, fixRecord.status, false));
           return {
             ok: false,
             exitCode: ExitCode.RUN_HALTED,
@@ -1111,9 +1192,9 @@ async function runTurnLoop(
         }
         const fixVerdict = await verifyContinuation(config.repo_dir, prevRecord as HandoffRecord, fixRecord);
         turns.push({
-          turnIndex: fixIndex,
-          archetype: executorSlot.archetype,
-          provider: executorSlot.provider,
+          turnIndex: fixTurnIndex,
+          archetype: fixSlot.archetype,
+          provider: fixSlot.provider,
           status: "completed",
           continuityVerdict: fixVerdict.verdict,
           retried: false,
@@ -1125,7 +1206,7 @@ async function runTurnLoop(
             turns,
             halt: null,
             problems: [
-              `continuity check failed after the test fix turn for ${executorSlot.archetype}/${executorSlot.provider}: verdict ` +
+              `continuity check failed after the test fix turn for ${fixSlot.archetype}/${fixSlot.provider}: verdict ` +
                 `${fixVerdict.verdict} (failed: ${fixVerdict.failedCheckIds.join(", ") || "none"}).`,
             ],
             warnings: [...warnings],
@@ -1162,6 +1243,7 @@ async function runTurnLoop(
     const reconcileFrom = resumedTurn !== null ? turnResume?.cutOff?.base : undefined;
 
     let turnIndex = attemptCounter;
+    const firstTurnIndex = turnIndex;
     attemptCounter += 1;
     const roleInstructions = slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer;
     let slotNoSession = false;
@@ -1269,29 +1351,37 @@ async function runTurnLoop(
       warnings.push(...result.chatLogWarnings);
     }
 
-    // A builder attempt whose provider failed (not installed, not signed in, or rate-limited) is run once more on a backup provider from the pool,
-    // as a new attempt in the same slot; the failed attempt stays in the ledger as failed. Only with providers.fallback "auto" and a scheduler,
-    // never for a reviewer or a fix/spec-fix turn, and at most once per slot (the ledger is checked, so a resume cannot repeat it).
+    // A turn whose provider failed (not installed, not signed in, or rate-limited) is run once more on a backup provider, as a new attempt in the same
+    // slot, with a note of what the failed attempt left (`takeover-note.ts`); the failed attempt stays in the ledger as failed. Only with
+    // providers.fallback "auto" and a scheduler, and at most once per slot and purpose (`fallbackFor`).
     const failedKind = result.outcome.ok ? null : failureKindOf(result.outcome.failure);
-    if (fallbackScheduler !== undefined && slot.archetype === "executor" && resumedTurn?.purpose === undefined && failedKind !== null && FALLBACK_KINDS.has(failedKind) && !(await fallbackRanFor(config, slotIndex))) {
+    const backup = await fallbackFor({ slotIndex, archetype: slot.archetype, purpose: resumedTurn?.purpose, provider: slot.provider, kind: failedKind });
+    if (backup !== null) {
       const failedProvider = slot.provider;
-      const backup = fallbackScheduler.pickBackup(failedProvider, failedKind, fallbackHealth(failedProvider, reviewerProviders));
-      if (backup !== null) {
-        const failedTurnIndex = turnIndex;
-        turns.push(nonCompleteSummary(turnIndex, slot, "failed", retriedForMissingHandoff));
-        refuseIfCapReached(attemptCounter);
-        slot = { archetype: slot.archetype, provider: backup, reviewerReviewedOwnWork: false };
-        adapter = adapters[backup] ?? ADAPTER_REGISTRY[backup];
-        slotNoSession = false;
-        turnIndex = attemptCounter;
-        attemptCounter += 1;
-        await resetSoft(config.repo_dir, rewindTarget);
-        ({ result } = await attempt(turnIndex, slotNote));
-        warnings.push(...result.chatLogWarnings);
-        warnings.push(
-          `Turn ${String(failedTurnIndex)} (${slot.archetype}/${failedProvider}) failed (${failedKind}), so it was run again on ${backup} as turn ${String(turnIndex)}; the failed attempt is kept in the build-turn ledger.`,
-        );
-      }
+      const failedTurnIndex = turnIndex;
+      turns.push(nonCompleteSummary(turnIndex, slot, "failed", retriedForMissingHandoff));
+      refuseIfCapReached(attemptCounter);
+      const takeover = buildTakeoverNote({ provider: failedProvider, failureKind: failedKind ?? "unknown", facts: await takeoverFacts(config.repo_dir, rewindTarget) });
+      slot = { archetype: slot.archetype, provider: backup, reviewerReviewedOwnWork: false };
+      adapter = adapters[backup] ?? ADAPTER_REGISTRY[backup];
+      slotNoSession = false;
+      turnIndex = attemptCounter;
+      attemptCounter += 1;
+      await resetSoft(config.repo_dir, rewindTarget);
+      ({ result } = await attempt(turnIndex, joinNotes(slotNote, takeover)));
+      warnings.push(...result.chatLogWarnings);
+      warnings.push(
+        `Turn ${String(failedTurnIndex)} (${slot.archetype}/${failedProvider}) failed (${failedKind ?? "unknown"}), so it was run again on ${backup} as turn ${String(turnIndex)}; the failed attempt is kept in the build-turn ledger.`,
+      );
+    }
+
+    // Checked once the seats are known: a reviewer is warned when its provider wrote any builder attempt on a slot it reviews. A fallback does not
+    // clear that: the attempt it replaced still wrote the work, so the warning covers every provider that ran there.
+    if (slot.archetype === "reviewer" && slot.reviewerReviewedOwnWork && (await reviewedWriterProviders(slotIndex)).has(slot.provider)) {
+      warnings.push(
+        `Turn ${String(firstTurnIndex)} (reviewer/${slot.provider}) is reviewing its own prior work: ` +
+          `the reviewer seat and the seat whose diff it reviews are the same provider and the same model (role_pins left no other seat eligible, or no second model was set).`,
+      );
     }
 
     if (!result.outcome.ok) {
