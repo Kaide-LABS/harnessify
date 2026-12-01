@@ -88,7 +88,8 @@ import { readMemoryForPrompt } from "../memory/store.ts";
 import { renderIndexContext } from "../code-index/search.ts";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import type { StageNote } from "./summary.ts";
-import { applySeatPlan, healthyProviders, liveProbe, modelFor, planSeats, plannerSeatOf, probeProviders, seatKey } from "./seats.ts";
+import { applySeatPlan, discoverKiroModels, healthyProviders, liveProbe, modelFor, planSeats, plannerSeatOf, probeProviders, seatKey } from "./seats.ts";
+import { KiroCliAdapter, type KiroListedModel } from "../adapters/kiro-cli.ts";
 import { DEFAULT_ROLE_PROBE, describeRoleSeats, resolveRoles } from "./roles.ts";
 import { loadRedTeamTemplate, runRedTeamAgent } from "../agents/red-team.ts";
 import type { ProviderProbe } from "./seats.ts";
@@ -185,6 +186,8 @@ export interface OsaDeps {
    * be installed and signed in yet fail every call). Default: a real call; skipped when a fake `textCall` is injected and no probe is.
    */
   readonly probeProvider?: ProviderProbe;
+  /** Test seam: Kiro's model listing (default: `kiro-cli chat --list-models`, run in an empty temporary folder). Only consulted when a seat may use Kiro. */
+  readonly kiroModels?: () => Promise<readonly KiroListedModel[]>;
   readonly textCall?: TextCall;
   readonly io?: LockIO;
   readonly gateIo?: GateIO;
@@ -621,7 +624,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       skipped = probed.skipped;
     }
   }
-  const seatPlan = planSeats({ config: baseConfig, pairSet: loaded.pairSet, healthy, skipped });
+  // Kiro's models, when a seat may be on Kiro and the config names none: Kiro's own listing, or the built-in list when that fails (src/osa/seats.ts).
+  const kiroSeat = loaded.pairSet ? baseConfig.providers.pair.includes("kiro-cli") : healthy.includes("kiro-cli");
+  const kiroListing = kiroSeat && baseConfig.providers.models?.["kiro-cli"] === undefined ? await discoverKiroModels(deps.kiroModels ?? (() => new KiroCliAdapter().listModels())) : null;
+  const seatPlan = planSeats({ config: baseConfig, pairSet: loaded.pairSet, healthy, skipped, ...(kiroListing !== null ? { discovered: { "kiro-cli": kiroListing.models }, kiroExcluded: kiroListing.kiroExcluded } : {}) });
   const config = applySeatPlan(baseConfig, seatPlan);
   // One dispatch scheduler per run: every provider attempt takes a slot of its provider, and the test runs share one queue.
   const limits = schedulerLimitsFor(config, seatPlan);
@@ -640,7 +646,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   track.events = events;
   track.runId = runId;
   track.config = config;
-  const warnings: string[] = [...loaded.warnings];
+  const warnings: string[] = [...loaded.warnings, ...(kiroListing?.warnings ?? []), ...seatPlan.warnings];
   if (config.build.parallel.enabled) warnings.push(SEQUENTIAL_BUILD_WARNING);
   track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);

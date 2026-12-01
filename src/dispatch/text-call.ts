@@ -66,7 +66,7 @@ export function makeTextCall(deps: TextCallDeps = {}): TextCall {
     // worth stealing and nothing it could damage: it runs in a fresh EMPTY directory (not the repository, so no .env or
     // source to read and send out), and with a credential-free environment. The adapters also drop the file-reading tools
     // for such a call (Claude) or run it in a read-only sandbox (Codex).
-    const isolated = req.webSearch;
+    const isolated = req.webSearch || adapter.textCapabilities.emptyWorkingDirectory === true;
     const scratch = isolated ? await mkdtemp(`${tmpdir()}/osa-web-`) : null;
     const effective = {
       ...req,

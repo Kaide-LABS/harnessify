@@ -35,7 +35,7 @@ const RepoRelPathLike = z
   .refine(isSafeRepoRelPath, "must be a safe, repo-relative POSIX path (no absolute path, no backslash separators, no upward traversal)");
 
 /** Provider identities OSA can drive. A run uses one or two of them (two seats; they may be the same provider on different models). */
-export const PROVIDER_IDS = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"] as const;
+export const PROVIDER_IDS = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli", "kiro-cli"] as const;
 
 /** A member of {@link PROVIDER_IDS}. */
 export type ProviderId = (typeof PROVIDER_IDS)[number];

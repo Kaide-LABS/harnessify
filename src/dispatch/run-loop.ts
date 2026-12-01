@@ -47,6 +47,8 @@ import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { kiroRunWarnings } from "./provider-isolation.ts";
 import { OSA_DIR_NAME, agentTestReportPath, buildTurnsPath, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { cancellableSleep, runProcess } from "../util/exec.ts";
@@ -833,6 +835,7 @@ async function runTurnLoop(
   const plan = planTurnSequence(config);
   const turns: TurnAttemptSummary[] = [];
   const warnings: string[] = [...initialWarnings];
+  warnings.push(...(await kiroRunWarnings(plan.map((t) => t.provider), config.repo_dir, homedir())));
   let attemptCounter = 0;
   let prevRecord: HandoffRecord | null = null;
   let firstTurnHeadBefore: string | null = null;

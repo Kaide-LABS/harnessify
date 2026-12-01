@@ -2,15 +2,17 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { KiroListedModel } from "../adapters/kiro-cli.ts";
 import { knownModels } from "../adapters/model-classes.ts";
 import { UsageError } from "../domain/errors.ts";
 import type { ModelClass, ModelClassifier, Seat } from "../domain/independence.ts";
 import { OsaConfig } from "../domain/osa-config.ts";
 import type { ProviderId } from "../domain/run.ts";
-import { AUTO_PROVIDERS, PROVIDER_PREFERENCE, applySeatPlan, healthyProviders, liveProbe, modelFor, planSeats, probeProviders } from "./seats.ts";
+import { AUTO_PROVIDERS, PROVIDER_PREFERENCE, applySeatPlan, discoverKiroModels, healthyProviders, liveProbe, modelFor, planSeats, probeProviders } from "./seats.ts";
 
 const [TOP, MID] = knownModels("claude-code"); // the strongest and the mid-size alias the Claude Code adapter knows
 const cfg = (providers: object = {}): OsaConfig => OsaConfig.parse({ providers });
+const listed = (id: string, kiroExcluded = false): KiroListedModel => ({ id, description: "", kiroExcluded });
 
 test("ONE provider is enough: both seats go to it and the review is separated by model class (mid-size writes, the strongest reviews)", () => {
   const plan = planSeats({ config: cfg(), pairSet: false, healthy: ["claude-code"] });
@@ -147,17 +149,47 @@ test("a provider that failed its test call is left out and the notes say so and 
   assert.deepEqual(named.pair, ["codex-cli", "claude-code"], "a pair the person wrote is never second-guessed by a probe");
 });
 
-test("automatic choice sticks to providers OSA has run builds on (Claude Code, Codex); the others are named in providers.pair, or used when nothing else is usable", () => {
+test("automatic choice sticks to providers OSA has run builds on (Claude Code, Codex, Kiro CLI); the others are named in providers.pair, or used when nothing else is usable", () => {
   const withOthers = planSeats({ config: cfg(), pairSet: false, healthy: ["claude-code", "opencode-cli", "antigravity-cli"] });
   assert.deepEqual(withOthers.pair, ["claude-code", "claude-code"], "Claude Code alone, on two models, beats an unproven second provider");
   assert.equal(withOthers.review.level, "different-class");
   assert.match(withOthers.notes.join(" "), /opencode-cli and antigravity-cli also answered, but OSA only chooses providers it has run builds on.*providers\.pair/);
   assert.match(withOthers.notes.join(" "), /Only claude-code is among the providers OSA chooses on its own/);
-  assert.deepEqual(AUTO_PROVIDERS, ["claude-code", "codex-cli"]);
+  assert.deepEqual(AUTO_PROVIDERS, ["claude-code", "codex-cli", "kiro-cli"]);
   // nothing proven is usable: the others are chosen after all
   const onlyOthers = planSeats({ config: cfg(), pairSet: false, healthy: ["opencode-cli", "antigravity-cli"] });
   assert.deepEqual([...onlyOthers.pair].sort(), ["antigravity-cli", "opencode-cli"]);
   assert.doesNotMatch(onlyOthers.notes.join(" "), /also answered/);
   // a pair the person wrote is used whatever it contains
   assert.deepEqual(planSeats({ config: cfg({ pair: ["claude-code", "opencode-cli"] }), pairSet: true, healthy: [] }).pair, ["claude-code", "opencode-cli"]);
+});
+
+test("Kiro's model list: automatic choice can return kimi-k3 (Kiro's auto chooser is left out), and the plan carries the AWS indemnity warning", async () => {
+  const discovery = await discoverKiroModels(() => Promise.resolve([listed("auto"), listed("claude-sonnet-5.5"), listed("kimi-k3", true)]));
+  assert.deepEqual(discovery.models, ["claude-sonnet-5.5", "kimi-k3"]);
+  assert.deepEqual(discovery.kiroExcluded, ["kimi-k3"]);
+  assert.deepEqual(discovery.warnings, []);
+  const plan = planSeats({ config: cfg(), pairSet: false, healthy: ["kiro-cli"], discovered: { "kiro-cli": discovery.models }, kiroExcluded: discovery.kiroExcluded });
+  assert.equal(plan.seatModels[0], "kimi-k3", "kimi-k3 is the reviewer: a different family from the Claude author");
+  assert.ok(plan.warnings.some((w) => /kimi-k3.*AWS output indemnity may not cover/.test(w)), JSON.stringify(plan.warnings));
+});
+
+test("a failed or empty Kiro model listing falls back to the built-in models, records a warning and never throws", async () => {
+  const failed = await discoverKiroModels(() => Promise.reject(new Error("kiro-cli exited 1")));
+  assert.deepEqual(failed.models, knownModels("kiro-cli"));
+  assert.match(failed.warnings.join(" "), /model list could not be read.*kiro-cli exited 1/);
+  const empty = await discoverKiroModels(() => Promise.resolve([listed("auto")]));
+  assert.deepEqual(empty.models, knownModels("kiro-cli"));
+  assert.equal(empty.warnings.length, 1);
+});
+
+test("a seat on kimi-k3 carries the AWS indemnity warning whether OSA chose it or the config named it; other Kiro seats carry none", () => {
+  const named = planSeats({ config: cfg({ pair: ["kiro-cli", "kiro-cli"], seatModels: ["kimi-k3", null] }), pairSet: true, healthy: [] });
+  assert.equal(named.seatModels[0], "kimi-k3");
+  assert.ok(named.warnings.some((w) => /AWS output indemnity may not cover/.test(w)), JSON.stringify(named.warnings));
+  const automatic = planSeats({ config: cfg(), pairSet: false, healthy: ["kiro-cli"], discovered: { "kiro-cli": ["kimi-k3"] }, kiroExcluded: ["kimi-k3"] });
+  assert.equal(automatic.seatModels[1], "kimi-k3");
+  assert.ok(automatic.warnings.some((w) => /AWS output indemnity may not cover/.test(w)), JSON.stringify(automatic.warnings));
+  const other = planSeats({ config: cfg({ pair: ["kiro-cli", "kiro-cli"], seatModels: ["claude-sonnet-5.5", null] }), pairSet: true, healthy: [] });
+  assert.deepEqual(other.warnings, []);
 });

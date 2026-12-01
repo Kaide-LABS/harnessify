@@ -9,9 +9,9 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { InternalError } from "../domain/errors.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { Invocation } from "../ports/provider-adapter.ts";
@@ -148,4 +148,55 @@ export async function isolateInvocation(
   if (provider !== "codex-cli" || inv.args[0] !== "exec") return inv;
   const names = await readCodexMcpServerNames(env);
   return { ...inv, args: ["exec", ...codexIsolationArgs(names), ...inv.args.slice(1)] };
+}
+
+// Kiro CLI. Headless Kiro loads the folder's .kiro/steering/*.md and AGENTS.md, and starts the MCP servers in the folder's .kiro/settings/mcp.json
+// (live-verified, 3.8.0). A text call runs in an empty scratch folder, so none of that reaches it; a build turn runs in the project, whose own rules
+// are its own (like CLAUDE.md), and whose MCP config is treated as code that runs. Whether ~/.kiro/steering is loaded is not verified, so the
+// personal-files warning says "may". Only file NAMES are ever read here.
+
+/**
+ * The names (relative to ~/.kiro, forward slashes, sorted) of the files under `steering/` and `agents/` in `home`. A missing folder holds none.
+ * Contents are never read.
+ */
+export async function kiroPersonalConfigFiles(home: string): Promise<string[]> {
+  const names: string[] = [];
+  for (const sub of ["steering", "agents"]) {
+    const base = join(home, ".kiro", sub);
+    try {
+      for (const entry of await readdir(base, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        names.push(`${sub}/${relative(base, join(entry.parentPath, entry.name)).split(sep).join("/")}`);
+      }
+    } catch {
+      // no such folder: nothing to report
+    }
+  }
+  return names.sort();
+}
+
+/** The run warning for personal Kiro files (names only), or null when there are none. Pure. */
+export function kiroPersonalConfigWarning(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  return `Kiro CLI may load your personal files from ~/.kiro (${names.map((n) => `~/.kiro/${n}`).join(", ")}) into its runs, so personal instructions may reach its agents. OSA has not changed this; whether the steering folder is loaded is not verified.`;
+}
+
+/** The project's Kiro MCP config path when the folder has one, else null. Checks existence only. */
+export function kiroProjectMcpFile(folder: string, exists: (path: string) => boolean = existsSync): string | null {
+  const path = join(folder, ".kiro", "settings", "mcp.json");
+  return exists(path) ? path : null;
+}
+
+/** The run warning for a project's Kiro MCP config (its servers start automatically in headless mode), or null. Pure. */
+export function kiroMcpWarning(path: string | null): string | null {
+  if (path === null) return null;
+  return `The project has ${path}. Kiro CLI starts the MCP servers listed there automatically, even without trusting the workspace; those servers are programs, and they run for every Kiro build turn in this folder. OSA has not changed this.`;
+}
+
+/** The Kiro warnings for a run, when kiro-cli is one of its providers; otherwise none. */
+export async function kiroRunWarnings(providers: readonly string[], folder: string, home: string): Promise<string[]> {
+  if (!providers.includes("kiro-cli")) return [];
+  const personal = kiroPersonalConfigWarning(await kiroPersonalConfigFiles(home));
+  const mcp = kiroMcpWarning(kiroProjectMcpFile(folder));
+  return [personal, mcp].filter((w): w is string => w !== null);
 }

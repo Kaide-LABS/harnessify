@@ -251,6 +251,9 @@ export function sessionLogTargets(input: ActivityProbeInput): readonly WatchTarg
     }
     case "antigravity-cli":
       return [];
+    case "kiro-cli":
+      // Kiro's session store location was not verified on this machine, so no session-log growth is watched; file and output activity still are.
+      return [];
   }
 }
 

@@ -15,6 +15,7 @@ import {
   inRange,
   parseClaudeAuthResult,
   parseCodexAuthResult,
+  parseKiroWhoamiResult,
   interpretAntigravityAuthInputs,
   MIN_HEALTHY_PROVIDERS,
   parseProviderCliVersionResult,
@@ -59,7 +60,7 @@ test("inRange is false when any operand fails to parse", () => {
 });
 
 test("PROVIDER_VERSION_RANGES and TOOL_VERSION_RANGES are declared in exactly this module", () => {
-  assert.deepStrictEqual(Object.keys(PROVIDER_VERSION_RANGES).sort(), ["antigravity-cli", "claude-code", "codex-cli", "copilot-cli", "opencode-cli"]);
+  assert.deepStrictEqual(Object.keys(PROVIDER_VERSION_RANGES).sort(), ["antigravity-cli", "claude-code", "codex-cli", "copilot-cli", "kiro-cli", "opencode-cli"]);
   assert.deepStrictEqual(Object.keys(TOOL_VERSION_RANGES).sort(), ["git", "node"]);
 });
 
@@ -356,4 +357,17 @@ test("checkOpenCodeAuth: it fails twice -> still indeterminate, after exactly on
     assert.equal(once.calls(), 1, "signed in or clearly signed out: a single call");
   }
   assert.equal((await checkOpenCodeAuth(scriptedRun([fakeResult({ stdout: "" })]).run, 0)).authState, "unauthenticated");
+});
+
+test("parseKiroWhoamiResult: 'Logged in with ...' on a clean exit is authenticated; 'Not logged in' is unauthenticated", () => {
+  assert.equal(parseKiroWhoamiResult(fakeResult({ stdout: "Logged in with Builder ID\n" })).authState, "authenticated");
+  assert.equal(parseKiroWhoamiResult(fakeResult({ stdout: "Not logged in\n", exitCode: 1 })).authState, "unauthenticated");
+  assert.equal(parseKiroWhoamiResult(fakeResult({ stderr: "Not logged in", exitCode: 1 })).authState, "unauthenticated", "the answer may come on stderr");
+});
+
+test("parseKiroWhoamiResult: anything else says nothing about the login (indeterminate), never signed out", () => {
+  assert.equal(parseKiroWhoamiResult(fakeResult({ timedOut: true, exitCode: null })).authState, "indeterminate");
+  assert.equal(parseKiroWhoamiResult(fakeResult({ stdout: "Logged in with Builder ID\n", exitCode: 3 })).authState, "indeterminate", "a logged-in line from a failed run is not trusted");
+  assert.equal(parseKiroWhoamiResult(fakeResult({ stdout: "", exitCode: 0 })).authState, "indeterminate");
+  assert.equal(parseKiroWhoamiResult(fakeResult({ stdout: "Logged in with Builder ID\n" })).authenticated, true);
 });

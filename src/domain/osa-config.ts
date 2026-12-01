@@ -16,6 +16,7 @@ const PROVIDER_ALIASES: Readonly<Record<string, ProviderId>> = {
   "github-copilot": "copilot-cli",
   antigravity: "antigravity-cli",
   agy: "antigravity-cli",
+  kiro: "kiro-cli",
 };
 
 /** Accepts a canonical provider id or a short alias; yields the canonical id. */

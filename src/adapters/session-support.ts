@@ -55,6 +55,15 @@ export const SESSION_SUPPORT: Readonly<Record<ProviderId, SessionSupport>> = {
       "agy 1.5.19, `agy --help`: \"--conversation  Resume a previous conversation by ID\" (an existing conversation only; no flag to " +
       "start a new one under a given id); no caller-chosen id at spawn, so build turns use the fallback (new session on the kept files)",
   },
+  "kiro-cli": {
+    kind: "none",
+    createFlag: null,
+    reopenFlag: null,
+    idFormat: null,
+    evidence:
+      "kiro-cli 3.8.0, `kiro-cli chat --help`: \"--resume-id <SESSION_ID>  Resume a specific conversation by session ID\" (ids Kiro generated " +
+      "itself only; no flag to start a session under a given id); no caller-chosen id at spawn, so build turns use the fallback (new session on the kept files)",
+  },
 };
 
 export function sessionSupportFor(provider: ProviderId): SessionSupport {

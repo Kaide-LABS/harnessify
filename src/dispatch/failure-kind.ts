@@ -91,6 +91,8 @@ const RATE_TEXT = [
   /\b529\b[^\n]{0,40}\boverloaded\b|\boverloaded(?:_error)?\b/i,
   /\b(?:requests|tokens) per (?:minute|day|hour)\b/i,
   /\bcapacity (?:limit|reached)\b/i,
+  // Kiro CLI: "The model you've selected is temporarily unavailable. Please use '/model' ..." (found in kiro-cli.exe, 3.8.0).
+  /\bmodel you've selected is temporarily unavailable\b/i,
 ];
 // Usage-limit MESSAGES from the provider tools ("You've hit your limit", "Weekly limit reached", "usage_limit_reached"). Each needs the
 // limit-message phrasing, so ordinary prose such as "the daily limit was reached" or "add a daily limit" does not match. Checked on stderr
@@ -101,10 +103,16 @@ const LIMIT_MESSAGE_TEXT = [
   /\b(?:hit|reached) your (?:[\w-]+ ){0,2}limit\b/i,
   /\b(?:usage|daily|weekly|monthly|hourly|session|\d+-hour) limit reached\b/i,
   /usage_limit_(?:reached|exceeded)\b/i,
+  // Kiro CLI: "The monthly usage limit has been reached" (found in kiro-cli.exe, 3.8.0).
+  /\bmonthly usage limit has been reached\b/i,
 ];
 
-/** Classifies a failed provider process. Pure. `malformed` = the adapter judged an exit-0 reply unusable. */
-export function classifyFailure(raw: RawInvocationResult, opts: { readonly malformed?: boolean } = {}): Classified {
+/**
+ * Classifies a failed provider process. Pure. `malformed` = the adapter judged an exit-0 reply unusable. `failedRun` = the adapter read a
+ * finished run that did not succeed, though the process exited 0: its limit and sign-in words are then read as on a non-zero exit (stderr, and
+ * stdout's last LIMIT_STDOUT_TAIL characters).
+ */
+export function classifyFailure(raw: RawInvocationResult, opts: { readonly malformed?: boolean; readonly failedRun?: boolean } = {}): Classified {
   if (raw.stop !== undefined) return { kind: raw.stop.reason === "stall" ? "stalled" : "ceiling", plain: describeStop(raw.stop) };
   if (raw.timedOut) return { kind: "timeout", plain: "The AI provider took too long to answer and was stopped." };
   const text = `${raw.stderr}\n${raw.stdout.slice(0, 4000)}`;
@@ -114,13 +122,14 @@ export function classifyFailure(raw: RawInvocationResult, opts: { readonly malfo
     }
     return { kind: "cli_missing", plain: "The AI tool isn't installed on this computer, or it could not be started." };
   }
-  if (AUTH_TEXT.some((re) => re.test(text))) {
+  const failedRunTail = opts.failedRun === true ? `\n${raw.stdout.slice(-LIMIT_STDOUT_TAIL)}` : "";
+  if (AUTH_TEXT.some((re) => re.test(text + failedRunTail))) {
     return { kind: "auth", plain: "The AI provider isn't signed in on this computer, or its sign-in expired. Sign in with the provider's own app, then run again." };
   }
   if (raw.exitCode !== 0 && NETWORK_TEXT.some((re) => re.test(text))) {
     return { kind: "network", plain: "The AI provider could not be reached (a network drop or a provider-side outage). It usually clears within minutes." };
   }
-  const limitText = raw.exitCode === 0 ? raw.stderr : `${raw.stderr}\n${raw.stdout.slice(-LIMIT_STDOUT_TAIL)}`;
+  const limitText = raw.exitCode === 0 && opts.failedRun !== true ? raw.stderr : `${raw.stderr}\n${raw.stdout.slice(-LIMIT_STDOUT_TAIL)}`;
   if (RATE_TEXT.some((re) => re.test(text)) || LIMIT_MESSAGE_TEXT.some((re) => re.test(limitText))) {
     return { kind: "rate_limit", plain: "The AI provider is limiting requests right now (a usage limit, or it is busy). Wait a while, then run again." };
   }
@@ -136,7 +145,8 @@ export function classifyFailure(raw: RawInvocationResult, opts: { readonly malfo
  * `instanceof` checks are unchanged). The message names the provider.
  */
 export function labelFailure(provider: ProviderId, original: OsaError, raw: RawInvocationResult): OsaError {
-  const c = classifyFailure(raw, { malformed: raw.exitCode === 0 && !raw.timedOut });
+  const failedRun = provider === "kiro-cli" && raw.exitCode === 0 && original.details["status"] !== undefined;
+  const c = classifyFailure(raw, { malformed: raw.exitCode === 0 && !raw.timedOut, failedRun });
   const Ctor = original.constructor as new (message: string, details?: Record<string, unknown>) => OsaError;
   return new Ctor(`${provider}: ${c.plain}`, {
     ...original.details,

@@ -47,7 +47,21 @@ const FAMILIES: readonly FamilyRule[] = [
   { family: "llama", test: /llama/, band: (n) => (/\b(1|3|7|8)b\b/.test(n) ? "low" : "mid") },
   { family: "mistral", test: /mistral|mixtral|codestral|devstral|magistral/, band: (n) => (/small|tiny|ministral/.test(n) ? "low" : /large|medium/.test(n) ? "high" : "mid") },
   { family: "nemotron", test: /nemotron/, band: (n) => (/lightning|nano|mini/.test(n) ? "low" : /ultra/.test(n) ? "high" : "mid") },
+  { family: "minimax", test: /minimax/, band: () => "unknown" },
+  { family: "kimi", test: /kimi/, band: () => "unknown" },
 ];
+
+/**
+ * Kiro CLI models Kiro itself marks as Excluded Models (its listing says "Kiro Excluded Model"). The mark is information only: they are chosen
+ * automatically like any other Kiro model, and the listing, the doctor and a run with such a seat warn that the AWS output indemnity may not cover
+ * them. `parseKiroModelList` flags these, as well as any model whose description carries that marking.
+ */
+export const KIRO_EXCLUDED_MODELS: readonly string[] = ["kimi-k3"];
+
+/** The run warning for a seat on a Kiro Excluded Model (the model is still used, as chosen). */
+export function kiroExcludedWarning(model: string): string {
+  return `kiro-cli seat on ${model}: Kiro marks ${model} as an Excluded Model, so the AWS output indemnity may not cover it. The run uses it as chosen.`;
+}
 
 /** The family and capability band of a model name, wherever it is reached from. */
 export function classifyModelName(model: string): ModelClass {
@@ -86,6 +100,8 @@ export function knownModels(provider: ProviderId): readonly string[] {
   switch (provider) {
     case "claude-code":
       return ["opus", "sonnet", "haiku"];
+    case "kiro-cli":
+      return ["claude-sonnet-5.5", "gpt-5.6-terra"];
     default:
       return [];
   }

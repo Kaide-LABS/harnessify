@@ -286,3 +286,40 @@ test("LIMIT WORDING ON A CLEAN EXIT: stdout still never counts as a rate limit; 
   assert.equal(classifyFailure(raw({ exitCode: 0, stdout: `${quoted}\n${NORMAL_ENDING}${quoted}`, stderr: "" }), { malformed: true }).kind, "malformed_output");
   assert.equal(classifyFailure(raw({ exitCode: 0, stdout: NORMAL_ENDING, stderr: "You've reached your daily limit." }), { malformed: true }).kind, "rate_limit");
 });
+
+// Kiro CLI wording. Each phrase was found in the installed program's own file (kiro-cli.exe, strings search, 2026-12-01); no pattern was assumed.
+test("KIRO: the monthly usage limit message is a rate_limit when it is the failure text; a clean reply that quotes it is not", () => {
+  const message = "Error: The monthly usage limit has been reached";
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: message })).kind, "rate_limit");
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: "", stdout: `${NORMAL_ENDING}${message}` })).kind, "rate_limit", "a failed run's stdout tail counts");
+});
+
+test("KIRO: the 'model is temporarily unavailable' message is a rate_limit (busy), not an auth or nonzero_exit failure", () => {
+  const message = "The model you've selected is temporarily unavailable. Please use '/model' to select a different model and try again.";
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: message })).kind, "rate_limit");
+});
+
+test("KIRO: 'Not logged in' (the chat's sign-in check) and 'not logged in - no valid token found' are auth failures", () => {
+  assert.equal(classifyFailure(raw({ exitCode: 1, stdout: "Not logged in. Set the KIRO_API_KEY environment variable or run kiro-cli login first." })).kind, "auth");
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: "not logged in - no valid token found" })).kind, "auth");
+});
+
+// A Kiro run that finished with a status other than success exits 0; its limit or sign-in words are then read from the last 600 characters of stdout.
+const LONG_WORK = "agent work line\n".repeat(400);
+test("KIRO: a clean exit with a non-success run status reads a limit or sign-in message from the last 600 characters of stdout", () => {
+  const kiroRun = new InternalError("kiro-cli run ended with status error", { status: "error" });
+  assert.equal(labelFailure("kiro-cli", kiroRun, raw({ exitCode: 0, stdout: `${LONG_WORK}You've hit your limit · resets 3pm` })).details["failureKind"], "rate_limit");
+  assert.equal(labelFailure("kiro-cli", kiroRun, raw({ exitCode: 0, stdout: `${LONG_WORK}Not logged in. Run kiro-cli login first.` })).details["failureKind"], "auth");
+  assert.equal(labelFailure("kiro-cli", kiroRun, raw({ exitCode: 0, stdout: `${LONG_WORK}Error: an ordinary failure` })).details["failureKind"], "malformed_output");
+  assert.equal(labelFailure("kiro-cli", kiroRun, raw({ exitCode: 0, stdout: `You've hit your limit · resets 3pm\n${LONG_WORK}` })).details["failureKind"], "malformed_output", "beyond the last 600 characters");
+});
+
+test("KIRO: the tail rule applies only to a Kiro run with a finished status; other providers and runs with no status are unchanged", () => {
+  const tail = raw({ exitCode: 0, stdout: `${LONG_WORK}You've hit your limit · resets 3pm` });
+  assert.equal(labelFailure("claude-code", new InternalError("claude-code exited 0"), tail).details["failureKind"], "malformed_output");
+  assert.equal(labelFailure("kiro-cli", new InternalError("kiro-cli produced no runFinished event"), tail).details["failureKind"], "malformed_output");
+});
+
+test("KIRO: 'Too many requests have been sent recently' is a rate_limit", () => {
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: "Too many requests have been sent recently, please wait and try again later" })).kind, "rate_limit");
+});

@@ -72,3 +72,8 @@ test("OsaConfig: agents.implicationModel and agents.applicationModel are optiona
   assert.equal(c.agents.applicationModel, "opus");
   assert.equal(OsaConfig.safeParse({ agents: { implicationModel: "" } }).success, false, "an empty model name is rejected");
 });
+
+test("the Kiro CLI provider is reached by its id or the short aliases kiro and kiro-cli", () => {
+  assert.deepEqual(OsaConfig.parse({ providers: { pair: ["kiro", "claude"] } }).providers.pair, ["kiro-cli", "claude-code"]);
+  assert.deepEqual(OsaConfig.parse({ providers: { pair: ["kiro-cli", "claude-code"] } }).providers.pair, ["kiro-cli", "claude-code"]);
+});

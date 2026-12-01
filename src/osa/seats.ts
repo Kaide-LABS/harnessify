@@ -11,20 +11,23 @@ import { chooseReviewerSeat, describeIndependence, independenceOf, independenceR
 import type { Independence, ModelClassifier, Seat } from "../domain/independence.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import type { ProviderId } from "../domain/run.ts";
-import { classifyModel, knownModels } from "../adapters/model-classes.ts";
+import type { KiroListedModel } from "../adapters/kiro-cli.ts";
+import { classifyModel, knownModels, kiroExcludedWarning, KIRO_EXCLUDED_MODELS } from "../adapters/model-classes.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 
 /** Tie-break order when several providers are usable: the ones OSA has been verified against first. */
-export const PROVIDER_PREFERENCE: readonly ProviderId[] = ["claude-code", "codex-cli", "opencode-cli", "copilot-cli", "antigravity-cli"];
+export const PROVIDER_PREFERENCE: readonly ProviderId[] = ["claude-code", "codex-cli", "opencode-cli", "copilot-cli", "antigravity-cli", "kiro-cli"];
 
 /**
- * The providers OSA's AUTOMATIC choice uses when it has any of them: the ones whose build turns have been run end to end. The others (OpenCode,
+ * The providers OSA's AUTOMATIC choice uses when it has any of them: the ones whose build turns have been run end to end by OSA. The others (OpenCode,
  * Copilot, Antigravity) work when the person names them in `providers.pair`, and are chosen automatically only when no provider from this list is usable,
  * because a build that stops half way on a provider nobody has run a build on is a worse surprise than a slightly less varied pair.
+ * kiro-cli is listed by owner decision, before any live build of OSA on it: its build turns are verified against the CLI's help and a fake CLI, not yet
+ * run end to end. Its models come from Kiro's own listing (see {@link discoverKiroModels}), and kimi-k3 is among them, flagged.
  */
-export const AUTO_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli"];
+export const AUTO_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "kiro-cli"];
 
 /** The providers that passed preflight, in {@link PROVIDER_PREFERENCE} order. Pure. */
 export function healthyProviders(summary: Pick<PreflightSummary, "providers">): ProviderId[] {
@@ -40,6 +43,8 @@ export interface SeatInput {
   readonly healthy: readonly ProviderId[];
   /** Models a provider reported (e.g. `opencode models`). Used when neither the config nor the adapter names any. */
   readonly discovered?: Readonly<Partial<Record<ProviderId, readonly string[]>>>;
+  /** Kiro model ids the Kiro listing flags as Excluded Models (in addition to {@link KIRO_EXCLUDED_MODELS}). Only warns; the models stay eligible. */
+  readonly kiroExcluded?: readonly string[];
   readonly classify?: ModelClassifier;
   /** Providers that passed preflight but did not answer a test call, with why (see {@link probeProviders}). Reported in the notes. */
   readonly skipped?: readonly { readonly provider: ProviderId; readonly reason: string }[];
@@ -56,12 +61,41 @@ export interface SeatPlan {
   readonly auto: boolean;
   /** Plain-language account of the choice, for the run log and the summary. */
   readonly notes: readonly string[];
+  /** Run warnings about the chosen seats: a seat on a Kiro Excluded Model (automatic or named) says the AWS output indemnity may not cover it. */
+  readonly warnings: readonly string[];
+}
+
+/** What Kiro's own model listing gave the seat planner: the models it may choose from, and the ids it flags as Excluded Models. */
+export interface KiroDiscovery {
+  readonly models: readonly string[];
+  readonly kiroExcluded: readonly string[];
+  readonly warnings: readonly string[];
+}
+
+/**
+ * Kiro's models for the seat planner, from `listing` (the adapter's `listModels`). Kiro's own `auto` chooser is not a model, so it is left out. A
+ * listing that fails or lists no usable model falls back to {@link knownModels} and says so in `warnings`; it never throws.
+ */
+export async function discoverKiroModels(listing: () => Promise<readonly KiroListedModel[]>): Promise<KiroDiscovery> {
+  const fallback = (why: string): KiroDiscovery => ({
+    models: knownModels("kiro-cli"),
+    kiroExcluded: [],
+    warnings: [`kiro-cli's model list could not be read (${why}), so OSA chooses among its built-in models: ${knownModels("kiro-cli").join(", ")}.`],
+  });
+  try {
+    const models = (await listing()).filter((m) => m.id !== "auto");
+    if (models.length === 0) return fallback("it lists no model OSA can choose");
+    return { models: models.map((m) => m.id), kiroExcluded: models.filter((m) => m.kiroExcluded).map((m) => m.id), warnings: [] };
+  } catch (err) {
+    return fallback(err instanceof Error ? err.message : String(err));
+  }
 }
 
 function modelsFor(input: SeatInput, provider: ProviderId): readonly string[] {
   return input.config.providers.models?.[provider] ?? input.discovered?.[provider] ?? knownModels(provider);
 }
 
+/** The seats OSA may choose by itself for a provider: every model the provider offers, Kiro's Excluded Models included (their flag is information only). */
 function seatsOf(input: SeatInput, provider: ProviderId): Seat[] {
   const models = modelsFor(input, provider);
   return models.length === 0 ? [{ provider, model: null }] : models.map((model) => ({ provider, model }));
@@ -174,7 +208,10 @@ export function planSeats(input: SeatInput): SeatPlan {
       candidates.push(s);
     }
   }
-  return { pair: [seat0.provider, seat1.provider], seatModels: [seat0.model, seat1.model], candidates, review: { author: seat1, reviewer: seat0, level }, auto, notes };
+  const excludedIds = [...KIRO_EXCLUDED_MODELS, ...(input.kiroExcluded ?? [])];
+  const flagged = [seat0, seat1].flatMap((s) => (s.provider === "kiro-cli" && s.model !== null && excludedIds.includes(s.model) ? [s.model] : []));
+  const warnings = [...new Set(flagged)].map((model) => kiroExcludedWarning(model));
+  return { pair: [seat0.provider, seat1.provider], seatModels: [seat0.model, seat1.model], candidates, review: { author: seat1, reviewer: seat0, level }, auto, notes, warnings };
 }
 
 /** The config with the chosen seats written into `providers`. */

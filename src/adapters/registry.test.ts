@@ -21,3 +21,8 @@ test("each ADAPTER_REGISTRY entry's own id matches the key it is stored under (Â
 test("ADAPTER_REGISTRY is frozen", () => {
   assert.ok(Object.isFrozen(ADAPTER_REGISTRY));
 });
+
+test("kiro-cli is a known provider identity and is registered under its own id", () => {
+  assert.ok(PROVIDER_IDS.includes("kiro-cli"));
+  assert.equal(ADAPTER_REGISTRY["kiro-cli"].id, "kiro-cli");
+});

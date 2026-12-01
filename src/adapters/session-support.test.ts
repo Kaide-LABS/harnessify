@@ -35,3 +35,8 @@ test("claude-code and opencode-cli use their verified flags; the others take the
     assert.equal(SESSION_SUPPORT[provider].kind, "none", provider);
   }
 });
+
+test("kiro-cli takes no caller-chosen id: its build turns use the fallback (Kiro generates the session id itself)", () => {
+  assert.equal(SESSION_SUPPORT["kiro-cli"].kind, "none");
+  assert.ok(SESSION_SUPPORT["kiro-cli"].evidence.includes("--resume-id"));
+});
