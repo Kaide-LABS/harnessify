@@ -449,3 +449,100 @@ test("a stopped spec_fix attempt on the reviewer slot: the reviewer slot is unfi
   assert.equal(plan.cutOff?.base, reviewHead);
   assert.deepStrictEqual(plan.cutOff?.unproven, []);
 });
+
+test("J1: a turn that ended blocked on its own is not reopened: a new session, with the same hand-over note", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 1, slot_index: 1, provider: "claude-code", head_before: s0.head, state: "failed", failure_kind: "blocked", model: null, session: { support: "caller-chosen", id: UUID, mode: "create" }, ended_at: "x" }),
+  );
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+  const u = plan.unfinished;
+  assert.ok(u !== null);
+  assert.equal(u.reopen, null);
+  assert.match(u.notReopenedReason ?? "", /ended by itself, as blocked/);
+  assert.equal(resumeNoteKindFor(u), "cut_off_new_session");
+});
+
+test("J1: a turn that ended halted on its own is not reopened either", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 1, slot_index: 1, provider: "claude-code", head_before: s0.head, state: "failed", failure_kind: "halted", model: null, session: { support: "caller-chosen", id: UUID, mode: "create" }, ended_at: "x" }),
+  );
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+  assert.equal(plan.unfinished?.reopen, null);
+  assert.match(plan.unfinished?.notReopenedReason ?? "", /ended by itself, as halted/);
+});
+
+test("J1: a conversation made on another model than the one now resuming it is not reopened", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 1, slot_index: 1, provider: "claude-code", head_before: s0.head, state: "stopped", failure_kind: "stalled", model: "opus", session: { support: "caller-chosen", id: UUID, mode: "create" }, ended_at: "x" }),
+  );
+  const planOnSonnet: TurnPlan[] = [slot("executor", "codex-cli"), { archetype: "executor", provider: "claude-code", model: "sonnet", reviewerReviewedOwnWork: false }, slot("reviewer", "codex-cli")];
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: planOnSonnet }));
+  assert.equal(plan.unfinished?.reopen, null);
+  assert.match(plan.unfinished?.notReopenedReason ?? "", /it ran on model opus, not sonnet/);
+});
+
+test("J1: a true cut-off on the same provider and model is reopened: no context size is recorded, so none is refused for it", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 1, slot_index: 1, provider: "claude-code", head_before: s0.head, state: "stopped", failure_kind: "stalled", model: null, session: { support: "caller-chosen", id: UUID, mode: "create" }, ended_at: "x" }),
+  );
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+  assert.deepStrictEqual(plan.unfinished?.reopen, { id: UUID, mode: "reopen" });
+  assert.equal(plan.unfinished?.notReopenedReason, null);
+});
+
+test("J1: a same-model cut-off is reopened when the resuming slot names that model", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 1, slot_index: 1, provider: "claude-code", head_before: s0.head, state: "stopped", failure_kind: "stalled", model: "sonnet", session: { support: "caller-chosen", id: UUID, mode: "create" }, ended_at: "x" }),
+  );
+  const planOnSonnet: TurnPlan[] = [slot("executor", "codex-cli"), { archetype: "executor", provider: "claude-code", model: "sonnet", reviewerReviewedOwnWork: false }, slot("reviewer", "codex-cli")];
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: planOnSonnet }));
+  assert.deepStrictEqual(plan.unfinished?.reopen, { id: UUID, mode: "reopen" });
+});
+
+test("J1: a cut-off entry written before the model field existed is not treated as another model: it is reopened on the same provider", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 1, slot_index: 1, provider: "claude-code", head_before: s0.head, state: "stopped", failure_kind: "stalled", session: { support: "caller-chosen", id: UUID, mode: "create" }, ended_at: "x" }),
+  );
+  const planOnSonnet: TurnPlan[] = [slot("executor", "codex-cli"), { archetype: "executor", provider: "claude-code", model: "sonnet", reviewerReviewedOwnWork: false }, slot("reviewer", "codex-cli")];
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: planOnSonnet }));
+  assert.deepStrictEqual(plan.unfinished?.reopen, { id: UUID, mode: "reopen" });
+});
+
+test("J2: a first builder that ended blocked is finished for resume: the second builder is the unfinished turn, and nothing is refused", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const head = await commit(f.repo, "a.txt", "a\n");
+  const aRef = { path: "a.txt", sha256: await sha256File(join(f.repo, "a.txt")) };
+  const blocked = { ...record(f, { turnIndex: 0, role: "executor", provider: "codex-cli", headBefore: f.base, headAfter: head, read: [], written: [aRef] }), status: "blocked" as const, next_steps: ["finish the carried-over fix"] };
+  await writeHandoffRecord(handoffPath(f.repo, PRUN, 1, 0, "executor", "codex-cli"), blocked);
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, entry(f, { turn_index: 0, slot_index: 0, provider: "codex-cli", state: "failed", failure_kind: "blocked", commits: [head], head_after: head, ended_at: "x" }));
+  const plan = asPlan(await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE }));
+  assert.deepStrictEqual(plan.completed.map((c) => [c.slotIndex, c.record.status]), [[0, "blocked"]]);
+  assert.equal(plan.unfinished?.slotIndex, 1);
+  assert.equal(plan.unfinished?.lastAttempt, null);
+  assert.equal(plan.unfinished?.reopen, null);
+  assert.equal(resumeNoteKindFor(plan.unfinished as NonNullable<TurnResumeStart["unfinished"]>), null);
+});

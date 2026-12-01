@@ -478,7 +478,11 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     isFinalPhase: config.is_final_phase,
     retryNote: input.retryNote,
     roleTaskInstructions: input.roleTaskInstructions,
-    builder: { position: input.slotIndex === 0 ? "first" : "second", partSplit: input.specPartSplit },
+    builder: {
+      position: input.slotIndex === 0 ? "first" : "second",
+      partSplit: input.specPartSplit,
+      ...(input.slotIndex > 0 && input.prevRecord?.status === "blocked" ? { carriedOver: unfinishedItemsOf(input.prevRecord) } : {}),
+    },
     testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
     suiteResult: input.suiteResult,
   });
@@ -524,6 +528,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     slot_index: input.slotIndex,
     archetype: slot.archetype,
     provider: slot.provider,
+    model: modelOverride,
     session: { support: support.kind, id: session?.id ?? null, mode: session?.mode ?? "none" },
     state: "started",
     head_before: headBefore,
@@ -572,6 +577,11 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     ended_at: new Date().toISOString(),
   });
   return { req: sessionReq, result, sessionRejected: rejectedWithoutWork, sessionMode: session?.mode ?? null };
+}
+
+/** The unfinished items a blocked first builder hands to the second one: its next steps, else what it wrote about the item it could not do. */
+function unfinishedItemsOf(prev: HandoffRecord): string {
+  return prev.next_steps.length > 0 ? prev.next_steps.join("; ") : prev.work_done;
 }
 
 function nonCompleteSummary(
@@ -882,7 +892,7 @@ async function runTurnLoop(
         turnIndex: done.turnIndex,
         archetype: doneSlot.archetype,
         provider: doneSlot.provider,
-        status: "completed",
+        status: done.record.status,
         continuityVerdict: done.slotIndex === 0 ? null : "CONTINUED",
         retried: false,
       });
@@ -1142,7 +1152,10 @@ async function runTurnLoop(
     }
 
     const record = result.record as HandoffRecord;
-    if (record.status !== "completed") {
+    // A first builder that ends "blocked" does not stop the phase: the second builder runs with its unfinished items. Halted, a blocked
+    // second builder and a blocked reviewer still stop it.
+    const blockedFirstBuilder = record.status === "blocked" && slotIndex === 0 && plan[1]?.archetype === "executor";
+    if (record.status !== "completed" && !blockedFirstBuilder) {
       turns.push(nonCompleteSummary(turnIndex, slot, record.status, retriedForMissingHandoff));
       return {
         ok: false,
@@ -1156,6 +1169,12 @@ async function runTurnLoop(
 
     if (slotIndex === 0) {
       firstTurnHeadBefore = resumedTurn !== null && turnResume !== undefined ? turnResume.firstSlotHeadBefore : (slotHeadBefore ?? record.repo.head_before);
+    }
+
+    if (blockedFirstBuilder) {
+      turns.push(nonCompleteSummary(turnIndex, slot, "blocked", retriedForMissingHandoff));
+      prevRecord = record;
+      continue;
     }
 
     if (prevRecord === null) {

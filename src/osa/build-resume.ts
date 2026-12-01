@@ -25,8 +25,9 @@
 import { readFile, stat } from "node:fs/promises";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import type { TurnPlan } from "../dispatch/plan.ts";
+import type { ProviderId } from "../domain/run.ts";
 import type { TurnResumeStart, UnfinishedTurn } from "../dispatch/turn-resume.ts";
-import { planTurnResumeFromLedger, planTurnResumeFromRecords } from "../dispatch/turn-resume.ts";
+import { planTurnResumeFromLedger, planTurnResumeFromRecords, reopenRefusedBecauseOf } from "../dispatch/turn-resume.ts";
 import { sessionSupportFor } from "../adapters/session-support.ts";
 import { isValidSessionId } from "../domain/session.ts";
 import { repoRelToAbs } from "../util/paths.ts";
@@ -86,6 +87,8 @@ export interface BuildResumeInput {
   readonly buildCompletePath?: string;
   /** The phase's slot plan (`planTurnSequence` of the run's provider settings), used to resume at the unfinished turn. Absent = phase level only. */
   readonly plan?: readonly TurnPlan[];
+  /** The run's per-provider model overrides, used to decide whether a cut-off conversation was made on the model that now resumes it. */
+  readonly modelOverrides?: Partial<Record<ProviderId, string>>;
   /** An operator-supplied provider session id for the unfinished turn. */
   readonly sessionId?: string;
   /** The full HEAD commit id the person reviewed and accepts as the cut-off turn's work, when OSA could not show those commits are the turn's. */
@@ -103,9 +106,15 @@ async function exists(path: string): Promise<boolean> {
 
 /**
  * Attaches the session id the person supplied to the unfinished turn, so it is reopened. Refuses (nothing is changed) when the turn's provider cannot
- * be given a caller-chosen session, when the id is not in that provider's format, or when the run already recorded a different id for the turn.
+ * be given a caller-chosen session, when the id is not in that provider's format, when the turn ended by itself (blocked or halted) or ran on another
+ * provider or model than the slot now uses, or when the run already recorded a different id for the turn.
  */
-function applyOperatorSession(unfinished: UnfinishedTurn, slot: TurnPlan | undefined, sessionId: string): { readonly unfinished: UnfinishedTurn } | { readonly refused: string } {
+function applyOperatorSession(
+  unfinished: UnfinishedTurn,
+  slot: TurnPlan | undefined,
+  sessionId: string,
+  modelOverrides: Partial<Record<ProviderId, string>> | undefined,
+): { readonly unfinished: UnfinishedTurn } | { readonly refused: string } {
   if (slot === undefined) return { refused: `The session id cannot be used: turn ${String(unfinished.slotIndex + 1)} is not part of this phase's plan. Nothing was changed.` };
   const support = sessionSupportFor(slot.provider);
   if (support.kind !== "caller-chosen" || support.idFormat === null) {
@@ -115,10 +124,17 @@ function applyOperatorSession(unfinished: UnfinishedTurn, slot: TurnPlan | undef
     const expected = support.idFormat === "uuid" ? "a UUID" : "an id starting with ses_";
     return { refused: `The session id is not valid for ${slot.provider}: it expects ${expected}. Nothing was changed.` };
   }
+  const lastAttempt = unfinished.lastAttempt;
+  const notReopenable = lastAttempt !== null ? reopenRefusedBecauseOf(lastAttempt, slot, modelOverrides) : null;
+  if (notReopenable !== null) {
+    return { refused: `The session id cannot be used: ${notReopenable}. Leave session_id out and OSA plans the turn as usual. Nothing was changed.` };
+  }
   // An id the ledger holds for this turn (one the provider could not find earlier, or one a new session replaced) may be given again.
-  if (unfinished.reopen !== null && unfinished.reopen.id !== sessionId && !(unfinished.recordedSessionIds ?? []).includes(sessionId)) {
-    const others = (unfinished.recordedSessionIds ?? []).filter((id) => id !== unfinished.reopen?.id);
-    return { refused: `The run recorded session ${unfinished.reopen.id} for this turn; leave session_id out to reopen it${others.length > 0 ? `, or give one of the other ids recorded for this turn: ${others.join(", ")}` : ""}. Nothing was changed.` };
+  const recorded = unfinished.recordedSessionIds ?? [];
+  if (recorded.length > 0 && !recorded.includes(sessionId)) {
+    const newest = recorded[recorded.length - 1] as string;
+    const others = recorded.filter((id) => id !== newest);
+    return { refused: `The run recorded session ${newest} for this turn; leave session_id out for the turn to carry on as OSA plans it${others.length > 0 ? `, or give one of the other ids recorded for this turn: ${others.join(", ")}` : ""}. Nothing was changed.` };
   }
   return { unfinished: { ...unfinished, reopen: { id: sessionId, mode: "reopen" }, notReopenedReason: null } };
 }
@@ -175,7 +191,7 @@ export async function planBuildResume(input: BuildResumeInput): Promise<BuildRes
   if (input.plan !== undefined) {
     let turnPlan: Awaited<ReturnType<typeof planTurnResumeFromLedger>>;
     try {
-      turnPlan = await planTurnResumeFromLedger({ repoDir, osaRunId: runId, phase: k + 1, plan: input.plan });
+      turnPlan = await planTurnResumeFromLedger({ repoDir, osaRunId: runId, phase: k + 1, plan: input.plan, ...(input.modelOverrides !== undefined ? { modelOverrides: input.modelOverrides } : {}) });
     } catch (err) {
       return { kind: "refused", reason: `The build-turn ledger could not be read (${err instanceof Error ? err.message : String(err)}), so OSA cannot tell where to carry on. Nothing was changed.` };
     }
@@ -197,7 +213,7 @@ export async function planBuildResume(input: BuildResumeInput): Promise<BuildRes
       }
       let resume: TurnResumeStart = turnPlan;
       if (input.sessionId !== undefined && turnPlan.unfinished !== null) {
-        const applied = applyOperatorSession(turnPlan.unfinished, input.plan[turnPlan.unfinished.slotIndex], input.sessionId);
+        const applied = applyOperatorSession(turnPlan.unfinished, input.plan[turnPlan.unfinished.slotIndex], input.sessionId, input.modelOverrides);
         if ("refused" in applied) return { kind: "refused", reason: applied.refused };
         resume = { ...resume, unfinished: applied.unfinished };
       }

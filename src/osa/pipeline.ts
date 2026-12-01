@@ -1324,6 +1324,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           specPath: carried.spec.specPath,
           totalPhases: carried.spec.totalPhases,
           plan: slotPlan(),
+          ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}),
           ...(opts.resumeSessionId !== undefined ? { sessionId: opts.resumeSessionId } : {}),
           ...(opts.resumeAcceptHead !== undefined ? { acceptCutOffHead: opts.resumeAcceptHead } : {}),
         })

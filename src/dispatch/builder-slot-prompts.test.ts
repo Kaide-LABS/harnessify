@@ -142,6 +142,28 @@ const goodRetrySecondBuilder = (provider: ProviderId): Step => async (scene, tur
   await record(scene, turn, provider, "executor", [ref("foo.txt")], [ref("bar.txt")]);
   return OK;
 };
+/** A builder that commits what it did and ends "blocked" on one item it could not do; `next` is the unfinished item it hands on. */
+const blockedBuilder = (position: "first" | "second", provider: ProviderId, next: string): Step => async (scene, turn) => {
+  const isFirst = position === "first";
+  const file = isFirst ? "foo.txt" : "bar.txt";
+  await commitFiles(scene.dir, { [file]: "v1\n" }, `turn ${String(turn)} (blocked)`);
+  const read = isFirst ? [] : [ref("foo.txt")];
+  await writeHandoffRecord(handoffPath(scene.dir, RUN_ID, 1, turn, "executor", provider), {
+    ...draft("executor", [...scene.base, ...read], [ref(file)]),
+    status: "blocked",
+    work_done: "Did the core; the carried-over fix could not run because its test needs a fixture I could not build.",
+    next_steps: [next],
+  });
+  return OK;
+};
+const haltedFirstBuilder = (provider: ProviderId): Step => async (scene, turn) => {
+  await writeHandoffRecord(handoffPath(scene.dir, RUN_ID, 1, turn, "executor", provider), {
+    ...draft("executor", [...scene.base], []),
+    status: "halted",
+    halt: { code: "STOP", message: "stopped for test purposes" },
+  });
+  return OK;
+};
 const reviewer = (provider: ProviderId): Step => async (scene, turn) => {
   await commitFiles(scene.dir, { "PHASE_2_SPEC.md": "phase 2\n" }, `turn ${String(turn)}`);
   await record(scene, turn, provider, "reviewer", [ref("bar.txt")], [{ path: "PHASE_2_SPEC.md", sha256: await sha256File(`${scene.dir}/PHASE_2_SPEC.md`) }]);
@@ -273,4 +295,28 @@ test("a spec with no Part A / Part B split: each builder's assigned work is the 
     assert.match(p, DECIDE_RULE, position);
   }
   assertReviewer(r.prompts[2] ?? "", "reviewer");
+});
+
+const CARRIED = "Finish the carried-over fix: make the parser accept empty input";
+
+test("J2: a first builder that ends blocked does not stop the phase: the second builder runs with the unfinished item as its assignment", { timeout: TEST_MS }, async () => {
+  const r = await scenario({ spec: SPLIT_SPEC, steps: [blockedBuilder("first", "claude-code", CARRIED), secondBuilder("codex-cli"), reviewer("claude-code")] });
+  assert.ok(r.ok, r.problems.join("; "));
+  assertFirstBuilder(r.prompts[0] ?? "", "first builder");
+  assertSecondBuilder(r.prompts[1] ?? "", "second builder");
+  assert.ok((r.prompts[1] ?? "").includes(CARRIED), "the second builder is handed the first builder's unfinished item");
+  assertReviewer(r.prompts[2] ?? "", "reviewer");
+});
+
+test("J2: when the second builder is blocked too, the phase stops after it, with no review", { timeout: TEST_MS }, async () => {
+  const r = await scenario({ spec: SPLIT_SPEC, steps: [blockedBuilder("first", "claude-code", CARRIED), blockedBuilder("second", "codex-cli", "Finish Part B edge cases")] });
+  assert.equal(r.ok, false);
+  assert.match(r.problems.join("; "), /blocked/);
+  assert.ok((r.prompts[1] ?? "").includes(CARRIED), "the second builder still got the first builder's unfinished item");
+});
+
+test("J2: a first builder that ends halted still stops the phase at once, as before", { timeout: TEST_MS }, async () => {
+  const r = await scenario({ spec: SPLIT_SPEC, steps: [haltedFirstBuilder("claude-code")] });
+  assert.equal(r.ok, false);
+  assert.equal(r.prompts.length, 1);
 });

@@ -321,6 +321,50 @@ test("operator session id: an id the provider refused earlier is still in the le
   assert.equal(repoState(repo), before, "planning changes nothing");
 });
 
+const STALLED_ID = "00000000-0000-4000-8000-000000000001";
+
+/** Changes the stalled phase-2 turn's ledger entry, as a later write of that turn would. */
+async function changeStalledEntry(repo: string, change: Partial<TurnLedgerEntry>): Promise<void> {
+  await upsertTurnLedgerEntry(repo, RUN, { ...(await ledgerEntryOf(repo)), ...change });
+}
+
+test("operator session id: a turn that ended blocked or halted on its own is not reopened, even by an id the ledger holds", async () => {
+  for (const failure_kind of ["blocked", "halted"] as const) {
+    const { repo } = await stalledInPhase2();
+    await changeStalledEntry(repo, { state: "failed", failure_kind });
+    const before = repoState(repo);
+    const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN, sessionId: STALLED_ID });
+    assert.equal(plan.kind, "refused", JSON.stringify(plan));
+    assert.match(plan.kind === "refused" ? plan.reason : "", new RegExp(`ended by itself, as ${failure_kind}`));
+    assert.equal(repoState(repo), before, "nothing was changed");
+  }
+});
+
+test("operator session id: a turn cut off on another provider is not reopened by an id given to it", async () => {
+  const { repo } = await stalledInPhase2();
+  const before = repoState(repo);
+  const onOpencode: TurnPlan[] = [slotOf("executor", "opencode-cli"), slotOf("executor", "claude-code"), slotOf("reviewer", "codex-cli")];
+  const plan = await planBuildResume({ ...input(repo), plan: onOpencode, sessionId: OPENCODE_ID });
+  assert.equal(plan.kind, "refused", JSON.stringify(plan));
+  assert.match(plan.kind === "refused" ? plan.reason : "", /the slot now runs on opencode-cli, not claude-code/);
+  assert.equal(repoState(repo), before, "nothing was changed");
+});
+
+test("operator session id: a turn cut off on another model is not reopened by an id given to it; the same model is", async () => {
+  const { repo } = await stalledInPhase2();
+  await changeStalledEntry(repo, { model: "opus" });
+  const before = repoState(repo);
+  const onSonnet: TurnPlan[] = [{ archetype: "executor", provider: "claude-code", model: "sonnet", reviewerReviewedOwnWork: false }, slotOf("executor", "codex-cli"), slotOf("reviewer", "claude-code")];
+  const other = await planBuildResume({ ...input(repo), plan: onSonnet, sessionId: STALLED_ID });
+  assert.equal(other.kind, "refused", JSON.stringify(other));
+  assert.match(other.kind === "refused" ? other.reason : "", /it ran on model opus, not sonnet/);
+  assert.equal(repoState(repo), before, "nothing was changed");
+  const onOpus: TurnPlan[] = [{ archetype: "executor", provider: "claude-code", model: "opus", reviewerReviewedOwnWork: false }, slotOf("executor", "codex-cli"), slotOf("reviewer", "claude-code")];
+  const same = await planBuildResume({ ...input(repo), plan: onOpus, sessionId: STALLED_ID });
+  assert.ok(same.kind === "drive", JSON.stringify(same));
+  assert.deepStrictEqual(same.turnResume?.unfinished?.reopen, { id: STALLED_ID, mode: "reopen" });
+});
+
 // ---- commits the unfinished turn made since it first started ------------------------------------------------------------------------------
 
 async function ledgerEntryOf(repo: string): Promise<TurnLedgerEntry> {

@@ -415,6 +415,95 @@ test("assessAcceptanceEvidence: the reviewer turn's own status \"halted\" fails 
 });
 
 // -------------------------------------------------------------------------------------------
+// J2 -- a first builder that ended "blocked" hands its unfinished items to the second builder, which completes them: the run is clean (AC2).
+// -------------------------------------------------------------------------------------------
+
+async function blockedFirstBuilderRun(status: "blocked" | "halted"): Promise<{ dir: string; evidence: Awaited<ReturnType<typeof assessAcceptanceEvidence>> }> {
+  const { dir, initialSha, refs } = await freshRepoWithLooprArtifacts();
+  const headAfter0 = await commitFile(dir, "foo.txt", "v1\n", "turn0: executor claude-code (blocked)");
+  const fooRef: FileRef = { path: "foo.txt", sha256: await sha256File(`${dir}/foo.txt`) };
+  await writeTurn(
+    dir,
+    1,
+    record({
+      turnIndex: 0,
+      role: "executor",
+      provider: "claude-code",
+      headBefore: initialSha,
+      headAfter: headAfter0,
+      commits: [headAfter0],
+      specRef: refs.spec,
+      artifactsRead: [refs.babyPrd, refs.context, refs.spec],
+      artifactsWritten: [fooRef],
+      status,
+    }),
+  );
+
+  const headAfter1 = await commitFile(dir, "bar.txt", "v1\n", "turn1: executor codex-cli");
+  const barRef: FileRef = { path: "bar.txt", sha256: await sha256File(`${dir}/bar.txt`) };
+  await writeTurn(
+    dir,
+    1,
+    record({
+      turnIndex: 1,
+      role: "executor",
+      provider: "codex-cli",
+      headBefore: headAfter0,
+      headAfter: headAfter1,
+      commits: [headAfter1],
+      specRef: refs.spec,
+      artifactsRead: [refs.babyPrd, refs.context, refs.spec, fooRef],
+      artifactsWritten: [barRef],
+    }),
+  );
+
+  const headAfter2 = await commitFile(dir, "BUILD_COMPLETE.md", "done\n", "turn2: reviewer claude-code");
+  const completeRef: FileRef = { path: "BUILD_COMPLETE.md", sha256: await sha256File(`${dir}/BUILD_COMPLETE.md`) };
+  await writeTurn(
+    dir,
+    1,
+    record({
+      turnIndex: 2,
+      role: "reviewer",
+      provider: "claude-code",
+      headBefore: headAfter1,
+      headAfter: headAfter2,
+      commits: [headAfter2],
+      specRef: refs.spec,
+      artifactsRead: [refs.babyPrd, refs.context, refs.spec, barRef],
+      artifactsWritten: [completeRef],
+    }),
+  );
+  return { dir, evidence: await assessAcceptanceEvidence(dir, RUN_ID, true) };
+}
+
+test("assessAcceptanceEvidence: a first builder that ended blocked, with a second builder that completed and a completed reviewer, is a clean run: AC2 is satisfied", async () => {
+  const { dir, evidence } = await blockedFirstBuilderRun("blocked");
+  try {
+    assert.deepStrictEqual(evidence.ac2.turnStatuses, [
+      { turnIndex: 0, status: "blocked" },
+      { turnIndex: 1, status: "completed" },
+      { turnIndex: 2, status: "completed" },
+    ]);
+    assert.equal(evidence.ac2.satisfied, true, evidence.ac2.detail);
+    assert.equal(evidence.ac1.satisfied, true, evidence.ac1.detail);
+    assert.deepStrictEqual(evidence.problems, []);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("assessAcceptanceEvidence: a first builder that halted still fails AC2, even with a second builder that completed", async () => {
+  const { dir, evidence } = await blockedFirstBuilderRun("halted");
+  try {
+    assert.equal(evidence.ac2.satisfied, false);
+    assert.match(evidence.ac2.detail, /halted/);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+// -------------------------------------------------------------------------------------------
 // §8 #14 -- one turn's artifacts_read omits context.md fails AC3 for that turn specifically.
 // -------------------------------------------------------------------------------------------
 

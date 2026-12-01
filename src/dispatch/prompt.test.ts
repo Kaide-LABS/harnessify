@@ -770,6 +770,40 @@ test("the second builder is told it is the second builder, that Part B is its ow
   assertNoWholePhaseCompletionRule(out);
 });
 
+function secondBuilderWithCarriedOver(carriedOver: string, partSplit = true): string {
+  return buildExecutorPrompt({
+    role: "executor",
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: priorRecord(),
+    retryNote: null,
+    builder: { position: "second", partSplit, carriedOver },
+  });
+}
+
+test("J2: a second builder handed the first builder's unfinished items is told they are its Part A work to finish before it can report completed, and the contradicting sentence is not there", () => {
+  const out = secondBuilderWithCarriedOver("Finish the carried-over fix: make the parser accept empty input");
+  assert.ok(out.includes("Finish the carried-over fix: make the parser accept empty input"), "the carried-over items are in the prompt");
+  assert.ok(out.includes("the first builder's unfinished items are Part A work, which is yours to finish"), "told plainly they are its Part A work");
+  assert.ok(out.includes("you must finish them before you can report status: \"completed\""));
+  assert.ok(out.includes('Report status: "blocked" only for an item of yours that you actually tried and could not do.'));
+  assert.ok(!out.includes("Part A being unfinished"), "the sentence that an unfinished Part A is never a reason to block is not there");
+  assert.ok(!/is never a reason to report status: "blocked" or "halted" either/.test(out));
+});
+
+test("J2: carried-over items are collapsed to one line, stripped of control characters and markup tags, and capped at 1000 characters", () => {
+  const multi = secondBuilderWithCarriedOver("first line\nsecond line\r\n\tthird <b>bold</b> \u0007 bell <script>x</script>");
+  assert.ok(multi.includes("first line second line third bold bell x"), "one line, tags and controls gone");
+  assert.ok(!multi.includes("<b>") && !multi.includes("<script>"), "no markup tags");
+  assert.ok(!multi.includes("\u0007"), "no control characters");
+
+  const long = secondBuilderWithCarriedOver(`ALPHA ${"x".repeat(1500)} OMEGA`);
+  assert.match(long, /ALPHA x{991}\.\.\. Report status:/, "cut at 997 characters, then '...': 1000 in all");
+  assert.ok(!long.includes("OMEGA"), "the text past the cap is gone");
+});
+
 test("for a builder, completed means its own part is done, the other part being unfinished is never a reason to block, and it must check item by item and keep working", () => {
   for (const [position, own, other] of [["first", "Part A", "Part B"], ["second", "Part B", "Part A"]] as const) {
     const out = builderPrompt({ position, ...SPLIT_SPEC });

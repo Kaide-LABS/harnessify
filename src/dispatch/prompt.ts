@@ -121,6 +121,11 @@ export function sanitizeProjectRolePrompt(raw: string): string {
 export interface BuilderAssignment {
   readonly position: "first" | "second";
   readonly partSplit: boolean;
+  /**
+   * The unfinished items a first builder that ended "blocked" handed on, for the second builder to finish as part of its own assignment. Absent
+   * when the first builder finished its part.
+   */
+  readonly carriedOver?: string;
 }
 
 /** Parameters for {@link buildProtocolInstructions}. */
@@ -141,8 +146,14 @@ export interface ProtocolInstructionParams {
   readonly testReportAbsPath?: string;
 }
 
-/** The paragraph that tells a builder which turn it is and which part of the spec is its own. */
+/** The paragraph that tells a builder which turn it is and which part of the spec is its own, plus any items a blocked first builder handed on. */
 function builderAssignmentParagraph(b: BuilderAssignment): string {
+  const handedOn = carriedOverParagraph(b);
+  return handedOn === null ? ownPartParagraph(b) : `${ownPartParagraph(b)} ${handedOn}`;
+}
+
+/** The paragraph that tells a builder which turn it is and which part of the spec is its own. */
+function ownPartParagraph(b: BuilderAssignment): string {
   const turn = b.position === "first" ? "the FIRST of the two builder turns, and the review follows both" : "the SECOND of the two builder turns, after the first builder and before the review";
   const carry = b.position === "second" ? " Part A was the first builder's: your job is to continue its real work, not to restart it." : "";
   if (!b.partSplit) {
@@ -161,6 +172,34 @@ function builderAssignmentParagraph(b: BuilderAssignment): string {
   );
 }
 
+const CARRIED_OVER_CAP = 1000;
+
+/**
+ * Makes a builder's carried-over items safe for one prompt line: markup-like tags and control characters are removed, the text is collapsed to a
+ * single line, and it is capped at {@link CARRIED_OVER_CAP} characters (the cut ends with "...").
+ */
+export function sanitizeCarriedOver(raw: string): string {
+  const flat = raw
+    .replace(/<\/?[A-Za-z][^<>]*>/g, "")
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return flat.length > CARRIED_OVER_CAP ? `${flat.slice(0, CARRIED_OVER_CAP - 3)}...` : flat;
+}
+
+/** The sentence that hands a blocked first builder's unfinished items to the second builder, or null when nothing was handed on. */
+function carriedOverParagraph(b: BuilderAssignment | undefined): string | null {
+  if (b === undefined || b.position !== "second" || b.carriedOver === undefined) return null;
+  const items = sanitizeCarriedOver(b.carriedOver);
+  const lead = b.partSplit
+    ? `The first builder ended "blocked" before its Part A was finished, so the first builder's unfinished items are Part A work, which is yours to finish`
+    : `The first builder ended "blocked" before its work was finished, so the first builder's unfinished items are yours to finish`;
+  return (
+    `${lead}: you must finish them before you can report status: "completed". Unfinished items: ${items} ` +
+    'Report status: "blocked" only for an item of yours that you actually tried and could not do.'
+  );
+}
+
 /** What "completed" means to a builder, the check it makes before it writes its record, and when it may report "blocked" or "halted". */
 function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
   let completed: string;
@@ -176,17 +215,21 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
   } else {
     const own = b.position === "first" ? "Part A" : "Part B";
     const other = b.position === "first" ? "Part B" : "Part A";
-    const reason =
-      b.position === "first"
-        ? `${other} being unfinished is expected (it is the second builder's work, still to come) and is never a reason to report status: "blocked" or "halted".`
-        : `${other} being unfinished is never a reason to report status: "blocked" or "halted" either: name any such gap in open_questions and carry on with ${own}.`;
+    const handedOnItems = b.position === "second" && b.carriedOver !== undefined;
+    const reason = handedOnItems
+      ? ""
+      : b.position === "first"
+        ? ` ${other} being unfinished is expected (it is the second builder's work, still to come) and is never a reason to report status: "blocked" or "halted".`
+        : ` ${other} being unfinished is never a reason to report status: "blocked" or "halted" either: name any such gap in open_questions and carry on with ${own}.`;
     completed =
       `For you, status: "completed" means that your own part, ${own}, is done: every item the spec assigns to ${own}, including carried-over ` +
-      `fixes and tests listed under it, is finished and committed. ${reason}`;
+      `fixes and tests listed under it, is finished and committed.${reason}`;
   }
-  const mine = b !== undefined && !b.partSplit ? "your assigned work" : "your own part";
+  const handedOn = carriedOverParagraph(b);
+  const mine = b !== undefined && !b.partSplit ? "your assigned work" : handedOn !== null ? "your own part and the items handed on to you" : "your own part";
   return [
     completed,
+    ...(handedOn !== null ? [`For you, status: "completed" also means that the items the first builder left unfinished are finished and committed.`] : []),
     `Before you write the hand-over record, check ${mine} item by item against the spec, and run the tests and checks it names for it. Keep ` +
       `working on anything still undone: do not stop while an item of ${mine} is open and you can still do it. Report status: "blocked" or ` +
       `status: "halted" (with a populated halt object) only when you cannot do an item of ${mine}, and then name that item and say why in ` +

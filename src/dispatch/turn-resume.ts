@@ -12,6 +12,7 @@ import { sessionSupportFor } from "../adapters/session-support.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
 import { readHandoffRecord } from "../domain/relay.ts";
 import type { TurnSession } from "../domain/session.ts";
+import type { ProviderId } from "../domain/run.ts";
 import { OSA_DIR_NAME, repoRelToAbs } from "../util/paths.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
 import { isAncestor, revParse } from "../verify/git.ts";
@@ -87,6 +88,7 @@ export function buildResumeNote(kind: ResumeNoteKind, turn: UnfinishedTurn, reas
 function cutOffReasonOf(entry: TurnLedgerEntry | null): string {
   if (entry === null) return "OSA stopped before the turn finished (for example a crash or a server restart)";
   if (entry.state === "stopped") return entry.failure_kind === "ceiling" ? "it hit the hard ceiling" : "it stalled";
+  if (entry.state === "failed" && (entry.failure_kind === "blocked" || entry.failure_kind === "halted")) return `it reported itself ${entry.failure_kind}`;
   if (entry.state === "failed") return `the provider failed (${entry.failure_kind ?? "unknown"})`;
   return "OSA stopped before the turn finished (for example a crash or a server restart)";
 }
@@ -112,6 +114,19 @@ async function finishedRecordOf(repoDir: string, entry: TurnLedgerEntry, head: s
   return (await safeIsAncestor(repoDir, record.repo.head_after, head)) ? record : null;
 }
 
+/** The record of an attempt that ended "blocked" (its entry failed with that record status), or null when it is missing or no longer on the branch. */
+async function blockedRecordOf(repoDir: string, entry: TurnLedgerEntry, head: string): Promise<HandoffRecord | null> {
+  if (entry.state !== "failed" || entry.failure_kind !== "blocked") return null;
+  let record: HandoffRecord;
+  try {
+    record = await readHandoffRecord(repoRelToAbs(repoDir, entry.handoff_path));
+  } catch {
+    return null;
+  }
+  if (record.status !== "blocked") return null;
+  return (await safeIsAncestor(repoDir, record.repo.head_after, head)) ? record : null;
+}
+
 /** The highest `NNN` prefix of the hand-over files of one phase run, or -1 when there are none. */
 export async function highestHandoffIndex(repoDir: string, phaseRunId: string, phase: number): Promise<number> {
   let names: string[];
@@ -128,7 +143,30 @@ export async function highestHandoffIndex(repoDir: string, phaseRunId: string, p
   return max;
 }
 
-function reopenFor(attempts: readonly TurnLedgerEntry[], latest: TurnLedgerEntry, slot: TurnPlan): { reopen: TurnSession | null; reason: string | null } {
+/** The model a turn of `slot` runs on, as the run loop resolves it: the seat's model, else the run's per-provider override, else null (the default). */
+export function resumingModelOf(slot: TurnPlan, modelOverrides: Partial<Record<ProviderId, string>> | undefined): string | null {
+  return slot.model ?? modelOverrides?.[slot.provider] ?? null;
+}
+
+/**
+ * Why a cut-off attempt cannot be carried on in its own conversation, or null when it can. It is refused only when the attempt ended by itself as
+ * "blocked" or "halted" (not a cut-off), when it ran on another provider than the slot now uses, or when it ran on another model. An attempt whose
+ * ledger entry was written before the model field existed records no model, and that is not treated as another model: only the provider is compared.
+ */
+export function reopenRefusedBecauseOf(entry: TurnLedgerEntry, slot: TurnPlan, modelOverrides: Partial<Record<ProviderId, string>> | undefined): string | null {
+  if (entry.provider !== slot.provider) return `the slot now runs on ${slot.provider}, not ${entry.provider}`;
+  if (entry.failure_kind === "blocked" || entry.failure_kind === "halted") return `its earlier attempt ended by itself, as ${entry.failure_kind}`;
+  const resumingModel = resumingModelOf(slot, modelOverrides);
+  if (entry.model !== undefined && entry.model !== resumingModel) return `it ran on model ${entry.model ?? "the default"}, not ${resumingModel ?? "the default"}`;
+  return null;
+}
+
+function reopenFor(
+  attempts: readonly TurnLedgerEntry[],
+  latest: TurnLedgerEntry,
+  slot: TurnPlan,
+  modelOverrides: Partial<Record<ProviderId, string>> | undefined,
+): { reopen: TurnSession | null; reason: string | null } {
   if (latest.provider !== slot.provider) {
     return { reopen: null, reason: `the slot now runs on ${slot.provider}, not ${latest.provider}` };
   }
@@ -145,6 +183,9 @@ function reopenFor(attempts: readonly TurnLedgerEntry[], latest: TurnLedgerEntry
     const refused = [...attempts].filter((e) => e.failure_kind === "session_rejected" && e.session.id !== null && e.provider === slot.provider).sort((a, b) => b.turn_index - a.turn_index)[0];
     return { reopen: null, reason: refused?.session.id != null ? `${reopenRefusedReason(refused.session.id)}; it is still recorded in the build-turn ledger` : "no session id was recorded for it" };
   }
+  // A turn the attempt ended by itself, or one made on another model, starts a new session instead, with the same hand-over note.
+  const refused = reopenRefusedBecauseOf(withId, slot, modelOverrides);
+  if (refused !== null) return { reopen: null, reason: refused };
   return { reopen: { id: withId.session.id, mode: "reopen" }, reason: null };
 }
 
@@ -263,6 +304,8 @@ export async function planTurnResumeFromLedger(input: {
   readonly osaRunId: string;
   readonly phase: number;
   readonly plan: readonly TurnPlan[];
+  /** The run's per-provider model overrides, so a turn's resuming model is compared the way `runTurn` would run it. */
+  readonly modelOverrides?: Partial<Record<ProviderId, string>>;
 }): Promise<TurnResumeStart | { readonly refused: string } | null> {
   const { repoDir, phase, plan } = input;
   const ledger = await readTurnLedger(repoDir, input.osaRunId);
@@ -287,6 +330,10 @@ export async function planTurnResumeFromLedger(input: {
     const slotEntries = bySlot.get(slotIndex) ?? [];
     let latest = slotEntries.filter((e) => e.purpose === undefined).at(-1);
     let record = latest !== undefined ? await finishedRecordOf(repoDir, latest, head) : null;
+    // A first builder that ended "blocked" is finished for resume too: its unfinished items are the second builder's assignment.
+    if (record === null && latest !== undefined && slotIndex === 0 && plan[1]?.archetype === "executor") {
+      record = await blockedRecordOf(repoDir, latest, head);
+    }
     let finished = record !== null;
     if (finished && completed.length > 0) {
       const previous = (completed.at(-1) as { record: HandoffRecord }).record;
@@ -367,7 +414,7 @@ export async function planTurnResumeFromLedger(input: {
         notReopenedReason: hadAttempt ? "its earlier attempt had already ended" : null,
       };
     } else {
-      const { reopen, reason } = reopenFor(attempts, lastAttempt, slot);
+      const { reopen, reason } = reopenFor(attempts, lastAttempt, slot, input.modelOverrides);
       unfinished = {
         slotIndex: unfinishedSlot,
         lastAttempt,

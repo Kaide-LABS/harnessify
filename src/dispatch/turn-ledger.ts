@@ -48,6 +48,8 @@ export const TurnLedgerEntry = z.strictObject({
   slot_index: z.number().int().min(0),
   archetype: z.enum(["executor", "reviewer"]),
   provider: ProviderIdSchema,
+  /** The model the attempt ran on (its seat or override), null for the provider's default. Absent in entries written before this field existed. */
+  model: z.string().min(1).nullable().optional(),
   session: TurnLedgerSession,
   state: z.enum(TURN_STATES),
   head_before: Oid,
