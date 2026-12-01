@@ -230,3 +230,59 @@ test("formatDuration", () => {
   assert.equal(formatDuration(7_200_000), "2h 0m 0s");
   assert.equal(formatDuration(3_661_000), "1h 1m 1s");
 });
+
+test("USAGE LIMIT MESSAGES: the sample wordings and the wordings found in the installed tools are 'rate_limit'", () => {
+  for (const text of [
+    "You've hit your limit · resets 3pm",
+    "5-hour limit reached ∙ resets 2am",
+    "You've reached your daily limit.",
+    "Weekly limit reached",
+    "stream error: usage_limit_reached",
+    "You’ve hit your usage limit. Upgrade to Pro to keep going.",
+    "You've reached your usage limit. Increase your limits to continue using Codex.",
+    "You've reached your Fable 5 limit.",
+    "ERROR: usage_limit_exceeded",
+    "workspace_owner_usage_limit_reached",
+    "ChatGPT usage limit reached. Check ChatGPT Settings.",
+  ]) {
+    const c = classifyFailure(raw({ stderr: text }));
+    assert.equal(c.kind, "rate_limit", text);
+    assert.match(c.plain, /limit|busy|wait/i);
+  }
+});
+
+test("USAGE LIMIT MESSAGES: ordinary sentences are NOT rate limits, and a limit message in the stdout of a clean exit is only malformed output", () => {
+  for (const text of ["add a daily limit to the to-do app", "// rate the limit reached by the user", "The test checks the weekly limit of 5 items passes", "the report says the daily limit was reached by 3 users"]) {
+    assert.equal(classifyFailure(raw({ stdout: text })).kind, "nonzero_exit", text);
+  }
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: "You've hit your limit · resets 3pm" }), { malformed: true }).kind, "malformed_output");
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: "Weekly limit reached" }), { malformed: true }).kind, "malformed_output");
+  assert.equal(classifyFailure(raw({ exitCode: 1, stdout: "You've reached your daily limit." })).kind, "rate_limit");
+});
+
+// A failed run's stdout is the agent's own work, so a limit wording there counts only near its end (the last 600 characters), where a
+// provider's error is printed. A wording the agent quoted earlier (code, a spec line) and a normal ending is not a rate limit.
+const NORMAL_ENDING = "all the tests above pass and the build is clean.\n".repeat(20);
+
+test("LIMIT WORDING IN STDOUT: a failed run that quotes a limit message earlier in its output, then ends normally, is not a rate limit", () => {
+  for (const quoted of [
+    'if (error.code === "usage_limit_reached") retryLater();',
+    '- the page must show "You\'ve reached your daily limit" when a user is out of quota',
+  ]) {
+    const c = classifyFailure(raw({ exitCode: 1, stdout: `${quoted}\n${NORMAL_ENDING}`, stderr: "" }));
+    assert.equal(c.kind, "nonzero_exit", quoted);
+  }
+});
+
+test("LIMIT WORDING IN STDERR: the same wording as the failed run's error is a rate limit, and so is a wording in the last 600 characters of stdout", () => {
+  for (const wording of ["usage_limit_reached", "You've reached your daily limit."]) {
+    assert.equal(classifyFailure(raw({ exitCode: 1, stderr: wording, stdout: NORMAL_ENDING })).kind, "rate_limit", wording);
+    assert.equal(classifyFailure(raw({ exitCode: 1, stdout: `${NORMAL_ENDING}${wording}\n` })).kind, "rate_limit", wording);
+  }
+});
+
+test("LIMIT WORDING ON A CLEAN EXIT: stdout still never counts as a rate limit; stderr still does", () => {
+  const quoted = 'if (error.code === "usage_limit_reached") retryLater();';
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: `${quoted}\n${NORMAL_ENDING}${quoted}`, stderr: "" }), { malformed: true }).kind, "malformed_output");
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: NORMAL_ENDING, stderr: "You've reached your daily limit." }), { malformed: true }).kind, "rate_limit");
+});
