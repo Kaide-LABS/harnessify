@@ -70,6 +70,10 @@ export const OSA_EVENT_NAMES = [
   "test_command_changed",
   "test_suite_run",
   "process_level_decided",
+  "spec_swarm_started",
+  "spec_critic_done",
+  "spec_swarm_merged",
+  "spec_swarm_skipped",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

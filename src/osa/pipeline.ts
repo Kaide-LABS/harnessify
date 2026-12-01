@@ -70,6 +70,7 @@ import { isTextCapable } from "../ports/text-provider.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
+import { runSpecSwarmStage } from "./spec-swarm-stage.ts";
 import { buildPhaseSpecCheck } from "./spec-mapping-check.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
@@ -882,12 +883,33 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     });
     let architecture: { chosen: string; why: string; provider: string } | null = null;
     let implications: { acceptanceAdded: number; outOfScopeAdded: number } | null = null;
+    let swarmNotesDir: string | null = null;
+    let specAssumptions: readonly string[] = spec.specAssumptions;
+    let addedRiskyDecisions: readonly string[] = [];
     // ---- agents between spec and build (each config-gated; a failure of an ADVISORY agent is warned, never silent) ----
     const specAbs = repoRelToAbs(opts.repoDir, spec.specPath);
     const contextAbs = repoRelToAbs(opts.repoDir, spec.contextPath);
     const plannerSeat: Seat = plannerSeatOf(config);
 
-    if (config.agents.lateralArchitecture) {
+    // SW4: with a provider pool, and not on a light run, the critics run at once and one final writer merges them; the three one-at-a-time reviews below then do not run.
+    // With the run's token cap already reached, the swarm does not start and the one-at-a-time reviews run as they do without a pool.
+    const swarmWanted = config.providers.pool !== undefined && processLevel !== "light";
+    const swarmOn = swarmWanted && !scheduler.capReached();
+    if (swarmWanted && !swarmOn) {
+      await events.emit("spec_swarm_skipped", { reason: "token cap reached" });
+      warnings.push("The spec swarm was skipped: the run's token cap was already reached before the reviewers started, so the reviews ran one at a time.");
+    }
+    if (swarmOn) {
+      const swarm = await runSpecSwarmStage({ repoDir: opts.repoDir, runId, config, prdMarkdown, acceptanceCriteria: outcome.prd.acceptanceCriteria, researchDigest: reportForSpec, docs: research.docs, spec, redTeamTemplate, scheduler, textCall, events });
+      warnings.push(...swarm.warnings);
+      architecture = swarm.architecture;
+      implications = swarm.implications;
+      swarmNotesDir = swarm.notesDir;
+      specAssumptions = swarm.assumptions;
+      addedRiskyDecisions = swarm.addedRiskyDecisions;
+    }
+
+    if (config.agents.lateralArchitecture && !swarmOn) {
       const choice = chooseLateralProvider(config.agents, plannerSeat, seatCandidates);
       if (choice.warning !== null) warnings.push(choice.warning);
       const lateral = await runLateralArchitectureAgent({
@@ -925,7 +947,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       }
     }
 
-    if (config.agents.implication) {
+    if (config.agents.implication && !swarmOn) {
       const provider = config.agents.implicationProvider ?? config.providers.pair[1];
       const implication = await runImplicationAgent({
         prdMarkdown,
@@ -946,7 +968,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       }
     }
 
-    if (config.agents.redTeam && redTeamTemplate !== null) {
+    if (config.agents.redTeam && redTeamTemplate !== null && !swarmOn) {
       const provider = config.agents.redTeamProvider ?? config.providers.pair[1];
       const redTeam = await runRedTeamAgent({
         prdMarkdown,
@@ -970,7 +992,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       }
     }
 
-    await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId}`, [specDirRel(runId)]);
+    await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId}`, [specDirRel(runId), ...(swarmNotesDir !== null ? [swarmNotesDir] : [])]);
     await assertPrdUnchanged(opts.repoDir, runId, "after spec", events, pinned);
     try { await markProgress(opts.repoDir, runId, "spec", new Date().toISOString()); await events.emit("progress_marked", { stage: "spec" }); } catch (err) { warnings.push(`Could not persist spec progress: ${err instanceof Error ? err.message : String(err)}`); }
 
@@ -997,13 +1019,14 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       spec_path: spec.specPath,
       context_path: spec.contextPath,
       total_phases: spec.totalPhases,
-      assumptions: spec.specAssumptions.length,
+      assumptions: specAssumptions.length,
     };
 
     // Build the deterministic approval TL;DR from existing artifacts.
     const tldrResult = buildApprovalTldr({
       prd: outcome.prd,
-      specAssumptions: spec.specAssumptions,
+      specAssumptions,
+      addedRiskyDecisions,
       totalPhases: spec.totalPhases,
       risky: outcome.prd.assumptions.filter((a) => a.risk === "risky"),
       defaulted: outcome.prd.assumptions.filter((a) => a.risk === "defaulted"),
@@ -1044,7 +1067,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     const tldrLines = tldrResult.lines;
 
     carried = {
-      spec: { specPath: spec.specPath, contextPath: spec.contextPath, totalPhases: spec.totalPhases, specAssumptions: [...spec.specAssumptions] },
+      spec: { specPath: spec.specPath, contextPath: spec.contextPath, totalPhases: spec.totalPhases, specAssumptions: [...specAssumptions] },
       research: {
         ...researchSummary,
         degradedCheck: research.crosscheck?.degraded ?? false,

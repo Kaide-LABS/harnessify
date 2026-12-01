@@ -8,6 +8,8 @@ import type { Assumption, BabyPrd } from "../domain/intake.ts";
 export interface TldrInput {
   readonly prd: BabyPrd;
   readonly specAssumptions: readonly string[];
+  /** Risky spec assumptions the final spec review added to the draft's (shown on their own line; none without a swarm). */
+  readonly addedRiskyDecisions?: readonly string[];
   readonly totalPhases: number;
   readonly risky: readonly Assumption[];
   readonly defaulted: readonly Assumption[];
@@ -97,6 +99,10 @@ export function buildApprovalTldr(input: TldrInput): TldrResult {
   if (input.specAssumptions.length > 0) {
     const untaggedCount = input.specAssumptions.filter((d) => !d.includes("[") && !d.includes("]")).length;
     lines.push(`**Decisions:** ${String(input.specAssumptions.length)} decision(s) logged during spec writing${untaggedCount > 0 ? ` (${String(untaggedCount)} without an explicit risk tag)` : ""}`);
+    lines.push("");
+  }
+  if ((input.addedRiskyDecisions ?? []).length > 0) {
+    lines.push(`**Risky decisions added by the spec review:** ${(input.addedRiskyDecisions ?? []).join("; ")}`);
     lines.push("");
   }
 

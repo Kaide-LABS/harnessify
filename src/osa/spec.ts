@@ -226,6 +226,29 @@ export async function assertNoPlantedDirectives(specText: string, prdText: strin
 }
 
 /**
+ * Parses one spec-author reply and runs every mechanical check on it: the phase count and a light run's cap, Part A / Part B, criteria coverage,
+ * the context listing, and the planted-directive scan. Throws {@link StageError} naming what is wrong. Shared by the draft and any retry.
+ */
+export async function validateSpecReply(text: string, input: Pick<SpecStageInput, "acceptanceCriteria" | "maxPhases" | "prdMarkdown" | "events">): Promise<ParsedSpecReply> {
+  const parsed = parseSpecReply(text);
+  if (input.maxPhases !== undefined && parsed.totalPhases > input.maxPhases) {
+    throw new StageError(`This is a light run: the spec may plan at most ${String(input.maxPhases)} phases, and the reply planned ${String(parsed.totalPhases)}.`);
+  }
+  assertTwoParts(parsed.specMd);
+  const coverage = checkCoverage({
+    criteriaCount: input.acceptanceCriteria.length,
+    totalPhases: parsed.totalPhases,
+    context: parsed.contextMd,
+    phaseSpecs: [{ phase: 1, text: parsed.specMd }],
+    upTo: 1,
+  });
+  if (!coverage.ok) throw new StageError(describeCoverage(coverage));
+  assertContextListsAll(parsed.contextMd, input.acceptanceCriteria.length);
+  await assertNoPlantedDirectives(`${parsed.specMd}\n${parsed.contextMd}`, input.prdMarkdown, input.events);
+  return parsed;
+}
+
+/**
  * Runs the stage: one author call (one retry on a malformed reply), then deterministic fix-ups and checks,
  * then writes `context.md` and `PHASE_1_SPEC.md` under `runs/<id>/spec/`. Throws {@link StageError} loudly.
  */
@@ -256,22 +279,7 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
       continue;
     }
     try {
-      parsed = parseSpecReply(call.outcome.text);
-      if (input.maxPhases !== undefined && parsed.totalPhases > input.maxPhases) {
-        throw new StageError(`This is a light run: the spec may plan at most ${String(input.maxPhases)} phases, and the reply planned ${String(parsed.totalPhases)}.`);
-      }
-      assertTwoParts(parsed.specMd);
-      const coverage = checkCoverage({
-        criteriaCount: input.acceptanceCriteria.length,
-        totalPhases: parsed.totalPhases,
-        context: parsed.contextMd,
-        phaseSpecs: [{ phase: 1, text: parsed.specMd }],
-        upTo: 1,
-      });
-      if (!coverage.ok) throw new StageError(describeCoverage(coverage));
-      assertContextListsAll(parsed.contextMd, input.acceptanceCriteria.length);
-      await assertNoPlantedDirectives(`${parsed.specMd}
-${parsed.contextMd}`, input.prdMarkdown, input.events);
+      parsed = await validateSpecReply(call.outcome.text, input);
     } catch (err) {
       parsed = null;
       lastError = err instanceof Error ? err.message : String(err);
