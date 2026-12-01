@@ -73,8 +73,8 @@ export const FAKE_SPEC_REPLY = [
   "=== TOTAL_PHASES ===",
   "2",
   "=== SPEC_ASSUMPTIONS ===",
-  "- Output uses plain text.",
-  "- Nothing from the unconfirmed claims was relied on.",
+  "- [safe] Output uses plain text.",
+  "- [safe] Nothing from the unconfirmed claims was relied on.",
   "=== CONTEXT.MD ===",
   "# Context",
   "Node CLI. Phase 1 builds the counter; phase 2 adds multiple files.",
@@ -101,6 +101,14 @@ export const FAKE_SPEC_REPLY = [
   "## Documentation sources",
   "- https://example.org/docs-node-js",
 ].join("\n");
+
+/** The fake spec reply with its SPEC_ASSUMPTIONS list replaced by these lines (none given = the author's "- none"). */
+export function fakeSpecReply(assumptions: readonly string[]): string {
+  const lines = FAKE_SPEC_REPLY.split("\n");
+  const start = lines.indexOf("=== SPEC_ASSUMPTIONS ===");
+  const end = lines.indexOf("=== CONTEXT.MD ===");
+  return [...lines.slice(0, start + 1), ...(assumptions.length === 0 ? ["- none"] : assumptions.map((a) => `- ${a}`)), ...lines.slice(end)].join("\n");
+}
 
 const ARXIV = `<feed><entry><id>http://arxiv.org/abs/2001.00001v1</id><title>Word segmentation algorithms for text</title>
 <summary>We study word segmentation algorithms and tokenisation of text.</summary><published>2020-01-01T00:00:00Z</published>

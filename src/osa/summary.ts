@@ -23,6 +23,8 @@ export interface RunSummaryInput {
   readonly stages: readonly StageNote[];
   /** Assumptions the person locked (risky first), as written in the PRD. */
   readonly lockedRiskyAssumptions: readonly string[];
+  /** The spec's own risky assumptions the person accepted (see spec-risky.ts), listed after the plan's. */
+  readonly lockedSpecRiskyAssumptions?: readonly string[];
   /** Defaulted assumptions (when --yes --accept-risky is used). */
   readonly lockedDefaultedAssumptions?: readonly string[];
   readonly specDecisions: readonly string[];
@@ -63,6 +65,7 @@ export function renderRunSummary(i: RunSummaryInput): string {
   L.push("", "## Choices made for you");
   const choices = [
     ...i.lockedRiskyAssumptions.map((a) => `- (you confirmed this risky one) ${a}`),
+    ...(i.lockedSpecRiskyAssumptions ?? []).map((a) => `- (you confirmed this risky one, from the spec) ${a}`),
     ...(i.lockedDefaultedAssumptions ?? []).map((a) => `- (you accepted this as-is) ${a}`),
     ...i.specDecisions.map((d) => `- ${d}`)
   ];

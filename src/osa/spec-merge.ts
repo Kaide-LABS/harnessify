@@ -20,6 +20,7 @@ import type { TextCall } from "../ports/text-provider.ts";
 import type { EventSink } from "./events.ts";
 import { appendSpecAssumptions, ensureDocSources, parseDecisionReply, validateSpecReply } from "./spec.ts";
 import type { ParsedSpecReply } from "./spec.ts";
+import { SPEC_TAG_RULES, mergeAssumptionLists, oneLine, splitAssumption, stripAssumptionsSections, tagUntagged } from "./spec-risky.ts";
 import { UNTRUSTED_RULES, wrapUntrusted } from "./untrusted.ts";
 
 /** The architecture decision the final writer recorded. `chosen` is "planned" or the alternative's name, as the reviewer wrote it. */
@@ -49,12 +50,13 @@ export interface MergedSpec {
   readonly decision: MergeDecision | null;
   /** One per request-fidelity finding, in the order the findings were given (none when there were none). */
   readonly dispositions: readonly FidelityDisposition[];
+  /** The merged assumptions the writer left untagged after the retry: each is in `assumptions` tagged [risky], and is reported as a warning. */
+  readonly untagged: readonly string[];
 }
 
 const DECISION_MARKER = "ARCHITECTURE_DECISION";
 const DISPOSITION_MARKER = "FIDELITY_DISPOSITIONS";
 const DISPOSITION_LINE = /^\s*(?:[-*]\s*)?F(\d+)\s*:\s*(addressed|rejected)\s*:\s*(.*\S)\s*$/i;
-const RISK_TAG = /^\s*\[(risky|safe|defaulted)\]\s*/i;
 
 /** Inputs of {@link runSpecMerge}. */
 export interface SpecMergeInput {
@@ -80,7 +82,7 @@ function buildMergePrompt(i: SpecMergeInput, retryNote: string | null): string {
   const findings =
     i.fidelity.length === 0
       ? ["(none: the draft is faithful to the request)"]
-      : [wrapUntrusted({ kind: "request-fidelity findings from an independent reviewer", provenance: "request-fidelity reviewer", text: i.fidelity.map((f, k) => `F${String(k + 1)}. [${f.kind}] ${f.requirement}: ${f.detail}`).join("\n") })];
+      : [wrapUntrusted({ kind: "request-fidelity findings from an independent reviewer", provenance: "request-fidelity reviewer", text: i.fidelity.map((f, k) => `F${String(k + 1)}. [${f.kind}] ${oneLine(f.requirement)}: ${oneLine(f.detail)}`).join("\n") })];
   const lines = [
     NO_QUESTIONS,
     "You are the final writer for OSA (One-Shot Anything). A human locked the baby PRD below and will NOT answer questions. You wrote the draft",
@@ -93,7 +95,7 @@ function buildMergePrompt(i: SpecMergeInput, retryNote: string | null): string {
     names.length > 0 ? `- An independent reviewer proposed these alternative architecture(s): ${names.join("; ")}. Weigh them honestly. Keep the planned architecture unless an alternative is clearly better for this project.` : "- No architecture alternative was proposed: keep the planned architecture.",
     "- Keep every acceptance-criteria mapping (each AC<n> in the context and in the spec), every documentation URL already in the spec, and the '## Part A (first agent)' and '## Part B (second agent)' sections.",
     `- Keep TOTAL_PHASES at exactly ${String(i.draftTotalPhases)}, the number the draft plans.`,
-    "- SPEC_ASSUMPTIONS: carry over every draft assumption listed below, and add any new decision you made.",
+    "- SPEC_ASSUMPTIONS: carry over every draft assumption listed below WITH its tag, and add any new decision you made. " + SPEC_TAG_RULES,
     "- Do not add 'Implications', 'Red-team findings' or 'Spec assumptions' sections to PHASE_1_SPEC.MD: OSA adds those itself.",
     "- Describe behaviour, interfaces (signatures and data shapes), constraints, edge cases and tests. No function bodies or near-code.",
     "",
@@ -103,7 +105,7 @@ function buildMergePrompt(i: SpecMergeInput, retryNote: string | null): string {
   if (i.fidelity.length > 0) lines.push("=== FIDELITY_DISPOSITIONS ===   one line per finding, F1 to F" + String(i.fidelity.length) + ": 'F<n>: addressed: <where in the spec>' or 'F<n>: rejected: <reason>'");
   lines.push(
     `=== TOTAL_PHASES ===           the integer ${String(i.draftTotalPhases)}`,
-    "=== SPEC_ASSUMPTIONS ===      bullet list, one per line (or the single line '- none')",
+    "=== SPEC_ASSUMPTIONS ===      bullet list, one per line, each starting with its tag [risky], [safe] or [defaulted] (or the single line '- none')",
     "=== CONTEXT.MD ===            the full revised context.md, with '## Planned architecture' and a '## Acceptance-criteria mapping' table that lists every AC<n>",
     "=== PHASE_1_SPEC.MD ===       the full revised Phase 1 spec",
     "",
@@ -140,16 +142,7 @@ function cutSection(text: string, name: string): { readonly block: string | null
 
 /** The draft's assumptions, exactly as drafted, then each merged assumption the draft does not already carry. A merge may add or reword, but it may not delete a draft assumption or lower its risk tag: a merged copy of a draft assumption is dropped unless it is risky and the draft's copy is not. Pure. */
 export function keepDraftAssumptions(draft: readonly string[], merged: readonly string[]): string[] {
-  const bodyOf = (s: string): string => s.replace(RISK_TAG, "").trim().toLowerCase();
-  const isRisky = (s: string): boolean => /^\s*\[risky\]/i.test(s);
-  const out = [...draft];
-  for (const m of merged) {
-    if (out.includes(m)) continue;
-    const same = draft.filter((d) => bodyOf(d) === bodyOf(m));
-    if (same.length > 0 && !(isRisky(m) && !same.some(isRisky))) continue;
-    out.push(m);
-  }
-  return out;
+  return mergeAssumptionLists(draft, merged);
 }
 
 /** Reads the FIDELITY_DISPOSITIONS section: exactly one answer per finding, each addressed (with where) or rejected (with why). Throws {@link StageError}. */
@@ -175,7 +168,7 @@ function readDispositions(block: string | null, findings: readonly FidelityFindi
 }
 
 /** Parses and checks one merge reply. The decision and disposition sections may sit anywhere; they are cut out before the spec checks run. Throws {@link StageError}. */
-async function readMerge(text: string, i: SpecMergeInput): Promise<MergedSpec> {
+async function readMerge(text: string, i: SpecMergeInput, attempt: number): Promise<MergedSpec> {
   const names = i.alternatives?.alternatives.map((a) => a.name) ?? [];
   const decision = cutSection(text, DECISION_MARKER);
   const disposition = cutSection(decision.rest, DISPOSITION_MARKER);
@@ -183,7 +176,19 @@ async function readMerge(text: string, i: SpecMergeInput): Promise<MergedSpec> {
   if (parsed.totalPhases !== i.draftTotalPhases) {
     throw new StageError(`The merged spec must keep the draft's ${String(i.draftTotalPhases)} phases, but the reply planned ${String(parsed.totalPhases)}.`);
   }
-  const base = { specMd: parsed.specMd, contextMd: parsed.contextMd, assumptions: keepDraftAssumptions(i.draftAssumptions, parsed.assumptions), dispositions: readDispositions(disposition.block, i.fidelity) };
+  const draftTexts = new Set(i.draftAssumptions.map((a) => splitAssumption(a).text));
+  const untaggedNew = parsed.assumptions.filter((a) => splitAssumption(a).tag === null && !draftTexts.has(splitAssumption(a).text));
+  if (attempt === 1 && untaggedNew.length > 0) {
+    throw new StageError(`These SPEC_ASSUMPTIONS lines have no valid tag: ${untaggedNew.map((u) => `"${oneLine(u)}"`).join(", ")}. Every assumption must start with exactly one tag: [risky], [safe] or [defaulted].`);
+  }
+  const tagged = tagUntagged(parsed.assumptions);
+  const base = {
+    specMd: parsed.specMd,
+    contextMd: parsed.contextMd,
+    assumptions: keepDraftAssumptions(i.draftAssumptions, tagged.items),
+    dispositions: readDispositions(disposition.block, i.fidelity),
+    untagged: untaggedNew.map((u) => splitAssumption(u).text),
+  };
   if (names.length === 0) return { ...base, decision: null };
   if (decision.block === null) throw new StageError("The merged reply has no ARCHITECTURE_DECISION section, though an independent reviewer proposed alternatives.");
   const d = parseDecisionReply(`=== ARCHITECTURE_DECISION ===\n${decision.block}\n=== CONTEXT.MD ===\n${parsed.contextMd}\n=== PHASE_1_SPEC.MD ===\n${parsed.specMd}`, names);
@@ -209,7 +214,7 @@ export async function runSpecMerge(i: SpecMergeInput): Promise<MergedSpec> {
       continue;
     }
     try {
-      return await readMerge(call.outcome.text, i);
+      return await readMerge(call.outcome.text, i, attempt);
     } catch (err) {
       last = err instanceof Error ? err.message : String(err);
       note = last;
@@ -230,6 +235,10 @@ export interface AssembleInput {
 /** The assembled spec and what each step added. */
 export interface AssembledSpec {
   readonly specMd: string;
+  /** The one list the spec's section holds: the merged assumptions, then the body's items the final writer put under its own heading. */
+  readonly assumptions: readonly string[];
+  /** The body's items the writer left untagged: each is in `assumptions` tagged [risky], and is reported as a warning. */
+  readonly untagged: readonly string[];
   readonly implication: { readonly acceptanceAdded: number; readonly outOfScopeAdded: number };
   readonly redTeam: { readonly acceptanceAdded: number; readonly outOfScopeAdded: number };
   readonly docSources: number;
@@ -240,8 +249,13 @@ export function assembleSpec(i: AssembleInput): AssembledSpec {
   const implications = applyImplications(i.specMd, i.consequences);
   const redTeam = applyRedTeam(implications.specMd, i.findings);
   const docs = ensureDocSources(redTeam.specMd, i.docs);
+  // Items the final writer put under its own Spec assumptions heading in the body are merged into the list, as the architecture rewrite does.
+  const inBody = tagUntagged(stripAssumptionsSections(i.specMd).items);
+  const assumptions = mergeAssumptionLists(i.assumptions, inBody.items);
   return {
-    specMd: appendSpecAssumptions(docs.specMd, i.assumptions),
+    specMd: appendSpecAssumptions(docs.specMd, assumptions),
+    assumptions,
+    untagged: inBody.untagged,
     implication: { acceptanceAdded: implications.acceptanceAdded, outOfScopeAdded: implications.outOfScopeAdded },
     redTeam: { acceptanceAdded: redTeam.acceptanceAdded, outOfScopeAdded: redTeam.outOfScopeAdded },
     docSources: docs.cited,

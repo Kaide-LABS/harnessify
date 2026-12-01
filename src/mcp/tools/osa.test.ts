@@ -7,12 +7,13 @@ import { RunCancelledError } from "../../domain/errors.ts";
 import { OsaConfig } from "../../domain/osa-config.ts";
 import { parseBabyPrd, renderBabyPrd } from "../../osa/baby-prd.ts";
 import { execFileSync } from "node:child_process";
-import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
+import { FAKE_SPEC_REPLY, fakeModel, fakeSpecReply, researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
+import { writeSpecGate } from "../../osa/spec-gate.ts";
 import { runOsaCommand } from "../../osa/pipeline.ts";
 import type { OsaCommandOptions, OsaDeps, OsaRunReport } from "../../osa/pipeline.ts";
 import { MinIntervalLimiter } from "../../research/net/http.ts";
 import { NoopTrimmer } from "../../trim/trimmer.ts";
-import { sha256String } from "../../util/hash.ts";
+import { sha256File, sha256String } from "../../util/hash.ts";
 import { buildMcpServer } from "../server.ts";
 import { runProcess } from "../../util/exec.ts";
 import { BUILD_TOOL_DESCRIPTION, BuildInput, cancelOsaRun, forgetJobsAsIfRestarted, osaRunStatus, planOsaRun, runningJobs, startOsaBuild, startOsaSpec, waitForJobs } from "./osa.ts";
@@ -335,6 +336,28 @@ test("a run lost to a server restart while it waited for approval is approved an
   assert.equal(names.filter((n) => n === "assumptions_generated").length, 1);
   assert.equal(names.filter((n) => n === "run_resumed").length, 1);
   assert.equal(names.filter((n) => n === "build_started").length, 1);
+});
+
+test("osa_build hands the carried-on job the spec hash it verified: the job gets approvedSpecSha256, equal to the hash of the approved spec file", async () => {
+  const repoDir = await tempGitRepo();
+  const jobs: OsaCommandOptions[] = [];
+  const base = withFakeBuild(realDeps(false), repoDir);
+  const deps: OsaToolDeps = { ...base, run: (opts, d) => {
+    jobs.push(opts);
+    return runOsaCommand(opts, d);
+  } };
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const before = await awaitingGate(repoDir, plan.run_id);
+  forgetJobsAsIfRestarted();
+
+  const released = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: before.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false }, deps);
+  assert.ok(!("refusal" in released) && released.status === "started");
+  await waitForJobs();
+
+  const carried = jobs.filter((o) => o.fromSpec === true);
+  assert.equal(carried.length, 1, "one carried-on job");
+  assert.equal(carried[0]?.approvedSpecSha256, await sha256File(`${repoDir}/runs/${plan.run_id}/spec/PHASE_1_SPEC.md`), "the verified hash reaches the job");
 });
 
 test("a restarted run is NOT carried on when the spec changed since it was shown or when its build had already begun; a run the person declined is built from its saved spec by osa_build", async () => {
@@ -1510,6 +1533,238 @@ test("feature D: a correction target that matches nothing, or two different corr
   await waitForJobs();
 });
 
+// ---- the spec's own risky assumptions: after the plan's, labelled as from the spec, decided at the same gate ----
+
+const SPEC_WORD_LIST = "Uses a remote word list.";
+const RISKY_PLAN = "Input files may contain personal data and are never uploaded.";
+
+/** The real pipeline with a spec whose SPEC_ASSUMPTIONS are the given lines; the plan has a risky item only when `risky`. */
+function depsWithSpec(assumptions: readonly string[], risky = false): OsaToolDeps {
+  const base = realDeps(risky);
+  return { pipeline: { ...(base.pipeline ?? {}), textCall: fakeModel({ prd: samplePrd({ risky }), spec: fakeSpecReply(assumptions) }).call } };
+}
+
+/** The state osa_status reports for a run ("refusal" when it refuses). */
+async function stateOf(repoDir: string, runId: string): Promise<string> {
+  const st = await osaRunStatus({ repo_dir: repoDir, run_id: runId });
+  return "refusal" in st ? "refusal" : st.state;
+}
+
+/** The hash of the locked PRD and the spec-gate hash of a run, as the files on disk record them. */
+async function gateHashes(repoDir: string, runId: string): Promise<{ prd: string; specGate: string }> {
+  const lock = JSON.parse(await readFile(`${repoDir}/.osa/runs/${runId}/prd.lock.json`, "utf8")) as { sha256: string };
+  const gate = JSON.parse(await readFile(`${repoDir}/.osa/runs/${runId}/spec-gate.json`, "utf8")) as { spec_gate_sha256: string };
+  return { prd: lock.sha256, specGate: gate.spec_gate_sha256 };
+}
+
+test("a spec-only risky assumption blocks an MCP build until it is accepted: osa_status lists it after the plan's, labelled as from the spec; the refusal names it; accept_risky_assumptions releases it", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  assert.deepEqual(plan.risky_assumptions, [], "the plan itself has no risky assumption");
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  assert.deepEqual(st.risky_assumptions, [SPEC_WORD_LIST]);
+  assert.deepEqual(st.spec_risky_assumptions, [SPEC_WORD_LIST]);
+  assert.match(st.message, /\*\*Risky assumptions from the spec \(1\):\*\*\n {2}- 1\. \(from the spec\) \[risky\] Uses a remote word list\./);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock" as const };
+
+  const refused = await startOsaBuild({ ...base, accept_risky_assumptions: false });
+  assert.ok("refusal" in refused && /remain unaccepted/.test(refused.refusal) && /- \(from the spec\) \[risky\] Uses a remote word list\./.test(refused.refusal), JSON.stringify(refused));
+  assert.deepEqual(runningJobs(), [plan.run_id], "the refused call left the run waiting at the gate");
+
+  const released = await startOsaBuild({ ...base, accept_risky_assumptions: true });
+  assert.ok(!("refusal" in released) && released.status === "started", JSON.stringify(released));
+  await waitForJobs();
+  const done = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in done) && done.state === "finished", !("refusal" in done) ? done.message : "");
+});
+
+test("a spec-only risky assumption is accepted by its 1-based number after the plan's: the plan's item keeps number 1, accepting only 1 still refuses, and 1 and 2 release the build", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`], true), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  assert.deepEqual(st.risky_assumptions, [RISKY_PLAN, SPEC_WORD_LIST], "the plan's first, then the spec's");
+  assert.deepEqual(st.spec_risky_assumptions, [SPEC_WORD_LIST]);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock" as const, accept_risky_assumptions: false };
+
+  const onlyPlan = await startOsaBuild({ ...base, accepted_assumptions: [1] });
+  assert.ok("refusal" in onlyPlan && /Uses a remote word list/.test(onlyPlan.refusal) && !/personal data/.test(onlyPlan.refusal), JSON.stringify(onlyPlan));
+  const both = await startOsaBuild({ ...base, accepted_assumptions: [1, 2] });
+  assert.ok(!("refusal" in both) && both.status === "started", JSON.stringify(both));
+  await waitForJobs();
+});
+
+test("a spec-only risky assumption is accepted by its exact text, and that releases the build", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  const released = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false, accepted_assumptions: [SPEC_WORD_LIST] }, deps);
+  assert.ok(!("refusal" in released) && released.status === "started", JSON.stringify(released));
+  await waitForJobs();
+});
+
+test("a spec item whose exact text is also a plan risky item is shown once, under the plan, and accepted once", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${RISKY_PLAN}`], true), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  assert.deepEqual(st.risky_assumptions, [RISKY_PLAN], "one entry, not two");
+  assert.deepEqual(st.spec_risky_assumptions, []);
+  const released = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false, accepted_assumptions: [1] }, deps);
+  assert.ok(!("refusal" in released) && released.status === "started", JSON.stringify(released));
+  await waitForJobs();
+});
+
+test("a text selector that matches two identical spec items is refused as ambiguous and says to name it by its number; the numbers release the build", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`, `[risky] ${SPEC_WORD_LIST}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  assert.deepEqual(st.risky_assumptions, [SPEC_WORD_LIST, SPEC_WORD_LIST]);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock" as const, accept_risky_assumptions: false };
+  const byText = await startOsaBuild({ ...base, accepted_assumptions: [SPEC_WORD_LIST] });
+  assert.ok("refusal" in byText && /is ambiguous: it matches more than one risky assumption/.test(byText.refusal), JSON.stringify(byText));
+  const byNumber = await startOsaBuild({ ...base, accepted_assumptions: [1, 2] });
+  assert.ok(!("refusal" in byNumber) && byNumber.status === "started", JSON.stringify(byNumber));
+  await waitForJobs();
+});
+
+test("a correction of a spec assumption reaches the builder context, is recorded as a plan correction is, and leaves the locked PRD hash, the spec-gate hash and the approved spec file unchanged", async () => {
+  const repoDir = await tempGitRepo();
+  const contexts: string[] = [];
+  const inner = committingDispatcher(repoDir, []) as unknown as (rc: { spec_path: string; phase: number; is_final_phase: boolean }) => Promise<unknown>;
+  const runDispatchFn = (async (rc: { spec_path: string; phase: number; is_final_phase: boolean }) => {
+    try { contexts.push(await readFile(`${repoDir}/${rc.spec_path.replace(/\/spec\/[^/]+$/, "/step14/executor-context.md")}`, "utf8")); } catch { /* no context yet */ }
+    return inner(rc);
+  }) as never;
+  const base0 = depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]);
+  const deps: OsaToolDeps = { pipeline: { ...(base0.pipeline ?? {}), drive: { runDispatchFn } } };
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  const hashesBefore = await gateHashes(repoDir, plan.run_id);
+  const specPath = `${repoDir}/runs/${plan.run_id}/spec/PHASE_1_SPEC.md`;
+  const specBefore = await readFile(specPath, "utf8");
+
+  const correction = "we read the word list from data/words.txt instead";
+  const released = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false, assumption_corrections: [{ target: 1, correction }] }, deps);
+  assert.ok(!("refusal" in released) && released.status === "started", JSON.stringify(released));
+  await waitForJobs();
+  const done = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in done) && done.state === "finished", !("refusal" in done) ? done.message : "");
+  const report = done.report as OsaRunReport;
+  assert.deepEqual(report.assumptionCorrections, [{ assumption: SPEC_WORD_LIST, correction }], "the report binds the correction to the spec's text");
+  assert.deepEqual(report.acceptedAssumptions, [SPEC_WORD_LIST], "a corrected spec item also counts as accepted");
+  assert.ok((await eventNames(repoDir, plan.run_id)).includes("assumption_corrected"));
+  assert.ok(contexts.some((c) => c.includes("Authoritative assumption corrections") && c.includes(correction)), "the builder's context carries the correction");
+  assert.deepEqual(await gateHashes(repoDir, plan.run_id), hashesBefore, "the locked PRD and the spec-gate hashes are unchanged");
+  assert.equal(await readFile(specPath, "utf8"), specBefore, "the approved spec file is unchanged");
+});
+
+test("a spec whose approved file lost its Spec assumptions section while it logged assumptions is refused: nothing is built, and the refusal says the list cannot be read", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  await awaitingGate(repoDir, plan.run_id);
+  // The approval is re-recorded over the file without its section, so the hash matches the folder as it now is.
+  const specPath = `${repoDir}/runs/${plan.run_id}/spec/PHASE_1_SPEC.md`;
+  const cut = (await readFile(specPath, "utf8")).split("\n## Spec assumptions")[0] ?? "";
+  await writeFile(specPath, `${cut}\n`, "utf8");
+  await writeSpecGate(repoDir, plan.run_id, (await gateHashes(repoDir, plan.run_id)).prd);
+  const st = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in st) && st.state === "awaiting_confirmation");
+  const refused = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: (await gateHashes(repoDir, plan.run_id)).specGate, decision: "lock", accept_risky_assumptions: true });
+  assert.ok("refusal" in refused && /cannot be read/.test(refused.refusal) && /Spec assumptions/.test(refused.refusal), JSON.stringify(refused));
+  assert.ok(!(await eventNames(repoDir, plan.run_id)).includes("build_started"), "nothing was built");
+  await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: (await gateHashes(repoDir, plan.run_id)).specGate, decision: "cancel" }, deps);
+  await waitForJobs();
+});
+
+test("no risky spec assumption means no new prompt: safe and defaulted spec items, or the author's '- none', add nothing to osa_status and the build starts without any acceptance", async () => {
+  for (const assumptions of [["[safe] Uses a remote word list.", "[defaulted] Lines end with a newline."], []] as const) {
+    const repoDir = await tempGitRepo();
+    const deps = withFakeBuild(depsWithSpec([...assumptions]), repoDir);
+    const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+    await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+    const st = await awaitingGate(repoDir, plan.run_id);
+    assert.deepEqual(st.risky_assumptions, []);
+    assert.deepEqual(st.spec_risky_assumptions, []);
+    assert.doesNotMatch(st.message, /from the spec/);
+    const started = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false }, deps);
+    assert.ok(!("refusal" in started) && started.status === "started", JSON.stringify(started));
+    await waitForJobs();
+  }
+});
+
+test("a build that had already begun before the pause resumes without a new prompt about the spec's risky assumptions", async () => {
+  const repoDir = await tempGitRepo();
+  const dispatched: number[] = [];
+  const base0 = depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]);
+  const deps: OsaToolDeps = { pipeline: { ...(base0.pipeline ?? {}), drive: { runDispatchFn: committingDispatcher(repoDir, dispatched) } } };
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const gate = await awaitingGate(repoDir, plan.run_id);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock" as const };
+  await startOsaBuild({ ...base, accept_risky_assumptions: true, stop_after_phase: 1 }, deps);
+  await waitForJobs();
+  assert.equal(await stateOf(repoDir, plan.run_id), "paused");
+
+  const resumed = await startOsaBuild({ ...base, accept_risky_assumptions: false }, deps);
+  assert.ok(!("refusal" in resumed) && resumed.status === "started", JSON.stringify(resumed));
+  await waitForJobs();
+  assert.equal(await stateOf(repoDir, plan.run_id), "finished");
+  assert.deepEqual(dispatched, [1, 2]);
+});
+
+test("a run waiting at the gate that was recorded before this change shows the spec's risky assumptions in osa_status, and osa_build needs them accepted", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  // The gate's TL;DR as the earlier version wrote it: the plan's items only.
+  const gateFile = `${repoDir}/.osa/runs/${plan.run_id}/mcp-gate.json`;
+  const old = JSON.parse(await readFile(gateFile, "utf8")) as { tldr: string[]; created_at: string };
+  await writeFile(gateFile, JSON.stringify({ ...old, tldr: old.tldr.filter((l) => !/from the spec/.test(l) && !/^\*\*Risky assumptions from the spec/.test(l)) }), "utf8");
+  const shown = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in shown) && shown.state === "awaiting_confirmation");
+  assert.deepEqual(shown.risky_assumptions, [SPEC_WORD_LIST]);
+  assert.match(shown.message, /\*\*Risky assumptions from the spec \(1\):\*\*\n {2}- 1\. \(from the spec\) \[risky\] Uses a remote word list\./);
+  assert.equal(st.spec_sha256, shown.spec_sha256);
+  const refused = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false }, deps);
+  assert.ok("refusal" in refused && /remain unaccepted/.test(refused.refusal), JSON.stringify(refused));
+  await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "cancel", accept_risky_assumptions: false }, deps);
+  await waitForJobs();
+});
+
+test("the spec's risky assumption survives an MCP server restart while the run waits: osa_status still lists it, and osa_build refuses until it is accepted", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const before = await awaitingGate(repoDir, plan.run_id);
+  forgetJobsAsIfRestarted();
+  const after = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in after) && after.state === "awaiting_confirmation", JSON.stringify(after));
+  assert.deepEqual(after.risky_assumptions, [SPEC_WORD_LIST]);
+  assert.match(after.message, /\(from the spec\) \[risky\] Uses a remote word list\./);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: before.spec_sha256 as string, decision: "lock" as const };
+  const refused = await startOsaBuild({ ...base, accept_risky_assumptions: false }, deps);
+  assert.ok("refusal" in refused && /remain unaccepted/.test(refused.refusal) && /from the spec/.test(refused.refusal), JSON.stringify(refused));
+  const released = await startOsaBuild({ ...base, accept_risky_assumptions: true }, deps);
+  assert.ok(!("refusal" in released) && released.status === "started", JSON.stringify(released));
+  await waitForJobs();
+  assert.equal(await stateOf(repoDir, plan.run_id), "finished");
+});
+
 test("osa_build's accept_cut_off_head: only a full lower-case commit id is accepted, and the tool description says it is for the person to set", () => {
   const base = { repo_dir: "/tmp/x", run_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6", spec_sha256: "a".repeat(64), decision: "lock" as const };
   const id = "0123456789abcdef0123456789abcdef01234567";
@@ -1612,4 +1867,165 @@ test("osa_build carries level and accept_light_risk through to the carried-on ru
   assert.equal(captured[0]?.level, "full");
   assert.equal(captured[0]?.acceptLightRisk, true);
   assert.equal(captured[0]?.acceptLightRiskBy, "mcp");
+});
+
+// ---- tags, the displayed text as a selector, one list everywhere, and a spec that changes while the run waits ----
+
+const SPEC_SAFE = "Lines end with a newline.";
+const SPEC_FOOTER = (runId: string, n: number): string =>
+  `**Spec assumptions tagged safe or defaulted:** ${String(n)} (not listed here; read them in runs/${runId}/spec/PHASE_1_SPEC.md). The tags were written by the spec author, and this check does not prove they are right.`;
+
+test("osa_status, the refusal and the accepted list agree: the spec's risky item is labelled from the spec, the footer counts the safe and defaulted items and names the file, and the displayed text is accepted", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`, `[safe] ${SPEC_SAFE}`, "[defaulted] Words are ASCII."]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  assert.ok(st.message.includes(`  - 1. (from the spec) [risky] ${SPEC_WORD_LIST}`), st.message);
+  assert.ok(st.message.includes(SPEC_FOOTER(plan.run_id, 2)), st.message);
+  assert.deepEqual(st.spec_risky_assumptions, [SPEC_WORD_LIST]);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock" as const };
+  const refused = await startOsaBuild({ ...base, accept_risky_assumptions: false }, deps);
+  assert.ok("refusal" in refused && refused.refusal.includes(`- (from the spec) [risky] ${SPEC_WORD_LIST}`), JSON.stringify(refused));
+  const released = await startOsaBuild({ ...base, accepted_assumptions: [`(from the spec) [risky] ${SPEC_WORD_LIST}`] }, deps);
+  assert.ok(!("refusal" in released) && released.status === "started", JSON.stringify(released));
+  await waitForJobs();
+  assert.equal(await stateOf(repoDir, plan.run_id), "finished");
+});
+
+test("a spec item with no tag is risky: osa_status lists it, and osa_build refuses it until it is accepted", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([SPEC_WORD_LIST, `[safe] ${SPEC_SAFE}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const st = await awaitingGate(repoDir, plan.run_id);
+  assert.deepEqual(st.spec_risky_assumptions, [SPEC_WORD_LIST]);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock" as const };
+  const refused = await startOsaBuild({ ...base, accept_risky_assumptions: false }, deps);
+  assert.ok("refusal" in refused && /remain unaccepted/.test(refused.refusal), JSON.stringify(refused));
+  await startOsaBuild({ ...base, decision: "cancel" }, deps);
+  await waitForJobs();
+});
+
+test("an old waiting run, saved before tags existed (untagged items in its file and its saved state): its items are risky, osa_status shows them, and osa_build needs them accepted", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`, `[safe] ${SPEC_SAFE}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  await awaitingGate(repoDir, plan.run_id);
+  const specPath = `${repoDir}/runs/${plan.run_id}/spec/PHASE_1_SPEC.md`;
+  await writeFile(specPath, (await readFile(specPath, "utf8")).replace(`- [risky] ${SPEC_WORD_LIST}`, `- ${SPEC_WORD_LIST}`).replace(`- [safe] ${SPEC_SAFE}`, `- ${SPEC_SAFE}`), "utf8");
+  const statePath = `${repoDir}/.osa/runs/${plan.run_id}/resume-state.json`;
+  const state = JSON.parse(await readFile(statePath, "utf8")) as { spec: { specAssumptions: string[] } };
+  state.spec.specAssumptions = [SPEC_WORD_LIST, SPEC_SAFE];
+  await writeFile(statePath, JSON.stringify(state), "utf8");
+  await writeSpecGate(repoDir, plan.run_id, (await gateHashes(repoDir, plan.run_id)).prd);
+  const st = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in st) && st.state === "awaiting_confirmation", JSON.stringify(st));
+  assert.deepEqual(st.spec_risky_assumptions, [SPEC_WORD_LIST, SPEC_SAFE], "an untagged item is risky too, so the old safe-looking line is listed");
+  assert.ok(st.message.includes(`(from the spec) [risky] ${SPEC_WORD_LIST}`), st.message);
+  const refused = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false }, deps);
+  assert.ok("refusal" in refused && /remain unaccepted/.test(refused.refusal), JSON.stringify(refused));
+  await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "cancel", accept_risky_assumptions: false }, deps);
+  await waitForJobs();
+});
+
+test("a spec edited while the run waits: osa_status says it changed and does not show the old list; the spec_sha256 from before the edit is refused and nothing is built", async () => {
+  const repoDir = await tempGitRepo();
+  const deps = withFakeBuild(depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]), repoDir);
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const before = await awaitingGate(repoDir, plan.run_id);
+  const specPath = `${repoDir}/runs/${plan.run_id}/spec/PHASE_1_SPEC.md`;
+  await writeFile(specPath, (await readFile(specPath, "utf8")).replace(`[risky] ${SPEC_WORD_LIST}`, `[safe] ${SPEC_WORD_LIST}`), "utf8");
+  const after = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in after) && /cannot be read|changed after it was approved/.test(after.message), JSON.stringify(after));
+  assert.ok(!("refusal" in after) && !after.message.includes("(from the spec) [risky]"), "the old list is not shown");
+  const refused = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: before.spec_sha256 as string, decision: "lock", accept_risky_assumptions: true }, deps);
+  assert.ok("refusal" in refused && /spec_sha256 does not match/.test(refused.refusal), JSON.stringify(refused));
+  assert.ok(!(await eventNames(repoDir, plan.run_id)).includes("build_started"), "nothing was built");
+  await cancelOsaRun({ repo_dir: repoDir, run_id: plan.run_id }, { waitMs: 1000 });
+  await waitForJobs();
+});
+
+test("a carried-on build's final summary lists the spec's risky assumption that the person accepted, labelled as from the spec", async () => {
+  const repoDir = await tempGitRepo();
+  const dispatched: number[] = [];
+  const base0 = depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]);
+  const deps: OsaToolDeps = { pipeline: { ...(base0.pipeline ?? {}), drive: { runDispatchFn: committingDispatcher(repoDir, dispatched) } } };
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const gate = await awaitingGate(repoDir, plan.run_id);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock" as const };
+  await startOsaBuild({ ...base, accept_risky_assumptions: true, stop_after_phase: 1 }, deps);
+  await waitForJobs();
+  await startOsaBuild({ ...base, accept_risky_assumptions: false }, deps);
+  await waitForJobs();
+  const done = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
+  assert.ok(!("refusal" in done) && (done.summary_markdown ?? "").includes(`- (you confirmed this risky one, from the spec) ${SPEC_WORD_LIST}`), !("refusal" in done) ? String(done.summary_markdown) : "");
+});
+
+test("a build paused, then lost to a server restart and carried on: nothing is asked again about the spec's risky item, and the final summary still lists it as accepted", async () => {
+  const repoDir = await tempGitRepo();
+  const dispatched: number[] = [];
+  const base0 = depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]);
+  const deps: OsaToolDeps = { pipeline: { ...(base0.pipeline ?? {}), drive: { runDispatchFn: committingDispatcher(repoDir, dispatched) } } };
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const gate = await awaitingGate(repoDir, plan.run_id);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock" as const };
+  await startOsaBuild({ ...base, accept_risky_assumptions: true, stop_after_phase: 1 }, deps);
+  await waitForJobs();
+  forgetJobsAsIfRestarted();
+  const paused = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in paused) && paused.state === "paused", JSON.stringify(paused));
+  const carried = await startOsaBuild({ ...base, accept_risky_assumptions: false }, deps);
+  assert.ok(!("refusal" in carried) && carried.status === "started", JSON.stringify(carried));
+  await waitForJobs();
+  const done = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
+  assert.ok(!("refusal" in done) && (done.summary_markdown ?? "").includes(`- (you confirmed this risky one, from the spec) ${SPEC_WORD_LIST}`), !("refusal" in done) ? String(done.summary_markdown) : "");
+  const names = await eventNames(repoDir, plan.run_id);
+  assert.equal(names.filter((n) => n === "run_resumed").length, 1, "the build went through the resume path");
+  assert.equal(names.filter((n) => n === "spec_written").length, 1, "the spec was not written again");
+});
+
+test("a build that errored in phase 1 and is carried on: nothing is asked again about the spec's risky item, and the final summary still lists it as accepted", async () => {
+  const repoDir = await tempGitRepo();
+  const git = (...args: string[]): string => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+  let failPhase1 = true;
+  const runDispatchFn = (async (rc: { spec_path: string; phase: number; is_final_phase: boolean }) => {
+    const dir = rc.spec_path.slice(0, rc.spec_path.lastIndexOf("/") + 1);
+    await mkdir(`${repoDir}/${dir}`, { recursive: true });
+    if (rc.phase === 1 && failPhase1) {
+      await writeFile(`${repoDir}/partial-phase1.txt`, "partial phase 1 work\n", "utf8");
+      git("add", "-A");
+      git("commit", "-q", "-m", "phase 1 partial work");
+      return { ok: false, exitCode: 1, turns: [], halt: null, problems: ["phase 1 dispatch failed"], warnings: [] };
+    }
+    await writeFile(`${repoDir}/work-phase${String(rc.phase)}.txt`, `phase ${String(rc.phase)} done\n`, "utf8");
+    await writeFile(rc.is_final_phase ? `${repoDir}/BUILD_COMPLETE.md` : `${repoDir}/${dir}PHASE_${String(rc.phase + 1)}_SPEC.md`, "x\n", "utf8");
+    git("add", "-A");
+    git("commit", "-q", "-m", `phase ${String(rc.phase)} work`);
+    return { ok: true, exitCode: 0, turns: [], halt: null, problems: [], warnings: [] };
+  }) as never;
+  const base0 = depsWithSpec([`[risky] ${SPEC_WORD_LIST}`]);
+  const deps: OsaToolDeps = { pipeline: { ...(base0.pipeline ?? {}), drive: { runDispatchFn } } };
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const gate = await awaitingGate(repoDir, plan.run_id);
+  const base = { repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock" as const };
+  const approved = await startOsaBuild({ ...base, accept_risky_assumptions: true }, deps);
+  assert.ok(!("refusal" in approved) && approved.status === "started", JSON.stringify(approved));
+  await waitForJobs();
+  assert.equal(await stateOf(repoDir, plan.run_id), "stopped", "the build errored in phase 1");
+
+  failPhase1 = false;
+  const carried = await startOsaBuild({ ...base, accept_risky_assumptions: false }, deps);
+  assert.ok(!("refusal" in carried) && carried.status === "started", JSON.stringify(carried));
+  await waitForJobs();
+  const done = await osaRunStatus({ repo_dir: repoDir, run_id: plan.run_id });
+  assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
+  assert.ok(!("refusal" in done) && (done.summary_markdown ?? "").includes(`- (you confirmed this risky one, from the spec) ${SPEC_WORD_LIST}`), !("refusal" in done) ? String(done.summary_markdown) : "");
 });

@@ -27,6 +27,7 @@ import { sha256File, sha256String } from "../../util/hash.ts";
 import { isReusableSpec } from "../../osa/progress.ts";
 import { NOT_STARTED_FINAL_STATE, classifyErroredBuild } from "../../osa/errored-build.ts";
 import { resolveAssumptions } from "../../osa/assumptions.ts";
+import { readApprovedSpecAssumptions, specOnlyRisky, withSpecApprovalLines, withoutSpecApprovalLines } from "../../osa/spec-risky.ts";
 import { PrdLockRecord, prdLockRecordPath } from "../../osa/lock.ts";
 import { readProcessLevel, switchLevelAtGate } from "../../osa/process-level.ts";
 import type { ProcessLevel } from "../../osa/process-level.ts";
@@ -110,7 +111,7 @@ export const BuildInput = z.strictObject({
   spec_sha256: z.string().regex(/^[0-9a-f]{64}$/),
   /** "lock" = the person approved this spec and the build may start; "cancel" = they did not. */
   decision: z.enum(["lock", "cancel"]),
-  /** Required to be true when the plan lists risky assumptions: only after the person has read and accepted each one. */
+  /** Required to be true when the plan or the spec lists risky assumptions: only after the person has read and accepted each one. */
   accept_risky_assumptions: z.boolean().default(false),
   accepted_assumptions: z.array(z.union([z.number().int().min(1), z.string().min(1)])).default([]),
   assumption_corrections: z.array(z.strictObject({ target: z.union([z.number().int().min(1), z.string().min(1)]), correction: z.string().trim().min(1) })).default([]),
@@ -200,8 +201,10 @@ export const StatusOutput = z.strictObject({
   tldr: z.array(z.string()).nullable(),
   /** The spec-gate hash (64 hex), null until the spec is complete. */
   spec_sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
-  /** Risky assumptions from the locked PRD, empty array when not applicable. */
+  /** Risky assumptions to decide, empty array when not applicable: the plan's (the locked PRD) first, then the spec's own (see spec_risky_assumptions). */
   risky_assumptions: z.array(z.string()),
+  /** The part of risky_assumptions that comes from the approved spec, not the plan (the same texts, labelled as from the spec). Absent when not awaiting a decision. */
+  spec_risky_assumptions: z.array(z.string()).optional(),
   /** Defaulted assumptions (from unanswered recommended questions), empty array when not applicable. */
   defaulted_assumptions: z.array(z.string()),
   /** The seats this run resolved (provider and model), null before any stage has started. */
@@ -226,6 +229,7 @@ export const BUILD_TOOL_DESCRIPTION =
   "assumptions first) and call this only on their explicit yes. If risky assumptions are present, set accept_risky_assumptions to true only after the " +
   "person has read and accepted each one: never set accept_risky_assumptions yourself. decision \"cancel\" stops the run without building. Also works after the MCP server restarted, when osa_status still shows awaiting_confirmation at stage spec: the run is carried on from its saved spec. And it carries on a build that was interrupted part-way (osa_status says so and gives the spec_sha256): finished phases are kept. It also carries on a build that stopped with an error " +
   "after at least one phase finished, and one that is paused (osa_status says so and gives the spec_sha256; a run stopped with osa_cancel stays final). " +
+  "The risky list is the plan's risky assumptions, then the spec's own risky ones (numbered after them and labelled from the spec); osa_status lists both, and accept_risky_assumptions covers both. " +
   "Risky assumptions can be decided one at a time instead of all at once: accepted_assumptions lists the ones the person accepted, each by its 1-based number in the " +
   "risky list or by its exact text, and assumption_corrections gives {target, correction} for ones the person corrects (the correction overrides the assumption for the " +
   "whole build and also counts as accepting it); a selector that matches nothing refuses the call and nothing is built. Set these only from what the person said. " +
@@ -562,7 +566,7 @@ async function cancelledResumableState(repoDir: string, runId: string): Promise<
  * Starts the pipeline for a run as a background job of this process and records its result when it ends. With `resume`, the pipeline skips intake,
  * research and spec and carries on from the post-spec gate using the state saved there (see osa/resume-state.ts).
  */
-function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly resumeSessionId?: string; readonly resumeAcceptHead?: string; readonly level?: "full"; readonly acceptLightRisk?: boolean; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
+function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly resumeSessionId?: string; readonly resumeAcceptHead?: string; readonly approvedSpecSha256?: string; readonly level?: "full"; readonly acceptLightRisk?: boolean; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
   const run = a.deps.run ?? runOsaCommand;
   const startedAt = new Date().toISOString();
   const resultPath = `${runDir(a.repoDir, a.runId)}/mcp-result.json`;
@@ -584,6 +588,7 @@ function launchRunJob(a: { readonly repoDir: string; readonly runId: string; rea
         build: true,
         fromDraft: true,
         ...(a.resume ? { fromSpec: true } : {}),
+        ...(a.approvedSpecSha256 !== undefined ? { approvedSpecSha256: a.approvedSpecSha256 } : {}),
         ...(a.resumeBuild === true ? { resumeBuild: true } : {}),
         ...(a.resumeSessionId !== undefined ? { resumeSessionId: a.resumeSessionId } : {}),
         ...(a.resumeAcceptHead !== undefined ? { resumeAcceptHead: a.resumeAcceptHead } : {}),
@@ -683,6 +688,18 @@ async function savedRunState(repoDir: string, runId: string, buildBegun: boolean
     return null;
   }
   return state;
+}
+
+/**
+ * The spec's own risky assumptions of a run waiting at the gate, read from its approved spec file (the bytes the spec-gate hashed), checked against the
+ * list the run saved, and the ones the plan's list does not already carry. With no saved state the file alone is read. Unreadable is refused by osa_build
+ * and said by osa_status. Never throws.
+ */
+async function specRiskyForRun(repoDir: string, runId: string, planRisky: readonly string[]): Promise<{ readonly kind: "ok"; readonly specOnly: string[]; readonly specPath: string; readonly safeOrDefaulted: number; readonly sha256: string | null } | { readonly kind: "unreadable"; readonly reason: string }> {
+  const state = await readResumeState(repoDir, runId);
+  const read = await readApprovedSpecAssumptions(repoDir, runId, state?.spec.specAssumptions ?? null);
+  if (read.kind === "unreadable") return read;
+  return { kind: "ok", specOnly: specOnlyRisky(planRisky, read.value.risky), specPath: read.value.specPath, safeOrDefaulted: read.value.safeOrDefaulted, sha256: read.value.sha256 };
 }
 
 // ---- osa_spec -------------------------------------------------------------------------------------------------------------------
@@ -794,11 +811,19 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
   } catch {
     return { refusal: `The plan file for run ${input.run_id} is missing, so its risky assumptions cannot be checked. Nothing was built.` };
   }
-  const resolved = resolveAssumptions(risky, { acceptAll: input.accept_risky_assumptions ?? false, accepted: input.accepted_assumptions ?? [], corrections: input.assumption_corrections ?? [] });
+  // The spec's own risky assumptions are decided at the same gate, after the plan's. A build that had already begun is not asked about them again.
+  const specRisky = gate !== undefined || resumed !== null ? await specRiskyForRun(input.repo_dir, input.run_id, risky) : { kind: "ok" as const, specOnly: [] as string[], specPath: "", safeOrDefaulted: 0, sha256: null };
+  if (specRisky.kind === "unreadable") return { refusal: `The spec's risky assumptions cannot be read, so they cannot be decided: ${specRisky.reason}. Nothing was built.` };
+  const specOnly = specRisky.specOnly;
+  const allRisky = [...risky, ...specOnly];
+  const resolved = resolveAssumptions(allRisky, { acceptAll: input.accept_risky_assumptions ?? false, accepted: input.accepted_assumptions ?? [], corrections: input.assumption_corrections ?? [] });
   // Nothing the person said is silently dropped: a selector that matches nothing (a typo, a stale number), is ambiguous, or a second different correction
   // of one item refuses the lock, whether or not every item is otherwise accepted.
   if (resolved.problems.length > 0) return { refusal: `Some of the assumption decisions cannot be applied:\n${resolved.problems.map((p) => `- ${p}`).join("\n")}\nNothing was built. Fix them and call osa_build again.` };
-  if (risky.length > 0 && !resolved.satisfied) return { refusal: `The plan has risky assumption(s) that remain unaccepted:\n${resolved.unaccepted.map((a) => `- ${a}`).join("\n")}\nShow them, and call osa_build again accepting or correcting each item.` };
+  if (allRisky.length > 0 && !resolved.satisfied) {
+    const listed = resolved.unaccepted.map((a) => `- ${specOnly.includes(a) ? `(from the spec) [risky] ${a}` : a}`);
+    return { refusal: `The plan or the spec has risky assumption(s) that remain unaccepted:\n${listed.join("\n")}\nShow them, and call osa_build again accepting or correcting each item.` };
+  }
   // A correction holds for the whole build, so what an earlier call gave is kept and merged with this call's (a correction of the same assumption replaces
   // the earlier text). It is written only once the call is going ahead, so a refused call leaves nothing behind.
   const corrections = mergeCorrections(await readStoredCorrections(input.repo_dir, input.run_id), resolved.corrections);
@@ -820,7 +845,7 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     if (erroredBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.errored.json`);
     if (pausedBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.paused.json`);
     await writeStoredCorrections(input.repo_dir, input.run_id, corrections);
-    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, ...(input.session_id !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeSessionId: input.session_id } : {}), ...(input.accept_cut_off_head !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeAcceptHead: input.accept_cut_off_head } : {}), acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), ...(input.level === "full" ? { level: "full" as const } : {}), ...(input.accept_light_risk === true ? { acceptLightRisk: true } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
+    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, ...(resumed !== null && specRisky.sha256 !== null ? { approvedSpecSha256: specRisky.sha256 } : {}), resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, ...(input.session_id !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeSessionId: input.session_id } : {}), ...(input.accept_cut_off_head !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeAcceptHead: input.accept_cut_off_head } : {}), acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), ...(input.level === "full" ? { level: "full" as const } : {}), ...(input.accept_light_risk === true ? { acceptLightRisk: true } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
   }
   const finishedBefore = resumedBuild !== null ? await lastFinishedPhase(input.repo_dir, input.run_id) : (erroredBuild?.lastFinished ?? pausedBuild?.lastFinished ?? 0);
   const buildCarriedOn = resumedBuild !== null || erroredBuild !== null || pausedBuild !== null;
@@ -1008,17 +1033,24 @@ async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOut
         // no prd yet
       }
 
+      // The spec's own risky assumptions join the plan's, the same list osa_build decides on (see specRiskyForRun).
+      const specRisky = await specRiskyForRun(input.repo_dir, runId, risky);
+      const specOnly = specRisky.kind === "ok" ? specRisky.specOnly : [];
+      const shownTldr = specRisky.kind === "ok" ? withSpecApprovalLines(tldr, { planCount: risky.length, specOnly, specPath: specRisky.specPath, safeOrDefaulted: specRisky.safeOrDefaulted }) : withoutSpecApprovalLines(tldr);
+      const unreadable = specRisky.kind === "unreadable" ? `\n\nThe spec's risky assumptions cannot be read (${specRisky.reason}), so osa_build will refuse until that is fixed.` : "";
+
       return {
         run_id: runId,
         state: "awaiting_confirmation",
         stage: "spec",
-        message: (restarted !== null ? "The server was restarted since this spec was written; its research and spec were kept, so approving it carries on without repeating them.\n\n" : "") + tldr.join("\n"),
+        message: (restarted !== null ? "The server was restarted since this spec was written; its research and spec were kept, so approving it carries on without repeating them.\n\n" : "") + shownTldr.join("\n") + unreadable,
         recent_events: recent,
         report: null,
         summary_markdown: null,
-        tldr,
+        tldr: shownTldr,
         spec_sha256: specSha256,
-        risky_assumptions: risky,
+        risky_assumptions: [...risky, ...specOnly],
+        spec_risky_assumptions: specOnly,
         defaulted_assumptions: defaulted,
       };
     } catch {

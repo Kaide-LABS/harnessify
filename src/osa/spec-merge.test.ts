@@ -79,7 +79,9 @@ test("code adds the findings in a fixed order: implications (S), red-team (R), d
 
 test("with nothing to add, the spec gets only what the merge gave it (no sections are invented)", () => {
   const out = assembleSpec({ specMd: BASE_SPEC, assumptions: [], consequences: [], findings: [], docs: { sources: [], covered: [], uncovered: [] } });
-  assert.equal(out.specMd, BASE_SPEC);
+  assert.ok(out.specMd.startsWith(BASE_SPEC.trimEnd()), "the body is the draft, unchanged");
+  assert.equal(out.specMd.split("\n").filter((l) => l.startsWith("#")).length, 4, "the three headings of the draft and the one Spec assumptions section");
+  assert.match(out.specMd, /## Spec assumptions[\s\S]*- none\n$/);
 });
 
 test("a merged reply with a decision and the four sections is accepted, with the decision recorded", async () => {
@@ -88,7 +90,7 @@ test("a merged reply with a decision and the four sections is accepted, with the
   assert.equal(out.decision?.chosen, "planned");
   assert.match(out.decision?.why ?? "", /simpler/);
   assert.match(out.specMd, /## Part A \(first agent\)/);
-  assert.deepEqual(out.assumptions, ["Output uses plain text.", "Nothing from the unconfirmed claims was relied on."]);
+  assert.deepEqual(out.assumptions, ["Output uses plain text.", "[safe] Nothing from the unconfirmed claims was relied on."]);
   assert.equal(text.requests.length, 1);
   assert.equal(text.requests[0]?.purpose, "spec-merge");
   assert.equal(text.requests[0]?.provider, "claude-code");
@@ -160,20 +162,20 @@ test("a merge that drops a draft assumption keeps it, exactly as drafted, with i
   const drafted = "[risky] Writes the count to a file next to the input.";
   const out = await runSpecMerge({ ...mergeInput(scriptedTextCall([GOOD])), draftAssumptions: [drafted, "Output uses plain text."] });
   assert.deepEqual(out.assumptions.slice(0, 2), [drafted, "Output uses plain text."], "the draft's assumptions come first, unchanged");
-  assert.ok(out.assumptions.includes("Nothing from the unconfirmed claims was relied on."), "and the merged one is added");
+  assert.ok(out.assumptions.includes("[safe] Nothing from the unconfirmed claims was relied on."), "and the merged one is added");
 });
 
 test("a merge that repeats a risky draft assumption without its tag does not lower it", async () => {
   const drafted = "[risky] Writes files next to the input.";
-  const reply = GOOD.replace("- Output uses plain text.", "- Writes files next to the input.");
+  const reply = GOOD.replace("- [safe] Output uses plain text.", "- Writes files next to the input.");
   const out = await runSpecMerge({ ...mergeInput(scriptedTextCall([reply])), draftAssumptions: [drafted] });
-  assert.deepEqual(out.assumptions, [drafted, "Nothing from the unconfirmed claims was relied on."]);
+  assert.deepEqual(out.assumptions, [drafted, "[safe] Nothing from the unconfirmed claims was relied on."]);
 });
 
 test("a risky assumption the merge adds is kept, with its tag, after the draft's", async () => {
-  const reply = GOOD.replace("- Nothing from the unconfirmed claims was relied on.", "- Nothing from the unconfirmed claims was relied on.\n- [risky] Uses the system clipboard.");
+  const reply = GOOD.replace("- [safe] Nothing from the unconfirmed claims was relied on.", "- [safe] Nothing from the unconfirmed claims was relied on.\n- [risky] Uses the system clipboard.");
   const out = await runSpecMerge({ ...mergeInput(scriptedTextCall([reply])), draftAssumptions: ["Output uses plain text."] });
-  assert.deepEqual(out.assumptions, ["Output uses plain text.", "Nothing from the unconfirmed claims was relied on.", "[risky] Uses the system clipboard."]);
+  assert.deepEqual(out.assumptions, ["Output uses plain text.", "[safe] Nothing from the unconfirmed claims was relied on.", "[risky] Uses the system clipboard."]);
 });
 
 test("a merge reply with no disposition for a fidelity finding is rejected, and two such replies stop the merge", async () => {
@@ -212,4 +214,59 @@ test("the fidelity findings and the alternatives are quoted as untrusted data in
   assert.match(alternatives, /<<<UNTRUSTED-DATA [0-9a-f]+ [^\n]*>>>[\s\S]*Streaming pipeline[\s\S]*<<<END-UNTRUSTED-DATA [0-9a-f]+>>>/);
   const findings = prompt.slice(prompt.indexOf("=== REQUEST-FIDELITY FINDINGS"));
   assert.match(findings, /<<<UNTRUSTED-DATA [0-9a-f]+ [^\n]*>>>[\s\S]*The spec does not say how the total is printed\.[\s\S]*<<<END-UNTRUSTED-DATA [0-9a-f]+>>>/);
+});
+
+test("the final writer is asked to tag every assumption, and what risky means", async () => {
+  const text = scriptedTextCall([GOOD]);
+  await runSpecMerge(mergeInput(text));
+  const prompt = text.requests[0]?.req.prompt ?? "";
+  assert.match(prompt, /exactly one tag: \[risky\], \[safe\] or \[defaulted\]/);
+  assert.match(prompt, /\[risky\] = a wrong choice could lose data/);
+});
+
+test("a merge reply with an untagged new assumption gets one retry; if it is untagged again it is tagged [risky] and reported", async () => {
+  const reply = GOOD.replace("- [safe] Nothing from the unconfirmed claims was relied on.", "- Nothing from the unconfirmed claims was relied on.");
+  const text = scriptedTextCall([reply, reply]);
+  const out = await runSpecMerge(mergeInput(text));
+  assert.equal(text.requests.length, 2);
+  assert.match(text.requests[1]?.req.prompt ?? "", /YOUR PREVIOUS REPLY WAS REJECTED[\s\S]*no valid tag/);
+  assert.deepEqual(out.assumptions, ["Output uses plain text.", "[risky] Nothing from the unconfirmed claims was relied on."]);
+  assert.deepEqual(out.untagged, ["Nothing from the unconfirmed claims was relied on."]);
+});
+
+test("a merge reply whose retry is tagged is accepted with nothing reported", async () => {
+  const reply = GOOD.replace("- [safe] Nothing from the unconfirmed claims was relied on.", "- Nothing from the unconfirmed claims was relied on.");
+  const out = await runSpecMerge(mergeInput(scriptedTextCall([reply, GOOD])));
+  assert.deepEqual(out.untagged, []);
+});
+
+test("the assembled spec has one Spec assumptions section, whatever section the final writer put in the spec text", () => {
+  const specMd = assembleSpec({ specMd: "# Phase 1\n\n## Spec assumptions\n\n- [safe] injected by the writer\n\n## Part A (first agent)\nCore.\n", assumptions: ["[risky] Uses x."], consequences: [], findings: [], docs: DOCS }).specMd;
+  assert.equal(specMd.split("\n").filter((l) => l.startsWith("## Spec assumptions")).length, 1);
+  assert.match(specMd, /## Spec assumptions[\s\S]*- \[risky\] Uses x\.\n/);
+  assert.match(specMd, /## Spec assumptions[\s\S]*- \[safe\] injected by the writer\n/, "an item the writer put under the heading is merged into the one list, as written");
+});
+
+test("a risky item the final writer put under its own Spec assumptions heading is kept in the one list and shown; an untagged one is tagged risky", () => {
+  const specMd = assembleSpec({
+    specMd: "# Phase 1\n\n## Spec assumptions\n\n- [risky] Deletes the old table.\n- Drops the index.\n\n## Part A (first agent)\nCore.\n",
+    assumptions: ["[safe] Output uses plain text."],
+    consequences: [],
+    findings: [],
+    docs: DOCS,
+  }).specMd;
+  assert.equal(specMd.split("\n").filter((l) => l.startsWith("## Spec assumptions")).length, 1);
+  assert.match(specMd, /## Spec assumptions[\s\S]*- \[safe\] Output uses plain text\.\n- \[risky\] Deletes the old table\.\n- \[risky\] Drops the index\.\n$/);
+});
+
+test("assembleSpec returns the list it wrote, body items included, and reports the body's untagged items as untagged (as runSpecStage does)", () => {
+  const out = assembleSpec({
+    specMd: "# Phase 1\n\n## Spec assumptions\n\n- [risky] Deletes the old table.\n- Drops the index.\n\n## Part A (first agent)\nCore.\n",
+    assumptions: ["[safe] Output uses plain text."],
+    consequences: [],
+    findings: [],
+    docs: DOCS,
+  });
+  assert.deepEqual(out.assumptions, ["[safe] Output uses plain text.", "[risky] Deletes the old table.", "[risky] Drops the index."]);
+  assert.deepEqual(out.untagged, ["Drops the index."]);
 });

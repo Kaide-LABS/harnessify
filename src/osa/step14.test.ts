@@ -230,3 +230,10 @@ test("REGRESSION (first live run): every executor context carries the turn rules
   const r = await runStep14(args);
   assert.ok((await readFile(`${repoDir}/${r.executorContextPath}`, "utf8")).includes(TURN_RULES), "later phases get them too");
 });
+
+test("the builder note says a correction overrides the matching assumption in the plan or the spec, since the spec's items can be corrected too (N3)", async () => {
+  const { assumptionCorrectionBlock } = await import("./step14.ts");
+  const block = assumptionCorrectionBlock([{ assumption: "Uses x.", correction: "Uses y." }]);
+  assert.match(block, /these override the matching assumption in the plan or the spec/);
+  assert.doesNotMatch(block, /override the matching assumption in the plan:/);
+});

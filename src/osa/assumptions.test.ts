@@ -119,3 +119,26 @@ test("a clean decision has no problems", () => {
   const r = resolveAssumptions(RISKY, { ...NONE, accepted: [1], corrections: [{ target: 2, correction: "c" }] });
   assert.deepEqual(r.problems, []);
 });
+
+test("the displayed text of a spec item, '(from the spec) [risky] text', is accepted as a text selector, as well as the bare text (N4)", () => {
+  const withSpec = ["plan risk", "Uses a remote word list."];
+  const shown = resolveAssumptions(withSpec, { ...NONE, accepted: ["(from the spec) [risky] Uses a remote word list."] });
+  assert.deepEqual(shown.problems, []);
+  assert.deepEqual(shown.unaccepted, ["plan risk"]);
+  const corrected = resolveAssumptions(withSpec, { ...NONE, corrections: [{ target: "(from the spec) [risky] Uses a remote word list.", correction: "use a bundled list" }] });
+  assert.deepEqual(corrected.corrections, [{ assumption: "Uses a remote word list.", correction: "use a bundled list" }]);
+  assert.deepEqual(corrected.problems, []);
+});
+
+test("a displayed text that matches two identical items is still ambiguous and accepts nothing", () => {
+  const dup = ["Uses x.", "Uses x."];
+  const r = resolveAssumptions(dup, { ...NONE, accepted: ["(from the spec) [risky] Uses x."] });
+  assert.equal(r.satisfied, false);
+  assert.match(r.problems.join("\n"), /ambiguous/);
+  assert.deepEqual(r.acceptedTexts, []);
+});
+
+test("a displayed text that matches no item is refused, not guessed", () => {
+  const r = resolveAssumptions(["Uses x."], { ...NONE, accepted: ["(from the spec) [risky] Uses y."] });
+  assert.match(r.problems.join("\n"), /matches no risky assumption/);
+});

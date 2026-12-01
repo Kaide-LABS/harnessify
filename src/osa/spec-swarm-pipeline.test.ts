@@ -17,7 +17,7 @@ import { FAKE_SPEC_REPLY, fakeModel, researchFetch, tempGitRepo } from "./fixtur
 import type { Recorded } from "./fixtures.test.ts";
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
-const GOLDEN_SPEC_GATE_SHA = "9383f51b8f846e06ecc92f7efc7a450ff5c963239b1849f363daae9368867c60";
+const GOLDEN_SPEC_GATE_SHA = "3c33f72ebb8212a7d67e9506aa6d96f118101283eb9d189e5259094ec0ca99b6";
 const GOLDEN_PURPOSES = [
   "intake",
   "github-lookup-summary",
@@ -42,7 +42,7 @@ const NO_POOL_EVENTS: string[] = [
 const FIDELITY_FINDING = JSON.stringify({ findings: [{ kind: "missing", requirement: "Count words", detail: "The spec does not say how the total is printed." }] });
 const MERGED = ["=== ARCHITECTURE_DECISION ===", "Chosen: planned", "Why: The planned architecture is simpler and meets every criterion.", "=== FIDELITY_DISPOSITIONS ===", "F1: addressed: Behaviour section, the total is printed on its own line.", FAKE_SPEC_REPLY].join("\n");
 const RISKY_ADDED = "[risky] Writes the count to a file next to the input.";
-const MERGED_RISKY = MERGED.replace("- Nothing from the unconfirmed claims was relied on.", `- Nothing from the unconfirmed claims was relied on.\n- ${RISKY_ADDED}`);
+const MERGED_RISKY = MERGED.replace("- [safe] Nothing from the unconfirmed claims was relied on.", `- [safe] Nothing from the unconfirmed claims was relied on.\n- ${RISKY_ADDED}`);
 
 function io(choices: LockChoice[]): LockIO {
   const q = [...choices];
@@ -252,6 +252,17 @@ test("with a pool, the fidelity dispositions are saved in the spec-swarm folder,
   assert.deepEqual(saved.map((d) => [d.requirement, d.disposition]), [["Count words", "rejected"]]);
 });
 
+test("with a pool, a risky assumption the merge added is refused at an unattended gate (--yes) until --accept-risky, and it is named in the refusal", async () => {
+  const repoDir = await tempGitRepo();
+  const model = swarmModel({ merge: [MERGED_RISKY] });
+  const report = await runOsaCommand({ prompt: PROMPT, files: [], repoDir, yes: true, json: false, build: true }, deps({ config: poolConfig(), textCall: model.call }));
+  assert.equal(report.ok, false);
+  assert.equal(report.exit_code, ExitCode.PRD_LOCK_REFUSED);
+  assert.equal(report.build, null, "no build was started");
+  assert.match(report.problems.join("\n"), /1 risky assumption\(s\) need review \(1 from the spec\)/);
+  assert.ok(report.problems.join("\n").includes(`- (from the spec) ${RISKY_ADDED}`), "the refusal names the risky item the merge added, labelled as from the spec");
+});
+
 test("with a pool, the approval summary, the saved run state, the report and memory all use the merged assumptions, and a risky one the merge added is shown", async () => {
   const repoDir = await tempGitRepo();
   const model = swarmModel({ merge: [MERGED_RISKY] });
@@ -262,9 +273,45 @@ test("with a pool, the approval summary, the saved run state, the report and mem
   assert.match(tldr, /3 decision\(s\) logged/, "the approval summary counts the final assumptions");
   assert.match(tldr, /\[risky\] Writes the count to a file next to the input\./, "the risky one the merge added is shown in the approval summary");
   const state = JSON.parse(await readFile(`${repoDir}/.osa/runs/${RUN_ID}/resume-state.json`, "utf8")) as { spec: { specAssumptions: string[] } };
-  assert.deepEqual(state.spec.specAssumptions, ["Output uses plain text.", "Nothing from the unconfirmed claims was relied on.", RISKY_ADDED]);
+  assert.deepEqual(state.spec.specAssumptions, ["[safe] Output uses plain text.", "[safe] Nothing from the unconfirmed claims was relied on.", RISKY_ADDED]);
   const spec = await readFile(`${repoDir}/runs/${RUN_ID}/spec/PHASE_1_SPEC.md`, "utf8");
   assert.match(spec, /^## Spec assumptions$[\s\S]*\[risky\] Writes the count to a file next to the input\./m);
   const memory = await readFile(`${repoDir}/.osa/memory/decisions.md`, "utf8");
   assert.match(memory, /Spec decision: \[risky\] Writes the count to a file next to the input\./);
+});
+
+test("with a pool, a risky item and an untagged one the final writer put under its own Spec assumptions heading in the body reach every output: the file, the saved state, the merge notes, memory, the events, the summary and the warnings", async () => {
+  const repoDir = await tempGitRepo();
+  const BODY_RISKY = "[risky] Drops the index.";
+  const withBody = MERGED.replace("## Part A (first agent)", `## Spec assumptions\n\n- ${BODY_RISKY}\n- Keeps the old file.\n\n## Part A (first agent)`);
+  const model = swarmModel({ merge: [withBody] });
+  const events = new MemoryEventSink(RUN_ID);
+  const report = await runOsaCommand({ prompt: PROMPT, files: [], repoDir, yes: true, json: false, build: false }, deps({ config: poolConfig(), textCall: model.call, events }));
+  assert.equal(report.ok, true, report.problems.join(" | "));
+
+  const spec = await readFile(`${repoDir}/runs/${RUN_ID}/spec/PHASE_1_SPEC.md`, "utf8");
+  assert.equal(spec.split("\n").filter((l) => l.startsWith("## Spec assumptions")).length, 1, "one section");
+  assert.match(spec, /^- \[risky\] Drops the index\.$/m);
+  assert.match(spec, /^- \[risky\] Keeps the old file\.$/m, "the untagged body item is tagged risky in the file");
+
+  const state = JSON.parse(await readFile(`${repoDir}/.osa/runs/${RUN_ID}/resume-state.json`, "utf8")) as { spec: { specAssumptions: string[] } };
+  assert.ok(state.spec.specAssumptions.includes(BODY_RISKY), "the saved state carries the body item");
+  assert.ok(state.spec.specAssumptions.includes("[risky] Keeps the old file."), "and the untagged body item, tagged");
+
+  const merge = JSON.parse(await readFile(`${repoDir}/runs/${RUN_ID}/spec-swarm/merge.json`, "utf8")) as { assumptions: string[] };
+  assert.deepEqual(merge.assumptions, state.spec.specAssumptions, "the merge notes match the spec and the saved state");
+
+  assert.ok(events.names().includes("spec_assumption"));
+  const emitted = events.events.filter((e) => e.event === "spec_assumption").map((e) => e.data.text);
+  assert.ok(emitted.includes(BODY_RISKY), "the body item is an event");
+
+  assert.equal(report.spec?.assumptions, 4, "the report counts the draft's two, the merged one and the body's two");
+  const tldr = (report.tldr ?? []).join("\n");
+  assert.match(tldr, /4 decision\(s\) logged/, "the approval summary counts the body items");
+  assert.match(tldr, /\[risky\] Drops the index\./, "the body risky item is shown in the approval summary");
+
+  const memory = await readFile(`${repoDir}/.osa/memory/decisions.md`, "utf8");
+  assert.match(memory, /Spec decision: \[risky\] Drops the index\./);
+
+  assert.ok(report.warnings.some((w) => /1 assumption\(s\) without a risk tag/.test(w) && /"Keeps the old file\."/.test(w)), "the untagged body item is warned, as runSpecStage warns it");
 });

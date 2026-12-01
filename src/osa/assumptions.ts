@@ -10,6 +10,9 @@
 // from the baby PRD exactly as it does today and hands them in; it then uses `satisfied`/`unaccepted` to gate the build and `acceptedTexts`/
 // `corrections` for the events, the run report and the authoritative builder context.
 
+/** How a spec's own risky item is written where the person sees it, before its text: a text selector may use this form as well as the bare text. */
+export const FROM_SPEC_DISPLAY = "(from the spec) [risky] ";
+
 /** The person's correction of one assumption: `target` names it by 1-based index in the risky list OR by its exact text; `correction` is the amending text. */
 export interface AssumptionCorrection {
   readonly target: number | string;
@@ -50,9 +53,11 @@ function resolveTargetIndex(risky: readonly string[], target: number | string): 
     const i = target - 1; // targets are 1-based over the plan's risky list
     return Number.isInteger(target) && i >= 0 && i < risky.length ? i : -1;
   }
-  const first = risky.indexOf(target); // exact string equality only
+  // Exact string equality only, after the display prefix of a spec item is dropped: the bare text and the text as shown both name the item.
+  const bare = target.startsWith(FROM_SPEC_DISPLAY) ? target.slice(FROM_SPEC_DISPLAY.length) : target;
+  const first = risky.indexOf(bare);
   if (first < 0) return -1;
-  return risky.indexOf(target, first + 1) >= 0 ? -2 : first;
+  return risky.indexOf(bare, first + 1) >= 0 ? -2 : first;
 }
 
 /** How a selector reads in a refusal message. */

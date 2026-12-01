@@ -44,11 +44,13 @@ import { assertPrdUnchanged, autoLockBabyPrd, exitCodeForLockOutcome, gateIoFrom
 import type { LockIO, LockOutcome, GateIO, GateMode } from "./lock.ts";
 import { makeTerminalGateIO, makeTerminalNudgeIO, NUDGE_TEXT } from "./terminal.ts";
 import type { NudgeIO } from "./terminal.ts";
-import { writeSpecGate, verifyApprovedSpecIntact, verifySpecGate } from "./spec-gate.ts";
+import { changedApprovedSpecFiles, writeSpecGate, verifyApprovedSpecIntact, verifySpecGate } from "./spec-gate.ts";
 import type { SpecGateRecord } from "./spec-gate.ts";
 import { planBuildResume } from "./build-resume.ts";
 import { archiveStaleBuildMarker } from "./stale-marker.ts";
 import { readResumeState, writeResumeState } from "./resume-state.ts";
+import { readApprovedSpecAssumptions, specOnlyRisky, withSpecApprovalLines } from "./spec-risky.ts";
+import type { ApprovedSpecRead } from "./spec-risky.ts";
 import type { ResumeState } from "./resume-state.ts";
 import { buildApprovalTldr } from "./tldr.ts";
 import { buildPhaseRunConfig, runDrive } from "../dispatch/driver-loop.ts";
@@ -137,6 +139,11 @@ export interface OsaCommandOptions {
    * run whose server was restarted while it waited for approval. Requires `prd.lock.json`, `spec-gate.json` and `resume-state.json` for the run.
    */
   readonly fromSpec?: boolean;
+  /**
+   * With `fromSpec`: the sha256 of the approved spec file that `osa_build` read and checked before it released the run. The run refuses to build when
+   * the file it reads after the yes is not that file.
+   */
+  readonly approvedSpecSha256?: string;
   /**
    * With `fromSpec`: the build had already begun when the run was lost. Carry it on from the phase after the last one that finished (see
    * build-resume.ts) instead of from phase 1: the phases already built are kept, and the interrupted phase is folded back and redone.
@@ -820,6 +827,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   });
   let carried: Pick<ResumeState, "spec" | "research" | "architecture" | "implications" | "tldr">;
   let specGateRecord: SpecGateRecord;
+  // The spec's assumptions, read from the approved spec file (see spec-risky.ts), and the list the run saved them with: a rewrite keeps that list.
+  let specRiskyRead: ApprovedSpecRead = { kind: "unreadable", reason: "the spec has not been written" };
+  let approvedSaved: readonly string[] = [];
+  const planRiskyTexts = outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text);
+  const specOnlyOf = (read: ApprovedSpecRead): string[] => (read.kind === "ok" ? specOnlyRisky(planRiskyTexts, read.value.risky) : []);
+  // A build that had already begun is not asked again about the spec's risky assumptions.
+  const resumedBuildRun = opts.resumeBuild === true;
   let testPin: TestCommandPin | null = null;
   const savedPinUnreadable = { value: false };
   const reusable = opts.fromSpec === true ? null : await isReusableSpec(opts.repoDir, runId, outcome.record.sha256);
@@ -835,6 +849,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       return stoppedAtSpec([err instanceof Error ? err.message : String(err)]);
     }
     carried = { spec: saved.spec, research: saved.research, architecture: saved.architecture, implications: saved.implications, tldr: saved.tldr };
+    // The build reads the spec at the path the saved state names, which the spec-gate hashes do not cover: it must be the file the approval recorded.
+    const recordedSpec = specGateRecord.spec_files.filter((f) => f.path === `runs/${runId}/spec/PHASE_1_SPEC.md`);
+    if (recordedSpec.length !== 1 || recordedSpec[0]?.path !== saved.spec.specPath) {
+      return stoppedAtSpec([`The spec path saved for this run (${saved.spec.specPath}) is not the path the spec-gate record approved, so nothing was built.`]);
+    }
+    specRiskyRead = await readApprovedSpecAssumptions(opts.repoDir, runId, saved.spec.specAssumptions);
+    approvedSaved = saved.spec.specAssumptions;
     testPin = await loadSavedTestPin(opts.repoDir, runId, warnings, savedPinUnreadable);
     track.stage = "spec";
     warnings.push("This run was carried on from its saved spec: intake, research and spec were not repeated.");
@@ -885,7 +906,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     let implications: { acceptanceAdded: number; outOfScopeAdded: number } | null = null;
     let swarmNotesDir: string | null = null;
     let specAssumptions: readonly string[] = spec.specAssumptions;
-    let addedRiskyDecisions: readonly string[] = [];
+    if (spec.untagged.length > 0) warnings.push(`The spec's assumptions had no risk tag after one retry, so each was tagged [risky]: ${spec.untagged.map((u) => `"${u}"`).join(", ")}.`);
     // ---- agents between spec and build (each config-gated; a failure of an ADVISORY agent is warned, never silent) ----
     const specAbs = repoRelToAbs(opts.repoDir, spec.specPath);
     const contextAbs = repoRelToAbs(opts.repoDir, spec.contextPath);
@@ -906,7 +927,6 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       implications = swarm.implications;
       swarmNotesDir = swarm.notesDir;
       specAssumptions = swarm.assumptions;
-      addedRiskyDecisions = swarm.addedRiskyDecisions;
     }
 
     if (config.agents.lateralArchitecture && !swarmOn) {
@@ -940,8 +960,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           events,
           specPath: spec.specPath,
           contextPath: spec.contextPath,
+          specAssumptions,
         });
         architecture = { chosen: decision.chosen, why: decision.why, provider: seatKey({ provider: choice.provider, model: choice.model }) };
+        specAssumptions = decision.assumptions;
+        if (decision.untagged.length > 0) warnings.push(`The architecture review's revised spec added assumption(s) with no risk tag after one retry, so each was tagged [risky]: ${decision.untagged.map((u) => `"${u}"`).join(", ")}.`);
       } else {
         warnings.push(`The independent architecture review (${choice.provider}) could not be completed (${lateral.failure ?? "unknown reason"}); ${planner}'s plan was not challenged.`);
       }
@@ -998,6 +1021,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
     // Write spec-gate.json after the spec is finalized (not committed, per AC 15).
     specGateRecord = await writeSpecGate(opts.repoDir, runId, outcome.record.sha256);
+    approvedSaved = specAssumptions;
+    specRiskyRead = await readApprovedSpecAssumptions(opts.repoDir, runId, specAssumptions);
     void measurements.endStage("spec", "ok");
     try {
       void measurements.recordSpecSize(1, (await stat(repoRelToAbs(opts.repoDir, spec.specPath))).size);
@@ -1026,7 +1051,6 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     const tldrResult = buildApprovalTldr({
       prd: outcome.prd,
       specAssumptions,
-      addedRiskyDecisions,
       totalPhases: spec.totalPhases,
       risky: outcome.prd.assumptions.filter((a) => a.risk === "risky"),
       defaulted: outcome.prd.assumptions.filter((a) => a.risk === "defaulted"),
@@ -1151,6 +1175,12 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     if (config.memory.global.capture) await captureGlobally(opts.repoDir, record, events);
   };
 
+  // The approval lines: the TL;DR, then the spec's risky items and the count of its safe and defaulted ones (the same lines osa_status shows).
+  if (specRiskyRead.kind === "unreadable") warnings.push(`The spec's risky assumptions cannot be read (${specRiskyRead.reason}), so the carried-on build shows none.`);
+  const specShown = specOnlyOf(specRiskyRead);
+  const specApproval = specRiskyRead.kind === "ok" ? specRiskyRead.value : null;
+  const gateLines = specApproval === null ? tldrLines : withSpecApprovalLines(tldrLines, { planCount: planRiskyTexts.length, specOnly: specShown, specPath: specApproval.specPath, safeOrDefaulted: specApproval.safeOrDefaulted });
+
   // stopAfterSpec returns early with the spec-gate written but no gate/build.
   if (opts.stopAfterSpec === true) {
     await recordMemory({ outcome: "finished", stoppedBecause: null, application: null });
@@ -1161,7 +1191,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       exit_code: ExitCode.OK,
       stage: "spec",
       spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
-      tldr: tldrLines,
+      tldr: gateLines,
       build: null,
       agents: { architecture, implications, application: null },
       summary_path: null,
@@ -1179,7 +1209,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       exit_code: ExitCode.OK,
       stage: "spec",
       spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
-      tldr: tldrLines,
+      tldr: gateLines,
       build: null,
       agents: { architecture, implications, application: null },
       summary_path: null,
@@ -1194,20 +1224,71 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ? { kind: "unattended", acceptRisky: opts.acceptRisky ?? false }
     : { kind: "interactive" };
 
+  // The spec's risky assumptions must be readable from the approved spec file: a build is never approved from a list that cannot be read. A build that had
+  // already begun is carried on without a new decision, so a list that cannot be read there is only noted.
+  if (specRiskyRead.kind === "unreadable" && !resumedBuildRun) {
+    const message = `The spec's risky assumptions cannot be read, so the build cannot be approved: ${specRiskyRead.reason}. Nothing was built.`;
+    await recordMemory({ outcome: "stopped", stoppedBecause: "Build not approved: the spec's risky assumptions cannot be read.", application: null });
+    return {
+      ...base,
+      generated_at: new Date().toISOString(),
+      ok: false,
+      exit_code: ExitCode.PRD_LOCK_REFUSED,
+      stage: "spec",
+      spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
+      tldr: tldrLines,
+      build: null,
+      agents: { architecture, implications, application: null },
+      summary_path: null,
+      warnings,
+      problems: [message],
+    };
+  }
   // Prepare the gate IO (real terminal, or test fake injected via deps).
   // A caller that supplies only the older lock IO (tests, scripted runs): its "lock" choice is the approval, "cancel" the refusal.
   const gateIo: GateIO = deps.gateIo ?? (deps.io !== undefined ? gateIoFromLockIo(deps.io) : makeTerminalGateIO());
 
-  // Show the TL;DR to the person first.
+  // The approval holds only for the spec as shown: it is checked again after the yes, and again just before the build starts.
+  const approvalChanged = async (): Promise<string | null> => {
+    if (resumedBuildRun || specRiskyRead.kind !== "ok") return null;
+    const shown = specRiskyRead.value;
+    const again = await readApprovedSpecAssumptions(opts.repoDir, runId, approvedSaved);
+    const changed = await changedApprovedSpecFiles(opts.repoDir, specGateRecord);
+    const listNow = again.kind === "ok" ? again.value.risky : [];
+    const verifiedDiffers = opts.approvedSpecSha256 !== undefined && shown.sha256 !== opts.approvedSpecSha256;
+    if (!verifiedDiffers && again.kind === "ok" && again.value.sha256 === shown.sha256 && changed.length === 0 && listNow.length === shown.risky.length && listNow.every((t, k) => t === shown.risky[k])) return null;
+    const now = verifiedDiffers
+      ? "The spec file the build read is not the one osa_build checked."
+      : again.kind === "ok" ? `Its risky assumptions now are:\n${listNow.map((t) => `- ${t}`).join("\n") || "- none"}` : `It cannot be read now: ${again.reason}.`;
+    return `The spec changed after it was shown, so nothing was built. ${now} Show the person this list and approve again.`;
+  };
+  const stoppedBeforeBuild = async (message: string): Promise<OsaRunReport> => {
+    await recordMemory({ outcome: "stopped", stoppedBecause: "Build not approved: the spec changed after it was shown.", application: null });
+    return {
+      ...base,
+      generated_at: new Date().toISOString(),
+      ok: false,
+      exit_code: ExitCode.PRD_LOCK_REFUSED,
+      stage: "spec",
+      spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
+      tldr: gateLines,
+      build: null,
+      agents: { architecture, implications, application: null },
+      summary_path: null,
+      warnings,
+      problems: [message],
+    };
+  };
   void measurements.startStage("gate");
-  gateIo.show(tldrLines.join("\n"));
+  gateIo.show(gateLines.join("\n"));
 
-  // Run the gate (confirms in interactive mode, or decides unattended).
+  // Run the gate (confirms in interactive mode, or decides unattended). A carried-on build is not asked about the spec's items again.
   const gateOutcome = await runGate({
     repoDir: opts.repoDir,
     runId,
     artifactPath: prdPath,
     risky: outcome.prd.assumptions.filter((a) => a.risk === "risky"),
+    specRisky: resumedBuildRun ? [] : specShown,
     io: gateIo,
     events,
     mode: gateMode,
@@ -1223,7 +1304,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       exit_code: exitCodeForGateOutcome(gateOutcome),
       stage: "spec",
       spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
-      tldr: tldrLines,
+      tldr: gateLines,
       build: null,
       agents: { architecture, implications, application: null },
       summary_path: null,
@@ -1242,7 +1323,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       exit_code: exitCodeForGateOutcome(gateOutcome),
       stage: "spec",
       spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
-      tldr: tldrLines,
+      tldr: gateLines,
       build: null,
       agents: { architecture, implications, application: null },
       summary_path: null,
@@ -1250,6 +1331,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       problems: [redirect],
     };
   }
+
+  const changedAfterYes = await approvalChanged();
+  if (changedAfterYes !== null) return stoppedBeforeBuild(changedAfterYes);
 
   // A level chosen at the gate applies to the build only: research and spec are not redone, and the slot plan and risk check read the new level.
   if (opts.gateLevel !== undefined && processRecord !== null && opts.gateLevel.level !== processRecord.level) {
@@ -1286,6 +1370,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const testLines: { phase: number; line: string }[] = [];
 
   // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
+  const changedAtBuild = await approvalChanged();
+  if (changedAtBuild !== null) return stoppedBeforeBuild(changedAtBuild);
   await events.emit("build_started", {});
   void measurements.startStage("build");
   if (opts.acceptedAssumptions !== undefined) await events.emit("assumption_accepted", { count: opts.acceptedAssumptions.length, assumptions: [...opts.acceptedAssumptions] });
@@ -1675,6 +1761,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     testLines,
     ...(testsMode === "legacy" ? { testsLegacy: true } : {}),
     lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
+    lockedSpecRiskyAssumptions: specShown,
     ...(opts.acceptRisky === true ? { lockedDefaultedAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "defaulted").map((a) => a.text) } : {}),
     specDecisions: plain.rewritten ? plain.bullets : [`${String(rawDecisions.length)} technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.`],
     research: { ...researchSummary, degradedCheck: carried.research.degradedCheck },
@@ -1703,7 +1790,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
     acceptedAssumptions: opts.acceptedAssumptions ?? [],
     assumptionCorrections: opts.assumptionCorrections ?? [],
-    tldr: tldrLines,
+    tldr: gateLines,
     build: { ok: driven.ok, exit_code: driven.exitCode, phases_run: new Set(driven.phases.map((p) => p.dispatched_run_id).filter((id): id is string => id !== null)).size, final_state: driven.finalStateId },
     paused_after_phase: driven.pausedAfterPhase,
     agents: {

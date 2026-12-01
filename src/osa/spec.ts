@@ -17,6 +17,7 @@ import type { DocsReport } from "../research/docs.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import type { EventSink } from "./events.ts";
 import { UNTRUSTED_RULES, findSpecDirectives, safeExcerpt, wrapUntrusted } from "./untrusted.ts";
+import { SPEC_ASSUMPTIONS_HEADING, SPEC_TAG_RULES, assumptionsHeadingProblem, mergeAssumptionLists, oneLine, renderAssumptionsSection, splitAssumption, standardAssumption, stripAssumptionsSections, tagUntagged } from "./spec-risky.ts";
 
 /** Hard upper bound on planned phases (keeps `max_phases` and cost bounded). */
 export const MAX_PLANNED_PHASES = 12;
@@ -54,6 +55,8 @@ export interface SpecStageResult {
   readonly contextPath: string;
   readonly totalPhases: number;
   readonly specAssumptions: readonly string[];
+  /** The assumptions the reply left untagged after the retry: each was tagged [risky] in `specAssumptions`, and is reported as a warning. */
+  readonly untagged: readonly string[];
   readonly docSourceCount: number;
 }
 
@@ -80,6 +83,7 @@ export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acc
     "",
     "Hard rules:",
     "- NEVER ask a question. If something is unclear, decide, and list the decision under SPEC_ASSUMPTIONS (one per line).",
+    "- SPEC_ASSUMPTIONS: " + SPEC_TAG_RULES,
     "- The locked PRD is immutable. Do not contradict it, restate it as changed, or tell anyone to edit it.",
     "- If the PRD ends with an 'Original request (authoritative)' section, that is the person's own wording: every rule, format, edge case and",
     "  error behaviour it states MUST appear in the spec exactly as stated, and where the summary above it differs, the original request wins.",
@@ -98,7 +102,7 @@ export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acc
     "",
     "Reply with EXACTLY these four sections, each starting with its marker on its own line, and nothing before the first marker:",
     "=== TOTAL_PHASES ===        a single integer 1-" + String(input.maxPhases ?? MAX_PLANNED_PHASES) + ": how many build phases the whole project needs (keep it as small as honestly possible" + (input.maxPhases !== undefined ? `; this is a light run, so at most ${String(input.maxPhases)} phases)` : ")"),
-    "=== SPEC_ASSUMPTIONS ===    bullet list, one decision/assumption per line (or the single line '- none')",
+    "=== SPEC_ASSUMPTIONS ===    bullet list, one decision/assumption per line, each starting with its tag [risky], [safe] or [defaulted] (or the single line '- none')",
     "=== CONTEXT.MD ===          markdown: stack and why, repo layout, conventions, constraints, glossary, a one-paragraph research digest, the phase plan (what each phase delivers), a REQUIRED '## Planned architecture' section (the architecture you chose and why, in 1-3 paragraphs -- an independent reviewer will challenge it), and a REQUIRED '## Acceptance-criteria mapping' table (criterion, phase) that lists every AC<n> ID",
     "=== PHASE_1_SPEC.MD ===     markdown: Goal; Scope; '## Part A (first agent)' and '## Part B (second agent)' (each: files, interfaces and behaviour, edge cases and tests); '## Acceptance-criteria mapping' (every AC<n> ID this phase covers); '## Documentation sources' (bulleted URLs); 'Out of scope for this phase'",
     "",
@@ -143,8 +147,9 @@ export function parseSpecReply(text: string): ParsedSpecReply {
   }
   const assumptions = (found.get("SPEC_ASSUMPTIONS") ?? "")
     .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*[-*]\s*/, "").trim())
-    .filter((l) => l !== "" && l.toLowerCase() !== "none");
+    .map(splitAssumption)
+    .filter((a) => a.text !== "" && !(a.tag === null && a.text.toLowerCase() === "none"))
+    .map((a) => standardAssumption(a.tag, a.text));
   return { totalPhases: total, assumptions, contextMd: found.get("CONTEXT.MD") as string, specMd: found.get("PHASE_1_SPEC.MD") as string };
 }
 
@@ -179,7 +184,7 @@ const URL_RE = /https?:\/\/[^\s)>\]"']+/g;
 
 /** The documentation-sources section, rendered deterministically from the research. Pure. */
 export function renderDocSourcesSection(docs: DocsReport): string {
-  return ["## Documentation sources", "", ...docs.sources.map((d) => `- [${d.title}](${d.url})`)].join("\n");
+  return ["## Documentation sources", "", ...docs.sources.map((d) => `- [${oneLine(d.title)}](${oneLine(d.url)})`)].join("\n");
 }
 
 /**
@@ -194,10 +199,12 @@ export function ensureDocSources(specMd: string, docs: DocsReport): { specMd: st
   return { specMd: `${specMd.trimEnd()}\n\n${renderDocSourcesSection(docs)}\n`, cited: docs.sources.length };
 }
 
-/** Appends the logged spec assumptions to the spec so they are visible to every build agent. Pure. */
+/**
+ * Writes the spec's one "Spec assumptions" section at the end, from the list (`- none` when it is empty). Any section already in the spec is taken out
+ * first, so the list written is the only one. Pure.
+ */
 export function appendSpecAssumptions(specMd: string, assumptions: readonly string[]): string {
-  if (assumptions.length === 0) return specMd;
-  return `${specMd.trimEnd()}\n\n## Spec assumptions\n\nGaps found while writing this spec were resolved as follows (nobody was asked):\n\n${assumptions.map((a) => `- ${a}`).join("\n")}\n`;
+  return `${stripAssumptionsSections(specMd).specMd}\n\n${renderAssumptionsSection(assumptions)}\n`;
 }
 
 /**
@@ -231,6 +238,8 @@ export async function assertNoPlantedDirectives(specText: string, prdText: strin
  */
 export async function validateSpecReply(text: string, input: Pick<SpecStageInput, "acceptanceCriteria" | "maxPhases" | "prdMarkdown" | "events">): Promise<ParsedSpecReply> {
   const parsed = parseSpecReply(text);
+  const headingProblem = assumptionsHeadingProblem(parsed.specMd);
+  if (headingProblem !== null) throw new StageError(`The spec cannot be used: ${headingProblem}. Write the assumptions as one "${SPEC_ASSUMPTIONS_HEADING}" section, or leave the section out.`);
   if (input.maxPhases !== undefined && parsed.totalPhases > input.maxPhases) {
     throw new StageError(`This is a light run: the spec may plan at most ${String(input.maxPhases)} phases, and the reply planned ${String(parsed.totalPhases)}.`);
   }
@@ -279,7 +288,12 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
       continue;
     }
     try {
-      parsed = await validateSpecReply(call.outcome.text, input);
+      const checked = await validateSpecReply(call.outcome.text, input);
+      const untagged = [...checked.assumptions, ...stripAssumptionsSections(checked.specMd).items].filter((a) => splitAssumption(a).tag === null);
+      if (attempt === 1 && untagged.length > 0) {
+        throw new StageError(`These SPEC_ASSUMPTIONS lines have no valid tag: ${untagged.map((u) => `"${oneLine(u)}"`).join(", ")}. Every assumption must start with exactly one tag: [risky], [safe] or [defaulted].`);
+      }
+      parsed = checked;
     } catch (err) {
       parsed = null;
       lastError = err instanceof Error ? err.message : String(err);
@@ -287,13 +301,17 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
     }
   }
   if (parsed === null) throw new StageError(`The spec could not be written: ${lastError}`);
+  // The list is the reply's SPEC_ASSUMPTIONS, plus any items the author wrote under its own Spec assumptions heading in the body (as the architecture rewrite does).
+  const tagged = tagUntagged(parsed.assumptions);
+  const inBody = tagUntagged(stripAssumptionsSections(parsed.specMd).items);
+  const assumptions = mergeAssumptionLists(tagged.items, inBody.items);
 
   const withDocs = ensureDocSources(parsed.specMd, input.docs);
   if (input.config.research.docsRequired && input.config.research.enabled && withDocs.cited === 0) {
     throw new StageError("The spec cites zero documentation sources; a spec without any fails the phase.");
   }
-  const specMd = appendSpecAssumptions(withDocs.specMd, parsed.assumptions);
-  for (const a of parsed.assumptions) await input.events.emit("spec_assumption", { text: a });
+  const specMd = appendSpecAssumptions(withDocs.specMd, assumptions);
+  for (const a of assumptions) await input.events.emit("spec_assumption", { text: a });
 
   const dir = specDirRel(input.runId);
   const specPath = `${dir}/PHASE_1_SPEC.md`;
@@ -301,8 +319,8 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
   await mkdir(repoRelToAbs(input.repoDir, dir), { recursive: true });
   await writeFile(repoRelToAbs(input.repoDir, specPath), specMd, "utf8");
   await writeFile(repoRelToAbs(input.repoDir, contextPath), `${parsed.contextMd.trim()}\n`, "utf8");
-  await input.events.emit("spec_written", { specPath, contextPath, totalPhases: parsed.totalPhases, assumptions: parsed.assumptions.length, docSources: withDocs.cited });
-  return { specPath, contextPath, totalPhases: parsed.totalPhases, specAssumptions: parsed.assumptions, docSourceCount: withDocs.cited };
+  await input.events.emit("spec_written", { specPath, contextPath, totalPhases: parsed.totalPhases, assumptions: assumptions.length, docSources: withDocs.cited });
+  return { specPath, contextPath, totalPhases: parsed.totalPhases, specAssumptions: assumptions, untagged: [...tagged.untagged, ...inBody.untagged], docSourceCount: withDocs.cited };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -339,6 +357,8 @@ export interface ArchitectureDecisionInput {
   readonly events: EventSink;
   readonly specPath: string;
   readonly contextPath: string;
+  /** The spec's saved assumptions list (tagged). A rewrite keeps every one of them, with its risk. */
+  readonly specAssumptions: readonly string[];
 }
 
 /** Builds the decision prompt. Pure. */
@@ -353,6 +373,7 @@ export function buildDecisionPrompt(i: Pick<ArchitectureDecisionInput, "prdMarkd
     "=== CONTEXT.MD ===               REQUIRED only if you adopt an alternative: the full revised context.md; otherwise omit this section",
     "=== PHASE_1_SPEC.MD ===          REQUIRED only if you adopt an alternative: the full revised Phase 1 spec; otherwise omit this section",
     "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the '## Part A (first agent)' / '## Part B (second agent)' structure (two agents build each phase in sequence; each must commit real work).",
+    "The spec's '## Spec assumptions' section is kept by OSA: never remove or retag an item in it. If your revision makes a new decision, add it as a bullet in that section. " + SPEC_TAG_RULES,
     "",
     "=== LOCKED BABY PRD ===",
     i.prdMarkdown.trim(),
@@ -401,7 +422,7 @@ export function parseDecisionReply(text: string, alternativeNames: readonly stri
 
 /** The "Architecture decision" section appended to context.md. Pure. */
 export function renderDecisionSection(chosen: string, why: string, alternativeNames: readonly string[]): string {
-  return ["## Architecture decision", "", `An independent reviewer proposed: ${alternativeNames.join("; ")}.`, "", `**Chosen:** ${chosen === "planned" ? "the planned architecture" : chosen}`, "", `**Why:** ${why}`, ""].join("\n");
+  return ["## Architecture decision", "", `An independent reviewer proposed: ${alternativeNames.map(oneLine).join("; ")}.`, "", `**Chosen:** ${chosen === "planned" ? "the planned architecture" : oneLine(chosen)}`, "", `**Why:** ${oneLine(why)}`, ""].join("\n");
 }
 
 /**
@@ -409,7 +430,7 @@ export function renderDecisionSection(chosen: string, why: string, alternativeNa
  * adopted, appends the decision record to context.md, and rewrites the spec files. Throws {@link StageError} loudly
  * if the planner cannot produce a valid decision -- recording the choice is the whole point of this step.
  */
-export async function runArchitectureDecision(i: ArchitectureDecisionInput): Promise<ArchitectureDecision & { contextMarkdown: string; specMarkdown: string }> {
+export async function runArchitectureDecision(i: ArchitectureDecisionInput): Promise<ArchitectureDecision & { contextMarkdown: string; specMarkdown: string; assumptions: string[]; untagged: string[] }> {
   const planner = plannerSeatOf(i.config).provider;
   let note: string | null = null;
   let last = "no attempt was made";
@@ -444,13 +465,25 @@ export async function runArchitectureDecision(i: ArchitectureDecisionInput): Pro
           upTo: 1,
         });
         if (!coverage.ok) throw new StageError(describeCoverage(coverage));
+        const headingProblem = assumptionsHeadingProblem(revisedSpec);
+        if (headingProblem !== null) throw new StageError(`The revised spec cannot be used: ${headingProblem}.`);
       }
+      // The rewrite's own section is read for the items it adds; the list written is the saved one plus those, so nothing saved is removed or lowered.
+      const saidBefore = (raw: string): boolean => i.specAssumptions.some((s) => splitAssumption(s).text === splitAssumption(raw).text);
+      const added = stripAssumptionsSections(revisedSpec).items;
+      const freshUntagged = added.filter((a) => splitAssumption(a).tag === null && !saidBefore(a));
+      if (attempt === 1 && freshUntagged.length > 0) {
+        throw new StageError(`The revised spec adds assumptions with no valid tag: ${freshUntagged.map((u) => `"${oneLine(u)}"`).join(", ")}. Every assumption must start with exactly one tag: [risky], [safe] or [defaulted].`);
+      }
+      const untagged = freshUntagged.map((a) => splitAssumption(a).text);
+      const modelItems = added.map((a) => (splitAssumption(a).tag === null && !saidBefore(a) ? standardAssumption("risky", splitAssumption(a).text) : a));
+      const assumptions = mergeAssumptionLists(i.specAssumptions, modelItems);
       const contextMarkdown = `${revisedContext.trimEnd()}\n\n${renderDecisionSection(d.chosen, d.why, i.alternativeNames)}`;
-      const specMarkdown = ensureDocSources(revisedSpec, i.docs).specMd;
+      const specMarkdown = appendSpecAssumptions(ensureDocSources(stripAssumptionsSections(revisedSpec).specMd, i.docs).specMd, assumptions);
       await writeFile(repoRelToAbs(i.repoDir, i.contextPath), contextMarkdown, "utf8");
       await writeFile(repoRelToAbs(i.repoDir, i.specPath), specMarkdown, "utf8");
       await i.events.emit("spec_assumption", { text: `Architecture decision: ${d.chosen === "planned" ? "kept the planned architecture" : `adopted "${d.chosen}"`} -- ${d.why}` });
-      return { chosen: d.chosen, why: d.why, revised: d.specMd !== null, contextMarkdown, specMarkdown };
+      return { chosen: d.chosen, why: d.why, revised: d.specMd !== null, contextMarkdown, specMarkdown, assumptions, untagged };
     } catch (err) {
       last = err instanceof Error ? err.message : String(err);
       note = last;

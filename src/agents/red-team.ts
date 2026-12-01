@@ -17,6 +17,7 @@ import type { ProviderId } from "../domain/run.ts";
 import { NO_QUESTIONS } from "../osa/prompt-rules.ts";
 import type { EventSink } from "../osa/events.ts";
 import { extractJsonObject } from "../osa/intake.ts";
+import { oneLine } from "../osa/spec-risky.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 
@@ -198,9 +199,9 @@ export function applyRedTeam(specMd: string, findings: readonly RedTeamFinding[]
   const notes = findings.filter((f) => f.action === "note");
   if (findings.length === 0) return { specMd, acceptanceAdded: 0, outOfScopeAdded: 0 };
   const L = ["## Red-team findings", "", "Weaknesses found by an adversarial review of this spec before it is built. This section only adds to the spec; the locked PRD is unchanged.", ""];
-  if (criteria.length > 0) L.push("### Additional acceptance criteria", "", ...criteria.map((f, i) => `R${String(i + 1)}. ${f.text} _(${f.severity}, ${f.category}: ${f.attack})_`), "");
-  if (outOfScope.length > 0) L.push("### Explicitly out of scope", "", ...outOfScope.map((f) => `- ${f.text} _(${f.severity}, ${f.category})_`), "");
-  if (notes.length > 0) L.push("### Noted, no action", "", ...notes.map((f) => `- ${f.text} _(${f.severity}, ${f.category})_`), "");
+  if (criteria.length > 0) L.push("### Additional acceptance criteria", "", ...criteria.map((f, i) => `R${String(i + 1)}. ${oneLine(f.text)} _(${f.severity}, ${oneLine(f.category)}: ${oneLine(f.attack)})_`), "");
+  if (outOfScope.length > 0) L.push("### Explicitly out of scope", "", ...outOfScope.map((f) => `- ${oneLine(f.text)} _(${f.severity}, ${oneLine(f.category)})_`), "");
+  if (notes.length > 0) L.push("### Noted, no action", "", ...notes.map((f) => `- ${oneLine(f.text)} _(${f.severity}, ${oneLine(f.category)})_`), "");
   return { specMd: `${specMd.trimEnd()}\n\n${L.join("\n").trimEnd()}\n`, acceptanceAdded: criteria.length, outOfScopeAdded: outOfScope.length };
 }
 

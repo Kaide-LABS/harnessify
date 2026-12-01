@@ -17,6 +17,7 @@ import type { EventSink } from "./events.ts";
 import { plannerSeatOf, seatKey } from "./seats.ts";
 import { renderDecisionSection } from "./spec.ts";
 import type { SpecStageResult } from "./spec.ts";
+import { stripAssumptionsSections } from "./spec-risky.ts";
 import { assembleSpec, runSpecMerge } from "./spec-merge.ts";
 import type { MergedSpec } from "./spec-merge.ts";
 import { runSpecCritics } from "./spec-swarm.ts";
@@ -80,11 +81,9 @@ function originalRequestOf(prdMarkdown: string): string {
   return at < 0 ? prdMarkdown : prdMarkdown.slice(at + REQUEST_HEADING.length).trim();
 }
 
-/** The draft spec without its trailing "Spec assumptions" section, which the final assembly adds again. Pure. */
-function withoutAssumptions(specMd: string, assumptions: readonly string[]): string {
-  if (assumptions.length === 0) return specMd;
-  const at = specMd.lastIndexOf("\n\n## Spec assumptions\n\n");
-  return at < 0 ? specMd : `${specMd.slice(0, at).trimEnd()}\n`;
+/** The draft spec without its "Spec assumptions" section, which the final assembly adds again from the list. Pure. */
+function withoutAssumptions(specMd: string): string {
+  return `${stripAssumptionsSections(specMd).specMd}\n`;
 }
 
 function modelFor(config: OsaConfig, choice: SpecCriticChoice): string | null {
@@ -109,7 +108,7 @@ export async function runSpecSwarmStage(i: SpecSwarmStageInput): Promise<SpecSwa
   const specAbs = repoRelToAbs(i.repoDir, i.spec.specPath);
   const contextAbs = repoRelToAbs(i.repoDir, i.spec.contextPath);
   const draftContext = await readFile(contextAbs, "utf8");
-  const draftSpec = withoutAssumptions(await readFile(specAbs, "utf8"), i.spec.specAssumptions);
+  const draftSpec = withoutAssumptions(await readFile(specAbs, "utf8"));
   const cwd = i.repoDir;
   const timeoutMs = config.providers.textTimeoutMs;
   const prd = i.prdMarkdown;
@@ -248,14 +247,16 @@ export async function runSpecSwarmStage(i: SpecSwarmStageInput): Promise<SpecSwa
     await events.emit("spec_assumption", { text: `Architecture decision: ${chosen === "planned" ? "kept the planned architecture" : `adopted "${chosen}"`} -- ${why}` });
   }
   const drafted = new Set(i.spec.specAssumptions);
-  for (const a of merged.assumptions) if (!drafted.has(a)) await events.emit("spec_assumption", { text: a });
+  for (const a of assembled.assumptions) if (!drafted.has(a)) await events.emit("spec_assumption", { text: a });
+  const untagged = [...merged.untagged, ...assembled.untagged];
+  if (untagged.length > 0) warnings.push(`The final spec writer left ${String(untagged.length)} assumption(s) without a risk tag after its retry, so each was tagged [risky]: ${untagged.map((u) => `"${u}"`).join(", ")}.`);
   for (const d of merged.dispositions) if (d.disposition === "rejected") warnings.push(`The request-fidelity finding "${d.requirement}" was rejected by the final writer: ${d.text}`);
   await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/fidelity-dispositions.json`), `${JSON.stringify(merged.dispositions, null, 2)}\n`, "utf8");
-  await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/merge.json`), `${JSON.stringify({ decision: merged.decision, assumptions: merged.assumptions, alternatives: names, fidelity_findings: fidelity.length }, null, 2)}\n`, "utf8");
+  await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/merge.json`), `${JSON.stringify({ decision: merged.decision, assumptions: assembled.assumptions, alternatives: names, fidelity_findings: fidelity.length }, null, 2)}\n`, "utf8");
   await events.emit("spec_swarm_merged", { ok: true, chosen: merged.decision?.chosen ?? null, critics_ok: outcomes.filter((o) => o.ok).length, critics: outcomes.length, acceptanceAdded: assembled.implication.acceptanceAdded + assembled.redTeam.acceptanceAdded });
 
   const architecture = merged.decision !== null && arch !== undefined && arch.ok ? { chosen: merged.decision.chosen, why: merged.decision.why, provider: seatKey({ provider: arch.provider, model: arch.model }) } : null;
   const implications = imp?.ok === true ? { acceptanceAdded: assembled.implication.acceptanceAdded, outOfScopeAdded: assembled.implication.outOfScopeAdded } : null;
-  const addedRiskyDecisions = merged.assumptions.filter((a) => !drafted.has(a) && /^\s*\[risky\]/i.test(a));
-  return { warnings, architecture, implications, notesDir, assumptions: [...merged.assumptions], addedRiskyDecisions };
+  const addedRiskyDecisions = assembled.assumptions.filter((a) => !drafted.has(a) && /^\s*\[risky\]/i.test(a));
+  return { warnings, architecture, implications, notesDir, assumptions: [...assembled.assumptions], addedRiskyDecisions };
 }

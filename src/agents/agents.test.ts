@@ -162,7 +162,7 @@ test("decision parsing: 'planned' needs no revision; adopting an alternative nee
 test("the planner RECORDS which architecture was chosen and why in context.md; an adopted alternative rewrites the spec but keeps its doc sources", async () => {
   const repoDir = await tempGitRepo();
   const events = new MemoryEventSink();
-  const base = { repoDir, runId: "r1", prdMarkdown: "PRD", contextMarkdown: "# Ctx\n## Planned architecture\nA", specMarkdown: "# Spec\nsee https://nodejs.org/docs", alternativesText: "Alt", alternativeNames: ["Streaming"], docs, acceptanceCriteria: ["the counter prints the count"], totalPhases: 1, config: defaultOsaConfig(), events, specPath: "spec/PHASE_1_SPEC.md", contextPath: "spec/context.md" };
+  const base = { repoDir, runId: "r1", specAssumptions: [] as string[], prdMarkdown: "PRD", contextMarkdown: "# Ctx\n## Planned architecture\nA", specMarkdown: "# Spec\nsee https://nodejs.org/docs", alternativesText: "Alt", alternativeNames: ["Streaming"], docs, acceptanceCriteria: ["the counter prints the count"], totalPhases: 1, config: defaultOsaConfig(), events, specPath: "spec/PHASE_1_SPEC.md", contextPath: "spec/context.md" };
   const { mkdir } = await import("node:fs/promises");
   await mkdir(`${repoDir}/spec`, { recursive: true });
 

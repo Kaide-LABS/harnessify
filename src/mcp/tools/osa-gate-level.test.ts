@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import type { BabyPrd, ProcessAssessment } from "../../domain/intake.ts";
 import { OsaConfig } from "../../domain/osa-config.ts";
-import { fakeModel, researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
+import { fakeModel, fakeSpecReply, researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
 import { processLevelPath } from "../../osa/process-level.ts";
 import { MinIntervalLimiter } from "../../research/net/http.ts";
 import { NoopTrimmer } from "../../trim/trimmer.ts";
@@ -26,7 +26,7 @@ interface Seen {
   readonly process_level: string | undefined;
 }
 
-function depsFor(prd: BabyPrd, repoDir: string, seen: Seen[]): OsaToolDeps {
+function depsFor(prd: BabyPrd, repoDir: string, seen: Seen[], spec?: string): OsaToolDeps {
   const runDispatchFn = (async (rc: { spec_path: string; phase: number; is_final_phase: boolean; process_level?: string }) => {
     seen.push({ phase: rc.phase, process_level: rc.process_level });
     const dir = rc.spec_path.slice(0, rc.spec_path.lastIndexOf("/") + 1);
@@ -37,7 +37,7 @@ function depsFor(prd: BabyPrd, repoDir: string, seen: Seen[]): OsaToolDeps {
   return {
     pipeline: {
       config: OsaConfig.parse({}),
-      textCall: fakeModel({ prd }).call,
+      textCall: fakeModel({ prd, ...(spec !== undefined ? { spec } : {}) }).call,
       research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
       trimmer: { trimmer: new NoopTrimmer("noop"), note: null },
       drive: { runDispatchFn },
@@ -132,6 +132,24 @@ test("a gate switch to light uses the config's light limits, and the record writ
   const record = JSON.parse(await readFile(processLevelPath(repoDir, runId), "utf8")) as { level: string; limits: { maxPhases: number } | null };
   assert.equal(record.level, "light");
   assert.equal(record.limits?.maxPhases, 1);
+});
+
+test("a light run waits at the gate for the spec's own risky assumption too: no phase starts until it is accepted, and the build then runs light", async () => {
+  const repoDir = await tempGitRepo();
+  const seen: Seen[] = [];
+  const deps = depsFor(prdWith({ assessment: LIGHT }), repoDir, seen, fakeSpecReply(["[risky] Uses a remote word list."]));
+  const { runId, sha } = await waitingAtGate(repoDir, deps);
+  assert.equal((await recordOf(repoDir, runId)).level, "light");
+  const base = { repo_dir: repoDir, run_id: runId, spec_sha256: sha, decision: "lock" as const };
+
+  const refused = await startOsaBuild({ ...base, accept_risky_assumptions: false }, deps);
+  assert.ok("refusal" in refused && /remain unaccepted/.test(refused.refusal) && /\(from the spec\) \[risky\] Uses a remote word list\./.test(refused.refusal), JSON.stringify(refused));
+  assert.equal(seen.length, 0, "no phase was dispatched");
+
+  const released = await startOsaBuild({ ...base, accept_risky_assumptions: true }, deps);
+  assert.ok(!("refusal" in released) && released.status === "started", JSON.stringify(released));
+  await waitForJobs();
+  assert.ok(seen.length > 0 && seen.every((s) => s.process_level === "light"));
 });
 
 test("with the acknowledgement the same switch is recorded with who gave it, and the phases run light", async () => {

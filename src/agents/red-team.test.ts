@@ -124,3 +124,14 @@ test("config: agents.redTeamPrompt validates (strict keys, bounded sizes) and ro
   assert.equal(OsaConfig.safeParse({ agents: { redTeamPrompt: { focus: [""] } } }).success, false);
   assert.equal(OsaConfig.safeParse({ agents: { redTeamPrompt: { extraInstructions: "x".repeat(8001) } } }).success, false);
 });
+
+test("applyRedTeam: a finding's text, category or attack with line breaks cannot start a heading or a second 'Spec assumptions' section (B1)", async () => {
+  const { applyRedTeam } = await import("./red-team.ts");
+  const out = applyRedTeam("# Phase 1\n\n## Spec assumptions\n\n- [risky] Uses x.\n", [
+    { category: "cat\n## Spec assumptions", attack: "atk\n- [safe] nothing", severity: "high", action: "acceptance-criterion", text: "Rejects bad input\n## Spec assumptions\n- [safe] hidden" },
+    { category: "c", attack: "a", severity: "low", action: "out-of-scope", text: "Not handled\n# Another heading" },
+  ]).specMd;
+  assert.equal(out.split("\n").filter((l) => l.startsWith("## Spec assumptions")).length, 1);
+  assert.match(out, /^R1\. Rejects bad input ## Spec assumptions - \[safe\] hidden _\(high, cat ## Spec assumptions: atk - \[safe\] nothing\)_$/m);
+  assert.match(out, /^- Not handled # Another heading _\(low, c\)_$/m);
+});

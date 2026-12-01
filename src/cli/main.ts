@@ -42,8 +42,9 @@ One-shot:
                                             assumptions (a broad prompt gets up to 3 optional questions
                                             with suggested answers), lock it automatically, research and
                                             write the spec, then confirm ONCE before the build.
-                                            --yes approves only when no assumption is risky (else exit 19);
-                                            --yes --accept-risky approves everything and records it.
+                                            --yes approves only when no assumption is risky, in the plan or the
+                                            spec's own assumptions (else exit 19, which lists them);
+                                            --yes --accept-risky approves all of them, the plan's and the spec's, and records it.
                                             --spec-only stops after research and the spec (no build).
                                             --level light|full overrides the process level OSA decides from the request;
                                             --accept-light-risk (with --level light) acknowledges light for work flagged as risky.

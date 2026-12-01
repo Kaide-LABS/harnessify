@@ -353,7 +353,7 @@ export const TURN_RULES = [
  */
 export function assumptionCorrectionBlock(corrections: readonly { readonly assumption: string; readonly correction: string }[] | undefined): string {
   if (corrections === undefined || corrections.length === 0) return "";
-  return `\n\nAuthoritative assumption corrections (these override the matching assumption in the plan):\n${corrections.map((c) => `- ${c.assumption} -> ${c.correction}`).join("\n")}\n`;
+  return `\n\nAuthoritative assumption corrections (these override the matching assumption in the plan or the spec):\n${corrections.map((c) => `- ${c.assumption} -> ${c.correction}`).join("\n")}\n`;
 }
 
 /** The testing rule every executor is given: targeted tests only, because OSA runs the full suite itself. */
