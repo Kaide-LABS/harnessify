@@ -5,6 +5,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { StageError } from "../domain/errors.ts";
 import type { BabyPrd } from "../domain/intake.ts";
+import { resolvePool } from "../domain/osa-config.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import type { Outline } from "../domain/research.ts";
 import type { ProviderId } from "../domain/run.ts";
@@ -17,7 +18,7 @@ import { repoRelToAbs } from "../util/paths.ts";
 import { runAcademicSearch } from "./academic.ts";
 import type { AcademicResult } from "./academic.ts";
 import { runAllItems } from "./agent.ts";
-import type { ItemOutcome, ReuseCandidate, ReuseSeam } from "./agent.ts";
+import type { ItemOutcome, ResearchSwarm, ReuseCandidate, ReuseSeam } from "./agent.ts";
 import { appendCrosscheck } from "./report.ts";
 import { crossCheckReport } from "./crosscheck.ts";
 import type { CrosscheckResult } from "./crosscheck.ts";
@@ -29,10 +30,10 @@ import type { HttpDeps, MinIntervalLimiter } from "./net/http.ts";
 import { buildFields, buildOutline, docsTargetOf, writeOutlineFiles } from "./outline.ts";
 import { flagsOf, screenUntrusted } from "../osa/untrusted.ts";
 import { compileReport } from "./report.ts";
-import { chooseResearchProviders } from "./routing.ts";
+import { chooseResearchProviders, joinProviderNames, pickResearchSwarm, swarmFileAccessWarnings } from "./routing.ts";
 import { classifyModel } from "../adapters/model-classes.ts";
 import { describeIndependence, independenceOf } from "../domain/independence.ts";
-import type { Seat } from "../domain/independence.ts";
+import type { Independence, Seat } from "../domain/independence.ts";
 import type { ResearchRouting } from "./routing.ts";
 
 /** Inputs of {@link runResearchStage}. */
@@ -55,6 +56,10 @@ export interface ResearchStageInput {
   readonly memoryDbPath?: string;
   /** A light run's cap on sources per documentation target; absent for a full run. */
   readonly maxSourcesPerTarget?: number;
+  /** Whether a provider's web-enabled call has no file access. Default: the adapter registry's declared containment (see the routing below). */
+  readonly hasNoFileAccess?: (p: ProviderId) => boolean;
+  /** The run's dispatch scheduler: research items lease their provider from it when `providers.pool` is set. Absent: no swarm. */
+  readonly scheduler?: { acquire(provider: ProviderId): Promise<{ release(): void }> };
 }
 
 /** What the stage produced. */
@@ -91,6 +96,19 @@ const REUSE_BUSY_TIMEOUT_MS = 1500;
 function reuseFailReason(err: unknown): string {
   const reason = (err as { reason?: unknown } | null)?.reason;
   return reason === "locked" || reason === "corrupt" || reason === "unwritable" || reason === "fts-unavailable" ? reason : "other";
+}
+
+/** One warning per swarm provider whose items were run again on the lead, naming its failure kinds and how many items moved. Pure. */
+function movedWarnings(outcomes: readonly ItemOutcome[], lead: ProviderId): string[] {
+  const moved = new Map<ProviderId, { kinds: string[]; items: number }>();
+  for (const o of outcomes) {
+    if (o.movedFrom === undefined) continue;
+    const m = moved.get(o.movedFrom.provider) ?? { kinds: [], items: 0 };
+    if (!m.kinds.includes(o.movedFrom.kind)) m.kinds.push(o.movedFrom.kind);
+    m.items += 1;
+    moved.set(o.movedFrom.provider, m);
+  }
+  return Array.from(moved, ([provider, m]) => `The research swarm provider ${provider} failed with ${m.kinds.join(" or ")}, so ${String(m.items)} research ${m.items === 1 ? "item was" : "items were"} run again on ${lead}, the lead researcher.`);
 }
 
 function defaultHasWebSearch(p: ProviderId): boolean {
@@ -131,7 +149,8 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
   const warnings: string[] = [];
   const hasWeb = input.hasWebSearch ?? defaultHasWebSearch;
   const pinOf = (r: { readonly provider: ProviderId; readonly model?: string | undefined } | undefined) => (r === undefined ? undefined : { provider: r.provider, model: r.model ?? config.providers.modelOverrides?.[r.provider] ?? null });
-  const routing = chooseResearchProviders(config.providers.pair, hasWeb, input.hasWebSearch === undefined ? defaultNoFileAccess : () => false, config.providers.seatModels, { researcher: pinOf(config.research.researcher), reviewer: pinOf(config.research.crossChecker) });
+  const noFileAccess = input.hasNoFileAccess ?? (input.hasWebSearch === undefined ? defaultNoFileAccess : () => false);
+  const routing = chooseResearchProviders(config.providers.pair, hasWeb, noFileAccess, config.providers.seatModels, { researcher: pinOf(config.research.researcher), reviewer: pinOf(config.research.crossChecker) });
   const researcherSeat: Seat = { provider: routing.researcher, model: routing.researcherModel ?? config.providers.modelOverrides?.[routing.researcher] ?? null };
   const reviewerSeat: Seat = { provider: routing.reviewer, model: routing.reviewerModel ?? config.providers.modelOverrides?.[routing.reviewer] ?? null };
   const independence = independenceOf(researcherSeat, reviewerSeat, classifyModel);
@@ -210,6 +229,45 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
     }
   }
 
+  // ---- 3a. research swarm: only when a provider pool is set; the eligible providers are leased round-robin ----
+  let swarm: ResearchSwarm | undefined;
+  /** Swarm providers whose model family is the cross-checker's: compared with it the way the lead is, and reported in the same place. */
+  const swarmComparisons: { level: Independence; note: string }[] = [];
+  if (config.providers.pool !== undefined) {
+    const scheduler = input.scheduler;
+    const pinned = config.research.researcher;
+    if (pinned !== undefined) {
+      warnings.push(`The research swarm is off because research.researcher is pinned to ${pinned.provider}.`);
+    } else if (scheduler === undefined) {
+      warnings.push(`The provider pool was not used for research: there is no dispatch scheduler to lease providers from, so research ran on ${routing.researcher} alone, as before.`);
+    } else {
+      const poolSeats = resolvePool(config, { pair: config.providers.pair, seatModels: config.providers.seatModels });
+      const eligible = pickResearchSwarm({ pool: poolSeats.map((s) => s.provider), crossChecker: routing.reviewer, hasWebSearch: hasWeb, hasNoFileAccess: noFileAccess });
+      if (eligible === null) {
+        warnings.push(`The provider pool has no eligible research provider (one with web search, other than the cross-checker's); research ran on ${routing.researcher} alone, as before.`);
+      } else {
+        const researchers: Partial<Record<ProviderId, TextCall>> = {};
+        const models: Partial<Record<ProviderId, string | null>> = {};
+        for (const p of eligible) {
+          researchers[p] = input.textCall;
+          models[p] = p === routing.researcher ? modelOverride : (poolSeats.find((s) => s.provider === p)?.model ?? null);
+        }
+        swarm = { providers: eligible, acquire: (p) => scheduler.acquire(p), researchers, models };
+        warnings.push(...swarmFileAccessWarnings(eligible, noFileAccess));
+        await events.emit("research_swarm", { providers: eligible });
+        const reviewerFamily = classifyModel(reviewerSeat).family;
+        for (const p of eligible) {
+          const seat: Seat = { provider: p, model: models[p] ?? null };
+          const family = classifyModel(seat).family;
+          if (p === routing.researcher || family === "unknown" || family !== reviewerFamily) continue;
+          const level = independenceOf(seat, reviewerSeat, classifyModel);
+          await events.emit("review_independence", { role: "research", author: seat, reviewer: reviewerSeat, level });
+          swarmComparisons.push({ level, note: describeIndependence(level, seat, reviewerSeat) });
+        }
+      }
+    }
+  }
+
   // ---- 3. one agent per item ----
   const outcomes = await runAllItems({
     textCall: input.textCall,
@@ -224,7 +282,11 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
     academicLeads: academic?.papers ?? [],
     modelOverride,
     ...(reuseSeam !== undefined ? { reuse: reuseSeam } : {}),
+    ...(swarm !== undefined ? { swarm } : {}),
   });
+  /** Every provider whose research call ran for an item, in call order; empty without a swarm. */
+  const researchedBy = swarm === undefined ? [] : Array.from(new Set(outcomes.flatMap((o) => o.providers ?? [])));
+  warnings.push(...movedWarnings(outcomes, routing.researcher));
   const done = outcomes.filter((o) => o.status === "done").length;
   const resumed = outcomes.filter((o) => o.status === "resumed").length;
   const reused = outcomes.filter((o) => o.status === "reused");
@@ -248,7 +310,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
   if (docs.uncovered.length > 0) warnings.push(`No official documentation was found for: ${docs.uncovered.join("; ")}.`);
 
   // ---- 5. report (written before the check, so artifacts survive a check failure) ----
-  let reportMd = compileReport({ outline, outcomes, docs, academic, priorArt, generatedAt: nowIso(), researcher: routing.researcher });
+  let reportMd = compileReport({ outline, outcomes, docs, academic, priorArt, generatedAt: nowIso(), researcher: researchedBy.length > 0 ? joinProviderNames(researchedBy) : routing.researcher });
   reportMd = await screenUntrusted({ text: reportMd, kind: "research report", source: "report.md", events, grow: false });
   await writeFile(`${researchDir}/report.md`, reportMd, "utf8");
   await assertDocsPresent(docs, config.research.docsRequired, events);
@@ -259,6 +321,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
     crosscheck = await crossCheckReport({
       reportMd,
       researcher: routing.researcher,
+      ...(researchedBy.length > 0 ? { researchers: researchedBy } : {}),
       reviewer: routing.reviewer,
       reviewerHasWebSearch: routing.reviewerHasWebSearch,
       planted: flagsOf(events),
@@ -267,9 +330,10 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
       timeoutMs: config.providers.textTimeoutMs,
       events,
       modelOverride: reviewerSeat.model,
-      independenceNote: describeIndependence(independence, researcherSeat, reviewerSeat),
+      independenceNote: [describeIndependence(independence, researcherSeat, reviewerSeat), ...swarmComparisons.map((c) => c.note)].join(" "),
     });
     if (independence === "same-model" || independence === "unverified") warnings.push(describeIndependence(independence, researcherSeat, reviewerSeat));
+    for (const c of swarmComparisons) if (c.level === "same-model" || c.level === "unverified") warnings.push(c.note);
     reportMd = appendCrosscheck(reportMd, crosscheck.sectionMd);
     if (crosscheck.degraded) warnings.push(`The research check by ${routing.reviewer} was consistency-only: it has no web access to open the cited sources.`);
     if (crosscheck.flagged.length > 0) warnings.push(`${String(crosscheck.flagged.length)} research claim(s) were not confirmed by the independent check.`);

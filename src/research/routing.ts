@@ -74,6 +74,38 @@ export function chooseResearchProviders(
   };
 }
 
+/** The facts {@link pickResearchSwarm} needs; the caller reads them from the registry, the pool and the chosen cross-checker. */
+export interface ResearchSwarmInput {
+  /** The providers of `providers.pool`, in pool order. */
+  readonly pool: readonly ProviderId[];
+  /** The cross-checker's provider; it is never leased, so the check stays independent of the research. */
+  readonly crossChecker: ProviderId;
+  readonly hasWebSearch: (p: ProviderId) => boolean;
+  /** The same no-file-access check the researcher choice uses; it decides only the warning, not eligibility. */
+  readonly hasNoFileAccess: (p: ProviderId) => boolean;
+}
+
+/**
+ * The providers a research swarm may lease, in pool order: in the pool, with built-in web search, and not the cross-checker's provider. A provider
+ * that can read local files while browsing is allowed here because the user listed it in the pool (see {@link swarmFileAccessWarnings}). Null when
+ * none remains (the run then does not use a swarm). Pure.
+ */
+export function pickResearchSwarm(input: ResearchSwarmInput): ProviderId[] | null {
+  const eligible = input.pool.filter((p) => p !== input.crossChecker && input.hasWebSearch(p));
+  return eligible.length > 0 ? eligible : null;
+}
+
+/** Names providers for a sentence: `a`, `a and b`, `a, b and c`. Pure. */
+export function joinProviderNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
+}
+
+/** One warning per swarm provider that can read local files while browsing. Pure. */
+export function swarmFileAccessWarnings(swarm: readonly ProviderId[], hasNoFileAccess: (p: ProviderId) => boolean): string[] {
+  return swarm.filter((p) => !hasNoFileAccess(p)).map((p) => `${p} researches in the swarm because you listed it in providers.pool. It can read files on this machine while browsing the web.`);
+}
+
 function chooseFromPair(
   pair: readonly [ProviderId, ProviderId],
   hasWebSearch: (p: ProviderId) => boolean,

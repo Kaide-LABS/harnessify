@@ -13,6 +13,7 @@ import type { TextCall } from "../ports/text-provider.ts";
 import type { EventSink } from "../osa/events.ts";
 import { extractJsonObject } from "../osa/intake.ts";
 import type { InjectionFlag } from "../osa/untrusted.ts";
+import { joinProviderNames } from "./routing.ts";
 
 const ClaimSchema = z.strictObject({
   claim: z.string().min(1).max(600),
@@ -72,6 +73,8 @@ export interface CrosscheckResult {
 export interface CrosscheckInput {
   readonly reportMd: string;
   readonly researcher: ProviderId;
+  /** Every provider that researched items, when more than the researcher did (a research swarm); printed in the report's closing section. */
+  readonly researchers?: readonly ProviderId[];
   readonly reviewer: ProviderId;
   readonly reviewerHasWebSearch: boolean;
   /** Planted instructions OSA already found and removed while collecting the sources (deterministic evidence). */
@@ -133,12 +136,12 @@ export function renderPlantedSection(planted: readonly InjectionFlag[]): string 
 }
 
 /** Renders the verdict as the report's closing section. Pure. */
-export function renderCrosscheckSection(r: { verdict: CrosscheckVerdict; degraded: boolean; researcher: ProviderId; reviewer: ProviderId; independenceNote?: string }): string {
+export function renderCrosscheckSection(r: { verdict: CrosscheckVerdict; degraded: boolean; researcher: ProviderId; researchers?: readonly ProviderId[]; reviewer: ProviderId; independenceNote?: string }): string {
   const bad = r.verdict.claims.filter((c) => c.status !== "supported");
   const lines = [
     "## Independent check",
     "",
-    `Researched by ${r.researcher}; checked by ${r.reviewer}${r.independenceNote !== undefined ? ` (${r.independenceNote})` : ""}. Verdict: **${r.verdict.verdict}**${r.degraded ? " -- DEGRADED: the reviewer could not open sources, so this is a consistency check only." : "."}`,
+    `Researched by ${joinProviderNames(r.researchers ?? [r.researcher])}; checked by ${r.reviewer}${r.independenceNote !== undefined ? ` (${r.independenceNote})` : ""}. Verdict: **${r.verdict.verdict}**${r.degraded ? " -- DEGRADED: the reviewer could not open sources, so this is a consistency check only." : "."}`,
     "",
     r.verdict.summary,
   ];
@@ -198,7 +201,7 @@ export async function crossCheckReport(input: CrosscheckInput): Promise<Crossche
         verdict: finalVerdict,
         degraded,
         flagged,
-        sectionMd: renderCrosscheckSection({ verdict: finalVerdict, degraded, researcher: input.researcher, reviewer: input.reviewer, ...(input.independenceNote !== undefined ? { independenceNote: input.independenceNote } : {}) }) + renderPlantedSection(planted),
+        sectionMd: renderCrosscheckSection({ verdict: finalVerdict, degraded, researcher: input.researcher, ...(input.researchers !== undefined ? { researchers: input.researchers } : {}), reviewer: input.reviewer, ...(input.independenceNote !== undefined ? { independenceNote: input.independenceNote } : {}) }) + renderPlantedSection(planted),
       };
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);

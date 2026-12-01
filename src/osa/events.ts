@@ -41,6 +41,7 @@ export const OSA_EVENT_NAMES = [
   "prd_lock_cancelled",
   "prd_integrity_verified",
   "research_routed",
+  "research_swarm",
   "research_docs_checked",
   "research_reused",
   "research_remembered",
