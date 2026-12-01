@@ -39,6 +39,8 @@ import { newSessionId } from "../domain/session.ts";
 import type { TurnLedgerEntry, TurnState } from "./turn-ledger.ts";
 import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
 import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
+import type { Lease, ProviderHealth, Scheduler } from "./scheduler.ts";
+import { FALLBACK_KINDS } from "./scheduler.ts";
 import type { PhaseSpecCheck } from "./spec-check-types.ts";
 import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import { runPreflight } from "../verify/preflight.ts";
@@ -56,6 +58,7 @@ import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, sp
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
 import { runTurn } from "./turn.ts";
+import { TokenAccountant } from "../osa/tokens.ts";
 
 /**
  * Builds a {@link RunTurnDeps} without ever explicitly assigning `undefined` to the optional
@@ -85,6 +88,11 @@ export interface RunResult {
   readonly halt: HaltSignal | null;
   readonly problems: readonly string[];
   /**
+   * The plain reason this run stopped, when the stop carries one of its own (today: the token cap, `TokenCapStop`). Absent for every other stop,
+   * so a caller falls back to the stop's exit code.
+   */
+  readonly stopReason?: string;
+  /**
    * Non-empty iff some reviewer slot in this run's `planTurnSequence` output had
    * `reviewerReviewedOwnWork === true` -- surfaced here, not only in an internal log, per
    * `.claude/loopr-role-pinning/baby_prd.md` acceptance criterion 3. Always `[]` for a run whose
@@ -103,11 +111,12 @@ export interface RunTests {
   readonly reason: string | null;
 }
 
-const UNVERIFIED_SENTENCES: Record<"no_command" | "unknown_command" | "not_approved" | "store_unreadable", string> = {
+export const UNVERIFIED_SENTENCES: Record<"no_command" | "unknown_command" | "not_approved" | "store_unreadable" | "queue_timeout", string> = {
   no_command: "no test command is configured or detected for this run",
   unknown_command: "the project's test command could not be identified",
   not_approved: "the test command was not approved",
   store_unreadable: "OSA could not read its test-suite record",
+  queue_timeout: "The tests were not run: another test run held the shared test queue too long.",
 };
 
 const BASELINE_WORDS = { pre_existing: "pre-existing", new: "new", cannot_tell: "cannot tell" } as const;
@@ -190,6 +199,35 @@ export interface RunDispatchDeps {
    * Checks a light phase's changed files once its reviewer record is CONTINUED and before its acceptance suite runs. Absent, or a full run, means no check.
    */
   readonly riskCheck?: PhaseRiskCheck;
+  /**
+   * The run's dispatch scheduler (`src/dispatch/scheduler.ts`): each provider attempt takes a slot of its provider and gives it back when the
+   * provider call ends. Absent means no slot is taken, exactly as before.
+   */
+  readonly scheduler?: Scheduler;
+  /**
+   * `providers.fallback`. "auto": a builder attempt that failed with cli_missing, auth or rate_limit is run once more on a backup provider from the
+   * scheduler's pool, as a new attempt in the same slot (`pickBackup`; the reviewer's provider is never the backup). Absent or "off" = no fallback,
+   * exactly as before. Has no effect without `scheduler`.
+   */
+  readonly fallback?: "off" | "auto";
+  /**
+   * `providers.maxRunTokens`: the same value the scheduler's `tokenCap` was built with. Names the cap in the stop message and switches on the
+   * per-turn usage record (and its warning). Absent = no cap: nothing is recorded and nothing changes.
+   */
+  readonly maxRunTokens?: number;
+}
+
+/**
+ * Thrown from inside `runTurnLoop` when the run's token cap is already reached before a NEW turn would start. `runDispatch` catches it and returns
+ * `result`, which is the run's existing RUN_HALTED stop. The refused turn gets no ledger entry and never reaches its provider. A turn already
+ * running is never stopped: its usage is only known after it ends (`src/osa/tokens.ts`), so the cap can refuse the next turn only.
+ */
+class TokenCapStop extends Error {
+  readonly result: RunResult;
+  constructor(message: string, result: RunResult) {
+    super(message);
+    this.result = result;
+  }
 }
 
 function buildSpecFixNote(nextSpecPath: string, unmapped: readonly string[]): string {
@@ -371,6 +409,10 @@ interface DispatchOneAttemptInput {
   readonly suiteResult: SuiteReview | null;
   /** `"fix"` for the bounded fix turn after a failing suite run; written to the ledger entry. */
   readonly purpose?: "fix" | "spec_fix";
+  /** {@link RunDispatchDeps.scheduler}, threaded through. */
+  readonly scheduler?: Scheduler;
+  /** Present only when the run has a token cap: this attempt's estimate is recorded on `scheduler`, and an estimate that cannot be measured is warned here. */
+  readonly tokenWarnings?: string[];
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
@@ -386,22 +428,63 @@ function lastExecutorBefore(plan: readonly TurnPlan[], slotIndex: number): numbe
   return -1;
 }
 
-/**
- * The slots whose continuity retry is already spent: a slot with more than one ordinary attempt (no `purpose`) for this phase run. Derived from
- * the ledger so a resumed phase cannot grant a second retry the budget no longer allows.
- */
-export function slotsWithSpentRetry(entries: readonly Pick<TurnLedgerEntry, "phase_run_id" | "slot_index" | "purpose">[], phaseRunId: string): Set<number> {
-  const counts = new Map<number, number>();
+/** The ledger fields the retry accounting reads. The fallback fields are optional so an older caller that passes only the first three still works. */
+type LedgerAttempt = Pick<TurnLedgerEntry, "phase_run_id" | "slot_index" | "purpose"> & Partial<Pick<TurnLedgerEntry, "turn_index" | "provider" | "failure_kind">>;
+
+/** The ordinary attempts (no `purpose`) of one phase run, grouped by slot and oldest first. */
+function ordinaryAttemptsBySlot(entries: readonly LedgerAttempt[], phaseRunId: string): Map<number, LedgerAttempt[]> {
+  const bySlot = new Map<number, LedgerAttempt[]>();
   for (const entry of entries) {
     if (entry.phase_run_id !== phaseRunId || entry.purpose !== undefined) continue;
-    counts.set(entry.slot_index, (counts.get(entry.slot_index) ?? 0) + 1);
+    bySlot.set(entry.slot_index, [...(bySlot.get(entry.slot_index) ?? []), entry]);
   }
-  return new Set([...counts].filter(([, n]) => n > 1).map(([slot]) => slot));
+  for (const attempts of bySlot.values()) attempts.sort((a, b) => (a.turn_index ?? 0) - (b.turn_index ?? 0));
+  return bySlot;
+}
+
+/**
+ * True when `attempt` failed on a fallback kind and the next attempt of its slot ran on another provider: that next attempt is the fallback, so
+ * `attempt` is the failed one it replaced. Neither is counted as a retry: the fallback is the slot's first real attempt.
+ */
+function isReplacedByFallback(attempt: LedgerAttempt | undefined, next: LedgerAttempt | undefined): boolean {
+  if (attempt === undefined || next === undefined || typeof attempt.failure_kind !== "string") return false;
+  return FALLBACK_KINDS.has(attempt.failure_kind) && next.provider !== attempt.provider;
+}
+
+/**
+ * The slots whose continuity retry is already spent: a slot with more than one ordinary attempt (no `purpose`) for this phase run, not counting
+ * an attempt that a fallback replaced. Derived from the ledger so a resumed phase cannot grant a second retry the budget no longer allows.
+ */
+export function slotsWithSpentRetry(entries: readonly LedgerAttempt[], phaseRunId: string): Set<number> {
+  const spent = new Set<number>();
+  for (const [slot, attempts] of ordinaryAttemptsBySlot(entries, phaseRunId)) {
+    const counted = attempts.filter((attempt, i) => !isReplacedByFallback(attempt, attempts[i + 1])).length;
+    if (counted > 1) spent.add(slot);
+  }
+  return spent;
 }
 
 async function continuityRetriesSpent(config: RunConfig): Promise<Set<number>> {
   const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
   return slotsWithSpentRetry(ledger?.entries ?? [], config.run_id);
+}
+
+/** True when a fallback already ran for this slot in this phase run, in this process or an earlier one (the ledger is the record across a resume). */
+async function fallbackRanFor(config: RunConfig, slotIndex: number): Promise<boolean> {
+  const ledger = await readTurnLedger(config.repo_dir, config.ledger_run_id ?? config.run_id);
+  const attempts = ordinaryAttemptsBySlot(ledger?.entries ?? [], config.run_id).get(slotIndex) ?? [];
+  return attempts.some((attempt, i) => isReplacedByFallback(attempts[i - 1], attempt));
+}
+
+/**
+ * The health a fallback picks from: the failed provider and every reviewer's provider are not candidates, so a fallback never has the reviewer
+ * check the work of its own provider.
+ */
+function fallbackHealth(failed: ProviderId, reviewers: readonly ProviderId[]): ProviderHealth {
+  const health: ProviderHealth = {};
+  health[failed] = "unhealthy";
+  for (const provider of reviewers) health[provider] = "unhealthy";
+  return health;
 }
 
 /** True when this phase already had its one fix turn, in this process or in an earlier one (the ledger is the record across a resume). */
@@ -546,9 +629,24 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const retryableRefusal = session !== undefined && (session.mode === "reopen" || slot.provider === "opencode-cli");
   const fingerprintBefore = retryableRefusal ? await workingTreeFingerprint(config.repo_dir, [OSA_DIR_NAME]).catch(() => null) : null;
 
+  // With a token cap, each provider process of this turn is recorded by the token estimate (`src/osa/tokens.ts`), read once the turn has ended.
+  const turnTokens = new TokenAccountant();
+  const turnDeps: RunTurnDeps =
+    input.tokenWarnings === undefined
+      ? input.deps
+      : {
+          ...input.deps,
+          runProcessFn: async (o) => {
+            const raw = await (input.deps.runProcessFn ?? runProcess)(o);
+            turnTokens.recordProcess(o.command, o.stdin, raw, "turn");
+            return raw;
+          },
+        };
   let result: Awaited<ReturnType<typeof runTurn>>;
+  let lease: Lease | undefined;
   try {
-    result = await runTurn(sessionReq, input.deps);
+    lease = input.scheduler === undefined ? undefined : await input.scheduler.acquire(slot.provider);
+    result = await runTurn(sessionReq, turnDeps);
   } catch (err) {
     try {
       await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
@@ -563,6 +661,14 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
       // The turn's own error is the one to report; the entry then stays `started`, which resume treats as unfinished.
     }
     throw err;
+  } finally {
+    lease?.release();
+  }
+  // The turn's usage is recorded once it has ended, whatever its outcome. An estimate that was not measured is never recorded as a number.
+  if (input.tokenWarnings !== undefined && input.scheduler !== undefined) {
+    const measured = turnTokens.breakdown();
+    if (measured.calls > 0) input.scheduler.recordUsage(measured.total);
+    else input.tokenWarnings.push(`Token usage for turn ${String(turnIndex)} could not be measured, so the run token cap may not hold.`);
   }
   const completed = result.outcome.ok && result.record?.status === "completed";
   const rejectedWithoutWork = !result.outcome.ok && retryableRefusal && (await rejectedSessionMadeNoWork(config.repo_dir, headBefore, fingerprintBefore, result.outcome.failure));
@@ -671,6 +777,9 @@ export async function runDispatch(config: RunConfig, deps?: RunDispatchDeps): Pr
 
   try {
     return await runTurnLoop(config, deps, inactiveOverrideWarnings);
+  } catch (err) {
+    if (err instanceof TokenCapStop) return err.result;
+    throw err;
   } finally {
     await releaseRunLock(config.repo_dir, config.run_id);
   }
@@ -718,6 +827,14 @@ async function runTurnLoop(
   let prevRecord: HandoffRecord | null = null;
   let firstTurnHeadBefore: string | null = null;
   const gate = deps?.suiteGate;
+  const tokenCap = deps?.maxRunTokens;
+  const scheduler = deps?.scheduler;
+  // Checked before every NEW turn (a fix, a retry or a fallback included), before its ledger entry and its provider slot. Turns already running are never stopped.
+  const refuseIfCapReached = (index: number): void => {
+    if (tokenCap === undefined || scheduler === undefined || !scheduler.capReached()) return;
+    const message = `The run stopped before turn ${String(index)}: the token cap of ${String(tokenCap)} was reached.`;
+    throw new TokenCapStop(message, { ok: false, exitCode: ExitCode.RUN_HALTED, turns: [...turns], halt: null, problems: [message], stopReason: message, warnings: [...warnings] });
+  };
   const continuityRetried = await continuityRetriesSpent(config);
   let reviewerSuiteReview: SuiteReview | null = null;
 
@@ -749,12 +866,15 @@ async function runTurnLoop(
     readonly purpose?: "fix" | "spec_fix";
     readonly diff?: string | null;
     readonly suiteResult?: SuiteReview | null;
-  }) =>
-    dispatchOneAttempt({
+  }) => {
+    refuseIfCapReached(args.index);
+    return dispatchOneAttempt({
       config,
       deps: buildTurnDeps(adapters[args.slot.provider] ?? ADAPTER_REGISTRY[args.slot.provider], runProcessFn),
       ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
       ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+      ...(deps?.scheduler !== undefined ? { scheduler: deps.scheduler } : {}),
+      ...(tokenCap !== undefined ? { tokenWarnings: warnings } : {}),
       ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
       slotIndex: args.slotIndex,
       specPartSplit,
@@ -768,8 +888,11 @@ async function runTurnLoop(
       roleTaskInstructions: args.slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer,
       suiteResult: args.suiteResult ?? null,
     });
+  };
 
   const reviewerSlotIndex = plan.map((slot) => slot.archetype).lastIndexOf("reviewer");
+  const reviewerProviders = plan.filter((slot) => slot.archetype === "reviewer").map((slot) => slot.provider);
+  const fallbackScheduler = deps?.fallback === "auto" ? deps.scheduler : undefined;
 
   const enforceNextSpecMapping = async (): Promise<RunResult | null> => {
     const check = deps?.specCheck;
@@ -925,7 +1048,8 @@ async function runTurnLoop(
   // The resumed slot's snapshot is kept until that slot has passed its checks; a run that stops inside the slot leaves it for a person.
   let openSnapshot: ResumeSnapshot | null = null;
 
-  for (const [slotIndex, slot] of plan.entries()) {
+  for (const [slotIndex, plannedSlot] of plan.entries()) {
+    let slot: TurnPlan = plannedSlot;
     if (openSnapshot !== null) {
       await discardResumeSnapshot(openSnapshot);
       openSnapshot = null;
@@ -941,7 +1065,7 @@ async function runTurnLoop(
       );
     }
 
-    const adapter = adapters[slot.provider] ?? ADAPTER_REGISTRY[slot.provider];
+    let adapter = adapters[slot.provider] ?? ADAPTER_REGISTRY[slot.provider];
 
     let suiteReview: SuiteReview | null = null;
     if (gate !== undefined && slot.archetype === "reviewer") {
@@ -1041,12 +1165,15 @@ async function runTurnLoop(
     attemptCounter += 1;
     const roleInstructions = slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer;
     let slotNoSession = false;
-    const attempt = (index: number, retryNote: string | null, reopenSession?: TurnSession) =>
-      dispatchOneAttempt({
+    const attempt = (index: number, retryNote: string | null, reopenSession?: TurnSession) => {
+      refuseIfCapReached(index);
+      return dispatchOneAttempt({
         config,
         deps: buildTurnDeps(adapter, runProcessFn),
         ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
         ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
+        ...(deps?.scheduler !== undefined ? { scheduler: deps.scheduler } : {}),
+        ...(tokenCap !== undefined ? { tokenWarnings: warnings } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
@@ -1063,6 +1190,7 @@ async function runTurnLoop(
         roleTaskInstructions: roleInstructions,
         suiteResult: suiteReview,
       });
+    };
 
     const resumeNoteKind = resumedTurn !== null ? resumeNoteKindFor(resumedTurn) : null;
     let slotNote = resumedTurn !== null && resumeNoteKind !== null ? buildResumeNote(resumeNoteKind, resumedTurn) : null;
@@ -1109,6 +1237,7 @@ async function runTurnLoop(
         break;
       }
       turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
+      refuseIfCapReached(attemptCounter);
       warnings.push(
         `Turn ${String(turnIndex)} (${slot.archetype}/${slot.provider}) could not reach its provider (a network drop or a provider-side outage); ` +
           `waiting ${String(Math.round(delayMs / 1000))}s, then running it again.`,
@@ -1127,6 +1256,7 @@ async function runTurnLoop(
     let retriedForMissingHandoff = false;
     if (!result.outcome.ok && result.outcome.failure instanceof MissingHandoffError) {
       turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
+      refuseIfCapReached(attemptCounter);
       // Soft-rewind to where the slot began (the last good commit, or the first slot's starting
       // commit): the failed attempt's work is kept, staged, so the retry's own commit covers it and
       // its `head_before` is the baseline the continuity checks expect. A retry that only finishes
@@ -1137,6 +1267,31 @@ async function runTurnLoop(
       retriedForMissingHandoff = true;
       ({ result } = await attempt(turnIndex, buildMissingHandoffNote()));
       warnings.push(...result.chatLogWarnings);
+    }
+
+    // A builder attempt whose provider failed (not installed, not signed in, or rate-limited) is run once more on a backup provider from the pool,
+    // as a new attempt in the same slot; the failed attempt stays in the ledger as failed. Only with providers.fallback "auto" and a scheduler,
+    // never for a reviewer or a fix/spec-fix turn, and at most once per slot (the ledger is checked, so a resume cannot repeat it).
+    const failedKind = result.outcome.ok ? null : failureKindOf(result.outcome.failure);
+    if (fallbackScheduler !== undefined && slot.archetype === "executor" && resumedTurn?.purpose === undefined && failedKind !== null && FALLBACK_KINDS.has(failedKind) && !(await fallbackRanFor(config, slotIndex))) {
+      const failedProvider = slot.provider;
+      const backup = fallbackScheduler.pickBackup(failedProvider, failedKind, fallbackHealth(failedProvider, reviewerProviders));
+      if (backup !== null) {
+        const failedTurnIndex = turnIndex;
+        turns.push(nonCompleteSummary(turnIndex, slot, "failed", retriedForMissingHandoff));
+        refuseIfCapReached(attemptCounter);
+        slot = { archetype: slot.archetype, provider: backup, reviewerReviewedOwnWork: false };
+        adapter = adapters[backup] ?? ADAPTER_REGISTRY[backup];
+        slotNoSession = false;
+        turnIndex = attemptCounter;
+        attemptCounter += 1;
+        await resetSoft(config.repo_dir, rewindTarget);
+        ({ result } = await attempt(turnIndex, slotNote));
+        warnings.push(...result.chatLogWarnings);
+        warnings.push(
+          `Turn ${String(failedTurnIndex)} (${slot.archetype}/${failedProvider}) failed (${failedKind}), so it was run again on ${backup} as turn ${String(turnIndex)}; the failed attempt is kept in the build-turn ledger.`,
+        );
+      }
     }
 
     if (!result.outcome.ok) {
@@ -1255,6 +1410,7 @@ async function runTurnLoop(
     // resume began, which holds the cut-off turn's commits); the retry's record is still reconciled from `reconcileFrom`, where the turn first
     // started, because that is the commit the previous record's artifacts were attested at. Resetting to the base would discard the cut-off turn's
     // commits, and reconciling from `resumeBaseline` would hash `artifacts_read` after them and fail C5 again.
+    refuseIfCapReached(attemptCounter);
     continuityRetried.add(slotIndex);
     await resetHard(config.repo_dir, resumeBaseline ?? prevRecord.repo.head_after);
     if (resumeSnapshot !== null) {

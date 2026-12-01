@@ -10,7 +10,10 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, PrdLockViolationError, UsageError } from "../domain/errors.ts";
 import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
-import type { OsaConfig } from "../domain/osa-config.ts";
+import { resolvePool } from "../domain/osa-config.ts";
+import type { OsaConfig, SeatChoice } from "../domain/osa-config.ts";
+import { createScheduler } from "../dispatch/scheduler.ts";
+import type { Scheduler } from "../dispatch/scheduler.ts";
 import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, switchLevelAtGate, writeProcessLevel } from "./process-level.ts";
 import type { LevelRequest, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
 import { buildLightRiskCheck, guardedRiskCheck, recordedRiskStop } from "./light-risk-check.ts";
@@ -205,6 +208,8 @@ export interface OsaDeps {
   readonly measurements?: MeasurementDeps & { readonly flushWaitMs?: number };
   /** Test seam: replaces `runTestSuite` for the baseline run and the per-phase gate. Production runs the approved command itself. */
   readonly runTestSuiteFn?: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome>;
+  /** Test seam: the run's dispatch scheduler. Default: created once per run from the seat plan and `providers.pool`. */
+  readonly scheduler?: Scheduler;
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -401,6 +406,13 @@ function mirrorSuiteRun(measurements: MeasurementRecorder, entry: SuiteRunEntry)
     started_at: entry.started_at,
     stale: false,
   });
+}
+
+/** The per-provider slot limits a run's scheduler is built with: each provider of the resolved pool with its `maxConcurrent`. A config error throws as `resolvePool` does. */
+export function schedulerLimitsFor(config: OsaConfig, plan: SeatChoice): Partial<Record<ProviderId, number>> {
+  const limits: Partial<Record<ProviderId, number>> = {};
+  for (const seat of resolvePool(config, plan)) limits[seat.provider] = seat.maxConcurrent;
+  return limits;
 }
 
 /** One baseline run on the starting commit, once per run. Never stops the build: a result that is not a pass becomes one warning. */
@@ -603,6 +615,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   }
   const seatPlan = planSeats({ config: baseConfig, pairSet: loaded.pairSet, healthy, skipped });
   const config = applySeatPlan(baseConfig, seatPlan);
+  // One dispatch scheduler per run: every provider attempt takes a slot of its provider, and the test runs share one queue.
+  const limits = schedulerLimitsFor(config, seatPlan);
+  const scheduler = deps.scheduler ?? createScheduler({ limits, ...(config.providers.maxRunTokens !== undefined ? { tokenCap: config.providers.maxRunTokens } : {}) });
   const seatCandidates = seatPlan.candidates;
   // Who does what, as it will really run (role pins and per-role models applied). Reporting only: a failure here must never stop a run.
   let resolvedRoles: ReturnType<typeof resolveRoles> | null = null;
@@ -1233,14 +1248,15 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     testPin = await approvePin(opts.repoDir, testPin, new Date());
     await events.emit("test_command_approved", { status: testPin.status });
   }
-  if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, deps.runTestSuiteFn);
+  const runSuite = deps.runTestSuiteFn ?? runTestSuite;
+  if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, (suiteInput) => scheduler.runTests(() => runSuite(suiteInput), config.tests.queueWaitMs));
 
   // One test-suite run per code state for every phase, gated before the review. A run with no saved test command (an earlier OSA version, or a pin that
   // cannot be read) gets no gate and keeps its original process; a pin of `none` or `unknown` gets a gate that only reports the tests as unverified.
   const suiteGate: SuiteGate | null =
     testPin === null
       ? null
-      : createSuiteGate({ repoDir: opts.repoDir, osaRunId: runId, pin: testPin, measurements: { recordSuiteRun: async (entry) => measurements.recordSuiteRun(entry) }, events, ...(deps.runTestSuiteFn !== undefined ? { runTestSuiteFn: deps.runTestSuiteFn } : {}) });
+      : createSuiteGate({ repoDir: opts.repoDir, osaRunId: runId, pin: testPin, measurements: { recordSuiteRun: async (entry) => measurements.recordSuiteRun(entry) }, events, ...(deps.runTestSuiteFn !== undefined ? { runTestSuiteFn: deps.runTestSuiteFn } : {}), testQueue: { runTests: scheduler.runTests }, testQueueWaitMs: config.tests.queueWaitMs });
   if (suiteGate !== null) void measurements.setPerPhaseFullSuite(true);
   const testsMode: TestsMode = suiteGate !== null ? "gate" : savedPinUnreadable.value ? "unreadable" : "legacy";
   const testLines: { phase: number; line: string }[] = [];
@@ -1561,6 +1577,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
             ...(suiteGate !== null ? { suiteGate } : {}),
             ...(specCheck !== null ? { specCheck } : {}),
             ...(riskCheck !== null ? { riskCheck } : {}),
+            scheduler,
+            fallback: config.providers.fallback,
+            ...(config.providers.maxRunTokens !== undefined ? { maxRunTokens: config.providers.maxRunTokens } : {}),
             ...(carriedFrom === "light" ? { resumedPhaseProcessLevel: "light" as const } : {}),
             runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
             hooks,
@@ -1627,7 +1646,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const summaryPath = await writeRunSummary(opts.repoDir, runId, {
     prd: outcome.prd,
     outcome: driven.ok && driven.pausedAfterPhase === null && !applicationFailed ? "finished" : "stopped",
-    stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
+    stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode, driven.stopReason) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
     stages: stageNotes,
     testLines,
     ...(testsMode === "legacy" ? { testsLegacy: true } : {}),
@@ -1646,7 +1665,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // A deliberate pause is not an outcome: recording it as "stopped" would put a planned stop into the project and global memory as a failure.
   if (driven.pausedAfterPhase === null) await recordMemory({
     outcome: driven.ok && !applicationFailed ? "finished" : "stopped",
-    stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check." : null,
+    stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode, driven.stopReason) : applicationFailed ? "The finished project did not pass the final check." : null,
     application,
   });
 
@@ -1690,9 +1709,11 @@ const LIGHT_NO_PATHS_WARNING = "This light build declares no paths, so the first
 
 /**
  * A plain-language reason for a stopped build, chosen by what KIND of failure it was (the exit code), never by pasting
- * the raw error: paths, JSON fragments and stack text belong in the summary's "For engineers" section. Pure.
+ * the raw error: paths, JSON fragments and stack text belong in the summary's "For engineers" section. A stop that carries its own
+ * `stopReason` (the token cap) is shown as that reason instead. Pure.
  */
-export function plainStop(_problems: readonly string[], exitCode: number): string {
+export function plainStop(_problems: readonly string[], exitCode: number, stopReason?: string): string {
+  if (stopReason !== undefined) return stopReason;
   switch (exitCode) {
     case ExitCode.PREFLIGHT_FAILED:
       return "One of the AI tools needed for the build was not ready (missing, out of date, or not signed in), so nothing could be built.";

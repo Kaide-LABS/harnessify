@@ -20,6 +20,7 @@ import { ExitCode, InternalError } from "../domain/errors.ts";
 import type { RunConfig } from "../domain/run.ts";
 import type { RunDispatchDeps, RunResult } from "./run-loop.ts";
 import { runDispatch } from "./run-loop.ts";
+import type { Scheduler } from "./scheduler.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { runProcess } from "../util/exec.ts";
 import { driverLogPath, repoRelToAbs } from "../util/paths.ts";
@@ -99,6 +100,12 @@ export interface DriveDispatchDeps {
   readonly specCheck?: PhaseSpecCheck;
   /** The light-run risky-area check, forwarded unchanged to every phase's `runDispatch`. Absent => no check, as before. */
   readonly riskCheck?: PhaseRiskCheck;
+  /** The run's dispatch scheduler, forwarded unchanged to every phase's `runDispatch`. Absent => no slot is taken, as before. */
+  readonly scheduler?: Scheduler;
+  /** `providers.fallback`, forwarded unchanged to every phase's `runDispatch` (see `RunDispatchDeps.fallback`). Absent or "off" => no fallback. */
+  readonly fallback?: "off" | "auto";
+  /** `providers.maxRunTokens`, forwarded unchanged to every phase's `runDispatch` (see `RunDispatchDeps.maxRunTokens`). Absent => no cap. */
+  readonly maxRunTokens?: number;
   /**
    * Resume only: the level the interrupted phase started under, when the person has since chosen another for the rest of the build. That phase
    * keeps its own slot plan; every other phase follows `DriveConfig.process_level`. Absent = the resumed phase uses the drive's level.
@@ -120,6 +127,10 @@ export interface DriveResult {
   readonly finalStateId: DriverStateId;
   readonly phases: readonly DriverLogEntry[];
   readonly problems: readonly string[];
+  /**
+   * The plain stop reason of the phase whose run stopped with its own (`RunResult.stopReason`, today the token cap). Absent when the stop has none.
+   */
+  readonly stopReason?: string;
   /**
    * Warnings collected from every phase's own `RunResult.warnings`, each prefixed with the phase it
    * came from. Always present, `[]` when there are none. Never affects `ok` or `exitCode`.
@@ -285,6 +296,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
   // completed with `nextSpecPresent`, classifying to D2 or D5 -- see the doc comment above.
   let pendingNextSpecCandidatePath = "";
   let pendingRunProblems: readonly string[] = [];
+  let pendingRunStopReason: string | undefined;
   const warnings: string[] = [];
 
   for (;;) {
@@ -320,6 +332,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
         finalStateId: stateId,
         phases: entries,
         problems: decision.kind === "halt" ? [decision.reason] : [],
+        ...(decision.stateId === "D1_RUN_ERRORED" && pendingRunStopReason !== undefined ? { stopReason: pendingRunStopReason } : {}),
         warnings: [...warnings],
         pausedAfterPhase: null,
       };
@@ -353,6 +366,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     if (!dispatchResult.ok) {
       stateInput = { kind: "run_errored" };
       pendingRunProblems = dispatchResult.problems;
+      pendingRunStopReason = dispatchResult.stopReason;
       pendingNextSpecCandidatePath = "";
       continue;
     }
@@ -405,5 +419,6 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     stateInput = { kind: "run_completed", nextSpecPresent, buildCompletePresent };
     pendingNextSpecCandidatePath = nextSpecCandidate;
     pendingRunProblems = [];
+    pendingRunStopReason = undefined;
   }
 }

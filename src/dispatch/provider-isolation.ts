@@ -8,6 +8,7 @@
 // turn those off, as an argument array (never a shell string; boundary rules B10-B12).
 
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,14 +33,37 @@ export function codexIsolationArgs(serverNames: readonly string[]): string[] {
   return ["--disable", "apps", ...serverNames.flatMap((n) => ["-c", `mcp_servers.${n}.enabled=false`])];
 }
 
+/** The Codex home folder: CODEX_HOME when set and non-empty, otherwise `<home>/.codex`. */
+function codexHome(env: Readonly<Record<string, string | undefined>>): string {
+  return env["CODEX_HOME"] !== undefined && env["CODEX_HOME"] !== "" ? env["CODEX_HOME"] : `${homedir()}/.codex`;
+}
+
 /** Reads the operator's Codex MCP server names; a missing or unreadable config means none. */
 export async function readCodexMcpServerNames(env: Readonly<Record<string, string | undefined>> = process.env): Promise<string[]> {
-  const home = env["CODEX_HOME"] !== undefined && env["CODEX_HOME"] !== "" ? env["CODEX_HOME"] : `${homedir()}/.codex`;
   try {
-    return parseMcpServerNames(await readFile(`${home}/config.toml`, "utf8"));
+    return parseMcpServerNames(await readFile(`${codexHome(env)}/config.toml`, "utf8"));
   } catch {
     return [];
   }
+}
+
+/** The global instruction files Codex loads into every run that exist in the Codex home, override first. Checks existence only. */
+export function codexGlobalInstructionFiles(env: Readonly<Record<string, string | undefined>> = process.env): string[] {
+  const home = codexHome(env);
+  return ["AGENTS.override.md", "AGENTS.md"].map((name) => `${home}/${name}`).filter((path) => existsSync(path));
+}
+
+/** The one-sentence run warning for global instruction files (paths only, never contents), or null when there are none. Pure. */
+export function codexInstructionWarning(paths: readonly string[]): string | null {
+  if (paths.length === 0) return null;
+  return `Codex will load a global instruction file from ${paths.join(" and ")} into its runs, so personal instructions may reach its agents. OSA has not changed this.`;
+}
+
+/** The run-start warnings about Codex's global instruction files, when codex-cli is one of the run's providers; otherwise none. */
+export function codexRunWarnings(providers: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): string[] {
+  if (!providers.includes("codex-cli")) return [];
+  const warning = codexInstructionWarning(codexGlobalInstructionFiles(env));
+  return warning === null ? [] : [warning];
 }
 
 // Claude Code: `--setting-sources project` does not keep the operator's personal memory out of a headless turn (live-verified, 2.1.211, with

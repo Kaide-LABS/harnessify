@@ -13,7 +13,7 @@ export type SuiteVerdict =
       readonly logPath: string | null;
       readonly baseline: BaselineLabel;
     }
-  | { readonly kind: "unverified"; readonly reason: "no_command" | "unknown_command" | "not_approved" | "store_unreadable" };
+  | { readonly kind: "unverified"; readonly reason: "no_command" | "unknown_command" | "not_approved" | "store_unreadable" | "queue_timeout" };
 
 export interface SuiteGateInput {
   readonly phase: number;

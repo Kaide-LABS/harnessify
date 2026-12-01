@@ -28,6 +28,11 @@ export interface SuiteRunMirror {
   }): Promise<void>;
 }
 
+/** The shared test queue as this gate sees it: a structural type, so the scheduler is not imported here. */
+export interface TestQueue {
+  runTests<T>(fn: () => Promise<T>, waitMs: number): Promise<T>;
+}
+
 export interface CreateSuiteGateInput {
   readonly repoDir: string;
   readonly osaRunId: string;
@@ -35,7 +40,13 @@ export interface CreateSuiteGateInput {
   readonly measurements: SuiteRunMirror;
   readonly events: EventSink;
   readonly runTestSuiteFn?: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome>;
+  /** When set, each test-suite run waits its turn in this queue. Absent: the run starts at once, as before. */
+  readonly testQueue?: TestQueue;
+  /** How long a run waits for the queue before its tests are reported unverified. Default 30 minutes. */
+  readonly testQueueWaitMs?: number;
 }
+
+const QUEUE_TIMEOUT_PREFIX = "Another test run held the test queue";
 
 /** True when two commits hold the same code: the same commit, or a difference that is only under `runs/`. Any git error is false, which forces a run. */
 export async function sameCodeState(repoDir: string, a: string, b: string): Promise<boolean> {
@@ -67,6 +78,7 @@ async function headOrNull(repoDir: string): Promise<string | null> {
 export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
   const runFn = input.runTestSuiteFn ?? runTestSuite;
   const { repoDir, osaRunId, pin, measurements, events } = input;
+  const testQueueWaitMs = input.testQueueWaitMs ?? 1_800_000;
   const sessionNonPassIds = new Set<string>();
   const staleMarked = new Set<string>();
   const warnings: string[] = [];
@@ -142,9 +154,8 @@ export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
         }
       }
 
-      let outcome: TestSuiteOutcome;
-      try {
-        outcome = await runFn({
+      const runPhase = (): Promise<TestSuiteOutcome> =>
+        runFn({
           repoDir,
           osaRunId,
           pin,
@@ -152,7 +163,11 @@ export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
           phase: gateInput.phase,
           phaseRunId: gateInput.phaseRunId,
         });
+      let outcome: TestSuiteOutcome;
+      try {
+        outcome = input.testQueue === undefined ? await runPhase() : await input.testQueue.runTests(runPhase, testQueueWaitMs);
       } catch (err) {
+        if (err instanceof Error && err.message.startsWith(QUEUE_TIMEOUT_PREFIX)) return { kind: "unverified", reason: "queue_timeout" };
         if (!(err instanceof SuiteRunStoreError)) throw err;
         warnings.push("OSA could not record a test-suite run; the tests are treated as unverified for this phase.");
         return { kind: "unverified", reason: "store_unreadable" };

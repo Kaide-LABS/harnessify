@@ -255,6 +255,13 @@ const MemoryConfig = z.strictObject({
     .prefault({}),
 });
 
+/** One provider in `providers.pool`: a provider, an optional model (absent = that provider's default), and how many of its turns may run at once. */
+const PoolEntryConfig = z.strictObject({
+  provider: ProviderRefSchema,
+  model: z.string().min(1).optional(),
+  maxConcurrent: z.number().int().min(1).max(4).default(1),
+});
+
 const ProvidersConfig = z.strictObject({
   /**
    * The two seats a run uses: seat 0 plans, writes the first executor turn and (by default) reviews; seat 1 writes the second executor turn,
@@ -301,6 +308,15 @@ const ProvidersConfig = z.strictObject({
   turnStallMs: z.number().int().min(1000).max(7_200_000).default(600_000),
   /** Timeout for intake / research / agent text calls. */
   textTimeoutMs: z.number().int().min(1000).max(7_200_000).default(900_000),
+  /**
+   * The providers a run may draw on, each with its own concurrency. Absent = the two `pair` seats, one at a time. When present, every provider in
+   * `pair` must be in it (see {@link resolvePool}).
+   */
+  pool: z.array(PoolEntryConfig).min(1).max(3).optional(),
+  /** "off" (default) or "auto". "auto": a builder attempt that fails with cli_missing, auth or rate_limit is run once on a backup provider from the pool. */
+  fallback: z.enum(["off", "auto"]).default("off"),
+  /** Token ceiling for one whole run. Absent = no ceiling. A new turn is refused once the cap is reached; a turn already running is not stopped. */
+  maxRunTokens: z.number().int().min(1000).optional(),
 });
 
 const TestsConfig = z.strictObject({
@@ -312,6 +328,8 @@ const TestsConfig = z.strictObject({
   baseline: z.boolean().default(true),
   /** Detect the command from project files when `command` is absent. When false and no command is set, tests are reported as unverified. */
   detect: z.boolean().default(true),
+  /** Longest wait, in ms, for a test-suite run in the queue. */
+  queueWaitMs: z.number().int().min(0).default(1_800_000),
 });
 
 const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
@@ -428,4 +446,49 @@ export function applyRoles(config: OsaConfig): OsaConfig {
     ...(roles.redTeam !== undefined ? { redTeam: true, redTeamProvider: roles.redTeam.provider, ...(roles.redTeam.model !== undefined ? { redTeamModel: roles.redTeam.model } : {}) } : {}),
   };
   return { ...config, providers, research, agents };
+}
+
+/** One entry of the resolved pool. `model` null = that provider's own default. */
+export interface PoolSeat {
+  readonly provider: ProviderId;
+  readonly model: string | null;
+  readonly maxConcurrent: number;
+}
+
+/** The two seats the run plans: `SeatPlan` in src/osa/seats.ts, typed structurally here so this domain module imports nothing from osa/. */
+export interface SeatChoice {
+  readonly pair: readonly [ProviderId, ProviderId];
+  readonly seatModels: readonly [string | null, string | null];
+}
+
+/** The model a provider's pool entry runs on when the entry names none: the plan's model for its seat, or the operator's override when the provider holds no seat. */
+function planModelFor(config: OsaConfig, plan: SeatChoice, provider: ProviderId): string | null {
+  const models = [0, 1].filter((i) => plan.pair[i] === provider).map((i) => plan.seatModels[i]);
+  if (models.length === 0) return config.providers.modelOverrides?.[provider] ?? null;
+  if (models.some((m) => m !== models[0])) {
+    throw new UsageError(`providers.pool lists ${provider} without a model, but the plan puts ${provider} on two seats with different models; name a model for ${provider} in providers.pool`);
+  }
+  return models[0] ?? null;
+}
+
+/**
+ * The providers and models a run draws on. Without `providers.pool`, the two seats of the plan with their models, one at a time. With it, the
+ * pool as written: each provider once, holding both seats of the plan. An entry's own model wins; an entry without one takes the plan's model.
+ * Pure. MUST be given the seat plan the run produces (planSeats, as applied by applySeatPlan), never the config as loaded: a config that does not
+ * set `providers.pair` loads with the schema default pair, which is not what the run uses.
+ */
+export function resolvePool(config: OsaConfig, plan: SeatChoice): PoolSeat[] {
+  const { pool } = config.providers;
+  if (pool === undefined) {
+    return plan.pair.map((provider, i) => ({ provider, model: plan.seatModels[i] ?? null, maxConcurrent: 1 }));
+  }
+  const listed = new Set<ProviderId>();
+  for (const entry of pool) {
+    if (listed.has(entry.provider)) throw new UsageError(`providers.pool lists ${entry.provider} more than once; each provider may appear once, because a repeated provider makes the seat plan ambiguous`);
+    listed.add(entry.provider);
+  }
+  for (const provider of plan.pair) {
+    if (!listed.has(provider)) throw new UsageError(`providers.pool must include ${provider}, which is one of providers.pair`);
+  }
+  return pool.map((entry) => ({ provider: entry.provider, model: entry.model ?? planModelFor(config, plan, entry.provider), maxConcurrent: entry.maxConcurrent }));
 }
