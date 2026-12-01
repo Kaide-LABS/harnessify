@@ -311,10 +311,38 @@ export async function planTurnResumeFromLedger(input: {
   const ledger = await readTurnLedger(repoDir, input.osaRunId);
   const ofPhase = (ledger?.entries ?? []).filter((e) => e.phase === phase);
   if (ofPhase.length === 0) return null;
+  const tagged = ofPhase.find((e) => e.part !== undefined);
+  if (tagged !== undefined) {
+    return { refused: `The build-turn ledger has turn ${String(tagged.turn_index)} of phase ${String(phase)} that was built as a part (${String(tagged.part)}), so it cannot be carried on as one builder. Nothing was changed.` };
+  }
 
   const newest = [...ofPhase].sort((a, b) => (a.started_at < b.started_at ? 1 : a.started_at > b.started_at ? -1 : b.turn_index - a.turn_index))[0] as TurnLedgerEntry;
   const phaseRunId = newest.phase_run_id;
-  const entries = ofPhase.filter((e) => e.phase_run_id === phaseRunId);
+  return planTurnResumeFromRunEntries({
+    repoDir,
+    phase,
+    phaseRunId,
+    entries: ofPhase.filter((e) => e.phase_run_id === phaseRunId),
+    plan,
+    ...(input.modelOverrides !== undefined ? { modelOverrides: input.modelOverrides } : {}),
+  });
+}
+
+/**
+ * The turn plan of one phase run, from that run's ledger entries (`entries`: every entry of `phaseRunId` in `phase`, and no other). The hand-over
+ * records and the branch are read from `repoDir`. This is the planning `planTurnResumeFromLedger` does for the newest run; a part of a parallel phase
+ * is planned with it against its own worktree. Read-only.
+ */
+export async function planTurnResumeFromRunEntries(input: {
+  readonly repoDir: string;
+  readonly phase: number;
+  readonly phaseRunId: string;
+  readonly entries: readonly TurnLedgerEntry[];
+  readonly plan: readonly TurnPlan[];
+  /** The run's per-provider model overrides, so a turn's resuming model is compared the way `runTurn` would run it. */
+  readonly modelOverrides?: Partial<Record<ProviderId, string>>;
+}): Promise<TurnResumeStart | { readonly refused: string }> {
+  const { repoDir, phase, phaseRunId, entries, plan } = input;
   const bySlot = new Map<number, TurnLedgerEntry[]>();
   for (const e of entries) bySlot.set(e.slot_index, [...(bySlot.get(e.slot_index) ?? []), e]);
   for (const list of bySlot.values()) list.sort((a, b) => a.turn_index - b.turn_index);

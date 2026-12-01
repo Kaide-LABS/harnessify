@@ -42,6 +42,11 @@ const TurnLedgerSession = z
 export const TurnLedgerEntry = z.strictObject({
   phase: z.number().int().min(1),
   phase_run_id: z.uuid(),
+  /** The part of a phase built at once this attempt belongs to (`p<phase>-<letter>`, `./parts-index.ts`). Absent for a sequential phase and in every entry written before parts existed. */
+  part: z
+    .string()
+    .regex(/^p[1-9][0-9]*-[a-d]$/)
+    .optional(),
   /** `TurnRequest.turnIndex` (the attempt counter). */
   turn_index: z.number().int().min(0),
   /** Position of the slot in `planTurnSequence(...)`. */
