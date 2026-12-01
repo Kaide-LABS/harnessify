@@ -70,6 +70,51 @@ export function isWeakResult(hits: readonly RepoHit[]): boolean {
   return hits.every((h) => h.stars < WEAK_RESULT_STARS);
 }
 
+/** Longest description kept, in characters; a longer one is cut and ends with "...". Cut before matching and before screening. */
+export const DESCRIPTION_MAX_CHARS = 300;
+
+/** A description cut to {@link DESCRIPTION_MAX_CHARS} characters, with "..." when cut. Pure. */
+export function truncateDescription(text: string): string {
+  return text.length > DESCRIPTION_MAX_CHARS ? `${text.slice(0, DESCRIPTION_MAX_CHARS)}...` : text;
+}
+
+/** The meaningful, de-duplicated terms of all the plan's queries, in first-seen order. Pure. */
+export function queryTerms(queries: readonly string[]): string[] {
+  const terms = new Set<string>();
+  for (const q of queries) {
+    for (const raw of q.toLowerCase().split(/[^a-z0-9+#.-]+/)) {
+      const w = raw.replace(/^[-.]+|[-.]+$/g, "");
+      if (w.length > 1 && /[a-z0-9]/.test(w) && !QUERY_NOISE.has(w)) terms.add(w);
+    }
+  }
+  return [...terms];
+}
+
+/** Whole words of a text, split both on dashes/dots and on them, so "word-count" yields "word" and "count". */
+function wordsOf(text: string): Set<string> {
+  const lower = text.toLowerCase();
+  return new Set([...lower.split(/[^a-z0-9+#.-]+/), ...lower.split(/[^a-z0-9+#]+/)]);
+}
+
+/**
+ * How many distinct terms the repository matches, in its full name and in its description cut to
+ * {@link DESCRIPTION_MAX_CHARS} characters (matched as whole words, case-insensitively). Pure, no network.
+ */
+export function repoRelevance(hit: RepoHit, terms: readonly string[]): number {
+  const words = wordsOf(`${hit.fullName} ${hit.description.slice(0, DESCRIPTION_MAX_CHARS)}`);
+  return terms.filter((t) => words.has(t)).length;
+}
+
+/**
+ * A repository is relevant when it matches at least two distinct terms, or when a term is a word of its NAME part
+ * (after the slash). A single term in the description alone is not enough. Pure, no network.
+ */
+export function isRelevantRepo(hit: RepoHit, terms: readonly string[]): boolean {
+  if (repoRelevance(hit, terms) >= 2) return true;
+  const name = wordsOf(hit.fullName.slice(hit.fullName.indexOf("/") + 1));
+  return terms.some((t) => name.has(t));
+}
+
 /** Builds the summary prompt. Pure. */
 export function buildPriorArtPrompt(prdBrief: string, repos: readonly PriorArtRepo[]): string {
   const blocks = repos.map((r) =>
@@ -118,6 +163,8 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
 
   const lh = loggingHttp(opts.http, opts.events);
   const seen = new Map<string, RepoHit>();
+  // A repository the plan names directly (owner/repo or a URL) is the user's own choice, not a search hit, so it skips the relevance check.
+  const named = new Set<string>();
   for (const q of opts.queries) {
     const ref = repoRefOf(q);
     if (ref !== null) {
@@ -129,7 +176,10 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
       // A phrase that merely looks like owner/repo ("client/server") is not a repository: on 404 it is searched as usual.
       if (d.problem === null || !/HTTP 404\b/.test(d.problem)) {
         if (d.problem !== null) problems.push(`repository "${ref}": ${d.problem}`);
-        for (const hit of d.records) if (!seen.has(hit.fullName)) seen.set(hit.fullName, hit);
+        for (const hit of d.records) {
+          named.add(hit.fullName);
+          if (!seen.has(hit.fullName)) seen.set(hit.fullName, hit);
+        }
         continue;
       }
     }
@@ -151,7 +201,15 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
     if (r.problem !== null) problems.push(`search "${q}": ${r.problem}`);
     for (const hit of records) if (!seen.has(hit.fullName)) seen.set(hit.fullName, hit);
   }
-  const chosen = [...seen.values()].sort((a, b) => b.stars - a.stars).slice(0, maxRepos);
+  const terms = queryTerms(opts.queries);
+  const relevant = [...seen.values()].filter((h) => named.has(h.fullName) || isRelevantRepo(h, terms));
+  const droppedIrrelevant = seen.size - relevant.length;
+  const chosen = relevant
+    .map((hit) => ({ hit, score: repoRelevance(hit, terms) }))
+    .sort((a, b) => b.score - a.score || b.hit.stars - a.hit.stars)
+    .slice(0, maxRepos)
+    .map((c) => c.hit);
+  const truncatedDescriptions = chosen.filter((h) => h.description.length > DESCRIPTION_MAX_CHARS).length;
 
   const repos: PriorArtRepo[] = [];
   for (const hit of chosen) {
@@ -162,7 +220,7 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
       const excerpt = await getFile(hit.fullName, path, gh, 3000, lh.http);
       if (excerpt !== null) keyFiles.push({ path, excerpt: await screenUntrusted({ text: excerpt, kind: "repository file", source: `github:${hit.fullName}/${path}`, events: opts.events }) });
     }
-    repos.push({ ...hit, description: await screenUntrusted({ text: hit.description, kind: "repository description", source: `github:${hit.fullName}`, events: opts.events, grow: false }), readmeExcerpt, keyFiles });
+    repos.push({ ...hit, description: await screenUntrusted({ text: truncateDescription(hit.description), kind: "repository description", source: `github:${hit.fullName}`, events: opts.events, grow: false }), readmeExcerpt, keyFiles });
   }
 
   if (token === undefined || token === "") notes.push("No GitHub token (OSA_GITHUB_TOKEN or GITHUB_TOKEN) is set: unauthenticated GitHub limits apply and code search was not used.");
@@ -176,7 +234,9 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
           ? "GitHub rate limit reached, so no prior art was looked up (unauthenticated GitHub allows 60 requests an hour and 10 searches a minute); set GITHUB_TOKEN to raise the limits. This is 'none found', not a failure."
           : problems.length > 0
             ? "The GitHub lookup failed (see problems), so no prior art was looked up. This is a failure, not 'none found'."
-            : "No public repositories matched the prior-art queries.",
+            : relevant.length === 0 && seen.size > 0
+              ? `Searches found ${String(seen.size)} repositories, but none matched the build's terms, so none are reported as prior art. This is 'no relevant prior art', not a failure.`
+              : "No public repositories matched the prior-art queries.",
     );
   } else if (opts.summariser === undefined) {
     notes.push("No summariser was provided; the raw repository list is reported without a pattern summary.");
@@ -200,6 +260,8 @@ export async function runGithubLookup(opts: GithubLookupOptions): Promise<PriorA
     tokenRejected,
     summarised: summary !== null,
     problems,
+    droppedIrrelevant,
+    truncatedDescriptions,
   });
   return { queries: opts.queries, repos, summary, notes, problems };
 }

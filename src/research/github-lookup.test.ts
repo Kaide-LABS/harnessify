@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryEventSink } from "../osa/events.ts";
-import { isWeakResult, runGithubLookup, simplifyQuery } from "./github-lookup.ts";
+import { isRelevantRepo, isWeakResult, queryTerms, repoRelevance, runGithubLookup, simplifyQuery } from "./github-lookup.ts";
 import { repoRefOf, stripReadmeNoise } from "./net/github.ts";
+import type { RepoHit } from "./net/github.ts";
 
 test("stripReadmeNoise drops banner and badge markup and keeps the prose, headings and code (found live: 6,000-char excerpts of all badges)", () => {
   const readme = [
@@ -113,13 +114,13 @@ test("a rejected token (HTTP 401) is dropped and the lookup carries on unauthent
     auth.push(a);
     if (a !== null) return ok(JSON.stringify({ message: "Bad credentials", status: "401" }), 401);
     const u = new URL(url);
-    if (u.pathname === "/search/repositories") return ok(JSON.stringify({ items: [repoJson("o/found", 500)] }));
+    if (u.pathname === "/search/repositories") return ok(JSON.stringify({ items: [repoJson("o/query", 500)] }));
     if (u.pathname.endsWith("/readme")) return Promise.resolve(new Response("# found"));
     return ok("[]");
   }) as never;
   const events = new MemoryEventSink();
   const r = await runGithubLookup({ queries: ["first query", "second query"], events, env: { OSA_GITHUB_TOKEN: "expired" }, http: { fetchFn, sleepFn: noSleep } });
-  assert.equal(r.repos[0]?.fullName, "o/found");
+  assert.equal(r.repos[0]?.fullName, "o/query");
   assert.equal(auth.filter((a) => a !== null).length, 1, "the bad token is sent once, then never again");
   assert.equal(r.notes.filter((n) => /rejected \(HTTP 401/.test(n)).length, 1);
   assert.deepEqual(r.problems, [], "the retried call succeeded, so nothing is left as a problem");
@@ -149,7 +150,7 @@ test("weak hits (best below the star floor) also try the simplified query and ke
   };
   const r = await runGithubLookup({ queries: ["ponytail claude code skill"], events: new MemoryEventSink(), env: {}, http: { fetchFn, sleepFn: noSleep } });
   assert.deepEqual(seen, ["ponytail claude code skill", "ponytail claude code"]);
-  assert.deepEqual(r.repos.map((x) => x.fullName), ["big/ponytail", "small/noise"]);
+  assert.deepEqual(r.repos.map((x) => x.fullName), ["big/ponytail"], "small/noise shares no term with the queries, so it is dropped as irrelevant");
   assert.ok(r.notes.some((n) => /Only weak matches/.test(n)));
   assert.equal(isWeakResult([]), true);
   assert.equal(isWeakResult([{ fullName: "a/b", description: "", stars: 25, language: null, url: "", updatedAt: "", license: null }]), false);
@@ -175,12 +176,12 @@ test("a phrase that only looks like owner/repo and 404s is searched as usual, wi
     const u = new URL(url);
     paths.push(u.pathname);
     if (u.pathname === "/repos/client/server") return ok(JSON.stringify({ message: "Not Found" }), 404);
-    if (u.pathname === "/search/repositories") return ok(JSON.stringify({ items: [repoJson("o/cs", 300)] }));
+    if (u.pathname === "/search/repositories") return ok(JSON.stringify({ items: [repoJson("o/client", 300)] }));
     if (u.pathname.endsWith("/readme")) return Promise.resolve(new Response("# cs"));
     return ok("[]");
   };
   const r = await runGithubLookup({ queries: ["client/server"], events: new MemoryEventSink(), env: {}, http: { fetchFn, sleepFn: noSleep } });
-  assert.equal(r.repos[0]?.fullName, "o/cs");
+  assert.equal(r.repos[0]?.fullName, "o/client");
   assert.ok(paths.includes("/search/repositories"));
   assert.deepEqual(r.problems, []);
 });
@@ -194,4 +195,93 @@ test("repoRefOf recognises owner/repo, github.com paths and URLs, and leaves sea
   assert.equal(repoRefOf("input/output streams"), null);
   assert.equal(repoRefOf("https://gitlab.com/o/r"), null);
   assert.equal(repoRefOf("o/.."), null);
+});
+
+const hit = (fullName: string, description: string, stars = 1): RepoHit => ({ fullName, description, stars, language: null, url: `https://github.com/${fullName}`, updatedAt: "", license: null });
+const hitJson = (fullName: string, stars: number, description: string): Record<string, unknown> => ({ ...repoJson(fullName, stars), description });
+
+test("repoRelevance counts distinct terms in the full name and description; a term in the name part is relevant on its own", () => {
+  assert.equal(isRelevantRepo(hit("acme/ponytail", ""), ["ponytail", "zebra"]), true, "a name match is relevant by itself");
+  assert.equal(isRelevantRepo(hit("acme/word-count-cli", ""), ["count"]), true, "a name is split on dashes");
+  assert.equal(isRelevantRepo(hit("word/x", ""), ["word"]), false, "an owner-only match is not a name match");
+  assert.equal(repoRelevance(hit("acme/x", "word count helper"), ["word", "count"]), 2);
+  assert.equal(isRelevantRepo(hit("acme/x", "word count helper"), ["word", "count"]), true, "two terms in the description are relevant");
+  assert.equal(repoRelevance(hit("acme/x", "a word tool"), ["word", "zebra"]), 1);
+  assert.equal(isRelevantRepo(hit("acme/x", "a word tool"), ["word", "zebra"]), false, "one term in the description only is not relevant");
+  assert.equal(repoRelevance(hit("acme/x", " ".repeat(300) + "word count"), ["word", "count"]), 0, "terms beyond character 300 are never seen");
+  assert.equal(isRelevantRepo(hit("acme/x", " ".repeat(300) + "word count"), ["word", "count"]), false, "a keyword-stuffed tail is not relevant");
+  assert.equal(isRelevantRepo(hit("acme/x", "WORD Count"), ["word", "count"]), true, "matching is case-insensitive");
+  assert.equal(isRelevantRepo(hit("ACME/Word", ""), ["word"]), true, "name matching is case-insensitive");
+  assert.equal(repoRelevance(hit("acme/word", "word count"), []), 0);
+  assert.equal(isRelevantRepo(hit("acme/word", "word count"), []), false, "with no terms nothing is relevant");
+});
+
+test("queryTerms drops noise words and one-character words, splits on punctuation and removes duplicates across all queries", () => {
+  assert.deepEqual(queryTerms(["node cli word count fs no dependencies", "Word count, cli!"]), ["node", "cli", "word", "count"]);
+  assert.deepEqual(queryTerms(["Markdown-table->CSV (tool) c++/c# a x"]), ["markdown-table", "csv", "tool", "c++", "c#"]);
+  assert.deepEqual(queryTerms(["the and of"]), []);
+});
+
+test("relevant repositories are ranked by score then stars, irrelevant ones (including a huge keyword-stuffed description) are dropped and counted, and descriptions are cut to 300 characters", async () => {
+  const stuffed = " ".repeat(300) + "word count node cli ".repeat(7000);
+  const items = [
+    hitJson("spam/casino", 9999, stuffed),
+    hitJson("acme/wordcount-cli", 10, "unrelated text"),
+    hitJson("acme/other", 200, "A word count helper " + "y".repeat(400)),
+    hitJson("acme/cli-two", 300, ""),
+  ];
+  const fetchFn: FetchFn = (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/search/repositories") return ok(JSON.stringify({ items }));
+    if (u.pathname.endsWith("/readme")) return Promise.resolve(new Response("# r"));
+    return ok("[]");
+  };
+  const events = new MemoryEventSink();
+  const r = await runGithubLookup({ queries: ["word count node cli"], events, env: {}, http: { fetchFn, sleepFn: noSleep } });
+  assert.deepEqual(r.repos.map((x) => x.fullName), ["acme/other", "acme/cli-two", "acme/wordcount-cli"]);
+  for (const repo of r.repos) assert.ok(repo.description.length <= 303, `${repo.fullName} description is ${String(repo.description.length)} characters`);
+  assert.ok(r.repos[0]?.description.endsWith("..."), "a cut description ends with ...");
+  const gh = events.events.find((e) => e.event === "github_lookup")?.data;
+  assert.equal(gh?.["droppedIrrelevant"], 1);
+  assert.equal(gh?.["truncatedDescriptions"], 1);
+  assert.equal(gh?.["reposFound"], 4);
+});
+
+test("when searches find repositories but none is relevant, the note says 'no relevant prior art' and it is not a failure", async () => {
+  const fetchFn: FetchFn = (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/search/repositories") return ok(JSON.stringify({ items: [hitJson("spam/casino", 500, "buy now"), hitJson("x/y", 300, "stuff")] }));
+    return ok("[]");
+  };
+  const events = new MemoryEventSink();
+  const r = await runGithubLookup({ queries: ["word count node cli"], events, env: {}, http: { fetchFn, sleepFn: noSleep } });
+  assert.deepEqual(r.repos, []);
+  assert.deepEqual(r.problems, []);
+  assert.ok(r.notes.includes("Searches found 2 repositories, but none matched the build's terms, so none are reported as prior art. This is 'no relevant prior art', not a failure."), r.notes.join(" | "));
+  assert.equal(events.events.find((e) => e.event === "github_lookup")?.data["droppedIrrelevant"], 2);
+});
+
+test("a failed search keeps the failure note even when other hits were irrelevant", async () => {
+  const fetchFn: FetchFn = (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/search/repositories" && u.searchParams.get("q") === "word count node cli") return ok(JSON.stringify({ items: [hitJson("spam/casino", 500, "buy now")] }));
+    if (u.pathname === "/search/repositories") return Promise.resolve(new Response("nope", { status: 500 }));
+    return ok("[]");
+  };
+  const r = await runGithubLookup({ queries: ["word count node cli", "other query"], events: new MemoryEventSink(), env: {}, http: { fetchFn, sleepFn: noSleep } });
+  assert.match(r.notes.join(" "), /failure, not 'none found'/);
+  assert.doesNotMatch(r.notes.join(" "), /no relevant prior art/);
+  assert.ok(r.problems.length > 0);
+});
+
+test("a rate limit keeps the rate-limit note even when other hits were irrelevant", async () => {
+  const reset = String(Math.floor(Date.now() / 1000) + 3500);
+  const fetchFn: FetchFn = (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/search/repositories" && u.searchParams.get("q") === "word count node cli") return ok(JSON.stringify({ items: [hitJson("spam/casino", 500, "buy now")] }));
+    return Promise.resolve(new Response('{"message":"API rate limit exceeded"}', { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } }));
+  };
+  const r = await runGithubLookup({ queries: ["word count node cli", "tokenizer"], events: new MemoryEventSink(), env: {}, http: { fetchFn, sleepFn: noSleep } });
+  assert.ok(r.notes.some((n) => /GitHub rate limit/.test(n) && /GITHUB_TOKEN/.test(n)), r.notes.join(" | "));
+  assert.doesNotMatch(r.notes.join(" "), /no relevant prior art/);
 });
