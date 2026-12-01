@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,8 +18,13 @@ import { assertAdapterConformance } from "./conformance.ts";
 import { KIRO_EFFORT_VALUES, KiroCliAdapter, parseKiroModelList } from "./kiro-cli.ts";
 
 const FAKE_KIRO = String.raw`
+import { createHash } from "node:crypto";
 import { readdirSync, writeFileSync } from "node:fs";
-writeFileSync(process.env.FAKE_KIRO_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), entries: readdirSync(process.cwd()) }));
+const chunks = [];
+process.stdin.on("data", (c) => chunks.push(c));
+process.stdin.on("end", () => {
+const input = Buffer.concat(chunks);
+writeFileSync(process.env.FAKE_KIRO_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), entries: readdirSync(process.cwd()), stdin: input.toString("utf8"), stdinBytes: input.length, stdinSha256: createHash("sha256").update(input).digest("hex") }));
 const line = (type, data) => JSON.stringify({ type, data }) + "\n";
 const started = line("runStarted", { engine: "v2" }) + line("metadata", { sessionId: "sess-1", contextUsagePercentage: 3 });
 const finished = (over) => line("runFinished", { sessionId: "sess-1", status: "success", stopReason: "end_turn", finalText: "OK", finalTextTruncated: false, ...over });
@@ -37,6 +42,7 @@ switch (process.env.FAKE_KIRO_SCENARIO) {
   case "hang": setInterval(() => {}, 1000); break;
   default: process.exitCode = 2;
 }
+});
 `;
 
 let fakeProgram: Promise<string> | undefined;
@@ -54,6 +60,9 @@ interface FakeRecord {
   readonly argv: string[];
   readonly cwd: string;
   readonly entries: string[];
+  readonly stdin: string;
+  readonly stdinBytes: number;
+  readonly stdinSha256: string;
 }
 
 async function runFake(inv: { readonly args: readonly string[]; readonly cwd: string; readonly stdin: string | null }, scenario: string, timeoutMs = 20_000): Promise<{ raw: RawInvocationResult; record: FakeRecord | null }> {
@@ -99,12 +108,12 @@ test("preflight reports the Kiro identity", async () => {
   assert.equal((await new KiroCliAdapter().preflight()).provider, "kiro-cli");
 });
 
-test("a build turn: headless v2, named build tools only, model and effort passed through, the prompt last, run in the project folder", () => {
+test("a build turn: headless v2, named build tools only, model and effort passed through, the prompt on stdin (not argv), run in the project folder", () => {
   const inv = new KiroCliAdapter("C:\\Tools\\kiro-cli.exe").buildInvocation(request({ modelOverride: "claude-sonnet-5.5" }));
   assert.equal(inv.command, "C:\\Tools\\kiro-cli.exe");
-  assert.deepStrictEqual(inv.args, ["chat", "--no-interactive", "--agent-engine", "v2", BUILD_TRUST, "--model", "claude-sonnet-5.5", "--effort", "low", "--output-format", "stream-json", "do the work\n\"quoted\" 'x'"]);
+  assert.deepStrictEqual(inv.args, ["chat", "--no-interactive", "--agent-engine", "v2", BUILD_TRUST, "--model", "claude-sonnet-5.5", "--effort", "low", "--output-format", "stream-json"]);
   assert.equal(inv.cwd, "/repo");
-  assert.equal(inv.stdin, null);
+  assert.equal(inv.stdin, "do the work\n\"quoted\" 'x'");
 });
 
 test("a build turn never trusts every tool, never adds a workspace-trust or agent flag, and omits --model when none is set", () => {
@@ -114,19 +123,67 @@ test("a build turn never trusts every tool, never adds a workspace-trust or agen
   for (const banned of ["--trust-all-tools", "-a", "--trust-workspace", "--agent", "--resume-id"]) assert.ok(!args.includes(banned), banned);
 });
 
-test("a text call: no tools trusted at all (--trust-tools=), headless v2, the model and effort passed through, the prompt last", () => {
+test("a text call: no tools trusted at all (--trust-tools=), headless v2, the model and effort passed through, the prompt on stdin (not argv)", () => {
   const inv = new KiroCliAdapter("kiro-cli").buildTextInvocation(textRequest({ modelOverride: "gpt-5.6-terra", cwd: "/scratch" }));
-  assert.deepStrictEqual(inv.args, ["chat", "--no-interactive", "--agent-engine", "v2", "--trust-tools=", "--model", "gpt-5.6-terra", "--effort", "high", "--output-format", "stream-json", "PROMPT-TEXT"]);
+  assert.deepStrictEqual(inv.args, ["chat", "--no-interactive", "--agent-engine", "v2", "--trust-tools=", "--model", "gpt-5.6-terra", "--effort", "high", "--output-format", "stream-json"]);
+  assert.equal(inv.stdin, "PROMPT-TEXT");
   assert.equal(inv.cwd, "/scratch");
   assert.ok(!inv.args.some((a) => a.includes("fs_write") || a.includes("execute_bash") || a.includes("web_")));
 });
 
-test("resume: a reopen passes --resume-id <sessionId> before the prompt; a create (which Kiro cannot do under a chosen id) passes nothing", () => {
+test("the prompt never reaches argv: a text call and a build turn send it on stdin, and the fake CLI receives it there", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "osa-kiro-stdin-"));
+  const adapter = new KiroCliAdapter("kiro-cli");
+  const prompt = "PROMPT-MARKER-42 and the rest of it";
+  const build = await runFake(adapter.buildInvocation(request({ repoDir: dir, prompt })), "ok");
+  const text = await runFake(adapter.buildTextInvocation(textRequest({ cwd: dir, prompt })), "ok");
+  for (const record of [build.record, text.record]) {
+    assert.ok(record !== null, "the fake Kiro ran");
+    assert.ok(!record.argv.some((a) => a.includes("PROMPT-MARKER-42")), "the prompt is not on argv");
+    assert.equal(record.stdin, prompt);
+  }
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("a 400,000-byte prompt reaches the fake CLI byte for byte, on stdin, for a build turn and a text call alike", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "osa-kiro-big-"));
+  const adapter = new KiroCliAdapter("kiro-cli");
+  const unit = "research report line \u00e9 \u201cquoted\u201d %PATH% & | < > ^ \r\n";
+  const prompt = unit.repeat(Math.ceil(400_000 / Buffer.byteLength(unit))) + "ZEBRA-7731";
+  assert.ok(Buffer.byteLength(prompt) >= 400_000);
+  const expectedHash = createHash("sha256").update(prompt, "utf8").digest("hex");
+  const build = await runFake(adapter.buildInvocation(request({ repoDir: dir, prompt })), "ok");
+  const text = await runFake(adapter.buildTextInvocation(textRequest({ cwd: dir, prompt })), "ok");
+  for (const record of [build.record, text.record]) {
+    assert.ok(record !== null, "the fake Kiro ran");
+    assert.equal(record.stdinBytes, Buffer.byteLength(prompt));
+    assert.equal(record.stdinSha256, expectedHash);
+    assert.ok(!record.argv.some((a) => a.includes("ZEBRA-7731")), "the prompt is not on argv");
+  }
+  assert.equal(adapter.interpretResult(build.raw).ok, true);
+  assert.equal(adapter.interpretTextResult(text.raw).text, "OK");
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("a prompt that starts with -- and holds quotes, newlines and Windows special characters arrives unchanged on stdin, never on argv", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "osa-kiro-tricky-"));
+  const adapter = new KiroCliAdapter("kiro-cli");
+  const prompt = "--not-a-flag \"double\" 'single' `back` $HOME %PATH% !bang! ^caret & | < > \\ C:\\dir\\file.md\nsecond line\r\n\"--resume-id\" end";
+  const build = await runFake(adapter.buildInvocation(request({ repoDir: dir, prompt })), "ok");
+  const text = await runFake(adapter.buildTextInvocation(textRequest({ cwd: dir, prompt })), "ok");
+  assert.equal(build.record?.stdin, prompt);
+  assert.equal(text.record?.stdin, prompt);
+  assert.deepStrictEqual(build.record?.argv, adapter.buildInvocation(request({ repoDir: dir, prompt })).args);
+  assert.deepStrictEqual(text.record?.argv, adapter.buildTextInvocation(textRequest({ cwd: dir, prompt })).args);
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("resume: a reopen passes --resume-id <sessionId> before --output-format; a create (which Kiro cannot do under a chosen id) passes nothing", () => {
   const adapter = new KiroCliAdapter("kiro-cli");
   const reopened = adapter.buildInvocation(request({ session: { id: "sess-1", mode: "reopen" } })).args;
   const at = reopened.indexOf("--resume-id");
   assert.deepStrictEqual(reopened.slice(at, at + 2), ["--resume-id", "sess-1"]);
-  assert.equal(reopened.at(-1), "do the work\n\"quoted\" 'x'");
+  assert.equal(reopened.at(-1), "stream-json");
   assert.ok(!adapter.buildInvocation(request({ session: { id: "sess-2", mode: "create" } })).args.includes("--resume-id"));
 });
 
