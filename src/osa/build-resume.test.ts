@@ -11,7 +11,8 @@ import type { TurnLedgerEntry } from "../dispatch/turn-ledger.ts";
 import { readTurnLedger, upsertTurnLedgerEntry } from "../dispatch/turn-ledger.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
 import { writeHandoffRecord } from "../domain/relay.ts";
-import { handoffPath } from "../util/paths.ts";
+import { buildTurnsPath, handoffPath, partsIndexPath } from "../util/paths.ts";
+import { upsertPart } from "../dispatch/parts-index.ts";
 
 const RUN = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd";
 const SPEC1 = "runs/abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd/spec/PHASE_1_SPEC.md";
@@ -478,4 +479,57 @@ test("a cut-off turn with no commits since it started needs nothing, whatever th
   const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
   assert.ok(plan.kind === "drive", JSON.stringify(plan));
   assert.equal(plan.turnResume?.cutOff, undefined);
+});
+
+// ---- parts (SW5 build plan, step 1): a phase built as parts is never carried on as one builder ----
+
+const PART_RUN = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
+test("parts.json holding a part of the phase to resume refuses before any reset: HEAD, working tree and ledger unchanged", async () => {
+  const { repo, boundary } = await buildUpTo(1);
+  await commit(repo, "src/phase2-part.txt", "half of phase 2\n", "phase 2 turn 1");
+  await upsertPart(repo, RUN, { phase: 2, part: "A", name: "p2-a", phase_run_id: PART_RUN, state: "pending", updated_at: "2026-01-01T00:00:00.000Z" });
+  const before = repoState(repo);
+  const plan = await planBuildResume(input(repo));
+  assert.equal(plan.kind, "refused");
+  assert.match(plan.kind === "refused" ? plan.reason : "", /built as parts \(p2-a\).*Nothing was changed\.$/);
+  assert.equal(repoState(repo), before, "the phase-level soft reset did not run");
+  assert.notEqual(git(repo, "rev-parse", "HEAD"), boundary);
+});
+
+test("parts.json holding a part of the phase to resume refuses a ledger-backed interruption too, and the ledger is unchanged", async () => {
+  const { repo } = await stalledInPhase2();
+  await upsertPart(repo, RUN, { phase: 2, part: "A", name: "p2-a", phase_run_id: PART_RUN, state: "pending", updated_at: "2026-01-01T00:00:00.000Z" });
+  const ledger = await readFile(buildTurnsPath(repo, RUN), "utf8");
+  const before = repoState(repo);
+  const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.equal(plan.kind, "refused");
+  assert.match(plan.kind === "refused" ? plan.reason : "", /built as parts \(p2-a\)/);
+  assert.equal(repoState(repo), before);
+  assert.equal(await readFile(buildTurnsPath(repo, RUN), "utf8"), ledger);
+});
+
+test("a parts.json that cannot be read refuses before any reset, and is left as it is", async () => {
+  const { repo } = await buildUpTo(1);
+  await commit(repo, "src/phase2-part.txt", "half of phase 2\n", "phase 2 turn 1");
+  await mkdir(`${repo}/.osa/runs/${RUN}`, { recursive: true });
+  await writeFile(partsIndexPath(repo, RUN), "{ not json", "utf8");
+  const before = repoState(repo);
+  const plan = await planBuildResume(input(repo));
+  assert.equal(plan.kind, "refused");
+  assert.match(plan.kind === "refused" ? plan.reason : "", /parts index could not be read.*Nothing was changed\.$/);
+  assert.equal(repoState(repo), before);
+  assert.equal(await readFile(partsIndexPath(repo, RUN), "utf8"), "{ not json");
+});
+
+test("a ledger entry of the phase to resume tagged with a part refuses the sequential resume, and changes nothing", async () => {
+  const { repo } = await stalledInPhase2();
+  await changeStalledEntry(repo, { part: "p2-a" });
+  const ledger = await readFile(buildTurnsPath(repo, RUN), "utf8");
+  const before = repoState(repo);
+  const plan = await planBuildResume({ ...input(repo), plan: TURN_PLAN });
+  assert.equal(plan.kind, "refused");
+  assert.match(plan.kind === "refused" ? plan.reason : "", /built as a part \(p2-a\).*Nothing was changed\.$/);
+  assert.equal(repoState(repo), before);
+  assert.equal(await readFile(buildTurnsPath(repo, RUN), "utf8"), ledger);
 });

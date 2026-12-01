@@ -546,3 +546,12 @@ test("J2: a first builder that ended blocked is finished for resume: the second 
   assert.equal(plan.unfinished?.reopen, null);
   assert.equal(resumeNoteKindFor(plan.unfinished as NonNullable<TurnResumeStart["unfinished"]>), null);
 });
+
+test("an entry of the phase tagged with a part refuses the sequential plan, so a part's turn is never resumed as one builder's", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const s0 = await slot0Done(f);
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, { ...entry(f, { turn_index: 1, slot_index: 1, provider: "claude-code", head_before: s0.head, state: "stopped", failure_kind: "stalled", ended_at: "x" }), part: "p1-a" });
+  const result = await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE });
+  assert.ok(result !== null && "refused" in result);
+  assert.match(result.refused, /built as a part \(p1-a\), so it cannot be carried on as one builder\. Nothing was changed\.$/);
+});

@@ -114,6 +114,11 @@ export function worktreeRegistryPath(repoDir: string, osaRunId: string): string 
   return `${osaDir(repoDir)}/runs/${osaRunId}/worktrees.json`;
 }
 
+/** The index of the parts one OSA run builds at once (`src/dispatch/parts-index.ts`). Local and never committed. */
+export function partsIndexPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/parts.json`;
+}
+
 /** The first 8 hex characters of an OSA run id: the short name a part worktree root and branch use (PHASE_6_SPEC.md, B4a). */
 export function worktreeRunPrefix(osaRunId: string): string {
   return osaRunId.replace(/-/g, "").slice(0, 8);

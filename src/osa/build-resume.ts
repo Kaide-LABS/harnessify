@@ -33,6 +33,7 @@ import { isValidSessionId } from "../domain/session.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import { commitSummaries, commitsBetween, findCommitByMessage, isAncestor, resetSoft, revParse } from "../verify/git.ts";
 import type { CutOffWork } from "../dispatch/cut-off-work.ts";
+import { readPartsIndex } from "../dispatch/parts-index.ts";
 import { eventsPath } from "./events.ts";
 import { checkResumeSafety } from "./resume-safety.ts";
 
@@ -160,6 +161,23 @@ async function cutOffRefusal(repoDir: string, work: CutOffWork, slotIndex: numbe
 }
 
 /**
+ * Refuses a phase built as parts: when parts.json cannot be read, or holds parts of `phase`. A build with no parts.json is not refused here. Read-only.
+ */
+async function partsRefusalFor(repoDir: string, runId: string, phase: number): Promise<string | null> {
+  let index: Awaited<ReturnType<typeof readPartsIndex>>;
+  try {
+    index = await readPartsIndex(repoDir, runId);
+  } catch (err) {
+    return `The parts index could not be read (${err instanceof Error ? err.message : String(err)}), so OSA cannot tell whether phase ${String(phase)} was built as parts. Nothing was changed.`;
+  }
+  const parts = (index?.entries ?? []).filter((e) => e.phase === phase);
+  if (parts.length > 0) {
+    return `Phase ${String(phase)} was built as parts (${parts.map((e) => e.name).join(", ")}), which cannot be carried on as one builder. Nothing was changed.`;
+  }
+  return null;
+}
+
+/**
  * Decides where an interrupted build carries on from, and puts the repository there. A refusal changes nothing. Soft-resets the repository to the commit
  * that closed the last finished phase when the interrupted phase left commits behind.
  */
@@ -172,6 +190,9 @@ export async function planBuildResume(input: BuildResumeInput): Promise<BuildRes
     if (await exists(repoRelToAbs(repoDir, buildComplete))) return { kind: "finished", lastFinishedPhase: k };
     return { kind: "refused", reason: `All ${String(totalPhases)} phases are recorded as finished, but ${buildComplete} is missing, so the build cannot be told apart from an unfinished one. Nothing was changed.` };
   }
+
+  const partsReason = await partsRefusalFor(repoDir, runId, k + 1);
+  if (partsReason !== null) return { kind: "refused", reason: partsReason };
 
   const boundary = await findCommitByMessage(repoDir, phaseBoundaryMessage(runId, k));
   if (boundary === null) {
