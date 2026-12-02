@@ -1,0 +1,47 @@
+{
+  "id": "t4-text",
+  "title": "Text helpers",
+  "prompt": "Add small text helpers to this TypeScript project, each in its own file with node:test tests. The test command is `node --test`.",
+  "seedFrom": "../fixtures/gate/repo",
+  "seed": {},
+  "parts": [
+    {
+      "letter": "A",
+      "title": "countWords",
+      "description": "Add `export function countWords(text: string): number` in src/words.ts: words are separated by whitespace. Add src/words.test.ts.",
+      "criterion": "countWords(\" one  two\\nthree \") returns 3 and countWords(\"\") returns 0.",
+      "files": ["src/words.ts", "src/words.test.ts"]
+    },
+    {
+      "letter": "B",
+      "title": "titleCase",
+      "description": "Add `export function titleCase(text: string): string` in src/title.ts: the first letter of every word upper-case, the rest lower-case. Add src/title.test.ts.",
+      "criterion": "titleCase(\"hELLO wORLD\") returns \"Hello World\".",
+      "files": ["src/title.ts", "src/title.test.ts"]
+    },
+    {
+      "letter": "C",
+      "title": "truncate",
+      "description": "Add `export function truncate(text: string, max: number): string` in src/truncate.ts: text longer than max is cut to max - 1 characters plus '…'. Add src/truncate.test.ts.",
+      "criterion": "truncate(\"abcdef\", 4) returns \"abc…\" and truncate(\"abc\", 4) returns \"abc\".",
+      "files": ["src/truncate.ts", "src/truncate.test.ts"]
+    },
+    {
+      "letter": "D",
+      "title": "initials",
+      "description": "Add `export function initials(name: string): string` in src/initials.ts: the upper-cased first letter of each word. Add src/initials.test.ts.",
+      "criterion": "initials(\"ada lovelace\") returns \"AL\".",
+      "files": ["src/initials.ts", "src/initials.test.ts"]
+    }
+  ],
+  "solution": {
+    "src/words.ts": "export function countWords(text: string): number {\n  return text.split(/\\s+/).filter((w) => w !== \"\").length;\n}\n",
+    "src/words.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { countWords } from \"./words.ts\";\n\ntest(\"countWords\", () => {\n  assert.equal(countWords(\" one  two\\nthree \"), 3);\n  assert.equal(countWords(\"\"), 0);\n});\n",
+    "src/title.ts": "export function titleCase(text: string): string {\n  return text.toLowerCase().replace(/(^|\\s)(\\S)/g, (_m, s: string, c: string) => s + c.toUpperCase());\n}\n",
+    "src/title.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { titleCase } from \"./title.ts\";\n\ntest(\"titleCase\", () => {\n  assert.equal(titleCase(\"hELLO wORLD\"), \"Hello World\");\n});\n",
+    "src/truncate.ts": "export function truncate(text: string, max: number): string {\n  return text.length > max ? `${text.slice(0, Math.max(0, max - 1))}\\u2026` : text;\n}\n",
+    "src/truncate.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { truncate } from \"./truncate.ts\";\n\ntest(\"truncate\", () => {\n  assert.equal(truncate(\"abcdef\", 4), \"abc\\u2026\");\n  assert.equal(truncate(\"abc\", 4), \"abc\");\n});\n",
+    "src/initials.ts": "export function initials(name: string): string {\n  return name.split(/\\s+/).filter((w) => w !== \"\").map((w) => (w[0] ?? \"\").toUpperCase()).join(\"\");\n}\n",
+    "src/initials.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { initials } from \"./initials.ts\";\n\ntest(\"initials\", () => {\n  assert.equal(initials(\"ada lovelace\"), \"AL\");\n});\n"
+  }
+}

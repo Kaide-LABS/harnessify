@@ -1,0 +1,47 @@
+{
+  "id": "t1-strings",
+  "title": "String helpers",
+  "prompt": "Add small string helpers to this TypeScript project, each in its own file with node:test tests. The test command is `node --test`.",
+  "seedFrom": "../fixtures/gate/repo",
+  "seed": {},
+  "parts": [
+    {
+      "letter": "A",
+      "title": "slugify",
+      "description": "Add `export function slugify(text: string): string` in src/slug.ts: lower-case, every run of characters that are not a-z or 0-9 becomes one '-', no leading or trailing '-'. Add src/slug.test.ts.",
+      "criterion": "slugify(\"  Hello, World! \") returns \"hello-world\".",
+      "files": ["src/slug.ts", "src/slug.test.ts"]
+    },
+    {
+      "letter": "B",
+      "title": "repeat",
+      "description": "Add `export function repeatString(text: string, times: number): string` in src/repeat.ts. It throws a RangeError for a negative or non-integer times. Add src/repeat.test.ts.",
+      "criterion": "repeatString(\"ab\", 3) returns \"ababab\" and repeatString(\"a\", -1) throws a RangeError.",
+      "files": ["src/repeat.ts", "src/repeat.test.ts"]
+    },
+    {
+      "letter": "C",
+      "title": "reverse",
+      "description": "Add `export function reverse(text: string): string` in src/reverse.ts that reverses by code point. Add src/reverse.test.ts.",
+      "criterion": "reverse(\"abc\") returns \"cba\".",
+      "files": ["src/reverse.ts", "src/reverse.test.ts"]
+    },
+    {
+      "letter": "D",
+      "title": "isBlank",
+      "description": "Add `export function isBlank(text: string): boolean` in src/blank.ts: true when the text is empty or only whitespace. Add src/blank.test.ts.",
+      "criterion": "isBlank(\" \\t\") returns true and isBlank(\" a \") returns false.",
+      "files": ["src/blank.ts", "src/blank.test.ts"]
+    }
+  ],
+  "solution": {
+    "src/slug.ts": "export function slugify(text: string): string {\n  return text.toLowerCase().replace(/[^a-z0-9]+/g, \"-\").replace(/^-+|-+$/g, \"\");\n}\n",
+    "src/slug.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { slugify } from \"./slug.ts\";\n\ntest(\"slugify\", () => {\n  assert.equal(slugify(\"  Hello, World! \"), \"hello-world\");\n});\n",
+    "src/repeat.ts": "export function repeatString(text: string, times: number): string {\n  if (!Number.isInteger(times) || times < 0) throw new RangeError(\"times must be a non-negative integer\");\n  return text.repeat(times);\n}\n",
+    "src/repeat.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { repeatString } from \"./repeat.ts\";\n\ntest(\"repeatString\", () => {\n  assert.equal(repeatString(\"ab\", 3), \"ababab\");\n  assert.throws(() => repeatString(\"a\", -1), RangeError);\n});\n",
+    "src/reverse.ts": "export function reverse(text: string): string {\n  return [...text].reverse().join(\"\");\n}\n",
+    "src/reverse.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { reverse } from \"./reverse.ts\";\n\ntest(\"reverse\", () => {\n  assert.equal(reverse(\"abc\"), \"cba\");\n});\n",
+    "src/blank.ts": "export function isBlank(text: string): boolean {\n  return text.trim() === \"\";\n}\n",
+    "src/blank.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { isBlank } from \"./blank.ts\";\n\ntest(\"isBlank\", () => {\n  assert.equal(isBlank(\" \\t\"), true);\n  assert.equal(isBlank(\" a \"), false);\n});\n"
+  }
+}

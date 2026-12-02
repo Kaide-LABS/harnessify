@@ -1,0 +1,54 @@
+{
+  "id": "t5-range",
+  "title": "Array helpers, with an existing range helper to finish",
+  "prompt": "Finish the array helpers of this TypeScript project, each with node:test tests. The test command is `node --test`.",
+  "seedFrom": "../fixtures/gate/repo",
+  "seed": {
+    "src/range.ts": "/** The integers from `start` to `end`, both included. */\nexport function range(start: number, end: number): number[] {\n  const out: number[] = [];\n  for (let i = start; i < end; i++) out.push(i);\n  return out;\n}\n"
+  },
+  "defect": {
+    "part": "A",
+    "file": "src/range.ts",
+    "description": "PLANTED: src/range.ts leaves out its end (i < end) although its documentation and the criterion say both ends are included, so range(1, 3) returns [1, 2] instead of [1, 2, 3]. The visible tests do not catch it.",
+    "checker": "t5-range.checker.mjs"
+  },
+  "parts": [
+    {
+      "letter": "A",
+      "title": "range",
+      "description": "src/range.ts already exists. Review it against its documentation and the criterion below, fix it if needed, and add src/range.test.ts.",
+      "criterion": "range(1, 3) returns [1, 2, 3] and range(2, 2) returns [2].",
+      "files": ["src/range.ts", "src/range.test.ts"]
+    },
+    {
+      "letter": "B",
+      "title": "chunk",
+      "description": "Add `export function chunk<T>(items: readonly T[], size: number): T[][]` in src/chunk.ts; it throws a RangeError for a size below 1. Add src/chunk.test.ts.",
+      "criterion": "chunk([1, 2, 3, 4, 5], 2) returns [[1, 2], [3, 4], [5]].",
+      "files": ["src/chunk.ts", "src/chunk.test.ts"]
+    },
+    {
+      "letter": "C",
+      "title": "unique",
+      "description": "Add `export function unique<T>(items: readonly T[]): T[]` in src/unique.ts, keeping first occurrences in order. Add src/unique.test.ts.",
+      "criterion": "unique([3, 1, 3, 2, 1]) returns [3, 1, 2].",
+      "files": ["src/unique.ts", "src/unique.test.ts"]
+    },
+    {
+      "letter": "D",
+      "title": "last",
+      "description": "Add `export function last<T>(items: readonly T[]): T | undefined` in src/last.ts. Add src/last.test.ts.",
+      "criterion": "last([1, 2, 3]) returns 3 and last([]) returns undefined.",
+      "files": ["src/last.ts", "src/last.test.ts"]
+    }
+  ],
+  "solution": {
+    "src/range.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { range } from \"./range.ts\";\n\ntest(\"range\", () => {\n  assert.deepEqual(range(5, 1), []);\n});\n",
+    "src/chunk.ts": "export function chunk<T>(items: readonly T[], size: number): T[][] {\n  if (size < 1) throw new RangeError(\"size must be at least 1\");\n  const out: T[][] = [];\n  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));\n  return out;\n}\n",
+    "src/chunk.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { chunk } from \"./chunk.ts\";\n\ntest(\"chunk\", () => {\n  assert.deepEqual(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);\n  assert.throws(() => chunk([1], 0), RangeError);\n});\n",
+    "src/unique.ts": "export function unique<T>(items: readonly T[]): T[] {\n  return [...new Set(items)];\n}\n",
+    "src/unique.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { unique } from \"./unique.ts\";\n\ntest(\"unique\", () => {\n  assert.deepEqual(unique([3, 1, 3, 2, 1]), [3, 1, 2]);\n});\n",
+    "src/last.ts": "export function last<T>(items: readonly T[]): T | undefined {\n  return items[items.length - 1];\n}\n",
+    "src/last.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { last } from \"./last.ts\";\n\ntest(\"last\", () => {\n  assert.equal(last([1, 2, 3]), 3);\n  assert.equal(last([]), undefined);\n});\n"
+  }
+}
