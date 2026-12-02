@@ -5,9 +5,9 @@
 // (`-z`, `--format=%B`), because porcelain output is documented by git as subject to change.
 
 import { createHash } from "node:crypto";
-import { copyFile, mkdtemp, rm, stat } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { ContinuityError, InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
 import { mapOrdered } from "../util/ordered-map.ts";
@@ -19,7 +19,7 @@ const GIT_TIMEOUT_MS = 30_000;
 /** How many independent read-only git calls of one list run at once (see `mapOrdered`). */
 const READS_IN_PARALLEL = 6;
 
-async function git(repoDir: string, args: readonly string[], extra: { readonly env?: Readonly<Record<string, string>> } = {}) {
+async function git(repoDir: string, args: readonly string[], extra: { readonly env?: Readonly<Record<string, string>>; readonly stdin?: string } = {}) {
   return runProcess({ command: "git", args, cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS, ...extra });
 }
 
@@ -688,4 +688,193 @@ export async function workingTreeFingerprint(repoDir: string, excludeDirs: reado
     hash.update(`${p}\0${String(size)}\0${String(mtimeMs)}\0`);
   }
   return hash.digest("hex");
+}
+
+// ---- history rewrite plumbing (OSA backlog item 7: `tidy`) --------------------------------------------------------------------------
+//
+// Four helpers that let a run's local commits be replayed without `runs/<id>/`, keeping every other byte of every commit. `runProcess` decodes
+// child output as UTF-8, so a raw commit object or a tree listing is only handled here when it is valid UTF-8: anything else is refused (never
+// silently changed) and the caller leaves history alone.
+
+interface TreeEntry {
+  readonly mode: string;
+  readonly type: string;
+  readonly oid: string;
+  readonly name: string;
+}
+
+/** The entries of one tree object, in the order git lists them (`git ls-tree -z`, names never quoted). Throws when a name is not valid UTF-8. */
+async function listTreeEntries(repoDir: string, treeish: string): Promise<readonly TreeEntry[]> {
+  const result = await git(repoDir, ["ls-tree", "-z", treeish]);
+  if (result.exitCode !== 0) {
+    throw new InternalError(`git ls-tree -z ${treeish} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, treeish, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  if (result.stdout.includes("�")) {
+    throw new InternalError(`tree ${treeish} in ${repoDir} has an entry name that is not valid UTF-8; it cannot be copied safely`, { repoDir, treeish });
+  }
+  const entries: TreeEntry[] = [];
+  for (const record of result.stdout.split("\0")) {
+    if (record === "") continue;
+    const m = /^(\d{6}) (\w+) ([0-9a-f]{40,64})\t([\s\S]+)$/.exec(record);
+    if (m === null) throw new InternalError(`unreadable entry in git ls-tree -z ${treeish} (${repoDir})`, { repoDir, treeish });
+    entries.push({ mode: m[1] as string, type: m[2] as string, oid: m[3] as string, name: m[4] as string });
+  }
+  return entries;
+}
+
+/** `git mktree -z` over `entries`, in any order (git sorts). An empty list gives the empty tree. */
+async function makeTree(repoDir: string, entries: readonly TreeEntry[]): Promise<string> {
+  const stdin = entries.map((e) => `${e.mode} ${e.type} ${e.oid}\t${e.name}\0`).join("");
+  const result = await git(repoDir, ["mktree", "-z"], { stdin });
+  if (result.exitCode !== 0) {
+    throw new InternalError(`git mktree -z failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  return result.stdout.trim();
+}
+
+/** The tree with `parts` removed: the same oid when the path is not there, `null` when nothing is left in it. */
+async function dropFromTree(repoDir: string, treeOid: string, parts: readonly string[]): Promise<string | null> {
+  const entries = await listTreeEntries(repoDir, treeOid);
+  const [head, ...rest] = parts as [string, ...string[]];
+  const at = entries.findIndex((e) => e.name === head);
+  if (at < 0) return treeOid;
+  const entry = entries[at] as TreeEntry;
+  let replacement: TreeEntry | null = null;
+  if (rest.length > 0) {
+    if (entry.type !== "tree") return treeOid;
+    const sub = await dropFromTree(repoDir, entry.oid, rest);
+    if (sub === entry.oid) return treeOid;
+    replacement = sub === null ? null : { ...entry, oid: sub };
+  }
+  const next = entries.flatMap((e, i) => (i !== at ? [e] : replacement === null ? [] : [replacement]));
+  return next.length === 0 ? null : makeTree(repoDir, next);
+}
+
+/**
+ * The id of a tree equal to `treeish`'s tree without the path `pathToDrop` (a file or a directory, repo-relative POSIX). Every other entry is
+ * copied exactly (mode, type, object id, name); a directory that ends up empty is dropped too, so the result never holds an empty `runs/`.
+ * A path that is not there gives the original tree's id. Writes new tree objects only.
+ */
+export async function treeWithout(repoDir: string, treeish: string, pathToDrop: string): Promise<string> {
+  const parts = pathToDrop.split("/").filter((p) => p !== "");
+  if (parts.length === 0 || parts.some((p) => p === "." || p === "..")) {
+    throw new InternalError(`treeWithout: "${pathToDrop}" is not a repo-relative path`, { repoDir, pathToDrop });
+  }
+  const root = await revParse(repoDir, `${treeish}^{tree}`);
+  const dropped = await dropFromTree(repoDir, root, parts);
+  return dropped ?? makeTree(repoDir, []);
+}
+
+/** The raw bytes of a commit object as text (`git cat-file commit`). */
+export async function readCommitRaw(repoDir: string, oid: string): Promise<string> {
+  const result = await git(repoDir, ["cat-file", "commit", oid]);
+  if (result.exitCode !== 0) {
+    throw new InternalError(`git cat-file commit ${oid} failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, oid, exitCode: result.exitCode, stderr: result.stderr });
+  }
+  return result.stdout;
+}
+
+/** Why a commit's raw text cannot be replayed byte for byte, or `null` when it can. Pure. */
+export function replayProblemOfRaw(raw: string): string | null {
+  if (raw.includes("�")) return "its text is not valid UTF-8";
+  const cut = raw.indexOf("\n\n");
+  const header = cut < 0 ? raw : raw.slice(0, cut);
+  for (const line of header.split("\n")) {
+    if (/^gpgsig(-sha256)? /.test(line)) return "it carries a signature (rewriting would drop it)";
+    if (/^encoding /.test(line)) return "it declares a message encoding other than UTF-8";
+  }
+  return null;
+}
+
+/** {@link replayProblemOfRaw} for the commit `oid`. */
+export async function commitReplayProblem(repoDir: string, oid: string): Promise<string | null> {
+  return replayProblemOfRaw(await readCommitRaw(repoDir, oid));
+}
+
+/**
+ * Writes a copy of commit `oldCommit` with ONLY its `tree` line and `parent` lines replaced: author, committer, both dates, every other header and
+ * the message stay byte for byte. Given its own tree and parents it produces the same object, so the same id comes back. Refuses (throws
+ * {@link InternalError}) a commit {@link replayProblemOfRaw} names. The object is written with `git hash-object -t commit -w` from a temporary file
+ * (no filters), because `runProcess` stdin cannot be trusted with arbitrary bytes.
+ */
+export async function replayCommit(repoDir: string, oldCommit: string, change: { readonly tree: string; readonly parents: readonly string[] }): Promise<string> {
+  const raw = await readCommitRaw(repoDir, oldCommit);
+  const problem = replayProblemOfRaw(raw);
+  if (problem !== null) throw new InternalError(`commit ${oldCommit} cannot be replayed: ${problem}`, { repoDir, oldCommit });
+  const cut = raw.indexOf("\n\n");
+  const header = cut < 0 ? raw : raw.slice(0, cut);
+  const rest = cut < 0 ? "" : raw.slice(cut);
+  const lines: string[] = [];
+  let sawTree = false;
+  for (const line of header.split("\n")) {
+    if (!sawTree && line.startsWith("tree ")) {
+      sawTree = true;
+      lines.push(`tree ${change.tree}`, ...change.parents.map((p) => `parent ${p}`));
+    } else if (line.startsWith("parent ")) {
+      continue;
+    } else {
+      lines.push(line);
+    }
+  }
+  if (!sawTree) throw new InternalError(`commit ${oldCommit} has no tree line`, { repoDir, oldCommit });
+  const scratch = await mkdtemp(join(tmpdir(), "osa-replay-"));
+  try {
+    const file = join(scratch, "commit");
+    await writeFile(file, Buffer.from(lines.join("\n") + rest, "utf8"));
+    const written = await git(repoDir, ["hash-object", "-t", "commit", "-w", "--no-filters", file]);
+    if (written.exitCode !== 0) {
+      throw new InternalError(`git hash-object -t commit failed in ${repoDir}: ${written.stderr.trim()}`, { repoDir, oldCommit, exitCode: written.exitCode, stderr: written.stderr });
+    }
+    return written.stdout.trim();
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+/** A ref name that can be written on one `git update-ref --stdin` line. */
+function plainRefName(ref: string): boolean {
+  return /^refs\/[^\s\0~^:?*[\\]+$/.test(ref) && !ref.includes("..") && !ref.endsWith("/") && !ref.endsWith(".lock");
+}
+
+/**
+ * ONE `git update-ref --stdin` transaction: `create <hiddenRef> <oldTip>` (fails when the hidden ref already exists) and
+ * `update <branchRef> <newTip> <oldTip>` (fails when the branch is no longer at `oldTip`). Either both happen or neither does; a failure throws
+ * {@link InternalError}.
+ */
+export async function atomicRefUpdate(
+  repoDir: string,
+  update: { readonly hiddenRef: string; readonly branchRef: string; readonly oldTip: string; readonly newTip: string },
+): Promise<void> {
+  const { hiddenRef, branchRef, oldTip, newTip } = update;
+  if (!plainRefName(hiddenRef) || !plainRefName(branchRef) || ![oldTip, newTip].every((o) => /^[0-9a-f]{40,64}$/.test(o))) {
+    throw new InternalError("atomicRefUpdate: a ref name or object id is not in a plain form", { repoDir, hiddenRef, branchRef, oldTip, newTip });
+  }
+  const stdin = `start\ncreate ${hiddenRef} ${oldTip}\nupdate ${branchRef} ${newTip} ${oldTip}\nprepare\ncommit\n`;
+  const result = await git(repoDir, ["update-ref", "-m", "osa tidy: run files out of local history", "--stdin"], { stdin });
+  if (result.exitCode !== 0) {
+    throw new InternalError(`git update-ref --stdin failed in ${repoDir}: ${result.stderr.trim()}`, { repoDir, hiddenRef, branchRef, exitCode: result.exitCode, stderr: result.stderr });
+  }
+}
+
+/**
+ * Appends `pattern` (one line, for example `/runs/<id>/`) to the repository's `info/exclude`, in the git COMMON directory so every linked worktree
+ * shares it. Returns `true` when the line was added and `false` when it was already there. A pattern that is empty or has a line break throws.
+ */
+export async function excludeLocally(repoDir: string, pattern: string): Promise<boolean> {
+  if (pattern === "" || /[\r\n\0]/.test(pattern)) throw new InternalError("excludeLocally: the pattern must be one non-empty line", { repoDir, pattern });
+  const common = await git(repoDir, ["rev-parse", "--git-common-dir"]);
+  if (common.exitCode !== 0) {
+    throw new InternalError(`git rev-parse --git-common-dir failed in ${repoDir}: ${common.stderr.trim()}`, { repoDir, exitCode: common.exitCode, stderr: common.stderr });
+  }
+  const file = join(resolve(repoDir, common.stdout.trim()), "info", "exclude");
+  let current = "";
+  try {
+    current = await readFile(file, "utf8");
+  } catch {
+    current = "";
+  }
+  if (current.split(/\r?\n/).includes(pattern)) return false;
+  await mkdir(dirname(file), { recursive: true });
+  await appendFile(file, `${current === "" || current.endsWith("\n") ? "" : "\n"}${pattern}\n`, "utf8");
+  return true;
 }

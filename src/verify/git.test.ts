@@ -17,6 +17,8 @@ import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "../dispatch/resume-snapshot.ts";
 import { blobContentAt, blobOidAt, commitPaths, commitSummaries, resetHard, revParse, stageAllAndCommit, uncommittedPaths } from "./git.ts";
+import { atomicRefUpdate, commitReplayProblem, excludeLocally, replayCommit, treeWithout } from "./git.ts";
+import { join } from "node:path";
 
 const GIT_TIMEOUT_MS = 120_000;
 
@@ -385,6 +387,155 @@ test("stageAllAndCommit never commits a path under .osa, even when the caller pa
     assert.equal(await git(dir, ["ls-tree", "-r", "--name-only", "HEAD"]), "seed.txt\nwork.txt\n", "only the real work is committed");
     assert.equal(await git(dir, ["ls-files", "--", ".osa"]), "", "nothing under .osa is tracked");
   } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+// ---- history rewrite plumbing (item 7): treeWithout, replayCommit, atomicRefUpdate, excludeLocally ----
+
+async function seedTree(dir: string): Promise<void> {
+  await mkdir(`${dir}/runs/a`, { recursive: true });
+  await mkdir(`${dir}/runs/b`, { recursive: true });
+  await mkdir(`${dir}/src/sp ace`, { recursive: true });
+  await writeFile(`${dir}/README.md`, "readme\n", "utf8");
+  await writeFile(`${dir}/runs/a/x.md`, "x\n", "utf8");
+  await writeFile(`${dir}/runs/b/y.md`, "y\n", "utf8");
+  await writeFile(`${dir}/src/sp ace/ünï.txt`, "unicode name\n", "utf8");
+  await writeFile(`${dir}/run.sh`, "#!/bin/sh\necho hi\n", "utf8");
+  await git(dir, ["add", "-A"]);
+  await git(dir, ["update-index", "--chmod=+x", "run.sh"]);
+  await git(dir, ["commit", "--quiet", "-m", "seed"]);
+}
+
+test("treeWithout drops only the named path, copies every other entry byte for byte, and drops a parent left empty", async () => {
+  const dir = await freshRepo();
+  try {
+    await seedTree(dir);
+    const before = await git(dir, ["ls-tree", "-r", "-z", "HEAD"]);
+    const noA = await treeWithout(dir, "HEAD", "runs/a");
+    const afterA = await git(dir, ["ls-tree", "-r", "-z", noA]);
+    assert.deepEqual(
+      afterA.split("\0").filter((l) => l !== ""),
+      before.split("\0").filter((l) => l !== "" && !l.endsWith("\truns/a/x.md")),
+      "every remaining entry (mode, type, blob id, name) is identical",
+    );
+    assert.match(afterA, /100755 blob [0-9a-f]+\trun\.sh/, "the executable bit survives");
+    assert.ok(afterA.includes("src/sp ace/ünï.txt"), "a name with a space and non-ASCII characters survives");
+    const noB = await treeWithout(dir, noA, "runs/b");
+    assert.equal(await git(dir, ["ls-tree", noB, "runs"]), "", "runs/ is dropped once it is empty");
+    assert.equal(await treeWithout(dir, "HEAD", "runs/zzz"), (await revParse(dir, "HEAD^{tree}")), "a path that is not there changes nothing");
+    assert.equal(await treeWithout(dir, "HEAD", "README.md/inside"), (await revParse(dir, "HEAD^{tree}")), "a path through a file changes nothing");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("replayCommit with the same tree and parents gives the same commit id back; a new tree keeps author, committer, dates and the CRLF message exactly", async () => {
+  const dir = await freshRepo();
+  try {
+    const first = await commitFile(dir, "a.txt", "a\n", "first");
+    await writeFile(`${dir}/b.txt`, "b\n", "utf8");
+    await git(dir, ["add", "b.txt"]);
+    await writeFile(`${dir}/msg.txt`, "subject ✓\r\n\r\nbody with CRLF\r\n", "utf8");
+    const env = { ...process.env, GIT_AUTHOR_NAME: "Au Thor", GIT_AUTHOR_EMAIL: "au@example.com", GIT_AUTHOR_DATE: "2020-01-02T03:04:05+0100", GIT_COMMITTER_DATE: "2021-02-03T04:05:06-0500" } as Record<string, string>;
+    const made = await runProcess({ command: "git", args: ["commit", "--quiet", "--cleanup=verbatim", "-F", "msg.txt"], cwd: dir, timeoutMs: GIT_TIMEOUT_MS, env });
+    assert.equal(made.exitCode, 0, made.stderr);
+    const second = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    const tree = (await git(dir, ["rev-parse", `${second}^{tree}`])).trim();
+    assert.equal(await replayCommit(dir, second, { tree, parents: [first] }), second, "same tree and parents: same id");
+
+    const emptyTree = (await git(dir, ["mktree"])).trim();
+    assert.match(emptyTree, /^[0-9a-f]{40}$/);
+    const replayed = await replayCommit(dir, second, { tree: emptyTree, parents: [] });
+    assert.notEqual(replayed, second);
+    const rawOld = await git(dir, ["cat-file", "commit", second]);
+    const rawNew = await git(dir, ["cat-file", "commit", replayed]);
+    const lines = (raw: string) => raw.split("\n").filter((l) => l.startsWith("author ") || l.startsWith("committer "));
+    assert.deepEqual(lines(rawNew), lines(rawOld));
+    assert.equal(rawNew.slice(rawNew.indexOf("\n\n")), rawOld.slice(rawOld.indexOf("\n\n")), "the message is identical, CRLF included");
+    assert.ok(rawNew.includes("\r\n"), "the CRLF is still there");
+    assert.ok(rawNew.startsWith(`tree ${emptyTree}\n`) && !rawNew.includes("\nparent "), "the new tree and the (empty) new parent list are in");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("replayCommit refuses a commit with a signature, an encoding header or a message that is not UTF-8, and writes nothing", async () => {
+  const dir = await freshRepo();
+  try {
+    const first = await commitFile(dir, "a.txt", "a\n", "first");
+    const tree = (await git(dir, ["rev-parse", `${first}^{tree}`])).trim();
+    const ident = "A <a@example.com> 1700000000 +0000";
+    const make = async (body: Buffer, name: string): Promise<string> => {
+      const file = join(dir, ".git", name);
+      await writeFile(file, body);
+      return (await git(dir, ["hash-object", "-t", "commit", "-w", "--no-filters", file])).trim();
+    };
+    const head = `tree ${tree}\nparent ${first}\nauthor ${ident}\ncommitter ${ident}\n`;
+    const signed = await make(Buffer.from(`${head}gpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\nsigned\n`), "c1");
+    const encoded = await make(Buffer.from(`${head}encoding ISO-8859-1\n\nencoded\n`), "c2");
+    const latin1 = await make(Buffer.concat([Buffer.from(`${head}\ncaf`), Buffer.from([0xe9]), Buffer.from("\n")]), "c3");
+    const plain = await make(Buffer.from(`${head}\nplain\n`), "c4");
+    assert.equal(await commitReplayProblem(dir, plain), null);
+    for (const [oid, word] of [[signed, "signature"], [encoded, "encoding"], [latin1, "UTF-8"]] as const) {
+      const problem = await commitReplayProblem(dir, oid);
+      assert.ok(problem !== null && problem.includes(word), `${word}: ${String(problem)}`);
+      await assert.rejects(replayCommit(dir, oid, { tree, parents: [first] }), (err: unknown) => err instanceof InternalError, word);
+    }
+    assert.equal(await replayCommit(dir, plain, { tree, parents: [first] }), plain);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("atomicRefUpdate creates the hidden ref and moves the branch in one step, and changes neither when one of them cannot be done", async () => {
+  const dir = await freshRepo();
+  try {
+    const one = await commitFile(dir, "a.txt", "1\n", "one");
+    const two = await commitFile(dir, "a.txt", "2\n", "two");
+    // The branch is at `two`: a stale expected old value must refuse and leave the hidden ref uncreated.
+    await assert.rejects(atomicRefUpdate(dir, { hiddenRef: "refs/osa/runs/r1", branchRef: "refs/heads/main", oldTip: one, newTip: one }), (err: unknown) => err instanceof InternalError);
+    assert.equal((await runProcess({ command: "git", args: ["rev-parse", "-q", "--verify", "refs/osa/runs/r1"], cwd: dir, timeoutMs: GIT_TIMEOUT_MS })).exitCode, 1, "the hidden ref was not created");
+    assert.equal(await revParse(dir, "refs/heads/main"), two);
+    // A hidden ref that already exists must refuse and leave the branch where it was.
+    await git(dir, ["update-ref", "refs/osa/runs/r2", one]);
+    await assert.rejects(atomicRefUpdate(dir, { hiddenRef: "refs/osa/runs/r2", branchRef: "refs/heads/main", oldTip: two, newTip: one }), (err: unknown) => err instanceof InternalError);
+    assert.equal(await revParse(dir, "refs/heads/main"), two, "the branch did not move");
+    assert.equal(await revParse(dir, "refs/osa/runs/r2"), one);
+    // The good case.
+    await atomicRefUpdate(dir, { hiddenRef: "refs/osa/runs/r3", branchRef: "refs/heads/main", oldTip: two, newTip: one });
+    assert.equal(await revParse(dir, "refs/heads/main"), one);
+    assert.equal(await revParse(dir, "refs/osa/runs/r3"), two);
+    // Refs that could break the stdin protocol are refused before git is asked.
+    await assert.rejects(atomicRefUpdate(dir, { hiddenRef: "refs/osa/runs/x y", branchRef: "refs/heads/main", oldTip: one, newTip: one }), (err: unknown) => err instanceof InternalError);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("excludeLocally appends the pattern to the shared info/exclude once, with or without a trailing newline, and from a linked worktree", async () => {
+  const dir = await freshRepo();
+  const wt = `${dir}-wt`;
+  try {
+    await commitFile(dir, "a.txt", "1\n", "one");
+    const exclude = join(dir, ".git", "info", "exclude");
+    assert.equal(await excludeLocally(dir, "/runs/r1/"), true);
+    assert.equal(await excludeLocally(dir, "/runs/r1/"), false, "idempotent");
+    await writeFile(exclude, (await readFile(exclude, "utf8")).replace(/\s+$/, ""), "utf8");
+    assert.equal(await excludeLocally(dir, "/runs/r2/"), true);
+    const lines = (await readFile(exclude, "utf8")).split(/\r?\n/);
+    assert.equal(lines.filter((l) => l === "/runs/r1/").length, 1);
+    assert.ok(lines.includes("/runs/r2/"), "appended on its own line");
+    await git(dir, ["worktree", "add", "-q", "-b", "side", wt]);
+    assert.equal(await excludeLocally(wt, "/runs/r3/"), true);
+    assert.ok((await readFile(exclude, "utf8")).includes("/runs/r3/"), "written to the common directory's info/exclude");
+    assert.equal(await excludeLocally(dir, "/runs/r3/"), false, "the main working tree sees the same file");
+    await mkdir(`${wt}/runs/r3`, { recursive: true });
+    await writeFile(`${wt}/runs/r3/f.txt`, "x\n", "utf8");
+    assert.equal((await runProcess({ command: "git", args: ["check-ignore", "-q", "runs/r3/f.txt"], cwd: wt, timeoutMs: GIT_TIMEOUT_MS })).exitCode, 0, "ignored in the linked worktree");
+    await assert.rejects(excludeLocally(dir, "bad\npattern"), (err: unknown) => err instanceof InternalError);
+  } finally {
+    await rm(wt, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
