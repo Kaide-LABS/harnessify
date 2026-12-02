@@ -584,6 +584,9 @@ test("osa_spec still refuses a run that is final: a discarded plan, a cancel aft
   await writeFile(`${repoB}/.osa/runs/${id}/mcp-result.json`, JSON.stringify({ finished_at: "t", report: null, error: null, cancelled: true }), "utf8");
   const reviveByCancel = await startOsaSpec({ repo_dir: repoB, run_id: id, plan_sha256: sha, decision: "cancel" }, realDeps());
   assert.ok("refusal" in reviveByCancel && final.test(reviveByCancel.refusal));
+  // a build whose turn was started: its ledger entry is written before the turn is dispatched (a build_started event alone, with no turn, is not final)
+  const startedTurn = { phase: 1, phase_run_id: "88888888-8888-4888-8888-888888888801", turn_index: 0, slot_index: 0, archetype: "executor", provider: "claude-code", session: { support: "none", id: null, mode: "none" }, state: "started", head_before: "a".repeat(40), commits: [], handoff_path: "x", failure_kind: null, started_at: "t", ended_at: null };
+  await writeFile(`${repoB}/.osa/runs/${id}/build-turns.json`, JSON.stringify({ schema_version: 1, osa_run_id: id, entries: [startedTurn] }), "utf8");
   await appendFile(`${repoB}/.osa/runs/${id}/events.jsonl`, line("build_started"), "utf8");
   const afterBuild = await startOsaSpec({ repo_dir: repoB, run_id: id, plan_sha256: sha, decision: "go" }, realDeps());
   assert.ok("refusal" in afterBuild && final.test(afterBuild.refusal), "a build that began cannot be carried on from the spec");
