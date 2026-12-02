@@ -1,7 +1,13 @@
-// Loads the OSA project config: `osa.config.json`. A missing file is not an
-// error -- every key has a default. A present-but-invalid file is a loud `UsageError` (exit 2).
+// Loads the OSA project config: `osa.config.json`, over the optional user-level defaults file `~/.osa/config.json` (the same shape; path overridable
+// with the env var `OSA_USER_CONFIG`). A missing file is not an error -- every key has a default. A present-but-invalid file is a loud `UsageError`
+// (exit 2), whichever of the two it is.
+//
+// The two files are merged as RAW JSON before validation (plain objects merge key by key, arrays and scalars are replaced, the repo file wins), so the one
+// strict schema validates the result once, and `explicit` / `pairSet` are computed from the merged document: a key only the user file sets counts as set.
 
 import { readFile } from "node:fs/promises";
+import { homedir as osHomedir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 import { CONFIG_FILE_NAME } from "../domain/brand.ts";
 import { UsageError } from "../domain/errors.ts";
@@ -14,12 +20,50 @@ export interface LoadedOsaConfig {
   readonly config: OsaConfig;
   /** Which file the config came from, or `null` when none exists and defaults apply. */
   readonly source: "osa.config.json" | null;
+  /** The user-level defaults file that was merged under the repo file. Present only when that file exists. */
+  readonly userConfig?: string;
   /** Deprecation / shadowing notices, in order. Always present, `[]` when there are none. */
   readonly warnings: readonly string[];
   /** Which feature switches the file sets itself (everything else is a default): feeds `osa features` and the `feature_state` event. */
   readonly explicit: ExplicitFeatureKeys;
   /** The config file sets `providers.pair` itself. When it does not, OSA chooses the seats from the providers that are installed. */
   readonly pairSet: boolean;
+}
+
+/** The env var that names the user-level defaults file (an absolute path). */
+export const USER_CONFIG_ENV = "OSA_USER_CONFIG";
+
+/** Options of {@link loadOsaConfig}; both exist so tests never touch the real environment or home folder. */
+export interface LoadOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly homedir?: () => string;
+}
+
+/**
+ * The user-level defaults file: `OSA_USER_CONFIG` when set, else `~/.osa/config.json`. Returns `null` (read nothing) under the node test runner
+ * (which sets `NODE_TEST_CONTEXT`) unless `OSA_USER_CONFIG` is set explicitly, so a test can never pick up the developer's real home folder. Pure given its inputs.
+ */
+export function userConfigPath(env: NodeJS.ProcessEnv = process.env, homedir: () => string = osHomedir): string | null {
+  const fromEnv = env[USER_CONFIG_ENV];
+  if (fromEnv !== undefined && fromEnv.trim() !== "") return fromEnv;
+  if (env["NODE_TEST_CONTEXT"] !== undefined) return null;
+  return join(homedir(), ".osa", "config.json");
+}
+
+type Json = Record<string, unknown>;
+const isPlainObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** `over` laid on `base`: plain objects merge key by key, anything else (arrays, scalars, null) in `over` replaces. Pure; neither input is changed. */
+export function mergeConfigJson(base: unknown, over: unknown): unknown {
+  if (!isPlainObject(base) || !isPlainObject(over)) return over;
+  const out: Json = {};
+  const put = (key: string, value: unknown): void => {
+    // defineProperty, not assignment: a "__proto__" key from JSON.parse must stay an own key (the strict schema then rejects it), never change the prototype.
+    Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+  };
+  for (const key of Object.keys(base)) put(key, Object.hasOwn(over, key) ? mergeConfigJson(base[key], over[key]) : base[key]);
+  for (const key of Object.keys(over)) if (!Object.hasOwn(base, key)) put(key, over[key]);
+  return out;
 }
 
 /** Which of the feature switches appear in the raw JSON of the config file. Pure. */
@@ -66,16 +110,33 @@ export function keysShadowedByRoles(json: unknown): readonly string[] {
   return out;
 }
 
-function parseConfigText(text: string, path: string): { readonly config: OsaConfig; readonly explicit: ExplicitFeatureKeys; readonly pairSet: boolean; readonly warnings: readonly string[] } {
-  let json: unknown;
+/** Parses one file's text, or throws a `UsageError` naming `path`. */
+function parseJsonFile(text: string, path: string): unknown {
   try {
-    json = JSON.parse(text);
+    return JSON.parse(text);
   } catch (err) {
     throw new UsageError(`Config file "${path}" is not valid JSON: ${err instanceof Error ? err.message : String(err)}`, { path });
   }
+}
+
+interface ParsedConfig {
+  readonly config: OsaConfig;
+  readonly explicit: ExplicitFeatureKeys;
+  readonly pairSet: boolean;
+  readonly warnings: readonly string[];
+}
+
+/**
+ * Validates and expands the (merged) raw JSON. `repo` / `user` are the files it came from: `repo` is `null` when there is no repo file, `user` is `null`
+ * when no user file applies. A validation failure names the file that causes it (checked alone, user file first), or both when only their combination fails.
+ */
+function parseMerged(json: unknown, repo: { readonly path: string; readonly json: unknown } | null, user: { readonly path: string; readonly json: unknown } | null): ParsedConfig {
   const result = OsaConfig.safeParse(json);
   if (!result.success) {
-    throw new UsageError(`Config file "${path}" failed validation: ${z.prettifyError(result.error)}`, { path });
+    const own = (f: { readonly path: string; readonly json: unknown } | null): boolean => f !== null && !OsaConfig.safeParse(f.json).success;
+    const culprit = user !== null && own(user) ? user : repo !== null && own(repo) ? repo : null;
+    const where = culprit !== null ? `Config file "${culprit.path}"` : user !== null && repo !== null ? `Config files "${repo.path}" and "${user.path}" together` : `Config file "${(repo ?? user)?.path ?? CONFIG_FILE_NAME}"`;
+    throw new UsageError(`${where} failed validation: ${z.prettifyError(result.error)}`, { path: culprit?.path ?? repo?.path ?? user?.path ?? CONFIG_FILE_NAME });
   }
   const providersJson = typeof json === "object" && json !== null ? (json as Record<string, unknown>)["providers"] : undefined;
   const pairSet = (typeof providersJson === "object" && providersJson !== null && "pair" in (providersJson as Record<string, unknown>)) || rolesSetSeats(result.data);
@@ -83,11 +144,11 @@ function parseConfigText(text: string, path: string): { readonly config: OsaConf
   try {
     config = applyRoles(result.data);
   } catch (err) {
-    if (err instanceof UsageError) throw new UsageError(`Config file "${path}": ${err.message}`, { path });
+    if (err instanceof UsageError) throw new UsageError(`Config file "${(repo ?? user)?.path ?? CONFIG_FILE_NAME}"${repo !== null && user !== null ? ` (with "${user.path}")` : ""}: ${err.message}`, { path: (repo ?? user)?.path ?? CONFIG_FILE_NAME });
     throw err;
   }
   const shadowed = keysShadowedByRoles(json);
-  const warnings: string[] = shadowed.length === 0 ? [] : [`osa.config.json sets both "roles" and ${shadowed.join(", ")}; the role assignments win and those keys are ignored.`];
+  const warnings: string[] = shadowed.length === 0 ? [] : [`${user !== null ? "osa.config.json and the user config set" : "osa.config.json sets"} both "roles" and ${shadowed.join(", ")}; the role assignments win and those keys are ignored.`];
   if (config.notify !== undefined && typeof config.notify !== "boolean") {
     warnings.push('osa.config.json: "notify" must be true or false; it is treated as false.');
     config = { ...config, notify: false };
@@ -95,13 +156,28 @@ function parseConfigText(text: string, path: string): { readonly config: OsaConf
   return { config, explicit: explicitFeatureKeys(json), pairSet, warnings };
 }
 
-/** Loads the config for `repoDir` (see the module comment for the lookup order). */
-export async function loadOsaConfig(repoDir: string): Promise<LoadedOsaConfig> {
+/**
+ * Loads the config for `repoDir`: the repo's `osa.config.json` merged OVER the user-level defaults file (see {@link userConfigPath}), or just one of them,
+ * or the defaults. Without a user file the result is exactly what the repo file alone gives.
+ */
+export async function loadOsaConfig(repoDir: string, options: LoadOptions = {}): Promise<LoadedOsaConfig> {
   const primaryPath = `${repoDir}/${CONFIG_FILE_NAME}`;
   const primary = await readIfExists(primaryPath);
+  const userPath = userConfigPath(options.env ?? process.env, options.homedir);
+  const userText = userPath === null ? null : await readIfExists(userPath);
 
-  if (primary !== null) {
-    return { ...parseConfigText(primary, primaryPath), source: CONFIG_FILE_NAME };
+  const repo = primary === null ? null : { path: primaryPath, json: parseJsonFile(primary, primaryPath) };
+  if (userPath === null || userText === null) {
+    if (repo !== null) return { ...parseMerged(repo.json, repo, null), source: CONFIG_FILE_NAME };
+    return { config: OsaConfig.parse({}), source: null, warnings: [], explicit: NO_EXPLICIT_KEYS, pairSet: false };
   }
-  return { config: OsaConfig.parse({}), source: null, warnings: [], explicit: NO_EXPLICIT_KEYS, pairSet: false };
+
+  const user = { path: userPath, json: parseJsonFile(userText, userPath) };
+  const merged = repo === null ? user.json : mergeConfigJson(user.json, repo.json);
+  const parsed = parseMerged(merged, repo, user);
+  // A switch only the user file sets is reported as such (`osa features`, `osa doctor`).
+  const inRepo = repo === null ? NO_EXPLICIT_KEYS : explicitFeatureKeys(repo.json);
+  const fromUser = { indexEngine: parsed.explicit.indexEngine && !inRepo.indexEngine, trim: parsed.explicit.trim && !inRepo.trim, quoteStatedRules: parsed.explicit.quoteStatedRules && !inRepo.quoteStatedRules };
+  const applied = `The user config "${userPath}" was applied (the defaults for every project; the project's osa.config.json wins where both set a value).`;
+  return { ...parsed, explicit: { ...parsed.explicit, fromUser }, warnings: [applied, ...parsed.warnings], source: repo === null ? null : CONFIG_FILE_NAME, userConfig: userPath };
 }

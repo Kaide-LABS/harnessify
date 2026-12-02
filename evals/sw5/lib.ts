@@ -31,6 +31,7 @@ import { writeHandoffRecord, type FileRef, type HandoffRecord } from "../../src/
 import type { ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../../src/domain/run.ts";
 import { MemoryEventSink } from "../../src/osa/events.ts";
 import type { GateIO } from "../../src/osa/lock.ts";
+import { USER_CONFIG_ENV } from "../../src/util/config-file.ts";
 import { PARALLEL_GATE_ENV, runningBuildStamp, usableBuildHash, writeParallelGate } from "../../src/osa/parallel-gate.ts";
 import { runOsaCommand, type OsaCommandOptions, type OsaDeps, type OsaRunReport } from "../../src/osa/pipeline.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../../src/ports/provider-adapter.ts";
@@ -629,20 +630,29 @@ interface Invocation_ {
   readonly stepIns: number;
 }
 
-/** Points OSA_PARALLEL_GATE at a provisional passed gate for `hash` while `fn` runs; the folder is removed afterwards. */
+/**
+ * Points OSA_PARALLEL_GATE at a provisional passed gate for `hash` while `fn` runs; the folder is removed afterwards. It also points OSA_USER_CONFIG
+ * at a file that does not exist, so a developer's user-level `~/.osa/config.json` (for example `build.parallel.enabled: true`) can never reach a build
+ * the harness runs: these runs are not under the node test runner, whose own guard would not apply. The sequential runs of the comparison also set
+ * `build.parallel.enabled` false explicitly (`config()` below), and the harness hands the pipeline its config directly.
+ */
 async function withProvisionalGate<T>(hash: string | null, fn: () => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "osa-sw5-provisional-gate-"));
   const path = join(dir, "parallel-gate.json");
   const saved = process.env[PARALLEL_GATE_ENV];
+  const savedUser = process.env[USER_CONFIG_ENV];
   if (hash !== null) {
     await writeParallelGate(path, { schema_version: 1, passed_at: new Date().toISOString(), osa_build_hash: hash, runs_passed: 3, runs_total: 3, resume_checked: true });
   }
   process.env[PARALLEL_GATE_ENV] = path;
+  process.env[USER_CONFIG_ENV] = join(dir, "no-user-config.json");
   try {
     return await fn();
   } finally {
     if (saved === undefined) delete process.env[PARALLEL_GATE_ENV];
     else process.env[PARALLEL_GATE_ENV] = saved;
+    if (savedUser === undefined) delete process.env[USER_CONFIG_ENV];
+    else process.env[USER_CONFIG_ENV] = savedUser;
     await rm(dir, { recursive: true, force: true });
   }
 }
@@ -795,6 +805,7 @@ export class BuildSession {
       providers,
       agents: { application: false },
       memory: { global: { capture: false, reuse: { enabled: false } } },
+      // Explicit for the sequential runs too (`enabled: false`), whatever any user-level default says.
       build: { parallel: { enabled: parallel, maxParts: parts, worktreeRoot: this.worktreeRoot } },
       tests: { command: [process.execPath, RUN_SUITE] },
     });

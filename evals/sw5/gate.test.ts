@@ -5,7 +5,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, statSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readParallelGate } from "../../src/osa/parallel-gate.ts";
@@ -106,6 +106,25 @@ test("a part's builder that writes the main OSA run id into its own record does 
   const o = await runBuild({ task, parts: 2, parallel: true, mode: "fake", seats: { provider: "claude-code", model: "claude-haiku-5-5", reviewerModel: "claude-haiku-5-5" }, fake: { mainRunIdInPart: "A" } });
   assert.deepEqual(o.problems, []);
   assert.deepEqual(o.checks, { parallelUsed: true, bothPartsBuilt: true, combinedWithoutConflict: true, suiteGreen: true, reviewPassed: true, allContinued: true, noHumanStepIn: true }, JSON.stringify(o.checks));
+});
+
+// A user-level default of build.parallel.enabled: true (~/.osa/config.json, or OSA_USER_CONFIG) must never reach the harness's builds: the sequential runs of the
+// comparison stay sequential, and the variable is put back afterwards.
+test("a user-level parallel default does not contaminate a sequential harness build, and OSA_USER_CONFIG is restored", LONG, async () => {
+  const userFile = join(home, "user-config.json");
+  await writeFile(userFile, JSON.stringify({ build: { parallel: { enabled: true } } }));
+  const saved = process.env["OSA_USER_CONFIG"];
+  process.env["OSA_USER_CONFIG"] = userFile;
+  try {
+    const task = await loadGateTask();
+    const o = await runBuild({ task, parts: 2, parallel: false, mode: "fake", seats: { provider: "claude-code", model: "claude-haiku-5-5", reviewerModel: "claude-haiku-5-5" } });
+    assert.equal(o.parallel, false);
+    assert.equal(o.ok, true, JSON.stringify(o.problems));
+    assert.equal(process.env["OSA_USER_CONFIG"], userFile, "the harness puts the variable back");
+  } finally {
+    if (saved === undefined) delete process.env["OSA_USER_CONFIG"];
+    else process.env["OSA_USER_CONFIG"] = saved;
+  }
 });
 
 test("--install-gate is refused with --fake: a fake pass never becomes the real gate", async () => {

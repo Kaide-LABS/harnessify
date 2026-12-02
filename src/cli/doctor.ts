@@ -53,7 +53,7 @@ const FeatureStateSchema = z.strictObject({
   name: z.string(),
   value: z.string(),
   enabled: z.boolean(),
-  source: z.enum(["flag", "config", "default"]),
+  source: z.enum(["flag", "config", "user-config", "default"]),
   setting: z.string(),
   flags: z.string(),
   note: z.string(),
