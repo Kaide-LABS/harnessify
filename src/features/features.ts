@@ -4,6 +4,7 @@
 //   index.engine            "lexical" (default) | "cbm" | "hybrid"   the codebase-memory-mcp index (docs/osa/CBM_NOTES.md), or lexical + embeddings (docs/osa/SEMANTIC.md)
 //   trim.enabled            false (default) | true        the trim-1 context trimmer (docs/osa/TRIM1_NOTES.md)
 //   intake.quoteStatedRules false (default) | true        quote the person's stated rules into the acceptance criteria
+//   history.runFiles        "keep" (default) | "tidy"     after a successful run, take runs/<id>/ out of that run's local commits (src/osa/run-files.ts)
 //
 // A switch can be set in `osa.config.json`, overridden for one command by a CLI flag, or left at its default. Precedence: flag > config > default.
 // `osa features` lists every switch with its state and where it was set. Token instrumentation is NOT a feature: it is always on.
@@ -11,16 +12,18 @@
 import { UsageError } from "../domain/errors.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 
-export type FeatureId = "index.engine" | "trim.enabled" | "intake.quoteStatedRules";
+export type FeatureId = "index.engine" | "trim.enabled" | "intake.quoteStatedRules" | "history.runFiles";
 
 /** Where the effective value of a switch came from. */
 export type FeatureSource = "flag" | "config" | "default";
 
-/** Per-command overrides (`--index-engine`, `--trim` / `--no-trim`, `--quote-stated-rules` / `--no-quote-stated-rules`). Absent = not given. */
+/** Per-command overrides (`--index-engine`, `--trim` / `--no-trim`, `--quote-stated-rules` / `--no-quote-stated-rules`, `--tidy-run-files` / `--no-tidy-run-files`). Absent = not given. */
 export interface FeatureFlags {
   readonly indexEngine?: "lexical" | "cbm" | "hybrid";
   readonly trim?: boolean;
   readonly quoteStatedRules?: boolean;
+  /** `--tidy-run-files` (true) / `--no-tidy-run-files` (false): history.runFiles "tidy" / "keep" for this command. */
+  readonly tidyRunFiles?: boolean;
 }
 
 /** Which switches the config FILE sets explicitly (the schema fills defaults, so the parsed value alone cannot tell). */
@@ -28,6 +31,8 @@ export interface ExplicitFeatureKeys {
   readonly indexEngine: boolean;
   readonly trim: boolean;
   readonly quoteStatedRules: boolean;
+  /** history.runFiles. Optional so a caller that predates it still type-checks (absent = not set by the file). */
+  readonly historyRunFiles?: boolean;
 }
 
 export const NO_EXPLICIT_KEYS: ExplicitFeatureKeys = { indexEngine: false, trim: false, quoteStatedRules: false };
@@ -54,6 +59,7 @@ export function applyFeatureFlags(config: OsaConfig, flags: FeatureFlags): OsaCo
     index: flags.indexEngine === undefined ? config.index : { ...config.index, engine: flags.indexEngine },
     trim: flags.trim === undefined ? config.trim : { ...config.trim, enabled: flags.trim },
     intake: flags.quoteStatedRules === undefined ? config.intake : { ...config.intake, quoteStatedRules: flags.quoteStatedRules },
+    history: flags.tidyRunFiles === undefined ? config.history : { ...config.history, runFiles: flags.tidyRunFiles ? "tidy" : "keep" },
   };
 }
 
@@ -106,6 +112,29 @@ export function describeFeatures(config: OsaConfig, explicit: ExplicitFeatureKey
 }
 
 /**
+ * The history switch as `osa features` and `osa doctor` list it, under their own `history` key. Kept apart from {@link describeFeatures}, whose list (the
+ * `features` array of both reports, and the `feature_state` events a run logs) is the set of plug-ins that start code and is a fixed three; this one only
+ * decides what happens to the run's files after a successful run. Pure.
+ */
+export function describeHistoryFeatures(config: OsaConfig, explicit: ExplicitFeatureKeys = NO_EXPLICIT_KEYS, flags: FeatureFlags = {}): FeatureState[] {
+  const tidy = config.history.runFiles === "tidy";
+  return [
+    {
+      id: "history.runFiles",
+      name: "tidy a finished run's files out of the git history",
+      value: config.history.runFiles,
+      enabled: tidy,
+      source: flags.tidyRunFiles !== undefined ? "flag" : explicit.historyRunFiles === true ? "config" : "default",
+      setting: 'history.runFiles: "keep" | "tidy"',
+      flags: "--tidy-run-files | --no-tidy-run-files",
+      note: tidy
+        ? "tidy: after a successful run, rewrite that run's local commits so runs/<id>/ is not in them; the original commits stay under refs/osa/runs/<id>. A refusal is only a warning"
+        : "keep: today's behaviour (runs/<id>/ stays in the commits). tidy: after a successful run, rewrite that run's local commits so runs/<id>/ is not in them; the original commits stay under refs/osa/runs/<id>",
+    },
+  ];
+}
+
+/**
  * Reads one feature flag from `args` at index `i`. Returns the overrides it sets and the index of the last argument it consumed, or `null` when
  * `args[i]` is not a feature flag. A flag with a missing or invalid value is a UsageError.
  */
@@ -120,6 +149,8 @@ export function parseFeatureFlag(args: readonly string[], i: number): { readonly
   if (a === "--no-trim") return { patch: { trim: false }, last: i };
   if (a === "--quote-stated-rules") return { patch: { quoteStatedRules: true }, last: i };
   if (a === "--no-quote-stated-rules") return { patch: { quoteStatedRules: false }, last: i };
+  if (a === "--tidy-run-files") return { patch: { tidyRunFiles: true }, last: i };
+  if (a === "--no-tidy-run-files") return { patch: { tidyRunFiles: false }, last: i };
   return null;
 }
 

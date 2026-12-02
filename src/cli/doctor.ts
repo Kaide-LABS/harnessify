@@ -24,7 +24,7 @@ import { KiroCliAdapter, type KiroListedModel } from "../adapters/kiro-cli.ts";
 import { kiroRunWarnings } from "../dispatch/provider-isolation.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
-import { applyFeatureFlags, describeFeatures } from "../features/features.ts";
+import { applyFeatureFlags, describeFeatures, describeHistoryFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
 
 const ToolCheckSchema = z.strictObject({
@@ -49,7 +49,7 @@ const PreflightReportSchema = z.strictObject({
 });
 
 const FeatureStateSchema = z.strictObject({
-  id: z.enum(["index.engine", "trim.enabled", "intake.quoteStatedRules"]),
+  id: z.enum(["index.engine", "trim.enabled", "intake.quoteStatedRules", "history.runFiles"]),
   name: z.string(),
   value: z.string(),
   enabled: z.boolean(),
@@ -90,6 +90,8 @@ export const DoctorReport = z.strictObject({
     .optional(),
   /** The optional plug-ins (CBM, trim-1, quoted stated rules): state and where each was set. A disabled feature is never probed. Additive. */
   features: z.array(FeatureStateSchema).optional(),
+  /** The history switch (history.runFiles), beside the plug-in switches rather than among them: `features` is a fixed three. */
+  history: z.array(FeatureStateSchema).optional(),
   /** Non-fatal findings (a stale build). They never change `ok` or the exit code. Additive. */
   warnings: z.array(z.string()).optional(),
   problems: z.array(z.string()),
@@ -116,7 +118,7 @@ export interface DoctorOptions {
  * CBM or trim-1 binary neither fails nor warns. An ENABLED feature whose configured binary is missing is a (non-fatal) warning. Never throws: an
  * unreadable config becomes a warning.
  */
-export async function featureReport(repoRoot: string, flags: FeatureFlags): Promise<{ readonly features: z.infer<typeof FeatureStateSchema>[]; readonly warnings: string[] } | { readonly features: null; readonly warnings: string[] }> {
+export async function featureReport(repoRoot: string, flags: FeatureFlags): Promise<{ readonly features: z.infer<typeof FeatureStateSchema>[]; readonly history: z.infer<typeof FeatureStateSchema>[]; readonly warnings: string[] } | { readonly features: null; readonly history: null; readonly warnings: string[] }> {
   try {
     const loaded = await loadOsaConfig(repoRoot);
     const config = applyFeatureFlags(loaded.config, flags);
@@ -130,9 +132,9 @@ export async function featureReport(repoRoot: string, flags: FeatureFlags): Prom
     if (config.trim.enabled && config.trim.engine === "trim1" && config.trim.binaryPath !== "" && !existsSync(config.trim.binaryPath)) {
       warnings.push(`trim.enabled is true but the trim-1 binary is not at trim.binaryPath (${config.trim.binaryPath}); handoffs use the no-op trimmer`);
     }
-    return { features: describeFeatures(config, loaded.explicit, flags), warnings };
+    return { features: describeFeatures(config, loaded.explicit, flags), history: describeHistoryFeatures(config, loaded.explicit, flags), warnings };
   } catch (err) {
-    return { features: null, warnings: [`The feature switches could not be read from the project config: ${err instanceof Error ? err.message : String(err)}`] };
+    return { features: null, history: null, warnings: [`The feature switches could not be read from the project config: ${err instanceof Error ? err.message : String(err)}`] };
   }
 }
 
@@ -424,6 +426,7 @@ export async function runDoctor(
     lock: { acquirable: lockAcquirable, detail: lockDetail },
     ...(build !== undefined ? { build } : {}),
     ...(featureInfo.features !== null ? { features: featureInfo.features } : {}),
+    ...(featureInfo.history !== null ? { history: featureInfo.history } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     problems,
   };

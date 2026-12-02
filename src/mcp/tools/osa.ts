@@ -28,6 +28,7 @@ import type { Seat } from "../../domain/independence.ts";
 import { readTurnLedger } from "../../dispatch/turn-ledger.ts";
 import { lastFinishedPhase } from "../../osa/build-resume.ts";
 import { readResumeState } from "../../osa/resume-state.ts";
+import { tidiedRunRefusal } from "../../osa/run-files.ts";
 import type { ResumeState } from "../../osa/resume-state.ts";
 import { SpecGateRecord, buildSpecManifest, changedApprovedSpecFiles, specGateRecordPath } from "../../osa/spec-gate.ts";
 import { sha256File, sha256String } from "../../util/hash.ts";
@@ -934,6 +935,9 @@ async function startOsaSpecUnlocked(input: SpecInput, deps: OsaToolDeps): Promis
   if (input.plan_sha256 !== request.plan_sha256) {
     return { refusal: `The plan_sha256 does not match the plan in the request file: either it is not the plan the person was shown, or the plan file changed after it was shown. Nothing was started. Call osa_plan again and show the person the new plan.` };
   }
+  // A run whose files were tidied out of the git history (history.runFiles "tidy" or `osa tidy`) is never carried on: start a new run.
+  const tidiedSpec = await tidiedRunRefusal(input.repo_dir, input.run_id);
+  if (tidiedSpec !== null) return { refusal: tidiedSpec };
   if (pendingGates.has(input.run_id) || [...jobs.values()].some((j) => j.runId === input.run_id)) {
     return { refusal: `Run ${input.run_id} is already waiting for a decision or is running. Use osa_status to see it, or osa_plan for a new plan.` };
   }
@@ -996,6 +1000,9 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
 
 async function startOsaBuildUnlocked(input: BuildInput, deps: OsaToolDeps): Promise<BuildOutput | { readonly refusal: string }> {
   const gate = pendingGates.get(input.run_id);
+  // No gate in this process means a carry-on of a run that is not alive here: a tidied run is refused before anything is read or changed.
+  const tidiedBuild = gate === undefined ? await tidiedRunRefusal(input.repo_dir, input.run_id) : null;
+  if (tidiedBuild !== null) return { refusal: tidiedBuild };
   if (gate === undefined && input.level === "light") return { refusal: "A build already under way cannot switch to light. Carry it on with level \"full\", or start a new run for light. Nothing was built." };
   if (gate !== undefined && input.accept_light_risk === true && input.level !== "light") {
     return { refusal: "accept_light_risk applies only to a switch to light at the approval gate (level \"light\"). Nothing was built." };

@@ -36,6 +36,7 @@ import type { CutOffWork } from "../dispatch/cut-off-work.ts";
 import { readPartsIndex } from "../dispatch/parts-index.ts";
 import { eventsPath } from "./events.ts";
 import { checkResumeSafety } from "./resume-safety.ts";
+import { tidiedRunRefusal } from "./run-files.ts";
 
 /** The phases whose closing pass ran and said ok, counted from 1 without a gap: 3 means phases 1, 2 and 3 are finished. 0 when none is. */
 export async function lastFinishedPhase(repoDir: string, runId: string): Promise<number> {
@@ -184,6 +185,9 @@ async function partsRefusalFor(repoDir: string, runId: string, phase: number): P
 export async function planBuildResume(input: BuildResumeInput): Promise<BuildResumePlan> {
   const { repoDir, runId, totalPhases } = input;
   const buildComplete = input.buildCompletePath ?? "BUILD_COMPLETE.md";
+  // A tidied run's commits have new ids, so its phase-closing commits cannot be found and its records name commits the branch no longer holds.
+  const tidied = await tidiedRunRefusal(repoDir, runId);
+  if (tidied !== null) return { kind: "refused", reason: tidied };
   const k = await lastFinishedPhase(repoDir, runId);
 
   if (k >= totalPhases) {

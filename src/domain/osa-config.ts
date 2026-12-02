@@ -350,6 +350,16 @@ const BuildConfig = z.strictObject({
   parallel: BuildParallelConfig.prefault({}),
 });
 
+const HistoryConfig = z.strictObject({
+  /**
+   * What happens to a finished run's own files (`runs/<id>/`: baby PRD, research, spec, hand-overs, summary) in the project's git history.
+   * "keep" (default): they stay committed where the run put them, as today. "tidy": after a SUCCESSFUL run, that run's local commits are rewritten so
+   * `runs/<id>/` is not in them; the original commits stay under `refs/osa/runs/<id>` and the files stay on disk, git-ignored (src/osa/run-files.ts).
+   * Any refusal or failure of the tidy is only a warning; the run is still a success.
+   */
+  runFiles: z.enum(["keep", "tidy"]).default("keep"),
+});
+
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */
 export const OsaConfig = z
   .strictObject({
@@ -363,6 +373,7 @@ export const OsaConfig = z
     tests: TestsConfig.prefault({}),
     process: ProcessConfig.prefault({}),
     build: BuildConfig.prefault({}),
+    history: HistoryConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),
     /** Desktop notification when a run ends (harnessify). Accepts any value here; the loader turns a non-boolean into false with a warning. */

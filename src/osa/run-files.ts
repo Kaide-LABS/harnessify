@@ -5,7 +5,7 @@
 // refs/osa/runs/<id>. Every check that reads old commit ids (continuity C1/C3/C5, read-attestation, the reviewer-spec check, acceptance) only needs
 // those old OBJECTS to exist, and the hidden ref keeps them alive, so none of them changes. The files stay on disk; git is told to ignore them.
 //
-// Nothing here runs by itself: no pipeline hook, no config switch and no command call this yet (steps 3 to 5). Every precondition refuses with a
+// Callers: the pipeline's success path (history.runFiles "tidy") and `osa tidy`. Every precondition refuses with a
 // reason and changes NOTHING (HEAD, refs, index, working tree, exclude file, records). A dry run does everything up to and including the
 // verification (it may leave unreferenced objects behind) and then stops.
 //
@@ -16,7 +16,8 @@
 // Because an old result file still reads "completed" after a run is re-entered, a file-decided call also refuses while the run's foreground
 // process or run lock is alive, and any call refuses while a cancel request for the run exists.
 //
-// A tidied run is not meant to be resumed or re-entered: its commits have new ids, so resuming it is refused up front (step 4, not built yet).
+// A tidied run is not meant to be resumed or re-entered: its commits have new ids, so resuming it is refused up front (`isTidied`, used at the pipeline
+// start, in planBuildResume and in the MCP osa_build and osa_spec carry-on paths).
 // The same goes for other runs renumbered through `allowOtherRuns`: their ledger and hand-over records name old ids, so they cannot be resumed.
 //
 // Failure after the branch has moved: the record `history-rewrite.json` is written RIGHT AFTER the ref transaction, with status "moved". A later
@@ -30,10 +31,11 @@
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { finalStatusOf, hasCancelRequest, readForegroundRecord } from "../cli/harnessify/run-store.ts";
+import { finalStatusOf, hasCancelRequest, readFinalState, readForegroundRecord } from "../cli/harnessify/run-store.ts";
 import { isProcessAlive, readRunLock } from "../util/lock.ts";
 import { mapOrdered } from "../util/ordered-map.ts";
 import { runProcess } from "../util/exec.ts";
+import { readOwnCommits } from "../verify/own-commits.ts";
 import { osaDir } from "../util/paths.ts";
 import { atomicRefUpdate, excludeLocally, isInsideWorkTree, readCommitRaw, replayCommit, replayProblemOfRaw, revParse, treeWithout, workingTreeChanges } from "../verify/git.ts";
 import { checkResumeSafety } from "./resume-safety.ts";
@@ -58,6 +60,11 @@ export interface TidyInput {
    * NEVER from a CLI or MCP flag. Absent: the run's result file must say completed, and the run must not be live.
    */
   readonly pipelineReport?: { readonly ok: true };
+  /**
+   * The branch tip a preview worked out. When given, the call refuses (changing nothing) if HEAD is anywhere else, so a commit that landed between a
+   * preview and the rewrite is never swept into it.
+   */
+  readonly expectedOldTip?: string;
   /** Test seam: replaces a step after the branch moved, so a failure there can be provoked. */
   readonly deps?: {
     readonly excludeLocally?: (repoDir: string, pattern: string) => Promise<boolean>;
@@ -118,6 +125,88 @@ export function hiddenRunRef(runId: string): string {
 /** Where the record of a tidy lives: .osa/runs/<id>/history-rewrite.json. */
 export function historyRewritePath(repoDir: string, runId: string): string {
   return join(osaDir(repoDir), "runs", runId, "history-rewrite.json");
+}
+
+/** Where the marker lives that tells another run its commits were renumbered by this run's tidy: .osa/runs/<id>/renumbered-by.json. */
+export function renumberedMarkerPath(repoDir: string, runId: string): string {
+  return join(osaDir(repoDir), "runs", runId, "renumbered-by.json");
+}
+
+/** The refusal text for a run that was tidied, shared by every carry-on entry point. */
+export function tidiedRunMessage(runId: string): string {
+  return `Run ${runId} was tidied; its original history is kept at ${hiddenRunRef(runId)}; start a new run. It cannot be resumed or carried on. Nothing was changed.`;
+}
+
+/**
+ * Why run `runId` must not be resumed or carried on because of a tidy, or null when no tidy touched it. Three things say so: its history-rewrite.json
+ * (any status, even one that cannot be read), its hidden ref, and a renumbered-by.json marker left by ANOTHER run's tidy (`allowOtherRuns`) that gave
+ * this run's commits new ids. Cheap (file checks, then one `git rev-parse`) and never throws: an unusable run id or repository is "no".
+ */
+export async function tidiedRunRefusal(repoDir: string, runId: string): Promise<string | null> {
+  if (!RUN_ID_RE.test(runId)) return null;
+  if (await fileExists(historyRewritePath(repoDir, runId))) return tidiedRunMessage(runId);
+  try {
+    if ((await git(repoDir, ["rev-parse", "-q", "--verify", hiddenRunRef(runId)])).exitCode === 0) return tidiedRunMessage(runId);
+  } catch {
+    // an unusable repository: the marker below may still say so
+  }
+  const marker = renumberedMarkerPath(repoDir, runId);
+  if (!(await fileExists(marker))) return null;
+  let by = "another run";
+  try {
+    const parsed = JSON.parse(await readFile(marker, "utf8")) as { by_run_id?: unknown };
+    if (typeof parsed.by_run_id === "string" && RUN_ID_RE.test(parsed.by_run_id)) by = `run ${parsed.by_run_id}`;
+  } catch {
+    // an unreadable marker still refuses
+  }
+  return `Run ${runId}'s history was renumbered by tidying ${by}: its commits have new ids that its records do not name, so it cannot be resumed or carried on. Start a new run. Nothing was changed.`;
+}
+
+/**
+ * True when a tidy touched run `runId` (see {@link tidiedRunRefusal}): it must never be resumed or carried on, because its commits have new ids (the
+ * ledger and hand-over records name the old ones) and a re-entered run would commit paths git now ignores.
+ */
+export async function isTidied(repoDir: string, runId: string): Promise<boolean> {
+  return (await tidiedRunRefusal(repoDir, runId)) !== null;
+}
+
+/**
+ * The kept commits that OSA cannot show are this run's own: the ones a rewrite would renumber without the person having made them or agreed to it.
+ * A commit is the run's own when
+ *   - the run's turn ledger (.osa/runs/<id>/build-turns.json) lists it in an entry's `commits` (only that array: head_before, head_after and
+ *     reconcile_from are where a turn started or ended, and may be anyone's commit), or
+ *   - it is on OSA's own-commits list (.osa/own-commits.jsonl, which only OSA's commit function appends to) AND its message names this run
+ *     ("OSA run <id>"; the list itself does not say which run made a commit, and every commit OSA makes for a run names it).
+ * Human commits, another run's commits and anything unreadable are foreign. Never throws.
+ */
+export async function foreignKeptCommits(repoDir: string, runId: string, kept: readonly TidyCommit[]): Promise<TidyCommit[]> {
+  const ledger = new Set<string>();
+  try {
+    const parsed = JSON.parse(await readFile(join(osaDir(repoDir), "runs", runId, "build-turns.json"), "utf8")) as { entries?: unknown };
+    if (Array.isArray(parsed.entries)) {
+      for (const entry of parsed.entries as unknown[]) {
+        const commits = typeof entry === "object" && entry !== null ? (entry as { commits?: unknown }).commits : undefined;
+        if (Array.isArray(commits)) for (const c of commits) if (typeof c === "string") ledger.add(c);
+      }
+    }
+  } catch {
+    // no readable ledger: nothing is proven from it
+  }
+  const listed = await readOwnCommits(repoDir);
+  const named = new RegExp(`\\bOSA run ${runId.replace(/[^A-Za-z0-9_-]/g, "")}\\b`, "i");
+  const foreign: TidyCommit[] = [];
+  for (const c of kept) {
+    if (ledger.has(c.id)) continue;
+    if (listed.has(c.id)) {
+      try {
+        if (named.test(await readCommitRaw(repoDir, c.id))) continue;
+      } catch {
+        // an unreadable commit is not proven to be this run's own
+      }
+    }
+    foreign.push(c);
+  }
+  return foreign;
 }
 
 interface RewriteRecord {
@@ -299,6 +388,11 @@ export async function verifyReplay(repoDir: string, runId: string, plan: { reado
   }
 }
 
+function readReport(final: Record<string, unknown> | null): Record<string, unknown> | null {
+  const report = final?.["report"];
+  return typeof report === "object" && report !== null && !Array.isArray(report) ? (report as Record<string, unknown>) : null;
+}
+
 async function readRecord(repoDir: string, runId: string): Promise<RewriteRecord | null> {
   try {
     const raw = JSON.parse(await readFile(historyRewritePath(repoDir, runId), "utf8")) as Record<string, unknown>;
@@ -466,6 +560,15 @@ async function tidy(input: TidyInput, state: State): Promise<TidyResult> {
     if ((await finalStatusOf(runFolder)) !== "completed") {
       refuse(`run ${runId} has not finished successfully (its final state in ${runFolder} does not say so); only a finished run is tidied`);
     }
+    // ok:true is not "finished": a run stopped after its spec or paused between phases reports ok too, and is meant to be carried on. A result file that
+    // names a stage must name "done" with no paused phase (an older file without a stage is judged by ok alone).
+    const report = (readReport(await readFinalState(runFolder)) ?? {}) as { stage?: unknown; paused_after_phase?: unknown };
+    if (typeof report.stage === "string" && report.stage !== "done") {
+      refuse(`run ${runId} reported ok only as far as stage "${report.stage}", not "done": it is meant to be carried on, so it is not tidied`);
+    }
+    if (typeof report.paused_after_phase === "number") {
+      refuse(`run ${runId} is paused after phase ${String(report.paused_after_phase)} and is meant to be carried on, so it is not tidied`);
+    }
     // An old result file still says "completed" after the run is entered again, so a live run is checked for separately.
     const foreground = await readForegroundRecord(runFolder, runId);
     if (foreground !== null) {
@@ -479,6 +582,9 @@ async function tidy(input: TidyInput, state: State): Promise<TidyResult> {
   }
 
   const oldTip = await revParse(repoDir, "HEAD");
+  if (input.expectedOldTip !== undefined && input.expectedOldTip !== oldTip) {
+    refuse(`the branch has changed since it was previewed (it was ${short(input.expectedOldTip)}, it is now ${short(oldTip)}), so the preview no longer shows what would be rewritten; nothing was changed. Run it again`);
+  }
   const touching = lines(await gitOut(repoDir, ["rev-list", "--topo-order", "--reverse", "HEAD", "--", `${dir}/`]));
   const first = touching[0];
   if (first === undefined) refuse(`no commit in this branch's history touches ${dir}/, so there is nothing to tidy`);
@@ -526,6 +632,7 @@ async function tidy(input: TidyInput, state: State): Promise<TidyResult> {
   const rangeIds = new Set(range.map((c) => c.id));
   for (const [other, ids] of await ledgerCommitIds(repoDir, runId)) if ([...ids].some((id) => rangeIds.has(id))) named.add(other);
   const renumbered: string[] = [];
+  const markedOthers: string[] = [];
   for (const other of named) {
     if ((await finalStatusOf(join(osaDir(repoDir), "runs", other))) !== "completed") renumbered.push(other);
   }
@@ -533,7 +640,8 @@ async function tidy(input: TidyInput, state: State): Promise<TidyResult> {
     if (!input.allowOtherRuns) {
       refuse(`commits in the range belong to another run, ${renumbered.join(", ")}, that has not finished; they would get new ids, and that run could no longer be resumed. Finish it first, or allow it explicitly (allowOtherRuns)`);
     }
-    warnings.push(`Commits of the unfinished run(s) ${renumbered.join(", ")} were renumbered; their records name the old commit ids, so they can no longer be resumed.`);
+    warnings.push(`Commits of the unfinished run(s) ${renumbered.join(", ")} were renumbered; their records name the old commit ids, so they can no longer be resumed (each is marked, and refused if someone tries to).`);
+    markedOthers.push(...renumbered);
   }
 
   // ---- replay ----
@@ -600,6 +708,16 @@ async function tidy(input: TidyInput, state: State): Promise<TidyResult> {
   state.record = record;
   state.step = "writing the record";
   await writeRecord(repoDir, record);
+  // Every other run whose commits were renumbered is marked, so it is refused if someone tries to resume it (isTidied). A failed mark is a warning only.
+  for (const other of markedOthers) {
+    try {
+      const file = renumberedMarkerPath(repoDir, other);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, `${JSON.stringify({ by_run_id: runId, at: new Date().toISOString() }, null, 2)}\n`, "utf8");
+    } catch (err) {
+      warnings.push(`Could not mark run ${other} as renumbered (${err instanceof Error ? err.message : String(err)}); do not resume it.`);
+    }
+  }
   await finishMove(input, state, record, warnings);
   return { ...result, warnings };
 }

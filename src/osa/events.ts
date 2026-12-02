@@ -74,6 +74,8 @@ export const OSA_EVENT_NAMES = [
   "spec_critic_done",
   "spec_swarm_merged",
   "spec_swarm_skipped",
+  "run_files_tidied",
+  "run_files_tidy_skipped",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

@@ -6,7 +6,7 @@
 // whole pipeline is testable with fakes and no provider CLI.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, PrdLockViolationError, UsageError } from "../domain/errors.ts";
 import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
@@ -49,6 +49,7 @@ import type { SpecGateRecord } from "./spec-gate.ts";
 import { planBuildResume } from "./build-resume.ts";
 import { archiveStaleBuildMarker } from "./stale-marker.ts";
 import { readResumeState, writeResumeState } from "./resume-state.ts";
+import { foreignKeptCommits, hiddenRunRef, tidiedRunRefusal, tidyRunFiles } from "./run-files.ts";
 import { readApprovedSpecAssumptions, specOnlyRisky, withSpecApprovalLines } from "./spec-risky.ts";
 import type { ApprovedSpecRead } from "./spec-risky.ts";
 import type { ResumeState } from "./resume-state.ts";
@@ -859,8 +860,65 @@ function pairPinnedSeatChoice(repoDir: string, config: OsaConfig, saved: SavedPa
   return planRunSeats(repoDir, { ...config, providers: { ...config.providers, pair: saved.pair, seatModels: saved.seatModels } }, true, deps);
 }
 
+/**
+ * history.runFiles "tidy", at the very end of a SUCCESSFUL run: takes runs/<id>/ out of the run's local commits (src/osa/run-files.ts). Never throws and
+ * never changes the run's result: a refusal or failure is a warning and an event, and the history stays as it was (or, for a failure after the branch
+ * moved, as tidy left it, with the record `osa tidy` finishes from).
+ *
+ * The rewrite renumbers every kept commit in the run's range, and that range starts before the run's first commit, so it can hold a person's own commits
+ * (made between a pause and a carry-on, say). The hook therefore works the rewrite out first (a dry run) and does it only when every kept commit is
+ * OSA's own; otherwise it skips with a warning that points to `osa tidy <id> --yes`, where the person decides.
+ */
+async function tidyFinishedRun(repoDir: string, runId: string, events: EventSink, warnings: string[], summaryPath: string): Promise<void> {
+  const emit = async (event: "run_files_tidied" | "run_files_tidy_skipped", data: Record<string, unknown>): Promise<void> => {
+    try {
+      await events.emit(event, data);
+    } catch {
+      // The event log is a side channel: it never changes the run.
+    }
+  };
+  try {
+    const preview = await tidyRunFiles({ repoDir, runId, dryRun: true, allowOtherRuns: false, pipelineReport: { ok: true } });
+    if (preview.ok) {
+      const foreign = await foreignKeptCommits(repoDir, runId, preview.kept);
+      if (foreign.length > 0) {
+        const shown = foreign.slice(0, 5).map((c) => `${c.id.slice(0, 12)} "${c.subject}"`).join(", ");
+        const reason = `${String(foreign.length)} commit(s) in the run's range are not this run's own (${shown}${foreign.length > 5 ? ", ..." : ""}), and rewriting would give them new ids`;
+        warnings.push(`history.runFiles is "tidy", but the history was left as it was: ${reason}. Look with \`osa tidy ${runId} --dry-run\`, then rewrite it yourself with \`osa tidy ${runId} --yes\`. The run itself finished normally.`);
+        await emit("run_files_tidy_skipped", { reason, partial: false });
+        return;
+      }
+    }
+    const result = preview.ok ? await tidyRunFiles({ repoDir, runId, dryRun: false, allowOtherRuns: false, pipelineReport: { ok: true }, expectedOldTip: preview.oldTip }) : preview;
+    if (result.ok) {
+      const note = `History rewritten: this run's files (runs/${runId}/) were taken out of its local commits, so HEAD now has new commit ids. The original commits are kept at ${hiddenRunRef(runId)}. A \`git push --mirror\` would publish that ref and bring the files back.`;
+      warnings.push(note, ...result.warnings);
+      try {
+        await appendFile(repoRelToAbs(repoDir, summaryPath), `\n---\n${note}\n`, "utf8");
+      } catch {
+        // the summary is a convenience copy; the report and the event say the same
+      }
+      await emit("run_files_tidied", { ref: result.ref, branch: result.branch, old_tip: result.oldTip, new_tip: result.newTip, kept: result.kept.length, dropped: result.dropped.length, warnings: result.warnings });
+      return;
+    }
+    const partial = result.partial === true;
+    warnings.push(`history.runFiles is "tidy", but the run's files were ${partial ? "only partly" : "not"} taken out of the git history: ${result.reason}${partial ? "" : " The history was left as it was."} The run itself finished normally.`);
+    await emit("run_files_tidy_skipped", { reason: result.reason, partial });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    warnings.push(`history.runFiles is "tidy", but tidying failed unexpectedly: ${reason} The run itself finished normally.`);
+    await emit("run_files_tidy_skipped", { reason, partial: false });
+  }
+}
+
 async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
   const runId = deps.runId ?? randomUUID();
+  // A tidied run is never carried on: its commits have new ids, and a re-entered run would commit paths git now ignores. Checked before anything is
+  // read, written or committed.
+  if (opts.fromSpec === true || opts.resumeBuild === true) {
+    const tidied = await tidiedRunRefusal(opts.repoDir, runId);
+    if (tidied !== null) throw new UsageError(tidied, { runId });
+  }
   const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS, pairSet: true };
   // The optional plug-ins (CBM, trim-1, quoted stated rules): config < flag. Each is off unless switched on; nothing of an off feature runs.
   const baseConfig = applyFeatureFlags(loaded.config, opts.features ?? {});
@@ -2037,6 +2095,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode, driven.stopReason) : applicationFailed ? "The finished project did not pass the final check." : null,
     application,
   });
+
+  // The end of a SUCCESSFUL run (after the summary commit and the memory write): the one place history.runFiles "tidy" acts. "keep" does nothing at all.
+  if (driven.ok && driven.pausedAfterPhase === null && !applicationFailed && config.history.runFiles === "tidy") await tidyFinishedRun(opts.repoDir, runId, events, warnings, summaryPath);
 
   const exitCode = !driven.ok ? driven.exitCode : applicationFailed ? ExitCode.APPLICATION_CHECK_FAILED : ExitCode.OK;
   return {

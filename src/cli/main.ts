@@ -26,9 +26,12 @@ import { runCbmCommand } from "./cbm-cmd.ts";
 import type { CbmCommandOptions } from "./cbm-cmd.ts";
 import type { IndexCommandOptions, SearchCommandOptions } from "./index-cmd.ts";
 import { runMemoryCommand } from "./memory-cmd.ts";
+import { runTidyCommand } from "./tidy-cmd.ts";
+import type { TidyCommandOptions } from "./tidy-cmd.ts";
+import { isValidRunId } from "./harnessify/route.ts";
 import type { MemoryCommandOptions } from "./memory-cmd.ts";
 import { renderOsaRunReport, runOsaCommand } from "../osa/pipeline.ts";
-import { applyFeatureFlags, describeFeatures, mergeFlags, parseFeatureFlag, renderFeatures } from "../features/features.ts";
+import { applyFeatureFlags, describeFeatures, describeHistoryFeatures, mergeFlags, parseFeatureFlag, renderFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { DEFAULT_POLL_INTERVAL_MS, isHarnessifyCommand, runHarnessify } from "./harnessify/index.ts";
@@ -80,7 +83,17 @@ Optional plug-ins (each has one switch; OFF means none of its code runs):
   osa features [--repo-dir <path>] [--json] List the switches -- CBM code index, trim-1, quoted stated rules --
                                             with their state and where each was set (flag, config or default).
   Flags for one command (they win over osa.config.json): --index-engine lexical|cbm|hybrid, --trim / --no-trim,
-  --quote-stated-rules / --no-quote-stated-rules. Accepted by: osa "<prompt>", search, doctor, features.
+  --quote-stated-rules / --no-quote-stated-rules, --tidy-run-files / --no-tidy-run-files. Accepted by: osa "<prompt>", search, doctor, features.
+
+Run files in git history (history.runFiles in osa.config.json: "keep" is the default, "tidy" does this by itself after a successful run):
+  osa tidy <run-id> [--dry-run] [--yes] [--allow-other-runs] [--repo-dir <path>]
+                                            Rewrite a FINISHED run's local commits so runs/<run-id>/ is not in them (the files stay on disk,
+                                            git ignores them). The original commits stay under refs/osa/runs/<run-id>, and the run can no
+                                            longer be resumed. --dry-run shows what would change. --yes is needed when commits that are not
+                                            the run's own would get new ids: a commit is the run's own only if its turn ledger lists it, or OSA's
+                                            own-commits list has it and its message names the run; yours and other runs' are not. --allow-other-runs
+                                            also allows another run that has not finished (it is marked and can no longer be resumed). Refused if the commits are pushed, held by another branch or tag, or
+                                            the tree is dirty. Note: git push --mirror would publish refs/osa/runs/* and bring the files back.
 
 Commands:
   osa --version | -v                        Print the version and exit.
@@ -142,6 +155,7 @@ type Command =
   | ({ readonly kind: "index" } & IndexCommandOptions)
   | ({ readonly kind: "search" } & SearchCommandOptions)
   | ({ readonly kind: "memory" } & MemoryCommandOptions)
+  | ({ readonly kind: "tidy" } & TidyCommandOptions)
   | { readonly kind: "features"; readonly repoDir: string; readonly json: boolean; readonly features: FeatureFlags }
   | ({ readonly kind: "cbm" } & CbmCommandOptions)
   | { readonly kind: "setup"; readonly json: boolean }
@@ -589,6 +603,45 @@ function parseSearchArgs(rest: readonly string[]): Command {
   return { kind: "search", repoDir: resolve(repoDir), query, k, json, refresh, ...(Object.keys(features).length > 0 ? { features } : {}) };
 }
 
+/**
+ * True for `osa tidy <run-id> [flags]` (and a bare or flag-first `osa tidy`, which is a usage error of its own). Anything else that begins with the word
+ * tidy stays a goal: `osa "tidy up my repo"` is one argument that is not the word "tidy", and `osa tidy up my repo` has plain words after the first.
+ */
+function isTidyVerb(args: readonly string[]): boolean {
+  if (args[0] !== "tidy") return false;
+  if (args.length === 1 || (args[1] as string).startsWith("-")) return true;
+  for (let i = 2; i < args.length; i++) {
+    const a = args[i] as string;
+    if (!a.startsWith("-") && args[i - 1] !== "--repo-dir") return false;
+  }
+  return true;
+}
+
+/** Parses `tidy <run-id> [--dry-run] [--yes | -y] [--allow-other-runs] [--repo-dir <path>]`. */
+function parseTidyArgs(rest: readonly string[]): Command {
+  const usage = "Usage: osa tidy <run-id> [--dry-run] [--yes] [--allow-other-runs] [--repo-dir <path>]";
+  const runId = rest[0];
+  if (runId === undefined || runId.startsWith("-")) throw new UsageError(usage, { argv: rest });
+  if (!isValidRunId(runId)) throw new UsageError(`"${runId}" is not a run id (letters, digits, - and _ only). ${usage}`, { runId });
+  let dryRun = false;
+  let yes = false;
+  let allowOtherRuns = false;
+  let repoDir = process.cwd();
+  for (let i = 1; i < rest.length; i++) {
+    const arg = rest[i] as string;
+    if (arg === "--dry-run") dryRun = true;
+    else if (arg === "--yes" || arg === "-y") yes = true;
+    else if (arg === "--allow-other-runs") allowOtherRuns = true;
+    else if (arg === "--repo-dir") {
+      const v = rest[i + 1];
+      if (v === undefined) throw new UsageError("tidy --repo-dir requires a path argument.", { flag: "--repo-dir" });
+      repoDir = v;
+      i += 1;
+    } else throw new UsageError(`Unknown flag for tidy: ${arg}. ${usage}`, { flag: arg });
+  }
+  return { kind: "tidy", runId, repoDir: resolve(repoDir), dryRun, yes, allowOtherRuns };
+}
+
 /** Parses `cbm install [--dir <path>] [--force] [--write-config] [--repo-dir <path>] [--json]` and `cbm status [--repo-dir <path>] [--json]`. */
 function parseCbmArgs(rest: readonly string[]): Command {
   const action = rest[0];
@@ -692,6 +745,9 @@ export function parseArgs(argv: readonly string[]): Command {
   if (first === "cbm") {
     return parseCbmArgs(args.slice(1));
   }
+  if (isTidyVerb(args)) {
+    return parseTidyArgs(args.slice(1));
+  }
 
   return parsePromptArgs(args, process.cwd());
 }
@@ -747,7 +803,7 @@ export function renderHumanReport(report: DoctorReport): string {
   );
   lines.push(`lock: ${report.lock.acquirable ? "acquirable" : "not acquirable"} (${report.lock.detail})`);
   if (report.build !== undefined) lines.push(`build: ${report.build.status} (${report.build.detail})`);
-  for (const f of report.features ?? []) lines.push(`feature: ${f.name}: ${f.enabled ? "ENABLED" : "disabled"} (${f.value}, set by ${f.source})`);
+  for (const f of [...(report.features ?? []), ...(report.history ?? [])]) lines.push(`feature: ${f.name}: ${f.enabled ? "ENABLED" : "disabled"} (${f.value}, set by ${f.source})`);
   for (const w of report.warnings ?? []) lines.push(`WARNING: ${w}`);
   if (report.problems.length > 0) {
     lines.push("");
@@ -956,12 +1012,19 @@ export async function main(argv: readonly string[]): Promise<number> {
       }
       case "features": {
         const loaded = await loadOsaConfig(command.repoDir);
-        const states = describeFeatures(applyFeatureFlags(loaded.config, command.features), loaded.explicit, command.features);
-        await writeFlushed(process.stdout, command.json ? JSON.stringify({ schema_version: 1, repo_dir: command.repoDir, config_file: loaded.source, features: states }, null, 2) + "\n" : renderFeatures(states));
+        const effective = applyFeatureFlags(loaded.config, command.features);
+        const states = describeFeatures(effective, loaded.explicit, command.features);
+        const history = describeHistoryFeatures(effective, loaded.explicit, command.features);
+        await writeFlushed(process.stdout, command.json ? JSON.stringify({ schema_version: 1, repo_dir: command.repoDir, config_file: loaded.source, features: states, history }, null, 2) + "\n" : renderFeatures([...states, ...history]));
         return ExitCode.OK;
       }
       case "cbm": {
         const r = await runCbmCommand(command);
+        await writeFlushed(process.stdout, r.text);
+        return r.exitCode;
+      }
+      case "tidy": {
+        const r = await runTidyCommand(command);
         await writeFlushed(process.stdout, r.text);
         return r.exitCode;
       }

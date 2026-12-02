@@ -30,6 +30,7 @@ export function explicitFeatureKeys(json: unknown): ExplicitFeatureKeys {
     indexEngine: "engine" in obj(root["index"]),
     trim: "enabled" in obj(root["trim"]),
     quoteStatedRules: "quoteStatedRules" in obj(root["intake"]),
+    historyRunFiles: "runFiles" in obj(root["history"]),
   };
 }
 
