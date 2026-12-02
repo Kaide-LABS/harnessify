@@ -316,8 +316,12 @@ export interface FakeOptions {
   readonly reviewerMissesDefect?: boolean;
   /** Simulated time each fake turn takes, so wall time means something in a fake comparison. */
   readonly turnLatencyMs?: number;
-  /** Kill this part's turn: the run's cancel signal is aborted and the turn ends as killed. Used once. */
-  readonly kill?: { readonly letter: string; readonly turnIndex: number };
+  /**
+   * Kill this part's turn: the run's cancel signal is aborted and the turn ends as killed. Used once. With `afterCommit` the turn first commits part of
+   * its work (one file, with partial content, and no hand-over record), as a real builder does before it is cut off, so the cancel lands on a turn
+   * that has already committed; without it the turn is killed before it commits anything.
+   */
+  readonly kill?: { readonly letter: string; readonly turnIndex: number; readonly afterCommit?: boolean };
   /**
    * Off by default. Every builder turn of this part (a letter) writes its own hand-over record with `run_id` set to the MAIN OSA run id instead of its
    * own phase run id, as a real Haiku builder did in about half its records. The combine step refuses a part record that is not its own, so only OSA
@@ -396,6 +400,8 @@ export class FakeWorld {
   /** Called when the kill fires: the harness aborts the run's cancel signal. */
   onKill: (() => void) | null = null;
   private killed = false;
+  /** True once the kill fired on a turn that had already committed (fake mode). */
+  killedAfterCommit = false;
   private readonly byPrompt = new Map<string, TurnRequest>();
   private ids = 0;
 
@@ -459,6 +465,13 @@ export class FakeWorld {
     if (part !== null && this.options.kill !== undefined && !this.killed && this.options.kill.letter.toLowerCase() === part && this.options.kill.turnIndex === req.turnIndex) {
       this.killed = true;
       call.outcome = "killed";
+      if (this.options.kill.afterCommit === true) {
+        const first = this.filesFor(part, req.turnIndex)[0];
+        if (first !== undefined) {
+          await this.commit(dir, [[first, "partial work of the turn that was killed\n"]], `turn ${String(req.turnIndex)} (partial, then killed)`);
+          this.killedAfterCommit = true;
+        }
+      }
       // Let every other part finish what it is doing first, so the only turn the kill cuts off is this one.
       const deadline = Date.now() + 20_000;
       while (Date.now() < deadline && this.calls.some((c) => c !== call && c.outcome === "running")) await sleep(50);
@@ -666,8 +679,19 @@ export class BuildSession {
   private gateHash: string | null = null;
   /** Real mode: the build turns OSA asked the real adapters for (fake mode records them in the world). */
   readonly observed: FakeCall[] = [];
-  /** Real mode: abort the run `afterMs` after part `letter`'s turn `turnIndex` is started, in the first invocation only. */
+  /**
+   * Real mode: abort the run in the first invocation only, once part `letter`'s turn `turnIndex` has COMMITTED (its ledger entry is `started` and the
+   * part's HEAD has moved past `head_before`), or `afterMs` after the turn was started if it has not committed by then.
+   */
   realKill: { readonly letter: string; readonly turnIndex: number; readonly afterMs: number; readonly abort: () => void } | null = null;
+
+  /** Real mode: the kill fired on a turn that had committed (false when the ceiling passed first). Fake mode reads the world. */
+  private realKilledAfterCommit = false;
+
+  /** True when the kill cut off a turn that had already committed. */
+  killedAfterCommit(): boolean {
+    return this.world !== null ? this.world.killedAfterCommit : this.realKilledAfterCommit;
+  }
 
   /** When each invocation started (ISO-8601), in order. */
   readonly invocationStarts: string[] = [];
@@ -686,6 +710,28 @@ export class BuildSession {
     return this.world !== null ? this.world.calls : this.observed;
   }
 
+  /** Polls until the killed turn has committed, then aborts; at the ceiling (`afterMs` from now) it aborts anyway. */
+  private armRealKill(kill: NonNullable<BuildSession["realKill"]>, req: TurnRequest): void {
+    const startedAt = Date.now();
+    const poll = async (): Promise<void> => {
+      let committed = false;
+      try {
+        const ledger = await readTurnLedger(req.repoDir, this.runId);
+        const entry = ledger?.entries.find((e) => e.phase === req.phase && e.turn_index === req.turnIndex);
+        committed = entry?.state === "started" && git(req.repoDir, "rev-parse", "HEAD") !== entry.head_before;
+      } catch {
+        committed = false;
+      }
+      if (committed || Date.now() - startedAt >= kill.afterMs) {
+        this.realKilledAfterCommit = committed;
+        kill.abort();
+        return;
+      }
+      setTimeout(() => void poll(), 250).unref();
+    };
+    setTimeout(() => void poll(), 250).unref();
+  }
+
   /** The real adapter of `provider`, recording every turn it is asked to build (and arming the kill), otherwise untouched. */
   private observedAdapter(provider: ProviderId): ProviderAdapter {
     const real = ADAPTER_REGISTRY[provider] as ProviderAdapter;
@@ -697,7 +743,7 @@ export class BuildSession {
       const kill = this.realKill;
       if (kill !== null && session === 1 && part === kill.letter.toLowerCase() && req.turnIndex === kill.turnIndex) {
         this.realKill = null;
-        setTimeout(kill.abort, kill.afterMs).unref();
+        this.armRealKill(kill, req);
       }
     };
     return new Proxy(real, {

@@ -133,6 +133,10 @@ export interface KillResumeResult {
   readonly resumedAtTurn: number | null;
   readonly rerunCompletedTurns: readonly string[];
   readonly resumedAtExactTurn: boolean;
+  /** The kill cut off a turn that had already committed (a real run that reached its ceiling with no commit, or a fake kill before the commit, is false). */
+  readonly killedAfterCommit: boolean;
+  /** Part A's cut-off ledger entry carries `head_after` and a non-empty `commits`, so the resume can prove the turn's commit. */
+  readonly cutOffRecorded: boolean;
   readonly outcome: BuildOutcome;
   readonly passed: boolean;
 }
@@ -141,12 +145,14 @@ const KILL = { letter: "A", turnIndex: 1 } as const;
 
 /**
  * Builds the fixture in parts, kills part A during its turn 1 (the run's cancel signal is aborted while that turn runs, which kills the provider
- * process the way a stall does), then carries the build on as `osa_build` would after a restart. Fake mode kills inside the fake provider; real
- * mode aborts `realKillAfterMs` (default 30 s) after OSA asks the real adapter for part A's turn 1. Which turns ran is read from the fake world or
- * from the observed adapter requests.
+ * process the way a stall does), then carries the build on as `osa_build` would after a restart. Fake mode kills inside the fake provider, after the
+ * turn committed part of its work (`killAfterCommit: false` kills it before); real mode aborts as soon as part A's turn 1 has committed, or
+ * `realKillAfterMs` (default 30 s) after OSA asks the real adapter for that turn if it has not. Which turns ran is read from the fake world or from
+ * the observed adapter requests. When the kill did land on a committed turn, the cut-off ledger entry must carry `head_after` and its commits (a
+ * cancelled run that closes the entry without them leaves the resume unable to prove the commit, and it refuses the part).
  */
-export async function runKillResumeScenario(input: { readonly task: TaskDef; readonly mode: Mode; readonly seats: Seats; readonly fake?: FakeOptions; readonly realKillAfterMs?: number; readonly keep?: boolean }): Promise<KillResumeResult> {
-  const session = new BuildSession({ task: input.task, parts: 2, parallel: true, mode: input.mode, seats: input.seats, fake: { ...(input.fake ?? {}), kill: KILL } });
+export async function runKillResumeScenario(input: { readonly task: TaskDef; readonly mode: Mode; readonly seats: Seats; readonly fake?: FakeOptions; readonly realKillAfterMs?: number; readonly killAfterCommit?: boolean; readonly keep?: boolean }): Promise<KillResumeResult> {
+  const session = new BuildSession({ task: input.task, parts: 2, parallel: true, mode: input.mode, seats: input.seats, fake: { ...(input.fake ?? {}), kill: { ...KILL, afterCommit: input.killAfterCommit !== false } } });
   await session.prepare();
   try {
     const controller = new AbortController();
@@ -164,6 +170,7 @@ export async function runKillResumeScenario(input: { readonly task: TaskDef; rea
     let killedSlot: number | null = null;
     let resumedSlot: number | null = null;
     let resumedAtTurn: number | null = null;
+    let cutOffRecorded = false;
     for (const letter of ["a", "b"]) {
       const entries = await session.partLedger(letter);
       const before = entries.filter((e) => e.started_at < carryOnAt);
@@ -175,11 +182,13 @@ export async function runKillResumeScenario(input: { readonly task: TaskDef; rea
         killedSlot = killed !== undefined && killed.state !== "completed" ? killed.slot_index : null;
         resumedSlot = after[0]?.slot_index ?? null;
         resumedAtTurn = after[0]?.turn_index ?? null;
+        cutOffRecorded = killed !== undefined && killed.head_after !== undefined && killed.commits.length > 0;
       }
     }
     const resumedAtExactTurn = killedSlot !== null && resumedSlot === killedSlot && rerun.length === 0;
-    const passed = firstStopped && resumedAtExactTurn && allPass({ ...outcome.checks, noHumanStepIn: outcome.stepIns === 0 && outcome.ok });
-    return { killedTurn: KILL.turnIndex, killedSlot, resumedSlot, firstStopped, resumedAtTurn, rerunCompletedTurns: rerun, resumedAtExactTurn, outcome, passed };
+    const killedAfterCommit = session.killedAfterCommit();
+    const passed = firstStopped && resumedAtExactTurn && (!killedAfterCommit || cutOffRecorded) && allPass({ ...outcome.checks, noHumanStepIn: outcome.stepIns === 0 && outcome.ok });
+    return { killedTurn: KILL.turnIndex, killedSlot, resumedSlot, firstStopped, resumedAtTurn, rerunCompletedTurns: rerun, resumedAtExactTurn, killedAfterCommit, cutOffRecorded, outcome, passed };
   } finally {
     if (input.keep !== true) await session.cleanup();
   }
@@ -240,7 +249,7 @@ export async function runGate(args: GateArgs, deps: GateDeps = {}): Promise<Gate
       problems: k.outcome.problems,
       resume: { killedTurn: k.killedTurn, killedSlot: k.killedSlot, resumedSlot: k.resumedSlot, resumedAtTurn: k.resumedAtTurn, rerunCompletedTurns: k.rerunCompletedTurns },
     });
-    out(`kill/resume: ${k.passed ? "PASS" : "FAIL"}: part A killed at turn ${String(k.killedTurn)} (slot ${String(k.killedSlot)}), resumed on slot ${String(k.resumedSlot)} as turn ${String(k.resumedAtTurn)}, finished slots run again: ${k.rerunCompletedTurns.length === 0 ? "none" : k.rerunCompletedTurns.join(", ")}`);
+    out(`kill/resume: ${k.passed ? "PASS" : "FAIL"}: part A killed at turn ${String(k.killedTurn)} (slot ${String(k.killedSlot)}), resumed on slot ${String(k.resumedSlot)} as turn ${String(k.resumedAtTurn)}, finished slots run again: ${k.rerunCompletedTurns.length === 0 ? "none" : k.rerunCompletedTurns.join(", ")}; killed ${k.killedAfterCommit ? "after a commit, cut-off entry has head_after and commits: " + (k.cutOffRecorded ? "yes" : "NO") : "before any commit"}`);
   } else {
     out("kill/resume: not run, because a run above failed.");
   }

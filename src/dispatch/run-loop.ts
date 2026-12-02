@@ -52,7 +52,7 @@ import { homedir } from "node:os";
 import { kiroRunWarnings } from "./provider-isolation.ts";
 import { OSA_DIR_NAME, agentTestReportPath, buildTurnsPath, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
-import { cancellableSleep, runProcess } from "../util/exec.ts";
+import { cancellableSleep, outsideCancelScope, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { VerifiedCombineRecord } from "./combine-record.ts";
@@ -567,20 +567,27 @@ function failureKindOf(err: unknown): string | null {
 }
 
 /** `{ head_after: HEAD }` for a ledger entry that is being closed, or nothing when HEAD cannot be read (the entry then says nothing about it). */
-async function headAfterField(repoDir: string): Promise<{ head_after?: string }> {
-  try {
-    return { head_after: await revParse(repoDir, "HEAD") };
-  } catch {
-    return {};
-  }
+function headAfterField(repoDir: string): Promise<{ head_after?: string }> {
+  // Read outside the cancel scope: a run cancelled after its turn committed has an aborted scope, which refuses every process (git reads too), so
+  // the entry would close without `head_after` and the resume could not prove the turn's commit. The child is already dead; this only reads.
+  return outsideCancelScope(async () => {
+    try {
+      return { head_after: await revParse(repoDir, "HEAD") };
+    } catch {
+      return {};
+    }
+  });
 }
 
-async function commitsSince(repoDir: string, headBefore: string): Promise<string[]> {
-  try {
-    return [...(await commitsBetween(repoDir, headBefore, await revParse(repoDir, "HEAD")))];
-  } catch {
-    return [];
-  }
+/** The commits made since `headBefore`, read outside the cancel scope for the reason `headAfterField` gives. */
+function commitsSince(repoDir: string, headBefore: string): Promise<string[]> {
+  return outsideCancelScope(async () => {
+    try {
+      return [...(await commitsBetween(repoDir, headBefore, await revParse(repoDir, "HEAD")))];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /**
@@ -591,11 +598,13 @@ async function commitsSince(repoDir: string, headBefore: string): Promise<string
 async function rejectedSessionMadeNoWork(repoDir: string, headBefore: string, fingerprintBefore: string | null, failure: unknown): Promise<boolean> {
   const details = (failure as { details?: Record<string, unknown> } | null | undefined)?.details;
   if (details?.["sessionRejected"] !== true || fingerprintBefore === null) return false;
-  try {
-    return (await revParse(repoDir, "HEAD")) === headBefore && (await workingTreeFingerprint(repoDir, [OSA_DIR_NAME])) === fingerprintBefore;
-  } catch {
-    return false;
-  }
+  return outsideCancelScope(async () => {
+    try {
+      return (await revParse(repoDir, "HEAD")) === headBefore && (await workingTreeFingerprint(repoDir, [OSA_DIR_NAME])) === fingerprintBefore;
+    } catch {
+      return false;
+    }
+  });
 }
 
 async function dispatchOneAttempt(input: DispatchOneAttemptInput) {

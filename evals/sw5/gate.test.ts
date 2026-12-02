@@ -81,9 +81,21 @@ test("kill/resume: part A is killed during its second turn, and the carry-on reo
   assert.ok(r.resumedAtTurn !== null && r.resumedAtTurn > 1, String(r.resumedAtTurn));
   assert.deepEqual(r.rerunCompletedTurns, [], "no slot that had completed was run again, in either part");
   assert.equal(r.resumedAtExactTurn, true);
+  // The fake kill lands AFTER the turn committed (as the real one does): the cut-off entry must say where HEAD was and which commit the turn made,
+  // or the resume cannot prove the commit as the turn's own and refuses the part.
+  assert.equal(r.killedAfterCommit, true, "the fake kill cut off a turn that had committed");
+  assert.equal(r.cutOffRecorded, true, "the cut-off ledger entry has head_after and a non-empty commits");
   assert.equal(r.outcome.checks.reviewPassed, true);
   assert.equal(r.outcome.checks.suiteGreen, true);
   assert.equal(r.outcome.checks.allContinued, true);
+  assert.equal(r.passed, true);
+});
+
+test("kill/resume: a kill BEFORE the turn committed anything still resumes at the exact slot (nothing for the ledger to prove)", LONG, async () => {
+  const task = await loadGateTask();
+  const r = await runKillResumeScenario({ task, mode: "fake", seats: { provider: "claude-code", model: "claude-haiku-5-5", reviewerModel: "claude-haiku-5-5" }, killAfterCommit: false });
+  assert.equal(r.killedAfterCommit, false);
+  assert.equal(r.resumedAtExactTurn, true);
   assert.equal(r.passed, true);
 });
 
