@@ -38,3 +38,19 @@ test("an unknown provider id does not crash and gets no note", () => {
 test("an empty seat list gives 0 seats", () => {
   assert.deepEqual(summarizePlan([]), ["Plan: 0 seats"]);
 });
+
+﻿test("AC16 (F1): a role on kiro-cli gives the role line, the opt-in line and the Kiro block", () => {
+  const lines = summarizePlan(
+    [{ seat: "0", provider: "claude-code", model: "opus" }, { seat: "1", provider: "codex-cli", model: null }],
+    [{ seat: "researcher", provider: "kiro-cli", model: null }],
+  );
+  assert.equal(lines[0], "Plan: 2 seats");
+  assert.equal(lines[3], "role researcher: provider kiro-cli, model (none)");
+  assert.ok(lines.includes("opt-in provider: kiro-cli"));
+  assert.ok(lines.includes(KIRO_LINE));
+});
+
+test("a plan with roles but no kiro-cli has no Kiro text", () => {
+  const text = summarizePlan([{ seat: "0", provider: "claude-code", model: null }], [{ seat: "planner", provider: "codex-cli", model: "gpt" }]).join("\n");
+  assert.doesNotMatch(text, /kiro/i);
+});

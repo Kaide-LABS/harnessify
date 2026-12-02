@@ -365,6 +365,8 @@ export const OsaConfig = z
     build: BuildConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),
+    /** Desktop notification when a run ends (harnessify). Accepts any value here; the loader turns a non-boolean into false with a warning. */
+    notify: z.unknown().optional(),
   });
 
 /** The parsed (defaults applied) configuration. */

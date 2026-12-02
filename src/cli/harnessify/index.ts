@@ -2,6 +2,8 @@ import { isVerb, parseVerb } from "./route.ts";
 import { eventLogPath, hasEvent, readForegroundRecord, readRunSnapshot } from "./run-store.ts";
 import { removeCancelRequest, writeCancelRequest } from "./control.ts";
 import type { RunSnapshot } from "./run-store.ts";
+import { notifyMessageFor, sendNotification } from "./notify.ts";
+import type { NotifyMessage } from "./notify.ts";
 import { EventTailer } from "./tailer.ts";
 import { renderEventLine, renderFinalLine, renderSnapshotJson, renderStatus, renderUnknownJson, renderWatchJson } from "./render.ts";
 
@@ -25,6 +27,10 @@ export interface HarnessifyDeps {
   cancel(runId: string): Promise<number>;
   /** This machine's host name (compared with the foreground record). */
   hostName(): string;
+  /** Sends a desktop notification (best effort). */
+  notify(message: NotifyMessage): Promise<void>;
+  /** The `notify` key of osa.config.json. */
+  notifyConfig: boolean;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -46,7 +52,7 @@ async function status(runId: string, json: boolean, deps: HarnessifyDeps): Promi
   return 0;
 }
 
-async function watch(runId: string, json: boolean, deps: HarnessifyDeps): Promise<number> {
+async function watch(runId: string, json: boolean, notify: boolean, deps: HarnessifyDeps): Promise<number> {
   let snap = await readRunSnapshot(deps.runsDir, runId);
   if (snap === null) return unknown(runId, json, deps);
   const tailer = new EventTailer(eventLogPath(snap.folder), (m) => deps.err.write(m + "\n"));
@@ -65,6 +71,7 @@ async function watch(runId: string, json: boolean, deps: HarnessifyDeps): Promis
     snap = next;
   }
   deps.out.write(json ? renderWatchJson(snap) : renderFinalLine(snap) + "\n");
+  if (notify || deps.notifyConfig) await sendNotification(deps.notify, notifyMessageFor(snap));
   return exitFor(snap);
 }
 
@@ -80,7 +87,7 @@ export async function runHarnessify(argv: string[], deps: HarnessifyDeps): Promi
     case "status":
       return status(parsed.runId, parsed.json, deps);
     case "watch":
-      return watch(parsed.runId, parsed.json, deps);
+      return watch(parsed.runId, parsed.json, parsed.notify, deps);
     case "resume":
       return resume(parsed.runId, parsed.acceptRisky, deps);
     case "cancel":

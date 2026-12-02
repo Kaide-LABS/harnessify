@@ -22,6 +22,8 @@ function deps(calls: string[][] = []): HarnessifyDeps & { outText: () => string;
     resume: () => Promise.reject(new Error("resume must not be called")),
     cancel: () => Promise.reject(new Error("cancel must not be called")),
     hostName: () => "test-host",
+    notify: () => Promise.resolve(),
+    notifyConfig: false,
     outText: () => out,
     errText: () => err,
   };

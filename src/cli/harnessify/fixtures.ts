@@ -52,6 +52,8 @@ export function capturingDeps(runsDir: string, pollIntervalMs = 100): CapturingD
     resume: () => Promise.reject(new Error("resume must not be called")),
     cancel: () => Promise.reject(new Error("cancel must not be called")),
     hostName: () => "test-host",
+    notify: () => Promise.reject(new Error("notify must not be called")),
+    notifyConfig: false,
     outText: () => out,
     errText: () => err,
   };

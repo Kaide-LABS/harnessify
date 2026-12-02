@@ -306,12 +306,14 @@ are never trimmed**, and paths, hashes, errors, URLs and test names always survi
 
 ## harnessify: follow and inspect runs from the terminal
 
-`harnessify` is a second command name for the same program as `osa` (both point to `dist/cli/main.js`). A goal runs the same one-shot flow; four verbs read a run that already exists.
+`harnessify` is a second command name for the same program as `osa` (both point to `dist/cli/main.js`). A goal runs the same one-shot flow; four verbs work on a run that already exists.
 
 ```
 harnessify "<what you want built>" [same flags as osa]   # the one-shot flow, unchanged
-harnessify watch <run-id> [--json]                       # follow the run's events live
+harnessify watch <run-id> [--json] [--notify]            # follow the run's events live
 harnessify status <run-id> [--json]                      # one short summary
+harnessify resume <run-id> [--accept-risky]              # carry on a failed or cancelled build
+harnessify cancel <run-id>                               # stop a run started from this terminal
 ```
 
 - `watch` prints the existing events, then new ones as they are written (polled every 300 ms). When the run ends it prints one last line: `DONE <run-id> | tests: <...> | typecheck: <...> | review: <...> | folder: <path>` or the same with `FAILED`. Exit codes: 0 completed, 1 failed, cancelled or unknown run, 2 usage error.
@@ -321,7 +323,15 @@ harnessify status <run-id> [--json]                      # one short summary
 - Run ids match `^[A-Za-z0-9_-]{1,100}$`. Anything else is reported as an unknown run.
 - Both `osa` and `harnessify` print a plan summary to **stderr** before the first stage call: the seats, their provider and model, an `opt-in provider:` line for opt-in providers, a `note:` line for providers with a caveat, and, only when kiro-cli is in the plan, a notice that Kiro's pricing page says third-party automation harnesses that route requests outside Kiro's native interfaces are not permitted, so you should confirm Kiro's terms. stdout is unchanged.
 
-**Routing caveat.** A command is a run command only when the first word is `watch`, `status`, `resume` or `cancel`, a second word follows that does not start with `-`, and the optional third word is an allowed flag. So `osa status page` is treated as `status` of a run named `page`, and a bare `harnessify watch` is a goal, not a verb. A one-word goal that is exactly one of these verbs cannot be used as a goal.
+**Routing.** A command is a run command when the first word is `watch`, `status`, `resume` or `cancel`, a second word follows that does not start with `-`, and every word after it starts with `-`. Allowed flags: `watch`: `--json`, `--notify`; `status`: `--json`; `resume`: `--accept-risky`; `cancel`: none. An unknown or repeated flag is a usage error (exit 2) and nothing is built, so `harnessify watch abc --yes` never starts a build. `osa status page` is `status` of a run named `page`. A bare verb (`harnessify watch`) or a verb followed by more plain words (`osa status page for my app`) is a goal.
+
+### resume, cancel and notifications
+
+- `harnessify resume <run-id> [--accept-risky]` carries on a failed or cancelled build through the same carry-on as `osa_build`. It refuses (exit 1) a run that is not failed or cancelled, a run whose event log has no `build_started` (a run waiting at the approval gate is approved with `osa_build`, because approving it here would build a spec nobody was shown), and a run with no `plan-request.json`: runs started from the command line have no carry-on yet, so resume covers runs planned through MCP only. `--accept-risky` accepts every risky assumption, as on the goal path; without it resume never accepts any. While a resumed run builds, `watch` in another terminal still sees the earlier `mcp-result.json` until the job writes a new one.
+- `harnessify cancel <run-id>` stops a run that was started from this terminal on this machine. It writes `cancel-request.json`; the running process sees it within about 500 ms and stops its provider process trees. If the run has not ended after a 30 s grace and its process name contains `node`, the process tree is stopped by force (`taskkill /PID <pid> /T /F` on Windows, SIGTERM then SIGKILL after 5 s elsewhere). Runs started through MCP are stopped with `osa_cancel`. `status` and `watch` then report cancelled.
+- `--notify` (on `watch`, or on a goal run of either command) or `"notify": true` in `osa.config.json` sends one desktop notification when the run ends: title `OSA run completed`, `failed` or `cancelled`, body `<run-id> | tests | typecheck | review`. The goal text is never sent. It uses PowerShell on Windows, `osascript` on macOS and `notify-send` on Linux, with an argument array and no shell, and any failure or a 10 s timeout is ignored. A non-boolean `notify` value is treated as false with a warning.
+- New run files in `.osa/runs/<run-id>/`: `cli-run.json` (`{runId, pid, host, startedAt}`, written before a terminal run starts), `cli-result.json` (same shape as `mcp-result.json`, written when it ends, so `watch` ends for terminal runs) and `cancel-request.json`. Status precedence: the final state is `mcp-result.json`, else `cli-result.json` (the later `finished_at` wins when both exist). A completed final state is completed whatever a cancel request says; a cancel request with no final state, or a non-completed one, is cancelled; otherwise failed, cancelled or running as recorded.
+- The start-of-run summary also lists every resolved role (`role <name>: provider ..., model ...`), and the Kiro notice appears when kiro-cli holds any seat or role. The liveness probes and the Kiro model listing that decide the plan run before the summary is printed, so the summary precedes the first stage call, not every provider call.
 
 **Run files read.** Runs root: `<current folder>/.osa/runs/<run-id>/` (not `<cwd>/runs`, which holds only tracked artifacts).
 

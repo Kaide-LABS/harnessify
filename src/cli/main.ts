@@ -33,7 +33,8 @@ import type { FeatureFlags } from "../features/features.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { DEFAULT_POLL_INTERVAL_MS, isHarnessifyCommand, runHarnessify } from "./harnessify/index.ts";
 import { DEFAULT_CANCEL_POLL_MS, defaultCancel, defaultResume, realCancelDeps, runForeground } from "./harnessify/control.ts";
-import { readForegroundRecord } from "./harnessify/run-store.ts";
+import { readForegroundRecord, readRunSnapshot } from "./harnessify/run-store.ts";
+import { notifyMessageFor, realNotifier, sendNotification } from "./harnessify/notify.ts";
 import { runCancelScope } from "../util/exec.ts";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
@@ -848,6 +849,18 @@ function renderDriveHumanReport(report: DriveReport): string {
   return lines.join("\n") + "\n";
 }
 
+/** The `notify` key of osa.config.json in `dir`. A config that fails to load gives false and one warning on `err`. */
+async function loadNotifyConfig(dir: string, err: { write(chunk: string): void }): Promise<boolean> {
+  try {
+    const loaded = await loadOsaConfig(dir);
+    for (const w of loaded.warnings) err.write(`warning: ${w}\n`);
+    return loaded.config.notify === true;
+  } catch (e) {
+    err.write(`warning: could not read the config for notify: ${e instanceof Error ? e.message : String(e)}\n`);
+    return false;
+  }
+}
+
 /**
  * Writes `text` to `stream` and resolves only once the underlying write is actually flushed (Node's
  * write callback), never merely queued. Used so output is fully flushed before the process may end, and can never be truncated by a
@@ -864,8 +877,15 @@ function writeFlushed(stream: NodeJS.WritableStream, text: string): Promise<void
  * `process.exit`.
  */
 export async function main(argv: readonly string[]): Promise<number> {
-  const userArgs = argv.slice(2);
+  let userArgs = argv.slice(2);
+  let notifyFlag = false;
+  if (!isHarnessifyCommand(userArgs) && userArgs.includes("--notify")) {
+    notifyFlag = true;
+    userArgs = userArgs.filter((a) => a !== "--notify");
+    argv = [argv[0] ?? "node", argv[1] ?? "osa", ...userArgs];
+  }
   if (isHarnessifyCommand(userArgs)) {
+    const watchConfig = await loadNotifyConfig(process.cwd(), process.stderr);
     return runHarnessify(userArgs, {
       runsDir: resolve(process.cwd(), ".osa", "runs"),
       pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
@@ -874,6 +894,8 @@ export async function main(argv: readonly string[]): Promise<number> {
       err: process.stderr,
       runFlow: (args) => main([argv[0] ?? "node", argv[1] ?? "osa", ...args]),
       hostName: () => hostname(),
+      notify: realNotifier(),
+      notifyConfig: watchConfig,
       resume: (runId, opts) => defaultResume(process.cwd(), resolve(process.cwd(), ".osa", "runs"), runId, opts, process.stderr),
       cancel: async (runId) => {
         const runsDir = resolve(process.cwd(), ".osa", "runs");
@@ -964,6 +986,10 @@ export async function main(argv: readonly string[]): Promise<number> {
           run: (abort) => runCancelScope(abort.signal, () => runOsaCommand(command, { runId })),
         });
         await writeFlushed(process.stdout, command.json ? JSON.stringify(report, null, 2) + "\n" : renderOsaRunReport(report));
+        if (notifyFlag || (await loadNotifyConfig(command.repoDir, process.stderr))) {
+          const snap = await readRunSnapshot(resolve(command.repoDir, ".osa", "runs"), runId);
+          if (snap !== null && snap.status !== "running") await sendNotification(realNotifier(), notifyMessageFor(snap));
+        }
         return report.exit_code;
       }
       case "mcp-config": {

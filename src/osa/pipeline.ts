@@ -679,7 +679,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   await events.emit("seats_resolved", { pair: seatPlan.pair, seatModels: seatPlan.seatModels, auto: seatPlan.auto, notes: seatPlan.notes, ...(resolvedRoles !== null ? { roles: describeRoleSeats(resolvedRoles) } : {}) });
   // Start-of-run summary of the seats (stderr only), before the first stage call. No prompt, no waiting.
   const planOut = deps.planOut ?? process.stderr;
-  for (const line of summarizePlan(seatPlan.pair.map((provider, i) => ({ seat: String(i), provider, model: seatPlan.seatModels[i] ?? null })))) planOut.write(line + "\n");
+  const planRoles = resolvedRoles === null ? undefined : Object.entries(resolvedRoles.seats).flatMap(([name, s]) => (s === null ? [] : [{ seat: name, provider: s.provider, model: s.model }]));
+  for (const line of summarizePlan(seatPlan.pair.map((provider, i) => ({ seat: String(i), provider, model: seatPlan.seatModels[i] ?? null })), planRoles)) planOut.write(line + "\n");
   await events.emit("review_independence", { role: "build", author: buildReview.author, reviewer: buildReview.reviewer, level: buildReview.level });
   // The red team's role prompt is read NOW, so a missing or oversized custom template fails in seconds, not after the research stage.
   const redTeamTemplate = config.agents.redTeam ? await loadRedTeamTemplate(opts.repoDir, config.agents.redTeamPrompt) : null;

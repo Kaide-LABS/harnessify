@@ -87,7 +87,11 @@ function parseConfigText(text: string, path: string): { readonly config: OsaConf
     throw err;
   }
   const shadowed = keysShadowedByRoles(json);
-  const warnings = shadowed.length === 0 ? [] : [`osa.config.json sets both "roles" and ${shadowed.join(", ")}; the role assignments win and those keys are ignored.`];
+  const warnings: string[] = shadowed.length === 0 ? [] : [`osa.config.json sets both "roles" and ${shadowed.join(", ")}; the role assignments win and those keys are ignored.`];
+  if (config.notify !== undefined && typeof config.notify !== "boolean") {
+    warnings.push('osa.config.json: "notify" must be true or false; it is treated as false.');
+    config = { ...config, notify: false };
+  }
   return { config, explicit: explicitFeatureKeys(json), pairSet, warnings };
 }
 
