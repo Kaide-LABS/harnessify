@@ -5,7 +5,8 @@
 import type { ProviderId } from "../domain/run.ts";
 
 export interface Lease {
-  release(): void;
+  /** `notRun` is true when the turn that held the slot was refused after the grant and never ran (the run's token cap). Absent = the turn ran. */
+  release(notRun?: boolean): void;
 }
 
 /** What is known about each provider. A provider missing from the map has not been checked, and counts as healthy. */

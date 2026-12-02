@@ -342,7 +342,10 @@ const BuildParallelConfig = z.strictObject({
   maxParts: z.number().int().min(1).max(2).default(2),
   /** Absolute directory for part worktrees. Absent = the default root under the user temp directory. */
   worktreeRoot: z.string().min(1).refine((p) => ABSOLUTE_PATH.test(p), { message: "worktreeRoot must be an absolute path" }).optional(),
-  /** Argv of the install step for a part's own dependencies. Parsed and validated only: nothing runs it in this version. */
+  /**
+   * Argv of the install step run ONCE in each part's worktree before its builder starts, e.g. ["npm", "ci"]. Element 0 is the program; no shell runs it.
+   * Absent = no install step runs anywhere. Only this file may set it.
+   */
   installCommand: z.array(z.string().min(1)).min(1).optional(),
 });
 

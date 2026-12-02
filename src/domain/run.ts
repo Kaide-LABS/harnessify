@@ -107,6 +107,16 @@ const RunConfigShape = z.strictObject({
   role_pins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
   /** `"light"` gives one executor and one reviewer turn (`planTurnSequence`); absent means full, today's three-slot process (PHASE_5_SPEC.md, B2). */
   process_level: z.enum(["light", "full"]).optional(),
+  /**
+   * When `true`, the run plans builder turns only and no reviewer turn, in both full and light mode (`planTurnSequence`). Absent or `false` is
+   * today's plan. The SW5 part runner sets it on every part (`src/dispatch/parts-run.ts`).
+   */
+  builder_only: z.boolean().optional(),
+  /**
+   * When `true`, the run plans the reviewer turn only: the combined review of SW5's parts (`src/dispatch/parts-review.ts`). It needs a combine
+   * record (`RunDispatchDeps.combineSeed`). Absent or `false` is today's plan. Cannot be combined with `builder_only`.
+   */
+  reviewer_only: z.boolean().optional(),
   /** Hard ceiling for one build turn. */
   turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
   /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
@@ -215,6 +225,9 @@ export const RunConfig = RunConfigShape.refine(
 ).refine(
   (c) => c.role_pins === undefined || Object.keys(c.role_pins).every((p) => (c.executor_providers as readonly string[]).includes(p)),
   { message: "role_pins may only name providers listed in executor_providers -- pinning a role to a provider this run does not activate has no effect and would silently mislead (RP6)", path: ["role_pins"] },
+).refine(
+  (c) => !(c.builder_only === true && c.reviewer_only === true),
+  { message: "builder_only and reviewer_only cannot both be true -- a run plans builder turns or the reviewer turn, not both", path: ["reviewer_only"] },
 );
 
 /** The inferred type of {@link RunConfig}. */

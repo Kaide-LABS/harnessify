@@ -11,6 +11,11 @@ export function sha256String(s: string): string {
   return createHash("sha256").update(s, "utf8").digest("hex");
 }
 
+/** SHA-256 of raw bytes, as lowercase hex: the same digest {@link sha256File} gives for a file with those bytes. */
+export function sha256Bytes(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
 /** SHA-256 of a file's bytes, as lowercase hex. Streams the file rather than reading it whole. */
 export function sha256File(absPath: string): Promise<string> {
   return new Promise((resolve, reject) => {

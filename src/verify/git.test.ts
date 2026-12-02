@@ -16,7 +16,7 @@ import { InternalError } from "../domain/errors.ts";
 import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "../dispatch/resume-snapshot.ts";
-import { blobContentAt, blobOidAt, commitPaths, commitSummaries, resetHard, revParse, stageAllAndCommit, uncommittedPaths } from "./git.ts";
+import { blobContentAt, blobOidAt, changedPaths, changedPathsNoRenames, commitPaths, commitSummaries, resetHard, revParse, stageAllAndCommit, uncommittedPaths } from "./git.ts";
 
 const GIT_TIMEOUT_MS = 120_000;
 
@@ -334,6 +334,26 @@ test("a resume snapshot that cannot be put back throws an error naming where the
       assert.match(err.message, /copy each file under files\/ to the same path in the repository/);
       return true;
     });
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("changedPathsNoRenames lists both sides of a rename, where changedPaths lists only the new name", async () => {
+  const dir = await mkdtemp(`${tmpdir()}/osa-git-rename-`);
+  try {
+    await git(dir, ["init", "--quiet", "-b", "main"]);
+    await git(dir, ["config", "user.email", "test@example.com"]);
+    await git(dir, ["config", "user.name", "Test"]);
+    await writeFile(`${dir}/x.ts`, "export const x = 1;\n", "utf8");
+    await git(dir, ["add", "x.ts"]);
+    await git(dir, ["commit", "--quiet", "-m", "add x"]);
+    const from = await revParse(dir, "HEAD");
+    await git(dir, ["mv", "x.ts", "SPEC.md"]);
+    await git(dir, ["commit", "--quiet", "-m", "rename"]);
+    const to = await revParse(dir, "HEAD");
+    assert.deepEqual(await changedPaths(dir, from, to), ["SPEC.md"]);
+    assert.deepEqual([...(await changedPathsNoRenames(dir, from, to))].sort(), ["SPEC.md", "x.ts"]);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

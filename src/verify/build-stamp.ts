@@ -91,6 +91,16 @@ export function writeBuildStamp(root: string, now: Date = new Date()): BuildStam
 const RUNNING_FROM_DIST = import.meta.url.includes("/dist/");
 const STARTUP_STAMP: BuildStamp | null = RUNNING_FROM_DIST ? readBuildStamp(packageRoot()) : null;
 
+/** The stamp this process started from, or null. Unlike `dist/build-stamp.json` on disk, it never changes after start. */
+export function startupBuildStamp(): BuildStamp | null {
+  return STARTUP_STAMP;
+}
+
+/** True when this process runs the compiled `dist/` rather than `src/`. */
+export function isRunningFromDist(): boolean {
+  return RUNNING_FROM_DIST;
+}
+
 /** Options of {@link checkBuildFreshness}; each defaults to the real process. */
 export interface FreshnessOptions {
   readonly root?: string;

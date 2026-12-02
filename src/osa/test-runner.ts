@@ -143,7 +143,7 @@ async function isFile(path: string): Promise<boolean> {
  * Whether `program` names a file the spawn can reach. On Windows a command that is missing makes the `cmd.exe` relaunch exit 1, which cannot
  * be told apart from a test that fails, so a missing program is detected here, before anything is spawned.
  */
-async function isResolvable(program: string, env: Readonly<Record<string, string>>): Promise<boolean> {
+export async function isResolvable(program: string, env: Readonly<Record<string, string>>): Promise<boolean> {
   if (program.includes("/") || program.includes("\\")) return isFile(program);
   const exts = process.platform === "win32" ? ["", ...envValue(env, "PATHEXT").split(";").filter((e) => e !== "")] : [""];
   for (const dir of envValue(env, "PATH").split(delimiter).filter((d) => d !== "")) {
@@ -158,7 +158,7 @@ async function isResolvable(program: string, env: Readonly<Record<string, string
  * Windows only. A bare program name that PATH and PATHEXT resolve to a `.cmd` or `.bat` shim, returned as its absolute path. Node cannot spawn
  * a shim directly, so the caller runs it through `cmd.exe`, which sets `%~dp0` to the shim's own folder.
  */
-async function cmdShimPath(program: string, env: Readonly<Record<string, string>>): Promise<string | null> {
+export async function cmdShimPath(program: string, env: Readonly<Record<string, string>>): Promise<string | null> {
   if (process.platform !== "win32" || program.includes("/") || program.includes("\\") || /\.exe$/i.test(program)) return null;
   const exts = envValue(env, "PATHEXT").split(";").filter((e) => /^\.(cmd|bat)$/i.test(e));
   for (const dir of envValue(env, "PATH").split(delimiter).filter((d) => d !== "")) {
@@ -176,7 +176,7 @@ async function cmdShimPath(program: string, env: Readonly<Record<string, string>
  * with the install taken from the `npm.cmd` the same PATH lookup finds, and the `node.exe` beside it as the shim itself would use. Anything
  * else, and any install that does not have that layout, is returned unchanged. The pinned argv is not touched; this changes only the spawn.
  */
-async function npmLaunch(program: string, args: readonly string[], env: Readonly<Record<string, string>>): Promise<{ command: string; args: readonly string[] }> {
+export async function npmLaunch(program: string, args: readonly string[], env: Readonly<Record<string, string>>): Promise<{ command: string; args: readonly string[] }> {
   const unchanged = { command: program, args };
   if (process.platform !== "win32") return unchanged;
   const name = program.toLowerCase();

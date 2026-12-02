@@ -484,6 +484,27 @@ test("buildReviewerPrompt contains the spec path, the real diff text, and the pr
   }
 });
 
+test("buildReviewerPrompt says it reviews combined work only when combinedWork is set, and the default prompt is unchanged", () => {
+  const params = {
+    specRepoRelPath: "PHASE_2_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: priorRecord(),
+    diff: "diff --git a/foo.ts b/foo.ts\n+added a line\n",
+    expectedArtifactPath: "PHASE_3_SPEC.md",
+    isFinalPhase: false,
+    retryNote: null,
+  };
+  const sentence = "COMBINED work of several parts";
+  const defaultPrompt = buildReviewerPrompt(params);
+  assert.equal(defaultPrompt.includes(sentence), false);
+  assert.equal(buildReviewerPrompt({ ...params, combinedWork: false }), defaultPrompt);
+  const combined = buildReviewerPrompt({ ...params, combinedWork: true });
+  assert.equal(combined.includes(sentence), true);
+  assert.equal(combined.replace(/\n\n[^\n]*COMBINED work of several parts[^\n]*/, ""), defaultPrompt);
+});
+
 test("buildReviewerPrompt truncates a very large diff rather than embedding it unboundedly", () => {
   const hugeDiff = "x".repeat(50_000);
   const out = buildReviewerPrompt({

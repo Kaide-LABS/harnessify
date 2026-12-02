@@ -85,10 +85,23 @@ export async function isAncestor(repoDir: string, ancestor: string, descendant: 
  * empty element.
  */
 export async function changedPaths(repoDir: string, fromOid: string, toOid: string): Promise<readonly string[]> {
-  const result = await git(repoDir, ["diff", "--name-only", "-z", `${fromOid}..${toOid}`]);
+  return namesBetween(repoDir, fromOid, toOid, []);
+}
+
+/**
+ * {@link changedPaths} with `--no-renames`: a rename lists both its old and its new path, so a deletion is never hidden behind the rename. Use it
+ * wherever every path that changed matters.
+ */
+export async function changedPathsNoRenames(repoDir: string, fromOid: string, toOid: string): Promise<readonly string[]> {
+  return namesBetween(repoDir, fromOid, toOid, ["--no-renames"]);
+}
+
+async function namesBetween(repoDir: string, fromOid: string, toOid: string, flags: readonly string[]): Promise<readonly string[]> {
+  const args = ["diff", "--name-only", ...flags, "-z", `${fromOid}..${toOid}`];
+  const result = await git(repoDir, args);
   if (result.exitCode !== 0) {
     throw new InternalError(
-      `git diff --name-only -z ${fromOid}..${toOid} failed in ${repoDir}: ${result.stderr.trim()}`,
+      `git ${args.join(" ")} failed in ${repoDir}: ${result.stderr.trim()}`,
       { repoDir, fromOid, toOid, exitCode: result.exitCode, stderr: result.stderr },
     );
   }

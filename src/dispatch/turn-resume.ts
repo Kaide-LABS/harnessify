@@ -87,6 +87,7 @@ export function buildResumeNote(kind: ResumeNoteKind, turn: UnfinishedTurn, reas
 
 function cutOffReasonOf(entry: TurnLedgerEntry | null): string {
   if (entry === null) return "OSA stopped before the turn finished (for example a crash or a server restart)";
+  if (entry.state === "stopped" && entry.failure_kind === "token_cap") return "the run's token cap was reached before it started";
   if (entry.state === "stopped") return entry.failure_kind === "ceiling" ? "it hit the hard ceiling" : "it stalled";
   if (entry.state === "failed" && (entry.failure_kind === "blocked" || entry.failure_kind === "halted")) return `it reported itself ${entry.failure_kind}`;
   if (entry.state === "failed") return `the provider failed (${entry.failure_kind ?? "unknown"})`;
@@ -418,7 +419,8 @@ export async function planTurnResumeFromRunEntries(input: {
     }
   }
 
-  const slot0First = bySlot.get(0)?.[0];
+  // The slot's first ordinary entry: a fix turn written on the same slot (a light combined review's fix seat is its reviewer's slot) is not the slot's start.
+  const slot0First = bySlot.get(0)?.find((e) => e.purpose === undefined);
   const firstSlotHeadBefore = slot0First?.head_before ?? (completed[0]?.record.repo.head_before ?? head);
   const maxLedgerIndex = Math.max(...entries.map((e) => e.turn_index));
   const nextTurnIndex = 1 + Math.max(maxLedgerIndex, await highestHandoffIndex(repoDir, phaseRunId, phase));

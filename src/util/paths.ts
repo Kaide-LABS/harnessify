@@ -129,6 +129,40 @@ export function defaultWorktreeRoot(tempDir: string, osaRunId: string): string {
   return `${tempDir.replace(/[\\/]+$/, "")}/osa-wt/${worktreeRunPrefix(osaRunId)}`;
 }
 
+/**
+ * The combine record of one phase built in parts (`src/dispatch/combine-record.ts`). It lives outside every phase handoff folder, so the readers of
+ * `handoff/` (step 14, acceptance, turn resume) never see it as a turn. Local and never committed.
+ */
+export function combinePath(repoDir: string, osaRunId: string, phase: number): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/combine/phase-${String(phase)}.json`;
+}
+
+/** The SHA-256 sidecar of {@link combinePath}: the hash of the record's exact bytes. */
+export function combineHashPath(repoDir: string, osaRunId: string, phase: number): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/combine/phase-${String(phase)}.sha256`;
+}
+
+/**
+ * The folder a part's own handoff records are copied to, for one phase: `.osa/runs/<osaRunId>/parts/<partName>/handoff/<phase>/`. It sits under the
+ * OSA run, never under a phase run id, so a copied part record is never read as a turn of a whole phase.
+ */
+export function partCopyDir(repoDir: string, osaRunId: string, partName: string, phase: number): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/parts/${partName}/handoff/${String(phase)}`;
+}
+
+/** The lock a part holds while its builder runs (the same lock format and stale-lock rules as the run lock): `.osa/runs/<osaRunId>/parts/<part>/part.lock`. */
+export function partLockPath(repoDir: string, osaRunId: string, partName: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/parts/${partName}/part.lock`;
+}
+
+/**
+ * The attempts of the combined review of a phase, kept in the combine folder beside the combine record: each attempt's own phase run id and state.
+ * Outside every phase handoff folder, like the combine record itself.
+ */
+export function combineReviewPath(repoDir: string, osaRunId: string, phase: number): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/combine/phase-${String(phase)}-review.json`;
+}
+
 /** The durable store of every full test-suite attempt of one OSA run (`src/osa/test-runner.ts`). */
 export function suiteRunsPath(repoDir: string, osaRunId: string): string {
   return `${osaDir(repoDir)}/runs/${osaRunId}/suite-runs.json`;

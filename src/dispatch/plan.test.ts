@@ -156,3 +156,68 @@ test("planTurnSequence: an absent or full process level gives the three-slot seq
   assert.equal(absent.length, 3);
   assert.deepEqual(planTurnSequence(baseConfig({ process_level: "full" })), absent);
 });
+
+test("planTurnSequence builder_only in full mode: the two executor slots only, no reviewer turn", () => {
+  const plan = planTurnSequence(baseConfig({ builder_only: true }));
+  assert.deepStrictEqual(plan, [
+    { archetype: "executor", provider: "claude-code", reviewerReviewedOwnWork: false },
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+  ]);
+});
+
+test("planTurnSequence builder_only in light mode: the single executor on the seat the light plan gives it, no reviewer turn", () => {
+  const plan = planTurnSequence(baseConfig({ builder_only: true, process_level: "light" }));
+  assert.deepStrictEqual(plan, [{ archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false }]);
+});
+
+test("planTurnSequence builder_only with role_pins: the executor pool still applies and no reviewer turn is planned", () => {
+  const plan = planTurnSequence(baseConfig({ builder_only: true, role_pins: { "claude-code": "reviewer" } }));
+  assert.deepStrictEqual(plan, [
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+  ]);
+});
+
+test("planTurnSequence builder_only absent or false: the same plan as before, full and light (golden)", () => {
+  const threeSlot = [
+    { archetype: "executor", provider: "claude-code", reviewerReviewedOwnWork: false },
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+    { archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false },
+  ];
+  const twoSlot = [
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+    { archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false },
+  ];
+  for (const builder_only of [undefined, false]) {
+    assert.deepStrictEqual(planTurnSequence(baseConfig({ builder_only })), threeSlot);
+    assert.deepStrictEqual(planTurnSequence(baseConfig({ builder_only, process_level: "full" })), threeSlot);
+    assert.deepStrictEqual(planTurnSequence(baseConfig({ builder_only, process_level: "light" })), twoSlot);
+  }
+});
+
+test("planTurnSequence reviewer_only in full and light mode: the reviewer turn only, no builder turn", () => {
+  const reviewerOnly = [{ archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false }];
+  assert.deepStrictEqual(planTurnSequence(baseConfig({ reviewer_only: true })), reviewerOnly);
+  assert.deepStrictEqual(planTurnSequence(baseConfig({ reviewer_only: true, process_level: "light" })), reviewerOnly);
+});
+
+test("planTurnSequence reviewer_only absent or false: the same plan as before, full and light (golden)", () => {
+  const threeSlot = [
+    { archetype: "executor", provider: "claude-code", reviewerReviewedOwnWork: false },
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+    { archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false },
+  ];
+  const twoSlot = [
+    { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false },
+    { archetype: "reviewer", provider: "claude-code", reviewerReviewedOwnWork: false },
+  ];
+  for (const reviewer_only of [undefined, false]) {
+    assert.deepStrictEqual(planTurnSequence(baseConfig({ reviewer_only })), threeSlot);
+    assert.deepStrictEqual(planTurnSequence(baseConfig({ reviewer_only, process_level: "full" })), threeSlot);
+    assert.deepStrictEqual(planTurnSequence(baseConfig({ reviewer_only, process_level: "light" })), twoSlot);
+  }
+});
+
+test("planTurnSequence refuses reviewer_only together with builder_only", () => {
+  assert.throws(() => planTurnSequence(baseConfig({ reviewer_only: true, builder_only: true })), InternalError);
+});

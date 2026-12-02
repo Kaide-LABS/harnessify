@@ -1,0 +1,10 @@
+// Typecheck for the SW5 harness only: `npx tsc -p evals/sw5/tsconfig.json`. The production tsconfig.json covers src/ (rootDir src) and the
+// publish build tsconfig.build.json includes src/**/*.ts only, so nothing under evals/ is ever built or published.
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../.."
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["./fixtures/**", "./out/**"]
+}

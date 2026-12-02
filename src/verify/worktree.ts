@@ -4,13 +4,13 @@
 // Removal never deletes recursively: it removes only the links inside a worktree (a symlink or a junction, each by its own `unlink` or `rmdir`),
 // then asks git to remove the worktree without `--force`. Anything git will not remove cleanly is kept and reported, never deleted.
 
-import { lstat, mkdir, readdir, realpath, rmdir, unlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rmdir, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { InternalError } from "../domain/errors.ts";
+import { InternalError, RunCancelledError } from "../domain/errors.ts";
 import { ensureWorktreeRegistry, readWorktreeRegistry, recordWorktreeEntry } from "../dispatch/worktree-registry.ts";
 import type { WorktreeEntry, WorktreeState } from "../dispatch/worktree-registry.ts";
-import { runProcess } from "../util/exec.ts";
+import { currentRunCancelled, runProcess } from "../util/exec.ts";
 import { defaultWorktreeRoot, worktreeRunPrefix } from "../util/paths.ts";
 
 const GIT_TIMEOUT_MS = 60_000;
@@ -81,9 +81,10 @@ export type RootResolution = { readonly ok: true; readonly root: string; readonl
 
 /**
  * The run's worktree root: the one already recorded in its registry when there is one (a later process never recomputes it), otherwise the
- * configured root or the default under the temp directory. A new root is checked and recorded before it is used.
+ * configured root or the default under the temp directory. A new root is checked and, unless `record` is false (a probe that writes nothing), recorded
+ * before it is used.
  */
-export async function resolveWorktreeRoot(input: { readonly repoDir: string; readonly runId: string; readonly configuredRoot?: string; readonly tempDir?: string }): Promise<RootResolution> {
+export async function resolveWorktreeRoot(input: { readonly repoDir: string; readonly runId: string; readonly configuredRoot?: string; readonly tempDir?: string; readonly record?: boolean }): Promise<RootResolution> {
   const recorded = await readWorktreeRegistry(input.repoDir, input.runId);
   if (recorded !== null) {
     const warnings = input.configuredRoot !== undefined && comparable(input.configuredRoot) !== comparable(recorded.root)
@@ -94,7 +95,7 @@ export async function resolveWorktreeRoot(input: { readonly repoDir: string; rea
   const requested = input.configuredRoot ?? defaultWorktreeRoot(input.tempDir ?? tmpdir(), input.runId);
   const checked = await checkWorktreeRoot(input.repoDir, requested);
   if (!checked.ok) return checked;
-  await ensureWorktreeRegistry(input.repoDir, input.runId, checked.root);
+  if (input.record !== false) await ensureWorktreeRegistry(input.repoDir, input.runId, checked.root);
   return { ok: true, root: checked.root, warnings: checked.warnings };
 }
 
@@ -131,7 +132,8 @@ export async function repositoryHasSubmodules(repoDir: string, baseSha = "HEAD")
   return result.stdout.split(/\r?\n/).some((line) => line.startsWith("160000 ") || line.endsWith("\t.gitmodules"));
 }
 
-export type CreateResult = { readonly created: true; readonly path: string; readonly branch: string; readonly warnings: readonly string[] } | { readonly created: false; readonly reason: string };
+/** `cancelled` is set when the run was cancelled while the worktree was being created: nothing was removed, and the part may be created again if nothing was left. */
+export type CreateResult = { readonly created: true; readonly path: string; readonly branch: string; readonly warnings: readonly string[] } | { readonly created: false; readonly reason: string; readonly cancelled?: true };
 
 /**
  * Creates `<root>/<part>` on branch `osa/<run8>/part-<part>` from `baseSha`. The entry is recorded as `intended` before git runs and `created`
@@ -163,7 +165,8 @@ export async function createPartWorktree(
   await mkdir(resolved.root, { recursive: true });
   await recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, "intended", null));
   if (hooks.afterIntent !== undefined) await hooks.afterIntent();
-  const added = await git(input.repoDir, ["worktree", "add", "-b", branch, path, input.baseSha]);
+  const added = await addWorktree(input.repoDir, branch, path, input.baseSha);
+  if (added.exitCode !== 0 && currentRunCancelled()) return recordCancelledCreation(input.repoDir, input.runId, input.part, path, branch, input.baseSha);
   if (added.exitCode !== 0) {
     const reason = `git worktree add failed: ${gitErrorLine(added.stderr)}`;
     const state: WorktreeState = (await exists(path)) ? "kept" : "removed";
@@ -172,6 +175,53 @@ export async function createPartWorktree(
   }
   await recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, "created", null));
   return { created: true, path, branch, warnings: resolved.warnings };
+}
+
+/**
+ * `git worktree add`. A run cancelled before git starts gets exit code -1 rather than a throw, so the caller reads one shape. `core.autocrlf` is off
+ * for this checkout: with it on (the Git for Windows default) the files would be written with CRLF, so a spec's hash would differ from the main
+ * repository's and every part's record would fail the continuity checks.
+ */
+async function addWorktree(repoDir: string, branch: string, path: string, baseSha: string): Promise<{ readonly exitCode: number | null; readonly stderr: string }> {
+  try {
+    return await git(repoDir, ["-c", "core.autocrlf=false", "worktree", "add", "-b", branch, path, baseSha]);
+  } catch (err) {
+    if (err instanceof RunCancelledError) return { exitCode: -1, stderr: err.message };
+    throw err;
+  }
+}
+
+/**
+ * Whether `refs/heads/<branch>` exists, read from the repository's files: git cannot be run once the run is cancelled. Null when that cannot be told.
+ */
+async function branchRefExists(repoDir: string, branch: string): Promise<boolean | null> {
+  const gitDir = join(repoDir, ".git");
+  try {
+    if (!(await lstat(gitDir)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  if (await exists(join(gitDir, "refs", "heads", ...branch.split("/")))) return true;
+  try {
+    const packed = await readFile(join(gitDir, "packed-refs"), "utf8");
+    return packed.split(/\r?\n/).some((line) => line.endsWith(` refs/heads/${branch}`));
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOENT" ? false : null;
+  }
+}
+
+/**
+ * The run was cancelled while `git worktree add` ran. Only the files are checked. A folder or branch that may have been made is kept and recorded,
+ * never removed. When neither exists the entry is `removed` (nothing is left), so a later createPartWorktree may create the part.
+ */
+async function recordCancelledCreation(repoDir: string, runId: string, part: string, path: string, branch: string, baseSha: string): Promise<CreateResult> {
+  const reason = "The run was cancelled while git worktree add was running.";
+  if (!(await exists(path)) && (await branchRefExists(repoDir, branch)) === false) {
+    await recordWorktreeEntry(repoDir, runId, entry(part, path, branch, baseSha, "removed", `${reason} Nothing was left behind, so the part can be created again.`));
+  } else {
+    await recordWorktreeEntry(repoDir, runId, entry(part, path, branch, baseSha, "kept", `${reason} What git made is left in place and was not removed.`));
+  }
+  return { created: false, reason, cancelled: true };
 }
 
 export type RemoveResult = { readonly removed: true; readonly warnings: readonly string[] } | { readonly removed: false; readonly reason: string };
