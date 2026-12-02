@@ -113,7 +113,7 @@ async function partRunIds(input: ParallelPhaseInput): Promise<{ readonly parts: 
   const unknown = index.find((e) => !input.parts.some((p) => p.letter === e.part));
   if (unknown !== undefined) return `The parts index records ${unknown.name}, which the spec no longer declares, so the phase cannot be resumed as parts.`;
   return {
-    parts: input.parts.map((declared) => ({ letter: declared.letter, phaseRunId: index.find((e) => e.part === declared.letter)?.phase_run_id ?? randomUUID() })),
+    parts: input.parts.map((declared) => ({ letter: declared.letter, files: declared.files, phaseRunId: index.find((e) => e.part === declared.letter)?.phase_run_id ?? randomUUID() })),
     started: index.length > 0,
   };
 }

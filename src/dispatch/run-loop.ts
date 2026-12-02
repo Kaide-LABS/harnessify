@@ -58,7 +58,7 @@ import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { VerifiedCombineRecord } from "./combine-record.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
-import type { BuilderAssignment } from "./prompt.ts";
+import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
 import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type SuiteReview } from "./prompt.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
@@ -440,6 +440,8 @@ interface DispatchOneAttemptInput {
   readonly tokenWarnings?: string[];
   /** SW5 parts: the part's name, written to this attempt's ledger entry as `part`. Absent = no `part` field, as before. */
   readonly partName?: string;
+  /** SW5 parts: the part this worktree builds (letter and declared files). Absent = the first/second-builder prompt wording, unchanged. */
+  readonly part?: BuilderPart;
   /**
    * Present only when the run has a token cap: called once the provider slot is granted, before the turn runs. It throws `TokenCapStop` when the cap
    * was reached while the turn waited; the slot is then released as not run and the entry is written `stopped`. Absent = no check.
@@ -549,6 +551,11 @@ async function specFixRan(config: RunConfig): Promise<boolean> {
   return (ledger?.entries ?? []).some((entry) => entry.phase_run_id === config.run_id && entry.purpose === "spec_fix");
 }
 
+/** The part the builder prompt names: only when the label carries both the part's letter and its declared files (SW5 parts). Never set for a sequential run. */
+function builderPartOf(label: PartLabel | undefined): BuilderPart | undefined {
+  return label?.letter !== undefined && label.files !== undefined ? { letter: label.letter, files: label.files } : undefined;
+}
+
 function failureKindOf(err: unknown): string | null {
   if (err === null || err === undefined) return null;
   const kind = (err as { details?: Record<string, unknown> }).details?.["failureKind"];
@@ -615,6 +622,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     builder: {
       position: input.slotIndex === 0 ? "first" : "second",
       partSplit: input.specPartSplit,
+      ...(input.part !== undefined ? { part: input.part } : {}),
       ...(input.slotIndex > 0 && input.prevRecord?.status === "blocked" ? { carriedOver: unfinishedItemsOf(input.prevRecord) } : {}),
     },
     testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
@@ -922,6 +930,7 @@ async function runTurnLoop(
   const gate = deps?.suiteGate;
   const tokenCap = deps?.maxRunTokens;
   const scheduler = deps?.scheduler;
+  const builderPart = builderPartOf(deps?.partLabel);
   // Checked before every NEW turn (a fix, a retry or a fallback included), before its ledger entry and its provider slot. Turns already running are never stopped.
   const refuseIfCapReached = (index: number): void => {
     if (tokenCap === undefined || scheduler === undefined || !scheduler.capReached()) return;
@@ -989,6 +998,7 @@ async function runTurnLoop(
       ...(deps?.scheduler !== undefined ? { scheduler: deps.scheduler } : {}),
       ...(tokenCap !== undefined ? { tokenWarnings: warnings, refuseAfterAcquire: () => refuseIfCapReached(args.index) } : {}),
       ...(deps?.partLabel !== undefined ? { partName: deps.partLabel.name } : {}),
+      ...(builderPart !== undefined ? { part: builderPart } : {}),
       ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
       slotIndex: args.slotIndex,
       specPartSplit,
@@ -1373,6 +1383,7 @@ async function runTurnLoop(
         ...(deps?.scheduler !== undefined ? { scheduler: deps.scheduler } : {}),
         ...(tokenCap !== undefined ? { tokenWarnings: warnings, refuseAfterAcquire: () => refuseIfCapReached(index) } : {}),
         ...(deps?.partLabel !== undefined ? { partName: deps.partLabel.name } : {}),
+        ...(builderPart !== undefined ? { part: builderPart } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),

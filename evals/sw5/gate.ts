@@ -47,6 +47,8 @@ export interface GateArgs {
   readonly installGate: boolean;
   readonly yesSpend: boolean;
   readonly seats: Seats;
+  /** `--keep`: the temporary repository and part worktrees of every build stay in place for inspection. */
+  readonly keep?: boolean;
 }
 
 export function parseGateArgs(argv: readonly string[]): GateArgs {
@@ -71,7 +73,7 @@ export function parseGateArgs(argv: readonly string[]): GateArgs {
     else throw new UsageError(`unknown argument ${a}`);
   }
   if (installGate && common.mode !== "real") throw new UsageError("--install-gate needs --real: a fake or dry run never writes the real gate record");
-  return { mode: common.mode, runs, gateOut, installGate, yesSpend: common.yesSpend, seats: common.seats };
+  return { mode: common.mode, runs, gateOut, installGate, yesSpend: common.yesSpend, seats: common.seats, ...(common.keep === true ? { keep: true } : {}) };
 }
 
 export interface GateDeps extends RunnerDeps {
@@ -143,7 +145,7 @@ const KILL = { letter: "A", turnIndex: 1 } as const;
  * mode aborts `realKillAfterMs` (default 30 s) after OSA asks the real adapter for part A's turn 1. Which turns ran is read from the fake world or
  * from the observed adapter requests.
  */
-export async function runKillResumeScenario(input: { readonly task: TaskDef; readonly mode: Mode; readonly seats: Seats; readonly fake?: FakeOptions; readonly realKillAfterMs?: number }): Promise<KillResumeResult> {
+export async function runKillResumeScenario(input: { readonly task: TaskDef; readonly mode: Mode; readonly seats: Seats; readonly fake?: FakeOptions; readonly realKillAfterMs?: number; readonly keep?: boolean }): Promise<KillResumeResult> {
   const session = new BuildSession({ task: input.task, parts: 2, parallel: true, mode: input.mode, seats: input.seats, fake: { ...(input.fake ?? {}), kill: KILL } });
   await session.prepare();
   try {
@@ -179,7 +181,7 @@ export async function runKillResumeScenario(input: { readonly task: TaskDef; rea
     const passed = firstStopped && resumedAtExactTurn && allPass({ ...outcome.checks, noHumanStepIn: outcome.stepIns === 0 && outcome.ok });
     return { killedTurn: KILL.turnIndex, killedSlot, resumedSlot, firstStopped, resumedAtTurn, rerunCompletedTurns: rerun, resumedAtExactTurn, outcome, passed };
   } finally {
-    await session.cleanup();
+    if (input.keep !== true) await session.cleanup();
   }
 }
 
@@ -214,7 +216,8 @@ export async function runGate(args: GateArgs, deps: GateDeps = {}): Promise<Gate
   const runs: GateRunRecord[] = [];
   for (let i = 1; i <= args.runs; i++) {
     const fake: FakeOptions = deps.fake?.failReviewerOnRun === i ? { failReviewer: true } : {};
-    const o = await build({ task, parts: 2, parallel: true, mode: args.mode, seats: args.seats, fake });
+    const o = await build({ task, parts: 2, parallel: true, mode: args.mode, seats: args.seats, fake }, { keep: args.keep === true });
+    if (args.keep === true) out(keptLine(`run ${String(i)}`, o));
     const passed = allPass(o.checks);
     runs.push({ index: i, kind: "main", checks: o.checks, passed, wallMs: o.wallMs, tokens: o.tokens, continuity: o.continuity, problems: o.problems });
     out(`run ${String(i)}/${String(args.runs)}: ${passed ? "PASS" : "FAIL"} in ${(o.wallMs / 1000).toFixed(1)} s, ${String(o.tokens ?? "?")} tokens${passed ? "" : ` -- ${failedChecks(o.checks).join(", ")}${o.problems.length > 0 ? `: ${o.problems.join("; ")}` : ""}`}`);
@@ -223,7 +226,8 @@ export async function runGate(args: GateArgs, deps: GateDeps = {}): Promise<Gate
   const runsPassed = runs.filter((r) => r.passed).length;
   let resumeChecked = false;
   if (runsPassed === args.runs) {
-    const k = await runKillResumeScenario({ task, mode: args.mode, seats: args.seats });
+    const k = await runKillResumeScenario({ task, mode: args.mode, seats: args.seats, keep: args.keep === true });
+    if (args.keep === true) out(keptLine("kill/resume", k.outcome));
     resumeChecked = k.passed;
     runs.push({
       index: args.runs + 1,
@@ -258,6 +262,11 @@ export async function runGate(args: GateArgs, deps: GateDeps = {}): Promise<Gate
   out(`GATE ${passed ? "PASS" : "FAIL"}: ${String(runsPassed)}/${String(args.runs)} runs passed, resume ${resumeChecked ? "checked" : "not checked"}.${gateWritten.length > 0 ? ` Gate record written to ${gateWritten.join(" and ")}.` : " No gate record written."}`);
   if (passed && args.mode === "fake") out(`(fake mode: the record carries the fake build hash ${FAKE_BUILD_HASH.slice(0, 8)}..., which matches no real OSA build)`);
   return result;
+}
+
+/** With --keep: where a build's repository and part worktrees were left. */
+function keptLine(label: string, o: BuildOutcome): string {
+  return `${label}: kept for inspection: repository ${o.repo}, part worktrees under ${o.worktreeRoot ?? "(unknown)"}`;
 }
 
 function failedChecks(c: BuildChecks): string[] {

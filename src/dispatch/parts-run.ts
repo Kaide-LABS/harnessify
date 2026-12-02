@@ -46,6 +46,11 @@ export interface PartRunInput {
   readonly installCommand?: readonly string[];
   /** Total time allowed for the install command. Absent = DEFAULT_INSTALL_TIMEOUT_MS. */
   readonly installTimeoutMs?: number;
+  /**
+   * The files (or folders) the spec declares for this part. With them, every builder turn of the part is told that this worktree builds this part
+   * only and may change only these files (`partLabel.letter` / `partLabel.files`, read by the run loop). Absent = the turns are not told, as before.
+   */
+  readonly files?: readonly string[];
 }
 
 export interface PartRunDeps {
@@ -241,7 +246,9 @@ async function runPartLocked(input: PartRunInput, deps: PartRunDeps, earlier: Pa
 
   const partConfig = partConfigFor(input, worktree.path);
   const runDispatchFn = deps.runDispatchFn ?? runDispatch;
-  const dispatchDeps = turnResume === undefined ? deps.dispatchDeps : { ...(deps.dispatchDeps ?? {}), turnResume };
+  const partLabel = input.files !== undefined ? { name, worktree: worktree.path, letter: input.letter, files: input.files } : undefined;
+  const withLabel = partLabel === undefined ? deps.dispatchDeps : { ...(deps.dispatchDeps ?? {}), partLabel };
+  const dispatchDeps = turnResume === undefined ? withLabel : { ...(withLabel ?? {}), turnResume };
   let runResult: RunResult;
   try {
     runResult = await runDispatchFn(partConfig, dispatchDeps);

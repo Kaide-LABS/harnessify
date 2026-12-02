@@ -43,6 +43,9 @@ function clean(text: string): string {
 export interface PartLabel {
   readonly name: string;
   readonly worktree: string;
+  /** The part's letter and its declared files, when known: the builder prompt then says this worktree builds that part only. The note ignores them. */
+  readonly letter?: string;
+  readonly files?: readonly string[];
 }
 
 const PART_LABEL_MAX_CHARS = 300;

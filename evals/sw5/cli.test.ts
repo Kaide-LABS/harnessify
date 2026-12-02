@@ -5,8 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
-import { main as gateMain } from "./gate.ts";
-import { main as compareMain } from "./compare.ts";
+import { main as gateMain, parseGateArgs } from "./gate.ts";
+import { main as compareMain, parseCompareArgs } from "./compare.ts";
 import { compareTurns, estimateTokens, gateTurns, PER_TURN_TOKENS } from "./estimate.ts";
 
 const SPAWNERS = ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"] as const;
@@ -96,6 +96,13 @@ test("gate: --real --yes-spend with --fake is a usage error, before anything sta
   const s = spy();
   assert.equal(await gateMain(["--real", "--fake", "--yes-spend"], { out: (l) => lines.push(l), runBuildFn: s.fn as never }), 2);
   assert.equal(s.calls, 0);
+});
+
+test("--keep is taken by the gate and the comparison, and absent otherwise", () => {
+  assert.equal(parseGateArgs(["--fake", "--keep"]).keep, true);
+  assert.equal(parseGateArgs(["--fake"]).keep, undefined);
+  assert.equal(parseCompareArgs(["--fake", "--keep"]).keep, true);
+  assert.equal(parseCompareArgs(["--fake"]).keep, undefined);
 });
 
 test("estimate: turn counts follow the plan, and low <= expected <= high", () => {

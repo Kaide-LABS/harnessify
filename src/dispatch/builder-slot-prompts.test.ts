@@ -17,6 +17,7 @@ import { sha256File } from "../util/hash.ts";
 import { handoffPath } from "../util/paths.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { runDispatch } from "./run-loop.ts";
+import type { PartLabel } from "./takeover-note.ts";
 
 const RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 const TEST_MS = 120_000;
@@ -170,7 +171,7 @@ const reviewer = (provider: ProviderId): Step => async (scene, turn) => {
   return OK;
 };
 
-async function scenario(o: { spec: string; steps: readonly Step[]; config?: Partial<RunConfig> }): Promise<{ prompts: string[]; ok: boolean; problems: string[] }> {
+async function scenario(o: { spec: string; steps: readonly Step[]; config?: Partial<RunConfig>; partLabel?: PartLabel }): Promise<{ prompts: string[]; ok: boolean; problems: string[] }> {
   const dir = await mkdtemp(`${tmpdir()}/osa-builder-slot-`);
   try {
     await git(dir, ["init", "--quiet", "-b", "main"]);
@@ -204,7 +205,7 @@ async function scenario(o: { spec: string; steps: readonly Step[]; config?: Part
       call += 1;
       return step(scene, turn);
     };
-    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: healthyPreflight, sleepFn: () => Promise.resolve(), networkRetryDelaysMs: [1] });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: healthyPreflight, sleepFn: () => Promise.resolve(), networkRetryDelaysMs: [1], ...(o.partLabel !== undefined ? { partLabel: o.partLabel } : {}) });
     assert.equal(call, o.steps.length, "every scripted provider call happened");
     return { prompts: sink.map((r) => r.prompt), ok: result.ok, problems: [...result.problems] };
   } finally {
@@ -319,4 +320,69 @@ test("J2: a first builder that ends halted still stops the phase at once, as bef
   const r = await scenario({ spec: SPLIT_SPEC, steps: [haltedFirstBuilder("claude-code")] });
   assert.equal(r.ok, false);
   assert.equal(r.prompts.length, 1);
+});
+
+// SW5 parts: a part's worktree runs the normal two builder slots, but BOTH turns build that one part. A real gate run had the second slot told it was the
+// second builder (so Part B), and each part built the whole phase.
+const PART_FILES = ["src/clamp.ts", "src/clamp.test.ts"] as const;
+const partLabel = (letter: string, files: readonly string[]): PartLabel => ({ name: `p1-${letter.toLowerCase()}`, worktree: "wt", letter, files });
+
+function assertPartTurn(prompt: string, letter: "A" | "B", files: readonly string[], label: string, handedOn = false): void {
+  const other = letter === "A" ? "B" : "A";
+  assert.ok(prompt.includes(`this worktree builds Part ${letter} of the spec ONLY`), `${label}: names its part`);
+  for (const f of files) assert.ok(prompt.includes(f), `${label}: lists ${f}`);
+  assert.ok(prompt.includes("You may create or change ONLY these files"), `${label}: restricts the files`);
+  assert.ok(prompt.includes("belong to other builders in other worktrees: do not build them"), `${label}: leaves the other parts alone`);
+  assert.ok(!prompt.includes(`Part ${other}`), `${label}: never names Part ${other}`);
+  assert.ok(!prompt.includes("Your own part of the spec is Part"), `${label}: no slot-based part`);
+  assert.ok(!prompt.includes("builder turns, and the review follows both"), `${label}: no slot wording`);
+  assert.ok(!prompt.includes("the SECOND of the two builder turns"), `${label}: no second-builder wording`);
+  assert.ok(prompt.includes(`means that Part ${letter}, the only part this worktree builds, is done`), `${label}: completed means this part`);
+  assert.ok(prompt.includes(handedOn ? `check Part ${letter} and the items handed on to you item by item` : `check Part ${letter} item by item`), `${label}: checks this part`);
+  assert.match(prompt, DECIDE_RULE, `${label}: decide-for-yourself rule`);
+}
+
+for (const letter of ["A", "B"] as const) {
+  test(`parts: in the worktree of Part ${letter} both builder slots build Part ${letter} and name its files`, { timeout: TEST_MS }, async () => {
+    const r = await scenario({
+      spec: SPLIT_SPEC,
+      config: { builder_only: true },
+      partLabel: partLabel(letter, PART_FILES),
+      steps: [firstBuilder("claude-code"), secondBuilder("codex-cli")],
+    });
+    assert.ok(r.ok, r.problems.join("; "));
+    assert.equal(r.prompts.length, 2);
+    assertPartTurn(r.prompts[0] ?? "", letter, PART_FILES, "slot 0");
+    assertPartTurn(r.prompts[1] ?? "", letter, PART_FILES, "slot 1");
+    assert.ok((r.prompts[0] ?? "").includes("You are the first of the two builder turns in this worktree: build Part " + letter));
+    assert.ok((r.prompts[1] ?? "").includes("continue its real work on Part " + letter) && (r.prompts[1] ?? "").includes("Do NOT start any other part"), "slot 1 continues the same part");
+  });
+}
+
+test("parts: a first builder that ends blocked hands its unfinished items on as work of the same part", { timeout: TEST_MS }, async () => {
+  const r = await scenario({
+    spec: SPLIT_SPEC,
+    config: { builder_only: true },
+    partLabel: partLabel("A", PART_FILES),
+    steps: [blockedBuilder("first", "claude-code", CARRIED), secondBuilder("codex-cli")],
+  });
+  assert.ok(r.ok, r.problems.join("; "));
+  const second = r.prompts[1] ?? "";
+  assertPartTurn(second, "A", PART_FILES, "slot 1", true);
+  assert.ok(second.includes("before its work on Part A was finished"));
+  assert.ok(second.includes(CARRIED));
+});
+
+test("parts: a part label without a letter and files (the takeover note's label alone) leaves the slot wording exactly as it is", { timeout: TEST_MS }, async () => {
+  const plain = await scenario({ spec: SPLIT_SPEC, config: { builder_only: true }, steps: [firstBuilder("claude-code"), secondBuilder("codex-cli")] });
+  const labelled = await scenario({
+    spec: SPLIT_SPEC,
+    config: { builder_only: true },
+    partLabel: { name: "p1-a", worktree: "wt" },
+    steps: [firstBuilder("claude-code"), secondBuilder("codex-cli")],
+  });
+  const unmask = (ps: readonly string[]) => ps.map((p) => p.replace(/osa-builder-slot-[A-Za-z0-9]+/g, "osa-builder-slot-X"));
+  assert.deepEqual(unmask(labelled.prompts), unmask(plain.prompts));
+  assertFirstBuilder(plain.prompts[0] ?? "", "slot 0");
+  assertSecondBuilder(plain.prompts[1] ?? "", "slot 1");
 });

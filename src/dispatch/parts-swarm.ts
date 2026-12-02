@@ -27,6 +27,8 @@ export interface PartsRunPart {
   readonly letter: PartLetter;
   /** This part's own phase run id, kept for the part's life (see `runPart`). */
   readonly phaseRunId: string;
+  /** The files (or folders) the spec declares for this part: passed to the part's builder turns (see `PartRunInput.files`). Absent = not passed. */
+  readonly files?: readonly string[];
 }
 
 export interface PartsRunInput {
@@ -208,7 +210,7 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
       scheduler,
       ...(deps.maxRunTokens !== undefined ? { maxRunTokens: deps.maxRunTokens } : {}),
       ...(deps.fallback !== undefined ? { fallback: deps.fallback } : {}),
-      partLabel: { name, worktree: config.repo_dir },
+      partLabel: { ...(extra?.partLabel ?? {}), name, worktree: config.repo_dir },
     };
     try {
       const result = await runDispatch(config, partDeps);
@@ -237,6 +239,7 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
             worktreeRoot: input.worktreeRoot,
             ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
             ...(input.installTimeoutMs !== undefined ? { installTimeoutMs: input.installTimeoutMs } : {}),
+            ...(part.files !== undefined ? { files: part.files } : {}),
           },
           {
             runDispatchFn: (config, extra) => dispatchPart(config, name, extra),

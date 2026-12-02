@@ -442,6 +442,14 @@ export class FakeWorld {
       return okRaw();
     }
 
+    // A builder reads its prompt, as a real one does: in a part's worktree the prompt must say this worktree builds only that part, and must not name
+    // another part. (A prompt that gave the second slot "Part B" in part A's worktree let both parts build the whole phase, and no fake turn noticed.)
+    const wrongPart = part === null ? null : this.promptNamesWrongPart(part, String(opts.stdin ?? ""));
+    if (wrongPart !== null) {
+      call.outcome = "failed";
+      return { exitCode: 1, signal: null, stdout: "", stderr: wrongPart, durationMs: 1, timedOut: false };
+    }
+
     if (part !== null && this.options.kill !== undefined && !this.killed && this.options.kill.letter.toLowerCase() === part && this.options.kill.turnIndex === req.turnIndex) {
       this.killed = true;
       call.outcome = "killed";
@@ -462,6 +470,17 @@ export class FakeWorld {
     call.outcome = "ok";
     return okRaw();
   };
+
+  /** Why a builder turn in the worktree of `part` (lower-case letter) must fail on its prompt, or null when the prompt names only that part. */
+  private promptNamesWrongPart(part: string, prompt: string): string | null {
+    const own = part.toUpperCase();
+    if (!prompt.includes(`this worktree builds Part ${own} of the spec ONLY`)) return `the fake builder in the worktree of Part ${own} was not told that this worktree builds only Part ${own}`;
+    // What the turn is TOLD is its part: the assignment sentences and the turn rules. Quoted data (the code index holds the whole spec, both parts) is not.
+    const claims = [...prompt.matchAll(/(?:Your own part of the spec is|this worktree builds|status: "completed" means that) (Part [A-D])/g)];
+    for (const c of claims) if (c[1] !== `Part ${own}`) return `the fake builder in the worktree of Part ${own} was told its part is ${c[1] ?? "another part"}`;
+    if (/Your own part of the spec is Part|one of two coding agents building this phase in sequence/.test(prompt)) return `the fake builder in the worktree of Part ${own} was given the slot-based wording (first builder = Part A, second = Part B)`;
+    return null;
+  }
 
   /** The files a builder writes at a turn: see the class comment. Files already in place with the same content are left alone. */
   private filesFor(part: string | null, turnIndex: number): string[] {
@@ -567,6 +586,8 @@ export interface BuildChecks {
 export interface BuildOutcome {
   readonly runId: string;
   readonly repo: string;
+  /** The folder the part worktrees were made under (see `--keep`). */
+  readonly worktreeRoot?: string;
   readonly parallel: boolean;
   readonly ok: boolean;
   readonly wallMs: number;
@@ -819,6 +840,7 @@ export class BuildSession {
     return {
       runId: this.runId,
       repo: this.repo,
+      worktreeRoot: this.worktreeRoot,
       parallel: this.spec.parallel,
       ok: last.report?.ok === true,
       wallMs: this.invocations.reduce((s, inv) => s + inv.wallMs, 0),
@@ -869,19 +891,22 @@ export interface CommonArgs {
   readonly mode: RunMode;
   readonly yesSpend: boolean;
   readonly seats: Seats;
+  /** `--keep`: leave each build's temporary repository and part worktrees in place for inspection (absent = they are removed). */
+  readonly keep?: boolean;
   /** Flags this parser did not take, with their values, for the runner's own parser. */
   readonly rest: readonly string[];
 }
 
 const PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
 
-/** Parses --fake / --real / --dry-run, --yes-spend and the seat flags (--provider, --model, --reviewer-model). Throws UsageError. */
+/** Parses --fake / --real / --dry-run, --yes-spend, --keep and the seat flags (--provider, --model, --reviewer-model). Throws UsageError. */
 export function parseCommon(argv: readonly string[]): CommonArgs {
   const modes = new Set<RunMode>();
   let yesSpend = false;
   let provider: string = DEFAULT_SEATS.provider;
   let model = DEFAULT_SEATS.model;
   let reviewerModel: string | null = null;
+  let keep = false;
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
@@ -898,11 +923,12 @@ export function parseCommon(argv: readonly string[]): CommonArgs {
     else if (a === "--provider") provider = value();
     else if (a === "--model") model = value();
     else if (a === "--reviewer-model") reviewerModel = value();
+    else if (a === "--keep") keep = true;
     else rest.push(a);
   }
   if (modes.size > 1) throw new UsageError(`choose one of --fake, --real and --dry-run (got ${[...modes].map((m) => `--${m}`).join(", ")})`);
   if (!(PROVIDERS as readonly string[]).includes(provider)) throw new UsageError(`--provider must be one of ${PROVIDERS.join(", ")}`);
-  return { mode: [...modes][0] ?? "fake", yesSpend, seats: { provider: provider as ProviderId, model, reviewerModel: reviewerModel ?? model }, rest };
+  return { mode: [...modes][0] ?? "fake", yesSpend, seats: { provider: provider as ProviderId, model, reviewerModel: reviewerModel ?? model }, ...(keep ? { keep: true } : {}), rest };
 }
 
 /** True when the given maxParts is accepted by this OSA build's configuration schema. */

@@ -2,6 +2,7 @@
 // Covers §8 acceptance criteria #25, #26.
 
 import { test } from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { FORBIDDEN_RELAY_KEY_PATTERN, RELAY_SCHEMA_VERSION } from "../domain/relay.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
@@ -979,5 +980,176 @@ test("the optional test self-report paragraph appears for both roles only when a
     const paragraph = /Optional self-report of tests[\s\S]*?do not write the file\./.exec(withPath)?.[0] ?? "";
     assert.equal(paragraph.includes("%"), false);
     assert.equal(withPath.replace(/\n\n[^\n]*Optional self-report of tests[\s\S]*?do not write the file\./, ""), without);
+  }
+});
+
+// SW5 parts: in a part's worktree both builder turns build that ONE part. The part's letter and declared files come with the assignment; the slot
+// (first or second) then says only which turn it is, never which part. Found by the first real gate run: the second slot was told "Part B" in the
+// worktree of Part A, and each part built the whole phase.
+
+const PART_FILES = ["src/clamp.ts", "src/clamp.test.ts"];
+
+function partPrompt(position: "first" | "second", letter: string, files: readonly string[] = PART_FILES, carriedOver?: string): string {
+  return buildExecutorPrompt({
+    role: "executor",
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: position === "first" ? null : priorRecord(),
+    retryNote: null,
+    builder: { position, partSplit: true, part: { letter, files }, ...(carriedOver !== undefined ? { carriedOver } : {}) },
+  });
+}
+
+test("parts: both builder slots of the worktree of Part A name Part A and its files, and neither is ever told Part B is its own", () => {
+  for (const position of ["first", "second"] as const) {
+    const out = partPrompt(position, "A");
+    assert.ok(out.includes("this worktree builds Part A of the spec ONLY"), position);
+    assert.ok(out.includes('(the "## Part A" section)'), position);
+    assert.ok(out.includes("You may create or change ONLY these files, or files inside these folders: src/clamp.ts, src/clamp.test.ts."), position);
+    assert.ok(out.includes("belong to other builders in other worktrees: do not build them, even if the spec lists them, and do not touch their files"), position);
+    assert.ok(!out.includes("Part B"), `${position}: Part B is never named`);
+    assert.ok(!out.includes("Your own part of the spec is Part"), position);
+    assert.ok(!out.includes("(second agent)") && !out.includes("(first agent)"), position);
+    assert.ok(!out.includes("builder turns, and the review follows both"), position);
+    assert.ok(!out.includes("the SECOND of the two builder turns") && !out.includes("the FIRST of the two builder turns"), position);
+    assert.ok(out.includes('For you, status: "completed" means that Part A, the only part this worktree builds, is done'), position);
+    assert.ok(out.includes("check Part A item by item"), position);
+    assert.ok(out.includes("Do not touch any other file"), position);
+    assertNoWholePhaseCompletionRule(out);
+  }
+});
+
+test("parts: the worktree of Part B names Part B for both slots, and never Part A", () => {
+  for (const position of ["first", "second"] as const) {
+    const out = partPrompt(position, "B", ["src/edge.ts"]);
+    assert.ok(out.includes("this worktree builds Part B of the spec ONLY"), position);
+    assert.ok(out.includes("folders: src/edge.ts."), position);
+    assert.ok(!out.includes("src/clamp.ts"), position);
+    assert.ok(!out.includes("Part A"), `${position}: Part A is never named`);
+    assert.ok(out.includes("means that Part B, the only part this worktree builds, is done"), position);
+  }
+});
+
+test("parts: the second slot continues the same part and may not start another; the first slot builds it", () => {
+  const first = partPrompt("first", "A");
+  const second = partPrompt("second", "A");
+  assert.ok(first.includes("You are the first of the two builder turns in this worktree: build Part A."));
+  assert.ok(second.includes("You are the second of the two builder turns in this worktree."));
+  assert.ok(second.includes("continue its real work on Part A, not to restart it"));
+  assert.ok(second.includes("add the tests or documentation Part A still needs. Do NOT start any other part."));
+  assert.ok(second.includes("You must genuinely open and read every file listed under artifacts_written above"), "the continuity duty stays");
+  assert.ok(!first.includes("Do NOT start any other part"));
+});
+
+test("parts: a context that still describes two agents is told to ignore that here", () => {
+  const out = partPrompt("second", "A");
+  assert.ok(out.includes("If anything in your context describes a build by two agents in sequence with the parts split between them, ignore that here: Part A is your part, whichever turn you are."));
+});
+
+// The context file (step 14's TURN_RULES) reaches every builder prompt as roleTaskInstructions. In a part's worktree its two-agent line is swapped.
+function withContext(position: "first" | "second", part: { letter: string; files: readonly string[] } | undefined, context: string): string {
+  return buildExecutorPrompt({
+    role: "executor",
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: position === "first" ? null : priorRecord(),
+    retryNote: null,
+    roleTaskInstructions: context,
+    builder: { position, partSplit: true, ...(part !== undefined ? { part } : {}) },
+  });
+}
+
+test("parts: the turn rules in the context lose the first-agent/second-agent line in a part's worktree, and keep every other rule", async () => {
+  const { TURN_RULES } = await import("../osa/step14.ts");
+  for (const position of ["first", "second"] as const) {
+    const out = withContext(position, { letter: "A", files: PART_FILES }, TURN_RULES);
+    assert.ok(!out.includes("one of two coding agents"), position);
+    assert.ok(!/first agent's and Part B the second's/.test(out), position);
+    assert.ok(out.includes("this worktree builds one part of the phase, in two builder turns"), position);
+    assert.ok(!out.includes("Part B"), `${position}: Part B is never named`);
+    assert.ok(out.includes("Every coding agent must finish with at least one real commit"), position);
+    assert.ok(out.includes("Never edit the locked PRD or its lock record"), position);
+  }
+});
+
+test("parts: without a part the context's turn rules reach the prompt untouched", async () => {
+  const { TURN_RULES } = await import("../osa/step14.ts");
+  for (const position of ["first", "second"] as const) {
+    const out = withContext(position, undefined, TURN_RULES);
+    assert.ok(out.includes(TURN_RULES), position);
+  }
+  const { forPartWorktree } = await import("./turn-rules-lines.ts");
+  assert.equal(forPartWorktree("no such line"), "no such line");
+});
+
+test("parts: a part with no declared files omits the file sentence; paths are cleaned for one prompt line", () => {
+  const none = partPrompt("first", "A", []);
+  assert.ok(!none.includes("You may create or change ONLY"));
+  assert.ok(none.includes("this worktree builds Part A of the spec ONLY"));
+  const odd = partPrompt("first", "A", ["src/a`b.ts", "src/x\ny.ts"]);
+  assert.ok(odd.includes("folders: src/a b.ts, src/x y.ts."));
+});
+
+test("parts: items a blocked first builder handed on are Part X work, and the check names them with the part", () => {
+  const out = partPrompt("second", "A", PART_FILES, "Finish the carried-over fix");
+  assert.ok(out.includes("before its work on Part A was finished, so the first builder's unfinished items are Part A work, which is yours to finish"));
+  assert.ok(out.includes("Finish the carried-over fix"));
+  assert.ok(out.includes("check Part A and the items handed on to you item by item"));
+  assert.ok(!out.includes("Part B"));
+});
+
+// Without a part, every prompt is byte-for-byte what it was before parts existed. The hashes were taken from the prompt builder as it stood before
+// this change (the parallel-off golden proves the same for whole runs).
+function snapshotFixtures(): readonly (readonly [string, string])[] {
+  const base = {
+    role: "executor" as const,
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    retryNote: null,
+  };
+  const out: [string, string][] = [];
+  for (const position of ["first", "second"] as const) {
+    for (const partSplit of [true, false]) {
+      out.push([`${position}/${String(partSplit)}`, buildExecutorPrompt({ ...base, priorRecord: position === "first" ? null : priorRecord(), builder: { position, partSplit } })]);
+    }
+  }
+  out.push(["second/carried", buildExecutorPrompt({ ...base, priorRecord: priorRecord(), builder: { position: "second", partSplit: true, carriedOver: "Finish the carried-over fix" } })]);
+  out.push(["second/carried/unsplit", buildExecutorPrompt({ ...base, priorRecord: priorRecord(), builder: { position: "second", partSplit: false, carriedOver: "Finish it" } })]);
+  out.push(["no-builder/first", buildExecutorPrompt({ ...base, priorRecord: null })]);
+  out.push(["no-builder/second", buildExecutorPrompt({ ...base, priorRecord: priorRecord() })]);
+  out.push(["retry", buildExecutorPrompt({ ...base, priorRecord: null, retryNote: "RETRY NOTICE: again", builder: { position: "first", partSplit: true }, testReportAbsPath: "/repo/report.json" })]);
+  out.push(["protocol/first", buildProtocolInstructions({ handoffAbsPath: "/h.json", role: "executor", specRepoRelPath: "S.md", babyPrdRepoRelPath: "b.md", contextRepoRelPath: "c.md", builder: { position: "first", partSplit: true } })]);
+  out.push(["protocol/reviewer", buildProtocolInstructions({ handoffAbsPath: "/h.json", role: "reviewer", specRepoRelPath: "S.md", babyPrdRepoRelPath: "b.md", contextRepoRelPath: "c.md" })]);
+  return out;
+}
+
+const SNAPSHOT_HASHES: Readonly<Record<string, string>> = {
+  "first/true": "6be6ec73afe316a0b940c792c849874efcccb1d80e54167366d70c94a73f5772",
+  "first/false": "da8538154792a600727d71a2b33a3124c050f2f48fc458e8a344462782101926",
+  "second/true": "69f29e7d172734e9747e722d5676d08a2f2ec11380a070dd46f7b4c2d08b2626",
+  "second/false": "38d685c4bec6793249c8e5b91a3af16be99d88e659c67c01d2f1cc1b7ecab4bf",
+  "second/carried": "9fdeb8507d4c64d8adea8dfe7f95ceb4060beef4c29553cbbf00705be2dc67cf",
+  "second/carried/unsplit": "df1684d918915e57ebdd41d44188267ceaf517110705ad1646b54dd4cd2d70b8",
+  "no-builder/first": "6be6ec73afe316a0b940c792c849874efcccb1d80e54167366d70c94a73f5772",
+  "no-builder/second": "69f29e7d172734e9747e722d5676d08a2f2ec11380a070dd46f7b4c2d08b2626",
+  "retry": "2e331a92876f362f8477b6e2965834cdc2e9494560d9c3203ec929d5a2c82e58",
+  "protocol/first": "f87fb9e78e6967d19a05336dcd4ec550fb85617a7eb5ef9ed9c1146dd86c8c2b",
+  "protocol/reviewer": "6364bf1daedeb2622b3ef5a9a5cf283a9f172af49b972f3c0bdaf678de17cb2a",
+};
+
+test("parts: with no part set, every builder prompt is unchanged from before parts existed", () => {
+  const fixtures = snapshotFixtures();
+  if (process.env["PRINT_PROMPT_SNAPSHOT"] === "1") {
+    for (const [name, text] of fixtures) console.log(`SNAP ${name} ${createHash("sha256").update(text, "utf8").digest("hex")}`);
+  }
+  assert.equal(fixtures.length, Object.keys(SNAPSHOT_HASHES).length);
+  for (const [name, text] of fixtures) {
+    assert.equal(createHash("sha256").update(text, "utf8").digest("hex"), SNAPSHOT_HASHES[name], `the prompt of ${name} changed`);
   }
 });

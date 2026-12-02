@@ -150,7 +150,7 @@ function partsRun(parts: readonly PartOutcome[], halted: string | null): PartsRu
 const NO_GATE = { verify: () => Promise.reject(new Error("the suite gate is not used by these tests")) } as unknown as PhaseSuiteGate;
 
 interface Fakes {
-  readonly partsCalls: { readonly ids: readonly string[]; readonly installCommand: readonly string[] | undefined }[];
+  readonly partsCalls: { readonly ids: readonly string[]; readonly installCommand: readonly string[] | undefined; readonly files: readonly (readonly string[] | undefined)[] }[];
   readonly reviewCalls: { readonly runId: string; readonly mergeSha: string; readonly writers: readonly string[] }[];
   readonly combined: { headBefore: string; headAfter: string; runId: string }[];
 }
@@ -185,7 +185,7 @@ function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fak
   };
   const deps: ParallelPhaseDeps = {
     runPartsFn: async (partsInput: PartsRunInput) => {
-      fakes.partsCalls.push({ ids: partsInput.parts.map((p) => p.phaseRunId), installCommand: partsInput.installCommand });
+      fakes.partsCalls.push({ ids: partsInput.parts.map((p) => p.phaseRunId), installCommand: partsInput.installCommand, files: partsInput.parts.map((p) => p.files) });
       const outcomes: PartOutcome[] = [];
       for (const part of partsInput.parts) {
         ids.set(part.letter, part.phaseRunId);
@@ -310,6 +310,14 @@ test("a combined review whose suite fails after its one fix turn stops the phase
   assert.notEqual(git(h.repo, "rev-parse", "HEAD"), h.base, "the merge is kept");
   assert.equal(existsSync(combinePath(h.repo, OSA_RUN, 1)), true, "the combine record is kept");
   assert.deepEqual(sink.events.at(-1)?.data, { phase: 1, ok: false, fixTurnUsed: true });
+});
+
+test("each part's declared files reach the parts run, so its builder turns are told which files are its own", async (t) => {
+  const h = await harness(t);
+  const f = fakes();
+  const run = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
+  await runParallelPhase(run.input, run.deps);
+  assert.deepEqual(f.partsCalls[0]?.files, [["src/a.ts"], ["src/b.ts"]]);
 });
 
 test("the install command reaches the parts run as its argv, and is absent when none is configured", async (t) => {

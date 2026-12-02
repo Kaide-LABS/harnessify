@@ -10,6 +10,7 @@ import { RELAY_SCHEMA_VERSION } from "../domain/relay.ts";
 import { getRole } from "../domain/roles.ts";
 import { PROVIDER_IDS } from "../domain/run.ts";
 import { MODEL_TIERS } from "../domain/tiers.ts";
+import { forPartWorktree } from "./turn-rules-lines.ts";
 
 function quotedList(values: readonly string[]): string {
   return values.map((v) => `"${v}"`).join(", ");
@@ -126,6 +127,18 @@ export interface BuilderAssignment {
    * when the first builder finished its part.
    */
   readonly carriedOver?: string;
+  /**
+   * SW5 parts: this turn runs in the worktree of ONE part of a phase that other builders build at the same time in their own worktrees. Both
+   * builder turns of the worktree then work on this part only, whatever their slot, and may change only its declared files. Absent (every
+   * sequential build) = the first/second-builder wording above, unchanged.
+   */
+  readonly part?: BuilderPart;
+}
+
+/** The part a builder turn belongs to (see {@link BuilderAssignment.part}): its letter and the files (or folders) the spec declares for it. */
+export interface BuilderPart {
+  readonly letter: string;
+  readonly files: readonly string[];
 }
 
 /** Parameters for {@link buildProtocolInstructions}. */
@@ -154,6 +167,7 @@ function builderAssignmentParagraph(b: BuilderAssignment): string {
 
 /** The paragraph that tells a builder which turn it is and which part of the spec is its own. */
 function ownPartParagraph(b: BuilderAssignment): string {
+  if (b.part !== undefined) return partWorktreeParagraph(b.part, b.position);
   const turn = b.position === "first" ? "the FIRST of the two builder turns, and the review follows both" : "the SECOND of the two builder turns, after the first builder and before the review";
   const carry = b.position === "second" ? " Part A was the first builder's: your job is to continue its real work, not to restart it." : "";
   if (!b.partSplit) {
@@ -169,6 +183,34 @@ function ownPartParagraph(b: BuilderAssignment): string {
   return (
     `Your place in this phase: you are ${turn}. Your own part of the spec is ${own} (the "${heading}" section): every item, deliverable and ` +
     `test the spec lists under ${own}, including any carried-over fix listed there.${other}${carry}`
+  );
+}
+
+/** A declared path made safe for one prompt line: control characters and backticks removed, whitespace collapsed. */
+function cleanPath(raw: string): string {
+  return raw.replace(/[\u0000-\u001f\u007f-\u009f`]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * SW5 parts: the paragraph of a builder turn in a part's worktree. It is the same for both builder turns of the worktree except for the line that
+ * says which turn it is: both build the one part, and neither is ever told it is "the second builder, so Part B". The context file's two-agent turn
+ * rule is swapped out of the prompt (`forPartWorktree`); the last sentence covers a context file whose rule was customized and so was not swapped.
+ */
+function partWorktreeParagraph(part: BuilderPart, position: "first" | "second"): string {
+  const L = part.letter;
+  const files = part.files.map(cleanPath).filter((f) => f !== "");
+  const filesSentence =
+    files.length > 0
+      ? ` You may create or change ONLY these files, or files inside these folders: ${files.join(", ")}. Do not touch any other file (apart from the hand-over record you write for OSA): a change outside them makes this part fail the combine check.`
+      : "";
+  const turn =
+    position === "first"
+      ? `You are the first of the two builder turns in this worktree: build Part ${L}.`
+      : `You are the second of the two builder turns in this worktree. The first turn has already worked on Part ${L}: your job is to continue its real work on Part ${L}, not to restart it. Finish what is still undone, fix what is wrong, and add the tests or documentation Part ${L} still needs. Do NOT start any other part.`;
+  return (
+    `Your place in this phase: this worktree builds Part ${L} of the spec ONLY (the "## Part ${L}" section), and every builder turn in it, yours included, works on Part ${L} and nothing else. ${turn}${filesSentence} ` +
+    `The other parts' sections of the spec belong to other builders in other worktrees: do not build them, even if the spec lists them, and do not touch their files. ` +
+    `If anything in your context describes a build by two agents in sequence with the parts split between them, ignore that here: Part ${L} is your part, whichever turn you are.`
   );
 }
 
@@ -191,7 +233,9 @@ export function sanitizeCarriedOver(raw: string): string {
 function carriedOverParagraph(b: BuilderAssignment | undefined): string | null {
   if (b === undefined || b.position !== "second" || b.carriedOver === undefined) return null;
   const items = sanitizeCarriedOver(b.carriedOver);
-  const lead = b.partSplit
+  const lead = b.part !== undefined
+    ? `The first builder ended "blocked" before its work on Part ${b.part.letter} was finished, so the first builder's unfinished items are Part ${b.part.letter} work, which is yours to finish`
+    : b.partSplit
     ? `The first builder ended "blocked" before its Part A was finished, so the first builder's unfinished items are Part A work, which is yours to finish`
     : `The first builder ended "blocked" before its work was finished, so the first builder's unfinished items are yours to finish`;
   return (
@@ -208,6 +252,15 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
       'For you, status: "completed" means that your own part of the work the spec assigns you is done: every item it assigns you, including ' +
       "carried-over fixes and tests listed under it, is finished and committed. Work that belongs to the other builder being unfinished is " +
       'expected and is never a reason to report status: "blocked" or "halted".';
+  } else if (b.part !== undefined) {
+    const L = b.part.letter;
+    const handedOnItems = b.position === "second" && b.carriedOver !== undefined;
+    const reason = handedOnItems
+      ? ""
+      : ` The other parts being unfinished here is expected (other builders build them in other worktrees) and is never a reason to report status: "blocked" or "halted": name any such gap in open_questions and carry on with Part ${L}.`;
+    completed =
+      `For you, status: "completed" means that Part ${L}, the only part this worktree builds, is done: every item the spec assigns to Part ${L}, including carried-over ` +
+      `fixes and tests listed under it, is finished and committed.${reason}`;
   } else if (!b.partSplit) {
     completed =
       'For you, status: "completed" means that your own work, the whole phase, is done: every item the spec lists, including carried-over ' +
@@ -226,7 +279,16 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
       `fixes and tests listed under it, is finished and committed.${reason}`;
   }
   const handedOn = carriedOverParagraph(b);
-  const mine = b !== undefined && !b.partSplit ? "your assigned work" : handedOn !== null ? "your own part and the items handed on to you" : "your own part";
+  const mine =
+    b?.part !== undefined
+      ? handedOn !== null
+        ? `Part ${b.part.letter} and the items handed on to you`
+        : `Part ${b.part.letter}`
+      : b !== undefined && !b.partSplit
+        ? "your assigned work"
+        : handedOn !== null
+          ? "your own part and the items handed on to you"
+          : "your own part";
   return [
     completed,
     ...(handedOn !== null ? [`For you, status: "completed" also means that the items the first builder left unfinished are finished and committed.`] : []),
@@ -526,7 +588,8 @@ export interface BuildExecutorPromptParams {
 export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
   const parts: string[] = [getRole("executor").profileSummary];
   if (params.roleTaskInstructions !== null && params.roleTaskInstructions !== undefined) {
-    parts.push(params.roleTaskInstructions);
+    // In a part's worktree the context file's "two agents, Part A the first's and Part B the second's" rule would contradict the turn's own part.
+    parts.push(params.builder?.part !== undefined ? forPartWorktree(params.roleTaskInstructions) : params.roleTaskInstructions);
   }
   parts.push(
     buildProtocolInstructions({

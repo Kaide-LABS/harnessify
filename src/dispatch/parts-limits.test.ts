@@ -836,3 +836,42 @@ test("a fallback onto a provider another part is using waits in the shared pool:
     await cleanup(repoDir, rootDir);
   }
 });
+
+// A part's worktree runs the normal two builder slots, but both turns build that one part: the part's letter and declared files reach every builder prompt
+// (found by the first real gate run: the second slot of each part was told it was the second builder and built Part B too).
+test("every builder turn of a part is told its own part and files, never the other part's", { timeout: 120_000 }, async () => {
+  const { repoDir, baseSha, rootDir } = await makeRepo();
+  try {
+    const files: Readonly<Record<string, readonly string[]>> = { A: ["src/clamp.ts", "src/clamp.test.ts"], B: ["src/edge.ts"] };
+    const h = harness((part) => RUN_IDS[part] ?? RUN_A);
+    const parts = PARTS.map((p) => ({ ...p, files: files[p.letter] ?? [] }));
+    const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { parts }), swarmDeps(h, { limits: OPEN_LIMITS }));
+    assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"]);
+    for (const letter of ["A", "B"] as const) {
+      const other = letter === "A" ? "B" : "A";
+      const turns = h.log.filter((t) => t.part === `p1-${letter.toLowerCase()}`);
+      assert.ok(turns.length >= 2, `part ${letter} ran its two builder turns`);
+      for (const turn of turns) {
+        assert.ok(turn.prompt.includes(`this worktree builds Part ${letter} of the spec ONLY`), `part ${letter} turn ${String(turn.n)}: names its own part`);
+        for (const f of files[letter] ?? []) assert.ok(turn.prompt.includes(f), `part ${letter} turn ${String(turn.n)}: lists ${f}`);
+        for (const f of files[other] ?? []) assert.ok(!turn.prompt.includes(f), `part ${letter} turn ${String(turn.n)}: does not list ${f}`);
+        assert.ok(!turn.prompt.includes(`Part ${other}`), `part ${letter} turn ${String(turn.n)}: never names Part ${other}`);
+      }
+    }
+  } finally {
+    await cleanup(repoDir, rootDir);
+  }
+});
+
+test("parts given no declared files keep the slot wording, as before", { timeout: 120_000 }, async () => {
+  const { repoDir, baseSha, rootDir } = await makeRepo();
+  try {
+    const h = harness((part) => RUN_IDS[part] ?? RUN_A);
+    const out = await runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: OPEN_LIMITS }));
+    assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"]);
+    assert.ok(h.log.length >= 4);
+    for (const turn of h.log) assert.ok(!turn.prompt.includes("this worktree builds Part"), "no part wording without declared files");
+  } finally {
+    await cleanup(repoDir, rootDir);
+  }
+});

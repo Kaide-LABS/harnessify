@@ -32,6 +32,8 @@ export interface CompareArgs {
   readonly out: string;
   /** Fake mode: simulated time per turn. */
   readonly fakeLatencyMs: number;
+  /** `--keep`: the temporary repository and part worktrees of every build stay in place for inspection. */
+  readonly keep?: boolean;
 }
 
 export function parseCompareArgs(argv: readonly string[]): CompareArgs {
@@ -61,7 +63,7 @@ export function parseCompareArgs(argv: readonly string[]): CompareArgs {
     else if (a === "--fake-latency-ms") fakeLatencyMs = Math.max(0, Number(value()));
     else throw new UsageError(`unknown argument ${a}`);
   }
-  return { mode: common.mode, parts, reps, tasks, yesSpend: common.yesSpend, seats: common.seats, out, fakeLatencyMs };
+  return { mode: common.mode, parts, reps, tasks, yesSpend: common.yesSpend, seats: common.seats, out, fakeLatencyMs, ...(common.keep === true ? { keep: true } : {}) };
 }
 
 export interface RunMeasure {
@@ -242,7 +244,8 @@ export async function runComparison(args: CompareArgs, deps: CompareDeps = {}): 
   for (const task of tasks) {
     for (let rep = 1; rep <= args.reps; rep++) {
       for (const parallel of [false, true]) {
-        const o = await build({ task, parts: args.parts, parallel, mode: args.mode, seats: args.seats, fake: { turnLatencyMs: args.fakeLatencyMs } });
+        const o = await build({ task, parts: args.parts, parallel, mode: args.mode, seats: args.seats, fake: { turnLatencyMs: args.fakeLatencyMs } }, { keep: args.keep === true });
+        if (args.keep === true) out(`${task.id} ${parallel ? "parallel" : "sequential"} rep ${String(rep)}: kept for inspection: repository ${o.repo}, part worktrees under ${o.worktreeRoot ?? "(unknown)"}`);
         const m: RunMeasure = {
           task: task.id,
           mode: parallel ? "parallel" : "sequential",

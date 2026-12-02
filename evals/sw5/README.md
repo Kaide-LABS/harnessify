@@ -16,6 +16,9 @@ nothing before the build. Only build turns differ by mode.
 `--real` without `--yes-spend` prints the estimate and refuses. `--real` also refuses when this checkout has no usable build stamp (run
 `npm run build` first), because the gate record must name the OSA build that passed it.
 
+`--keep` (gate.ts and compare.ts) leaves every build's temporary repository and part worktrees in place, and prints where, so a failed run can be
+inspected. Without it they are removed after each build.
+
 ## Files
 
 | Path | What it is |

@@ -300,3 +300,30 @@ test("a part recorded failed does not claim it resumes: it is refused with the r
     await cleanup(repoDir, rootDir);
   }
 });
+
+test("the part's letter and declared files reach its runDispatch, for each part", async () => {
+  for (const [letter, files] of [["A", ["src/clamp.ts", "src/clamp.test.ts"]], ["B", ["src/edge.ts"]]] as const) {
+    const { repoDir, baseSha, rootDir } = await makeRepo();
+    try {
+      const dispatch = fakeDispatch(repoDir, result());
+      const phaseRunId = letter === "A" ? PHASE_RUN : OTHER_RUN;
+      const out = await runPart(runInput(repoDir, baseSha, rootDir, { letter, phaseRunId, files }), { runDispatchFn: dispatch.fn });
+      assert.equal(out.state, "built");
+      assert.equal(dispatch.calls.length, 1);
+      assert.deepEqual(dispatch.calls[0]?.deps?.partLabel, { name: `p1-${letter.toLowerCase()}`, worktree: out.worktreePath, letter, files });
+    } finally {
+      await cleanup(repoDir, rootDir);
+    }
+  }
+});
+
+test("a part run without declared files passes no part label, as before", async () => {
+  const { repoDir, baseSha, rootDir } = await makeRepo();
+  try {
+    const dispatch = fakeDispatch(repoDir, result());
+    await runPart(runInput(repoDir, baseSha, rootDir), { runDispatchFn: dispatch.fn });
+    assert.equal(dispatch.calls[0]?.deps?.partLabel, undefined);
+  } finally {
+    await cleanup(repoDir, rootDir);
+  }
+});
