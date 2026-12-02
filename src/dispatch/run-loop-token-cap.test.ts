@@ -299,6 +299,22 @@ test("(c2) the cap stop carries its own reason, the cap message, as stopReason",
   }
 });
 
+test("(i) no cap set: a scheduler that reports the cap reached stops no turn, before or after its provider slot is granted", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const artifacts = await looprArtifactRefs(dir);
+    const calls: string[] = [];
+    const scheduler: Scheduler = { ...spyScheduler(undefined, []), capReached: () => true };
+    const result = await runDispatch(baseConfig(dir), { adapters: adapters(), runProcessFn: threeTurnProcess(dir, artifacts, calls), preflightFn: healthyPreflight, scheduler });
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.equal(calls.length, 3, "all three turns ran");
+    assert.deepEqual(result.turns.map((t) => t.turnIndex), [0, 1, 2]);
+    assert.deepEqual((await readTurnLedger(dir, RUN_ID))?.entries.map((e) => e.state), ["completed", "completed", "completed"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test("(d) a turn already running when the cap is passed still finishes and is recorded; only the next turn is refused", async () => {
   const dir = await freshRepoWithSpec();
   try {

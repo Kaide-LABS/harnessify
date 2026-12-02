@@ -95,10 +95,10 @@ export function renderRunSummary(i: RunSummaryInput): string {
   return L.join("\n");
 }
 
-/** Writes `runs/<runId>/summary.md`; returns its repo-relative path. */
-export async function writeRunSummary(repoDir: string, runId: string, input: RunSummaryInput): Promise<string> {
-  const rel = `runs/${runId}/summary.md`;
-  await mkdir(repoRelToAbs(repoDir, `runs/${runId}`), { recursive: true });
+/** Writes `<folder>/<runId>/summary.md` (folder `runs` unless given); returns its repo-relative path. */
+export async function writeRunSummary(repoDir: string, runId: string, input: RunSummaryInput, folder = "runs"): Promise<string> {
+  const rel = `${folder}/${runId}/summary.md`;
+  await mkdir(repoRelToAbs(repoDir, `${folder}/${runId}`), { recursive: true });
   await writeFile(repoRelToAbs(repoDir, rel), renderRunSummary(input), "utf8");
   return rel;
 }

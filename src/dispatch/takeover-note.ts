@@ -39,6 +39,21 @@ function clean(text: string): string {
   return safe.length > ITEM_MAX_CHARS ? `${safe.slice(0, ITEM_MAX_CHARS - 1)}…` : safe;
 }
 
+/** The part a takeover note names (SW5 parts): its name and the worktree it is built in. */
+export interface PartLabel {
+  readonly name: string;
+  readonly worktree: string;
+}
+
+const PART_LABEL_MAX_CHARS = 300;
+
+/** One part-label value, flattened, neutralised and capped, so a long worktree path cannot push the note past its limit. */
+function labelValue(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const safe = neutralizeInstructions(flat, { grow: false }).text.replace(/\s+/g, " ").trim();
+  return safe.length > PART_LABEL_MAX_CHARS ? `${safe.slice(0, PART_LABEL_MAX_CHARS - 1)}…` : safe;
+}
+
 function leftOut(count: number, noun: string): string {
   return `(${String(count)} more ${noun}${count === 1 ? "" : "s"} left out of this note.)`;
 }
@@ -46,12 +61,16 @@ function leftOut(count: number, noun: string): string {
 /**
  * The note itself. Facts only: the provider, the failure kind, the commits and the file names. At most {@link TAKEOVER_NOTE_MAX_CHARS}
  * characters; when it would be longer, the file names are dropped first, then the commits, and the note says how many were left out. Pure.
+ * With `partLabel` (SW5 parts) the note also names the part and its worktree, on the line after the notice. Absent, the note is unchanged.
  */
-export function buildTakeoverNote(o: { readonly provider: ProviderId; readonly failureKind: string; readonly facts: TakeoverFacts }): string {
+export function buildTakeoverNote(o: { readonly provider: ProviderId; readonly failureKind: string; readonly facts: TakeoverFacts; readonly partLabel?: PartLabel }): string {
   const commits = o.facts.commits.map((c) => `- ${clean(c.id)} ${clean(c.subject)}`);
   const files = o.facts.files.map((path) => `- ${clean(path)}`);
+  const partLine =
+    o.partLabel === undefined ? null : `This turn belongs to part ${labelValue(o.partLabel.name)} of the phase, which is built in its own worktree at ${labelValue(o.partLabel.worktree)}.`;
   const render = (shownCommits: number, shownFiles: number): string => {
     const lines = [`FALLBACK NOTICE: ${o.provider} stopped before it finished this turn (failure kind: ${o.failureKind}), so OSA ran the turn again on another provider.`];
+    if (partLine !== null) lines.push(partLine);
     if (commits.length === 0 && files.length === 0) lines.push("The failed attempt left no changes.");
     if (commits.length > 0) {
       lines.push("Commits the failed attempt made (id and first line of the message):", ...commits.slice(0, shownCommits));

@@ -617,7 +617,12 @@ export interface BuildReviewerPromptParams {
   readonly testReportAbsPath?: string;
   /** OSA's own test-suite result for this phase, built by {@link suiteReviewParagraph}; omitted when no gate is in use. */
   readonly suiteResult?: SuiteReview;
+  /** True for the combined review of SW5's parts (`reviewer_only`): the diff is the combined work of several parts. Absent or false is the default prompt. */
+  readonly combinedWork?: boolean;
 }
+
+const COMBINED_WORK_PARAGRAPH =
+  "This review covers the COMBINED work of several parts of this phase, built in their own worktrees and merged: the diff below runs from the base commit to the merge commit, and it is one change to judge as a whole, not one builder's work.";
 
 /**
  * Concatenates: `getRole("reviewer").profileSummary` + (`roleTaskInstructions`, when supplied --
@@ -660,6 +665,7 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
     }),
     buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase),
     buildHandoffContext(params.priorRecord),
+    ...(params.combinedWork === true ? [COMBINED_WORK_PARAGRAPH] : []),
     `Diff under review (${params.specRepoRelPath}'s executor turns):\n${truncateDiff(params.diff)}`,
   );
   if (params.suiteResult !== undefined) {

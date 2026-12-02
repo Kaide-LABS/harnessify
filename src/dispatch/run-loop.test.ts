@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { BoundaryViolationError, ExitCode, InternalError, LooprArtifactBypassError, RunCancelledError, TurnTimeoutError } from "../domain/errors.ts";
 import type { FileRef, HaltSignal, HandoffRecord } from "../domain/relay.ts";
@@ -22,9 +22,14 @@ import { revParse } from "../verify/git.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { checkC5ArtifactAttestation, verifyContinuation } from "../verify/continuity.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
-import { runDispatch } from "./run-loop.ts";
+import type { VerifiedCombineRecord } from "./combine-record.ts";
+import { planTurnSequence } from "./plan.ts";
+import { createScheduler, type ProviderHealth, type Scheduler } from "./scheduler.ts";
+import type { PhaseSpecCheck } from "./spec-check-types.ts";
+import { runDispatch, type RunDispatchDeps } from "./run-loop.ts";
 import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
 import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
+import { planTurnResumeFromLedger } from "./turn-resume.ts";
 
 const GIT_TIMEOUT_MS = 120_000;
 const RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
@@ -2263,6 +2268,762 @@ test("runDispatch with a suite gate: a slot whose continuity retry is already sp
     assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
     assert.deepEqual(points, ["before_review"]);
     assert.equal(codex.seenRequests.length, 1, "no fix turn: the slot already spent its continuity retry in the ledger");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+// SW5 combine review (`reviewer_only`, `RunDispatchDeps.combineSeed`). The seed built here is a test double: the cast stands in for `sealCombineSeed`.
+const OK_RAW: RawInvocationResult = { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+
+/** The merge commit HEAD on `dir`, with `base` as its base and `written` as the combined artifacts. */
+async function combineSeedFor(dir: string, base: string, spec: FileRef, written: readonly FileRef[]): Promise<VerifiedCombineRecord> {
+  const merge = (await git(dir, ["rev-parse", "HEAD"])).trim();
+  const record = draft({ role: "executor", artifactsWritten: [...written] });
+  return {
+    ...record,
+    provider: "claude-code",
+    repo: { branch: "main", head_before: base, head_after: merge, commits: [merge] },
+    spec_ref: spec,
+    work_done: "COMBINE-SEED-MARKER",
+  } as VerifiedCombineRecord;
+}
+
+/** The reviewer's turn: a new PHASE_2_SPEC.md (and `extraFile`, when given), then its hand-over record reading `reads` back. */
+async function reviewerWrites(dir: string, artifacts: { babyPrd: FileRef; context: FileRef; spec: FileRef }, reads: readonly FileRef[], turnIndex: number, step: number, extraFile?: string): Promise<void> {
+  if (extraFile !== undefined) await commitFile(dir, extraFile, "extra\n", "reviewer extra");
+  await commitFile(dir, "PHASE_2_SPEC.md", `phase 2 spec ${String(step)}\n`, "reviewer");
+  await writeHandoffRecord(
+    handoffPath(dir, RUN_ID, 1, turnIndex, "reviewer", "claude-code"),
+    draft({
+      role: "reviewer",
+      artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, ...reads],
+      artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: await sha256File(`${dir}/PHASE_2_SPEC.md`) }],
+    }),
+  );
+}
+
+/** The executor fix turn on the codex-cli seat: one new file, read back `reads`. */
+async function fixWrites(dir: string, artifacts: { babyPrd: FileRef; context: FileRef; spec: FileRef }, reads: readonly FileRef[]): Promise<void> {
+  await commitFile(dir, "fix.txt", "fixed\n", "fix");
+  await writeHandoffRecord(
+    handoffPath(dir, RUN_ID, 1, 0, "executor", "codex-cli"),
+    draft({
+      artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, ...reads],
+      artifactsWritten: [{ path: "fix.txt", sha256: await sha256File(`${dir}/fix.txt`) }],
+    }),
+  );
+}
+
+/** Runs one scripted step per provider call, in order. */
+function scriptedSteps(steps: readonly (() => Promise<void>)[]): { runProcessFn: typeof runProcess; calls: () => number } {
+  let call = 0;
+  const runProcessFn: typeof runProcess = async () => {
+    const step = steps[call];
+    call += 1;
+    if (step === undefined) throw new Error(`unexpected provider call ${String(call)}`);
+    await step();
+    return OK_RAW;
+  };
+  return { runProcessFn, calls: () => call };
+}
+
+test("runDispatch reviewer_only: refused without a combine seed, before any turn runs", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    let calls = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      calls += 1;
+      return OK_RAW;
+    };
+    await assert.rejects(runDispatch(baseConfig(dir, { reviewer_only: true }), { adapters: { "claude-code": claude }, runProcessFn, preflightFn: fakeHealthyPreflight }), InternalError);
+    assert.equal(calls, 0);
+    assert.equal(claude.seenRequests.length, 0);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+// Only tsc enforces the brand: the @ts-expect-error below is a compile-time check, and at run time this test only asserts the value it was given.
+test("runDispatch reviewer_only: an unbranded record is refused as the combine seed at compile time (only sealCombineSeed makes one)", () => {
+  const plain = draft({ role: "executor" });
+  // @ts-expect-error a plain HandoffRecord lacks the verified-combine brand, so it cannot be the seed
+  const deps: RunDispatchDeps = { combineSeed: plain };
+  assert.equal(deps.combineSeed, plain);
+});
+
+test("runDispatch reviewer_only: the reviewer is checked against the combine seed, and its prompt carries the seed and the combined-work sentence", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.turns[0]?.continuityVerdict, "CONTINUED");
+    const prompt = claude.seenRequests[0]?.prompt ?? "";
+    assert.ok(prompt.includes("COMBINE-SEED-MARKER"), "the reviewer's prior record is the combine seed");
+    assert.ok(prompt.includes("COMBINED work of several parts"), "the reviewer is told it reviews the combined work");
+    assert.ok(prompt.includes("+COMBINED-LINE"), "the diff under review runs from the seed's base to the merge");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: the seed is the continuity comparison, so a reviewer that does not read the combined artifacts fails it", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([
+      () => reviewerWrites(dir, artifacts, [], 0, 1),
+      () => reviewerWrites(dir, artifacts, [], 1, 2),
+    ]);
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.CONTINUITY_FAILED);
+    assert.equal(claude.seenRequests.length, 2, "the one bounded continuity retry, then the run stops");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: the reviewer prompt has no combined-work sentence and the seed is not used when reviewer_only is absent", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const artifacts = await looprArtifactRefs(dir);
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    const seed = await combineSeedFor(dir, base, artifacts.spec, []);
+    const { runProcessFn } = scriptedSteps([
+      async () => {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: await sha256File(`${dir}/foo.txt`) }] }),
+        );
+      },
+      async () => {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: await sha256File(`${dir}/foo.txt`) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: await sha256File(`${dir}/bar.txt`) }],
+          }),
+        );
+      },
+      () => reviewerWrites(dir, artifacts, [{ path: "foo.txt", sha256: "0".repeat(64) }, { path: "bar.txt", sha256: "0".repeat(64) }], 2, 1),
+    ]);
+
+    const result = await runDispatch(baseConfig(dir, { turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, true);
+    const reviewerPrompt = claude.seenRequests[1]?.prompt ?? "";
+    assert.equal(reviewerPrompt.includes("COMBINED work of several parts"), false);
+    assert.equal(reviewerPrompt.includes("COMBINE-SEED-MARKER"), false, "the normal run's reviewer reads its own predecessor, not the seed");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: resuming with a combine seed carries on at the unfinished reviewer turn", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      turnResume: {
+        phase: 1,
+        phaseRunId: RUN_ID,
+        completed: [],
+        unfinished: { slotIndex: 0, lastAttempt: null, reopen: null, cutOffReason: "the run stopped", notReopenedReason: null },
+        nextTurnIndex: 0,
+        // The ledger's value for a reviewer-only run is the merge itself (its first entry starts there); the diff must still start at the record's base.
+        firstSlotHeadBefore: seed.repo.head_after,
+      },
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(claude.seenRequests.length, 1);
+    assert.ok((claude.seenRequests[0]?.prompt ?? "").includes("COMBINE-SEED-MARKER"));
+    assert.ok((claude.seenRequests[0]?.prompt ?? "").includes("+COMBINED-LINE"), "the diff runs from the seed's head_before, not from the ledger's value");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: a failing suite gets one fix turn on the executor seat that wrote the combined work, then the review runs", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const fixRef: FileRef = { path: "fix.txt", sha256: "0".repeat(64) };
+    const { runProcessFn } = scriptedSteps([
+      () => fixWrites(dir, artifacts, [combined]),
+      () => reviewerWrites(dir, artifacts, [combined, fixRef], 1, 1),
+    ]);
+    const points: string[] = [];
+    const gate: PhaseSuiteGate = {
+      verify: async ({ point }) => {
+        points.push(point);
+        const head = (await git(dir, ["rev-parse", "HEAD"])).trim();
+        return points.length === 1 ? failed(seed.repo.head_after) : passed(head);
+      },
+    };
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review", "before_review"]);
+    assert.deepEqual(
+      result.turns.map((t) => [t.archetype, t.provider]),
+      [
+        ["executor", "codex-cli"],
+        ["reviewer", "claude-code"],
+      ],
+    );
+    assert.equal(codex.seenRequests.length, 1);
+    assert.equal(claude.seenRequests.length, 1);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: a suite that still fails after the one fix turn stops with no reviewer turn", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const { runProcessFn } = scriptedSteps([() => fixWrites(dir, artifacts, [combined])]);
+    const { gate, points } = scriptedGate({ before_review: [failed(seed.repo.head_after)], acceptance: [] });
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review", "before_review"]);
+    assert.equal(codex.seenRequests.length, 1);
+    assert.equal(claude.seenRequests.length, 0, "no reviewer turn");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: the suite runs once before review, and acceptance reuses that verdict when the reviewer committed only its next-phase spec", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review"]);
+    assert.deepEqual(result.tests, { state: "passed", commit: seed.repo.head_after, reason: null });
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: a reviewer that changes more than its next-phase spec stops the run at acceptance, without a second suite run", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1, "extra.txt")]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review"]);
+    assert.ok(result.problems.join(" ").includes("extra.txt"));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+// SW5 combined review, review round 2. Each test names the review item it covers.
+
+const UNVERIFIED: SuiteVerdict = { kind: "unverified", reason: "no_command" };
+
+/** A repository with the spec, a base commit, and one combined file on top of it; `seed` is the record of that merge. */
+async function combinedRepo(): Promise<{
+  dir: string;
+  artifacts: { babyPrd: FileRef; context: FileRef; spec: FileRef };
+  combined: FileRef;
+  seed: VerifiedCombineRecord;
+}> {
+  const dir = await freshRepoWithSpec();
+  const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+  await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+  const artifacts = await looprArtifactRefs(dir);
+  const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+  const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+  return { dir, artifacts, combined, seed };
+}
+
+test("runDispatch reviewer_only, item 1: a reviewer cut off and resumed with the seed diffs from the record's head_before to the merge", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const config = baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const cut = await runDispatch(config, {
+      adapters: { "claude-code": claude },
+      runProcessFn: async () => ({ ...OK_RAW, timedOut: true }),
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+    assert.equal(cut.ok, false);
+    const resume = await planTurnResumeFromLedger({ repoDir: dir, osaRunId: RUN_ID, phase: 1, plan: planTurnSequence(config) });
+    if (resume === null || "refused" in resume) throw new Error(`expected a resume plan, got ${JSON.stringify(resume)}`);
+    assert.equal(resume.firstSlotHeadBefore, seed.repo.head_after, "the ledger holds the merge as the reviewer's start");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], resume.nextTurnIndex, 2)]);
+
+    const result = await runDispatch(config, {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      turnResume: resume,
+    });
+
+    assert.equal(result.ok, true);
+    assert.ok((claude.seenRequests.at(-1)?.prompt ?? "").includes("+COMBINED-LINE"), "the resumed reviewer sees the combined change, not an empty diff");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+/**
+ * A reviewer turn that really ran and completed, then the resume plan the ledger gives for it: its one finished slot is a reconciled record, as a
+ * real resume reads it. Returns the plan.
+ */
+async function completedReviewerPlan(dir: string, artifacts: { babyPrd: FileRef; context: FileRef; spec: FileRef }, combined: FileRef, seed: VerifiedCombineRecord) {
+  const config = baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 });
+  const first = await runDispatch(config, {
+    adapters: { "claude-code": new RecordingFakeAdapter("claude-code") },
+    runProcessFn: scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]).runProcessFn,
+    preflightFn: fakeHealthyPreflight,
+    combineSeed: seed,
+  });
+  assert.equal(first.ok, true);
+  const plan = await planTurnResumeFromLedger({ repoDir: dir, osaRunId: RUN_ID, phase: 1, plan: planTurnSequence(config) });
+  if (plan === null || "refused" in plan) throw new Error(`expected a resume plan, got ${JSON.stringify(plan)}`);
+  assert.equal(plan.completed.length, 1, "the reviewer turn is the one finished slot");
+  return plan;
+}
+
+test("runDispatch reviewer_only, item 1: a finished reviewer record that does not continue the seed is refused on resume, and nothing runs", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const plan = await completedReviewerPlan(dir, artifacts, combined, seed);
+    const done = plan.completed[0] as (typeof plan.completed)[number];
+    const claude = new RecordingFakeAdapter("claude-code");
+    await assert.rejects(
+      runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+        adapters: { "claude-code": claude },
+        runProcessFn: async () => OK_RAW,
+        preflightFn: fakeHealthyPreflight,
+        combineSeed: seed,
+        turnResume: {
+          ...plan,
+          completed: [{ ...done, record: { ...done.record, artifacts_read: done.record.artifacts_read.filter((r) => r.path !== combined.path) } }],
+        },
+      }),
+      InternalError,
+    );
+    assert.equal(claude.seenRequests.length, 0);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 1: a finished reviewer record that continues the seed is accepted on resume, with nothing run", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const plan = await completedReviewerPlan(dir, artifacts, combined, seed);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn: async () => OK_RAW,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      turnResume: plan,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(claude.seenRequests.length, 0);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+/** A combined review cut off after its one fix turn, then resumed: the resume must be refused and nothing run. */
+async function cutOffAfterFix(processLevel: "full" | "light"): Promise<void> {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const config = baseConfig(dir, { reviewer_only: true, process_level: processLevel, turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    let call = 0;
+    const cut = await runDispatch(config, {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn: async () => {
+        call += 1;
+        if (call === 1) {
+          await fixWrites(dir, artifacts, [combined]);
+          return OK_RAW;
+        }
+        return { ...OK_RAW, timedOut: true };
+      },
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: scriptedGate({ before_review: [failed(seed.repo.head_after), passed(seed.repo.head_after)], acceptance: [] }).gate,
+      combineSeed: seed,
+    });
+    assert.equal(cut.ok, false);
+    assert.equal(codex.seenRequests.length, 1, "the one fix turn ran");
+    assert.equal(claude.seenRequests.length, 1, "the reviewer was cut off");
+
+    let calls = 0;
+    const gate = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const again = await runDispatch(config, {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn: async () => {
+        calls += 1;
+        return OK_RAW;
+      },
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate.gate,
+      combineSeed: seed,
+    });
+    assert.equal(again.ok, false);
+    assert.ok(
+      again.problems.join(" ").includes("A combined review that was cut off after its fix turn cannot be resumed; start the review again from the merge commit"),
+      again.problems.join(" "),
+    );
+    assert.equal(calls, 0, "no provider call");
+    assert.deepEqual(gate.points, [], "no suite run");
+    assert.equal(codex.seenRequests.length, 1);
+    assert.equal(claude.seenRequests.length, 1);
+  } finally {
+    await cleanup(dir);
+  }
+}
+
+test("runDispatch reviewer_only, item 2, full mode: a review cut off after its fix turn is refused on resume, and nothing runs", async () => {
+  await cutOffAfterFix("full");
+});
+
+test("runDispatch reviewer_only, item 2, light mode: a review cut off after its fix turn is refused on resume, and nothing runs", async () => {
+  await cutOffAfterFix("light");
+});
+
+test("runDispatch reviewer_only, item 3: a reviewer fallback never lands on a provider that wrote a part (extraWriterProviders)", async () => {
+  const { dir, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const real = createScheduler({ limits: { "claude-code": 1, "codex-cli": 1 } });
+    const healthSeen: ProviderHealth[] = [];
+    const scheduler: Scheduler = {
+      ...real,
+      pickBackup: (failed, kind, health) => {
+        healthSeen.push(health);
+        return real.pickBackup(failed, kind, health);
+      },
+    };
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      // The reviewer's process fails with a usage limit, which the fallback classifies as rate_limit (failure-kind.ts).
+      runProcessFn: async () => ({ ...OK_RAW, exitCode: 1, stderr: "usage limit reached" }),
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      scheduler,
+      fallback: "auto",
+      extraWriterProviders: ["codex-cli"],
+    });
+    assert.equal(result.ok, false);
+    assert.equal(healthSeen.length, 1, "the reviewer's failure asked for a backup once");
+    assert.equal(healthSeen[0]?.["codex-cli"], "unhealthy", "the provider that wrote a part is excluded from the backups");
+    assert.equal(codex.seenRequests.length, 0, "the reviewer did not move onto the builder's provider");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 3: the reviewer's own-work warning fires when its provider is in extraWriterProviders", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      extraWriterProviders: ["claude-code"],
+    });
+    assert.equal(result.ok, true);
+    assert.ok(result.warnings.some((w) => w.includes("is reviewing its own prior work")), result.warnings.join(" | "));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 3: no extraWriterProviders means no own-work warning for a reviewer on another provider", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.warnings.some((w) => w.includes("is reviewing its own prior work")), false);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4a: an unverified suite does not skip acceptance: a reviewer that changed src/ is refused by the gate", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([
+      async () => {
+        await mkdir(`${dir}/src`, { recursive: true });
+        await reviewerWrites(dir, artifacts, [combined], 0, 1, "src/x.ts");
+      },
+    ]);
+    const { gate, points } = scriptedGate({ before_review: [UNVERIFIED], acceptance: [failed(seed.repo.head_after)] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review", "acceptance"], "acceptance ran the gate itself");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4a golden: an unverified suite with a spec-only reviewer still gets acceptance from the gate", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const { gate, points } = scriptedGate({ before_review: [UNVERIFIED], acceptance: [passed(seed.repo.head_after)] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review", "acceptance"]);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4b: a reviewer that renames a file into the next-phase spec path is refused, since the old name is a changed path", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([
+      async () => {
+        await git(dir, ["mv", "foo.txt", "PHASE_2_SPEC.md"]);
+        await git(dir, ["commit", "--quiet", "-m", "reviewer rename"]);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, combined],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: await sha256File(`${dir}/PHASE_2_SPEC.md`) }],
+          }),
+        );
+      },
+    ]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review"], "no second suite run");
+    assert.ok(result.problems.join(" ").includes("foo.txt"), result.problems.join(" "));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4c: a reviewer that commits a file under runs/ other than its next-phase spec is refused", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([
+      async () => {
+        await mkdir(`${dir}/runs`, { recursive: true });
+        await reviewerWrites(dir, artifacts, [combined], 0, 1, "runs/notes.txt");
+      },
+    ]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(points, ["before_review"]);
+    assert.ok(result.problems.join(" ").includes("runs/notes.txt"), result.problems.join(" "));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4d: an uncommitted edit left after the reviewer's turn is refused at acceptance", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const specCheck: PhaseSpecCheck = {
+      check: async () => {
+        await writeFile(`${dir}/left-over.txt`, "uncommitted\n", "utf8");
+        return { ok: true };
+      },
+    };
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+      specCheck,
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(points, ["before_review"], "the tests ran on HEAD only; no acceptance run");
+    assert.ok(result.problems.join(" ").includes("left-over.txt"), result.problems.join(" "));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch, item 5c: builder_only and reviewer_only together return a refusal result, not a throw, and run nothing", async () => {
+  const { dir, seed } = await combinedRepo();
+  try {
+    let calls = 0;
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, builder_only: true }), {
+      combineSeed: seed,
+      preflightFn: fakeHealthyPreflight,
+      runProcessFn: async () => {
+        calls += 1;
+        return OK_RAW;
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.USAGE);
+    assert.ok(result.problems.join(" ").includes("reviewer_only and builder_only"), result.problems.join(" "));
+    assert.equal(calls, 0);
   } finally {
     await cleanup(dir);
   }

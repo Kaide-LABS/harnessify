@@ -3,8 +3,10 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { test } from "node:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
 import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
 import { OsaConfig } from "../domain/osa-config.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
@@ -16,6 +18,21 @@ import { SEQUENTIAL_BUILD_WARNING, runOsaCommand } from "./pipeline.ts";
 import type { OsaCommandOptions, OsaDeps, OsaRunReport } from "./pipeline.ts";
 
 const RUN_ID = "88888888-8888-4888-8888-888888888888";
+
+let gateHome = "";
+let savedGateEnv: string | undefined;
+
+before(async () => {
+  gateHome = await mkdtemp(join(tmpdir(), "osa-fb-gate-"));
+  savedGateEnv = process.env["OSA_PARALLEL_GATE"];
+  process.env["OSA_PARALLEL_GATE"] = join(gateHome, "parallel-gate.json");
+});
+
+after(async () => {
+  if (savedGateEnv === undefined) delete process.env["OSA_PARALLEL_GATE"];
+  else process.env["OSA_PARALLEL_GATE"] = savedGateEnv;
+  await rm(gateHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
 
 const LIGHT: ProcessAssessment = { level: "light", smallSize: true, easyToReverse: true, riskyAreas: [], declaredPaths: ["src/word-count.ts"], reason: "one small file" };
 

@@ -94,6 +94,11 @@ export interface BuildResumeInput {
   readonly sessionId?: string;
   /** The full HEAD commit id the person reviewed and accepts as the cut-off turn's work, when OSA could not show those commits are the turn's. */
   readonly acceptCutOffHead?: string;
+  /**
+   * True when `build.parallel.enabled` is set. Then a phase built as parts is carried on by the parts path (its own worktrees and ledgers, see
+   * `parallel-phase.ts`) instead of being refused. Absent or false = refused, as before.
+   */
+  readonly partsAllowed?: boolean;
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -192,7 +197,8 @@ export async function planBuildResume(input: BuildResumeInput): Promise<BuildRes
   }
 
   const partsReason = await partsRefusalFor(repoDir, runId, k + 1);
-  if (partsReason !== null) return { kind: "refused", reason: partsReason };
+  if (partsReason !== null && input.partsAllowed !== true) return { kind: "refused", reason: partsReason };
+  const partsPhase = partsReason !== null;
 
   const boundary = await findCommitByMessage(repoDir, phaseBoundaryMessage(runId, k));
   if (boundary === null) {
@@ -208,6 +214,9 @@ export async function planBuildResume(input: BuildResumeInput): Promise<BuildRes
   if (!(await exists(repoRelToAbs(repoDir, startingSpecPath)))) {
     return { kind: "refused", reason: `Phase ${String(k)} finished but the spec for phase ${String(k + 1)} (${startingSpecPath}) is not in the repository, so there is nothing to carry on from. Nothing was changed.` };
   }
+
+  // A phase built as parts is never planned from the turn ledger, whose entries for it belong to the parts: the parts path resumes them one by one.
+  if (partsPhase) return { kind: "drive", lastFinishedPhase: k, startingPhase: k + 1, startingSpecPath, foldedCommits: 0 };
 
   if (input.plan !== undefined) {
     let turnPlan: Awaited<ReturnType<typeof planTurnResumeFromLedger>>;

@@ -27,7 +27,7 @@ import { ExitCode, InternalError, LockHeldError, MissingHandoffError, exitCodeFo
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
-import { commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeFingerprint } from "../verify/git.ts";
+import { changedPathsNoRenames, commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeChanges, workingTreeFingerprint } from "../verify/git.ts";
 import type { ResumeSnapshot } from "./resume-snapshot.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "./resume-snapshot.ts";
 import { cutOffWorkUsable } from "./cut-off-work.ts";
@@ -42,6 +42,7 @@ import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
 import type { Lease, ProviderHealth, Scheduler } from "./scheduler.ts";
 import { FALLBACK_KINDS } from "./scheduler.ts";
 import { buildTakeoverNote, takeoverFacts } from "./takeover-note.ts";
+import type { PartLabel } from "./takeover-note.ts";
 import type { PhaseSpecCheck } from "./spec-check-types.ts";
 import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import { runPreflight } from "../verify/preflight.ts";
@@ -52,6 +53,7 @@ import { sha256File } from "../util/hash.ts";
 import { cancellableSleep, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
+import type { VerifiedCombineRecord } from "./combine-record.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment } from "./prompt.ts";
@@ -217,6 +219,22 @@ export interface RunDispatchDeps {
    * per-turn usage record (and its warning). Absent = no cap: nothing is recorded and nothing changes.
    */
   readonly maxRunTokens?: number;
+  /**
+   * SW5 combine review (`RunConfig.reviewer_only`): the verified combine record of the merge commit. It is the reviewer's `prev` record (the
+   * continuity checks run against it) and the base of the reviewer's diff. Required for a reviewer_only run, refused without it; ignored when
+   * `reviewer_only` is not set. Only `sealCombineSeed` (`combine-record.ts`) makes one.
+   */
+  readonly combineSeed?: VerifiedCombineRecord;
+  /**
+   * SW5 combined review: the providers that wrote parts of this phase in other run ids (their worktrees), which this run's ledger does not show. A
+   * reviewer fallback never lands on one of them, and a reviewer on one of them is warned as reviewing its own work. Absent or empty = no change.
+   */
+  readonly extraWriterProviders?: readonly ProviderId[];
+  /**
+   * SW5 parts: the part this run builds and its worktree, named in the takeover note of a fallback (`takeover-note.ts`). Absent = the note is
+   * exactly as before.
+   */
+  readonly partLabel?: PartLabel;
 }
 
 /**
@@ -341,6 +359,8 @@ interface BuildPromptInput {
   /** Where this turn may write its optional self-report of test runs (`src/osa/measurements.ts`). */
   readonly testReportAbsPath: string;
   readonly suiteResult: SuiteReview | null;
+  /** True for a combined review (`reviewer_only`): the reviewer is told the diff is the combined work of several parts. */
+  readonly combinedWork: boolean;
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -373,6 +393,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     roleTaskInstructions: input.roleTaskInstructions,
     testReportAbsPath: input.testReportAbsPath,
     ...(input.suiteResult !== null ? { suiteResult: input.suiteResult } : {}),
+    ...(input.combinedWork ? { combinedWork: true } : {}),
   });
 }
 
@@ -415,6 +436,13 @@ interface DispatchOneAttemptInput {
   readonly scheduler?: Scheduler;
   /** Present only when the run has a token cap: this attempt's estimate is recorded on `scheduler`, and an estimate that cannot be measured is warned here. */
   readonly tokenWarnings?: string[];
+  /** SW5 parts: the part's name, written to this attempt's ledger entry as `part`. Absent = no `part` field, as before. */
+  readonly partName?: string;
+  /**
+   * Present only when the run has a token cap: called once the provider slot is granted, before the turn runs. It throws `TokenCapStop` when the cap
+   * was reached while the turn waited; the slot is then released as not run and the entry is written `stopped`. Absent = no check.
+   */
+  readonly refuseAfterAcquire?: () => void;
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
@@ -428,6 +456,17 @@ function lastExecutorBefore(plan: readonly TurnPlan[], slotIndex: number): numbe
     if (plan[index]?.archetype === "executor") return index;
   }
   return -1;
+}
+
+/**
+ * The seat that writes a combined review's one fix turn: the last executor slot of the full sequential plan, which wrote the diff under review,
+ * with its index in that plan. Null when the plan has no executor.
+ */
+function combinedFixSeat(config: RunConfig): { readonly slot: TurnPlan; readonly index: number } | null {
+  const full = planTurnSequence({ ...config, reviewer_only: false });
+  const index = full.map((slot) => slot.archetype).lastIndexOf("executor");
+  const slot = full[index];
+  return index === -1 || slot === undefined ? null : { slot, index };
 }
 
 /** The ledger fields the retry accounting reads. The fallback fields are optional so an older caller that passes only the first three still works. */
@@ -578,6 +617,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     },
     testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
     suiteResult: input.suiteResult,
+    combinedWork: config.reviewer_only === true,
   });
   const req: TurnRequest = {
     runId: config.run_id,
@@ -617,6 +657,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const entry: TurnLedgerEntry = {
     phase: config.phase,
     phase_run_id: config.run_id,
+    ...(input.partName !== undefined ? { part: input.partName } : {}),
     turn_index: turnIndex,
     slot_index: input.slotIndex,
     archetype: slot.archetype,
@@ -656,15 +697,28 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   let lease: Lease | undefined;
   try {
     lease = input.scheduler === undefined ? undefined : await input.scheduler.acquire(slot.provider);
+    if (lease !== undefined && input.refuseAfterAcquire !== undefined) {
+      try {
+        input.refuseAfterAcquire();
+      } catch (capErr) {
+        lease.release(true);
+        lease = undefined;
+        throw capErr;
+      }
+    }
     result = await runTurn(sessionReq, turnDeps);
   } catch (err) {
     try {
+      // A turn refused after its slot was granted never ran: it is `stopped` with no session, so a resume starts it in a new one.
+      const notRun = err instanceof TokenCapStop;
+      const closing: Pick<TurnLedgerEntry, "state" | "failure_kind" | "session"> = notRun
+        ? { state: "stopped", failure_kind: "token_cap", session: { support: support.kind, id: null, mode: "none" } }
+        : { state: "failed", failure_kind: failureKindOf(err), session: entry.session };
       await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
         ...entry,
-        state: "failed",
+        ...closing,
         ...(await headAfterField(config.repo_dir)),
         commits: await commitsSince(config.repo_dir, headBefore),
-        failure_kind: failureKindOf(err),
         ended_at: new Date().toISOString(),
       });
     } catch {
@@ -768,6 +822,30 @@ async function runExtendedPreflight(
  * propagation). Implements PHASE_3_SPEC.md §6.5.
  */
 export async function runDispatch(config: RunConfig, deps?: RunDispatchDeps): Promise<RunResult> {
+  // A combined review (reviewer_only) is refused before preflight, the lock or any turn, unless it has its verified combine record. A resume goes
+  // through here too, so a resumed combined review is refused the same way.
+  if (config.reviewer_only === true) {
+    if (config.builder_only === true) {
+      return { ok: false, exitCode: ExitCode.USAGE, turns: [], halt: null, problems: ["A run cannot be reviewer_only and builder_only at once. Nothing was run."], warnings: [] };
+    }
+    if (deps?.combineSeed === undefined) {
+      throw new InternalError(
+        `Phase ${String(config.phase)} is a combined review (reviewer_only), but it has no verified combine record to review against. Nothing was run.`,
+        { phase: config.phase, runId: config.run_id },
+      );
+    }
+    // A combined review cut off after its fix turn cannot be resumed: the fix's slot and turn counts would mix with the reviewer's (see planTurnResumeFromRunEntries).
+    if (await fixTurnRan(config)) {
+      return {
+        ok: false,
+        exitCode: ExitCode.RUN_HALTED,
+        turns: [],
+        halt: null,
+        problems: ["A combined review that was cut off after its fix turn cannot be resumed; start the review again from the merge commit. Nothing was run."],
+        warnings: [],
+      };
+    }
+  }
   const preflight = await runExtendedPreflight(config, deps?.preflightFn ?? runPreflight);
   const inactiveOverrideWarnings = Object.keys(config.model_overrides ?? {})
     .filter((provider) => !(config.executor_providers as readonly string[]).includes(provider))
@@ -834,8 +912,10 @@ async function runTurnLoop(
   const turns: TurnAttemptSummary[] = [];
   const warnings: string[] = [...initialWarnings];
   let attemptCounter = 0;
-  let prevRecord: HandoffRecord | null = null;
-  let firstTurnHeadBefore: string | null = null;
+  // A combined review starts from its combine record: the reviewer's prev record, and the base its diff starts from. Null for every other run.
+  const combineSeed: VerifiedCombineRecord | null = config.reviewer_only === true ? (deps?.combineSeed ?? null) : null;
+  let prevRecord: HandoffRecord | null = combineSeed;
+  let firstTurnHeadBefore: string | null = combineSeed?.repo.head_before ?? null;
   const gate = deps?.suiteGate;
   const tokenCap = deps?.maxRunTokens;
   const scheduler = deps?.scheduler;
@@ -847,6 +927,7 @@ async function runTurnLoop(
   };
   const continuityRetried = await continuityRetriesSpent(config);
   let reviewerSuiteReview: SuiteReview | null = null;
+  let reviewedVerdict: Exclude<SuiteVerdict, { kind: "not_passed" }> | null = null;
 
   const notPassedResult = (verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunResult => ({
     ok: false,
@@ -861,6 +942,25 @@ async function runTurnLoop(
   const acceptAndFinish = async (): Promise<RunResult> => {
     if (gate === undefined) {
       return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
+    }
+    // A combined review ran the suite once, before its review, and does not run it again, but only when that run passed and the reviewer changed
+    // nothing but its own next-phase spec: the tests ran on the code the reviewer reviewed. Any other verdict, or any other change, goes to the
+    // acceptance gate exactly as the sequential path does.
+    const reviewed = combineSeed !== null ? reviewedVerdict : null;
+    if (reviewed !== null && reviewed.kind === "passed") {
+      // The tests ran on HEAD, so an uncommitted edit was never tested (the sequential turn commits its leftovers before the gate; here nothing does).
+      const leftovers = await workingTreeChanges(config.repo_dir, [OSA_DIR_NAME]);
+      if (leftovers.hasAny) {
+        const message = `The working tree has uncommitted changes after the reviewer's turn${leftovers.untracked.length > 0 ? ` (new files: ${leftovers.untracked.join(", ")})` : ""}. The tests ran on ${reviewed.testedCommit} only, so the run stopped.`;
+        return { ok: false, exitCode: ExitCode.RUN_HALTED, turns, halt: null, problems: [message], warnings: [...warnings] };
+      }
+      const changed = await changedPathsNoRenames(config.repo_dir, reviewed.testedCommit, await revParse(config.repo_dir, "HEAD"));
+      const stray = changed.filter((path) => path !== nextArtifactPath);
+      if (stray.length > 0) {
+        const message = `The reviewer changed ${stray.join(", ")} after the tests ran on ${reviewed.testedCommit}; the combined review does not run them again, so the run stopped.`;
+        return { ok: false, exitCode: ExitCode.TESTS_NOT_PASSED, turns, halt: null, problems: [message], warnings: [...warnings], tests: { state: "not_passed", commit: reviewed.testedCommit, reason: message } };
+      }
+      return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings], tests: testsFor(reviewed) };
     }
     const verdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "acceptance" });
     if (verdict.kind === "not_passed") return notPassedResult(verdict);
@@ -884,7 +984,8 @@ async function runTurnLoop(
       ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
       ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
       ...(deps?.scheduler !== undefined ? { scheduler: deps.scheduler } : {}),
-      ...(tokenCap !== undefined ? { tokenWarnings: warnings } : {}),
+      ...(tokenCap !== undefined ? { tokenWarnings: warnings, refuseAfterAcquire: () => refuseIfCapReached(args.index) } : {}),
+      ...(deps?.partLabel !== undefined ? { partName: deps.partLabel.name } : {}),
       ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
       slotIndex: args.slotIndex,
       specPartSplit,
@@ -908,7 +1009,8 @@ async function runTurnLoop(
   const seatProviders = async (archetype: TurnPlan["archetype"]): Promise<ProviderId[]> => {
     const ledger = await readTurnLedger(config.repo_dir, ledgerRunId);
     const ran = (ledger?.entries ?? []).filter((entry) => entry.phase_run_id === config.run_id && entry.archetype === archetype).map((entry) => entry.provider);
-    return [...plan.filter((slot) => slot.archetype === archetype).map((slot) => slot.provider), ...ran];
+    const extraWriters = archetype === "executor" ? (deps?.extraWriterProviders ?? []) : [];
+    return [...plan.filter((slot) => slot.archetype === archetype).map((slot) => slot.provider), ...ran, ...extraWriters];
   };
 
   /**
@@ -945,7 +1047,7 @@ async function runTurnLoop(
     warnings.push(...first.result.chatLogWarnings);
     const failedProvider = args.slot.provider;
     turns.push(nonCompleteSummary(args.index, args.slot, "failed", false));
-    const takeover = buildTakeoverNote({ provider: failedProvider, failureKind: kind ?? "unknown", facts: await takeoverFacts(config.repo_dir, first.headBefore) });
+    const takeover = buildTakeoverNote({ provider: failedProvider, failureKind: kind ?? "unknown", facts: await takeoverFacts(config.repo_dir, first.headBefore), ...(deps?.partLabel !== undefined ? { partLabel: deps.partLabel } : {}) });
     refuseIfCapReached(attemptCounter);
     const index = attemptCounter;
     attemptCounter += 1;
@@ -973,6 +1075,7 @@ async function runTurnLoop(
     for (const entry of ledger?.entries ?? []) {
       if (entry.phase_run_id === config.run_id && entry.archetype === "executor" && writerSlots.includes(entry.slot_index)) providers.add(entry.provider);
     }
+    for (const provider of deps?.extraWriterProviders ?? []) providers.add(provider);
     return providers;
   };
 
@@ -1093,11 +1196,19 @@ async function runTurnLoop(
       );
     }
     attemptCounter = turnResume.nextTurnIndex;
-    firstTurnHeadBefore = turnResume.firstSlotHeadBefore;
+    // A combined review's diff starts at its combine record's base, never at the ledger's first entry (which is the merge for a reviewer-only run).
+    if (combineSeed === null) firstTurnHeadBefore = turnResume.firstSlotHeadBefore;
     for (const done of turnResume.completed) {
       const doneSlot = plan[done.slotIndex];
       if (doneSlot === undefined) {
         throw new InternalError(`The turn-level resume plan names slot ${String(done.slotIndex)}, which this phase's plan does not have.`, { slotIndex: done.slotIndex });
+      }
+      // A finished turn read from disk must still continue the combine record: nothing else checks it on a combined review's resume.
+      if (combineSeed !== null && (await verifyContinuation(config.repo_dir, prevRecord as HandoffRecord, done.record)).verdict !== "CONTINUED") {
+        throw new InternalError(
+          `The finished turn ${String(done.turnIndex)} of combined phase ${String(config.phase)} does not continue its combine record, so the resume was refused. Nothing was run.`,
+          { turnIndex: done.turnIndex, phase: config.phase },
+        );
       }
       turns.push({
         turnIndex: done.turnIndex,
@@ -1154,13 +1265,14 @@ async function runTurnLoop(
       let verdict: SuiteVerdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
       if (verdict.kind === "not_passed") {
         const lastExecutor = lastExecutorBefore(plan, slotIndex);
-        const fixAllowed = lastExecutor !== -1 && !continuityRetried.has(lastExecutor) && !(await fixTurnRan(config));
-        if (!fixAllowed) return notPassedResult(verdict);
-        const executorSlot = plan[lastExecutor] as TurnPlan;
+        // A combined review's plan has no executor slot: its one fix turn goes to the seat that wrote the combined work (`combinedFixSeat`).
+        const fixSeat = combineSeed !== null ? combinedFixSeat(config) : lastExecutor === -1 ? null : { slot: plan[lastExecutor] as TurnPlan, index: lastExecutor };
+        const fixAllowed = (combineSeed !== null || (lastExecutor !== -1 && !continuityRetried.has(lastExecutor))) && !(await fixTurnRan(config));
+        if (fixSeat === null || !fixAllowed) return notPassedResult(verdict);
         const fixIndex = attemptCounter;
         attemptCounter += 1;
         const fixed = await dispatchWithFallback(
-          { index: fixIndex, slotIndex: lastExecutor, slot: executorSlot, prev: prevRecord, note: buildFixNote(verdict), purpose: "fix" },
+          { index: fixIndex, slotIndex: fixSeat.index, slot: fixSeat.slot, prev: prevRecord, note: buildFixNote(verdict), purpose: "fix" },
           "fix",
         );
         const fix = fixed.attempt;
@@ -1218,6 +1330,7 @@ async function runTurnLoop(
       }
       suiteReview = suiteReviewFor(verdict);
       reviewerSuiteReview = suiteReview;
+      reviewedVerdict = verdict;
     }
 
     let diff: string | null = null;
@@ -1255,7 +1368,8 @@ async function runTurnLoop(
         ...(deps?.monitorOverride !== undefined ? { monitorOverride: deps.monitorOverride } : {}),
         ...(deps?.sessionIdFn !== undefined ? { sessionIdFn: deps.sessionIdFn } : {}),
         ...(deps?.scheduler !== undefined ? { scheduler: deps.scheduler } : {}),
-        ...(tokenCap !== undefined ? { tokenWarnings: warnings } : {}),
+        ...(tokenCap !== undefined ? { tokenWarnings: warnings, refuseAfterAcquire: () => refuseIfCapReached(index) } : {}),
+        ...(deps?.partLabel !== undefined ? { partName: deps.partLabel.name } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
@@ -1361,7 +1475,7 @@ async function runTurnLoop(
       const failedTurnIndex = turnIndex;
       turns.push(nonCompleteSummary(turnIndex, slot, "failed", retriedForMissingHandoff));
       refuseIfCapReached(attemptCounter);
-      const takeover = buildTakeoverNote({ provider: failedProvider, failureKind: failedKind ?? "unknown", facts: await takeoverFacts(config.repo_dir, rewindTarget) });
+      const takeover = buildTakeoverNote({ provider: failedProvider, failureKind: failedKind ?? "unknown", facts: await takeoverFacts(config.repo_dir, rewindTarget), ...(deps?.partLabel !== undefined ? { partLabel: deps.partLabel } : {}) });
       slot = { archetype: slot.archetype, provider: backup, reviewerReviewedOwnWork: false };
       adapter = adapters[backup] ?? ADAPTER_REGISTRY[backup];
       slotNoSession = false;
@@ -1377,7 +1491,9 @@ async function runTurnLoop(
 
     // Checked once the seats are known: a reviewer is warned when its provider wrote any builder attempt on a slot it reviews. A fallback does not
     // clear that: the attempt it replaced still wrote the work, so the warning covers every provider that ran there.
-    if (slot.archetype === "reviewer" && slot.reviewerReviewedOwnWork && (await reviewedWriterProviders(slotIndex)).has(slot.provider)) {
+    // A combined review's reviewer also counts as reviewing its own work when its provider wrote a part (`extraWriterProviders`).
+    const ownWorkSeat = slot.reviewerReviewedOwnWork || (deps?.extraWriterProviders ?? []).includes(slot.provider);
+    if (slot.archetype === "reviewer" && ownWorkSeat && (await reviewedWriterProviders(slotIndex)).has(slot.provider)) {
       warnings.push(
         `Turn ${String(firstTurnIndex)} (reviewer/${slot.provider}) is reviewing its own prior work: ` +
           `the reviewer seat and the seat whose diff it reviews are the same provider and the same model (role_pins left no other seat eligible, or no second model was set).`,
@@ -1412,7 +1528,7 @@ async function runTurnLoop(
       };
     }
 
-    if (slotIndex === 0) {
+    if (slotIndex === 0 && combineSeed === null) {
       firstTurnHeadBefore = resumedTurn !== null && turnResume !== undefined ? turnResume.firstSlotHeadBefore : (slotHeadBefore ?? record.repo.head_before);
     }
 

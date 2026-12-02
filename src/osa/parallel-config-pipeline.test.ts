@@ -1,7 +1,10 @@
 // `build.parallel.enabled` through the pipeline (PHASE_6_SPEC.md, B4a): exactly one warning that the build still runs sequentially, and none when off.
 
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { OsaConfig } from "../domain/osa-config.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
@@ -11,6 +14,21 @@ import { SEQUENTIAL_BUILD_WARNING, runOsaCommand } from "./pipeline.ts";
 import type { OsaDeps } from "./pipeline.ts";
 
 const RUN_ID = "77777777-7777-4777-8777-777777777777";
+
+let gateHome = "";
+let savedGateEnv: string | undefined;
+
+before(async () => {
+  gateHome = await mkdtemp(join(tmpdir(), "osa-cfg-gate-"));
+  savedGateEnv = process.env["OSA_PARALLEL_GATE"];
+  process.env["OSA_PARALLEL_GATE"] = join(gateHome, "parallel-gate.json");
+});
+
+after(async () => {
+  if (savedGateEnv === undefined) delete process.env["OSA_PARALLEL_GATE"];
+  else process.env["OSA_PARALLEL_GATE"] = savedGateEnv;
+  await rm(gateHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
 
 function deps(config: OsaConfig, events: MemoryEventSink): OsaDeps {
   return {

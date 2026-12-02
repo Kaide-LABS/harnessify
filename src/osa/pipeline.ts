@@ -20,14 +20,25 @@ import { buildLightRiskCheck, guardedRiskCheck, recordedRiskStop } from "./light
 import type { PhaseRiskCheck } from "../dispatch/risk-check-types.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
-import { commitPaths, commitSummaries, gitVersion, revParse } from "../verify/git.ts";
-import { packageRoot } from "../verify/build-stamp.ts";
+import { commitPaths, commitSummaries, gitVersion, isAncestor, revParse } from "../verify/git.ts";
+import { packageRoot, type BuildStamp } from "../verify/build-stamp.ts";
 import { cpus } from "node:os";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { NO_EXPLICIT_KEYS, applyFeatureFlags, describeFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
-import { agentTestReportPath, repoRelToAbs } from "../util/paths.ts";
+import { agentTestReportPath, combinePath, repoRelToAbs } from "../util/paths.ts";
 import { readTurnLedger } from "../dispatch/turn-ledger.ts";
+import { readPartsIndex } from "../dispatch/parts-index.ts";
+import { runDispatch } from "../dispatch/run-loop.ts";
+import type { RunDispatchDeps, RunResult } from "../dispatch/run-loop.ts";
+import { readHandoffRecord } from "../domain/relay.ts";
+import { repositoryHasSubmodules, resolveWorktreeRoot, type RootResolution } from "../verify/worktree.ts";
+import { GATE_NOT_PASSED, checkParallelGate, runningBuildStamp } from "./parallel-gate.ts";
+import type { ParallelGateCheck } from "./parallel-gate.ts";
+import { decideParallel } from "./parallel-decision.ts";
+import type { ParallelDecision } from "./parallel-decision.ts";
+import { reviewAttemptRunIds, runParallelPhase } from "./parallel-phase.ts";
+import type { TurnResumeStart } from "../dispatch/turn-resume.ts";
 import type { TurnLedgerEntry } from "../dispatch/turn-ledger.ts";
 import { MEASUREMENT_STAGES, MeasurementRecorder, readAgentTestReport } from "./measurements.ts";
 import type { MeasurementDeps, MeasurementEnvironment, MeasurementSeats, MeasurementSessionKind } from "./measurements.ts";
@@ -67,12 +78,13 @@ import { applicationNotes, chooseApplicationProvider, runApplicationAgent, write
 import type { ApplicationVerdict, Sandbox } from "../agents/application.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { isTextCapable } from "../ports/text-provider.ts";
-import type { ProviderId } from "../domain/run.ts";
+import type { ProviderId, RunConfig } from "../domain/run.ts";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
 import { buildPhaseSpecCheck } from "./spec-mapping-check.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
+import type { CombineBase } from "./step14.ts";
 import type { TestsMode } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
 import { plainChoices } from "./plain-choices.ts";
@@ -170,6 +182,11 @@ export interface OsaCommandOptions {
 
 /** Collaborators; every field defaults to the real thing. */
 export interface OsaDeps {
+  /**
+   * Test seam: the build stamp the parallel-parts gate compares with (default: the running build's `dist/build-stamp.json`, see `runningBuildStamp`).
+   * Null = no stamp, so the gate refuses.
+   */
+  readonly buildStamp?: BuildStamp | null;
   /** Test seam: which providers are usable (default: a real preflight of every provider). Only consulted when the config file sets no `providers.pair`. */
   readonly preflightFn?: () => Promise<Pick<PreflightSummary, "providers">>;
   /**
@@ -415,6 +432,62 @@ export function schedulerLimitsFor(config: OsaConfig, plan: SeatChoice): Partial
   return limits;
 }
 
+/**
+ * The slots of the pool that can run BUILDER turns: each pool provider's `maxConcurrent`, except a provider pinned to the reviewer role, whose slots
+ * only ever run reviews. A parallel phase needs builder slots, so only these count.
+ */
+export function builderSlotsFor(config: OsaConfig, plan: SeatChoice): number {
+  return resolvePool(config, plan).reduce((n, seat) => n + (config.providers.rolePins?.[seat.provider] === "reviewer" ? 0 : seat.maxConcurrent), 0);
+}
+
+/** The run id the combine record of a phase built in parts carries, or null when the phase has no combine record. */
+async function combineRunIdOf(repoDir: string, osaRunId: string, phase: number): Promise<string | null> {
+  try {
+    return (await readHandoffRecord(combinePath(repoDir, osaRunId, phase))).run_id;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The commit a phase starts from, found in the run's history: the initial phase context commit for phase 1 (the phase starts at it), and the step 14
+ * handoff commit of the phase before for a later phase. Null when the history does not show it.
+ */
+async function phaseStartCommit(repoDir: string, osaRunId: string, phase: number): Promise<string | null> {
+  const subject = phase === 1 ? `chore: initial phase context for OSA run ${osaRunId}` : `chore: step 14 handoff for phase ${String(phase - 1)} of OSA run ${osaRunId}`;
+  const found = await runProcess({ command: "git", args: ["log", "-1", "--format=%H", "--fixed-strings", `--grep=${subject}`, "HEAD"], cwd: repoDir, timeoutMs: 60_000 });
+  const sha = found.stdout.trim();
+  return found.exitCode === 0 && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+
+/**
+ * Whether a phase already started building one part at a time. It counts as started when ANY of these holds: a ledger entry of the phase that is not
+ * part-owned (a part's, or a combined review attempt's, turn is not sequential); its turn-level resume is defined for it; HEAD is past the commit the
+ * phase started from (a run from before the ledger existed shows this in its history). An unreadable ledger or index counts as started, so the phase
+ * stays sequential rather than being guessed at.
+ */
+export async function phaseStartedSequentially(repoDir: string, osaRunId: string, phase: number, turnResume: TurnResumeStart | undefined): Promise<boolean> {
+  try {
+    if (turnResume !== undefined && turnResume.phase === phase) return true;
+    const entries = (await readTurnLedger(repoDir, osaRunId))?.entries ?? [];
+    const owned = new Set((await readPartsIndex(repoDir, osaRunId))?.entries.map((e) => e.phase_run_id) ?? []);
+    const combined = await combineRunIdOf(repoDir, osaRunId, phase);
+    if (combined !== null) owned.add(combined);
+    for (const id of await reviewAttemptRunIds(repoDir, osaRunId, phase)) owned.add(id);
+    if (entries.some((e) => e.phase === phase && e.part === undefined && !owned.has(e.phase_run_id))) return true;
+    const start = await phaseStartCommit(repoDir, osaRunId, phase);
+    const head = await revParse(repoDir, "HEAD");
+    return start !== null && head !== start && (await isAncestor(repoDir, start, head));
+  } catch {
+    return true;
+  }
+}
+
+/** Whether the parts index holds parts of this phase. Throws when the index cannot be read; the caller then treats the phase as built in parts. */
+async function phaseIsInParts(repoDir: string, osaRunId: string, phase: number): Promise<boolean> {
+  return ((await readPartsIndex(repoDir, osaRunId))?.entries ?? []).some((e) => e.phase === phase);
+}
+
 /** One baseline run on the starting commit, once per run. Never stops the build: a result that is not a pass becomes one warning. */
 async function runBaseline(repoDir: string, runId: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, measurements: MeasurementRecorder, warnings: string[], runSuite: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome> = runTestSuite): Promise<void> {
   if (!pin.approved || pin.argv === null || !pin.baseline_enabled) return;
@@ -633,7 +706,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   track.runId = runId;
   track.config = config;
   const warnings: string[] = [...loaded.warnings];
-  if (config.build.parallel.enabled) warnings.push(SEQUENTIAL_BUILD_WARNING);
+  // SW5: the parallel-parts gate is read once per run, here, and its answer is carried through every phase (never re-read). A refusal is named once,
+  // here, when it applies to the whole run; a phase refused for its own reason is named by the phase check, and only if nothing was named yet.
+  const parallelGate: ParallelGateCheck | null = config.build.parallel.enabled ? await checkParallelGate(undefined, deps.buildStamp !== undefined ? deps.buildStamp : runningBuildStamp()) : null;
+  const parallelStartup = parallelGate !== null && !parallelGate.allowed ? parallelGate.reason : null;
+  if (parallelStartup !== null) warnings.push(sequentialBuildWarning(parallelStartup));
   track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
   const measurements = await openMeasurements(opts, runId, config, warnings, events, deps.measurements);
@@ -1011,7 +1088,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
       testCommandLines: describeTestCommand(pin),
-      processLevelLines: [...processLevelTldrLines(processRecord), ...(config.build.parallel.enabled ? [SEQUENTIAL_BUILD_WARNING] : [])],
+      processLevelLines: [...processLevelTldrLines(processRecord), ...(parallelStartup !== null ? [sequentialBuildWarning(parallelStartup)] : [])],
     });
 
     if ("stop" in tldrResult) {
@@ -1344,6 +1421,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}),
           ...(opts.resumeSessionId !== undefined ? { sessionId: opts.resumeSessionId } : {}),
           ...(opts.resumeAcceptHead !== undefined ? { acceptCutOffHead: opts.resumeAcceptHead } : {}),
+          ...(config.build.parallel.enabled ? { partsAllowed: true } : {}),
         })
       : null;
   let turnResume = buildResume?.kind === "drive" ? buildResume.turnResume : undefined;
@@ -1495,6 +1573,17 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           violation = err;
         }
         if (testPin !== null) await reportTestCommandDrift(opts.repoDir, testPin, config, events, warnings, ctx.phase);
+        // A phase built in parts that STOPPED is not finished: step 14 would commit a handoff and move HEAD past the base its parts were made from (or past
+        // the merge), which blocks the carry-on. Nothing is lost: the handoff is for the next phase, and this phase is carried on first.
+        if (!result.ok && stoppedInParts.has(ctx.phase)) {
+          const why = result.stopReason ?? (result.problems.length > 0 ? result.problems.join(" ") : "it did not finish");
+          stageNotes.push({ phase: ctx.phase, ok: false, summary: `Phase ${String(ctx.phase)} was built in parts and stopped: ${why} Its hand-over note was not written, because the phase is not finished; a build carried on from here picks the phase up again.` });
+          phaseRecords.push({ phase: ctx.phase, ok: false, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
+          await acct.emit(events, ctx.phase);
+          acct.setPhase(null);
+          if (violation !== null) throw violation;
+          return;
+        }
         let nextSpecText = "";
         try {
           nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
@@ -1502,11 +1591,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           // final phase, or the reviewer wrote no next spec: query by the PRD alone
         }
         const indexContext = await indexContextFor(`${outcome.prd.tldr.join(" ")} ${nextSpecText}`);
+        const combined = combinedPhases.get(ctx.phase);
         const s14 = await runStep14({
           indexContext,
           repoDir: opts.repoDir,
           runId,
-          phaseRunId: ctx.runConfig.run_id,
+          phaseRunId: combined?.runId ?? ctx.runConfig.run_id,
+          ...(combined !== undefined ? { combine: combined.base } : {}),
           phase: ctx.phase,
           isFinalPhase: ctx.isFinalPhase,
           result,
@@ -1568,6 +1659,83 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           by: opts.acceptLightRiskBy ?? "flag",
         });
 
+  // SW5 (step 10): with build.parallel.enabled, every phase is decided before it is dispatched. A phase the rules allow is built in parts; any other
+  // phase runs exactly as before, and one warning gives the reason. With the setting off none of this is installed.
+  const parallelEnabled = config.build.parallel.enabled;
+  const combinedPhases = new Map<number, { readonly base: CombineBase; readonly runId: string }>();
+  // The phases of this run decided to be built in parts, or already built so, that STOPPED: step 14 does not run for them (see afterPhase).
+  const stoppedInParts = new Set<number>();
+  const stopInParts = (phase: number, reason: string): RunResult => {
+    stoppedInParts.add(phase);
+    return { ok: false, exitCode: ExitCode.RUN_HALTED, turns: [], halt: null, problems: [reason], warnings: [], stopReason: reason };
+  };
+  // One warning per run for a refusal: the startup refusal already named it, otherwise the first refused phase does.
+  let parallelReasonWarned = parallelStartup !== null;
+  const sequentialDispatch = deps.drive?.runDispatchFn ?? runDispatch;
+  const gateForPhases: ParallelGateCheck = parallelGate ?? { allowed: false, reason: GATE_NOT_PASSED };
+  const builderSlots = parallelEnabled ? builderSlotsFor(config, seatPlan) : 0;
+  const worktreeRootOf = (record: boolean): Promise<RootResolution> =>
+    resolveWorktreeRoot({ repoDir: opts.repoDir, runId, ...(config.build.parallel.worktreeRoot !== undefined ? { configuredRoot: config.build.parallel.worktreeRoot } : {}), record }).catch((err: unknown) => ({
+      ok: false as const,
+      reason: err instanceof Error ? err.message : String(err),
+    }));
+  const dispatchPhase = async (runConfig: RunConfig, phaseDeps?: RunDispatchDeps): Promise<RunResult> => {
+    const phase = runConfig.phase;
+    const inParts = await phaseIsInParts(opts.repoDir, runId, phase).catch(() => true);
+    const root = await worktreeRootOf(false);
+    const decision: ParallelDecision = decideParallel({
+      phase,
+      setting: parallelEnabled,
+      maxParts: config.build.parallel.maxParts,
+      gate: gateForPhases,
+      light: processLevel === "light" || carriedFrom === "light",
+      startedSequentially: inParts ? false : await phaseStartedSequentially(opts.repoDir, runId, phase, phaseDeps?.turnResume),
+      freeSlots: builderSlots,
+      specMd: await readFile(repoRelToAbs(opts.repoDir, runConfig.spec_path), "utf8").catch(() => ""),
+      submodules: await repositoryHasSubmodules(opts.repoDir).catch(() => true),
+      worktreeRoot: root.ok ? { ok: true } : { ok: false, reason: root.reason },
+      suiteGate: suiteGate !== null,
+      tokenCap: config.providers.maxRunTokens !== undefined,
+    });
+    await events.emit("parallel_decided", { phase, parallel: decision.parallel, reason: decision.parallel ? null : decision.reason });
+    if (!decision.parallel) {
+      if (inParts) return stopInParts(phase, `Phase ${String(phase)} was built in parts, so it cannot go on one part at a time: ${decision.reason}`);
+      if (!parallelReasonWarned) {
+        parallelReasonWarned = true;
+        warnings.push(`Parallel parts were not used for phase ${String(phase)}: ${decision.reason}`);
+      }
+      return sequentialDispatch(runConfig, phaseDeps);
+    }
+    // A decision to build in parts already checked the worktree root and the suite gate: this can only stop a phase that is in parts, never send it
+    // one part at a time.
+    const recorded = await worktreeRootOf(true);
+    if (!recorded.ok || suiteGate === null) {
+      return stopInParts(phase, `Phase ${String(phase)} cannot be built in parts: the worktree root or the test-suite gate is not available, so the build stops with every part kept.`);
+    }
+    for (const w of recorded.warnings) if (!warnings.includes(w)) warnings.push(w);
+    const base: RunDispatchDeps = phaseDeps ?? {};
+    const { suiteGate: _suite, scheduler: _sched, maxRunTokens: _cap, fallback: _fallback, partLabel: _label, turnResume: _resume, combineSeed: _seed, extraWriterProviders: _writers, specCheck: _spec, riskCheck: _risk, ...partDeps } = base;
+    const { suiteGate: _reviewSuite, combineSeed: _reviewSeed, extraWriterProviders: _reviewWriters, turnResume: _reviewResume, ...reviewDeps } = base;
+    const built = await runParallelPhase(
+      {
+        repoDir: opts.repoDir,
+        osaRunId: runId,
+        runConfig,
+        parts: decision.parts,
+        worktreeRoot: recorded.root,
+        limits,
+        fallback: config.providers.fallback,
+        ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
+        partDeps,
+        review: { suiteGate, dispatchDeps: reviewDeps },
+        events,
+      },
+      { onCombined: (combine, combineRunId) => combinedPhases.set(phase, { base: combine, runId: combineRunId }) },
+    );
+    if (!built.ok) stoppedInParts.add(phase);
+    return built;
+  };
+
   let driven: Awaited<ReturnType<typeof runDrive>>;
   try {
     driven =
@@ -1575,6 +1743,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         ? { ok: true, exitCode: ExitCode.OK, finalStateId: "D3_BUILD_COMPLETE_PRESENT", phases: [], problems: [], warnings: [], pausedAfterPhase: null }
         : await runDrive(driveConfig, {
             ...(deps.drive ?? {}),
+            ...(parallelEnabled ? { runDispatchFn: dispatchPhase } : {}),
             ...(suiteGate !== null ? { suiteGate } : {}),
             ...(specCheck !== null ? { specCheck } : {}),
             ...(riskCheck !== null ? { riskCheck } : {}),
@@ -1658,8 +1827,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     warnings,
     technicalDetail: [...driven.problems, ...rawDecisions.map((d) => `decision: ${d}`), `tokens (estimated): ${String(tb.total)} total -- ${TOKEN_CATEGORIES.map((c) => `${c} ${String(Math.round(tb.shares[c] * 100))}%`).join(", ")}`],
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
-  });
-  await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId}`, [summaryPath]);
+  }, stoppedInParts.size > 0 ? ".osa/runs" : "runs");
+  // A build that stopped with a phase built in parts keeps its summary under .osa/ and commits nothing: a commit would move HEAD past the base or the merge
+  // the carry-on looks for, and a loose file would count as work left behind. The carry-on writes and commits the summary in the usual place when it ends.
+  if (stoppedInParts.size === 0) await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId}`, [summaryPath]);
   void measurements.endStage("summary", "ok");
   await assertPrdUnchanged(opts.repoDir, runId, "end of run", events, pinned);
 
@@ -1703,8 +1874,16 @@ export function firstBullet(summary: string): string {
   return (m?.[1] ?? "see the stage summary").trim().slice(0, 200);
 }
 
-/** Shown in the approval TL;DR and the run warnings when `build.parallel.enabled` is set: parallel parts are not available, so the build stays sequential (PHASE_7_SPEC.md). */
-export const SEQUENTIAL_BUILD_WARNING = "Parallel parts: requested in config, not available in this version (see docs/osa/PARALLEL_PARTS.md); the build runs one phase at a time.";
+/**
+ * The one line that says parallel parts are not used, and why. Given with `build.parallel.enabled` only when parallel parts are refused: never when they
+ * are allowed for the run, so no line claims a feature is unavailable when it is in use.
+ */
+export function sequentialBuildWarning(reason: string): string {
+  return `Parallel parts are not used in this build, so it runs one phase at a time: ${reason}.`;
+}
+
+/** The line for a build whose parallel-parts gate has not been passed (the common refusal, and the one the existing tests name). */
+export const SEQUENTIAL_BUILD_WARNING = sequentialBuildWarning(GATE_NOT_PASSED);
 
 const LIGHT_NO_PATHS_WARNING = "This light build declares no paths, so the first phase that changes any file will stop for the person at the risky-area check.";
 

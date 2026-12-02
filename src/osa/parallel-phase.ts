@@ -1,0 +1,444 @@
+// One phase built in parts (SW5 build plan, step 10): the parts run at once (parts-swarm.ts), are combined (parts-combine.ts), committed, recorded and
+// sealed (combine-record.ts), and get one combined review (parts-review.ts). The result is an ordinary RunResult, so the driver and step 14 treat the
+// phase like a sequential one; step 14's base comes from the combine record, reported through `onCombined`.
+//
+// Stops keep everything: a part that is not built, a combine that is refused (its merge is aborted, the parts kept), and a review that does not pass
+// each return a stopped result, with no retry, no restart of a part and no removal of a worktree or branch. A resumed phase reuses the part run ids the
+// parts index holds, runs built parts not again, resumes a stopped part through its own ledger (parts-run.ts), and re-seals the combine record before
+// its review. Each combined-review attempt has its own phase run id, kept in the combine folder: an attempt that crashed before any commit is followed
+// by a fresh attempt with a fresh ledger; a review whose attempt committed, or that passed without the phase being recorded, is never run again.
+// A merge committed but not yet recorded (a crash or cancel in between) is recorded on resume only when HEAD differs from the phase's base, the parts pass
+// every check a combine makes, its parents are the base and the parts' tips, and its message is neutral. A combine record written without its sidecar (a
+// crash between the two writes) gets its sidecar back when the record verifies against git. A phase that stops makes no step 14 commit (the pipeline does
+// not run step 14 for it): its HEAD stays at the base or the merge, so the carry-on finds it where it was. Commits made only by step 14 on top of the
+// base or the merge are looked past when HEAD is compared with the merge (skipHandoffCommits).
+
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
+import { ExitCode, RunCancelledError } from "../domain/errors.ts";
+import { readHandoffRecord, type HandoffRecord } from "../domain/relay.ts";
+import type { ProviderId, RunConfig } from "../domain/run.ts";
+import type { EventSink } from "./events.ts";
+import type { PhaseSuiteGate } from "../dispatch/suite-gate-types.ts";
+import { abortMerge, checkParts, combineParts, mergeInProgress, type CombineDeps, type CombinePart } from "../dispatch/parts-combine.ts";
+import { commitCombine, copyPartRecords, neutralCommitProblem, restoreCombineSidecar, sealCombineSeed, writeCombineRecord, type CombineRecordPart } from "../dispatch/combine-record.ts";
+import type { PartDeclaration } from "../dispatch/part-split.ts";
+import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
+import { runParts, type PartsRunPart, type PartsRunResult } from "../dispatch/parts-swarm.ts";
+import { runCombinedReview } from "../dispatch/parts-review.ts";
+import type { RunDispatchDeps, RunResult, TurnAttemptSummary } from "../dispatch/run-loop.ts";
+import { writeDurably } from "../dispatch/turn-ledger.ts";
+import { readWorktreeRegistry, type WorktreeEntry } from "../dispatch/worktree-registry.ts";
+import { currentRunCancelled, currentRunSignal, runProcess } from "../util/exec.ts";
+import { combinePath, combineReviewPath } from "../util/paths.ts";
+import { isAncestor, revParse } from "../verify/git.ts";
+import { step14DirRel, type CombineBase } from "./step14.ts";
+
+export interface ParallelPhaseInput {
+  readonly repoDir: string;
+  readonly osaRunId: string;
+  /** The driver's RunConfig for the phase. On a fresh phase its run id is the first combined review attempt's run id. */
+  readonly runConfig: RunConfig;
+  /** The parts the spec declares, in order. */
+  readonly parts: readonly PartDeclaration[];
+  /** The worktree root the run uses (absolute, checked). */
+  readonly worktreeRoot: string;
+  /** The per-provider slot limits of the pool. */
+  readonly limits: Partial<Record<ProviderId, number>>;
+  readonly fallback?: "off" | "auto";
+  /** `build.parallel.installCommand`, if set. */
+  readonly installCommand?: readonly string[];
+  /** Dispatch deps for part turns. The parts runner sets the suite gate, scheduler, cap, fallback and label itself. */
+  readonly partDeps: Omit<RunDispatchDeps, "suiteGate" | "scheduler" | "maxRunTokens" | "fallback" | "partLabel">;
+  /** Dispatch deps for the combined review, with the phase's suite gate. */
+  readonly review: {
+    readonly suiteGate: PhaseSuiteGate;
+    readonly dispatchDeps: Omit<RunDispatchDeps, "suiteGate" | "combineSeed" | "extraWriterProviders" | "turnResume">;
+  };
+  readonly events: EventSink;
+}
+
+export interface ParallelPhaseDeps {
+  /** Tests only: replaces the parts run (see `runParts`). */
+  readonly runPartsFn?: typeof runParts;
+  /** Tests only: replaces the combined review (see `runCombinedReview`). */
+  readonly runCombinedReviewFn?: typeof runCombinedReview;
+  /**
+   * Called once, when the combined review passed: the base step 14 reads from, and the run id of the review attempt that holds the verdict. Not called
+   * when the phase stops for any reason (a part not built, a refused combine or attempt, a review that did not pass): step 14 does not run for it.
+   */
+  readonly onCombined?: (combine: CombineBase, runId: string) => void;
+  /** Tests only: the parts-combine deps (see `combineParts`). */
+  readonly combineDeps?: CombineDeps;
+  /** Tests only: runs once the merge is ready and before it is committed. A cancel here leaves the merge in progress, which is then aborted. */
+  readonly beforeCommit?: () => void | Promise<void>;
+  /** Tests only: runs once the merge is committed and before its combine record is written. */
+  readonly afterCommit?: () => void | Promise<void>;
+  /** Tests only: runs once the combine record is sealed and before the review attempt is started. */
+  readonly afterSeal?: () => void | Promise<void>;
+}
+
+const ReviewAttempts = z.strictObject({
+  schema_version: z.literal(1),
+  attempts: z.array(
+    z.strictObject({
+      run_id: z.string().min(1),
+      state: z.enum(["started", "passed", "failed"]),
+      started_at: z.iso.datetime(),
+    }),
+  ),
+});
+type ReviewAttempts = z.infer<typeof ReviewAttempts>;
+
+const GIT_READ_TIMEOUT_MS = 60_000;
+
+function stop(reason: string, exitCode: number, turns: readonly TurnAttemptSummary[], warnings: readonly string[] = []): RunResult {
+  return { ok: false, exitCode, turns, halt: null, problems: [reason], warnings, stopReason: reason };
+}
+
+/** The exit code of a stop: a cancelled run reports the cancel, never the halt it would otherwise be. */
+function haltCode(fallback: number): number {
+  return currentRunCancelled() ? ExitCode.RUN_CANCELLED : fallback;
+}
+
+function combineBaseOf(record: HandoffRecord): CombineBase {
+  return { headBefore: record.repo.head_before, headAfter: record.repo.head_after, commits: [...record.repo.commits] };
+}
+
+/** The part run ids of this phase: the ones the parts index holds, and a new one for any part it does not hold yet. `started`: the index holds a part of this phase. */
+async function partRunIds(input: ParallelPhaseInput): Promise<{ readonly parts: PartsRunPart[]; readonly started: boolean } | string> {
+  const index = (await readPartsIndex(input.repoDir, input.osaRunId))?.entries.filter((e) => e.phase === input.runConfig.phase) ?? [];
+  const unknown = index.find((e) => !input.parts.some((p) => p.letter === e.part));
+  if (unknown !== undefined) return `The parts index records ${unknown.name}, which the spec no longer declares, so the phase cannot be resumed as parts.`;
+  return {
+    parts: input.parts.map((declared) => ({ letter: declared.letter, phaseRunId: index.find((e) => e.part === declared.letter)?.phase_run_id ?? randomUUID() })),
+    started: index.length > 0,
+  };
+}
+
+/**
+ * `commit`, or the commit beneath it when `commit` was made only by step 14: one parent, step 14's own message for this run, and nothing changed outside
+ * the run's step-14 folder. Walks back over every such commit. Any other commit (a merge, another message, another file) stops the walk, as does a git
+ * error: nothing is skipped on a doubt. Reads only.
+ */
+export async function skipHandoffCommits(repoDir: string, osaRunId: string, commit: string): Promise<string> {
+  const folder = `${step14DirRel(osaRunId)}/`;
+  const message = new RegExp(`^chore: step 14 handoff for phase [0-9]+ of OSA run ${osaRunId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+  let current = commit;
+  for (let walked = 0; walked < 64; walked++) {
+    const info = await runProcess({ command: "git", args: ["log", "-1", "--format=%P%x00%s", current], cwd: repoDir, timeoutMs: GIT_READ_TIMEOUT_MS });
+    if (info.exitCode !== 0) return current;
+    const [parentField = "", subject = ""] = info.stdout.replace(/\r?\n$/, "").split("\0");
+    const parents = parentField.split(" ").filter((p) => p !== "");
+    const parent = parents[0];
+    if (parents.length !== 1 || parent === undefined || !message.test(subject)) return current;
+    const changed = await runProcess({ command: "git", args: ["diff-tree", "--no-commit-id", "--name-only", "-r", "-z", current], cwd: repoDir, timeoutMs: GIT_READ_TIMEOUT_MS });
+    if (changed.exitCode !== 0) return current;
+    const files = changed.stdout.split("\0").filter((p) => p !== "");
+    if (files.length === 0 || files.some((p) => !p.startsWith(folder))) return current;
+    current = parent;
+  }
+  return current;
+}
+
+/** The stored combine record of the phase, null when there is none, or the reason it cannot be read. */
+async function storedCombine(repoDir: string, osaRunId: string, phase: number): Promise<HandoffRecord | string | null> {
+  const path = combinePath(repoDir, osaRunId, phase);
+  if (!existsSync(path)) return null;
+  try {
+    return await readHandoffRecord(path);
+  } catch (err) {
+    return `The combine record of phase ${String(phase)} could not be read (${err instanceof Error ? err.message : String(err)}), so the phase is not carried on.`;
+  }
+}
+
+/** The base every part started from, and where it was read: the stored combine record, the parts' registry entries, or (for a phase not started) HEAD. */
+interface PhaseBase {
+  readonly sha: string;
+  readonly source: "record" | "registry" | "head";
+}
+
+/** The phase's base. A cancel is thrown (the caller reports it as a cancel); any other failure to read HEAD gives null. */
+async function phaseBase(input: ParallelPhaseInput, stored: HandoffRecord | null, names: readonly string[]): Promise<PhaseBase | null> {
+  if (stored !== null) return { sha: stored.repo.head_before, source: "record" };
+  const registry = await readWorktreeRegistry(input.repoDir, input.osaRunId);
+  const recorded = names.map((name) => registry?.entries.find((e) => e.part === name)?.base_sha).find((b): b is string => b !== undefined);
+  if (recorded !== undefined) return { sha: recorded, source: "registry" };
+  const head = await revParse(input.repoDir, "HEAD").catch((err: unknown) => {
+    if (err instanceof RunCancelledError) throw err;
+    return null;
+  });
+  return head === null ? null : { sha: head, source: "head" };
+}
+
+/** The phase run ids of the combined review's attempts (`combine/phase-<N>-review.json`), so a ledger entry of one of them is never read as sequential. */
+export async function reviewAttemptRunIds(repoDir: string, osaRunId: string, phase: number): Promise<readonly string[]> {
+  const path = combineReviewPath(repoDir, osaRunId, phase);
+  if (!existsSync(path)) return [];
+  try {
+    return ReviewAttempts.parse(JSON.parse(await readFile(path, "utf8"))).attempts.map((a) => a.run_id);
+  } catch {
+    return [];
+  }
+}
+
+async function readReviewAttempts(repoDir: string, osaRunId: string, phase: number): Promise<ReviewAttempts | string> {
+  const path = combineReviewPath(repoDir, osaRunId, phase);
+  if (!existsSync(path)) return { schema_version: 1, attempts: [] };
+  try {
+    return ReviewAttempts.parse(JSON.parse(await readFile(path, "utf8")));
+  } catch (err) {
+    return `The combined review attempts of phase ${String(phase)} could not be read (${err instanceof Error ? err.message : String(err)}).`;
+  }
+}
+
+/** A started review attempt, or a refusal with the run id of the attempt that decided it (the record's own when there is none). */
+type ReviewStart = { readonly runId: string; readonly runIds: readonly string[] } | { readonly refused: string; readonly runId: string };
+
+/**
+ * Starts the next combined-review attempt of the phase, or refuses. The first attempt keeps the combine record's run id. A later attempt gets a fresh
+ * one, so its ledger never collides with an earlier attempt's entries. Refused, with nothing run, when an attempt already passed (the phase was not
+ * recorded as done: the person decides), or when an attempt committed (main is no longer the merge: no second review over a changed branch).
+ */
+async function startReviewAttempt(input: ParallelPhaseInput, record: HandoffRecord): Promise<ReviewStart> {
+  const phase = input.runConfig.phase;
+  const file = await readReviewAttempts(input.repoDir, input.osaRunId, phase);
+  if (typeof file === "string") return { refused: `${file} Nothing was run.`, runId: record.run_id };
+  const last = file.attempts.at(-1);
+  const reported = last?.run_id ?? record.run_id;
+  if (last?.state === "passed") {
+    return {
+      refused: `The combined review of phase ${String(phase)} passed in an earlier attempt, but the run stopped before the phase was recorded as done. OSA does not run a second review on its own, so nothing was run. The merge ${record.repo.head_after} is kept; check it with git show and decide whether it stands.`,
+      runId: reported,
+    };
+  }
+  let head: string;
+  let settled: string;
+  try {
+    head = await revParse(input.repoDir, "HEAD");
+    settled = await skipHandoffCommits(input.repoDir, input.osaRunId, head);
+  } catch (err) {
+    return { refused: `The main repository's HEAD could not be read (${err instanceof Error ? err.message : String(err)}). Nothing was run.`, runId: reported };
+  }
+  if (settled !== record.repo.head_after) {
+    return {
+      refused: `An earlier combined-review attempt of phase ${String(phase)} committed: main is at ${head}, not the merge ${record.repo.head_after}. OSA does not run a second review over a changed main branch, so nothing was run. Check the commits with git log, then decide what stands.`,
+      runId: reported,
+    };
+  }
+  if (head !== record.repo.head_after) {
+    return {
+      refused: `The main repository is at ${head}: only step 14's handoff commit(s) sit on top of the merge ${record.repo.head_after}, and no reviewer or fix turn committed. OSA reviews the merge itself and does not run a review over a moved main branch, so nothing was run. Check the commits with git log, then decide what stands.`,
+      runId: reported,
+    };
+  }
+  const runId = last === undefined ? record.run_id : randomUUID();
+  const attempts = [...file.attempts, { run_id: runId, state: "started" as const, started_at: new Date().toISOString() }];
+  await writeDurably(combineReviewPath(input.repoDir, input.osaRunId, phase), `${JSON.stringify({ schema_version: 1, attempts }, null, 2)}\n`);
+  return { runId, runIds: attempts.map((a) => a.run_id) };
+}
+
+async function settleReviewAttempt(input: ParallelPhaseInput, runId: string, state: "passed" | "failed"): Promise<void> {
+  const phase = input.runConfig.phase;
+  const file = await readReviewAttempts(input.repoDir, input.osaRunId, phase);
+  if (typeof file === "string") throw new Error(file);
+  const attempts = file.attempts.map((a) => (a.run_id === runId ? { ...a, state } : a));
+  await writeDurably(combineReviewPath(input.repoDir, input.osaRunId, phase), `${JSON.stringify({ schema_version: 1, attempts }, null, 2)}\n`);
+}
+
+/** Runs one phase built in parts, from the parts through the combined review. A build outcome is a result, never a throw. */
+export async function runParallelPhase(input: ParallelPhaseInput, deps: ParallelPhaseDeps = {}): Promise<RunResult> {
+  const phase = input.runConfig.phase;
+  const known = await partRunIds(input);
+  if (typeof known === "string") return stop(known, ExitCode.STAGE_FAILED, []);
+  const ids = known.parts;
+  const names = ids.map((p) => partName(phase, p.letter));
+  const stored = await storedCombine(input.repoDir, input.osaRunId, phase);
+  if (typeof stored === "string") return stop(stored, ExitCode.STAGE_FAILED, []);
+  let found: PhaseBase | null;
+  try {
+    found = await phaseBase(input, stored, names);
+  } catch (err) {
+    if (err instanceof RunCancelledError) return stop("The run was cancelled before the parts were started. Nothing was changed.", ExitCode.RUN_CANCELLED, []);
+    throw err;
+  }
+  if (found === null) return stop("The repository's HEAD could not be read, so the parts cannot be started.", ExitCode.STAGE_FAILED, []);
+  if (found.source === "head" && known.started) {
+    return stop(
+      `The parts of phase ${String(phase)} were started before, but the worktree registry records no base for them, so the base they were made from cannot be checked and the phase is not carried on. Nothing was changed. Every part is kept.`,
+      ExitCode.STAGE_FAILED,
+      [],
+    );
+  }
+  const baseSha = found.sha;
+
+  await input.events.emit("parts_started", { phase, parts: names });
+  const signal = currentRunSignal();
+  const built: PartsRunResult = await (deps.runPartsFn ?? runParts)(
+    {
+      repoDir: input.repoDir,
+      osaRunId: input.osaRunId,
+      phase,
+      baseSha,
+      baseConfig: input.runConfig,
+      worktreeRoot: input.worktreeRoot,
+      parts: ids,
+      ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
+    },
+    {
+      limits: input.limits,
+      ...(input.fallback !== undefined ? { fallback: input.fallback } : {}),
+      ...(signal !== undefined ? { signal } : {}),
+      dispatchDeps: input.partDeps,
+      events: input.events,
+    },
+  );
+  const partTurns = built.parts.flatMap((p) => p.runResult?.turns ?? []);
+  const partWarnings = built.parts.flatMap((p) => p.runResult?.warnings ?? []);
+  const states: Record<string, string> = {};
+  for (const p of built.parts) states[p.name] = p.state;
+  await input.events.emit("parts_finished", { phase, states, overshoot: built.tokens.overshootTokens });
+  if (built.halted) {
+    const cancelled = signal?.aborted === true;
+    const reason = `Phase ${String(phase)} was built in parts and not every part finished, so the build stopped with every part kept and nothing combined. ${built.reason ?? ""}${built.resumable ? " The unfinished part resumes from its own record when the build is carried on." : ""}`;
+    return stop(reason.replace(/\s+/g, " ").trim(), cancelled ? ExitCode.RUN_CANCELLED : ExitCode.RUN_HALTED, partTurns, partWarnings);
+  }
+
+  let record: HandoffRecord;
+  if (stored !== null) {
+    record = stored;
+  } else {
+    const registry = (await readWorktreeRegistry(input.repoDir, input.osaRunId))?.entries ?? [];
+    const combined = await combineAndRecord(input, built, baseSha, ids, registry, deps);
+    if ("stop" in combined) {
+      await input.events.emit("combine_stopped", { phase, reason: combined.stop });
+      return stop(combined.stop, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
+    }
+    record = combined.record;
+    await input.events.emit("combine_done", { phase, mergeSha: record.repo.head_after, parts: ids.map((p) => p.letter), files: record.artifacts_written.length });
+  }
+
+  const verify = { repoDir: input.repoDir, osaRunId: input.osaRunId, record, expectedRunId: record.run_id, baseSha: record.repo.head_before };
+  const restored = await restoreCombineSidecar(verify);
+  const sealed = restored.ok ? await sealCombineSeed(verify) : restored;
+  if (!sealed.ok) {
+    await input.events.emit("combine_stopped", { phase, reason: sealed.reason });
+    return stop(`The combine record of phase ${String(phase)} did not pass its check: ${sealed.reason}`, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
+  }
+  await deps.afterSeal?.();
+
+  const attempt = await startReviewAttempt(input, record);
+  if ("refused" in attempt) return stop(attempt.refused, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
+  const extraWriterProviders = [...new Set(partTurns.filter((t) => t.archetype === "executor").map((t) => t.provider))];
+  const review = await (deps.runCombinedReviewFn ?? runCombinedReview)(
+    { config: { ...input.runConfig, run_id: attempt.runId }, osaRunId: input.osaRunId, baseSha, mergeSha: record.repo.head_after, extraWriterProviders, attemptRunIds: attempt.runIds },
+    { suiteGate: input.review.suiteGate, dispatchDeps: input.review.dispatchDeps },
+  );
+  await settleReviewAttempt(input, attempt.runId, review.ok ? "passed" : "failed");
+  if (review.ok && review.review !== null) deps.onCombined?.(combineBaseOf(record), attempt.runId);
+  await input.events.emit("combined_review_done", { phase, ok: review.ok, fixTurnUsed: review.fixTurnUsed });
+  const turns = [...partTurns, ...(review.review?.turns ?? [])];
+  const warnings = [...partWarnings, ...(review.review?.warnings ?? [])];
+  if (review.ok && review.review !== null) return { ...review.review, turns, warnings };
+  return stop(review.reason ?? "The combined review did not pass.", haltCode(review.review?.exitCode ?? ExitCode.RUN_HALTED), turns, warnings);
+}
+
+type CombineOutcome = { readonly record: HandoffRecord } | { readonly stop: string };
+
+/** The parents of `commit` in order, or null when git cannot read it. */
+async function parentsOf(repoDir: string, commit: string): Promise<string[] | null> {
+  const listed = await runProcess({ command: "git", args: ["rev-list", "--parents", "-n", "1", commit], cwd: repoDir, timeoutMs: GIT_READ_TIMEOUT_MS });
+  return listed.exitCode === 0 ? listed.stdout.trim().split(/\s+/).slice(1) : null;
+}
+
+/**
+ * The problem with a merge at HEAD that no combine record holds, or null when it is the merge OSA made from this phase: its first parent is the base,
+ * and its other parents are exactly the parts' tips that moved off the base, each of which contains the base. Reads only.
+ */
+async function committedMergeProblem(input: ParallelPhaseInput, parts: readonly CombinePart[], head: string, parents: readonly string[], baseSha: string): Promise<string | null> {
+  const first = parents[0] ?? head;
+  if (baseSha !== first) {
+    return `The merge at HEAD ${head} starts from ${first}, not the phase's base ${baseSha}, so nothing was changed. Every part is kept.`;
+  }
+  const others = parents.slice(1);
+  const tips = new Set<string>();
+  for (const part of parts) {
+    const tip = await revParse(part.worktreePath, "HEAD");
+    if (tip !== first) tips.add(tip);
+  }
+  if (new Set(others).size !== others.length || [...others].sort().join(" ") !== [...tips].sort().join(" ")) {
+    return `The merge at HEAD ${head} was not made by OSA from this phase: its parents are not the base and the parts' tips, so nothing was changed. Every part is kept.`;
+  }
+  for (const tip of tips) {
+    if (!(await isAncestor(input.repoDir, first, tip))) return `The part tip ${tip} does not contain the base ${first}, so nothing was changed. Every part is kept.`;
+  }
+  return null;
+}
+
+/**
+ * Combines the parts in the main repository, commits the merge, copies the part records and writes the combine record. A HEAD that differs from the
+ * phase's base (past any commits made only by step 14) and is a merge is one committed and then cut off before its record: it is recorded only when the
+ * parts pass every check a combine makes, it is the merge OSA would have made (parents: the base, then the parts' tips) and its message is neutral. A
+ * HEAD at the base is combined as a fresh phase, even when the base is itself a merge. Stops with a reason on any refusal. A merge left in progress
+ * when the run is cancelled, or when anything throws, is aborted: the parts and their branches keep all the work.
+ */
+async function combineAndRecord(input: ParallelPhaseInput, built: PartsRunResult, baseSha: string, ids: readonly PartsRunPart[], registry: readonly WorktreeEntry[], deps: ParallelPhaseDeps): Promise<CombineOutcome> {
+  const phase = input.runConfig.phase;
+  const repoDir = input.repoDir;
+  const toCombine: CombinePart[] = [];
+  for (const declared of input.parts) {
+    const outcome = built.parts.find((p) => p.letter === declared.letter);
+    if (outcome === undefined || outcome.branch === null || outcome.worktreePath === null) return { stop: `Part ${declared.letter} has no worktree or branch to combine, so nothing was merged.` };
+    toCombine.push({ letter: declared.letter, branch: outcome.branch, worktreePath: outcome.worktreePath, declaredFiles: declared.files });
+  }
+  try {
+    const head = await revParse(repoDir, "HEAD");
+    const settled = head === baseSha ? head : await skipHandoffCommits(repoDir, input.osaRunId, head);
+    if (head !== baseSha && settled === baseSha) {
+      return { stop: `The main repository is at ${head}: only step 14's handoff commit(s) sit on top of the base ${baseSha} the parts were made from, so OSA does not merge them over it. Nothing was merged. Every part is kept.` };
+    }
+    const parents = head === baseSha ? [] : await parentsOf(repoDir, settled);
+    if (parents === null) return { stop: "The main repository's HEAD could not be read, so nothing was merged." };
+    let mergeSha: string;
+    if (parents.length > 1) {
+      const checked = await checkParts({ repoDir, baseSha, parts: toCombine, registry });
+      if (!checked.ok) return { stop: `The merge at HEAD ${settled} was not recorded, and nothing was changed. ${checked.reason}` };
+      const problem = await committedMergeProblem(input, toCombine, settled, parents, baseSha);
+      if (problem !== null) return { stop: problem };
+      const notNeutral = await neutralCommitProblem(repoDir, settled);
+      if (notNeutral !== null) return { stop: notNeutral };
+      mergeSha = settled;
+    } else {
+      const combined = await combineParts({ repoDir, baseSha, parts: toCombine, registry }, deps.combineDeps);
+      if (!combined.ok) return { stop: `${combined.reason} Every part is kept, and the build stopped at this phase.` };
+      await deps.beforeCommit?.();
+      const commit = await commitCombine({ repoDir, phase, parts: ids.map((p) => p.letter), mergedFiles: combined.mergedFiles });
+      if (!commit.ok) {
+        const aborted = (await mergeInProgress(repoDir)) ? ` ${await abortMerge(repoDir)}` : "";
+        return { stop: `${commit.reason}${aborted}` };
+      }
+      await deps.afterCommit?.();
+      mergeSha = commit.commit;
+    }
+
+    const parts: CombineRecordPart[] = ids.map((p) => ({ letter: p.letter, phaseRunId: p.phaseRunId, worktreePath: built.parts.find((o) => o.letter === p.letter)?.worktreePath ?? "" }));
+    const copied = await copyPartRecords({ repoDir, osaRunId: input.osaRunId, phase, parts });
+    if (!copied.ok) return { stop: `The part records could not be copied: ${copied.reason} The merge ${mergeSha} is kept.` };
+
+    const written = await writeCombineRecord({ repoDir, osaRunId: input.osaRunId, runId: input.runConfig.run_id, phase, turnIndex: 0, baseSha, mergeSha, parts });
+    if (!written.ok) return { stop: `The combine record could not be written: ${written.reason} The merge ${mergeSha} is kept.` };
+    return { record: written.record };
+  } catch (err) {
+    if (!(await mergeInProgress(repoDir))) {
+      if (err instanceof RunCancelledError) {
+        return { stop: "The run was cancelled before the combine record was written. Nothing further was done: a resume records the merge at HEAD, or combines the parts again when no merge was made." };
+      }
+      throw err;
+    }
+    const aborted = await abortMerge(repoDir);
+    if (err instanceof RunCancelledError) return { stop: `The run was cancelled while the parts were being combined. ${aborted}` };
+    throw err;
+  }
+}

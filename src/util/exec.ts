@@ -76,6 +76,11 @@ export function currentRunCancelled(): boolean {
   return cancelScope.getStore()?.aborted === true;
 }
 
+/** The cancel signal of the surrounding run, or undefined outside a cancel scope. Reads only: it changes nothing and starts nothing. */
+export function currentRunSignal(): AbortSignal | undefined {
+  return cancelScope.getStore();
+}
+
 /**
  * Waits `ms`, but rejects with `RunCancelledError` the moment the surrounding run is cancelled (or immediately if it already was), so a
  * back-off wait never delays `osa_cancel`. Outside a cancel scope it is a plain timer.
@@ -142,6 +147,11 @@ export interface RunProcessOptions {
   readonly killTree?: boolean;
   /** Spawn with `windowsVerbatimArguments`: only for a `cmd.exe` line built by {@link buildWindowsCmdRelaunch}. */
   readonly windowsVerbatimArguments?: boolean;
+  /**
+   * Returns stdout byte for byte: each byte becomes one character (latin1), so a binary blob is not mangled by UTF-8 decoding. The caller turns the
+   * string back into bytes with `Buffer.from(stdout, "latin1")`. Off by default: stdout is UTF-8 text.
+   */
+  readonly binaryStdout?: boolean;
 }
 
 /** What a probe is told about the monitored process. */
@@ -457,7 +467,7 @@ function spawnOnce(
       resolve({
         exitCode,
         signal,
-        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stdout: Buffer.concat(stdoutChunks).toString(o.binaryStdout === true ? "latin1" : "utf8"),
         stderr: stderrOverride ?? Buffer.concat(stderrChunks).toString("utf8"),
         durationMs: Date.now() - start,
         timedOut,
@@ -857,7 +867,7 @@ function spawnMonitored(
       resolve({
         exitCode,
         signal,
-        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stdout: Buffer.concat(stdoutChunks).toString(o.binaryStdout === true ? "latin1" : "utf8"),
         stderr: stderrOverride ?? Buffer.concat(stderrChunks).toString("utf8"),
         durationMs: Date.now() - start,
         timedOut,

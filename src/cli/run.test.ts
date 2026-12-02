@@ -252,6 +252,36 @@ test("runRunCommand throws UsageError (exit 2, not RELAY_SCHEMA_INVALID's exit 4
   }
 });
 
+test("runRunCommand refuses a config with builder_only or reviewer_only set (UsageError), and dispatches nothing", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = JSON.parse(validConfigJson(dir)) as Record<string, unknown>;
+    let calls = 0;
+    const deps: RunDispatchDeps = {
+      preflightFn: fakeHealthyPreflight,
+      runProcessFn: async () => {
+        calls += 1;
+        return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+      },
+    };
+    for (const flags of [{ builder_only: true }, { reviewer_only: true }, { builder_only: true, reviewer_only: true }]) {
+      const configPath = `${dir}/config.json`;
+      await writeFile(configPath, JSON.stringify({ ...base, ...flags }), "utf8");
+      await assert.rejects(
+        () => runRunCommand({ configPath, json: false }, deps),
+        (err: unknown) => {
+          assert.ok(err instanceof UsageError);
+          assert.match(err.message, /builder_only|reviewer_only/);
+          return true;
+        },
+      );
+    }
+    assert.equal(calls, 0);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
 test("RunConfig rejects phase: 0 and phase: -1", () => {
   const base = {
     run_id: RUN_ID,

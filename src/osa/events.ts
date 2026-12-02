@@ -70,6 +70,13 @@ export const OSA_EVENT_NAMES = [
   "test_command_changed",
   "test_suite_run",
   "process_level_decided",
+  "install_step",
+  "parallel_decided",
+  "parts_started",
+  "parts_finished",
+  "combine_done",
+  "combine_stopped",
+  "combined_review_done",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

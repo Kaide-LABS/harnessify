@@ -8,13 +8,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
 import { writeHandoffRecord } from "../domain/relay.ts";
-import type { ProviderId } from "../domain/run.ts";
+import type { ProviderId, RunConfig } from "../domain/run.ts";
+import { InternalError } from "../domain/errors.ts";
 import { handoffPath, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
 import { initConfiguredRepo, repoTemplate } from "../util/repo-template.test.ts";
 import type { TurnPlan } from "./plan.ts";
 import type { TurnLedgerEntry } from "./turn-ledger.ts";
 import { upsertTurnLedgerEntry } from "./turn-ledger.ts";
+import { runDispatch } from "./run-loop.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
 import { buildResumeNote, planTurnResumeFromLedger, planTurnResumeFromRecords, resumeNoteKindFor } from "./turn-resume.ts";
 
@@ -554,4 +556,64 @@ test("an entry of the phase tagged with a part refuses the sequential plan, so a
   const result = await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: PLAN_CLAUDE });
   assert.ok(result !== null && "refused" in result);
   assert.match(result.refused, /built as a part \(p1-a\), so it cannot be carried on as one builder\. Nothing was changed\.$/);
+});
+
+test("resuming a reviewer_only run without a combine seed is refused before any turn runs", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  let calls = 0;
+  const config: RunConfig = {
+    run_id: PRUN,
+    repo_dir: f.repo,
+    executor_providers: ["claude-code", "codex-cli"],
+    reviewer_provider: null,
+    turn_timeout_ms: 60_000,
+    phase: 1,
+    spec_path: SPEC,
+    baby_prd_path: "baby_prd.md",
+    context_path: "context.md",
+    is_final_phase: false,
+    chat_log_gitignored: true,
+    reviewer_only: true,
+  };
+  const resume: TurnResumeStart = {
+    phase: 1,
+    phaseRunId: PRUN,
+    completed: [],
+    unfinished: { slotIndex: 0, lastAttempt: null, reopen: null, cutOffReason: "the run stopped", notReopenedReason: null },
+    nextTurnIndex: 0,
+    firstSlotHeadBefore: "0".repeat(40),
+  };
+  await assert.rejects(
+    runDispatch(config, {
+      turnResume: resume,
+      preflightFn: async () => ({
+        node: { found: true, version: "24.15.0", inRange: true },
+        git: { found: true, version: "2.54.0", inRange: true },
+        providers: [],
+        ok: true,
+        problems: [],
+      }),
+      runProcessFn: async () => {
+        calls += 1;
+        return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+      },
+    }),
+    InternalError,
+  );
+  assert.equal(calls, 0);
+});
+
+test("light combined review: a fix entry written before the reviewer's first attempt is not taken as the reviewer's first entry", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const reviewed = await commit(f.repo, "c.txt", "c\n");
+  await upsertTurnLedgerEntry(
+    f.repo,
+    OSA_RUN,
+    entry(f, { turn_index: 0, slot_index: 0, provider: "codex-cli", purpose: "fix", state: "completed", commits: [reviewed], ended_at: "x" }),
+  );
+  await upsertTurnLedgerEntry(f.repo, OSA_RUN, entry(f, { turn_index: 1, slot_index: 0, provider: "claude-code", archetype: "reviewer", head_before: reviewed }));
+  const result = await planTurnResumeFromLedger({ repoDir: f.repo, osaRunId: OSA_RUN, phase: 1, plan: [slot("reviewer", "claude-code")] });
+  if (result === null || "refused" in result) throw new Error(`expected a plan, got ${JSON.stringify(result)}`);
+  assert.equal(result.firstSlotHeadBefore, reviewed, "the reviewer's own first entry starts at the merge, not at the fix's base");
+  assert.equal(result.unfinished?.slotIndex, 0);
 });

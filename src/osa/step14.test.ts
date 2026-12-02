@@ -206,6 +206,26 @@ test("facts are gathered from real persisted handoff records and git history", a
   assert.deepEqual(none.work, [], "no records is not an error");
 });
 
+test("a sequential step 14 makes no merge check and commits exactly as before, even while a merge is in progress", async () => {
+  const repoDir = await tempGitRepo();
+  const calls: string[] = [];
+  const { events, args } = await input(repoDir, { mergeCheck: (dir: string) => { calls.push(dir); return Promise.resolve("A merge is in progress."); } });
+  const r = await runStep14(args);
+  assert.deepEqual(calls, [], "no MERGE_HEAD check on the sequential path");
+  assert.ok(events.names().includes("step14_done"));
+  assert.equal(r.summarySource, "model");
+  assert.equal(execFileSync("git", ["status", "--porcelain", "--", "runs"], { cwd: repoDir }).toString().trim(), "");
+});
+
+test("a combined step 14 checks for a merge in progress, and refuses to commit while one is open", async () => {
+  const repoDir = await tempGitRepo();
+  const calls: string[] = [];
+  const combine = { headBefore: "a".repeat(40), headAfter: "b".repeat(40), commits: ["b".repeat(40)] };
+  const { args } = await input(repoDir, { combine, mergeCheck: (dir: string) => { calls.push(dir); return Promise.resolve("A merge is in progress in the main repository."); } });
+  await assert.rejects(runStep14(args), (err: unknown) => err instanceof InternalError && /merge is in progress/.test(err.message));
+  assert.deepEqual(calls, [repoDir]);
+});
+
 test("OsaConfig trim.enabled=false does not skip step 14 (it only degrades the trimmer)", async () => {
   const repoDir = await tempGitRepo();
   const events = new MemoryEventSink(RUN);

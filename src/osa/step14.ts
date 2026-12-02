@@ -29,7 +29,18 @@ import type { HandoffDeps } from "../trim/handoff.ts";
 import { estimateTokens } from "../trim/trimmer.ts";
 import { changedPaths, commitMessages, commitPaths } from "../verify/git.ts";
 import { repoRelToAbs } from "../util/paths.ts";
+import { mergeInProgress } from "../dispatch/parts-combine.ts";
+import { InternalError } from "../domain/errors.ts";
 import type { EventSink } from "./events.ts";
+
+/**
+ * The reason step 14 must not commit while a merge is in progress (a commit then would be a partial commit of the merge, with the handoff staged
+ * into it), or null when no merge is in progress. Reads only.
+ */
+export async function mergeInProgressProblem(repoDir: string): Promise<string | null> {
+  if (!(await mergeInProgress(repoDir))) return null;
+  return "A merge is in progress in the main repository, so the phase handoff was not staged or committed: finish or abort that merge first.";
+}
 
 /** Repo-relative directory of a run's step-14 artifacts. */
 export function step14DirRel(runId: string): string {
@@ -77,14 +88,32 @@ export async function readPhaseRecords(repoDir: string, runDispatchId: string, p
   return out;
 }
 
+/**
+ * The base of a phase built in parts: the combine record's first parent (the commit every part started from), its merge commit and the commits it
+ * holds. Step 14 reads what the phase changed from this base, never from a record of one part.
+ */
+export interface CombineBase {
+  readonly headBefore: string;
+  readonly headAfter: string;
+  readonly commits: readonly string[];
+}
+
 /** Collects {@link PhaseFacts}. Never throws for missing records or git trouble: absent facts are just absent. */
-export async function gatherPhaseFacts(repoDir: string, runDispatchId: string, phase: number, result: RunResult, extraProblems: readonly string[] = []): Promise<PhaseFacts> {
+export async function gatherPhaseFacts(repoDir: string, runDispatchId: string, phase: number, result: RunResult, extraProblems: readonly string[] = [], combine: CombineBase | null = null): Promise<PhaseFacts> {
   const records = await readPhaseRecords(repoDir, runDispatchId, phase);
   let changed: string[] = [];
   let subjects: string[] = [];
   const first = records[0];
   const last = records[records.length - 1];
-  if (first !== undefined && last !== undefined) {
+  if (combine !== null) {
+    try {
+      changed = [...(await changedPaths(repoDir, combine.headBefore, last?.repo.head_after ?? combine.headAfter))];
+      const oids = [...new Set([...combine.commits, ...records.flatMap((r) => [...r.repo.commits])])];
+      subjects = (await commitMessages(repoDir, oids)).map((m) => m.split("\n")[0] ?? "").filter((s) => s !== "");
+    } catch {
+      // git trouble must not stop the handoff
+    }
+  } else if (first !== undefined && last !== undefined) {
     try {
       changed = [...(await changedPaths(repoDir, first.repo.head_before, last.repo.head_after))];
       const oids = [...new Set(records.flatMap((r) => [...r.repo.commits]))];
@@ -231,6 +260,10 @@ export interface Step14Input {
    * "legacy": the run has no saved test command. Absent: no "Tests:" line is written.
    */
   readonly testsMode?: TestsMode;
+  /** For a phase built in parts: its base and merge from the combine record. Absent for a sequential phase, which reads its base from its records. */
+  readonly combine?: CombineBase;
+  /** Tests only: replaces {@link mergeInProgressProblem}, the check a combined phase makes before it commits. */
+  readonly mergeCheck?: (repoDir: string) => Promise<string | null>;
 }
 
 /** What step 14 produced. */
@@ -261,7 +294,7 @@ export function testsLine(tests: RunTests | undefined, mode: TestsMode): string 
 
 /** Runs step 14 for one phase. Always writes both files. */
 export async function runStep14(input: Step14Input): Promise<Step14Result> {
-  const facts = await gatherPhaseFacts(input.repoDir, input.phaseRunId, input.phase, input.result, input.extraProblems ?? []);
+  const facts = await gatherPhaseFacts(input.repoDir, input.phaseRunId, input.phase, input.result, input.extraProblems ?? [], input.combine ?? null);
   const dir = step14DirRel(input.runId);
   await mkdir(repoRelToAbs(input.repoDir, dir), { recursive: true });
 
@@ -318,6 +351,10 @@ export async function runStep14(input: Step14Input): Promise<Step14Result> {
   );
 
   if (input.commit !== false) {
+    if (input.combine !== undefined) {
+      const blocked = await (input.mergeCheck ?? mergeInProgressProblem)(input.repoDir);
+      if (blocked !== null) throw new InternalError(`${blocked} Phase ${String(input.phase)} of OSA run ${input.runId} was not committed.`, { phase: input.phase, runId: input.runId });
+    }
     await commitPaths(input.repoDir, `chore: step 14 handoff for phase ${String(input.phase)} of OSA run ${input.runId}`, [dir]);
   }
   await input.events.emit("step14_done", {
