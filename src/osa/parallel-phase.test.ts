@@ -344,6 +344,26 @@ test("resume: the parts keep their phase run ids, and a stored combine record is
   assert.notEqual(f.reviewCalls.at(-1)?.runId, REVIEW_RUN, "a later attempt has its own run id, so its ledger never collides with the first attempt's");
 });
 
+test("a combined review that throws is a halt with the attempt marked failed, never a throw, and a resume runs a new attempt", async (t) => {
+  const h = await harness(t);
+  const f = fakes();
+  const first = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
+  const stopped = await runParallelPhase(first.input, {
+    ...first.deps,
+    runCombinedReviewFn: async () => {
+      throw new Error("the review blew up for the test");
+    },
+  });
+  assert.equal(stopped.ok, false);
+  assert.match(String(stopped.stopReason), /blew up for the test/);
+  const attempts = JSON.parse(await readFile(combineReviewPath(h.repo, OSA_RUN, 1), "utf8")) as { attempts: { state: string }[] };
+  assert.equal(attempts.attempts[0]?.state, "failed", "the attempt that threw is marked failed, not left started");
+
+  const again = input(h, new MemoryEventSink(OSA_RUN), { alreadyBuilt: true }, f, new Map());
+  const resumed = await runParallelPhase(again.input, again.deps);
+  assert.equal(resumed.ok, true, resumed.problems.join("; "));
+});
+
 test("resume: a combine record changed after it was written is refused at the re-seal, and the review does not run", async (t) => {
   const h = await harness(t);
   const f = fakes();
@@ -442,16 +462,15 @@ test("a combined review that crashed before any reviewer commit: the resume star
   const h = await harness(t);
   const f = fakes();
   const first = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
-  await assert.rejects(
-    runParallelPhase(first.input, {
-      ...first.deps,
-      runCombinedReviewFn: async (review) => {
-        f.reviewCalls.push({ runId: review.config.run_id, mergeSha: review.mergeSha, writers: review.extraWriterProviders });
-        throw new Error("the process was killed during the review");
-      },
-    }),
-    /killed/,
-  );
+  const halted = await runParallelPhase(first.input, {
+    ...first.deps,
+    runCombinedReviewFn: async (review) => {
+      f.reviewCalls.push({ runId: review.config.run_id, mergeSha: review.mergeSha, writers: review.extraWriterProviders });
+      throw new Error("the process was killed during the review");
+    },
+  });
+  assert.equal(halted.ok, false);
+  assert.match(String(halted.stopReason), /killed/);
   const again = input(h, new MemoryEventSink(OSA_RUN), { alreadyBuilt: true }, f, new Map());
   const resumed = await runParallelPhase(again.input, again.deps);
   assert.equal(resumed.ok, true, resumed.problems.join("; "));
@@ -459,24 +478,23 @@ test("a combined review that crashed before any reviewer commit: the resume star
   assert.equal(f.reviewCalls[0]?.runId, REVIEW_RUN);
   assert.notEqual(f.reviewCalls[1]?.runId, REVIEW_RUN, "the fresh attempt has a fresh run id");
   const attempts = JSON.parse(await readFile(combineReviewPath(h.repo, OSA_RUN, 1), "utf8")) as { attempts: { state: string }[] };
-  assert.deepEqual(attempts.attempts.map((a) => a.state), ["started", "passed"]);
+  assert.deepEqual(attempts.attempts.map((a) => a.state), ["failed", "passed"]);
 });
 
 test("a combined review that crashed after its reviewer committed: the resume is refused with what happened, and no second review runs", async (t) => {
   const h = await harness(t);
   const f = fakes();
   const first = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
-  await assert.rejects(
-    runParallelPhase(first.input, {
-      ...first.deps,
-      runCombinedReviewFn: async (review) => {
-        f.reviewCalls.push({ runId: review.config.run_id, mergeSha: review.mergeSha, writers: review.extraWriterProviders });
-        git(h.repo, "commit", "-q", "--allow-empty", "-m", "reviewer work");
-        throw new Error("the process was killed after the reviewer committed");
-      },
-    }),
-    /killed/,
-  );
+  const halted = await runParallelPhase(first.input, {
+    ...first.deps,
+    runCombinedReviewFn: async (review) => {
+      f.reviewCalls.push({ runId: review.config.run_id, mergeSha: review.mergeSha, writers: review.extraWriterProviders });
+      git(h.repo, "commit", "-q", "--allow-empty", "-m", "reviewer work");
+      throw new Error("the process was killed after the reviewer committed");
+    },
+  });
+  assert.equal(halted.ok, false);
+  assert.match(String(halted.stopReason), /killed/);
   const again = input(h, new MemoryEventSink(OSA_RUN), { alreadyBuilt: true }, f, new Map());
   const refused = await runParallelPhase(again.input, again.deps);
   assert.equal(refused.ok, false);
@@ -619,16 +637,15 @@ test("a later combined-review attempt reports its own run id, so step 14 reads t
   const h = await harness(t);
   const f = fakes();
   const first = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
-  await assert.rejects(
-    runParallelPhase(first.input, {
-      ...first.deps,
-      runCombinedReviewFn: async (review) => {
-        f.reviewCalls.push({ runId: review.config.run_id, mergeSha: review.mergeSha, writers: review.extraWriterProviders });
-        throw new Error("the process was killed during the review");
-      },
-    }),
-    /killed/,
-  );
+  const halted = await runParallelPhase(first.input, {
+    ...first.deps,
+    runCombinedReviewFn: async (review) => {
+      f.reviewCalls.push({ runId: review.config.run_id, mergeSha: review.mergeSha, writers: review.extraWriterProviders });
+      throw new Error("the process was killed during the review");
+    },
+  });
+  assert.equal(halted.ok, false);
+  assert.match(String(halted.stopReason), /killed/);
   const reported: { runId: string; combine: { headBefore: string; headAfter: string; commits: readonly string[] } }[] = [];
   const again = input(h, new MemoryEventSink(OSA_RUN), { alreadyBuilt: true }, f, new Map());
   const resumed = await runParallelPhase(again.input, {

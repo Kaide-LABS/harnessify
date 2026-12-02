@@ -332,10 +332,23 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   const attempt = await startReviewAttempt(input, record);
   if ("refused" in attempt) return stop(attempt.refused, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
   const extraWriterProviders = [...new Set(partTurns.filter((t) => t.archetype === "executor").map((t) => t.provider))];
-  const review = await (deps.runCombinedReviewFn ?? runCombinedReview)(
-    { config: { ...input.runConfig, run_id: attempt.runId }, osaRunId: input.osaRunId, baseSha, mergeSha: record.repo.head_after, extraWriterProviders, attemptRunIds: attempt.runIds },
-    { suiteGate: input.review.suiteGate, dispatchDeps: input.review.dispatchDeps },
-  );
+  let review: Awaited<ReturnType<typeof runCombinedReview>>;
+  try {
+    review = await (deps.runCombinedReviewFn ?? runCombinedReview)(
+      { config: { ...input.runConfig, run_id: attempt.runId }, osaRunId: input.osaRunId, baseSha, mergeSha: record.repo.head_after, extraWriterProviders, attemptRunIds: attempt.runIds },
+      { suiteGate: input.review.suiteGate, dispatchDeps: input.review.dispatchDeps },
+    );
+  } catch (error) {
+    // A build outcome is a result, never a throw: the attempt is marked failed, the merge and every part are kept, and the build halts.
+    const why = error instanceof Error ? error.message : String(error);
+    let settleNote = "";
+    try {
+      await settleReviewAttempt(input, attempt.runId, "failed");
+    } catch (settleError) {
+      settleNote = ` The attempt could not be marked failed: ${settleError instanceof Error ? settleError.message : String(settleError)}`;
+    }
+    return stop(`The combined review of phase ${String(phase)} stopped with an error (${why}), so the build stopped with the merge and every part kept.${settleNote}`, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
+  }
   await settleReviewAttempt(input, attempt.runId, review.ok ? "passed" : "failed");
   if (review.ok && review.review !== null) deps.onCombined?.(combineBaseOf(record), attempt.runId);
   await input.events.emit("combined_review_done", { phase, ok: review.ok, fixTurnUsed: review.fixTurnUsed });

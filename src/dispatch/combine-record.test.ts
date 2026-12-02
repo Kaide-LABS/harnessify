@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
@@ -199,6 +199,8 @@ async function stagedNames(main: Main): Promise<string[]> {
 
 async function installHook(main: Main, name: string, lines: readonly string[]): Promise<void> {
   await writeFiles(join(main.repoDir, ".git", "hooks"), { [name]: `${lines.join("\n")}\n` });
+  // git runs a hook only when it is executable (needed on Linux; harmless on Windows).
+  await chmod(join(main.repoDir, ".git", "hooks", name), 0o755);
 }
 
 const A_FILES = { "src/slug.ts": "export const slug = 1;\n", "src/slug.test.ts": "test slug\n" };
