@@ -28,7 +28,8 @@
     "access": "public"
   },
   "bin": {
-    "osa": "dist/cli/main.js"
+    "osa": "dist/cli/main.js",
+    "harnessify": "dist/cli/main.js"
   },
   "engines": {
     "node": ">=22.0.0"

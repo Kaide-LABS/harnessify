@@ -31,6 +31,7 @@ import { renderOsaRunReport, runOsaCommand } from "../osa/pipeline.ts";
 import { applyFeatureFlags, describeFeatures, mergeFlags, parseFeatureFlag, renderFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
+import { DEFAULT_POLL_INTERVAL_MS, isHarnessifyCommand, runHarnessify } from "./harnessify/index.ts";
 
 const USAGE_TEXT = `Usage: osa <command> [options]
 
@@ -858,6 +859,17 @@ function writeFlushed(stream: NodeJS.WritableStream, text: string): Promise<void
  * `process.exit`.
  */
 export async function main(argv: readonly string[]): Promise<number> {
+  const userArgs = argv.slice(2);
+  if (isHarnessifyCommand(userArgs)) {
+    return runHarnessify(userArgs, {
+      runsDir: resolve(process.cwd(), ".osa", "runs"),
+      pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
+      now: () => Date.now(),
+      out: process.stdout,
+      err: process.stderr,
+      runFlow: (args) => main([argv[0] ?? "node", argv[1] ?? "osa", ...args]),
+    });
+  }
   try {
     const command = parseArgs(argv);
     switch (command.kind) {
