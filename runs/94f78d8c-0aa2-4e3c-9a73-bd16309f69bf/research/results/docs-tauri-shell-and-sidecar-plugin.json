@@ -1,0 +1,153 @@
+{
+  "summary": "The Tauri shell plugin (`tauri-plugin-shell` on crates.io, `@tauri-apps/plugin-shell` on npm) is at stable 2.6.0, released 2026-10-28, and is the official way for a Tauri 2 app to spawn child processes and bundled sidecar binaries. It is installed with `tauri add shell` and registered with `.plugin(tauri_plugin_shell::init())`. JavaScript-side use is gated by capability permissions with a per-command scope (`name`, `cmd`, `args`, `sidecar`). For Harnessify, if the spec picks Tauri, the engine would be reached either as a bundled sidecar (`bundle.externalBin` plus `Command.sidecar` / `app.shell().sidecar`) or as a scoped external command (`Command.create`), using `spawn()` with line-by-line stdout events for live progress. The main cost is that a Node/TypeScript engine is not a native binary: Tauri's own Node sidecar guide requires compiling it to a per-target-triple executable first, and warns that its short-lived example is not the pattern for long-lived processes. The rendered v2.tauri.app pages were unreachable from this environment, so the docs were read from the official docs source repository (tauri-apps/tauri-docs, v2 branch).",
+  "key_findings": [
+    "Current stable is 2.6.0 for both the Rust crate and the npm package; crates.io shows it created 2026-10-28 with MSRV 1.90 and not yanked. Rust and JS package versions have been kept in sync since 2.2.0.",
+    "A 3.0.0-alpha line exists (3.0.0-alpha.3, 2026-10-14, MSRV 1.95); it is pre-release and should not be targeted.",
+    "Tauri core stable is 2.13.0 (2026-11-28, MSRV 1.92). The npm plugin 2.6.0 depends on `@tauri-apps/api` `^2.12.0`.",
+    "Install: `npm run tauri add shell` (or `cargo tauri add shell`); manual route is `cargo add tauri-plugin-shell` plus `npm install @tauri-apps/plugin-shell`, then `.plugin(tauri_plugin_shell::init())` in `src-tauri/src/lib.rs`.",
+    "Sidecar config: list binaries under `bundle.externalBin` in `tauri.conf.json`; relative paths resolve from `src-tauri`. A file with the same name plus a `-$TARGET_TRIPLE` suffix must exist (for example `my-sidecar-x86_64-unknown-linux-gnu`, with `.exe` on Windows). The triple comes from `rustc --print host-tuple` (Rust 1.84+), or by parsing `rustc -Vv` on older versions.",
+    "Naming differs by side: Rust takes the filename only (`app.shell().sidecar(\"my-sidecar\")`), while JavaScript takes the `externalBin` string (`Command.sidecar('binaries/my-sidecar')`).",
+    "Permissions: `shell:allow-execute` covers `execute()` and `shell:allow-spawn` covers `spawn()`. Separate identifiers exist for `shell:allow-kill` and `shell:allow-stdin-write`, each with a `deny-` twin. The default set only allows `open` for http(s), tel and mailto links.",
+    "Scope entry shape is `{ name, cmd, sidecar?, args? }`. `args: true` allows any arguments, `false` or unset allows none, and an array lists fixed strings or `{ \"validator\": \"<regex>\" }` entries that must match in order.",
+    "JS API: `Command.create(program, args?, options?)`, `Command.sidecar(program, args?, options?)`, `command.spawn(): Promise<Child>`, `command.execute(): Promise<ChildProcess>`, `command.stdout.on('data')`, `command.stderr.on('data')`, `command.on('close' | 'error')`, `child.write()`, `child.kill()`, `child.pid`. `SpawnOptions` is `{ cwd?, env?, encoding?, processGroup? }`.",
+    "Rust API: `Command` has `arg`, `args`, `env`, `envs`, `env_clear`, `current_dir`, `set_raw_out`, `set_process_group`, `kill_on_drop`, `spawn() -> (Receiver<CommandEvent>, CommandChild)`, `status()`, `output()`. `CommandEvent` is `Stdout(Vec<u8>)`, `Stderr(Vec<u8>)`, `Error(String)`, `Terminated(TerminatedPayload { code, signal })`. `CommandChild` has `write`, `kill`, `pid`.",
+    "Output is delivered one event per line by default, split on `\\n` or `\\r`; raw mode (`set_raw_out(true)` or `encoding: 'raw'`) delivers unsplit byte chunks.",
+    "On Windows the plugin always sets `CREATE_NO_WINDOW`, so a spawned CLI shows no console window. The sidecar path is resolved next to the app executable, with `.exe` appended.",
+    "The plugin kills tracked child processes on app exit (`RunEvent::Exit`). Version 2.5.0 added `processGroup` / `set_process_group` to kill the whole process tree (job object on Windows, process group on POSIX); 2.6.0 added Rust-only `kill_on_drop`.",
+    "Tauri's Node.js sidecar guide compiles the Node app with `@yao-pkg/pkg` and renames the output with the target triple. It states the guide is desktop-only, and that its example is short-lived and one command at a time, so long-lived apps should consider other IPC such as stdin/stdout, a localhost server or local sockets."
+  ],
+  "recommendations": [
+    "If the spec picks Tauri, name the shell plugin 2.6.0 on Tauri 2.13.x as the engine-connection mechanism and pin to the 2.x line; avoid 3.0.0-alpha.",
+    "Use `spawn()` rather than `execute()` for runs. `execute()` only returns collected output at the end, while `spawn()` gives per-line stdout/stderr events plus `close` and `error`, which suits a live progress view.",
+    "Enable `processGroup` (JS) or `set_process_group(true)` (Rust) for the engine process, so that cancel kills the whole tree. Without it only the direct child is killed, and the engine itself starts provider CLIs.",
+    "Prefer spawning from Rust behind a small set of app-defined commands that build the argument list themselves. Since 2.2.1 Rust-side calls are not scope-validated, so the Rust code must do its own argument checking and never pass webview-supplied strings straight through.",
+    "If spawning from JavaScript instead, write a tight scope: one named entry for the engine, fixed argument strings where possible, anchored validators for the variable ones, and never `args: true`. Grant only the identifiers used (`shell:allow-spawn`, `shell:allow-kill`, and `shell:allow-stdin-write` only if stdin is used).",
+    "State the Tauri cost honestly in the stack section. A Node 22 engine must either be compiled into one sidecar binary per target triple (Windows, macOS Intel and Arm, Linux), or the app must spawn a user-installed `harnessify` or `node` via `Command.create`, which adds a Node prerequisite and PATH discovery. Electron ships Node already, which is relevant to acceptance criterion 13.",
+    "Do not use `shell.open` for links or revealing artifacts; use the opener plugin (`tauri-plugin-opener`) and keep the shell plugin's `open` disabled.",
+    "Treat stdout and stderr lines as untrusted text in the renderer. Decode as UTF-8 and handle `CommandEvent::Error` / the `error` event for decode failures.",
+    "Do not describe any engine flag or output format in the spec on the strength of this research; the plugin only transports bytes, and what the engine emits must be cited from the attached engine documents."
+  ],
+  "as_of": "2026-12-02 (tauri-plugin-shell 2.6.0 released 2026-10-28; tauri 2.13.0 released 2026-11-28)",
+  "sources": [
+    {
+      "title": "Tauri docs source: Embedding External Binaries (sidecar) — rendered at v2.tauri.app/develop/sidecar",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/sidecar.mdx",
+      "type": "official-docs",
+      "quote": "a binary with the same name and a `-$TARGET_TRIPLE` suffix must exist on the specified path."
+    },
+    {
+      "title": "Tauri docs source: Shell plugin — rendered at v2.tauri.app/plugin/shell",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/shell.mdx",
+      "type": "official-docs",
+      "quote": ".plugin(tauri_plugin_shell::init())"
+    },
+    {
+      "title": "Tauri docs source: Node.js as a sidecar — rendered at v2.tauri.app/learn/sidecar-nodejs",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/learn/sidecar-nodejs.mdx",
+      "type": "official-docs",
+      "quote": "any other tool that can compile JavaScript or Typescript into a binary application will work."
+    },
+    {
+      "title": "Tauri docs source: Upgrade from Tauri 1.0",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/migrate/from-tauri-1.mdx",
+      "type": "official-docs",
+      "quote": "`@tauri-apps/api/shell` module removed. Use `@tauri-apps/plugin-shell` instead."
+    },
+    {
+      "title": "Tauri docs source: Opener plugin",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/opener.mdx",
+      "type": "official-docs",
+      "quote": "cargo add tauri-plugin-opener"
+    },
+    {
+      "title": "plugins-workspace: shell plugin CHANGELOG.md (v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Latest: 2.6.0 — added a `kill_on_drop` option (paraphrased by the fetch tool; 2.5.0 added `processGroup`, 2.2.1 fixed the `open` validation vulnerability)"
+    },
+    {
+      "title": "plugins-workspace: shell plugin README.md (v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/README.md",
+      "type": "repo",
+      "quote": "This plugin requires a Rust version of at least **1.94**"
+    },
+    {
+      "title": "plugins-workspace: shell plugin guest-js/index.ts (JS API source)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/guest-js/index.ts",
+      "type": "repo",
+      "quote": "has a scope configuration that forces you to restrict the programs and arguments that can be used."
+    },
+    {
+      "title": "plugins-workspace: shell plugin permissions reference",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/permissions/autogenerated/reference.md",
+      "type": "repo",
+      "quote": "`shell:allow-spawn`: Enables the spawn command without any pre-configured scope."
+    },
+    {
+      "title": "plugins-workspace: shell plugin src/process/mod.rs (Rust Command API)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/src/process/mod.rs",
+      "type": "repo",
+      "quote": "With `process_group` enabled this kills the whole process group (POSIX) or job object (Windows)."
+    },
+    {
+      "title": "plugins-workspace: shell plugin src/lib.rs",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/src/lib.rs",
+      "type": "repo",
+      "quote": "#[deprecated(since = \"2.1.0\", note = \"Use tauri-plugin-opener instead.\")]"
+    },
+    {
+      "title": "crates.io API: tauri-plugin-shell",
+      "url": "https://crates.io/api/v1/crates/tauri-plugin-shell",
+      "type": "other",
+      "quote": "max_stable_version: 2.6.0; 2.6.0 created_at 2026-10-28, rust_version 1.90"
+    },
+    {
+      "title": "npm registry: @tauri-apps/plugin-shell latest",
+      "url": "https://registry.npmjs.org/@tauri-apps/plugin-shell/latest",
+      "type": "other",
+      "quote": "version 2.6.0; dependency `@tauri-apps/api` `^2.12.0`; license MIT OR Apache-2.0"
+    },
+    {
+      "title": "crates.io API: tauri",
+      "url": "https://crates.io/api/v1/crates/tauri",
+      "type": "other",
+      "quote": "max_stable_version: 2.13.0; created_at 2026-11-28, rust_version 1.92"
+    }
+  ],
+  "current_version": "tauri-plugin-shell 2.6.0 (crate) and @tauri-apps/plugin-shell 2.6.0 (npm), released 2026-10-28; Tauri core 2.13.0. A 3.0.0-alpha.3 pre-release exists and is not stable.",
+  "api_surface": [
+    "Install: `npm run tauri add shell`, or `cargo add tauri-plugin-shell` plus `npm install @tauri-apps/plugin-shell`",
+    "Register: `tauri::Builder::default().plugin(tauri_plugin_shell::init())` in `src-tauri/src/lib.rs`",
+    "Config: `bundle.externalBin: [\"binaries/<name>\"]` in `src-tauri/tauri.conf.json`, with the file `src-tauri/binaries/<name>-<target-triple>[.exe]`",
+    "Capability file `src-tauri/capabilities/default.json`: `{ \"identifier\": \"shell:allow-spawn\", \"allow\": [{ \"name\": \"binaries/<name>\", \"sidecar\": true, \"args\": [ ... ] }] }`",
+    "Permission identifiers: `shell:allow-spawn`, `shell:allow-execute`, `shell:allow-kill`, `shell:allow-stdin-write` (each with a `deny-` twin); `shell:allow-open` is not to be used",
+    "Scope entry fields: `name`, `cmd`, `sidecar`, `args` (`true`, `false`, or an array of strings and `{ \"validator\": \"<regex>\" }`)",
+    "JS: `Command.sidecar(program, args?, options?)` and `Command.create(program, args?, options?)` from `@tauri-apps/plugin-shell`",
+    "JS: `command.spawn(): Promise<Child>`, `command.execute(): Promise<ChildProcess>`, `command.stdout.on('data', cb)`, `command.stderr.on('data', cb)`, `command.on('close', cb)`, `command.on('error', cb)`",
+    "JS: `child.pid`, `child.write(data)`, `child.kill()`",
+    "JS `SpawnOptions`: `cwd`, `env`, `encoding` (including `'raw'`), `processGroup`",
+    "Rust: `use tauri_plugin_shell::ShellExt; app.shell().sidecar(\"<name>\")` and `app.shell().command(\"<program>\")`",
+    "Rust `Command`: `arg`, `args`, `env`, `envs`, `env_clear`, `current_dir`, `set_raw_out`, `set_process_group`, `kill_on_drop`, `spawn`, `status`, `output`",
+    "Rust: `tauri_plugin_shell::process::CommandEvent::{Stdout, Stderr, Error, Terminated}`, `TerminatedPayload { code, signal }`, `CommandChild::{write, kill, pid}`",
+    "Companion for links and files: `tauri-plugin-opener` (`openUrl`, `openPath`) instead of `shell.open`"
+  ],
+  "pitfalls": [
+    "A Node/TypeScript engine cannot be a sidecar as-is: `externalBin` expects a native executable per target triple, so the engine must be compiled (the official guide uses `@yao-pkg/pkg`) once per OS and architecture. The guide's rename script only works for the host architecture.",
+    "The official Node sidecar guide says its example is short-lived and handles one command at a time, and that long-lived apps should consider other IPC methods; it gives no worked long-running pattern.",
+    "Sidecar naming mismatch: Rust `sidecar()` takes only the filename, while JS `Command.sidecar()` and the capability `name` take the `externalBin` path such as `binaries/my-sidecar`. Mixing them up produces a not-allowed or not-found error.",
+    "`execute()` and `spawn()` need different permissions (`shell:allow-execute` vs `shell:allow-spawn`); `kill()` and `write()` need `shell:allow-kill` and `shell:allow-stdin-write`. None are in the default permission set.",
+    "Arguments must match the capability exactly and in order; since 2.0.0-rc.0 validators match the whole string. `args` unset means no arguments are allowed.",
+    "Security fix in 2.2.1: the default `open` validation regex was previously skipped when the `open` config was unset. The same release states that Rust calls through `ShellExt::shell()` are no longer scope-validated, so Rust-side spawning has no capability safety net.",
+    "`Shell::open` is deprecated since 2.1.0 in favour of `tauri-plugin-opener`; the shell docs page redirects readers to the Opener plugin.",
+    "Killing: without `processGroup` / `set_process_group(true)` (added in 2.5.0), `kill()` ends only the direct child, leaving grandchildren running. `kill_on_drop` (2.6.0) is Rust-only, defaults to false and has no effect on JS-spawned processes.",
+    "Output handling: default mode splits on both `\\n` and `\\r` and expects UTF-8, with decode failures surfacing as `CommandEvent::Error`. Before 2.4.1 the close event could fire before the last stdout/stderr output on fast-exiting processes.",
+    "Windows: sidecars with dots in the filename were broken before 2.3.1. The plugin always sets `CREATE_NO_WINDOW`, so the CLI cannot show its own console.",
+    "MSRV is moving: 2.4.0 raised the plugin MSRV to 1.90, Tauri 2.13.0 needs Rust 1.92, and the v2-branch README already says 1.94 (unreleased). `rustc --print host-tuple` needs Rust 1.84+.",
+    "Breaking changes from Tauri 1: `@tauri-apps/api/shell` and `tauri::api::process` were removed, the allowlist was replaced by capability files, and `tauri > bundle` moved to top-level `bundle`. During the v2 betas the scope property `command` was renamed to `cmd`.",
+    "[uncertain] A GitHub issue (tauri-apps/tauri #15134) is titled as reporting that the NSIS installer does not replace an `externalBin` sidecar on reinstall; the issue page returned 403 and was not read, so its status and scope are unverified.",
+    "[uncertain] Bundled sidecar binaries are generally expected to need code signing along with the app on Windows and macOS; this was not checked against a Tauri signing page in this research."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

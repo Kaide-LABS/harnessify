@@ -1,0 +1,162 @@
+{
+  "summary": "Codex CLI is OpenAI's open-source (Apache-2.0) terminal coding agent; the npm registry reports 0.173.0 as the latest stable version on 2 December 2026. It installs with `npm install -g @openai/codex`, `brew install --cask codex`, or OpenAI's install scripts, including a PowerShell installer for Windows. The surface relevant to this build is `codex exec --json` (JSONL events on stdout) plus `codex login status` and `codex doctor` for the providers screen. The official docs site developers.openai.com/codex could not be opened from this environment, so findings come from OpenAI's own repository (README, docs/ and CLI source on the main branch) and the npm registry. The desktop app should not call Codex itself: the Harnessify engine drives it, and the spec should cite only the attached documents for how.",
+  "key_findings": [
+    "npm registry `latest` for @openai/codex is 0.173.0; the package declares engines node >=16 and bin `codex` -> `bin/codex.js`.",
+    "npm dist-tags show an alpha channel at 0.175.0-alpha.4 and per-platform builds for linux-x64, linux-arm64, darwin-x64, darwin-arm64, win32-x64 and win32-arm64.",
+    "Release date of 0.173.0 is reported as 2026-12-02T02:16:28Z, previous stable 0.172.0, by third-party trackers seen only in search results [uncertain].",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Sign-in per README: ChatGPT account is recommended (Plus, Pro, Business, Edu or Enterprise plans); API key is also supported with extra setup.",
+    "`codex exec` (alias `e`) runs Codex non-interactively; `--json` (alias `--experimental-json`) prints events to stdout as JSONL.",
+    "JSONL event types in source: thread.started, turn.started, turn.completed, turn.failed, item.started, item.updated, item.completed, error.",
+    "Item types in source: agent_message, reasoning, command_execution, file_change, mcp_tool_call, collab_tool_call, web_search, todo_list, error.",
+    "Usage fields in source: input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, reasoning_output_tokens; no credit or cost field is among them.",
+    "Other `codex exec` flags in source: `--output-last-message`/`-o FILE`, `--output-schema FILE`, `--skip-git-repo-check`, `--ephemeral`, `--ignore-user-config`, `--strict-config`, `--color`, and subcommands `resume [SESSION_ID] [--last] [--all]`, `fork`, `review`.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (governance)]",
+    "In exec mode, stdout carries only the final message (or only JSONL with `--json`); everything else goes to stderr.",
+    "Exec exits with code 1 when a turn fails or is interrupted, and when run outside a Git repository without `--skip-git-repo-check` (message: \"Not inside a trusted directory and --skip-git-repo-check was not specified.\").",
+    "Exec cannot answer approval prompts: source rejects them with \"command execution approval is not supported in exec mode\".",
+    "Top-level commands in source include `login` (with `status`, `--with-api-key` reading from stdin, `--device-auth`, `--with-access-token`), `logout`, `doctor` (\"Diagnose local Codex installation, config, auth, and runtime health.\"), `mcp`, `plugin`, `features`, `update`, `sandbox`, `resume`, `fork`; `app-server`, `remote-control` and `exec-server` are marked experimental.",
+    "The repo's docs/exec.md, docs/authentication.md and docs/config.md are now stubs that point to developers.openai.com/codex/noninteractive, /codex/auth, /codex/config-basic, /codex/config-advanced and /codex/config-reference.",
+    "docs/install.md lists system requirements: macOS 12+, Ubuntu 20.04+/Debian 10+, or Windows 11 via WSL2; Git 2.23+ optional; 4 GB RAM minimum, 8 GB recommended.",
+    "OpenAI's Windows docs are reported to describe native Windows sandbox modes `elevated` (preferred) and `unelevated` (fallback), a Windows 10 version 1809 minimum, and WSL2 as a third route; seen only in search results [uncertain]."
+  ],
+  "recommendations": [
+    "In the providers and models section, describe Codex only through what the attached Harnessify documents say the engine does (doctor, sign-in checks, model lists); put anything else in the engine-gaps list.",
+    "Do not have the desktop app spawn `codex` directly; the locked build has one primary path from app to the Harnessify engine with no AI coding assistant in between.",
+    "If the spec gives install help for Codex, list the npm command and the PowerShell installer for Windows, and link to developers.openai.com/codex rather than restating details that change every few days.",
+    "Record the Codex version the engine was tested against and show the detected version in the doctor view, because stable releases ship roughly weekly and alphas more often.",
+    "Treat token usage from Codex as token counts only; do not promise credit or cost figures from Codex events unless an attached document says the engine supplies them.",
+    "Avoid any spec wording that depends on experimental Codex surfaces (`app-server`, `remote-control`, `exec-server`) or on a `codex mcp-server` command.",
+    "Before the spec is finalised, have a teammate open developers.openai.com/codex/noninteractive, /codex/windows and /codex/changelog in a browser to confirm the items flagged as uncertain here.",
+    "Note in the Windows-first reasoning that Codex's Windows story has changed recently and that the repo's own install page still says WSL2, so the providers screen should surface the engine's doctor result rather than assume Codex works natively."
+  ],
+  "as_of": "2026-12-02 (npm latest 0.173.0; CLI source read from the openai/codex main branch, which may be ahead of 0.173.0)",
+  "sources": [
+    {
+      "title": "openai/codex README.md (official repository)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/README.md",
+      "type": "official-docs",
+      "quote": "We recommend signing into your ChatGPT account to use Codex as part of your Plus, Pro, Business, Edu, or Enterprise plan."
+    },
+    {
+      "title": "openai/codex docs/install.md",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/docs/install.md",
+      "type": "official-docs",
+      "quote": "System requirements: macOS 12+, Ubuntu 20.04+/Debian 10+, or Windows 11 via WSL2; Git 2.23+ optional; 4 GB RAM minimum (8 GB recommended) [paraphrased by fetch tool]"
+    },
+    {
+      "title": "openai/codex docs/exec.md",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/docs/exec.md",
+      "type": "official-docs",
+      "quote": "For information about non-interactive mode, see [this documentation](https://developers.openai.com/codex/noninteractive)."
+    },
+    {
+      "title": "openai/codex docs/authentication.md",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/docs/authentication.md",
+      "type": "official-docs",
+      "quote": "For information about Codex CLI authentication, see this documentation"
+    },
+    {
+      "title": "openai/codex docs/config.md",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/docs/config.md",
+      "type": "official-docs",
+      "quote": "Full configuration reference: https://developers.openai.com/codex/config-reference"
+    },
+    {
+      "title": "npm registry: @openai/codex latest",
+      "url": "https://registry.npmjs.org/@openai/codex/latest",
+      "type": "other",
+      "quote": "\"version\":\"0.173.0\" ... \"engines\":{\"node\":\">=16\"} ... \"bin\":{\"codex\":\"bin/codex.js\"}"
+    },
+    {
+      "title": "npm registry: @openai/codex dist-tags",
+      "url": "https://registry.npmjs.org/-/package/@openai/codex/dist-tags",
+      "type": "other",
+      "quote": "latest 0.173.0; alpha 0.175.0-alpha.4; platform builds for linux-x64, linux-arm64, darwin-x64, darwin-arm64, win32-x64, win32-arm64 [summarised by fetch tool]"
+    },
+    {
+      "title": "openai/codex codex-rs/exec/src/cli.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/exec/src/cli.rs",
+      "type": "repo",
+      "quote": "Print events to stdout as JSONL."
+    },
+    {
+      "title": "openai/codex codex-rs/exec/src/exec_events.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/exec/src/exec_events.rs",
+      "type": "repo",
+      "quote": "\"thread.started\", \"turn.started\", \"turn.completed\", \"turn.failed\", \"item.started\", \"item.updated\", \"item.completed\", \"error\""
+    },
+    {
+      "title": "openai/codex codex-rs/exec/src/lib.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/exec/src/lib.rs",
+      "type": "repo",
+      "quote": "Not inside a trusted directory and --skip-git-repo-check was not specified."
+    },
+    {
+      "title": "openai/codex codex-rs/cli/src/main.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/cli/src/main.rs",
+      "type": "repo",
+      "quote": "Diagnose local Codex installation, config, auth, and runtime health."
+    },
+    {
+      "title": "openai/codex codex-rs/utils/cli/src/shared_options.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/utils/cli/src/shared_options.rs",
+      "type": "repo",
+      "quote": "Select the sandbox policy to use when executing model-generated shell commands."
+    },
+    {
+      "title": "openai/codex codex-rs/utils/cli/src/sandbox_mode_cli_arg.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/utils/cli/src/sandbox_mode_cli_arg.rs",
+      "type": "repo",
+      "quote": "Standard type to use with the `--sandbox` (`-s`) CLI option."
+    },
+    {
+      "title": "openai/codex codex-rs/tui/src/cli.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/tui/src/cli.rs",
+      "type": "repo",
+      "quote": "Configure when the model requires human approval before executing a command."
+    },
+    {
+      "title": "openai/codex CHANGELOG.md",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Fix missing command lifecycle events when unified exec cannot create a process."
+    }
+  ],
+  "current_version": "0.173.0 (npm `latest` dist-tag for @openai/codex, read 2026-12-02; alpha channel at 0.175.0-alpha.4). Release date reported as 2026-12-02 by third-party trackers [uncertain].",
+  "api_surface": [
+    "Install: `npm install -g @openai/codex` (Node >=16 for the launcher), `brew install --cask codex`, or the install.sh / install.ps1 scripts",
+    "`codex --version` for the version shown in a doctor view",
+    "`codex login status` for sign-in checks; `codex login --with-api-key` (key read from stdin); `codex login --device-auth`; `codex logout`",
+    "`codex doctor` for Codex's own install, config, auth and runtime health check",
+    "`codex exec --json [PROMPT]` with JSONL events thread.started, turn.started, turn.completed, turn.failed, item.started, item.updated, item.completed, error",
+    "`codex exec` options: `-m/--model`, `-s/--sandbox read-only|workspace-write|danger-full-access`, `-C/--cd DIR`, `--add-dir DIR`, `--skip-git-repo-check`, `--ephemeral`, `-o/--output-last-message FILE`, `--output-schema FILE`, `-p/--profile`",
+    "`codex exec resume [SESSION_ID] --last` to continue a session",
+    "Usage object on events: input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, reasoning_output_tokens",
+    "Config at `$CODEX_HOME/config.toml` (default location ~/.codex per official docs not opened here [uncertain])",
+    "Which of these the Harnessify engine actually calls is not established by this research; the spec must take that from the attached documents [uncertain]"
+  ],
+  "pitfalls": [
+    "The official docs host developers.openai.com (and the GitHub releases page) could not be opened from this environment; flags and events here come from source on the main branch, which may be ahead of the 0.173.0 release.",
+    "Release cadence is very high (0.173.0 stable with 0.175.0 alphas already published), so any pinned flag or event name can go stale within weeks.",
+    "`--full-auto` is not defined in the exec, shared-options or TUI flag files on main; it appears to have been removed, so scripts using it may fail [uncertain].",
+    "`--json` still carries the alias `--experimental-json`, and item types have grown (collab_tool_call, todo_list); parsers must ignore unknown event and item types rather than fail.",
+    "Third-party mirrors show a different event schema (`turn/started` method style) from the dotted names in OpenAI's source; do not copy event names from mirrors.",
+    "Exec exits 1 outside a Git repository unless `--skip-git-repo-check` is passed, and exits 1 on a failed or interrupted turn.",
+    "Exec mode cannot answer approval prompts; a run whose config requires approval fails rather than waits.",
+    "Windows guidance is inconsistent: README ships a PowerShell installer and npm has win32-x64/arm64 builds, but docs/install.md still says Windows 11 via WSL2; native sandbox modes and the Windows 10 1809 minimum are from search results only [uncertain].",
+    "WSL1 is reported as unsupported since Codex 0.115 because the Linux sandbox moved to bubblewrap [uncertain].",
+    "`codex login --api-key` is deprecated and hidden; the key must be piped on stdin with `--with-api-key`.",
+    "`--profile` now layers `$CODEX_HOME/<name>.config.toml` on the base config; older `[profiles.<name>]` tables in config.toml may no longer behave the same [uncertain].",
+    "Top-level `codex marketplace` no longer parses; marketplace commands live under `codex plugin marketplace`.",
+    "No `mcp-server` command appeared in the top-level subcommand list read from main; do not assume Codex can be run as an MCP server by that name [uncertain].",
+    "The npm package is a Node launcher around a native Rust binary; the original TypeScript CLI was replaced in 2025, so older tutorials and flags from that era do not apply [uncertain].",
+    "Codex usage events report tokens only, with no credit or price figure."
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

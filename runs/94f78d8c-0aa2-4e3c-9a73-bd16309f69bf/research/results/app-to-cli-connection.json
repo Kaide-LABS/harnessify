@@ -1,0 +1,205 @@
+{
+  "summary": "The proven pattern for this build is a two-channel design: spawn the harnessify CLI as a short-lived child process with --json for commands, and observe runs by tailing the append-only JSONL event log by byte offset. The read-only run viewer (roadmap step 1) then needs no process control at all, and the app can crash or restart and re-attach to a run. Process-tree handling must be written per platform: a new process group plus group signal on macOS/Linux, and taskkill /T /F or a Job Object on Windows, where signals only hard-kill, so a graceful cancel has to be an engine-level command rather than a signal. Published tools on coding CLIs keep the engine as a separate process: the Claude Agent SDK and Zed's Agent Client Protocol (ACP) hold a long-lived child speaking newline-delimited JSON over stdio, Codex has a JSON-RPC app-server, and opcode (Tauri 2) requires the claude CLI on PATH and browses its on-disk session history. Embedding ties the engine to the shell's runtime and lifecycle, and MCP is designed for model-invoked tools, so both should be demoted.",
+  "key_findings": [
+    "Node child_process (nodejs.org docs read 2026-12-02): on Windows .bat/.cmd files cannot be launched without a shell. The documented options are spawn with shell set ('not recommended, see DEP0190'), exec, or spawning cmd.exe with the script as an argument.",
+    "Node security release, April 2024 (CVE-2024-27980; slightly older than the 2-year range): on Windows, spawn/spawnSync of a .bat or .cmd without the shell option now fails with EINVAL (release lines 18.x, 20.x, 21.x). An npm-installed CLI is a .cmd shim on Windows, so spawn('harnessify', ...) with shell:false breaks there.",
+    "Node child_process: stdio pipes have limited, platform-specific capacity, and a child that writes more than is consumed blocks. 'exit' can fire while stdio streams are still open; 'close' fires after the streams have closed. windowsHide defaults to false.",
+    "Node child_process/process docs: on Windows SIGINT, SIGTERM and SIGKILL all cause unconditional termination, so no graceful signal can be delivered to a child. subprocess.kill() does not kill grandchildren ('On Linux, child processes of child processes will not be terminated when attempting to kill their parent'). subprocess.killed only means a signal was sent, not that the process ended.",
+    "Node child_process options.detached: on non-Windows the child becomes leader of a new process group and session; on Windows a detached child can outlive the parent and gets its own console window.",
+    "Process-tree kill, as documented by execa (main-branch docs read 2026-12-02): terminating a subprocess signals only that subprocess by default; killDescendants spawns it in its own process group on Unix and signals the group, and uses taskkill on Windows. forceKillAfterDelay defaults to 5 seconds and is a no-op on Windows.",
+    "Microsoft docs: taskkill /t 'Ends the specified process and any child processes started by it' and /f forces termination. tree-kill's README (last security fix 2019, older than the range) uses 'taskkill /pid PID /T /F' on Windows, 'pgrep -P' on macOS and ps --ppid on Linux.",
+    "Windows Job Objects (Microsoft docs): children created with CreateProcess join the parent's job by default, and with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE 'closing the last job object handle terminates all associated processes'. Nested jobs need Windows 8 or later.",
+    "Tauri v2 sidecars (tauri-docs v2 branch): binaries are declared in bundle.externalBin and need a -<target-triple> suffix. They are spawned via tauri-plugin-shell (Rust app.shell().sidecar(name).spawn(), with stdout arriving as CommandEvent::Stdout; JS Command.sidecar). Capabilities (shell:allow-execute / shell:allow-spawn) list the allowed args, with regex validators for dynamic ones.",
+    "Tauri's Node-sidecar guide packages the Node app into a self-contained binary with pkg ('any other tool that can compile JavaScript or Typescript into a binary application will work') so the end user needs no Node install.",
+    "tauri-plugin-shell source (plugins-workspace v2 branch, read 2026-12-02): set_process_group spawns into 'a new process group (POSIX) or job object (Windows)'; kill uses killpg(SIGKILL) or job.terminate(). kill_on_drop defaults to false, and JS-spawned processes are killed by the plugin when the app exits.",
+    "Electron utilityProcess.fork (electron main docs): creates a child with Node.js and MessagePorts via Chromium's Services API, only after app ready. stdio covers stdout/stderr only; setting stdin to anything other than ignore is unsupported. kill() sends SIGTERM on POSIX and terminates on Windows.",
+    "Electron: with the runAsNode fuse disabled, child_process.fork throws. Of exec, spawn and execFile, only execFile can run a binary inside an ASAR archive, so spawned binaries or scripts must be unpacked (app.asar.unpacked).",
+    "Node fs.watch caveats: 'not 100% consistent across platforms', unreliable or impossible on network filesystems and some virtualised hosts. On Linux/macOS it watches the inode, so a deleted and recreated file is no longer watched; the filename argument is not guaranteed. fs.watchFile is stat polling with a 5007 ms default interval.",
+    "chokidar README (read 2026-12-02): current major is v6 (Oct 2026) and requires Node.js 22.22 or newer. It uses native fs.watch by default with a polling backend for network filesystems; awaitWriteFinish holds events until file size is stable.",
+    "MCP spec 2025-11-25, stdio transport: 'The client launches the MCP server as a subprocess'; messages are newline-delimited and must not contain embedded newlines; the server must not write non-MCP output to stdout and may log to stderr. Shutdown is close stdin, then SIGTERM, then SIGKILL.",
+    "MCP spec 2025-11-25, tools: 'Tools in MCP are designed to be model-controlled, meaning that the language model can discover and invoke tools', which is a different purpose from a GUI driving an engine deterministically.",
+    "Claude Code headless docs (read 2026-12-02): claude -p --output-format stream-json emits 'newline-delimited JSON for real-time streaming'; --resume takes a session ID or the path to a session .jsonl transcript. On SIGTERM it exits with code 143 and terminates the process tree of any running Bash command.",
+    "Claude Agent SDK (TypeScript) is a wrapper around a spawned CLI subprocess: it bundles a native Claude Code binary as an optional dependency and offers pathToClaudeCodeExecutable, spawnClaudeCodeProcess, a stderr callback, interrupt() and close() ('terminate the underlying process').",
+    "opcode (getAsterisk/opcode, a GUI for Claude Code) is built with Tauri 2, React 18 + TypeScript and Rust. It requires the Claude Code CLI on PATH and browses sessions from ~/.claude/projects/, i.e. it reads the CLI's on-disk session files rather than embedding the engine.",
+    "Zed's Agent Client Protocol: 'built on JSON-RPC', 'all communication happens over stdin/stdout'; the editor 'boots the agent sub-process on demand'; agents stream updates as notifications and send requests back to the editor to 'request permissions for a tool call'.",
+    "Codex app-server README (openai/codex main) lists 'local stdio desktop sessions (Codex Desktop)' among its clients, and approvals are server-initiated requests (item/commandExecution/requestApproval, answered accept/decline/cancel).",
+    "[uncertain] Codex app-server is reported to speak JSON-RPC 2.0 as JSONL over stdio by default, and OpenAI's 4 Feb 2026 post 'Unlocking the Codex harness' reportedly says the web app, CLI, IDE extension and macOS app share it and that an earlier MCP-server approach was dropped. Both pages were blocked by the proxy; this comes from search summaries only.",
+    "[uncertain] OpenCode's own client/server design (opencode serve as an HTTP server with an event stream) could not be opened. Only its README was read, which confirms a beta desktop app for macOS, Windows and Linux in the anomalyco/opencode repo.",
+    "[uncertain] vercel/pkg, used in Tauri's Node-sidecar guide, is believed to be archived, with Node's single-executable applications or a maintained fork as alternatives. This was not verified in this session."
+  ],
+  "recommendations": [
+    "Choose 'spawn the CLI with --json and follow the event log' as the single primary path. Specify two channels: a command channel (one short-lived child per command, stdout parsed as JSON, exit code checked) and an observation channel (tail the run's JSONL log). State that the app, not an AI assistant, issues every command.",
+    "Build roadmap step 1 (read-only run viewer) on the observation channel only, with no spawning. This is the opcode pattern of reading the CLI's on-disk session files, and it keeps step 1 free of process-control risk.",
+    "Specify the tail algorithm: keep a byte offset per log and read only [offset, size). Split on \\n and buffer the trailing partial line until its newline arrives. Decode UTF-8 with a streaming decoder, parse each line in try/catch, and show unparseable lines as a warning rather than crashing. Reset if size drops below the offset.",
+    "Trigger tail reads from a watcher on the parent directory plus a polling fallback timer, because fs.watch is inconsistent across platforms, loses recreated files on Linux/macOS and fails on network drives. Never rely on the watcher alone.",
+    "Never spawn through a shell. Launch the engine as a known Node executable plus the CLI's JS entry file, or as a packaged sidecar binary, with shell:false, windowsHide:true and an argument array. This avoids the Windows .cmd EINVAL failure, DEP0190 and argument injection from prompt text or file paths.",
+    "Pass user prompts and file paths by argument array, stdin or a temp file as the attached CLI docs allow. If the docs name no safe input channel for long prompts, record it as an engine gap.",
+    "Always drain both stdout and stderr of every child, cap the buffered size, and finalise results on 'close' rather than 'exit'. Treat stderr as a diagnostic log, not as an error signal.",
+    "Specify cancel in two tiers. Tier 1 is the engine's own cancel/resume command, if the attached documents define one; otherwise list graceful cancel as an engine gap. Tier 2 is a forced tree kill: on macOS/Linux spawn in a new process group, signal the group with SIGTERM, then SIGKILL after about 5 seconds; on Windows use a Job Object with kill-on-close, or taskkill /PID <pid> /T /F.",
+    "State plainly that Windows has no graceful signal: SIGTERM and SIGINT from Node are hard kills there. Resumability after a forced stop therefore depends on the engine's on-disk state, which must be cited from the attached documents or logged as a gap.",
+    "Decide and document run ownership: either runs die with the app (kill-on-close job or process group, simplest) or runs outlive the app and are re-attached through the log. If the second is wanted, the engine must expose a run identifier and liveness marker (pid or lock file); list that as an engine gap unless an attached document already says so.",
+    "If the stack section picks Tauri, ship the engine as a sidecar declared in externalBin with target-triple names, drive it from Rust with tauri-plugin-shell using its process-group/job-object option, and lock sidecar arguments down in capabilities. If it picks Electron, spawn from the main process only, keep the engine outside the ASAR archive, and never expose spawn to the renderer.",
+    "Demote 'embed the engine' with these reasons: no library API is evidenced unless an attached document shows one; it couples the engine to the shell's Node version (the engine needs Node 22+) and to the app's crash and exit lifecycle; Electron's utilityProcess has no stdin; and in Tauri there is no Node runtime to embed into, so a sidecar process is needed anyway.",
+    "Demote 'MCP server over stdio' with these reasons: MCP tools are defined as model-controlled; long runs fit request timeouts and cancellation semantics poorly; and an MCP path duplicates the CLI surface. Keep MCP for the Kiroween story (Kiro calling harnessify), not as the app's transport.",
+    "Add a version handshake: on startup run the CLI's version or doctor command (as named in the attached docs), refuse or warn on an unsupported engine version, and make the event reader ignore unknown event types and fields so newer engines do not break older apps.",
+    "Avoid these: shell:true or string-concatenated commands; killing only the top PID; assuming subprocess.killed means the process exited; using fs.watchFile's 5 s default as the only live-update mechanism; and parsing human-readable CLI output instead of --json.",
+    "[uncertain] If a Node sidecar binary is used, check pkg's maintenance status before naming it in the spec; Node single-executable applications or a maintained fork may be the safer choice."
+  ],
+  "as_of": "2026-12-02 (Node.js, Electron, Tauri, execa, chokidar and Claude Code docs as published on that date; MCP specification 2025-11-25; Node security release April 2024)",
+  "sources": [
+    {
+      "title": "Node.js documentation: Child process",
+      "url": "https://nodejs.org/api/child_process.html",
+      "type": "official-docs",
+      "quote": "On Linux, child processes of child processes will not be terminated when attempting to kill their parent."
+    },
+    {
+      "title": "Node.js April 2024 security releases (CVE-2024-27980)",
+      "url": "https://nodejs.org/en/blog/vulnerability/april-2024-security-releases-2",
+      "type": "official-docs",
+      "quote": "Node.js will now error with EINVAL if a .bat or .cmd file is passed to child_process.spawn and child_process.spawnSync without the shell option set."
+    },
+    {
+      "title": "Node.js documentation: Process (Signal events)",
+      "url": "https://nodejs.org/api/process.html",
+      "type": "official-docs",
+      "quote": "Sending SIGINT, SIGTERM, and SIGKILL will cause the unconditional termination of the target process"
+    },
+    {
+      "title": "Node.js documentation: File system (fs.watch caveats, fs.watchFile)",
+      "url": "https://nodejs.org/api/fs.html",
+      "type": "official-docs",
+      "quote": "The fs.watch API is not 100% consistent across platforms, and is unavailable in some situations."
+    },
+    {
+      "title": "execa docs: Termination",
+      "url": "https://raw.githubusercontent.com/sindresorhus/execa/main/docs/termination.md",
+      "type": "repo",
+      "quote": "On Windows, this uses taskkill, which terminates the process tree tracked by the OS."
+    },
+    {
+      "title": "execa docs: Windows",
+      "url": "https://raw.githubusercontent.com/sindresorhus/execa/main/docs/windows.md",
+      "type": "repo",
+      "quote": "Only few signals work on Windows with Node.js: SIGTERM, SIGKILL, SIGINT and SIGQUIT."
+    },
+    {
+      "title": "tree-kill README",
+      "url": "https://raw.githubusercontent.com/pkrumins/node-tree-kill/master/README.md",
+      "type": "repo",
+      "quote": "For Windows, this uses 'taskkill /pid PID /T /F' to kill the process tree."
+    },
+    {
+      "title": "Microsoft Docs: taskkill",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/windowsserverdocs/main/WindowsServerDocs/administration/windows-commands/taskkill.md",
+      "type": "official-docs",
+      "quote": "Ends the specified process and any child processes started by it."
+    },
+    {
+      "title": "Microsoft Docs: Job Objects",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/ProcThread/job-objects.md",
+      "type": "official-docs",
+      "quote": "closing the last job object handle terminates all associated processes and then destroys the job object itself."
+    },
+    {
+      "title": "Tauri v2 docs: Embedding External Binaries (sidecar)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/sidecar.mdx",
+      "type": "official-docs",
+      "quote": "binaries/my-sidecar requires src-tauri/binaries/my-sidecar-x86_64-unknown-linux-gnu on Linux"
+    },
+    {
+      "title": "Tauri v2 docs: Node.js as a sidecar",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/learn/sidecar-nodejs.mdx",
+      "type": "official-docs",
+      "quote": "For this we use the pkg tool, but any other tool that can compile JavaScript or Typescript into a binary application will work."
+    },
+    {
+      "title": "tauri-plugin-shell source: process/mod.rs (v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/src/process/mod.rs",
+      "type": "repo",
+      "quote": "Configures the command to spawn in a new process group (POSIX) or job object (Windows)."
+    },
+    {
+      "title": "Electron docs: utilityProcess",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/utility-process.md",
+      "type": "official-docs",
+      "quote": "creates a child process with Node.js and Message ports enabled."
+    },
+    {
+      "title": "Electron docs: Fuses (runAsNode)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/fuses.md",
+      "type": "official-docs",
+      "quote": "With this fuse disabled, child_process.fork throws, as it depends on this environment variable to function."
+    },
+    {
+      "title": "Electron docs: ASAR Archives",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/asar-archives.md",
+      "type": "official-docs",
+      "quote": "As a workaround, you can leave various files unpacked using the --unpack option."
+    },
+    {
+      "title": "chokidar README",
+      "url": "https://raw.githubusercontent.com/paulmillr/chokidar/main/README.md",
+      "type": "repo",
+      "quote": "Version 6 requires Node.js 22.22 or newer."
+    },
+    {
+      "title": "MCP specification 2025-11-25: Transports",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2025-11-25/basic/transports.mdx",
+      "type": "official-docs",
+      "quote": "The server MUST NOT write anything to its stdout that is not a valid MCP message."
+    },
+    {
+      "title": "MCP specification 2025-11-25: Lifecycle",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2025-11-25/basic/lifecycle.mdx",
+      "type": "official-docs",
+      "quote": "Implementations SHOULD establish timeouts for all sent requests, to prevent hung connections and resource exhaustion."
+    },
+    {
+      "title": "MCP specification 2025-11-25: Tools",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2025-11-25/server/tools.mdx",
+      "type": "official-docs",
+      "quote": "Tools in MCP are designed to be model-controlled, meaning that the language model can discover and invoke tools"
+    },
+    {
+      "title": "Claude Code docs: Run Claude Code programmatically (headless)",
+      "url": "https://code.claude.com/docs/en/headless.md",
+      "type": "official-docs",
+      "quote": "stream-json: newline-delimited JSON for real-time streaming"
+    },
+    {
+      "title": "Claude Agent SDK reference: TypeScript",
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md",
+      "type": "official-docs",
+      "quote": "Pre-warms the CLI subprocess by spawning it and completing the initialize handshake before a prompt is available."
+    },
+    {
+      "title": "opcode README (getAsterisk/opcode)",
+      "url": "https://raw.githubusercontent.com/getAsterisk/opcode/main/README.md",
+      "type": "repo",
+      "quote": "Built with Tauri 2, it provides a beautiful GUI for managing your Claude Code sessions"
+    },
+    {
+      "title": "Agent Client Protocol: Architecture",
+      "url": "https://raw.githubusercontent.com/agentclientprotocol/agent-client-protocol/main/docs/get-started/architecture.mdx",
+      "type": "official-docs",
+      "quote": "all communication happens over stdin/stdout."
+    },
+    {
+      "title": "Codex app-server README (openai/codex)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/app-server/README.md",
+      "type": "repo",
+      "quote": "local stdio desktop sessions (Codex Desktop)"
+    },
+    {
+      "title": "OpenCode README (anomalyco/opencode)",
+      "url": "https://raw.githubusercontent.com/sst/opencode/dev/README.md",
+      "type": "repo",
+      "quote": "OpenCode is also available as a desktop application."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

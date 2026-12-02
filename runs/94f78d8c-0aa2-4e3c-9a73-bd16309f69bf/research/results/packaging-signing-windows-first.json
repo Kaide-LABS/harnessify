@@ -1,0 +1,208 @@
+{
+  "summary": "For a Windows-first open-source desktop app, no current option gives instant Microsoft SmartScreen trust for a directly downloaded installer: Microsoft states that OV, EV and Azure Artifact Signing (formerly Trusted Signing) all build reputation over time. The cheapest paid Windows route is Artifact Signing at about $9.99/month, but individual developers must be in the USA or Canada; Microsoft also points qualifying open-source projects to SignPath Foundation for free signing. macOS has no free route to a warning-free install: Developer ID signing plus notarisation needs the 99 USD/year Apple Developer Program, otherwise users must approve the app in System Settings > Privacy & Security. Linux needs no paid certificate; signing there is optional GPG. A team with no paid certificates can still ship unsigned or ad-hoc-signed builds with documented first-run steps, checksums and GitHub artifact attestations, then add SignPath or Artifact Signing later.",
+  "key_findings": [
+    "SmartScreen (Microsoft Learn, ms.date 05/04/2026): it evaluates publisher reputation and file-hash reputation. Building it 'can take several weeks and hundreds of clean installs from a wide audience', and there is no manual submission route for consumer endpoints.",
+    "EV certificates (Microsoft Learn, ms.date 04/20/2026): 'EV-signed files now go through the same reputation-building process as OV certificates'; the instant bypass 'was removed in 2024'. Tauri's v2 Windows signing page says the same.",
+    "Windows signing prices per Microsoft Learn (04/20/2026): Azure Artifact Signing 'Approximately $9.99/month'; OV 'Typically $150-300/year'; EV '$400+/year'; self-signed is free but 'will trigger a strong SmartScreen block'; unsigned is 'Not recommended for public distribution'.",
+    "Artifact Signing eligibility (quickstart, ms.date 05/21/2026): 'Individual developers must be located in the United States or Canada.' Organisations are eligible in the US, Canada, EU, UK, Australia, New Zealand, Japan, South Korea, Singapore, Switzerland, Norway and Israel. The 04/20/2026 options page lists only USA, Canada, EU and UK for organisations, so the two Microsoft pages disagree on the organisation list.",
+    "Artifact Signing FAQ: it 'doesn't issue Extended Validation (EV) certificates', billing is not pro rata, and it integrates with SignTool, PowerShell, GitHub Actions or its SDK. It needs no hardware token.",
+    "Artifact Signing Basic tier quota of 5,000 signatures/month [uncertain]: this came from a search snippet; the Azure pricing page could not be opened.",
+    "Traditional CA certificates: the CA/Browser Forum Code Signing Baseline Requirements v3.11.0 (16 June 2026) state 'For Code Signing Certificates issued on or after March 1st, 2026, the validity period MUST NOT exceed 460 days.' Since 1 June 2023 the subscriber private key must be generated, stored and used in a hardware crypto module, so a plain .pfx file in CI is no longer possible for new public certificates. The previous maximum of 39 months is [uncertain] (search snippet only).",
+    "Free Windows signing for open source: Microsoft Learn says SignPath Foundation 'offers free code signing for qualifying open-source projects' with 'OV-level certificate signing through a managed pipeline'. A participating project's policy file carries the attribution 'Free code signing provided by SignPath.io, certificate by SignPath Foundation' and names committer/reviewer and signing-approver roles.",
+    "SignPath Foundation detailed conditions [uncertain]: signpath.org/terms could not be opened. Search snippets say an OSI-approved licence, a public repository, fully automated builds from the repository, multi-factor authentication for all team members, SignPath Foundation shown as publisher, and no security-testing tools.",
+    "Microsoft Store: developer registration has 'no registration fees for either account type' (ms.date 9/17/2025). MSIX packages are signed free by Microsoft and show no SmartScreen warnings, but for MSI/EXE submissions 'you are responsible for Authenticode signing your installer'.",
+    "Tauri and the Microsoft Store: 'Currently Tauri only generates EXE and MSI installers', and the linked installer 'must be offline, handle auto-updates and be code signed'. The Store therefore does not remove the need for a certificate with Tauri.",
+    "Windows without signing (Tauri v2 docs): signing 'is not required to execute your application on Windows', but Windows 11 Smart App Control 'blocks unknown unsigned apps even if they weren't downloaded from the browser'. Microsoft adds that Smart App Control 'will block execution of unsigned files unless the file has a positive reputation'.",
+    "Tauri v2 Windows installer formats: NSIS '-setup.exe' and WiX '.msi'. MSI 'can only be created on Windows'; NSIS can be cross-compiled 'with caveats' as 'a last resort'. NSIS installs for the current user by default (no administrator rights).",
+    "Tauri v2 WebView2 install modes and added size: downloadBootstrapper (default, 0 MB), embedBootstrapper (about 1.8 MB), offlineInstaller (about 127 MB), fixedVersion (about 180 MB).",
+    "Tauri v2 Windows signing methods: certificateThumbprint with digestAlgorithm and timestampUrl, a custom bundle > windows > signCommand, Azure Key Vault via relic, and Azure Artifact Signing via artifact-signing-cli with AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and AZURE_TENANT_ID.",
+    "Electron equivalent: electron-builder's default Windows target is nsis and it has a built-in Azure Trusted Signing mode (signtool /dlib, default timestamp http://timestamp.acs.microsoft.com). Electron's own docs recommend Electron Forge with @electron/osx-sign, @electron/notarize and @electron/windows-sign.",
+    "Electron's code-signing tutorial is out of date on one point: it says Microsoft requires an EV certificate since June 2023 or Windows treats the app as unsigned. Microsoft's 2026 pages contradict this, so the spec should follow Microsoft.",
+    "macOS cost: 'The Apple Developer Program is 99 USD per membership year'. Fee waivers are only for 'Eligible nonprofit organizations, accredited educational institutions, and government entities'. Tauri docs say that on the free plan 'you will not be able to notarize your application and it will still show up as not verified'.",
+    "macOS signing rules: outside the App Store a 'Developer ID Application' certificate is needed, only the Account Holder can create it, and 'Notarization is required when using a Developer ID Application certificate'. Signing must run on an Apple device, and a DMG is built on a Mac.",
+    "macOS without paying: Tauri supports ad-hoc signing with the pseudo-identity '-', useful on Apple Silicon 'where code-signing is required for all apps from the Internet'. It does not remove the Privacy & Security approval step, and an unsigned browser download can show 'a warning that your application is broken and can not be started'.",
+    "macOS Gatekeeper (Apple, 6 August 2024): in macOS Sequoia users 'will no longer be able to Control-click to override Gatekeeper' and must 'visit System Settings > Privacy & Security'.",
+    "macOS membership lapse: 'If your membership expires, users can still download, install, and run your applications that are signed with Developer ID', but new certificates for updates need an active membership.",
+    "Linux formats in Tauri v2 docs: AppImage, Debian package, RPM, Snapcraft, AUR and Flatpak (Flathub). The deb declares libwebkit2gtk-4.1-0 and libgtk-3-0. Build 'using the oldest base system you intend to support' (Ubuntu 22.04 or Debian 12 given as examples) because of glibc compatibility.",
+    "Linux format details: an AppImage grows 'from the 2-6 MB range to 70+ MB', and ARM AppImages 'can only be built on ARM devices or emulators'. Snap needs an UbuntuOne account and a registered name, with core22 and strict confinement in the example. The Flatpak guide targets GNOME runtime 51 and goes through Flathub review.",
+    "Linux signing: 'artifact signing is not required for your application to be deployed on Linux'. AppImage can be GPG-signed (SIGN=1, SIGN_KEY, APPIMAGETOOL_SIGN_PASSPHRASE), but 'AppImage does not validate the signature, so you can't rely on it'. RPM signing uses TAURI_SIGNING_RPM_KEY and TAURI_SIGNING_RPM_KEY_PASSPHRASE. The Tauri docs give no deb signing step.",
+    "Free provenance: GitHub artifact attestations for public repositories use the Sigstore Public Good Instance, provide 'SLSA v1.0 Build Level 2' and are checked with 'gh attestation verify', but are 'not a guarantee that an artifact is secure'. They do not affect SmartScreen or Gatekeeper.",
+    "Tauri updater signing is separate from operating-system signing and is free: 'Tauri's updater needs a signature to verify that the update is from a trusted source. This cannot be disabled.' Keys come from 'tauri signer generate' and are supplied through TAURI_SIGNING_PRIVATE_KEY.",
+    "Stack Overflow: a site-restricted search for SmartScreen and code-signing questions returned no Stack Overflow pages, so no forum source was used."
+  ],
+  "recommendations": [
+    "Write the packaging and signing sections as a design the teammate follows later, with every price and eligibility rule dated (April-June 2026 Microsoft pages, CA/B Forum v3.11.0). Publishing stays on the out-of-scope list.",
+    "Windows installer: specify a per-user NSIS -setup.exe as the primary artefact, because it needs no administrator rights. Treat MSI as optional and note it must be built on a Windows runner. Use the default WebView2 downloadBootstrapper, or embedBootstrapper (about 1.8 MB) for offline-tolerant installs, if Tauri is chosen.",
+    "Windows signing: describe three tiers. Tier 0 is unsigned builds with a documented 'More info > Run anyway' step, published SHA-256 checksums and GitHub artifact attestations. Tier 1 is a SignPath Foundation application, free for open source. Tier 2 is Azure Artifact Signing at about $9.99/month, only if a team member or organisation meets the regional identity-validation rules.",
+    "State plainly in the spec that no option removes SmartScreen prompts immediately, and that reputation depends on keeping one signing identity across releases. Do not specify an EV certificate; Microsoft says it no longer changes SmartScreen behaviour and it costs $400+/year.",
+    "State that Windows 11 Smart App Control may block unsigned builds outright, so Tier 0 is acceptable for the hackathon demo and early testers but not for general release.",
+    "Do not present the Microsoft Store as a way to skip signing for a Tauri build: Tauri ships EXE/MSI there and the installer must already be code-signed and use the offline WebView2 installer. Mark the Store as a later, optional channel.",
+    "macOS: budget 99 USD/year for Developer ID plus notarisation as the only warning-free route. Until then, specify ad-hoc signing (identity '-') and document the System Settings > Privacy & Security approval step for macOS 15 and later. Build on macOS runners and ship a DMG.",
+    "Linux: ship AppImage and .deb first, with .rpm as a low-cost addition. Build on Ubuntu 22.04 to keep the glibc floor low. List Flatpak/Flathub, Snap and AUR as later channels. GPG-sign the RPM and AppImage only as an optional extra, and say that AppImage signatures are not checked automatically.",
+    "Keep operating-system code signing and update signing as two separate sections. If Tauri is chosen, the updater's own signing key is mandatory and free; Artifact Signing or SignPath is still needed for SmartScreen.",
+    "Keep all signing secrets (Azure client secret, Apple app-specific password or API key, GPG and updater private keys) in CI secret storage only, never in the repository or the app's config editor.",
+    "If the stack section picks Electron instead, name electron-builder (default nsis target, built-in Azure Trusted Signing mode) or Electron Forge. Do not repeat the Electron tutorial's claim that an EV certificate is required."
+  ],
+  "as_of": "2026-12-02. Microsoft Learn pages are dated 04/20/2026, 05/04/2026 and 05/21/2026; the Microsoft Store account page 9/17/2025; CA/B Forum Code Signing Baseline Requirements v3.11.0 dated 16 June 2026; the Apple Gatekeeper notice 6 August 2024; Tauri v2 docs and electron-builder source as on their default branches on 2026-12-02.",
+  "sources": [
+    {
+      "title": "Microsoft Learn source: Code signing options for Windows app developers (ms.date 04/20/2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/windows-dev-docs/docs/hub/apps/package-and-deploy/code-signing-options.md",
+      "type": "official-docs",
+      "quote": "EV-signed files now go through the same reputation-building process as OV certificates."
+    },
+    {
+      "title": "Microsoft Learn source: SmartScreen reputation for Windows app developers (ms.date 05/04/2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/windows-dev-docs/docs/hub/apps/package-and-deploy/smartscreen-reputation.md",
+      "type": "official-docs",
+      "quote": "Smart App Control will block execution of unsigned files unless the file has a positive reputation."
+    },
+    {
+      "title": "Microsoft Learn source: Artifact Signing quickstart (ms.date 05/21/2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/quickstart.md",
+      "type": "official-docs",
+      "quote": "Individual developers must be located in the United States or Canada."
+    },
+    {
+      "title": "Microsoft Learn source: Artifact Signing FAQ",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/faq.yml",
+      "type": "official-docs",
+      "quote": "Artifact Signing doesn't issue Extended Validation (EV) certificates."
+    },
+    {
+      "title": "Microsoft Learn source: Open a developer account (Microsoft Store, ms.date 9/17/2025)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/windows-dev-docs/docs/hub/apps/publish/partner-center/open-a-developer-account.md",
+      "type": "official-docs",
+      "quote": "there are no registration fees for either account type"
+    },
+    {
+      "title": "CA/Browser Forum Code Signing Baseline Requirements v3.11.0 (16 June 2026)",
+      "url": "https://raw.githubusercontent.com/cabforum/code-signing/main/docs/CSBR.md",
+      "type": "official-docs",
+      "quote": "For Code Signing Certificates issued on or after March 1st, 2026, the validity period MUST NOT exceed 460 days."
+    },
+    {
+      "title": "Tauri v2 docs source: Windows Code Signing",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/windows.mdx",
+      "type": "official-docs",
+      "quote": "Since 2024, an EV Certificate no longer gives your app an immediate reputation with Microsoft SmartScreen."
+    },
+    {
+      "title": "Tauri v2 docs source: Windows Installer",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/windows-installer.mdx",
+      "type": "official-docs",
+      "quote": "By default the installer will install your application for the current user only."
+    },
+    {
+      "title": "Tauri v2 docs source: Microsoft Store",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/microsoft-store.mdx",
+      "type": "official-docs",
+      "quote": "The installer linked in the Microsoft Installer must be offline, handle auto-updates and be code signed."
+    },
+    {
+      "title": "Tauri v2 docs source: macOS Code Signing",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/macos.mdx",
+      "type": "official-docs",
+      "quote": "you will not be able to notarize your application and it will still show up as not verified when opening the app."
+    },
+    {
+      "title": "Tauri v2 docs source: DMG",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/dmg.mdx",
+      "type": "official-docs",
+      "quote": "To create an Apple Disk Image for your app you can use the Tauri CLI and run the `tauri build` command in a Mac computer"
+    },
+    {
+      "title": "Tauri v2 docs source: Linux Code Signing",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/linux.mdx",
+      "type": "official-docs",
+      "quote": "AppImage does not validate the signature, so you can't rely on it to check whether the file has been tampered with or not."
+    },
+    {
+      "title": "Tauri v2 docs source: Distribute overview",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/index.mdx",
+      "type": "official-docs",
+      "quote": "Signing is required on most platforms. See the documentation for each platform for more information."
+    },
+    {
+      "title": "Tauri v2 docs source: AppImage",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/appimage.mdx",
+      "type": "official-docs",
+      "quote": "you should carefully use it as the file size grows from the 2-6 MB range to 70+ MB."
+    },
+    {
+      "title": "Tauri v2 docs source: Debian",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/debian.mdx",
+      "type": "official-docs",
+      "quote": "using the oldest base system you intend to support that also provides Tauri v2's required WebKitGTK 4.1 packages"
+    },
+    {
+      "title": "Tauri v2 docs source: RPM",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/rpm.mdx",
+      "type": "official-docs",
+      "quote": "Tauri allows you to sign the package with the key you have in your system during the build process."
+    },
+    {
+      "title": "Tauri v2 docs source: Snapcraft",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/snapcraft.mdx",
+      "type": "official-docs",
+      "quote": "Go to the Snapcraft website and register an App name."
+    },
+    {
+      "title": "Tauri v2 docs source: Flatpak",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/flatpak.mdx",
+      "type": "official-docs",
+      "quote": "Your app will now enter the review process in which you may be asked to make changes to your project."
+    },
+    {
+      "title": "Tauri v2 docs source: Updater plugin",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/updater.mdx",
+      "type": "official-docs",
+      "quote": "Tauri's updater needs a signature to verify that the update is from a trusted source. This cannot be disabled."
+    },
+    {
+      "title": "Apple Developer Program: What's included",
+      "url": "https://developer.apple.com/programs/whats-included/",
+      "type": "official-docs",
+      "quote": "The Apple Developer Program is 99 USD per membership year, or in local currency where available."
+    },
+    {
+      "title": "Apple Developer Support: Developer ID",
+      "url": "https://developer.apple.com/support/developer-id/",
+      "type": "official-docs",
+      "quote": "If your membership expires, users can still download, install, and run your applications that are signed with Developer ID."
+    },
+    {
+      "title": "Apple Developer News: Updates to runtime protection in macOS Sequoia (6 August 2024)",
+      "url": "https://developer.apple.com/news/?id=saqachfa",
+      "type": "official-docs",
+      "quote": "users will no longer be able to Control-click to override Gatekeeper when opening software that isn't signed correctly or notarized"
+    },
+    {
+      "title": "Electron docs source: Code Signing tutorial",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/code-signing.md",
+      "type": "official-docs",
+      "quote": "Electron Forge is the recommended way to sign your app as well as your Squirrel.Windows and WiX MSI installers."
+    },
+    {
+      "title": "electron-builder source: winOptions.ts",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/src/options/winOptions.ts",
+      "type": "repo",
+      "quote": "The `signtool /dlib` Azure Trusted Signing integration was introduced in `toolsets.winCodeSign: 1.3.0`."
+    },
+    {
+      "title": "GitHub Docs source: Artifact attestations",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/actions/concepts/security/artifact-attestations.md",
+      "type": "official-docs",
+      "quote": "Artifact attestations by itself provides SLSA v1.0 Build Level 2."
+    },
+    {
+      "title": "Netcatty CODE_SIGNING_POLICY.md (example of a SignPath Foundation participant's policy)",
+      "url": "https://raw.githubusercontent.com/binaricat/Netcatty/main/CODE_SIGNING_POLICY.md",
+      "type": "repo",
+      "quote": "Free code signing provided by SignPath.io, certificate by SignPath Foundation"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

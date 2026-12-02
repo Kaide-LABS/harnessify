@@ -1,0 +1,196 @@
+{
+  "summary": "Treat every string that comes from the engine (model output, fetched research text, diffs, logs, Markdown, file names, provider names) as hostile data and defend in layers, because the Electron docs say cross-site scripting has a higher impact in a desktop shell than in a browser. Layer 1: render as text by default (framework text nodes or textContent), and render Markdown only through a renderer that escapes raw HTML and filters URL schemes (react-markdown 10 does both by default), with rehype-sanitize or DOMPurify as the last step for any HTML that must be shown. Layer 2: ship a strict content security policy with no remote origins at all, so injected markup can neither run script nor fetch remote images, fonts or frames. Layer 3: keep the web view unprivileged (Electron: context isolation, sandbox, no Node integration, one narrow preload method per action, sender validation, custom protocol instead of file://; Tauri: per-window capabilities, the isolation pattern, scoped opener permissions), block all in-app navigation and new windows, and open only user-confirmed http/https links in the system browser. Layer 4: never interpret terminal control sequences or bidirectional control characters from logs and diffs; convert colour codes to styled spans at most, strip the rest, and show hidden characters visibly so text cannot spoof the interface.",
+  "key_findings": [
+    "Electron's security tutorial (main branch, read 2026-12-02) says 'displaying arbitrary content from untrusted sources poses a severe security risk that Electron is not intended to handle' and that common web vulnerabilities 'have a higher security impact on Electron applications'. This is why untrusted engine text must never reach an HTML sink in a privileged renderer.",
+    "The Electron security checklist has 20 items. The ones that matter here are: 3 'Enable context isolation in all renderers', 4 'Enable process sandboxing', 7 'Define a Content-Security-Policy and use restrictive rules (i.e. script-src 'self')', 13 'Disable or limit navigation', 14 'Disable or limit creation of new windows', 15 'Do not use shell.openExternal with untrusted content', 17 'Validate the sender of all IPC messages', 18 'Avoid usage of the file:// protocol and prefer usage of custom protocols', 19 'Check which fuses you can change', 20 'Do not expose Electron APIs to untrusted web content'.",
+    "Electron defaults: context isolation has been the default since 12.0.0 and renderer sandboxing since 20.0.0. The sandbox doc adds 'Sandboxing is also disabled whenever Node.js integration is enabled in the renderer', and a sandboxed preload gets no Node built-in modules. The timelines doc states Electron 41 = Chromium M146 and Electron 42 = M148, and that the latest three stable majors are supported.",
+    "Electron preload rule: exposing ipcRenderer.send directly is unsafe because it 'directly exposes a powerful API without any kind of argument filtering'; expose one method per IPC message. For sender checks the docs say 'Use the origin, not the URL: about:blank, blob: and sandboxed documents have URLs that do not identify who controls them.'",
+    "Electron navigation and link APIs: 'will-navigate' is 'Emitted when a user or the page wants to start navigation on the main frame' and event.preventDefault() stops it; 'will-frame-navigate' also fires for subframes; setWindowOpenHandler returning { action: 'deny' } cancels the new window, and unrecognised return values behave like deny. The docs warn 'When openExternal is used with untrusted content, it can be leveraged to execute arbitrary commands', and the shell module 'will not function in a sandboxed renderer', so link opening has to go through a validated main-process handler.",
+    "Electron fuses (read 2026-12-02): runAsNode, nodeOptions and nodeCliInspect are enabled by default; embeddedAsarIntegrityValidation and onlyLoadAppFromAsar are disabled by default; grantFileProtocolExtraPrivileges is enabled by default, with the note 'If you aren't serving pages from file://, you should disable this fuse.'",
+    "Tauri v2 content security policy: 'The CSP protection is only enabled if set on the Tauri configuration file', so it is not on unless the app configures it. 'Local scripts are hashed, styles and external scripts are referenced using a cryptographic nonce' and 'At compile time, Tauri appends its nonces and hashes to the relevant CSP attributes automatically'. The docs also say 'Avoid loading remote content such as scripts served over a CDN as they introduce an attack vector.'",
+    "Tauri v2 privilege model: 'Any code executed in the WebView has only access to exposed system resources via the well-defined IPC layer'. 'Capabilities define which permissions are granted or denied for which windows or webviews', and a window in several capabilities gets the merged permissions. 'By default the API is only accessible to bundled code shipped with the Tauri App.' Caveat: commands registered with invoke_handler are allowed for all windows and webviews unless restricted (the docs point to AppManifest::commands), and on Linux and Android Tauri cannot tell an embedded iframe's requests from the window's own.",
+    "Tauri isolation pattern: 'Tauri highly recommends using the isolation pattern whenever it can be used.' It intercepts frontend IPC messages in a sandboxed iframe and encrypts them with AES-GCM using a runtime-generated key. The stated limitation is that external files do not load correctly inside sandboxed iframes on Windows, so scripts are inlined at build time. That matters for this Windows-first build.",
+    "Tauri opener plugin: potentially dangerous commands and scopes are blocked by default, and URLs or paths are allowed per capability with glob scopes (for example the 'opener:allow-open-url' permission with an allow list). Which URL schemes the default permission set allows was not stated on the page I read [uncertain].",
+    "Markdown: the react-markdown readme (release line react-markdown@10) says 'Use of react-markdown is secure by default.' Raw HTML is escaped by default and skipHtml drops it entirely. defaultUrlTransform allows only http, https, irc, ircs, mailto and xmpp plus relative URLs. The readme warns 'Overwriting urlTransform to something insecure will open you up to XSS vectors', that plugins and custom components may be insecure, and that rehype-raw is for a 'trusted environment' only.",
+    "Important gap in the Markdown defaults: http and https image URLs pass the default URL filter, so Markdown images in model output or fetched research text would load remote content (a tracking and data-exfiltration channel) unless the content security policy's img-src or a custom image component blocks them.",
+    "rehype-sanitize (release line ^6) is 'a unified (rehype) plugin to make sure HTML is safe'; its defaultSchema 'Follows GitHub style sanitation', it prefixes every id and name attribute to stop DOM clobbering, and the readme says 'Use rehype-sanitize after the last unsafe thing.'",
+    "DOMPurify: the README on the main branch states version v3.5.1 (read 2026-12-02). 'OWASP recommends DOMPurify for HTML Sanitization.' Relevant options: USE_PROFILES: { html: true } (drops SVG and MathML), ALLOWED_TAGS, FORBID_TAGS, FORBID_ATTR, ALLOWED_URI_REGEXP, ALLOW_DATA_ATTR (default true), SANITIZE_DOM (DOM clobbering protection, default true), RETURN_TRUSTED_TYPE (returns a TrustedHTML value). Both DOMPurify and OWASP warn that changing sanitised HTML afterwards, or passing it through another library, can void the sanitisation.",
+    "OWASP cheat sheets (read 2026-12-02): 'The most fundamental safe way to populate the DOM with untrusted data is to use the safe assignment property textContent'; refactor away from sinks like innerHTML; React's dangerouslySetInnerHTML without sanitising is a named escape hatch; element.setAttribute 'is only safe for a limited number of attributes'.",
+    "Content security policy behaviour (MDN, read 2026-12-02): default-src 'sets a fallback policy for all resources whose directives are not explicitly listed'; under a policy with default-src or script-src, inline JavaScript and eval() are blocked unless explicitly enabled; nonce- or hash-based policies are the recommended practice; the strict example also blocks object embeds and <base>. A policy delivered by <meta> 'does not support all CSP features'; I could not confirm from the page which directives are excluded (frame-ancestors, sandbox and reporting are the usual ones) [uncertain].",
+    "Trusted Types (MDN): the directive require-trusted-types-for 'Enforces that Trusted Types are passed to DOM XSS injection sinks'; with it, a plain string assigned to innerHTML throws a TypeError, and the trusted-types directive allowlists policy names. Electron's Chromium supports this; support in the system web views Tauri uses (WebView2, WKWebView, WebKitGTK) was not verified [uncertain].",
+    "Sandboxed iframe as an extra boundary (MDN): an empty sandbox attribute applies all restrictions; using allow-scripts together with allow-same-origin is 'strongly discouraged' because the embedded content can remove the sandbox; srcdoc supplies inline HTML. This suits a preview of fetched research HTML, if the app ever shows one.",
+    "Terminal output: the xterm.js security guide says 'anything coming from the terminal might contain malicious data' and to 'treat terminal data always as untrusted when dealing with it on the DOM-level', avoid innerHTML, and open terminal-derived links 'in a separate context'. The strip-ansi readme shows it removes both SGR styling and OSC 8 hyperlink wrappers, and notes Node.js has a built-in equivalent, util.stripVTControlCharacters (listed in the current Node util docs; the version it was added in was not read) [uncertain].",
+    "Terminal escape risks described in secondary sources I found by search but could not open: OSC 52 can write the clipboard, OSC 8 link text can differ from its target, cursor and erase sequences can hide or rewrite earlier log lines, and CWE-150 covers escape and control sequence injection, including model output sent to a terminal [uncertain].",
+    "Interface spoofing with Unicode: the Trojan Source project (CVE-2021-42574; 2021, older than the two-year range) shows bidirectional control characters make text appear 'different to a compiler and to the human eye', with homoglyph and invisible-character variants; it records that GitHub added warnings for bidirectional Unicode text in October 2021. This applies directly to diffs, file names and assumption text shown at the approval gate.",
+    "Module coverage: Stack Overflow could not be fetched from this environment and github.com issue pages returned HTTP 403, so the usual community pattern (deny in setWindowOpenHandler, preventDefault in will-navigate, then shell.openExternal after a scheme check; the old 'new-window' event deprecated around Electron 12) is taken from search snippets only [uncertain]. It is consistent with the official Electron checklist items 13 to 15, which I did read."
+  ],
+  "recommendations": [
+    "State one rule at the top of the spec's safe-rendering section: all engine-sourced strings are untrusted data, including model output, research text, diffs, logs, Markdown artifacts, warnings, notification text, file paths, provider and model names, and config values. They are rendered as text nodes by default; HTML rendering is an explicit, reviewed exception.",
+    "Ban raw HTML sinks in app code: no innerHTML, outerHTML, insertAdjacentHTML, document.write, dangerouslySetInnerHTML or v-html on engine data, enforced by a lint rule and code review. Where the web view supports it, add the directive require-trusted-types-for 'script' with a single named policy that wraps the sanitiser; treat this as defence in depth, since support in Tauri's system web views is unverified [uncertain].",
+    "Markdown (research report, spec, decisions, handoffs, notes): use a renderer that escapes raw HTML by default (react-markdown 10 or equivalent), keep the default URL transform or tighten it to http, https and mailto, do not enable rehype-raw, and run rehype-sanitize as the last plugin. If any path must render HTML strings, pass them through DOMPurify with USE_PROFILES { html: true }, FORBID_TAGS for style, form, iframe, object, embed, svg and math, FORBID_ATTR for style, and never modify the output afterwards.",
+    "Block remote content at two levels. In the renderer, replace Markdown images with a placeholder showing the URL as text and a 'copy link' action (no automatic fetch). In the policy, use default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src limited to the app's own IPC scheme; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'. No http or https origin appears anywhere in the policy, and no 'unsafe-inline' or 'unsafe-eval' for scripts.",
+    "Deliver the policy as a response header where the shell allows it (Electron: from the custom protocol handler or session header hook; Tauri: the csp key in the Tauri config, which the build then extends with hashes and nonces), not only as a <meta> tag. In Tauri, the spec must say the policy has to be set explicitly, because protection is off unless configured.",
+    "Links: every link in rendered content is inert in the web view. A click shows the full destination URL as plain text and, on confirmation, asks the privileged side to open it. The privileged side parses the URL and allows only https (and http if needed); it rejects file:, javascript:, data:, custom schemes and anything with embedded credentials. Electron: never call shell.openExternal with unvalidated input. Tauri: use the opener plugin with an 'opener:allow-open-url' scope of https only, and do not grant open-path to arbitrary paths.",
+    "Navigation and windows: the app window never navigates away from the bundled interface. Electron: preventDefault in will-navigate and will-frame-navigate for anything but the app's own origin, setWindowOpenHandler returns { action: 'deny' } always, no <webview> tag. Tauri: reject every non-app URL in the web view's navigation handler (the on_navigation hook; I could not open its API page) [uncertain], and declare no remote URLs in any capability.",
+    "Process isolation if Electron is chosen: contextIsolation true, sandbox true (call app.enableSandbox), nodeIntegration false, webSecurity left on, serve the interface from a custom protocol rather than file://, expose one narrowly typed preload method per action (start run, approve, cancel, resume, read artifact, save config) with argument validation in the main process, validate the sender origin on every IPC message, and set fuses: runAsNode off, nodeOptions off, nodeCliInspect off, onlyLoadAppFromAsar on, embeddedAsarIntegrityValidation on, grantFileProtocolExtraPrivileges off. The process that spawns the harnessify CLI lives only in the main process.",
+    "Process isolation if Tauri is chosen: define one capability per window with the minimum permission list, restrict application commands so they are not open to every web view, grant no shell-execute permission to the web view (spawning the CLI is done by fixed, argument-validated core commands), enable the isolation pattern, and test it on Windows first because of the documented sandboxed-iframe limitation there.",
+    "Privileged commands must validate their inputs regardless of sanitising in the view: run identifiers and file paths coming from the web view are checked against the run folder so that a compromised view cannot read arbitrary files or pass arbitrary arguments to the CLI. No command accepts a free-form command line.",
+    "Logs and CLI output: do not embed a terminal emulator for display. Parse the stream in app code, convert only SGR colour and style codes to CSS classes on text spans, and strip everything else (all OSC including OSC 8 links and OSC 52 clipboard, DCS/APC/PM, cursor movement and erase sequences, and C0/C1 control characters other than newline and tab). A plain strip (strip-ansi or Node's util.stripVTControlCharacters) is the fallback. Never auto-linkify URLs found in logs; treat them like any other link (confirm, https only). The OSC and CWE-150 details behind this rule come from sources I could not open [uncertain].",
+    "Diffs and code: render diff lines as text nodes with styling from classes only; if a syntax highlighter is used, it must emit DOM nodes or escaped text, never unsanitised HTML strings. Show bidirectional control characters, zero-width characters and other invisible or non-printing characters as visible escaped tokens (for example a highlighted <U+202E>) with a banner on the file, so a diff or file name cannot be visually reordered.",
+    "Anti-spoofing for the approval gate and status areas: render trusted app chrome (approve and reject buttons, seat and model selectors, DONE or FAILED status, warnings from the app itself) outside any scrolling content region, and render untrusted text inside a visually distinct container with a fixed label such as 'Model output' or 'Fetched text'. Untrusted content gets no position:fixed, no custom styles (style attributes and style tags are stripped), no forms, no buttons, and a length cap with 'show more' so it cannot push real controls off screen.",
+    "If a rendered preview of fetched HTML is ever wanted, put it in an iframe with an empty sandbox attribute and srcdoc, never combining allow-scripts with allow-same-origin; otherwise show fetched pages as plain text only. Recommend plain text only for roadmap step 1.",
+    "Give the roadmap's step 1 (read-only run viewer) yes/no security checks a teammate can run: a fixture run whose artifacts contain <script>, <img src=x onerror=...>, a remote image, a javascript: link, an OSC 8 and OSC 52 sequence and a right-to-left override character; expected result is no script execution, no network request, no clipboard change, no navigation, and the hidden characters shown visibly.",
+    "Avoid: 'unsafe-inline' or 'unsafe-eval' for scripts, CDN-hosted scripts, fonts or styles, enabling raw HTML in Markdown, nodeIntegration or a disabled sandbox in any window that shows engine text, exposing a generic invoke/send or shell bridge to the web view, opening links directly from the renderer, and post-processing sanitised HTML with string replacement."
+  ],
+  "as_of": "2026-12-02. Electron docs main branch (Electron 42 line, Chromium M148); Tauri v2 docs; DOMPurify README v3.5.1; react-markdown release line 10; rehype-sanitize release line 6; OWASP cheat sheets and MDN as published on that date. The Trojan Source material dates from 2021 and is older than the two-year range.",
+  "sources": [
+    {
+      "title": "Electron docs: Security (tutorial/security.md, main branch)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/security.md",
+      "type": "official-docs",
+      "quote": "When openExternal is used with untrusted content, it can be leveraged to execute arbitrary commands."
+    },
+    {
+      "title": "Electron docs: Context Isolation",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/context-isolation.md",
+      "type": "official-docs",
+      "quote": "Context isolation has been enabled by default since Electron 12."
+    },
+    {
+      "title": "Electron docs: Process Sandboxing",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/sandbox.md",
+      "type": "official-docs",
+      "quote": "Starting from Electron 20, the sandbox is enabled for renderer processes without any further configuration."
+    },
+    {
+      "title": "Electron docs: webContents API",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/web-contents.md",
+      "type": "official-docs",
+      "quote": "Emitted when a user or the page wants to start navigation on the main frame."
+    },
+    {
+      "title": "Electron docs: shell API",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/shell.md",
+      "type": "official-docs",
+      "quote": "Open the given external protocol URL in the desktop's default manner."
+    },
+    {
+      "title": "Electron docs: Fuses",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/fuses.md",
+      "type": "official-docs",
+      "quote": "If you aren't serving pages from `file://`, you should disable this fuse."
+    },
+    {
+      "title": "Electron docs: Electron Release Timelines",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/electron-timelines.md",
+      "type": "official-docs",
+      "quote": "Electron 42 targets Chromium M148 and Electron 41 targets M146; the latest three stable releases are supported (paraphrased from the page)."
+    },
+    {
+      "title": "Tauri v2 docs: Content Security Policy (CSP)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/csp.mdx",
+      "type": "official-docs",
+      "quote": "The CSP protection is only enabled if set on the Tauri configuration file."
+    },
+    {
+      "title": "Tauri v2 docs: Capabilities",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/capabilities.mdx",
+      "type": "official-docs",
+      "quote": "Capabilities define which permissions are granted or denied for which windows or webviews."
+    },
+    {
+      "title": "Tauri v2 docs: Security overview",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/index.mdx",
+      "type": "official-docs",
+      "quote": "Any code executed in the WebView has only access to exposed system resources via the well-defined IPC layer."
+    },
+    {
+      "title": "Tauri v2 docs: Isolation Pattern",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/concept/Inter-Process%20Communication/isolation.md",
+      "type": "official-docs",
+      "quote": "Tauri highly recommends using the isolation pattern whenever it can be used."
+    },
+    {
+      "title": "Tauri v2 docs: Opener plugin",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/opener.mdx",
+      "type": "official-docs",
+      "quote": "This plugin allows you to open files and URLs in a specified, or the default, application."
+    },
+    {
+      "title": "react-markdown readme (main branch)",
+      "url": "https://raw.githubusercontent.com/remarkjs/react-markdown/main/readme.md",
+      "type": "repo",
+      "quote": "Use of `react-markdown` is secure by default. Overwriting `urlTransform` to something insecure will open you up to XSS vectors."
+    },
+    {
+      "title": "rehype-sanitize readme (main branch)",
+      "url": "https://raw.githubusercontent.com/rehypejs/rehype-sanitize/main/readme.md",
+      "type": "repo",
+      "quote": "Use `rehype-sanitize` after the last unsafe thing."
+    },
+    {
+      "title": "DOMPurify README (main branch)",
+      "url": "https://raw.githubusercontent.com/cure53/DOMPurify/main/README.md",
+      "type": "repo",
+      "quote": "DOMPurify sanitizes HTML and prevents XSS attacks."
+    },
+    {
+      "title": "OWASP Cross Site Scripting Prevention Cheat Sheet",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.md",
+      "type": "official-docs",
+      "quote": "If you sanitize content and then modify it afterwards, you can easily void your security efforts."
+    },
+    {
+      "title": "OWASP DOM based XSS Prevention Cheat Sheet",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.md",
+      "type": "official-docs",
+      "quote": "The most fundamental safe way to populate the DOM with untrusted data is to use the safe assignment property `textContent`."
+    },
+    {
+      "title": "MDN: Content Security Policy (CSP) guide",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/http/guides/csp/index.md",
+      "type": "official-docs",
+      "quote": "inline JavaScript will not be allowed to execute unless extra measures are taken to enable it."
+    },
+    {
+      "title": "MDN: Trusted Types API",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/api/trusted_types_api/index.md",
+      "type": "official-docs",
+      "quote": "Enforces that Trusted Types are passed to DOM XSS injection sinks."
+    },
+    {
+      "title": "MDN: <iframe> element reference",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/html/reference/elements/iframe/index.md",
+      "type": "official-docs",
+      "quote": "it is strongly discouraged to use both `allow-scripts` and `allow-same-origin`"
+    },
+    {
+      "title": "xterm.js documentation: Security guide",
+      "url": "https://raw.githubusercontent.com/xtermjs/xtermjs.org/master/_docs/guides/security.md",
+      "type": "official-docs",
+      "quote": "treat terminal data always as untrusted when dealing with it on the DOM-level."
+    },
+    {
+      "title": "strip-ansi readme (main branch)",
+      "url": "https://raw.githubusercontent.com/chalk/strip-ansi/main/readme.md",
+      "type": "repo",
+      "quote": "Strip ANSI escape codes from a string."
+    },
+    {
+      "title": "Node.js util documentation (table of contents lists util.stripVTControlCharacters)",
+      "url": "https://nodejs.org/api/util.html",
+      "type": "official-docs",
+      "quote": "util.stripVTControlCharacters(str) (entry present in the page's table of contents; section body not read)"
+    },
+    {
+      "title": "Trojan Source: Invisible Vulnerabilities (project README, 2021)",
+      "url": "https://raw.githubusercontent.com/nickboucher/trojan-source/main/README.md",
+      "type": "repo",
+      "quote": "source code is maliciously encoded so that it appears different to a compiler and to the human eye."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

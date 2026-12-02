@@ -1,0 +1,164 @@
+{
+  "summary": "Apple notarization is an unversioned hosted service (the Apple notary service), not an installable library. It is reached through `xcrun notarytool` and `xcrun stapler`, which ship with Xcode 13 or later, or through the Notary REST API at `https://appstoreconnect.apple.com/notary/v2` when a macOS dependency must be avoided. For the Harnessify desktop app, the macOS release must be signed with a Developer ID Application certificate, with the hardened runtime and a secure timestamp on every executable, including any bundled Node engine binary. The build is then submitted as a DMG, PKG or ZIP and the ticket stapled; Tauri and Electron both wrap this flow behind credentials supplied as environment variables or options. The only breaking change still relevant is the 1 November 2023 retirement of `altool` and Xcode 13-or-earlier uploads; since macOS Sequoia (announced 6 August 2024) users can no longer Control-click past Gatekeeper, so shipping un-notarized is no longer practical.",
+  "key_findings": [
+    "Apple defines the service as: \"an automated system that scans your software for malicious content, checks for code-signing issues, and returns the results to you quickly\"; it is not App Review.",
+    "Apple's stated requirements are: a Developer ID application or installer certificate (not Mac Distribution, ad hoc, Apple Developer or local development certificates), hardened runtime enabled, a secure timestamp in the signature, and linking against the macOS 10.9 SDK or later.",
+    "Since macOS 10.15, all software built after 1 June 2019 and distributed with Developer ID must be notarized to run; Mac App Store software is exempt.",
+    "`notarytool` first shipped in Xcode 13, which requires macOS 11.3; Apple engineered the tool to run back to macOS 10.15 if copied from a newer system. `DEVELOPER_DIR` lets a build keep an older Xcode selected while using a newer `notarytool`.",
+    "The notary service accepts UDIF disk images, signed flat installer packages and ZIP archives, and processes nested containers. A `.app` cannot be uploaded directly; Apple's command for zipping it is `/usr/bin/ditto -c -k --keepParent \"$APP_PATH\" \"$ZIP_PATH\"`.",
+    "Credentials are either an app-specific password (`--apple-id`, `--team-id`, `--password`) or an App Store Connect API key (`--issuer`, `--key-id`, `--key`). Either can be saved once with `notarytool store-credentials PROFILE` and reused with `--keychain-profile PROFILE`.",
+    "`notarytool submit ... --wait` blocks until the service finishes and prints the status (for example `status: Accepted`); `--webhook URL` asks the service to call back instead. `notarytool log <id> file.json` downloads a JSON log whose `status` is `Invalid` with an `issues` array on failure.",
+    "Apple says to always read the log even on success, because it can contain warnings.",
+    "Apple's timing and volume guidance: most software completes within 5 minutes and 98 percent within 15 minutes; the documentation says \"Limit notarizations to 75 per day.\"",
+    "Stapling uses `xcrun stapler staple` on an app, bundle, disk image or flat installer package. A ZIP cannot be stapled, and standalone binaries get a ticket but cannot be stapled.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Apple's signing guidance is to sign from the inside out and not to pass `--deep` when signing. For Developer ID, add `--timestamp` to every item and `-o runtime` to main executables.",
+    "Secure timestamps need internet access to `timestamp.apple.com`, the only timestamp server macOS accepts. `notarytool` uploads to `notary-submissions-prod.s3-accelerate.amazonaws.com` by default; `--no-s3-acceleration` switches to the us-west-2 endpoint. `stapler` needs CloudKit IP ranges on port 443.",
+    "Hardened-runtime exception entitlements include `com.apple.security.cs.allow-jit`, `com.apple.security.cs.allow-unsigned-executable-memory` and `com.apple.security.cs.disable-library-validation`. Apple says to use only those that are absolutely necessary and to omit any whose value is false.",
+    "Tauri v2 documentation (read from the tauri-docs repository, because v2.tauri.app could not be opened) notarizes when given `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID`, or `APPLE_API_ISSUER`, `APPLE_API_KEY` and `APPLE_API_KEY_PATH`. Signing uses `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`.",
+    "Tauri's docs say a paid Apple Developer account (99 USD per year) is needed for distribution, that only the Account Holder can create a Developer ID Application certificate, and that ad-hoc signing (`\"signingIdentity\": \"-\"`) does not remove the Gatekeeper prompt.",
+    "Electron's `@electron/notarize` README requires Xcode 13 or later and takes `appPath` plus one of three credential sets: `appleId`, `appleIdPassword` and `teamId`; `appleApiKey` and `appleApiIssuer`; or `keychainProfile`. It notes that for individual API keys (Xcode 26+) `appleApiIssuer` is omitted.",
+    "Electron's code-signing tutorial says Forge and Packager use `@electron/osx-sign` and `@electron/notarize` under the hood, that Apple Developer Program enrolment and a Mac with Xcode are required, and that without a valid signature `autoUpdater` and `safeStorage` may misbehave.",
+    "Apple's Xcode release-notes index, read on 2026-12-02, lists Xcode 27.2 as the newest non-beta release and Xcode 27.3 Beta 2 as the newest beta."
+  ],
+  "recommendations": [
+    "In the spec's signing section, state that the macOS build is signed with a Developer ID Application certificate, hardened runtime and secure timestamp, then notarized with `notarytool` and stapled. Name Apple's \"Notarizing macOS software before distribution\" page as the authority.",
+    "Specify the App Store Connect API key as the credential for CI and a keychain profile for local release builds. Avoid the Apple ID plus app-specific password in CI where possible, and never hard-code it.",
+    "Specify the DMG as the notarized and stapled download artefact. If a ZIP is used for upload, staple the `.app` inside and re-zip, because a ZIP cannot be stapled.",
+    "Require that every nested executable is signed inside-out with `--timestamp`, and with `-o runtime` on main executables. This includes any bundled Node.js runtime or packaged engine binary (a Tauri sidecar, or Electron's helpers and native `.node` modules). Do not rely on `codesign --deep` for signing.",
+    "Plan for a JIT entitlement on any bundled Node binary. Electron's notarize README names `com.apple.security.cs.allow-jit` for Electron apps; that a standalone Node sidecar under Tauri needs the same is my inference and should be confirmed by a test notarization.",
+    "Do not add `allow-unsigned-executable-memory` or `disable-library-validation` unless a test run proves they are needed.",
+    "Make the release checklist run `notarytool submit --wait`, then always fetch `notarytool log` and fail the release on any `issues` entry of severity error. Have the spec's step checks include \"the downloaded DMG opens on a clean Mac without a Gatekeeper override\".",
+    "Because the build is Windows first, state plainly that notarization and stapling need a macOS runner with Xcode 14 or later. The Notary REST API can submit from non-Apple machines, but none of the Apple pages I read describes a way to staple or sign off macOS, so do not promise a Mac-free release path.",
+    "Record the cost and ownership prerequisites as release blockers: paid Apple Developer Program membership, and the Account Holder must create the Developer ID certificate.",
+    "Avoid any mention of `altool`, `--primary-bundle-id`, `electron-notarize` (the deprecated unscoped package), or shipping ad-hoc or unsigned macOS builds as a supported path.",
+    "Keep notarization out of the telemetry-off promise, but be accurate: at build time the release machine contacts Apple and Amazon S3. That is a build-time fact, not an app-runtime network call."
+  ],
+  "as_of": "2026-12-02 (Apple documentation pages as fetched on this date; TN3147 last revised 2024-02-05; Apple news post dated 2024-08-06)",
+  "sources": [
+    {
+      "title": "Notarizing macOS software before distribution (Apple Developer Documentation)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/security/notarizing-macos-software-before-distribution.json",
+      "type": "official-docs",
+      "quote": "Starting November 1, 2023, the Apple notary service no longer accepts uploads from altool or Xcode 13 or earlier."
+    },
+    {
+      "title": "Customizing the notarization workflow (Apple Developer Documentation)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/security/customizing-the-notarization-workflow.json",
+      "type": "official-docs",
+      "quote": "The notary service accepts disk images (UDIF format), signed flat installer packages, and ZIP archives. It processes nested containers as well, like packages inside a disk image."
+    },
+    {
+      "title": "TN3147: Migrating to the latest notarization tool (Apple Technote)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool.json",
+      "type": "official-docs",
+      "quote": "The first version of Xcode to include notarytool is Xcode 13. It requires macOS 11.3. It is, however, possible to notarize on earlier systems, all the way back to macOS 10.15."
+    },
+    {
+      "title": "Resolving common notarization issues (Apple Developer Documentation)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/security/resolving-common-notarization-issues.json",
+      "type": "official-docs",
+      "quote": "You can only notarize apps that you sign with a Developer ID certificate."
+    },
+    {
+      "title": "Notary API (Apple Developer Documentation)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/notaryapi.json",
+      "type": "official-docs",
+      "quote": "The Notary API is helpful for instances where you need to avoid a macOS dependency when uploading your app to the notary service"
+    },
+    {
+      "title": "Submitting software for notarization over the web (Apple Developer Documentation)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/notaryapi/submitting-software-for-notarization-over-the-web.json",
+      "type": "official-docs",
+      "quote": "The notary service requires a JSON Web Token (JWT) to authorize each API request."
+    },
+    {
+      "title": "Creating distribution-signed code for the Mac (Apple Developer Documentation)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/xcode/creating-distribution-signed-code-for-the-mac.json",
+      "type": "official-docs",
+      "quote": "Don't pass the --deep option to codesign when you sign code."
+    },
+    {
+      "title": "Hardened Runtime (Apple Developer Documentation)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/security/hardened-runtime.json",
+      "type": "official-docs",
+      "quote": "Make sure to use only the entitlements that are absolutely necessary for your app's functionality."
+    },
+    {
+      "title": "Updates to runtime protection in macOS Sequoia (Apple Developer News, 6 August 2024)",
+      "url": "https://developer.apple.com/news/?id=saqachfa",
+      "type": "official-docs",
+      "quote": "In macOS Sequoia, users will no longer be able to Control-click to override Gatekeeper when opening software that isn't signed correctly or notarized."
+    },
+    {
+      "title": "Developer ID (Apple Developer)",
+      "url": "https://developer.apple.com/developer-id/",
+      "type": "official-docs",
+      "quote": "Custom build workflows are supported by the xcrun notarytool command-line tool for uploading, and you can use xcrun stapler to assign the ticket to the package."
+    },
+    {
+      "title": "Xcode Release Notes index (Apple Developer Documentation)",
+      "url": "https://developer.apple.com/tutorials/data/documentation/xcode-release-notes.json",
+      "type": "official-docs",
+      "quote": "Xcode 27.2 Release Notes"
+    },
+    {
+      "title": "Tauri v2 docs source: macOS Code Signing (tauri-apps/tauri-docs, v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/macos.mdx",
+      "type": "repo",
+      "quote": "Set the `APPLE_API_KEY_PATH` environment variable to the file path of the downloaded private key."
+    },
+    {
+      "title": "@electron/notarize README (electron/notarize, main branch)",
+      "url": "https://raw.githubusercontent.com/electron/notarize/main/README.md",
+      "type": "repo",
+      "quote": "Never hard code your app-specific password into your packaging scripts."
+    },
+    {
+      "title": "Electron Code Signing tutorial (electron/electron, main branch)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/code-signing.md",
+      "type": "repo",
+      "quote": "Both Windows and macOS prevent users from running unsigned applications."
+    }
+  ],
+  "current_version": "No semantic version: Apple notarization is a hosted service. The REST interface is Notary API v2 (path `/notary/v2`; Apple's docs metadata gives `introducedAt: 2.0.0`). The client is `xcrun notarytool`, bundled with Xcode 13 or later, and uploads require notarytool or Xcode 14 or later. Newest stable Xcode on Apple's release-notes index as of 2026-12-02 is Xcode 27.2 (27.3 is in beta). The notarytool binary's own version is [uncertain]: a search snippet I did not open reported notarytool 1.1.0 in Xcode 26.3 and 1.0.0 in Xcode 16.4.",
+  "api_surface": [
+    "codesign -s \"Developer ID Application\" -f --timestamp -o runtime <main executable> (inside-out; `--timestamp` on every item, `-o runtime` on main executables)",
+    "codesign -vvv --deep --strict <bundle> (verification only)",
+    "codesign -dvv <bundle> (confirms a `Timestamp` value rather than `Signed Time`)",
+    "/usr/bin/ditto -c -k --keepParent \"$APP_PATH\" \"$ZIP_PATH\"",
+    "xcrun notarytool store-credentials <PROFILE> --apple-id <APPLE_ID> --team-id <TEAM_ID> --password <app-specific password>",
+    "xcrun notarytool submit <file.dmg|.pkg|.zip> --keychain-profile <PROFILE> --wait [--webhook <URL>] [--no-s3-acceleration]",
+    "xcrun notarytool submit <file> --issuer <ISSUER_UUID> --key-id <API_KEY> --key <PATH_TO_KEY> --wait",
+    "xcrun notarytool info <SUBMISSION_ID> <credentials>",
+    "xcrun notarytool log <SUBMISSION_ID> <credentials> developer_log.json",
+    "xcrun notarytool history <credentials>",
+    "xcrun stapler staple <App.app | image.dmg | installer.pkg>",
+    "Notary REST API: POST https://appstoreconnect.apple.com/notary/v2/submissions; GET /notary/v2/submissions/{id}; GET /notary/v2/submissions/{id}/logs; GET /notary/v2/submissions (header `Authorization: Bearer <JWT>`)",
+    "Entitlements: com.apple.security.cs.allow-jit (others such as com.apple.security.cs.allow-unsigned-executable-memory and com.apple.security.cs.disable-library-validation only if proven necessary)",
+    "If Tauri: env APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY (or `bundle > macOS > signingIdentity`), plus APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_PATH or APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID",
+    "If Electron: @electron/osx-sign and @electron/notarize via Packager/Forge `osxSign` and `osxNotarize`, with `appleApiKey` and `appleApiIssuer`, or `appleId`, `appleIdPassword` and `teamId`, or `keychainProfile`",
+    "DEVELOPER_DIR=<newer Xcode> xcrun notarytool ... (use a newer notarytool without switching the build's Xcode)"
+  ],
+  "pitfalls": [
+    "`altool` notarization and uploads from Xcode 13 or earlier stopped on 1 November 2023. This predates the two-year window but is still the most common cause of broken older scripts and tutorials; `--primary-bundle-id` has no replacement.",
+    "macOS Sequoia (announced 6 August 2024) removed the Control-click Gatekeeper override; users must go to System Settings > Privacy & Security. An un-notarized build is now effectively blocked for ordinary users.",
+    "Ad-hoc signing does not satisfy Gatekeeper, and Apple lists ad hoc, Mac Distribution, Apple Developer and local development certificates as unacceptable for notarization.",
+    "A ZIP can be notarized but not stapled, and standalone binaries cannot be stapled at all. Staple the `.app`, DMG or PKG.",
+    "`codesign --deep` applies the same options and entitlements to everything and misses code in non-standard locations; nested helpers such as a bundled Node binary must be signed individually.",
+    "Missing hardened runtime, missing secure timestamp, or a leftover `com.apple.security.get-task-allow` entitlement each cause rejection with a specific log message.",
+    "The entitlements file must be ASCII with no byte-order mark; malformed entitlements fail notarization and, on macOS 10.15.4 and later, fail at launch.",
+    "Secure timestamping needs outbound access to `timestamp.apple.com`; locked-down CI networks also need the S3 upload endpoints and, for `stapler`, the CloudKit IP ranges on port 443.",
+    "Apple documents a guideline of 75 notarizations per day, and notarization can occasionally take much longer than the usual 5 to 15 minutes, so release jobs need generous timeouts.",
+    "Only the team's Account Holder can create a Developer ID certificate, and distribution needs a paid Apple Developer Program membership.",
+    "A successful submission can still carry warnings; Apple says to always check the log.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Community reports, seen only in a search snippet and so [uncertain], say notarytool 1.0.0 in Xcode 16.4 crashed during submit and that notarytool 1.1.0 in Xcode 26.x fixed it. If a release job hits this, point `DEVELOPER_DIR` at a newer Xcode for the notarize step.",
+    "`@electron/notarize` says `appleApiIssuer` is omitted for individual API keys (Xcode 26+), so key type changes the required options. The unscoped `electron-notarize` package is deprecated.",
+    "I could not open v2.tauri.app or electronforge.io through the proxy. Tauri facts come from the tauri-docs repository source; the Electron Forge signing guide was not read."
+  ],
+  "uncertain": [
+    "current_version",
+    "pitfalls"
+  ]
+}

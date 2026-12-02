@@ -1,0 +1,154 @@
+{
+  "summary": "Both stacks can deliver signed, tracking-free updates from GitHub Releases, but Tauri's updater is the cleaner fit. Its signature check is mandatory (a minisign key pair, public key baked into the app), it only contacts the endpoint you configure, and it only checks when the app calls check(). Electron's built-in autoUpdater has no Linux support and relies on Squirrel or MSIX; electron-updater adds a sha512 check plus Windows Authenticode publisher matching, but it sends an 'x-user-staging-id' header from a locally stored ID, which conflicts with a no-tracking promise unless removed. A bundled engine (a Tauri sidecar, or files inside the Electron package) is replaced together with the app on every update, so it stays in step automatically; a separately installed CLI cannot be updated by either updater and needs a version check at launch. With a static GitHub Releases manifest, an update check is one HTTPS GET for the manifest and the download is a second GET, with no app version, machine ID or cookie added by the updater.",
+  "key_findings": [
+    "Tauri updater docs (v2 branch, read 2026-12-02): 'Tauri's updater needs a signature to verify that the update is from a trusted source. This cannot be disabled.' The public key sits in tauri.conf.json (plugins.updater.pubkey, key content, not a file path). The private key is supplied at build time through TAURI_SIGNING_PRIVATE_KEY (plus optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD); .env files do not work.",
+    "Tauri key loss is unrecoverable: 'if you lose this key you will NOT be able to publish new updates to the users that have the app already installed.'",
+    "Tauri plugin source (plugins-workspace v2, updater.rs): verify_signature base64-decodes the public key and signature, uses minisign_verify PublicKey::decode / Signature::decode and public_key.verify(...), and Update::install calls self.verify(bytes) before install_inner. Changelog 2.14.0 says installs verify package bytes first; 2.13.3 moved to minisign-verify 0.3, which rejects non-canonical signatures.",
+    "Latest tauri-plugin-updater changelog entry on the v2 branch is 2.14.1 (read 2026-12-02); 2.13.0 raised the minimum Rust version to 1.90.",
+    "Tauri updater artifacts (bundle.createUpdaterArtifacts: true): a .sig file beside each bundle; NSIS and MSI installers on Windows, .app.tar.gz on macOS, AppImage on Linux. Changelog 2.10.0 adds: 'Updater plugin now supports all bundle types: Deb, Rpm and AppImage for Linux; NSiS, MSI for Windows.'",
+    "Tauri endpoints: an array of URLs; 'TLS is enforced in production mode' (opt-out is dangerousInsecureTransportProtocol). The next endpoint is tried only on a non-2XX status. The download URL itself is not forced to HTTPS (2.14.0 only logs a warning), so the signature is the real protection.",
+    "Tauri hosting: either a static JSON file or a dynamic server. The docs show https://github.com/user/repo/releases/latest/download/latest.json as a valid endpoint. Static JSON needs version, and per platform (keys like windows-x86_64, darwin-aarch64, linux-x86_64) a url and the .sig contents as signature; notes and pub_date are optional. Tauri validates the whole file before checking the version, so every platform entry must be complete. A dynamic server answers 204 No Content for no update, or 200 with version, url, signature.",
+    "tauri-action README: the uploadUpdaterJson input uploads the updater JSON to the release ('This file assume you're using the GitHub Release as your updater endpoint'); updaterJsonPreferNsis chooses NSIS or MSI for it. Caveat: if you supply releaseId without tagName, latest.json points at releases/latest/download/<bundle>, which 'can cause issues if your repo contains releases that do not include updater bundles.'",
+    "Tauri update check network call (updater.rs): one GET per endpoint with 'Accept: application/json' and a compile-time User-Agent built from CARGO_PKG_NAME/CARGO_PKG_VERSION ([uncertain] whether this resolves to the plugin crate name 'tauri-plugin-updater/<version>' as Rust semantics imply; the fetch summary read it as the app's name). Current version, target (windows/darwin/linux), arch and bundle type are sent only if the endpoint URL contains {{current_version}}, {{target}}, {{arch}} or {{bundle_type}}. No machine ID or OS version is added. The download is a second GET with 'Accept: application/octet-stream'.",
+    "Tauri does not check on its own: the app must call check() (JS) or the Rust updater API, and the updater:default capability must be granted. On Windows the app exits automatically when the install step runs; installMode 'passive' is the default and recommended, and 'quiet' works only for per-user installs or an already elevated app.",
+    "Electron built-in autoUpdater (docs on main, read 2026-12-02): 'Currently, only macOS and Windows are supported' and 'There is no built-in support for auto-updater on Linux'. 'Your application must be signed for automatic updates on macOS' (a Squirrel.Mac requirement). Windows uses Squirrel.Windows or the MSIX updater. The page does not describe any signature check of the downloaded update on Windows.",
+    "update.electronjs.org (Electron's free hosted service): needs a public GitHub repo with builds on GitHub Releases, code-signed on macOS (the service README says 'macOS and MSIX only'). The route is /:owner/:repo/:platform/:version, so every check sends the app version and platform to a service you do not run. update-electron-app 'will check for updates at app startup, then every ten minutes.'",
+    "electron-updater: npm 'latest' is 6.8.11 (read 2026-12-02); the master branch is 7.0.0-alpha.14. Auto-updatable targets: macOS DMG (a zip target is also required for Squirrel.Mac), Linux AppImage/DEB/Pacman/RPM, Windows NSIS; 'Squirrel.Windows is not supported.' Providers: 'GitHub Releases, Amazon S3, DigitalOcean Spaces, Cloudflare R2, Keygen and generic HTTP(s) server.'",
+    "electron-updater verification: an update whose metadata has no sha512 (or legacy sha2) is not downloaded (ERR_UPDATER_NO_CHECKSUM), and a mismatch fails with ERR_CHECKSUM_MISMATCH. On Windows it runs PowerShell Get-AuthenticodeSignature and matches the signer certificate subject against publisherName from app-update.yml; the only opt-out is verifyUpdateCodeSignature: false. macOS relies on Squirrel.Mac's signed-app requirement. On Linux the docs describe only the sha512 match, so trust rests on HTTPS and the release host ([uncertain]: I found no Linux publisher-signature check, but did not prove its absence).",
+    "electron-updater network calls with the GitHub provider (GitHubProvider.ts and httpExecutor.ts on master): up to three GETs per check: https://github.com/<owner>/<repo>/releases.atom, then /releases/latest (Accept: application/json), then /releases/download/<tag>/<channel file such as latest.yml>. Default headers are 'User-Agent: electron-builder' and 'Cache-Control: no-cache'. The app's current version is not sent.",
+    "electron-updater tracking-relevant behaviour (AppUpdater.ts on master): it creates a random UUID, stores it in <userData>/.updaterId, and sends it as the 'x-user-staging-id' header on update-info requests (used for staged rollouts). This is a persistent pseudonymous identifier. [uncertain] whether stable 6.8.11 behaves identically, because I read the master (7.0.0-alpha) source.",
+    "electron-updater defaults: autoDownload = true; install on quit by default; no check when the app is not packaged. Current docs say autoUpdater.crossOriginHeaders is 'required' and checks emit an error without it ([uncertain] which released version first enforces this; the docs page mixes 6.8.x, 7 alpha and later).",
+    "Bundled engine, Tauri: bundle.externalBin embeds a sidecar; 'a binary with the same name and a -$TARGET_TRIPLE suffix must exist on the specified path'. Tauri's Node.js sidecar guide compiles the Node app to a binary (it uses pkg) 'without requiring the end user to have a Node.js installation'. Because the updater replaces the whole installer or bundle, the sidecar is replaced in the same step (my inference from the artifact types, not a quoted statement).",
+    "Tauri sidecar caveat from the same guide: the example sidecar process 'will be short lived and only handle a single command at a time'; for long-lived use it says to consider other inter-process communication. Running a sidecar from JS needs the shell:allow-execute or shell:allow-spawn permission with sidecar: true and an argument allow-list.",
+    "GitHub docs: the direct link to a latest-release asset uses the suffix /releases/latest/download/asset-name.zip. [uncertain] that 'latest' excludes drafts and pre-releases, and that github.com answers with a redirect to a separate asset host; both came from search snippets and are not stated on the page I opened."
+  ],
+  "recommendations": [
+    "If the spec picks Tauri: specify tauri-plugin-updater 2.14.x, one static HTTPS endpoint at https://github.com/<owner>/<repo>/releases/latest/download/latest.json, no {{current_version}}/{{arch}} placeholders in the URL, and no custom headers. Then the only data leaving the machine on a check is a plain GET (IP address, User-Agent, time) to GitHub.",
+    "If the spec picks Electron: use electron-updater (not update.electronjs.org or update-electron-app) with the GitHub or generic provider and NSIS on Windows. Set autoDownload to false. Require that the x-user-staging-id header is not sent (no staged rollouts), or state it as a disclosed exception. Set publisherName and never set verifyUpdateCodeSignature: false.",
+    "State in the auto-update section exactly which requests are made: (1) manifest GET to github.com, (2) installer GET after the user agrees, and nothing else. List what is not sent: no account, no machine ID, no usage data, no app version in the URL. Add that GitHub, as host, still sees IP address and User-Agent.",
+    "Make checking user-controlled: the updater only runs when the app calls it, so specify a 'Check for updates' button plus an on-launch check that can be switched off in settings, and ask before downloading. This keeps 'no tracking by default' honest and suits offline use.",
+    "Treat the update signature and OS code signing as two separate things in the spec: the Tauri minisign key (or electron-updater's sha512 plus Authenticode publisher match) proves the update came from the project; Authenticode and Apple notarisation are for the operating system. Cross-reference the signing section.",
+    "Write a key-custody rule: the updater private key lives only in CI secrets with an offline backup, because losing it permanently strands installed users (Tauri docs). Publishing is out of scope for this spec, so describe the release pipeline as a design, not as a done step.",
+    "Prefer bundling the engine so app and engine update as one unit: a Tauri sidecar via bundle.externalBin with per-target-triple binaries, or the engine package inside the Electron app resources. Then one app version maps to exactly one engine version and the update signature covers both.",
+    "Flag a check for the engine's Node.js 22+ requirement: confirm the chosen packer (pkg or similar) or the chosen Electron release provides Node 22 or newer before committing to bundling. I did not verify a specific version.",
+    "If a separately installed CLI is also supported (for example a developer's global install), specify a launch-time handshake: the app reads the engine version, compares it with a supported range pinned in the app, and shows a clear 'engine too old/too new' message with the manual update step. Only describe an engine version command or version field in JSON output if an attached document says it exists; otherwise put 'machine-readable engine version and compatibility report' in the engine-gaps list.",
+    "Do not have the app silently run a package-manager update of the CLI or query the npm registry by default: that adds a second, unsigned update path and an extra network call. If offered, make it an explicit user action and list it among the app's network calls.",
+    "For Linux, say plainly what is covered: Tauri verifies its signature for AppImage (and deb/rpm since plugin 2.10.0); Electron's built-in updater has no Linux support and electron-updater relies on the sha512 match. Offer the 'check only, then open the release page' fallback where package managers own the install.",
+    "Avoid: http endpoints or dangerousInsecureTransportProtocol; incomplete platform entries in latest.json (the whole file is rejected); passing releaseId without tagName to tauri-action; relying on draft or pre-release releases being visible through /releases/latest/ [uncertain]."
+  ],
+  "as_of": "2026-12-02. Tauri updater docs and plugin source on the v2 branch (tauri-plugin-updater changelog top entry 2.14.1); Electron docs on the main branch; electron-updater 6.8.11 on npm 'latest', with source and docs read from the master branch (7.0.0-alpha.14).",
+  "sources": [
+    {
+      "title": "Tauri v2 docs: Updater plugin (source of v2.tauri.app/plugin/updater)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/updater.mdx",
+      "type": "official-docs",
+      "quote": "Tauri's updater needs a signature to verify that the update is from a trusted source. This cannot be disabled."
+    },
+    {
+      "title": "tauri-apps/plugins-workspace: plugins/updater/src/updater.rs",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/updater/src/updater.rs",
+      "type": "repo",
+      "quote": "headers.insert(ACCEPT, HeaderValue::from_static(\"application/json\"));"
+    },
+    {
+      "title": "tauri-apps/plugins-workspace: updater CHANGELOG",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/updater/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Updater plugin now supports all bundle types: Deb, Rpm and AppImage for Linux; NSiS, MSI for Windows."
+    },
+    {
+      "title": "tauri-apps/tauri-action README",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-action/dev/README.md",
+      "type": "repo",
+      "quote": "This file assume you're using the GitHub Release as your updater endpoint."
+    },
+    {
+      "title": "Tauri v2 docs: GitHub pipeline",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Pipelines/github.mdx",
+      "type": "official-docs",
+      "quote": "Lastly, it uses `tauri-apps/tauri-action@v1` to run `tauri build`, generate the artifacts, and create a GitHub release."
+    },
+    {
+      "title": "Tauri v2 docs: Embedding External Binaries (sidecar)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/sidecar.mdx",
+      "type": "official-docs",
+      "quote": "a binary with the same name and a `-$TARGET_TRIPLE` suffix must exist on the specified path."
+    },
+    {
+      "title": "Tauri v2 docs: Node.js as a sidecar",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/learn/sidecar-nodejs.mdx",
+      "type": "official-docs",
+      "quote": "to be used as a sidecar in a Tauri application without requiring the end user to have a Node.js installation."
+    },
+    {
+      "title": "Electron docs: autoUpdater API",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/auto-updater.md",
+      "type": "official-docs",
+      "quote": "There is no built-in support for auto-updater on Linux"
+    },
+    {
+      "title": "Electron docs: Updating Applications",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/updates.md",
+      "type": "official-docs",
+      "quote": "By default, this module will check for updates at app startup, then every ten minutes."
+    },
+    {
+      "title": "electron/update.electronjs.org README",
+      "url": "https://raw.githubusercontent.com/electron/update.electronjs.org/main/README.md",
+      "type": "repo",
+      "quote": "Your builds are code signed (macOS and MSIX only)"
+    },
+    {
+      "title": "electron-builder docs: Auto Update",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/features/auto-update.md",
+      "type": "official-docs",
+      "quote": "Code signature validation not only on macOS, but also on Windows."
+    },
+    {
+      "title": "electron-updater source: AppUpdater.ts",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/electron-updater/src/AppUpdater.ts",
+      "type": "repo",
+      "quote": "client.setRequestHeaders(this.computeFinalHeaders({ \"x-user-staging-id\": stagingUserId }))"
+    },
+    {
+      "title": "electron-updater source: GitHubProvider.ts",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/electron-updater/src/providers/GitHubProvider.ts",
+      "type": "repo",
+      "quote": "do not use API for GitHub to avoid limit, only for custom host or GitHub Enterprise"
+    },
+    {
+      "title": "electron-updater source: windowsExecutableCodeSignatureVerifier.ts",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/electron-updater/src/windowsExecutableCodeSignatureVerifier.ts",
+      "type": "repo",
+      "quote": "An update is installed only when Get-AuthenticodeSignature positively verifies it."
+    },
+    {
+      "title": "builder-util-runtime source: httpExecutor.ts",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/builder-util-runtime/src/httpExecutor.ts",
+      "type": "repo",
+      "quote": "headers[\"User-Agent\"] = \"electron-builder\""
+    },
+    {
+      "title": "electron-updater package.json (master)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/electron-updater/package.json",
+      "type": "repo",
+      "quote": "\"version\": \"7.0.0-alpha.14\""
+    },
+    {
+      "title": "npm registry: electron-updater latest",
+      "url": "https://registry.npmjs.org/electron-updater/latest",
+      "type": "other",
+      "quote": "\"version\": \"6.8.11\""
+    },
+    {
+      "title": "GitHub Docs: Linking to releases",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/repositories/releasing-projects-on-github/linking-to-releases.md",
+      "type": "official-docs",
+      "quote": "the suffix is `/releases/latest/download/asset-name.zip`."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

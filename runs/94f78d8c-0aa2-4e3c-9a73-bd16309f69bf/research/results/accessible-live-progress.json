@@ -1,0 +1,251 @@
+{
+  "summary": "WCAG 2.2 (target level AA) and WAI-ARIA do not forbid a busy live run view, but they set five duties: status changes must reach assistive technology without moving focus (4.1.3, via role=status, alert, log or progressbar); auto-updating content must be pausable or rate-controllable (2.2.2); everything must work from the keyboard with visible, unobscured focus (2.1.1, 2.1.2, 2.4.7, 2.4.11); state must never be carried by colour alone and must meet contrast ratios (1.4.1, 1.4.3, 1.4.11); and the app should honour the Windows contrast-theme and reduced-motion settings through the forced-colors and prefers-reduced-motion media queries. For Harnessify this means one coalesced polite status region for phase and verdict changes, an append-only role=log with a pause control, the APG tree pattern for seat/phase/turn navigation, and an ordered list or table for the timeline, because ARIA has no timeline role. Both candidate shells render with Chromium on Windows, so the same HTML and ARIA rules apply to either; the NVDA guide says its UI Automation support for Chromium is early and may give less access than IAccessible2, so test with real NVDA and Narrator. I could not open w3.org, MDN's site, Microsoft Learn or Stack Overflow through the proxy, so W3C and MDN facts come from their official GitHub source repositories, and Narrator-specific behaviour and all Stack Overflow corroboration are unverified.",
+  "key_findings": [
+    "WCAG 2.2 was originally published on 05 October 2023 and republished with errata on 2024-12-12; SC 4.1.1 Parsing was marked obsolete and removed (changelog in the w3c/wcag source). This is older than the 2-year range but is the current version of the standard.",
+    "SC 4.1.3 Status Messages (AA): 'In content implemented using markup languages, status messages can be programmatically determined through role or properties such that they can be presented to the user by assistive technologies without receiving focus.' A status message reports the success or results of an action or the waiting state of an application, and is not delivered via a change of context. The Understanding page gives a progress bar with intermittent screen-reader announcements as an example.",
+    "WCAG technique ARIA22 (role=status): implicit aria-live=polite and aria-atomic=true; the test checks that the container already has role=status before the message is inserted. Technique ARIA23 (role=log): implicit aria-live=polite and aria-atomic=false, meant for content appended to sequential information; its examples are a chat history and a time-stamped application log.",
+    "MDN log role: new information is added only to the end of the log, old information may disappear, and screen readers announce changes when the user is idle. MDN live-regions guide: establish the live region empty before updating it; normally only polite is used; assertive only for time-sensitive or critical notifications; add a redundant aria-live=polite on role=log and role=status for compatibility; aria-live=off still announces when focus is on or inside the element.",
+    "aria-busy (MDN): assistive technology should wait until modifications are complete; set aria-busy=true while several parts of a live region load, then false, so the change is announced once instead of piece by piece.",
+    "SC 2.2.2 Pause, Stop, Hide (A): auto-updating information that starts automatically and is shown alongside other content needs a mechanism to pause, stop, hide or control the update frequency, unless essential. The Understanding page says there is no five-second exception for auto-updating content, and paused content may resume in real time or from where the user left off. The SC note says streamed content need not preserve what was generated during a pause.",
+    "Progress bars (MDN progressbar role): an accessible name is required; aria-valuenow is present only when the value is not indeterminate; aria-valuetext gives a readable value; the native progress element is preferred; set aria-busy=true on the region being loaded and reference the progress bar from that region with aria-describedby.",
+    "Tree view (W3C APG): Right Arrow opens a closed node without moving focus, or moves to the first child of an open node; Left Arrow closes an open node or moves to the parent; Up and Down move between visible nodes without opening or closing; Home and End go to first and last; Enter performs the default action; typing a character moves to the next node whose name starts with it; * (optional) expands all siblings. Required: role=tree with a label, role=treeitem per node, role=group per parent, aria-expanded only on parent nodes, and aria-level, aria-setsize and aria-posinset when the full node set is not in the DOM.",
+    "Timelines: the MDN ARIA roles reference lists live-region roles alert, log, marquee, status and timer, and composite roles including tree and treegrid; there is no timeline role. APG treegrid is for hierarchical tabular data that is editable or interactive, and warns that in application mode screen-reader users hear only focusable elements and their labels.",
+    "Long lists (APG feed pattern): role=feed with role=article children, aria-posinset and aria-setsize (-1 when the total is unknown), and aria-busy=true while articles are added or removed, reset to false afterwards. Suggested keys are Page Down and Page Up for next and previous article, and Control+End and Control+Home to move focus after or before the feed. The feed is a structure, not a widget, so screen readers stay in reading mode.",
+    "Keyboard (WCAG): 2.1.1 Keyboard (A) requires all functionality through a keyboard interface; 2.1.2 No Keyboard Trap (A); 2.1.4 Character Key Shortcuts (A) requires single-character shortcuts to be switchable off, remappable, or active only on focus; 2.4.7 Focus Visible (AA); 2.4.11 Focus Not Obscured (Minimum) (AA, new in 2.2) says a focused component is not entirely hidden by author-created content; 2.5.7 Dragging Movements (AA, new) requires a single-pointer alternative to dragging; 2.5.8 Target Size (Minimum) (AA, new) requires at least 24 by 24 CSS pixels, with spacing, equivalent, inline, user-agent and essential exceptions.",
+    "Keyboard (APG keyboard-interface practice): the tab sequence should include only one focusable element of a composite component, with arrow keys moving inside it; use roving tabindex (the browser then scrolls the focused element into view) or aria-activedescendant; the visual focus indicator must always be visible; if focused content is removed and focus is not managed, browsers move focus to the body element; avoid shortcut conflicts with system, assistive-technology and browser keys.",
+    "Contrast and colour (WCAG): 1.4.1 Use of Color (A) says colour is not the only visual means of conveying information; 1.4.3 Contrast (Minimum) (AA) requires 4.5:1 for text and 3:1 for large text; 1.4.11 Non-text Contrast (AA) requires 3:1 against adjacent colours for UI component states and for the parts of graphics needed to understand content.",
+    "Windows high contrast (Microsoft Learn source, ms.date 03/17/2026): Windows calls these contrast themes; they use a constrained palette with ratios typically at or above 7:1, are set in Settings > Accessibility > Contrast themes, and toggle with Left Alt + Left Shift + Print Screen (Aquatic by default). Guidance is not to hard-code colours.",
+    "forced-colors (MDN): forced-colors: active means the browser enforces a limited user-chosen palette, with Windows High Contrast given as the example. Author values for color, background-color, border-color and outline-color are replaced with system colours at paint time; box-shadow and text-shadow are forced to none; background-image is forced to none unless it is URL-based. forced-color-adjust: none opts an element out. MDN advises small fixes only, not a separate design. prefers-contrast: custom matches when forced colours are active.",
+    "Reduced motion: MDN says prefers-reduced-motion: reduce is true when the user has enabled the device setting; on Windows 11 that is Settings > Accessibility > Visual Effects > Animation Effects, and on Windows 10 Settings > Ease of Access > Display > Show animations in Windows. SC 2.3.3 Animation from Interactions is level AAA (motion triggered by interaction can be disabled unless essential), so it is beyond AA; the level A duty for constantly moving or updating content is SC 2.2.2.",
+    "NVDA (user guide source): browse mode presents web content as a flat document read with cursor keys, focus mode passes keys to the control, and NVDA+Space toggles them; single-letter navigation (h, k, f and others) works in browse mode; NVDA+5 toggles 'Report dynamic content changes' for objects such as terminals and chat history controls; the advanced option to use UIA with Edge and other Chromium-based browsers defaults to 'Only when necessary', and the guide states UIA support for Chromium 'is early in development and may not provide the same level of access as IA2'.",
+    "Electron (accessibility tutorial in the electron repo): Electron applications automatically enable accessibility features in the presence of assistive technology, and app.setAccessibilitySupportEnabled can expose Chrome's accessibility tree manually, with system assistive utilities taking priority over that setting.",
+    "Tauri: [uncertain] I found no official Tauri accessibility documentation. On Windows Tauri renders in WebView2, so accessibility comes from the webview's own Chromium support; tracking issue tauri-apps/tauri #207 could not be opened (HTTP 403). A search result, not opened, says the Tauri v2.12.6 release notes dated 16 November 2026 include a fix so screen readers can reach content in frameless windows with shadows.",
+    "Narrator: [uncertain] I could not open any Microsoft or WebAIM Narrator page. Narrator reads Chromium and WebView2 content through UI Automation and has a Scan Mode comparable to NVDA browse mode (commonly documented as toggled with Narrator key + Space); neither claim was verified in this session.",
+    "Stack Overflow: stackoverflow.com and the Stack Exchange API were both unreachable from this environment, so no forum source is cited. The practical advice to throttle or batch live-region updates comes from search-result summaries only and is [uncertain]; the verified basis for it is aria-busy batching and the polite-when-idle behaviour documented by MDN.",
+    "Canonical published locations [uncertain, not opened because the proxy refused w3.org and developer.mozilla.org]: https://www.w3.org/TR/WCAG22/, https://www.w3.org/WAI/WCAG22/Understanding/, https://www.w3.org/TR/wai-aria-1.2/, https://www.w3.org/WAI/ARIA/apg/. The spec should cite these after a human confirms they match the source-repo text quoted here."
+  ],
+  "recommendations": [
+    "State the target in the accessibility section as WCAG 2.2 level AA, and list 2.3.3 Animation from Interactions as a level AAA extra the app meets voluntarily through reduced-motion support.",
+    "Use exactly one persistent, initially empty role=status region (with redundant aria-live=polite) for coalesced run announcements such as phase changes, reviewer verdicts, suite-run results, continuity-check results and the DONE summary. Write a short text sentence per event; do not make each progress row its own live region.",
+    "Reserve role=alert for events that need immediate attention: the FAILED summary, the approval gate becoming ready if the user is elsewhere in the app, and blocking warnings. Send non-blocking warnings and ordinary notifications to the polite status region.",
+    "Render the raw event stream or log as an append-only role=log with an accessible name, and add a visible Pause/Resume control plus a 'Jump to latest' button to satisfy 2.2.2. Default screen-reader announcement of the full log to off or summary-only, with a setting to turn it on, because polite regions that update many times per second flood speech.",
+    "Do not put token and credit counters, elapsed timers or percent values in a live region. Expose them as ordinary text the user can read on demand, and announce only threshold events (for example a budget warning) through the status region.",
+    "For per-item progress (research items per provider, build turns per seat and phase) use native progress elements or role=progressbar with an accessible name, omit aria-valuenow when progress is indeterminate, and use aria-valuetext for readable states such as '3 of 7 research items complete'.",
+    "Build the run navigator (run > phase > seat > turn, and swarm views) as an APG tree view with the full key set, roving tabindex and aria-level, aria-setsize and aria-posinset on every node, since nodes arrive dynamically. If the team cannot implement the full key set, fall back to headings plus native disclosure buttons instead of a partial tree.",
+    "Render the timeline as an ordered list or a data table with real text timestamps and text state labels; do not invent a timeline role. Offer the same data as a table view so a graphical timeline is never the only route to the information.",
+    "For long or virtualised logs, keep position information with aria-setsize and aria-posinset (or -1 for unknown totals), wrap batch DOM updates in aria-busy=true and then false, keep the focused row mounted or move focus deliberately when rows are recycled, and provide search, copy and 'open full log' so users are not forced to scroll.",
+    "Never auto-scroll or steal focus while the user's focus is inside the log or tree. Follow-tail should apply only when the user is already at the end, and must stop when they scroll up or move focus into the content.",
+    "Keyboard rules for the spec: every action including approve, correct an assumption, change seats, cancel and resume is reachable by keyboard; each composite widget is one Tab stop; focus is always visible and never fully hidden behind sticky headers or toasts; no single-character shortcuts unless they can be remapped or turned off; no drag-only interactions (for example pane resizing or seat reordering need button or arrow-key alternatives); pointer targets at least 24 by 24 CSS pixels.",
+    "Give every status (running, passed, failed, warning, skipped, cancelled) a text label and a distinct icon shape in addition to colour, and check 4.5:1 for text and 3:1 for icons, borders and focus rings in both light and dark themes.",
+    "Support Windows contrast themes with a forced-colors: active stylesheet that makes small fixes only: draw focus and selection with outline or border (box-shadow is removed), use currentColor or system colour keywords for SVG icons, avoid conveying state by background-color alone, and use forced-color-adjust: none sparingly for things like diff colouring that would otherwise lose meaning, paired with text markers such as + and -.",
+    "Honour prefers-reduced-motion: reduce by removing spinner rotation, smooth auto-scroll, timeline transitions and pulsing indicators, replacing them with static text or step states. Also offer an in-app 'reduce motion' setting, since the app must still show that work is in progress.",
+    "Make the stack section note that Tauri (WebView2 on Windows) and Electron both render with Chromium, so the ARIA rules are the same for either; if Tauri is chosen, require a check that screen readers can reach content in the chosen window style (custom or frameless title bars) on the pinned Tauri version.",
+    "Add yes/no accessibility checks to each roadmap step, run with NVDA and Narrator on Windows 11: can the whole step be completed without a mouse; is DONE or FAILED announced without moving focus; can the log be paused; does the tree respond to the APG arrow keys; is every status readable with a contrast theme on; does motion stop with Windows animation effects off.",
+    "Avoid: role=application on the main view, aria-live=assertive on logs or counters, creating live regions at the same moment as their first message, relying on NVDA+5 or other user-side settings to tame noisy output, and claiming Narrator or NVDA compatibility in the spec without marking it as untested until the checks are run."
+  ],
+  "as_of": "2026-12-02. WCAG 2.2 as republished 2024-12-12; W3C APG, MDN and NVDA user guide read from their GitHub main/master branches on this date; Microsoft contrast-themes page ms.date 2026-03-17.",
+  "sources": [
+    {
+      "title": "WCAG source: SC 4.1.3 Status Messages (w3c/wcag repository)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/21/status-messages.html",
+      "type": "official-docs",
+      "quote": "status messages can be programmatically determined through role or properties"
+    },
+    {
+      "title": "Understanding SC 4.1.3 Status Messages (w3c/wcag repository)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/understanding/21/status-messages.html",
+      "type": "official-docs",
+      "quote": "An application displays a dynamic progress bar to indicate the status of an upgrade. The screen reader provides intermittent announcements of the progress."
+    },
+    {
+      "title": "WCAG 2.2 guidelines index and changelog (w3c/wcag repository)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/index.html",
+      "type": "official-docs",
+      "quote": "2023-01-25: 4.1.1 Parsing marked as obsolete and removed."
+    },
+    {
+      "title": "Technique ARIA22: Using role=status to present status messages",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/techniques/aria/ARIA22.html",
+      "type": "official-docs",
+      "quote": "The role of status also has a default aria-atomic value of true"
+    },
+    {
+      "title": "Technique ARIA23: Using role=log to identify sequential information updates",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/techniques/aria/ARIA23.html",
+      "type": "official-docs",
+      "quote": "has an implicit aria-live value of polite and aria-atomic value of false"
+    },
+    {
+      "title": "WCAG source: SC 2.2.2 Pause, Stop, Hide",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/20/pause-stop-hide.html",
+      "type": "official-docs",
+      "quote": "unless the movement, blinking, or scrolling is part of an activity"
+    },
+    {
+      "title": "Understanding SC 2.2.2 Pause, Stop, Hide",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/understanding/20/pause-stop-hide.html",
+      "type": "official-docs",
+      "quote": "there is no five second exception for auto-updating"
+    },
+    {
+      "title": "WCAG source: SC 2.1.1 Keyboard",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/20/keyboard.html",
+      "type": "official-docs",
+      "quote": "All functionality of the content is operable through a keyboard interface"
+    },
+    {
+      "title": "WCAG source: SC 2.1.2 No Keyboard Trap",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/20/no-keyboard-trap.html",
+      "type": "official-docs",
+      "quote": "then focus can be moved away from that component using only a keyboard interface"
+    },
+    {
+      "title": "WCAG source: SC 2.1.4 Character Key Shortcuts",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/21/character-key-shortcuts.html",
+      "type": "official-docs",
+      "quote": "A mechanism is available to turn the shortcut off;"
+    },
+    {
+      "title": "WCAG source: SC 2.4.7 Focus Visible",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/20/focus-visible.html",
+      "type": "official-docs",
+      "quote": "Any keyboard operable user interface has a mode of operation where the keyboard focus indicator is visible."
+    },
+    {
+      "title": "WCAG source: SC 2.4.11 Focus Not Obscured (Minimum)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/22/focus-not-obscured-minimum.html",
+      "type": "official-docs",
+      "quote": "the component is not entirely hidden due to author-created content."
+    },
+    {
+      "title": "WCAG source: SC 2.5.7 Dragging Movements",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/22/dragging-movements.html",
+      "type": "official-docs",
+      "quote": "All functionality that uses a dragging movement for operation can be achieved by a single pointer without dragging"
+    },
+    {
+      "title": "WCAG source: SC 2.5.8 Target Size (Minimum)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/22/target-size-minimum.html",
+      "type": "official-docs",
+      "quote": "at least 24 by 24 CSS pixels"
+    },
+    {
+      "title": "WCAG source: SC 1.4.1 Use of Color",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/20/use-of-color.html",
+      "type": "official-docs",
+      "quote": "Color is not used as the only visual means of conveying information,"
+    },
+    {
+      "title": "WCAG source: SC 1.4.3 Contrast (Minimum)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/20/contrast-minimum.html",
+      "type": "official-docs",
+      "quote": "a contrast ratio of at least 4.5:1"
+    },
+    {
+      "title": "WCAG source: SC 1.4.11 Non-text Contrast",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/21/non-text-contrast.html",
+      "type": "official-docs",
+      "quote": "a contrast ratio of at least 3:1 against adjacent color(s)"
+    },
+    {
+      "title": "WCAG source: SC 2.3.3 Animation from Interactions",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/21/animation-from-interactions.html",
+      "type": "official-docs",
+      "quote": "Motion animation triggered by interaction can be disabled"
+    },
+    {
+      "title": "W3C ARIA Authoring Practices Guide: Tree View pattern (w3c/aria-practices repository)",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/patterns/treeview/treeview-pattern.html",
+      "type": "official-docs",
+      "quote": "When focus is on a closed node, opens the node; focus does not move."
+    },
+    {
+      "title": "W3C ARIA Authoring Practices Guide: Treegrid pattern",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/patterns/treegrid/treegrid-pattern.html",
+      "type": "official-docs",
+      "quote": "While in application mode, a screen reader user hears only focusable elements and content that labels focusable elements."
+    },
+    {
+      "title": "W3C ARIA Authoring Practices Guide: Feed pattern",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/patterns/feed/feed-pattern.html",
+      "type": "official-docs",
+      "quote": "it is extremely important that aria-busy is set to false when the operation is complete."
+    },
+    {
+      "title": "W3C ARIA Authoring Practices Guide: Developing a Keyboard Interface",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/practices/keyboard-interface/keyboard-interface-practice.html",
+      "type": "official-docs",
+      "quote": "the tab sequence should include only one focusable element of a composite UI component."
+    },
+    {
+      "title": "MDN: ARIA live regions (mdn/content repository)",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/accessibility/aria/guides/live_regions/index.md",
+      "type": "official-docs",
+      "quote": "Establish the live region before updating its content."
+    },
+    {
+      "title": "MDN: ARIA log role",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/accessibility/aria/reference/roles/log_role/index.md",
+      "type": "official-docs",
+      "quote": "new information is added only to the end of the log, not at arbitrary points."
+    },
+    {
+      "title": "MDN: ARIA progressbar role",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/accessibility/aria/reference/roles/progressbar_role/index.md",
+      "type": "official-docs",
+      "quote": "set the `aria-busy` attribute to `true` on the region until it is finished loading."
+    },
+    {
+      "title": "MDN: aria-busy attribute",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/accessibility/aria/reference/attributes/aria-busy/index.md",
+      "type": "official-docs",
+      "quote": "The `aria-busy` attribute is a global ARIA state that indicates whether an element is currently being modified."
+    },
+    {
+      "title": "MDN: WAI-ARIA roles reference index",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/accessibility/aria/reference/roles/index.md",
+      "type": "official-docs",
+      "quote": "Live Region roles are used to define elements with content that will be dynamically changed."
+    },
+    {
+      "title": "MDN: forced-colors media feature",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/css/reference/at-rules/@media/forced-colors/index.md",
+      "type": "official-docs",
+      "quote": "An example of a forced colors mode is Windows High Contrast mode."
+    },
+    {
+      "title": "MDN: prefers-reduced-motion media feature",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/css/reference/at-rules/@media/prefers-reduced-motion/index.md",
+      "type": "official-docs",
+      "quote": "Settings > Accessibility > Visual Effects > Animation Effects."
+    },
+    {
+      "title": "MDN: prefers-contrast media feature",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/css/reference/at-rules/@media/prefers-contrast/index.md",
+      "type": "official-docs",
+      "quote": "used to detect whether the user has requested the web content to be presented with a lower or higher contrast."
+    },
+    {
+      "title": "Microsoft Learn source: Contrast themes (MicrosoftDocs/windows-dev-docs, ms.date 03/17/2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/windows-dev-docs/docs/hub/apps/design/accessibility/high-contrast-themes.md",
+      "type": "official-docs",
+      "quote": "Contrast themes use a constrained color palette (with contrast ratios typically at or above 7:1) to improve legibility."
+    },
+    {
+      "title": "NVDA User Guide source (nvaccess/nvda repository, master)",
+      "url": "https://raw.githubusercontent.com/nvaccess/nvda/master/user_docs/en/userGuide.md",
+      "type": "official-docs",
+      "quote": "UIA support for Chromium based browsers is early in development and may not provide the same level of access as IA2."
+    },
+    {
+      "title": "Electron documentation: Accessibility tutorial (electron/electron repository)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/accessibility.md",
+      "type": "official-docs",
+      "quote": "Electron applications will automatically enable accessibility features in the presence of assistive technology"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "summary"
+  ]
+}

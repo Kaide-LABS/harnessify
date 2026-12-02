@@ -1,0 +1,79 @@
+{
+  "summary": "Kiro specs are a built-in feature of Kiro (IDE, CLI, Web), not a separately versioned or installed library; you get them by installing Kiro and starting a Spec workflow. I could not open any kiro.dev page: the session proxy refused every fetch to that host, so the details below come from search-result excerpts of the official pages and are marked [uncertain]. The only official source I opened and read is the kirodotdev/Kiro repository README, which confirms specs structure requirements, design decisions and implementation tasks. Per the excerpts, each spec lives in .kiro/specs/<feature-name>/ as requirements.md (or bugfix.md), design.md and tasks.md, and is meant to be committed with the code [uncertain]. For this build, the Kiroween section should describe that layout as planned evidence of Kiro use, without creating any .kiro files, since the diff may only add Markdown under docs/desktop-app/.",
+  "key_findings": [
+    "Verified (official README, opened 2026-12-02): Kiro's capabilities include specs to 'structure requirements, design decisions, and implementation tasks', plus Requirements Analysis to find contradictions and gaps before coding; the same README lists Steering, Hooks and MCP as separate features and points to https://kiro.dev/docs/specs/ as the specs documentation.",
+    "Verified (official README): the kirodotdev/Kiro repository is only the public issue and feedback tracker; Kiro's product source is not hosted there, and the README gives no product version number.",
+    "[uncertain] Storage and files (search excerpt of kiro.dev/docs/specs/, not opened): each spec is a folder .kiro/specs/<feature-name>/ containing requirements.md (or bugfix.md for bugfix specs), design.md and tasks.md.",
+    "[uncertain] requirements.md holds user stories and acceptance criteria in EARS notation, pattern 'WHEN [condition/event] THE SYSTEM SHALL [expected behavior]' (search excerpt of kiro.dev/docs/specs/ and /feature-specs/requirements-first/, not opened).",
+    "[uncertain] Workflows (search excerpts, not opened): Feature spec Requirements-First (Requirements -> Design -> Tasks), Feature spec Design-First (Design -> Requirements -> Tasks), Bugfix spec (bugfix.md covering current behaviour, expected behaviour and unchanged behaviour, then design.md and tasks), and Quick Spec (generates all three files in one pass with no approval gates between phases).",
+    "[uncertain] How a spec is created in the IDE (search excerpt, not opened): the + button under Specs in the Kiro pane, or choosing Spec from the chat pane or the workflow selector on the 'Let's build' screen; Kiro then asks Feature or Bug Fix and, for a feature, Requirements-First or Design-First.",
+    "[uncertain] Kiro CLI 3.x commands (search excerpt of kiro.dev/docs/cli/v3/ pages, not opened): /spec lists specs, /spec new <feature-name>, /spec run, /spec view, /spec analyze_requirements; /spec is unavailable while a cloud session is active.",
+    "[uncertain] Task execution (search excerpts of kiro.dev/docs/specs/best-practices/ and changelog/ide/0-12/, not opened): 'Run All Tasks' runs only incomplete tasks marked required, and since IDE 0.12 groups independent tasks into parallel waves from a dependency graph; tests and documentation tasks can be marked optional (since IDE 0.4); 'Sync Files' on tasks.md regenerates tasks after requirements.md is edited.",
+    "[uncertain] Version control guidance (search excerpt of kiro.dev/docs/specs/best-practices/, not opened): 'Specs are designed to be version-controlled' and should be stored in the project repository alongside the code; any number of specs per repo is allowed, with one spec per feature recommended.",
+    "[uncertain] Dates from search excerpts, not opened: Design-First and Bugfix specs arrived in IDE 0.10 (18 Feb 2026); Parallel Task Execution, Quick Plan and Requirements Analysis in IDE 0.12 (about May 2026, date from secondary sources); Kiro CLI 3.0 with /spec launched 3 Nov 2026.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]"
+  ],
+  "recommendations": [
+    "In the Kiroween section, state that the project's Kiro specs will live at .kiro/specs/<feature-name>/ with requirements.md, design.md and tasks.md, and cite https://kiro.dev/docs/specs/ as the official reference; mark the layout as unverified against Kiro's own pages, because this research could not open them.",
+    "Do not create any .kiro/ files in this build: the acceptance criteria allow only Markdown files directly under docs/desktop-app/. Describe the planned .kiro/specs, steering, hooks and MCP content in the spec text instead.",
+    "Plan one Kiro spec per roadmap step (for example read-only-run-viewer, start-approve-cancel-resume, providers-models-config, swarm-views-memory, backlog), which matches Kiro's one-spec-per-feature guidance [uncertain] and gives the judges five visible spec folders.",
+    "Write the desktop spec's per-step yes/no checks so they can be lifted into EARS-style acceptance criteria (WHEN ... THE SYSTEM SHALL ...) when the teammate generates requirements.md in Kiro.",
+    "Tell the teammate to commit .kiro/specs and to check that .gitignore does not exclude .kiro, since the Kiroween rules need a root .kiro folder that is not git-ignored.",
+    "Recommend the Requirements-First workflow rather than Quick Spec for the demo, because its phase-by-phase files show spec-driven development more clearly; treat this as a suggestion, not an engine or rules requirement.",
+    "Avoid describing Kiro UI labels, slash commands or version numbers as fact in the spec; have the teammate confirm them in the installed Kiro version before recording the demo.",
+    "Avoid treating Kiro specs as something the Harnessify app or engine must read or produce; nothing in the locked build requires that, and the attached documents are the only basis for engine claims."
+  ],
+  "as_of": "2026-12-02. Verified content is the kirodotdev/Kiro README as fetched on that date; all kiro.dev details are search-index excerpts, with the latest changelog entries seen dated 25-30 Nov 2026 [uncertain].",
+  "sources": [
+    {
+      "title": "kirodotdev/Kiro README (official Kiro repository)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/Kiro/main/README.md",
+      "type": "official-docs",
+      "quote": "Use Specs to structure requirements, design decisions, and implementation tasks."
+    },
+    {
+      "title": "kirodotdev/KiroCrew README (official Kiro Crew repository)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/README.md",
+      "type": "repo",
+      "quote": "User data lives under `~/.kiro/crew` by default"
+    },
+    {
+      "title": "kirodotdev/powers README (official Kiro Powers repository)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/powers/main/README.md",
+      "type": "repo",
+      "quote": "MCP Servers: None (Knowledge Base Power)"
+    }
+  ],
+  "current_version": "Kiro specs have no version of their own; they ship inside Kiro. Latest releases seen in search excerpts of the official changelog, not opened: Kiro IDE 1.5.49 (25 Nov 2026) [uncertain] and Kiro CLI 3.8.0 (30 Nov 2026) [uncertain]. The official README I opened states no version.",
+  "api_surface": [
+    "[uncertain] .kiro/specs/<feature-name>/requirements.md: user stories and EARS acceptance criteria",
+    "[uncertain] .kiro/specs/<feature-name>/design.md: technical architecture and implementation approach",
+    "[uncertain] .kiro/specs/<feature-name>/tasks.md: discrete, trackable implementation tasks, with required and optional markers",
+    "[uncertain] .kiro/specs/<feature-name>/bugfix.md: replaces requirements.md in a Bugfix spec",
+    "[uncertain] Kiro IDE: + under Specs in the Kiro pane, or the Spec workflow in the chat pane; then Feature (Requirements-First or Design-First) or Bug Fix",
+    "[uncertain] Kiro IDE: Quick Spec from the 'Let's build' workflow options",
+    "[uncertain] Kiro IDE: Run All Tasks, Sync Files and Analyze Requirements actions on spec files",
+    "[uncertain] Kiro CLI 3.x: /spec, /spec new <feature-name>, /spec run, /spec view, /spec analyze_requirements",
+    "Official reference URL named in the opened README: https://kiro.dev/docs/specs/"
+  ],
+  "pitfalls": [
+    "I could not open kiro.dev at all in this session (proxy refused the connection on every attempt), so every UI label, command, path and version here other than the README statements is unverified and must be rechecked before it is stated as fact.",
+    "[uncertain] IDE 1.0 removed the old Vibe/Spec mode picker: new sessions start with a general agent and a workflow selector offers Spec, Plan, Bug Fix and Quick Spec. Tutorials from 2025 that say 'choose Spec mode' are out of date.",
+    "[uncertain] IDE 1.0 also moved hooks from legacy .kiro.hook files to a versioned JSON format in .kiro/hooks/ and replaced Trusted Commands with permissions.yaml; this matters for the hooks part of the Kiroween section and for any older hook examples.",
+    "[uncertain] Kiro CLI 3.0 (3 Nov 2026) is a single standalone kiro-cli binary that retired the desktop app and inline shell autocomplete; /spec exists only in the 3.x line (early access began in late 2.x).",
+    "[uncertain] Quick Spec skips the approval gates between requirements, design and tasks, so it gives weaker evidence of a reviewed spec process for judging.",
+    "[uncertain] Run All Tasks skips tasks marked optional, so tests or documentation marked optional at task generation will not be run unless made required.",
+    "[uncertain] Writes to .kiro/specs prompt for approval while a workspace is untrusted, which can stall a live demo.",
+    "The search index showed two conflicting IDE version lines (1.0.437 dated 1 Sep 2026 against 1.4.x and 1.5.x in Nov 2026), so I could not confirm the IDE version lineage.",
+    "A .gitignore entry covering .kiro would hide the specs from the judges; Kiro's guidance is to commit specs [uncertain], and the Kiroween rules attached to the build require the folder not to be git-ignored."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "as_of",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

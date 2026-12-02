@@ -1,0 +1,100 @@
+{
+  "summary": "Kiro powers are a Kiro feature, not a versioned library: a power is a directory that bundles a manifest, optional MCP server configuration and steering or skills, which Kiro loads on keyword match. I could not open kiro.dev (the network proxy refused every request), so the only sources I read myself are files in the official kirodotdev/powers GitHub repository and one third-party repository; everything attributed to kiro.dev pages below comes from search-result summaries and is marked [uncertain]. The opened repo files confirm two formats: the original POWER.md front-matter format and a newer plugin.json manifest that points at the Agent Plugins 1.0.0 schema. For this spec-only build, powers matter only to the Kiroween section, as an optional 'which powers did you use' note or a planned 'Harnessify power' wrapping the engine's MCP server. No power files can be added in this build, because acceptance criteria 2 and 3 forbid adding .json files or anything outside Markdown under docs/desktop-app/.",
+  "key_findings": [
+    "Verified (official repo README, opened 2026-12-02): the kirodotdev/powers repository holds a subset of powers; 'Additional powers are published and hosted independently by their respective authors.' It points to kiro.dev/powers for the full registry and kiro.dev/docs/powers/ for documentation.",
+    "Verified (official repo README): the power-builder power is described as 'Create new Kiro powers using the Agent Plugins specification' and 'migrate existing POWER.md-based powers to the agent-plugins standard', so there are two formats, with POWER.md the older one.",
+    "Verified (power-builder/plugin.json in the official repo): the manifest fields are $schema = https://agent-plugins.org/schemas/1.0.0/plugin.schema.json, name, version ('1.0.0'), description, author {name, url}, keywords (array), license ('MIT') and repository.",
+    "Verified (terraform/POWER.md and saas-builder/POWER.md in the official repo): the POWER.md format uses YAML front matter with name, displayName, description, keywords (array) and author, followed by Markdown sections such as Overview, Available Steering Files, Available MCP Servers, Configuration and Troubleshooting.",
+    "Verified (terraform/mcp.json in the official repo): a power's mcp.json has a top-level mcpServers object; each server entry carries command, args, env and disabled (for example command 'docker', args ['run','-i','--rm','hashicorp/terraform-mcp-server']).",
+    "Verified (third-party miroapp/miro-ai docs): install steps in the Kiro IDE are to open the Powers panel, click 'Add power from GitHub', then enter the repository and select the power path; for local development, click 'Add power from Local Path' and select the directory. That guide lists the POWER.md fields name, displayName and description as required and keywords as optional, and remote MCP entries with url, disabled, autoApprove and headers.",
+    "Verified (official repo README): unless a power's own licence says otherwise, Kiro users get a non-exclusive licence to access, download and use powers for personal or commercial purposes. The Databricks power is installed with its own CLI ('databricks aitools install --agents kiro').",
+    "[uncertain] kiro.dev/docs/powers/create/ (search summary only, not opened): plugin.json is the required file; mcp.json and skills/ are optional; Kiro-specific files live in dev.kiro/ at the power root, where dev.kiro/INSTRUCTIONS.md replaces the body of a legacy POWER.md. Kiro reads plugin.json when present and otherwise falls back to POWER.md front matter.",
+    "[uncertain] kiro.dev/docs/powers/installation/ (search summary only): legacy-format powers register their MCP servers in ~/.kiro/settings/mcp.json under a Powers section; Agent Plugins-format powers have their MCP servers managed internally and are not written to that file. A GitHub-installed repo must have a valid manifest at its root; private repos are installed from a cloned local path.",
+    "[uncertain] kiro.dev changelog and blog (search summaries only): powers were introduced in Kiro IDE 0.7 ('Powers, Auto Summarization and Slash Commands'); Kiro IDE 1.0.288 added powers in the Agent Plugin format; the blog 'Kiro powers now support Agent Plugins' says Agent Plugins 1.0.0 is an open, vendor-neutral spec.",
+    "[uncertain] kiro.dev CLI changelog (search summaries only): Kiro CLI gained '/powers install <name|path>' and '/powers uninstall <name>' in local V3 sessions, plus 'kiro-cli powers install' and 'kiro-cli powers uninstall'. The summaries disagree on whether this was 2.25.0 (28 Sep 2026) or 2.29.0 (9 Oct 2026). The V3 docs reportedly say IDE-installed powers are detected by CLI sessions.",
+    "[uncertain] Kiroween 2026 rules (search summary only; kiroween.devpost.com/rules was not reachable): the rules reportedly ask entrants which Kiro powers they used, alongside specs, steering, hooks and MCP. The locked acceptance criteria for this build do not list powers."
+  ],
+  "recommendations": [
+    "Treat powers as optional in the Kiroween section: the locked criteria require specs, steering, hooks, MCP, a public licensed repo, a root .kiro folder and a demo under three minutes. Mention powers only as an extra and mark the statement as unverified against Kiro's own pages.",
+    "If the spec proposes a 'Harnessify power', mark it planned and describe it only in prose: a directory with a manifest plus an mcp.json pointing at the engine's MCP server. Cite an attached document for the MCP server's existence or put it in the engine-gaps list.",
+    "Do not add any power files in this build: plugin.json and mcp.json are .json files, which acceptance criterion 3 forbids, and criterion 2 allows only Markdown under docs/desktop-app/.",
+    "Do not route the desktop app's engine connection through a power or through Kiro. A power is a Kiro-side packaging of MCP and steering, and the build requires no AI coding assistant between app and engine.",
+    "If a power is described for later work, recommend the plugin.json (Agent Plugins 1.0.0) format for new work and note that POWER.md is the older format. Mark the 'recommended' claim as unverified, since the kiro.dev create page could not be opened.",
+    "Do not rely on an installed power to satisfy the root .kiro folder criterion. Powers appear to install at user level [uncertain], so the repo's .kiro folder still needs its own specs, steering and hooks committed and not git-ignored.",
+    "Before the spec is finalised, have a teammate open kiro.dev/docs/powers/, kiro.dev/docs/powers/create/ and kiro.dev/docs/powers/installation/ in a browser to confirm the [uncertain] items. Menu labels and CLI version numbers are the least reliable."
+  ],
+  "as_of": "2026-12-02. Verified facts are from the kirodotdev/powers repository main branch as read on this date; kiro.dev pages could not be opened, so facts attributed to them are unverified search summaries.",
+  "sources": [
+    {
+      "title": "kirodotdev/powers README (official Kiro powers repository)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/powers/main/README.md",
+      "type": "official-docs",
+      "quote": "Additional powers are published and hosted independently by their respective authors."
+    },
+    {
+      "title": "kirodotdev/powers: power-builder/plugin.json (official Agent Plugins-format manifest)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/powers/main/power-builder/plugin.json",
+      "type": "repo",
+      "quote": "Create new Kiro Powers using the Agent Plugins specification, or migrate existing POWER.md-based powers to the agent-plugins standard."
+    },
+    {
+      "title": "kirodotdev/powers: terraform/POWER.md (POWER.md-format example)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/powers/main/terraform/POWER.md",
+      "type": "repo",
+      "quote": "displayName: \"Deploy infrastructure with Terraform\""
+    },
+    {
+      "title": "kirodotdev/powers: terraform/mcp.json (power MCP configuration example)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/powers/main/terraform/mcp.json",
+      "type": "repo",
+      "quote": "\"mcpServers\": { \"terraform\": { \"command\": \"docker\""
+    },
+    {
+      "title": "kirodotdev/powers: saas-builder/POWER.md (POWER.md-format example)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/powers/main/saas-builder/POWER.md",
+      "type": "repo",
+      "quote": "displayName: \"SaaS Builder\""
+    },
+    {
+      "title": "miroapp/miro-ai: Kiro powers overview (third-party)",
+      "url": "https://raw.githubusercontent.com/miroapp/miro-ai/main/docs/kiro/overview.md",
+      "type": "repo",
+      "quote": "Click **Add power from GitHub**"
+    },
+    {
+      "title": "miroapp/miro-ai: Kiro power development guide (third-party)",
+      "url": "https://raw.githubusercontent.com/miroapp/miro-ai/main/docs/kiro/power-development.md",
+      "type": "repo",
+      "quote": "A Kiro power is a directory containing:"
+    }
+  ],
+  "current_version": "Powers have no standalone version number; they ship as a feature of Kiro. The verified format version is Agent Plugins schema 1.0.0 (from the $schema URL in the official power-builder/plugin.json). [uncertain] Host versions from search summaries only: introduced in Kiro IDE 0.7; Agent Plugins format supported from Kiro IDE 1.0.288; Kiro CLI power commands from 2.25.0 or 2.29.0; Kiro CLI v3.0.0 dated 3 Nov 2026 and v3.3.0 dated 12 Nov 2026 per a third-party tracker.",
+  "api_surface": [
+    "plugin.json manifest (Agent Plugins 1.0.0): $schema, name, version, description, author {name, url}, keywords [], license, repository. Verified.",
+    "POWER.md (older format) YAML front matter: name, displayName, description, keywords [], author, followed by Markdown guidance sections. Verified.",
+    "mcp.json at the power root: mcpServers.<serverName> with command, args, env, disabled for local servers (verified); url, headers, autoApprove, disabled for remote servers (verified from a third-party guide only).",
+    "Kiro IDE Powers panel: 'Add power from GitHub' and 'Add power from Local Path'. Verified from a third-party guide; labels may have changed.",
+    "[uncertain] dev.kiro/INSTRUCTIONS.md and dev.kiro/ steering files, plus a skills/ directory of Agent Skills, in the Agent Plugins format.",
+    "[uncertain] Kiro CLI: '/powers', '/powers install <name|path>', '/powers uninstall <name>', 'kiro-cli powers install', 'kiro-cli powers uninstall' (V3 sessions).",
+    "[uncertain] ~/.kiro/settings/mcp.json 'Powers' section, where legacy-format powers register their MCP servers."
+  ],
+  "pitfalls": [
+    "kiro.dev was unreachable from this research environment, so no official docs page was read directly. The official source cited is the kirodotdev/powers repository; all kiro.dev details need human confirmation.",
+    "Format change within the research window: powers began as POWER.md and now also use plugin.json (Agent Plugins 1.0.0). The official power-builder power is plugin.json-only (its POWER.md path returns 404), while other official powers such as terraform and saas-builder still ship POWER.md. [uncertain] kiro.dev reportedly calls POWER.md 'legacy' but still supported.",
+    "[uncertain] MCP registration differs by format: legacy powers write to ~/.kiro/settings/mcp.json, Agent Plugins powers do not. Guidance that tells users to look in that file will be wrong for newer powers.",
+    "Sources conflict on whether mcp.json is required: the third-party Miro guide lists it as required, while the kiro.dev summary says it is optional [uncertain].",
+    "[uncertain] Powers were IDE-only at first; CLI support arrived in late 2026, and search summaries disagree on the version (2.25.0 versus 2.29.0) and say the '/powers' commands apply to V3 sessions. Do not state a CLI version in the spec without checking.",
+    "[uncertain] Kiro CLI 3.0 reportedly moved hooks to standalone .kiro/hooks/*.json files and changed the hook format. This affects the Kiroween 'hooks' item more than powers, but it would catch out a teammate following older guides.",
+    "Powers install outside the repository [uncertain], so using one leaves no trace in the repo's root .kiro folder; it cannot stand in for committed specs, steering and hooks.",
+    "Adding a real power to this repo would break acceptance criteria 2 and 3 (.json files, files outside docs/desktop-app/). Keep any power idea as prose in the spec.",
+    "Menu labels differ across sources ('Add power from GitHub', 'Add power from Local Path', 'Add Custom Power', 'Import power from a folder'); the last two come from search summaries only [uncertain]."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

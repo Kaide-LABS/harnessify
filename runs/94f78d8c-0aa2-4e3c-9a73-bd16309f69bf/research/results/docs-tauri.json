@@ -1,0 +1,285 @@
+{
+  "summary": "Tauri's current stable line is v2: the `tauri` crate, `@tauri-apps/api` and `@tauri-apps/cli` are all at 2.13.0 (crates.io publish date 2026-11-28), and a 3.0.0-alpha.6 pre-release exists that this build should not target. v2.tauri.app was unreachable from this environment, so the official docs were read from their source repository (tauri-apps/tauri-docs, branch v2) and versions from crates.io and npm. Tauri is added with `npm install -D @tauri-apps/cli@latest` then `npx tauri init`, and needs Rust (MSVC toolchain on Windows), Microsoft C++ Build Tools and WebView2; Node.js is a dev-only prerequisite. Tauri's core process is Rust, so the Node/TypeScript engine cannot run in-process: the documented route is a child process via the shell plugin, either a sidecar binary compiled from Node (the official guide uses `@yao-pkg/pkg`) or a scoped `Command.create`. The spec should weigh that against Electron, alongside the updater's mandatory signatures, capability-scoped arguments, CSP and per-OS webview differences.",
+  "key_findings": [
+    "Versions (crates.io API, read 2026-12-02): `tauri` max_stable_version 2.13.0, published 2026-11-28; prior releases 2.12.7 (2026-11-18), 2.12.6 (2026-11-16), 2.12.5 (2026-10-21). A pre-release 3.0.0-alpha.6 was published 2026-11-06.",
+    "npm `latest` tags: `@tauri-apps/api` 2.13.0; `@tauri-apps/cli` 2.13.0 (engines node >= 10); `@tauri-apps/plugin-shell` 2.6.0 and `@tauri-apps/plugin-updater` 2.14.1, both depending on `@tauri-apps/api` ^2.12.0.",
+    "MSRV: the tauri CHANGELOG says 2.13.0 'Set MSRV to 1.92' (2.12.0 raised it to 1.90). The shell plugin README states it 'requires a Rust version of at least 1.94', so the plugin, not core, sets the toolchain floor.",
+    "Supported desktop platforms per the tauri README: Windows '10 and above', macOS '10.15 and above', Linux with webkit2gtk 4.1 for Tauri v2 (for example Ubuntu 22.04). The 2.12.0 changelog records Windows 7 support dropped via the `windows` 0.62 update.",
+    "Process model: the Rust Core process is 'the only component with full access to the operating system'; the UI runs in OS webviews linked at runtime (Windows: Edge WebView2, macOS: WKWebView, Linux: webkitgtk). There is no Node.js runtime inside a Tauri app.",
+    "Windows prerequisites: Microsoft C++ Build Tools with 'Desktop development with C++'; WebView2 ('already installed on Windows 10 (from version 1803 onward) and later'); Rust via `winget install --id Rustlang.Rustup` with `rustup default stable-msvc`; the VBSCRIPT optional feature only for MSI builds. macOS: Xcode or `xcode-select --install`. Debian/Ubuntu: libwebkit2gtk-4.1-dev, build-essential, curl, wget, file, libxdo-dev, libssl-dev, libayatana-appindicator3-dev, librsvg2-dev. Node.js is needed 'Only if you intend to use a JavaScript frontend framework'.",
+    "Install: `npm install -D @tauri-apps/cli@latest`, `npx tauri init`, `npx tauri dev`; Cargo alternative `cargo install tauri-cli --version \"^2.0.0\" --locked`. Plugins are added with `npm run tauri add <plugin>`, or manually with `cargo add tauri-plugin-<name>`, `.plugin(tauri_plugin_<name>::init())` in `src-tauri/src/lib.rs`, and the `@tauri-apps/plugin-<name>` npm package.",
+    "Sidecar: `bundle.externalBin: [\"binaries/my-sidecar\"]` in `src-tauri/tauri.conf.json`; a file with a `-$TARGET_TRIPLE` suffix must exist (e.g. `my-sidecar-x86_64-unknown-linux-gnu`, `.exe` on Windows); the triple comes from `rustc --print host-tuple` (Rust 1.84.0+). JS: `Command.sidecar('binaries/my-sidecar', args)`; Rust: `app.shell().sidecar(\"my-sidecar\")` (filename only).",
+    "Official 'Node.js as a sidecar' guide: packages a Node app 'to a self contained binary ... without requiring the end user to have a Node.js installation' using `@yao-pkg/pkg` (e.g. `pkg index.ts --output my-sidecar`); 'any other tool that can compile JavaScript or Typescript into a binary application will work'.",
+    "Shell plugin permissions: 'By default all potentially dangerous plugin commands and scopes are blocked'. Capability entries use `shell:allow-execute` (for `execute()`) or `shell:allow-spawn` (for `spawn()`) with `allow: [{ name, sidecar: true, args }]`. `args` can be `true` (any), `false` (none), or an array of literal strings and `{ \"validator\": \"<regex>\" }` entries; runtime arguments must match exactly.",
+    "Shell plugin JS API (guest-js source): `Command.create(program, args?, options?)`, `Command.sidecar(program, args?, options?)`, `spawn(): Promise<Child>`, `execute(): Promise<ChildProcess>`; `command.stdout`/`stderr` emit `data`; the command emits `close` (`{ code, signal }`) and `error`; `Child` has `pid`, `write(data)`, `kill()`; `SpawnOptions` = `{ cwd?, env?, encoding?, processGroup? }`.",
+    "Shell plugin output is line-based by default (bytes until `\\n` or `\\r`), which suits newline-delimited JSON; raw mode is opt-in. Since 2.4.1 the `Terminated`/`close` event no longer fires before buffered stdout/stderr.",
+    "Process-tree kill: plugin-shell 2.5.0 added `processGroup` (POSIX process group / Windows job object) so `kill()` ends the whole tree; 2.6.0 added `Command::kill_on_drop`. Without `processGroup`, 'only the child itself is killed, and any processes it spawned keep running'.",
+    "IPC: `#[tauri::command]` + `.invoke_handler(tauri::generate_handler![...])`; JS `import { invoke } from '@tauri-apps/api/core'`. Events (`emit`, `emitTo`, `listen` from `@tauri-apps/api/event`) are JSON-only, and 'The event system is not designed for low latency or high throughput situations'. `tauri::ipc::Channel` is the streaming mechanism, 'used internally for streaming operations such as download progress, child process output and WebSocket messages'.",
+    "Capabilities: JSON/TOML files in `src-tauri/capabilities`, all enabled by default unless listed explicitly in `tauri.conf.json`; fields `identifier`, `windows`, `permissions`, `platforms`, `remote`. They do not protect against overly broad scopes, system WebView vulnerabilities or supply-chain attacks.",
+    "CSP: applied only if set under `app.security.csp`; Tauri hashes local scripts and adds nonces for styles and external scripts at build time. The docs caution against remote scripts such as CDNs because they 'introduce an attack vector'. Example `connect-src`: `ipc: http://ipc.localhost`.",
+    "Isolation pattern: `app.security.pattern.use = \"isolation\"` with `options.dir`; a sandboxed layer intercepts every IPC message, encrypted with AES-GCM; 'highly recommended'. Known limit: ES Modules will not load in the isolation app on Windows.",
+    "Windows installers: NSIS `-setup.exe` and WiX v3 `.msi`; '.msi installers can only be created on Windows'. WebView2 install modes: `downloadBootstrapper` (default, 0MB), `embedBootstrapper` (~1.8MB), `offlineInstaller` (~127MB), `fixedVersion` (~180MB), `skip`. NSIS installs per current user by default (no admin, under `%LOCALAPPDATA%`), with `perMachine` and `both` options. ARM64 builds use `--target aarch64-pc-windows-msvc`.",
+    "Windows signing: config `bundle.windows.certificateThumbprint`, `digestAlgorithm`, `timestampUrl`, or a custom `signCommand` (documented for Azure Key Vault via relic and Azure Artifact Signing, formerly Trusted Signing, via `artifact-signing-cli`). The docs state 'an EV Certificate no longer gives your app an immediate reputation with Microsoft SmartScreen' and that Windows 11 Smart App Control 'blocks unknown unsigned apps'.",
+    "macOS signing: a `Developer ID Application` certificate for distribution outside the App Store; 'Notarization is required when using a Developer ID Application certificate' and needs a paid Apple Developer account. Env vars: `APPLE_SIGNING_IDENTITY`, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, and either `APPLE_API_ISSUER`/`APPLE_API_KEY`/`APPLE_API_KEY_PATH` or `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID`. Ad-hoc signing is `\"signingIdentity\": \"-\"`.",
+    "Linux: bundle formats are Debian, Snap, AppImage, Flatpak, RPM and AUR. AppImage GPG signing uses `SIGN=1`, `SIGN_KEY`, `APPIMAGETOOL_SIGN_PASSPHRASE`, but 'AppImage does not validate the signature'. AppImages must be built on 'the oldest base system you intend to support' and grow from 2-6 MB to 70+ MB.",
+    "Updater plugin: 'Tauri's updater needs a signature to verify that the update is from a trusted source. This cannot be disabled.' Keys: `tauri signer generate -w ~/.tauri/myapp.key`; build env `TAURI_SIGNING_PRIVATE_KEY` and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` ('.env files do not work'). Config: `bundle.createUpdaterArtifacts: true`, `plugins.updater.pubkey` (key content, not a path), `endpoints` with `{{target}}`, `{{arch}}`, `{{current_version}}`, `windows.installMode` (`passive` default, `basicUi`, `quiet`). TLS is enforced in production.",
+    "Updater manifests and artifacts: static JSON needs `version`, `platforms.<OS-ARCH>.url` and `.signature` (signature file contents inline); a dynamic server returns 204 for no update or 200 with `url`, `version`, `signature`. Artifacts: Linux `.AppImage` + `.sig`, macOS `.app.tar.gz` + `.sig`, Windows NSIS `setup.exe` and MSI + `.sig`. JS: `check()`, `update.downloadAndInstall(cb)`, then `relaunch()` from `@tauri-apps/plugin-process`; permission `updater:default`.",
+    "Security fixes in range: 2.12.0 bound Channel IPC queue entries to their originating webview (GHSA-w28w-mhc8-qvjv); 2.11.1 enforces ACL checks for IPC requests from remote origins even when no AppManifest is configured.",
+    "Tauri 2.0 stable was released on 2 October 2024 [uncertain: from a search result, page not opened]."
+  ],
+  "recommendations": [
+    "If the spec picks Tauri, pin to the v2 stable line (tauri 2.13.x, `@tauri-apps/api`/`@tauri-apps/cli` ^2.13, plugin-shell ^2.6, plugin-updater ^2.14) and state that 3.0.0-alpha is out of scope.",
+    "State in the stack section that Tauri cannot host the Node/TypeScript engine in-process, so 'embed the engine' is not available under Tauri. The only Tauri-native primary path is spawning the harnessify CLI as a child process, which fits the 'spawn the CLI with --json and follow event logs' option. Electron's ability to embed Node is the main counter-argument the stack section must address.",
+    "Make the engine-distribution decision explicit: (a) bundle the engine as a sidecar binary compiled from Node, with a per-target-triple build on every OS, or (b) run the user's installed `harnessify` through a scoped `Command.create`. Record that (a) needs a standalone-binary build of the engine, which is an engine-gap candidate unless an attached document says one exists.",
+    "Run the engine process from the Rust core (or with a tightly scoped `shell:allow-spawn` capability), and specify literal arguments or regex validators rather than `args: true`, because the webview renders untrusted model output.",
+    "Specify `processGroup: true` (plugin-shell 2.5.0 or later) for the engine spawn, so cancel kills the CLI and the provider CLIs it launches. Call this out for Windows, where it uses a job object.",
+    "For live progress, parse line-delimited stdout from `command.stdout.on('data')` or forward it from Rust over a `tauri::ipc::Channel`. Do not design high-volume streaming on the global event system.",
+    "In the safe-rendering section, require a restrictive `app.security.csp` with no remote or CDN scripts and no `unsafe-inline` for scripts, minimal per-window capability files, and no `remote` capability. Recommend the isolation pattern as an option, noting its Windows ES-module limit. State that CSP and capabilities are defence in depth, and that markdown and ANSI output must still be sanitised in the frontend.",
+    "Open links in engine output with the opener plugin and a URL scope (`opener:allow-open-url`), not shell `open`.",
+    "Packaging: Windows first with NSIS `-setup.exe`, per-user install and the default `downloadBootstrapper` WebView2 mode (or `embedBootstrapper` for flaky networks); build MSI only on Windows; DMG/app for macOS; AppImage plus deb/rpm for Linux, built on the oldest supported distro. Build each OS on its own CI runner rather than cross-compiling.",
+    "Signing: the spec should say certificates do not give instant SmartScreen reputation, and recommend Azure Artifact Signing or Key Vault via `signCommand` for CI. macOS needs Developer ID Application plus notarization on a paid account. Linux AppImage signatures are not auto-verified.",
+    "Auto-update: use `tauri-plugin-updater` with a static JSON manifest on an HTTPS host. Keep the minisign private key in CI secrets and document key-loss risk (losing it blocks updates to installed apps). Updater signing is separate from OS code signing and both are needed. Make update checks user-visible and opt-out to match the no-telemetry default.",
+    "Accessibility and UI testing must cover three engines (WebView2/Chromium, WKWebView and WebKitGTK), since rendering and feature support differ, with the WebView2 path prioritised for Windows first.",
+    "Avoid `createUpdaterArtifacts: \"v1Compatible\"`, v1-era config keys (`tauri`, `distDir`, `devPath`, allowlist) and v1 tutorials. Avoid the `skip` WebView2 mode."
+  ],
+  "as_of": "2026-12-02 (tauri 2.13.0, published 2026-11-28; tauri-docs v2 branch as read on 2026-12-02)",
+  "sources": [
+    {
+      "title": "crates.io API: tauri crate",
+      "url": "https://crates.io/api/v1/crates/tauri",
+      "type": "repo",
+      "quote": "max_stable_version: 2.13.0 ... 2.13.0: 2026-11-28T13:31:05Z ... 3.0.0-alpha.6: 2026-11-06"
+    },
+    {
+      "title": "npm registry: @tauri-apps/api latest",
+      "url": "https://registry.npmjs.org/@tauri-apps/api/latest",
+      "type": "repo",
+      "quote": "\"version\":\"2.13.0\""
+    },
+    {
+      "title": "npm registry: @tauri-apps/cli latest",
+      "url": "https://registry.npmjs.org/@tauri-apps/cli/latest",
+      "type": "repo",
+      "quote": "\"version\":\"2.13.0\" ... \"engines\":{\"node\":\">= 10\"}"
+    },
+    {
+      "title": "npm registry: @tauri-apps/plugin-shell latest",
+      "url": "https://registry.npmjs.org/@tauri-apps/plugin-shell/latest",
+      "type": "repo",
+      "quote": "\"version\":\"2.6.0\" ... \"@tauri-apps/api\":\"^2.12.0\""
+    },
+    {
+      "title": "npm registry: @tauri-apps/plugin-updater latest",
+      "url": "https://registry.npmjs.org/@tauri-apps/plugin-updater/latest",
+      "type": "repo",
+      "quote": "\"version\":\"2.14.1\""
+    },
+    {
+      "title": "Tauri core CHANGELOG (tauri-apps/tauri, dev branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Set MSRV to 1.92."
+    },
+    {
+      "title": "Tauri README (tauri-apps/tauri)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/README.md",
+      "type": "repo",
+      "quote": "webkit2gtk 4.1 for Tauri v2 (for example Ubuntu 22.04)"
+    },
+    {
+      "title": "Tauri v2 docs source: Prerequisites",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/prerequisites.mdx",
+      "type": "official-docs",
+      "quote": "WebView 2 is already installed on Windows 10 (from version 1803 onward) and later versions of Windows."
+    },
+    {
+      "title": "Tauri v2 docs source: Create a Project",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/create-project.mdx",
+      "type": "official-docs",
+      "quote": "npm install -D @tauri-apps/cli@latest ... npx tauri init"
+    },
+    {
+      "title": "Tauri v2 docs source: Embedding External Binaries (sidecar)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/sidecar.mdx",
+      "type": "official-docs",
+      "quote": "a binary with the same name and a `-$TARGET_TRIPLE` suffix must exist on the specified path"
+    },
+    {
+      "title": "Tauri v2 docs source: Node.js as a sidecar",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/learn/sidecar-nodejs.mdx",
+      "type": "official-docs",
+      "quote": "to a self contained binary to be used as a sidecar in a Tauri application without requiring the end user to have a Node.js installation"
+    },
+    {
+      "title": "Tauri v2 docs source: Shell plugin",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/shell.mdx",
+      "type": "official-docs",
+      "quote": "By default all potentially dangerous plugin commands and scopes are blocked and cannot be accessed."
+    },
+    {
+      "title": "plugins-workspace: shell plugin guest-js API source",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/guest-js/index.ts",
+      "type": "repo",
+      "quote": "static sidecar(program: string, args?: string | string[], options?: SpawnOptions): Command<string>"
+    },
+    {
+      "title": "plugins-workspace: shell plugin process/mod.rs",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/src/process/mod.rs",
+      "type": "repo",
+      "quote": "Sends a kill signal to the child and waits for it to exit. With `process_group` enabled this kills the whole process group (POSIX) or job object (Windows)."
+    },
+    {
+      "title": "plugins-workspace: shell plugin CHANGELOG",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Add `processGroup` option to spawn commands in a new process group (POSIX)"
+    },
+    {
+      "title": "plugins-workspace: shell plugin README",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/README.md",
+      "type": "repo",
+      "quote": "This plugin requires a Rust version of at least 1.94"
+    },
+    {
+      "title": "Tauri v2 docs source: Updater plugin",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/updater.mdx",
+      "type": "official-docs",
+      "quote": "Tauri's updater needs a signature to verify that the update is from a trusted source. This cannot be disabled."
+    },
+    {
+      "title": "Tauri v2 docs source: Content Security Policy",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/csp.mdx",
+      "type": "official-docs",
+      "quote": "You should make it as restricted as possible"
+    },
+    {
+      "title": "Tauri v2 docs source: Capabilities",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/capabilities.mdx",
+      "type": "official-docs",
+      "quote": "Once capabilities are explicitly enabled in the `tauri.conf.json`, only these are used in the application build."
+    },
+    {
+      "title": "Tauri v2 docs source: Isolation pattern",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/concept/Inter-Process%20Communication/isolation.md",
+      "type": "official-docs",
+      "quote": "a way to intercept and modify Tauri API messages sent by the frontend before they get to Tauri Core"
+    },
+    {
+      "title": "Tauri v2 docs source: Process Model",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/concept/process-model.md",
+      "type": "official-docs",
+      "quote": "the only component with full access to the operating system"
+    },
+    {
+      "title": "Tauri v2 docs source: Calling Rust from the Frontend",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/calling-rust.mdx",
+      "type": "official-docs",
+      "quote": "import { invoke } from '@tauri-apps/api/core';"
+    },
+    {
+      "title": "Tauri v2 docs source: Calling the Frontend from Rust",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/calling-frontend.mdx",
+      "type": "official-docs",
+      "quote": "The event system is not designed for low latency or high throughput situations."
+    },
+    {
+      "title": "Tauri v2 docs source: Windows Installer",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/windows-installer.mdx",
+      "type": "official-docs",
+      "quote": "`.msi` installers can **only be created on Windows**"
+    },
+    {
+      "title": "Tauri v2 docs source: Windows Code Signing",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/windows.mdx",
+      "type": "official-docs",
+      "quote": "an EV Certificate no longer gives your app an immediate reputation with Microsoft SmartScreen."
+    },
+    {
+      "title": "Tauri v2 docs source: macOS Code Signing",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/macos.mdx",
+      "type": "official-docs",
+      "quote": "Notarization is required when using a _Developer ID Application_ certificate."
+    },
+    {
+      "title": "Tauri v2 docs source: Linux Code Signing",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/linux.mdx",
+      "type": "official-docs",
+      "quote": "AppImage does not validate the signature, so you can't rely on it to check whether the file has been tampered with or not."
+    },
+    {
+      "title": "Tauri v2 docs source: AppImage",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/appimage.mdx",
+      "type": "official-docs",
+      "quote": "you must build your Tauri application using the oldest base system you intend to support"
+    },
+    {
+      "title": "Tauri v2 docs source: Distribute",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/index.mdx",
+      "type": "official-docs",
+      "quote": "By default the `build` command automatically bundles your application for the configured formats."
+    },
+    {
+      "title": "Tauri v2 docs source: Opener plugin",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/opener.mdx",
+      "type": "official-docs",
+      "quote": "allows you to open files and URLs in a specified, or the default, application"
+    },
+    {
+      "title": "Tauri v2 docs source: Webview Versions",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/reference/webview-versions.md",
+      "type": "official-docs",
+      "quote": "WebView2 can update itself, you are guaranteed a relatively recent chromium build on all Windows targets."
+    },
+    {
+      "title": "Tauri v2 docs source: Upgrade from Tauri 1.0",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/migrate/from-tauri-1.mdx",
+      "type": "official-docs",
+      "quote": "The v1 allowlist have been rewritten to a completely new system for permissions."
+    }
+  ],
+  "current_version": "Tauri 2.13.0 (stable; `tauri` crate published 2026-11-28; `@tauri-apps/api` 2.13.0 and `@tauri-apps/cli` 2.13.0). Official plugins are versioned separately within major 2: `@tauri-apps/plugin-shell` 2.6.0, `@tauri-apps/plugin-updater` 2.14.1. Pre-release 3.0.0-alpha.6 (2026-11-06) is not stable.",
+  "api_surface": [
+    "CLI: `npm install -D @tauri-apps/cli@latest`; `npx tauri init`; `npx tauri dev`; `npx tauri build` (optionally `--target <triple>`, `--no-bundle`); `tauri bundle --bundles <list>`; `tauri add <plugin>`; `tauri signer generate -w <path>`; `tauri migrate`",
+    "Scaffold alternative: `npm create tauri-app@latest` [uncertain: the command sits in a page fragment that was not readable]",
+    "Config `src-tauri/tauri.conf.json`: `app.security.csp`, `app.security.pattern` (`use: \"isolation\"`, `options.dir`), `app.withGlobalTauri`, `build.frontendDist`, `build.devUrl`, `bundle.externalBin`, `bundle.createUpdaterArtifacts`, `bundle.windows.{certificateThumbprint,digestAlgorithm,timestampUrl,signCommand}`, the WebView2 install mode and NSIS `installMode` under `bundle.windows`, `bundle.macOS.signingIdentity`, `plugins.updater.{pubkey,endpoints,windows.installMode}`",
+    "Capabilities: `src-tauri/capabilities/*.json` with `identifier`, `windows`, `permissions`, `platforms`; permissions such as `core:default`, `shell:allow-spawn` / `shell:allow-execute` with `allow: [{ name, sidecar, args }]`, `updater:default`, `opener:allow-open-url`, `opener:allow-open-path`",
+    "Shell permissions `shell:allow-kill` and `shell:allow-stdin-write` for `Child.kill()` / `Child.write()` [uncertain: identifiers not shown on the pages read]",
+    "Rust core: `#[tauri::command]`, `tauri::Builder::default().plugin(...).invoke_handler(tauri::generate_handler![...])`, `tauri::ipc::Channel<T>` with `.send()`, `tauri::ipc::Response`, `Emitter::emit` / `emit_to` / `emit_filter`",
+    "JS core: `import { invoke } from '@tauri-apps/api/core'`; `import { emit, emitTo, listen } from '@tauri-apps/api/event'`; a frontend-created Channel with `onmessage` passed to a command",
+    "Shell plugin (JS, `@tauri-apps/plugin-shell`): `Command.create(program, args?, options?)`, `Command.sidecar(program, args?, options?)`, `.spawn(): Promise<Child>`, `.execute(): Promise<ChildProcess>`, `command.stdout.on('data', cb)`, `command.stderr.on('data', cb)`, `command.on('close', ({code, signal}) => ...)`, `command.on('error', cb)`, `child.pid`, `child.write(data)`, `child.kill()`, `SpawnOptions { cwd, env, encoding, processGroup }`",
+    "Shell plugin (Rust, `tauri-plugin-shell`): `tauri_plugin_shell::init()`, `ShellExt::shell()`, `.sidecar(\"name\")`, `.command(\"prog\")`, `.args([...])`, `.spawn()`, `.output().await`, `CommandEvent::{Stdout, Stderr, Error, Terminated}`, `CommandChild::kill()`, `Command::set_process_group`, `Command::kill_on_drop`, `set_raw_out`",
+    "Updater plugin: `import { check } from '@tauri-apps/plugin-updater'`; `update.downloadAndInstall((event) => ...)` with `Started` / `Progress` / `Finished`; `import { relaunch } from '@tauri-apps/plugin-process'`; build env `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`",
+    "Opener plugin: `openUrl(url)`, `openPath(path, app?)` from `@tauri-apps/plugin-opener`; Rust `app.opener().open_url(...)` / `open_path(...)`",
+    "Signing env: macOS `APPLE_SIGNING_IDENTITY`, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH` (or `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`); Azure `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_CLIENT_SECRET`; Linux AppImage `SIGN`, `SIGN_KEY`, `APPIMAGETOOL_SIGN_PASSPHRASE`, `APPIMAGETOOL_FORCE_SIGN`",
+    "Following run event-log files on disk would need the fs plugin (`@tauri-apps/plugin-fs`, including its watch feature) or a custom Rust command [uncertain: fs plugin docs not opened]",
+    "Config, dialog and notification screens would likely use `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-store` and `@tauri-apps/plugin-notification` [uncertain: these plugin pages were not opened]"
+  ],
+  "pitfalls": [
+    "No embedded Node: the backend is Rust, so the Node/TypeScript engine must be a separate process. Bundling it as a sidecar means compiling it to a standalone binary per target triple (the official guide uses `@yao-pkg/pkg`) and naming it `name-<target-triple>[.exe]`; a missing or misnamed file breaks the bundle.",
+    "Sidecar binaries are per-platform and are not cross-compiled by Tauri; each OS and architecture (including Windows ARM64 and macOS arm64/x64) needs its own engine binary, built on a matching CI runner.",
+    "`Command.sidecar()` in JS takes the full `externalBin` string (`'binaries/my-sidecar'`), while Rust `shell().sidecar()` takes only the filename. The capability entry must use the `externalBin` name with `sidecar: true`.",
+    "Arguments are denied unless they match the capability scope exactly; `args: true` allows anything and weakens the sandbox for a UI that renders untrusted text. `execute()` and `spawn()` need different permissions (`shell:allow-execute` vs `shell:allow-spawn`).",
+    "`kill()` only kills the direct child unless `processGroup` is set (plugin-shell 2.5.0 or later); otherwise provider CLIs spawned by the engine keep running after cancel.",
+    "Before plugin-shell 2.4.1, `close` could fire before the last stdout/stderr lines, which would truncate a final DONE/FAILED event; require 2.4.1 or later.",
+    "Running a user-installed npm CLI through `Command.create` on Windows may fail because npm global bins are `.cmd` shims rather than executables [uncertain: not verified in the Tauri docs read].",
+    "MSRV moves in minor releases: tauri 2.12.0 raised it to 1.90 and 2.13.0 to 1.92; the shell plugin README states 1.94. Pin the Rust toolchain in CI and expect bumps.",
+    "Tauri 2.12.0 dropped Windows 7 support (via `windows` 0.62); the README lists Windows 10 and above. Some docs pages still describe Windows 7 handling.",
+    "Security fixes to stay current with: 2.12.0 (Channel IPC queue bound to originating webview, GHSA-w28w-mhc8-qvjv) and 2.11.1 (ACL enforced for remote-origin IPC). Shell plugin 2.2.1 changed `open` validation, and scope is no longer validated for Rust-side `ShellExt::shell()` calls.",
+    "v1 to v2 breaking changes (v2 stable since October 2024 [uncertain: date from a search result]): the allowlist was replaced by capabilities and permissions; non-core APIs moved to plugins; config key `tauri` became `app`, `distDir` became `frontendDist`, `devPath` became `devUrl`; `@tauri-apps/api/tauri` became `@tauri-apps/api/core`; Rust `Window` became `WebviewWindow`; `TAURI_PRIVATE_KEY` became `TAURI_SIGNING_PRIVATE_KEY`; the built-in update dialog was removed. Older tutorials are wrong for v2.",
+    "`shell.open` is superseded by the opener plugin; the shell docs redirect to it.",
+    "Tauri 3 is in alpha (3.0.0-alpha.6 on crates.io, 2026-11-06). The updater docs say `createUpdaterArtifacts` 'will be removed in v3'. Reported v3 breaking changes include runtime selection via `tauri-runtime-wry` / `tauri-runtime-cef` crates and removal of the `tauri::wry` / `tauri::tao` re-exports [uncertain: from search results, release notes not opened].",
+    "Updater: signature verification cannot be disabled; `pubkey` must be the key content, not a path; `.env` files are not read for the signing key; losing the private key blocks updates to installed apps; endpoints must be HTTPS in production; the manifest `signature` is the `.sig` file contents, not a URL.",
+    "Windows: MSI can only be built on Windows and needs the VBSCRIPT feature; cross-compiling NSIS from Linux/macOS is a 'last resort' and needs an external signing command. EV certificates no longer bypass SmartScreen (since 2024), and Smart App Control on Windows 11 blocks unknown unsigned apps. The default NSIS install is per-user, and `perMachine`/`both` require admin.",
+    "macOS: notarization needs a paid Apple Developer account and Apple hardware; ad-hoc signing does not prevent the Privacy & Security prompt.",
+    "Linux: AppImage signatures are not verified automatically; AppImages must be built on the oldest supported distro (glibc) and are 70+ MB; ARM AppImages cannot be cross-compiled; the system must provide WebKitGTK 4.1.",
+    "Webview differences: the UI runs on WebView2 (Chromium, evergreen) on Windows, WKWebView tied to the OS version on macOS, and WebKitGTK on Linux, so CSS/JS feature support and accessibility behaviour differ and need per-OS testing.",
+    "CSP is only enforced if configured; remote/CDN scripts are discouraged. The isolation pattern cannot load ES Modules in its isolation app on Windows and adds AES-GCM overhead to every IPC message.",
+    "Capabilities: every file in `src-tauri/capabilities` is enabled by default, and once any are listed in `tauri.conf.json` only those apply. Boundaries depend on window labels, and on Linux requests from an embedded iframe cannot be distinguished from the window itself.",
+    "`generate_handler!` must be called once with all commands (only the last `invoke_handler` is used); command names must be unique; async commands cannot take borrowed arguments unless they return `Result`."
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface",
+    "pitfalls"
+  ]
+}

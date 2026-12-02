@@ -1,0 +1,123 @@
+{
+  "summary": "Content Security Policy (CSP) is a W3C web standard with no installable package or release number: the current text is CSP Level 3, which is still a W3C Working Draft with a living Editor's Draft. For this build it is enabled per shell. In Tauri v2 it is the `app.security.csp` key in `tauri.conf.json`, is off unless set, and Tauri adds nonces and hashes at compile time. In Electron it is a `Content-Security-Policy` response header set through `session.webRequest.onHeadersReceived` or a custom protocol, or a `<meta http-equiv>` tag, which is the only option on `file://`. The safe-rendering section should specify a strict allowlist with no `'unsafe-inline'` or `'unsafe-eval'`, as a second layer behind output escaping and sanitising. The main changes in the last two years are that Trusted Types enforcement reached Firefox 148 and Safari 26, and `report-uri` remains deprecated in favour of `report-to`. The canonical w3.org, MDN, Tauri and Electron sites were blocked by the proxy, so I read their official source repositories instead.",
+  "key_findings": [
+    "The spec source (w3c/webappsec-csp `index.bs`, main branch, read 2026-12-02) declares Status ED (Editor's Draft), with the published version at https://www.w3.org/TR/CSP3/ and the Editor's Draft at https://w3c.github.io/webappsec-csp/.",
+    "[uncertain] Search results (pages not opened, proxy blocked w3.org) list W3C Working Drafts of CSP Level 3 dated 14 October 2024 and, per the W3C history page, 5 May 2026 as the most recent. CSP3 is not a W3C Recommendation.",
+    "Delivery: MDN says a CSP should be delivered in the `Content-Security-Policy` response header on all responses. `<meta http-equiv=\"Content-Security-Policy\">` also works but does not support all features.",
+    "Meta-tag limits (W3C spec): `report-uri`, `frame-ancestors` and `sandbox` are not supported in a meta element, and `Content-Security-Policy-Report-Only` is not supported there either.",
+    "Multiple policies can apply to one resource (header plus meta); MDN: adding policies can only further restrict the protected resource.",
+    "`default-src` is the fallback for other fetch directives. Once `default-src` or `script-src` is present, inline `<script>`, inline event-handler attributes and `javascript:` URLs are blocked, and `eval()` and similar APIs are blocked, unless explicitly re-enabled.",
+    "Strict CSP (MDN) is nonce- or hash-based, for example `script-src 'nonce-{RANDOM}'; object-src 'none'; base-uri 'none';`. The spec requires a unique nonce each time a policy is transmitted. Hash algorithms are sha256, sha384 or sha512.",
+    "Tauri v2 (official docs source, v2 branch): \"The CSP protection is only enabled if set on the Tauri configuration file.\" Local scripts are hashed, styles and external scripts use a nonce, and Tauri appends its nonces and hashes at compile time.",
+    "Tauri v2 config (`tauri-utils` `config.rs`, dev branch): `SecurityConfig` has `csp` (injected on all HTML files in the built app), `devCsp` (same for development), `freezePrototype` and `dangerousDisableAssetCspModification` (\"Disables the Tauri-injected CSP sources\", as a flag or a list of directives). `csp` accepts one policy string or a directive map.",
+    "The Tauri docs example policy uses `default-src 'self' customprotocol: asset:`, `connect-src ipc: http://ipc.localhost`, `img-src 'self' asset: http://asset.localhost blob: data:` and `style-src 'unsafe-inline' 'self' https://fonts.googleapis.com`. Tauri says to add `'wasm-unsafe-eval'` to `script-src` only if the frontend uses WebAssembly.",
+    "Electron (official `security.md`, main branch): checklist item 7 is \"Define a `Content-Security-Policy` and use restrictive rules (i.e. `script-src 'self'`)\". Electron respects the header, which can be set with `webRequest.onHeadersReceived`, and `session.defaultSession` is only available after `app.whenReady`.",
+    "Electron: a header cannot be used when loading from `file://`, so a `<meta>` tag is the fallback. Checklist item 18 says to avoid `file://` and serve local pages from a custom protocol via `protocol.handle`.",
+    "Electron defaults: context isolation is on since 12.0.0 and process sandboxing since 20.0.0. Disabling `webSecurity` disables the same-origin policy.",
+    "Trusted Types: `require-trusted-types-for 'script'` makes DOM XSS sinks such as `innerHTML` reject plain strings, and `trusted-types` restricts which policy names may be created. MDN browser-compat-data (main, read 2026-12-02) gives `TrustedTypePolicyFactory` as Chrome 83, Edge mirroring Chrome, Firefox 148, Safari 26, standard track and not experimental.",
+    "Reporting: `report-uri` is deprecated in favour of `report-to`, and browsers that support `report-to` ignore `report-uri`. Reporting is optional; a policy with neither directive sends nothing.",
+    "MDN marks `block-all-mixed-content` as deprecated, `prefetch-src` as deprecated and non-standard, and `fenced-frame-src` as experimental."
+  ],
+  "recommendations": [
+    "Treat CSP as the second layer in the safe-rendering section. The first layer is rendering engine output (logs, model text, diffs, file names, Markdown) as text or through a sanitiser; CSP limits the damage if that fails.",
+    "Specify a strict allowlist as the baseline, for example `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`, with the shell's IPC sources added. This policy is my suggestion, not quoted from a source.",
+    "Do not allow `'unsafe-inline'` or `'unsafe-eval'` in `script-src`, and do not allow any remote script host or CDN. Bundle all scripts, styles and fonts locally.",
+    "Do not copy the Tauri example's `style-src 'unsafe-inline'` or Google Fonts hosts. Require class-based styling for ANSI colours, syntax highlighting and diff views so `style-src 'self'` holds.",
+    "If the spec picks Tauri: set `app.security.csp` explicitly because it is off otherwise, use `devCsp` for any looser development policy so it never ships, and leave `dangerousDisableAssetCspModification` unset.",
+    "If the spec picks Electron: serve the UI from a custom protocol via `protocol.handle` and attach the CSP header there or in `session.webRequest.onHeadersReceived`, not from `file://`. Keep a matching `<meta>` policy as a fallback, and keep context isolation, sandbox and `webSecurity` at their secure defaults.",
+    "Add `require-trusted-types-for 'script'` plus a named `trusted-types` policy wrapping the sanitiser as defence in depth. Note that it only takes effect where the webview engine supports Trusted Types, so it cannot be the sole control.",
+    "Deliver `frame-ancestors` or `sandbox` by header only, since they do not work in a meta tag.",
+    "Configure no `report-to` or `report-uri` endpoint by default, which matches the telemetry-off rule. Violations can be logged locally through the browser's `securitypolicyviolation` event (not verified in this research).",
+    "Add a yes/no roadmap check: injecting `<script>alert(1)</script>` and `<img onerror=...>` into engine output shows inert text and a CSP violation in the dev console."
+  ],
+  "as_of": "2026-12-02. Based on main-branch sources of the W3C CSP3 Editor's Draft, MDN content, MDN browser-compat-data and Electron docs, the Tauri docs v2 branch and the Tauri dev branch, all read on that date.",
+  "sources": [
+    {
+      "title": "Content Security Policy Level 3 — W3C Editor's Draft source (w3c/webappsec-csp index.bs; publishes to w3.org/TR/CSP3/)",
+      "url": "https://raw.githubusercontent.com/w3c/webappsec-csp/main/index.bs",
+      "type": "official-docs",
+      "quote": "The report-uri directive is deprecated in favor of the new report-to directive."
+    },
+    {
+      "title": "MDN — Content Security Policy (CSP) guide (mdn/content source of developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP)",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/http/guides/csp/index.md",
+      "type": "official-docs",
+      "quote": "a report-only policy cannot be delivered in a `<meta>` element."
+    },
+    {
+      "title": "MDN — Content-Security-Policy header reference (mdn/content source)",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/http/reference/headers/content-security-policy/index.md",
+      "type": "official-docs",
+      "quote": "Adding additional policies can only further restrict the capabilities of the protected resource"
+    },
+    {
+      "title": "MDN — CSP: require-trusted-types-for (mdn/content source)",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/http/reference/headers/content-security-policy/require-trusted-types-for/index.md",
+      "type": "official-docs",
+      "quote": "Content-Security-Policy: require-trusted-types-for 'script';"
+    },
+    {
+      "title": "MDN — Trusted Types API (mdn/content source)",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/api/trusted_types_api/index.md",
+      "type": "official-docs",
+      "quote": "any string argument passed into injection sinks will be automatically passed to this policy."
+    },
+    {
+      "title": "MDN browser-compat-data — api/TrustedTypePolicyFactory.json",
+      "url": "https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/TrustedTypePolicyFactory.json",
+      "type": "repo",
+      "quote": "version_added: chrome 83; firefox 148; safari 26; status: experimental false, standard_track true, deprecated false (values as reported from the file)"
+    },
+    {
+      "title": "Tauri v2 docs — Content Security Policy (CSP) (tauri-apps/tauri-docs source of v2.tauri.app/security/csp/)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/csp.mdx",
+      "type": "official-docs",
+      "quote": "The CSP protection is only enabled if set on the Tauri configuration file."
+    },
+    {
+      "title": "Tauri — tauri-utils config.rs (SecurityConfig, Csp, DisabledCspModificationKind)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-utils/src/config.rs",
+      "type": "repo",
+      "quote": "The Content Security Policy that will be injected on all HTML files on the built application."
+    },
+    {
+      "title": "Electron docs — Security tutorial (electron/electron source of electronjs.org/docs/latest/tutorial/security)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/security.md",
+      "type": "official-docs",
+      "quote": "Electron respects the `Content-Security-Policy` HTTP header which can be set using Electron's `webRequest.onHeadersReceived` handler."
+    }
+  ],
+  "current_version": "CSP Level 3. It is a W3C Working Draft with a living Editor's Draft and has no numbered release; the spec source read on 2026-12-02 declares Status ED. [uncertain] The latest dated Working Draft is reported as 5 May 2026 by search results only; the w3.org pages could not be opened.",
+  "api_surface": [
+    "HTTP response header `Content-Security-Policy: <directive> <sources>; ...`",
+    "HTML `<meta http-equiv=\"Content-Security-Policy\" content=\"...\">` (cannot carry `frame-ancestors`, `sandbox`, `report-uri` or Report-Only)",
+    "Directives: `default-src`, `script-src`, `style-src`, `img-src`, `font-src`, `connect-src`, `object-src`, `base-uri`, `form-action`, `frame-src`, `worker-src`, `frame-ancestors` (header only)",
+    "Source expressions: `'none'`, `'self'`, `'nonce-<value>'`, `'sha256-<hash>'` / `sha384` / `sha512`, scheme sources such as `data:`, `blob:`, `asset:`, `ipc:`",
+    "Keywords to avoid: `'unsafe-inline'`, `'unsafe-eval'`, `'unsafe-hashes'`, `'strict-dynamic'`; use `'wasm-unsafe-eval'` only if WebAssembly is needed",
+    "Trusted Types: `require-trusted-types-for 'script'`, `trusted-types <policy-names>`, and `trustedTypes.createPolicy()` in the renderer",
+    "`Content-Security-Policy-Report-Only` header for development testing only (header only)",
+    "Tauri v2 `tauri.conf.json`: `app.security.csp` (string or directive map), `app.security.devCsp`, `app.security.freezePrototype`, `app.security.dangerousDisableAssetCspModification` (leave unset)",
+    "Tauri CSP sources from the official example: `ipc:`, `http://ipc.localhost`, `asset:`, `http://asset.localhost`",
+    "Electron: `session.defaultSession.webRequest.onHeadersReceived((details, callback) => ...)` to set the header after `app.whenReady`; `protocol.handle` to serve the UI from a custom protocol; `will-navigate` with `event.preventDefault()` to block navigation"
+  ],
+  "pitfalls": [
+    "Tauri applies no CSP unless `app.security.csp` is set, so a default project ships unprotected.",
+    "Electron cannot attach a CSP header to `file://` pages; only the weaker meta tag works there. Electron also says `file://` pages get more privileges than in a browser and recommends a custom protocol.",
+    "A meta-tag policy silently lacks `frame-ancestors`, `sandbox`, `report-uri` and Report-Only, and it only applies from the point the tag is parsed (the last point is general knowledge, not verified here).",
+    "`'unsafe-inline'` does not allow inline code once a nonce or hash is in the same directive (W3C spec). Tauri injects nonces and hashes at compile time, so an `'unsafe-inline'` workaround for inline styles can stop working in built apps; the escape hatch is `dangerousDisableAssetCspModification`, which weakens the policy.",
+    "With `style-src 'self'`, inline `style` attributes and `<style>` blocks from Markdown renderers, ANSI-to-HTML converters or syntax highlighters are blocked. Use class-based output.",
+    "`'unsafe-eval'` still works alongside nonces and hashes (MDN), so it is never neutralised by a strict policy. Dev tooling that needs eval or inline scripts must be confined to a development-only policy.",
+    "Trusted Types reached Firefox 148 and Safari 26 only within the research window. [uncertain] Tauri's system webviews on older macOS (WKWebView) and Linux (WebKitGTK) may not enforce `require-trusted-types-for`; this was not verified for those engines.",
+    "`report-uri` is deprecated and ignored where `report-to` is supported. Any reporting endpoint is outbound network traffic, which conflicts with telemetry-off by default.",
+    "Hashes differ for inline and external scripts: inline hashes cover the UTF-8 script text, while external ones use Subresource Integrity over the raw file, so one script may need two hashes.",
+    "Nonces must be unique per policy transmission; a static nonce baked into a packaged HTML file gives no protection. Prefer `'self'` or hashes for a packaged app, or let Tauri inject them.",
+    "The W3C spec says `'strict-dynamic'` and `'unsafe-hashes'` should be avoided where possible; neither is needed for a locally bundled app.",
+    "`block-all-mixed-content` and `prefetch-src` are deprecated; do not copy them from older policy templates.",
+    "CSP does not sanitise content. It will not stop untrusted text from injecting markup that restyles or spoofs the UI, or links that open externally; Electron separately warns against `shell.openExternal` with untrusted content."
+  ],
+  "uncertain": [
+    "current_version",
+    "key_findings",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "summary": "Electron fits this build better than Tauri 2. The engine is Node/TypeScript, and Electron's main process already is Node (Electron 45 bundles Node v24.22.0, above the engine's Node 22 floor), so the app can start the harnessify CLI directly with no second runtime and no Rust. Tauri 2 has no Node: its official route is to compile the engine into a per-platform sidecar binary with pkg, which adds roughly 71 MB or more and cancels most of Tauri's size advantage, plus a Rust shell layer the team must write and maintain. Tauri also renders on three different engines (WebView2, WKWebView, WebKitGTK), and its own docs describe blank-window and crash problems with WebKitGTK on Linux, while Electron ships one Chromium everywhere. Tauri's real advantages are a far smaller installer when no Node runtime is shipped, an OS-patched webview and a capability-scoped command layer; Electron's costs are an 80-100 MB download and a duty to stay within the latest three majors.",
+  "key_findings": [
+    "Versions: Electron 45.0.0 was published 2026-10-21 with Chromium 156.0.8078.48, Node.js v24.22.0 and V8 15.6; Electron 42 reached end of support on that date. The Tauri core crate changelog tops out at 2.13.0.",
+    "Electron 46 does not appear to be out yet (no release post found), so 45 is taken as the latest stable and 43-45 as the supported set [uncertain]. The breaking-changes doc shows Electron 46 moving to Node.js 26.",
+    "Electron support policy: the latest 3 stable majors are supported, with a new major every 8 weeks. An app must therefore upgrade Electron about every six months to keep receiving Chromium security fixes.",
+    "Running Node in Electron: the main process runs in a Node.js environment. utilityProcess.fork is the equivalent of child_process.fork but launched through Chromium's Services API, and its child also has Node.js.",
+    "utilityProcess limits: stdout and stderr accept pipe, ignore or inherit, but setting stdin to anything other than ignore is an error. An engine run this way cannot be driven over stdin.",
+    "Electron runAsNode fuse: it is enabled by default and controls ELECTRON_RUN_AS_NODE. Disabling it (a hardening step) makes child_process.fork throw; the docs recommend utility processes instead.",
+    "Running Node in Tauri 2: the official guide compiles the Node app to a self-contained binary with @yao-pkg/pkg and registers it under bundle > externalBin. A copy named with a -$TARGET_TRIPLE suffix must exist for every target.",
+    "Tauri sidecar permissions: the shell plugin needs a capability entry (shell:allow-execute, or shell:allow-spawn for spawn()) with sidecar: true and an args allow-list; args: true allows any arguments. The shell plugin README requires Rust 1.94 or newer.",
+    "Tauri's own Node sidecar guide covers only a short-lived, one-command process. For a long-lived process it points to other IPC such as a localhost server, stdin/stdout or local sockets, which the team would have to build in Rust.",
+    "Sidecar size: yao-pkg's own comparison gives 71 MB for a hello-world in Standard mode and 119 MB in SEA mode (Linux x64, Node 22.22.1). A larger real CLI in SEA mode was 194 MB uncompressed and 147 MB with Brotli. pkg targets are node22 and node24 only.",
+    "pkg caveats: Standard-mode cross-compilation on Node 22 has a known regression that 'builds cleanly but produces a broken executable'. The macos-arm64 target is called experimental and its binary must be signed.",
+    "Node's built-in single-executable feature is still marked 'Stability: 1.1 - Active development'. The --build-sea flag was added in v25.5.0, so it is not in Node 22.",
+    "Installer size, Tauri: a minimal app 'can be less than 600KB' because it uses the system webview. An AppImage grows from the 2-6 MB range to 70+ MB because it bundles dependencies.",
+    "Installer size, Electron: 'Zipped Electron apps are usually around 80 to 100 Megabytes', and most are over 100 MB on disk.",
+    "Net size for this build: a Tauri app carrying a pkg-built Node sidecar would land near Electron's size; exact Windows figures were not measured [uncertain]. Tauri stays small only if the app uses a Node and harnessify already installed on the user's machine.",
+    "WebView2 on Windows: Tauri's installer docs say the runtime is part of the OS on Windows 10 (April 2018 release or later) and Windows 11, while the webview-versions page only says 'preinstalled on Windows 11'. The default downloadBootstrapper mode adds 0 MB but needs internet if the runtime is missing.",
+    "Other WebView2 installer modes: embedBootstrapper adds about 1.8 MB, offlineInstaller about 127 MB and fixedVersion about 180 MB.",
+    "Tauri Windows packaging: MSI installers can only be created on Windows. NSIS can be cross-compiled from Linux or macOS, but the docs call that less tested and a last resort; the NSIS installer on ARM64 is still x86 under emulation.",
+    "WebKitGTK on Linux: Tauri needs WebKitGTK 4.1 (libwebkit2gtk-4.1-dev on Debian/Ubuntu). Its Linux graphics page lists blank or white windows, flicker and crashes on resize, 'most often NVIDIA GPUs', with env-var workarounds such as WEBKIT_DISABLE_DMABUF_RENDERER=1, and cites tauri-apps/tauri#9394.",
+    "Tauri Linux builds must be made on the oldest base system to be supported because of glibc. ARM AppImages cannot be cross-compiled.",
+    "macOS webview: Tauri uses WKWebView, which updates only with macOS, so unsupported macOS versions get no WebKit fixes. Electron 44 and later require macOS 13 or newer and no longer publish Windows 32-bit (x86) or Linux armv7l builds.",
+    "Tauri security model: the Rust core and plugins have full system access, the WebView reaches only what IPC exposes, and capabilities grant permissions per window. The app's own registered commands are allowed for all windows by default unless restricted.",
+    "Tauri's capability docs say the model does not protect against too-lax scopes, bugs in Rust code or '0-days or unpatched 1-days in the system WebView'. Tauri states it undergoes a security audit for major and minor releases.",
+    "Electron security defaults: nodeIntegration off since 5.0.0, context isolation on since 12.0.0, renderer sandbox on since 20.0.0. The docs warn that 'displaying arbitrary content from untrusted sources poses a severe security risk that Electron is not intended to handle'.",
+    "Electron hardening fuses: embeddedAsarIntegrityValidation and onlyLoadAppFromAsar are off by default, and grantFileProtocolExtraPrivileges is on by default; the docs say to disable the last one when pages are not served from file://.",
+    "Team effort: Tauri requires Rust and, on Windows, the Microsoft C++ Build Tools, plus a Rust layer for process spawning, stream forwarding, cancellation and cleanup. Electron keeps the whole stack in TypeScript, the engine's language.",
+    "Sidecar cleanup on Windows: community reports say a plain kill can leave a Node grandchild running and that a tree kill or Job Object is needed, and a shell-plugin PR (plugins-workspace #3351) proposes a processGroup option. I could not open these threads [uncertain].",
+    "A reported issue (tauri-apps/tauri#15134) says the NSIS installer does not replace an externalBin sidecar on reinstall. I could not open it [uncertain]."
+  ],
+  "recommendations": [
+    "Pick Electron in the stack section. Give these reasons: the engine is Node/TypeScript and Electron's main process is Node (v24.22.0 in Electron 45, above the Node 22 floor), so no sidecar binary and no Rust; one Chromium renderer on Windows, macOS and Linux; and Windows-first installers with no dependence on a WebView2 runtime being present.",
+    "State the costs of Electron in the spec: an 80-100 MB download, higher memory use than a system webview, and a standing task to upgrade to a supported major (latest 3, new major every 8 weeks).",
+    "Record why Tauri 2 was rejected: it needs a pkg-compiled Node sidecar per target triple (about 71 MB or more, erasing the size win), a Rust shell layer for a long-lived streaming process, three different webview engines to test, and documented WebKitGTK failures on Linux.",
+    "Note one honest exception: Tauri would stay small if the app relied on the user's own installed Node and harnessify. That makes the app depend on an external install and still needs the Rust layer, so it does not change the pick.",
+    "Pin the first build to the current stable Electron major (45 at the time of writing) and note that Electron 46 moves to Node.js 26. The spec should require the engine to be tested on the Node major that the chosen Electron bundles.",
+    "For the engine connection section, list the two Electron launch options with their limits: utilityProcess.fork with stdio set to pipe (runs on Electron's Node, works with the runAsNode fuse off, but no stdin), or child_process.spawn of an installed harnessify (full stdio, but depends on the user's Node 22 or newer).",
+    "Do not design any app-to-engine interaction that needs stdin if utilityProcess is used. Do not use child_process.fork if the runAsNode fuse is to be disabled.",
+    "Require Electron's secure defaults to stay on: sandbox, context isolation, no nodeIntegration, a narrow contextBridge preload API and a restrictive CSP. Engine output is untrusted text and must never reach the renderer as HTML.",
+    "Require these fuses in packaging: runAsNode off (if no fork is needed), embeddedAsarIntegrityValidation on, onlyLoadAppFromAsar on, and grantFileProtocolExtraPrivileges off with the UI served from a custom protocol.",
+    "Avoid 32-bit Windows and macOS 12 or older as targets; Electron 44 and later do not support them.",
+    "Have the spec ask the builder to check whether the engine uses native addons, which would need rebuilding for Electron's Node ABI. I did not verify this point against a source [uncertain].",
+    "Whichever launch option is chosen, require explicit process-tree cleanup on cancel and on app exit on Windows, and a yes/no roadmap check that no engine or provider process survives after the app quits [uncertain: based on community reports I could not open]."
+  ],
+  "as_of": "2026-12-02. Electron 45.0.0 (published 2026-10-21; Node v24.22.0, Chromium 156); Tauri core crate 2.13.0; @yao-pkg/pkg docs and Tauri v2 docs as on their default branches on this date. Official Tauri and Electron sites were unreachable from this environment, so the same pages were read from their source repositories on raw.githubusercontent.com.",
+  "sources": [
+    {
+      "title": "Tauri v2 docs: Node.js as a sidecar (source of v2.tauri.app/learn/sidecar-nodejs)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/learn/sidecar-nodejs.mdx",
+      "type": "official-docs",
+      "quote": "If your application must be long lived, consider using alternative inter-process communication systems."
+    },
+    {
+      "title": "Tauri v2 docs: Embedding External Binaries (sidecar)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/sidecar.mdx",
+      "type": "official-docs",
+      "quote": "a binary with the same name and a `-$TARGET_TRIPLE` suffix must exist on the specified path."
+    },
+    {
+      "title": "Tauri v2 docs: Windows Installer",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/windows-installer.mdx",
+      "type": "official-docs",
+      "quote": "Your application WILL NOT work if the user does not have the runtime installed."
+    },
+    {
+      "title": "Tauri v2 docs: Webview Versions",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/reference/webview-versions.md",
+      "type": "official-docs",
+      "quote": "WebView2 is supported on Windows 7 and newer and comes preinstalled on Windows 11."
+    },
+    {
+      "title": "Tauri v2 docs: Linux Graphics Issues",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/Debug/linux-graphics.md",
+      "type": "official-docs",
+      "quote": "The window opens but stays blank or white."
+    },
+    {
+      "title": "Tauri v2 docs: Security overview",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/index.mdx",
+      "type": "official-docs",
+      "quote": "Access to core application commands is configured and restricted by capabilities."
+    },
+    {
+      "title": "Tauri v2 docs: Capabilities",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/capabilities.mdx",
+      "type": "official-docs",
+      "quote": "By default, all commands that you registered in your app (using the `tauri::Builder::invoke_handler` function) are allowed to be used by all the windows and webviews of the app."
+    },
+    {
+      "title": "Tauri v2 docs: Prerequisites",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/prerequisites.mdx",
+      "type": "official-docs",
+      "quote": "Tauri is built with Rust and requires it for development."
+    },
+    {
+      "title": "Tauri v2 docs: What is Tauri?",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/index.mdx",
+      "type": "official-docs",
+      "quote": "This means that a minimal Tauri app can be less than 600KB in size."
+    },
+    {
+      "title": "Tauri v2 docs: AppImage",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/appimage.mdx",
+      "type": "official-docs",
+      "quote": "as the file size grows from the 2-6 MB range to 70+ MB."
+    },
+    {
+      "title": "Tauri v2 docs: App Size",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/concept/size.mdx",
+      "type": "official-docs",
+      "quote": "by default provides very small binaries"
+    },
+    {
+      "title": "Tauri v2 docs: Shell plugin",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/shell.mdx",
+      "type": "official-docs",
+      "quote": "Access the system shell. Allows you to spawn child processes."
+    },
+    {
+      "title": "tauri-apps/plugins-workspace: shell plugin README",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/shell/README.md",
+      "type": "repo",
+      "quote": "This plugin requires a Rust version of at least **1.94**"
+    },
+    {
+      "title": "tauri-apps/tauri: core crate CHANGELOG",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri/CHANGELOG.md",
+      "type": "repo",
+      "quote": "[2.13.0]"
+    },
+    {
+      "title": "Electron docs: Security tutorial",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/security.md",
+      "type": "official-docs",
+      "quote": "displaying arbitrary content from untrusted sources poses a severe security risk that Electron is not intended to handle."
+    },
+    {
+      "title": "Electron docs: utilityProcess API",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/utility-process.md",
+      "type": "official-docs",
+      "quote": "`utilityProcess` creates a child process with Node.js and Message ports enabled."
+    },
+    {
+      "title": "Electron docs: Fuses",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/fuses.md",
+      "type": "official-docs",
+      "quote": "it is impossible to load non-validated code."
+    },
+    {
+      "title": "Electron docs: Process Model",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/process-model.md",
+      "type": "official-docs",
+      "quote": "The main process runs in a Node.js environment"
+    },
+    {
+      "title": "Electron docs: Process Sandboxing",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/sandbox.md",
+      "type": "official-docs",
+      "quote": "Starting from Electron 20, the sandbox is enabled for renderer processes without any further configuration."
+    },
+    {
+      "title": "Electron docs: Why Electron",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/why-electron.md",
+      "type": "official-docs",
+      "quote": "Zipped Electron apps are usually around 80 to 100 Megabytes."
+    },
+    {
+      "title": "Electron docs: Electron Releases (timelines)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/electron-timelines.md",
+      "type": "official-docs",
+      "quote": "Electron's official support policy is the latest 3 stable releases."
+    },
+    {
+      "title": "Electron docs: Breaking Changes",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/breaking-changes.md",
+      "type": "official-docs",
+      "quote": "Node.js 26 removed the `--experimental-transform-types` flag, so Electron no longer accepts it."
+    },
+    {
+      "title": "Electron blog: Electron 45.0 (website source, dated 2026-10-21)",
+      "url": "https://raw.githubusercontent.com/electron/website/main/blog/electron-45-0.md",
+      "type": "official-docs",
+      "quote": "Electron 45 upgrades Chromium from `152.0.7977.54` to `156.0.8078.48`,"
+    },
+    {
+      "title": "Electron blog: Electron 44.0 (website source, dated 2026-08-25)",
+      "url": "https://raw.githubusercontent.com/electron/website/main/blog/electron-44-0.md",
+      "type": "official-docs",
+      "quote": "macOS 13 (Ventura) or later is required to run Electron 44 and higher."
+    },
+    {
+      "title": "yao-pkg/pkg docs: pkg vs Bun vs Deno",
+      "url": "https://raw.githubusercontent.com/yao-pkg/pkg/main/docs-site/guide/vs-bun-deno.md",
+      "type": "repo",
+      "quote": "`pkg-fetch` ships stock Node with full-ICU (~30 MB of locale data) plus `inspector`, `npm`, and `corepack`."
+    },
+    {
+      "title": "yao-pkg/pkg docs: SEA mode",
+      "url": "https://raw.githubusercontent.com/yao-pkg/pkg/main/docs-site/guide/sea-mode.md",
+      "type": "repo",
+      "quote": "work on every supported target (Node >= 22), including top-level await."
+    },
+    {
+      "title": "yao-pkg/pkg docs: Targets",
+      "url": "https://raw.githubusercontent.com/yao-pkg/pkg/main/docs-site/guide/targets.md",
+      "type": "repo",
+      "quote": "builds cleanly but produces a broken executable"
+    },
+    {
+      "title": "Node.js docs: Single executable applications (main branch)",
+      "url": "https://raw.githubusercontent.com/nodejs/node/main/doc/api/single-executable-applications.md",
+      "type": "official-docs",
+      "quote": "Added built-in single executable application generation via the CLI flag `--build-sea`."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

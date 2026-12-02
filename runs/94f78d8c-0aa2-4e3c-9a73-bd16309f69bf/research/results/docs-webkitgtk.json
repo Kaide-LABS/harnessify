@@ -1,0 +1,125 @@
+{
+  "summary": "WebKitGTK only matters to this build if the spec picks Tauri: it is the Linux webview Tauri uses, while Electron bundles Chromium and never touches it. The current stable release is WebKitGTK 2.54.4, confirmed from the official WebKit repository's 2.54 release branch because webkitgtk.org and docs.webkit.org were blocked from this environment. It is a system library installed from the distribution's packages, not something the app enables; Tauri v2 builds against the GTK3 API version 4.1 (package libwebkit2gtk-4.1-dev, runtime libwebkit2gtk-4.1-0). In the last two years the engine moved its rendering from cairo to Skia, dropped libsoup2 builds, and kept causing blank-window problems on NVIDIA graphics that Tauri documents workarounds for. The spec should treat the Linux webview version as outside the app's control, unlike WebView2 on Windows, which updates itself.",
+  "key_findings": [
+    "Current stable is WebKitGTK 2.54.4: the 2.54 release branch sets SET_PROJECT_VERSION(2 54 4) and its release notes list 2.54.4, 2.54.3, 2.54.2, 2.54.1 and 2.54.0 in that order.",
+    "Release dates come from search results only, since webkitgtk.org could not be opened: 2.54.0 on 16 September 2026 and 2.54.4 on 2 December 2026 [uncertain].",
+    "The development series on the main branch is 2.55.x (2.55.1 notes include 'Remove texture mapper support' and 'Add API to support Global Privacy Control (GPC) signalling'); it is not stable.",
+    "Only two API versions exist in 2.54: '6.0' when built with GTK4 (the default, USE_GTK4 ON) and '4.1' when built with GTK3; any other value is a fatal build error.",
+    "Minimum dependencies in 2.54: GTK 4.6.0 (GTK4) or GTK 3.22.0 (GTK3), GLib 2.70.0, libsoup 3.0.0, ICU 70.1, Wayland 1.20.",
+    "The bubblewrap sandbox build option is ON by default on Linux, and WebDriver support is ON by default.",
+    "Tauri v2's official prerequisites install the 4.1 API: Debian/Ubuntu 'libwebkit2gtk-4.1-dev', Arch 'webkit2gtk-4.1', Fedora 'webkit2gtk4.1-devel', Alpine 'webkit2gtk-4.1-dev', Gentoo 'net-libs/webkit-gtk:4.1'; the openSUSE command lists 'webkit2gtk3-devel'.",
+    "A Tauri .deb declares runtime dependencies on 'libwebkit2gtk-4.1-0' and 'libgtk-3-0' (plus 'libappindicator3-1' if the tray is used), so the webview comes from the user's distribution, not the installer.",
+    "Tauri's wry library states that WebKitGTK provides webviews on Linux and requires GTK; its 'linux-body' feature needs WebKit2GTK 2.40 or above.",
+    "The upstream dependencies policy supports each Debian major and each Ubuntu LTS until one year after the next one ships: Debian 12 until 9 August 2026 (already past), Ubuntu 24.04 until 23 April 2027, Debian 13 and Ubuntu 26.04 to be determined.",
+    "Rendering changes by development version: Skia replaced cairo in 2.45.1, the cairo option was removed in 2.53.1, and the web process compositor moved to Skia in 2.53.3. Building with libsoup2 was removed in 2.51.1.",
+    "WebKitSettings in 2.54 marks enable-hyperlink-auditing deprecated since 2.50, enable-dns-prefetching since 2.48 and enable-offline-web-application-cache since 2.44; hardware-acceleration-policy defaults to ALWAYS.",
+    "Tauri's own webview-versions page is out of date for Linux: its table stops at WebKitGTK 2.36 (Ubuntu 22.04) and it calls itself 'a very incomplete list'."
+  ],
+  "recommendations": [
+    "In the stack section, name WebKitGTK as the Linux cost of Tauri: a third rendering engine (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux) whose version the distribution controls. Electron avoids this by shipping one Chromium everywhere, and it also ships the Node runtime the engine needs.",
+    "If the spec picks Tauri, state the Linux requirement as the webkit2gtk-4.1 API (GTK3, libsoup3) and list the per-distribution package names from Tauri's prerequisites page; do not reference webkit2gtk-4.0 or webkitgtk-6.0.",
+    "If the spec picks Tauri, set a Linux support floor (Ubuntu 22.04 or Debian 12 are Tauri's baseline examples, with Ubuntu 24.04 the safer primary target) and build Linux packages on the oldest supported base system in Docker or GitHub Actions, as Tauri's packaging docs advise.",
+    "Do not rely on the newest web platform features in the UI; test the safe-rendering rules (content security policy, sanitised Markdown, no raw HTML from run output) on WebKitGTK as well as WebView2, because the Linux engine can be much older than the Windows one.",
+    "Add a Linux graphics fallback to the settings or troubleshooting section: document WEBKIT_DISABLE_DMABUF_RENDERER=1 and __NV_DISABLE_EXPLICIT_SYNC=1 as opt-in fixes for NVIDIA blank windows, and do not ship them as unconditional defaults.",
+    "Avoid transparent main windows, WebGL-dependent views and heavy backdrop filters in the design; plain DOM rendering for logs, diffs and progress keeps the app clear of most WebKitGTK graphics bugs.",
+    "In the accessibility section, require a Linux screen-reader check with Orca; WebKitGTK exposes accessibility through AT-SPI.",
+    "Do not write in the spec that the AppImage bundles WebKitGTK or that the app controls webview updates on Linux; the Tauri pages read do not say that."
+  ],
+  "as_of": "2026-12-02 (WebKitGTK 2.54.4 on the webkitglib/2.54 branch; Tauri v2 docs as published on the tauri-docs v2 branch)",
+  "sources": [
+    {
+      "title": "WebKitGTK NEWS (official release notes), webkitglib/2.54 branch",
+      "url": "https://raw.githubusercontent.com/WebKit/WebKit/webkitglib/2.54/Source/WebKit/gtk/NEWS",
+      "type": "official-docs",
+      "quote": "Fix the build when using the bundled libsysprof-capture library."
+    },
+    {
+      "title": "WebKitGTK NEWS, main branch (development series 2.55.x)",
+      "url": "https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebKit/gtk/NEWS",
+      "type": "official-docs",
+      "quote": "Remove the option to use cairo for 2D rendering."
+    },
+    {
+      "title": "WebKit OptionsGTK.cmake, webkitglib/2.54 branch",
+      "url": "https://raw.githubusercontent.com/WebKit/WebKit/webkitglib/2.54/Source/cmake/OptionsGTK.cmake",
+      "type": "repo",
+      "quote": "SET_PROJECT_VERSION(2 54 4)"
+    },
+    {
+      "title": "WebKitSettings.cpp, webkitglib/2.54 branch",
+      "url": "https://raw.githubusercontent.com/WebKit/WebKit/webkitglib/2.54/Source/WebKit/UIProcess/API/glib/WebKitSettings.cpp",
+      "type": "repo",
+      "quote": "WEBKIT_HARDWARE_ACCELERATION_POLICY_ALWAYS"
+    },
+    {
+      "title": "WebKitGTK and WPE WebKit Dependencies Policy (source of docs.webkit.org)",
+      "url": "https://raw.githubusercontent.com/WebKit/Documentation/main/docs/Ports/WebKitGTK%20and%20WPE%20WebKit/DependenciesPolicy.md",
+      "type": "official-docs",
+      "quote": "We support each Ubuntu LTS until one year after the release of the next Ubuntu LTS."
+    },
+    {
+      "title": "Tauri v2 docs: Prerequisites (source file)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/prerequisites.mdx",
+      "type": "official-docs",
+      "quote": "sudo apt install libwebkit2gtk-4.1-dev"
+    },
+    {
+      "title": "Tauri v2 docs: Webview Versions (source file)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/reference/webview-versions.md",
+      "type": "official-docs",
+      "quote": "The table below is a very incomplete list of the most commonly used distributions and their WebKit versions."
+    },
+    {
+      "title": "Tauri v2 docs: Debian packaging (source file)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/debian.mdx",
+      "type": "official-docs",
+      "quote": "specifying the dependencies `libwebkit2gtk-4.1-0` and `libgtk-3-0`"
+    },
+    {
+      "title": "Tauri v2 docs: AppImage packaging (source file)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/appimage.mdx",
+      "type": "official-docs",
+      "quote": "you must build your Tauri application using the oldest base system you intend to support."
+    },
+    {
+      "title": "Tauri v2 docs: Linux Graphics Issues (source file)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/Debug/linux-graphics.md",
+      "type": "official-docs",
+      "quote": "Fixes the DMABUF framebuffer error and the `Error 71` crash, at the cost of the faster rendering path."
+    },
+    {
+      "title": "wry README (Tauri's webview library)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/wry/dev/README.md",
+      "type": "repo",
+      "quote": "[WebKitGTK](https://webkitgtk.org/) is used to provide webviews on Linux which requires GTK,"
+    }
+  ],
+  "current_version": "2.54.4 (stable 2.54 series; API versions webkit2gtk-4.1 for GTK3 and webkitgtk-6.0 for GTK4)",
+  "api_surface": [
+    "No direct WebKitGTK calls: the app reaches it only through Tauri/wry on Linux, and not at all under Electron.",
+    "Build-time system packages for the 4.1 API: libwebkit2gtk-4.1-dev (Debian/Ubuntu), webkit2gtk-4.1 (Arch), webkit2gtk4.1-devel (Fedora), webkit2gtk-4.1-dev (Alpine), net-libs/webkit-gtk:4.1 (Gentoo).",
+    "Runtime package dependencies declared by a Tauri .deb: libwebkit2gtk-4.1-0 and libgtk-3-0, plus libappindicator3-1 if the tray is used.",
+    "Troubleshooting environment variables from Tauri's Linux graphics page: WEBKIT_DISABLE_DMABUF_RENDERER=1, WEBKIT_DISABLE_COMPOSITING_MODE=1, __NV_DISABLE_EXPLICIT_SYNC=1; kernel parameter nvidia_drm.modeset=1 for NVIDIA drivers older than 545.",
+    "WebKitSettings properties Tauri/wry may set on the app's behalf: enable-developer-extras, enable-javascript, javascript-can-access-clipboard, hardware-acceleration-policy, enable-write-console-messages-to-stdout, user-agent.",
+    "WebKitSettings properties the app must leave at their safe values: disable-web-security, allow-file-access-from-file-urls, allow-universal-access-from-file-urls.",
+    "Tauri bundler option bundleMediaFramework for AppImage; leave it off, since the app plays no audio or video and it grows the bundle from the '2-6 MB range to 70+ MB'."
+  ],
+  "pitfalls": [
+    "NVIDIA and Wayland: Tauri documents blank or white windows, flicker and crashes on resize, with errors such as 'AcceleratedSurfaceDMABuf was unable to construct a complete framebuffer' and 'Error 71 (Protocol error) dispatching to Wayland display'. The workarounds trade away the fast rendering path, and Tauri says to ship an unconditional override only 'if you have verified your app is affected'.",
+    "Rendering stack churn: Skia replaced cairo for 2D rendering (2.45.1), the cairo option was removed (2.53.1), the compositor switched from TextureMapper to Skia (2.53.3), and TextureMapper is removed in development version 2.55.1. Rendering behaviour therefore differs between distributions on 2.44, 2.48 and 2.54.",
+    "'Remove support for building with libsoup2' landed in 2.51.1, and the 2.54 build accepts only API versions 4.1 and 6.0. Anything tied to the old webkit2gtk-4.0 API, as Tauri v1 was [uncertain], cannot use current WebKitGTK.",
+    "GTK3 is the legacy track: upstream builds GTK4 by default and 2.53.1 notes 'The on-demand hardware acceleration policy is now deprecated in GTK3 API', while Tauri v2 still uses the GTK3 4.1 API.",
+    "Version skew: the distribution sets the WebKitGTK version, and upstream support for Debian 12 ended 9 August 2026 and for Ubuntu 22.04 on 25 April 2025, so users on those systems may run an engine without current fixes.",
+    "Tauri's webview-versions table is stale (newest entry 2.36), so it cannot be cited for the versions current distributions ship.",
+    "glibc: a Linux build made on a new distribution raises the minimum glibc and fails on older systems; Tauri says to build on the oldest base system to be supported.",
+    "WebGL is unreliable on WebKitGTK: Tauri notes context creation can succeed on a slow path with no error and that the renderer string reports 'Apple GPU' on Linux, hiding the real backend.",
+    "A search summary said 2.54 requires Ninja to build because the CMake Makefile generator is no longer supported [uncertain]; this affects only those compiling WebKitGTK, not app builds.",
+    "Security advisory WSA-2026-0006 was reported as issued on 29 September 2026 [uncertain]; its content was not read. Security fixes reach Linux users only through distribution updates, not the app's auto-updater.",
+    "Older than the two-year range but still relevant: ATK accessibility was replaced by AT-SPI DBus interfaces in 2.37.1, so Linux screen-reader support depends on a working AT-SPI bus.",
+    "webkitgtk.org, docs.webkit.org and v2.tauri.app were unreachable from this environment; findings were read from the same projects' source repositories, and the hosted API reference pages were not opened."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

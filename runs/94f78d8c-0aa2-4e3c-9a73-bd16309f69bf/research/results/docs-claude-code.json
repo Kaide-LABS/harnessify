@@ -1,0 +1,132 @@
+{
+  "summary": "Claude Code's official documentation is at code.claude.com/docs. On 2026-12-02 the npm dist-tags showed 2.1.331 on the stable channel and 2.1.334 on latest. It installs as a native binary (PowerShell, CMD or curl installer, WinGet, Homebrew, apt/dnf/apk, or the npm package, which now only delivers the same native binary), and runs natively on Windows 10 1809+ without admin rights. For this build, Claude Code is one of five providers behind the harnessify engine, so the app does not call it directly; the relevant surface is `claude --version`, `claude doctor`, `claude auth status` (JSON, exit code 0 or 1), model aliases and full model names, and non-interactive `claude -p` with `--output-format json|stream-json`. The main pitfalls are a fast release cadence with version-gated behaviour, permission and `--bare` default changes for `-p`, and Anthropic's rule that third-party apps must not offer claude.ai login or handle subscription credentials.",
+  "key_findings": [
+    "Versions as of 2026-12-02: npm dist-tags for @anthropic-ai/claude-code are stable 2.1.331, latest 2.1.334, next 2.1.334; the top entry of the GitHub CHANGELOG.md is also 2.1.334.",
+    "Release channels: `autoUpdatesChannel` is `latest` (default) or `stable`; stable is 'typically about one week old, skipping releases with major regressions'. `minimumVersion` pins a floor, `DISABLE_AUTOUPDATER=1` stops background updates, and `DISABLE_UPDATES` blocks all update paths.",
+    "System requirements: macOS 13.0+, Windows 10 1809+ or Windows Server 2019+, Ubuntu 20.04+, Debian 10+, Alpine 3.19+; 4 GB+ RAM; x64 or ARM64; internet connection required.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Only native installs auto-update in the background. WinGet, Homebrew, apt, dnf and apk installs do not auto-update by default; Homebrew and WinGet can opt in with `CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE=1`.",
+    "The npm package requires Node.js 22 or later to install, but 'installs the same native binary as the standalone installer' and 'the installed `claude` binary does not itself invoke Node'.",
+    "Native Windows needs no admin rights and Git for Windows is optional (without it Claude Code uses the PowerShell tool instead of Bash). Sandboxing is not supported on native Windows or WSL 1, only on WSL 2. The uninstall instructions show the native binary at %USERPROFILE%\\.local\\bin\\claude.exe.",
+    "`claude --version` prints a string such as `2.1.211 (Claude Code)`. `claude doctor` 'prints read-only installation and settings diagnostics without starting a session, including install health, settings-file validation errors, and any warnings with suggested fixes'.",
+    "`claude auth status` shows authentication status as JSON (`--text` for human-readable) and exits 0 if logged in, 1 if not. Its `authMethod` is one of none, claude.ai, oauth_token, api_key, api_key_helper or third_party; `configDirectory` needs v2.1.268+ and `loginExpiresAt` needs v2.1.318+.",
+    "Accounts: Claude Code requires a Pro, Max, Ultra, Team, Enterprise or Console account (the free claude.ai plan has no access), or a third-party provider (Amazon Bedrock, Google Cloud's Agent Platform, Microsoft Foundry).",
+    "Credential storage: macOS Keychain; Linux ~/.claude/.credentials.json (mode 0600); Windows %USERPROFILE%\\.claude\\.credentials.json. `CLAUDE_CONFIG_DIR` relocates it.",
+    "Authentication precedence: cloud provider variables, then ANTHROPIC_AUTH_TOKEN, ANTHROPIC_API_KEY (always used in `-p` when present), apiKeyHelper, CLAUDE_CODE_OAUTH_TOKEN (one-year token from `claude setup-token`), Anthropic profiles, and last the subscription OAuth login from /login.",
+    "Non-interactive use: `claude -p \"query\"` with `--output-format text|json|stream-json`. The JSON output carries `result`, `session_id`, `total_cost_usd` and a per-model cost breakdown (client-side estimates). Exit code is 0 on success and non-zero on failure.",
+    "Streaming: stream-json is newline-delimited JSON; token streaming needs `--verbose --include-partial-messages`. `system/init` is normally the first event (model, tools, mcp_servers, plugins, capabilities); `system/api_retry` events carry attempt, max_retries, retry_delay_ms, error_status and an error category.",
+    "Sessions and limits: `--continue`, `--resume <id|name|path to .jsonl>`, `--session-id <UUID>`, `--fork-session`, `--no-session-persistence`, `--max-turns`, `--max-budget-usd`, `--fallback-model`.",
+    "Cancel: SIGTERM makes `claude -p` exit with code 143, leaving the in-progress turn unfinished with no result recorded; SIGINT ends the turn instead. `CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1` makes resume continue the interrupted turn.",
+    "Models: aliases are default, best, opus (Opus 5.5), sonnet (Sonnet 5.5), haiku (Haiku 5.5), fable (Fable 5.2), opusplan, and `[1m]` variants; they resolve differently per provider and change over time. Set with `--model`, ANTHROPIC_MODEL or the `model` setting. Effort levels are low, medium, high, xhigh and max. Some models need a minimum version (Sonnet 5.5 needs v2.1.284+, Opus 5.5 needs v2.1.280+).",
+    "Terms: 'Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users', and developers may not collect, store or intermediate Claude.ai credentials. An end user signing in to the unmodified Claude Code binary with their own subscription is not prevented.",
+    "Branding: you may say in plain text that a product runs Claude Code, but may not use the Claude Code or Anthropic names or logos in your product name or logo, or in a way that suggests endorsement."
+  ],
+  "recommendations": [
+    "Treat this as background for the providers and models section only. The spec must not claim the harnessify engine runs any specific `claude` command or flag unless an attached document says so; anything else goes in the engine-gaps list.",
+    "For the doctor and sign-in checks, have the app show what the engine reports. Where the attached documents do not expose Claude Code's version, auth method or login expiry, list that as an engine gap; the upstream primitives that could fill it are `claude --version`, `claude doctor` and `claude auth status`.",
+    "Never build a claude.ai login flow, token field or credential store for Claude Code in the app. Sign-in guidance should tell the user to run `claude auth login` (or `claude` then /login) in their own terminal, which also satisfies the 'config editor never shows secrets' rule.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Show model identifiers exactly as the engine reports them and note that aliases such as `opus` and `sonnet` drift over time and per provider. Recommend full model names (for example `claude-opus-5-5`) for reproducible seat assignments, and surface a 'model requires newer Claude Code' hint when relevant.",
+    "Record the Claude Code version with each run, and prefer feature detection (the `capabilities` array in `system/init`) over version-string comparison, because flags and event fields are version-gated across 2.1.x.",
+    "Recommend the native installer or WinGet on Windows in onboarding text, and state that WinGet installs do not auto-update. Do not bundle or modify the Claude Code binary in the app installer; the documented terms cover running it as published, with each end user authenticating with their own credentials.",
+    "Treat all Claude Code output that reaches the app (result text, stream-json content, tool results, stderr warnings) as untrusted text and route it through the spec's safe-rendering rules.",
+    "In the telemetry section, note that Claude Code has its own separate telemetry and update behaviour that the app does not control; describe the app's telemetry as off by default without implying it governs provider CLIs.",
+    "Refer to it in plain text as 'Claude Code'; avoid Anthropic or Claude Code logos, and avoid any wording that suggests endorsement."
+  ],
+  "as_of": "2026-12-02 (Claude Code stable 2.1.331 / latest 2.1.334; documentation pages read on this date)",
+  "sources": [
+    {
+      "title": "Advanced setup - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "`\"stable\"`: use a version that is typically about one week old, skipping releases with major regressions"
+    },
+    {
+      "title": "CLI reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "`claude auth status` | Show authentication status as JSON. Use `--text` for human-readable output. Exits with code 0 if logged in, 1 if not."
+    },
+    {
+      "title": "Run Claude Code programmatically - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "`--bare` is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for `-p` in a future release."
+    },
+    {
+      "title": "Authentication - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/authentication",
+      "type": "official-docs",
+      "quote": "On Windows, credentials are stored in `%USERPROFILE%\\.claude\\.credentials.json` and inherit the access controls of your user profile directory"
+    },
+    {
+      "title": "Legal and compliance - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/legal-and-compliance",
+      "type": "official-docs",
+      "quote": "Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users."
+    },
+    {
+      "title": "Model configuration - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "Aliases point to the recommended version for your provider and update as new models ship. To pin a version, use a full model name"
+    },
+    {
+      "title": "Migrate to Claude Agent SDK - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/agent-sdk/migration-guide",
+      "type": "official-docs",
+      "quote": "The Claude Code SDK has been renamed to the **Claude Agent SDK** and its documentation has been reorganized."
+    },
+    {
+      "title": "anthropics/claude-code CHANGELOG.md",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "2.1.334 (topmost entry); 2.1.333: `--allowedTools` and `--tools` now stop the launch on some lists given as several values"
+    },
+    {
+      "title": "npm registry dist-tags for @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags",
+      "type": "other",
+      "quote": "{\"stable\":\"2.1.331\",\"latest\":\"2.1.334\",\"next\":\"2.1.334\"}"
+    }
+  ],
+  "current_version": "2.1.331 on the stable channel; 2.1.334 on the latest channel (npm dist-tags and GitHub changelog, read 2026-12-02)",
+  "api_surface": [
+    "claude --version (prints e.g. `2.1.211 (Claude Code)`)",
+    "claude doctor (read-only installation and settings diagnostics; also reports auto-update state)",
+    "claude auth status [--text] (JSON by default; exit 0 if logged in, 1 if not; fields authMethod, configDirectory, loginExpiresAt)",
+    "claude auth login / claude auth logout / claude setup-token (run by the user in their own terminal, never proxied by the app)",
+    "claude update / claude install [version|stable|latest]",
+    "claude -p \"<prompt>\" --output-format text|json|stream-json [--verbose --include-partial-messages]",
+    "JSON result fields: result, session_id, total_cost_usd, per-model usage, structured_output (with --json-schema), permission_denials",
+    "stream-json events: system/init, system/api_retry, assistant and user messages with parent_tool_use_id, stream_event, result, keep_alive lines, permission_denied",
+    "--model <alias|full name>, --effort, --fallback-model",
+    "--permission-mode default|manual|acceptEdits|plan|auto|dontAsk|bypassPermissions; --allowedTools; --disallowedTools; --tools; --permission-prompts none",
+    "--continue, --resume <id|name|path>, --session-id <uuid>, --fork-session, --no-session-persistence",
+    "--max-turns, --max-budget-usd, --bare, --settings, --setting-sources, --mcp-config, --strict-mcp-config, --append-system-prompt",
+    "Environment variables: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_MODEL, CLAUDE_CONFIG_DIR, DISABLE_AUTOUPDATER, DISABLE_UPDATES, CLAUDE_CODE_GIT_BASH_PATH",
+    "Settings keys: autoUpdatesChannel, minimumVersion, model, env (in ~/.claude/settings.json or .claude/settings.json)",
+    "Signals: SIGINT ends the current turn; SIGTERM exits with code 143 and leaves the turn unfinished"
+  ],
+  "pitfalls": [
+    "Release cadence is very fast (patch numbers above 330 in the 2.1 line) and many behaviours are version-gated, so parsers and spec text written against one version go stale quickly.",
+    "`-p` permission default changed: 'With Claude Code v2.1.302 or later, `claude -p` runs start in Manual mode when nothing sets a permission mode', and calls needing approval are denied unless allowed by rule, hook or prompt tool.",
+    "`--bare` 'will become the default for `-p` in a future release'. Bare mode skips hooks, skills, plugins, MCP servers, auto memory and CLAUDE.md, and never reads OAuth credentials, the keychain or CLAUDE_CODE_OAUTH_TOKEN, so subscription logins stop working under it.",
+    "Without `--bare`, a `-p` session runs the project's `.claude/settings.json` hooks and connects `.mcp.json` servers even in a never-trusted folder, with no trust dialog.",
+    "v2.1.333 changed argument handling: `--allowedTools` and `--tools` now stop the launch on some lists passed as several values; pass one comma-separated value.",
+    "stream-json can emit more than one `result` message (background work or task notifications can start another turn), and since v2.1.333 it emits `keep_alive` lines; consumers must find results by `type` and ignore unknown lines.",
+    "If ANTHROPIC_API_KEY is set, `-p` always uses it in preference to the subscription login, which can silently change billing or fail if the key's organisation is disabled.",
+    "Stored claude.ai logins expire and use does not extend them; unattended runs fail with 'Login expired' unless renewed. `loginExpiresAt` is only in `claude auth status` from v2.1.318.",
+    "Model aliases move: `sonnet`, `opus` and `default` resolve differently per provider and over time (v2.1.332 changed `sonnet` on Bedrock Mantle and marked Sonnet 4, Opus 4 and Opus 4.1 as retired on Foundry).",
+    "The npm package name `@anthropic-ai/claude-code` is now only the CLI installer; the programmatic SDK moved to `@anthropic-ai/claude-agent-sdk` (Python `claude-agent-sdk`), and from v0.1.0 the SDK no longer uses Claude Code's system prompt by default.",
+    "`npm update -g` may not move to the newest release, and `sudo npm install -g` breaks self-update; the docs single out npm 12 for a separate fix path.",
+    "WinGet upgrades may fail while Claude Code is running because Windows locks the executable, and package managers can lag behind update notifications.",
+    "Sandboxing is not supported on native Windows; without Git for Windows the Bash tool is unavailable and PowerShell is used, so tool behaviour differs between Windows machines.",
+    "Piped stdin is capped at 10 MB, and a slow stdout reader is given only 30 seconds to drain before exit.",
+    "The legal terms forbid third-party apps from offering claude.ai login, storing or intermediating Claude.ai credentials, modifying the binary, or using Claude Code or Anthropic names and logos in product branding.",
+    "[uncertain] Whether `claude doctor` offers machine-readable (JSON) output or stable exit codes: the pages read describe only printed diagnostics, and the doctor row of the CLI reference was not read in full."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

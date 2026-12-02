@@ -1,0 +1,221 @@
+{
+  "summary": "OpenCode (anomalyco/opencode, MIT) now ships two live lines: V2, npm package `@opencode/cli` at 2.4.3 (changelog date 2026-11-29), and V1, npm package `opencode-ai` at 1.19.6. Both install an `opencode` executable, so the desktop app's doctor and provider screens must report which major version is present rather than assume one. The official site opencode.ai was unreachable from this environment, so every docs fact below was read from the docs' MDX source in the official repository (V2 under `services/site/src/docs/content/`, V1 at tag v1.19.6). The surface relevant to Harnessify's provider and model views is `opencode --version`, `opencode auth list`, `opencode models`, and `opencode run --format json` with `--model`, `--agent`, `--session`/`--continue` and `--auto`. V1 to V2 breaks plugins, the server API and client package, and terminal config, and it moves credentials from `auth.json` into a SQLite database.",
+  "key_findings": [
+    "V2 version: the repository root `package.json` and `packages/cli/package.json` on the `dev` branch both read 2.4.3, and npm `@opencode/cli` has dist-tag `latest` = 2.4.3. The official CHANGELOG dates v2.4.3 as 2026-11-29.",
+    "V1 version: npm `opencode-ai` `latest` is 1.19.6 (MIT, bin `opencode`), with per-platform optional binary packages including `opencode-windows-x64` and `opencode-windows-arm64`. A git tag `v1.19.6` exists and its docs were readable. Its release date was not confirmed.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "V2 on Windows: the V2 intro says \"Windows package managers are not supported\" and points to standalone Windows CLI zips (ARM64, x64, x64 baseline) or the desktop installers. The repository README separately says Windows is covered by the desktop app and the npm/bun/pnpm/yarn packages. The two statements were not reconciled [uncertain].",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "V1 CLI reference (v1.19.6): `opencode run [message..]` takes `--command`, `--continue/-c`, `--session/-s`, `--fork`, `--share`, `--model/-m` (provider/model), `--agent`, `--file/-f`, `--format` (default or json), `--title`, `--attach`, `--password/-p`, `--username/-u`, `--dir`, `--port`, `--variant`, `--thinking`, `--auto`.",
+    "Other V1 commands: `opencode models [provider]` with `--refresh` and `--verbose`; `opencode auth login|list|logout`; `opencode serve` with `--port`, `--hostname`, `--mdns`, `--mdns-domain`, `--cors`; `opencode session list --format json`; `opencode export [sessionID]`; `opencode stats`; `opencode acp`; `opencode upgrade [target]` with `--method` and `--major`. Global flags are `--version/-v`, `--print-logs`, `--log-level` and `--pure`.",
+    "V2 CLI commands page: `opencode run \"<message>\"` takes `--model`, `--continue`, `--session <id>`, `--format json` (newline-delimited JSON), `--file <path>`, `--agent`, `--auto` and `--archived`. Server-backed commands take `--standalone` (private server) and `--server <url>`. The page lists flags only through examples and defers to each command's `--help`.",
+    "Other V2 commands: `opencode auth list` (with `--format json`), `auth login <provider> --method key`, `auth logout|switch|export|import`; `opencode models`; `opencode serve` with `--hostname`, `--port`, `--cors`; `opencode service start|restart|status|stop|get|set|unset`; `opencode upgrade [version] --method`; `opencode acp`.",
+    "V2 changelog notes on `run`: v2.2.6 (2026-11-06) added `--archived` and `-w`/`--worktree`, made `run` wait for background jobs, and made SIGTERM exit with code 143.",
+    "V1 server: `opencode serve` defaults to port 4096 and hostname 127.0.0.1, serves an OpenAPI spec at `/doc`, and streams events over SSE at `GET /event` (\"First event is `server.connected`, then bus events\"). `OPENCODE_SERVER_PASSWORD` enables HTTP basic auth with default username `opencode`. The V1 SDK is `@opencode-ai/sdk` (`createOpencode`, `createOpencodeClient`, `client.event.subscribe()`).",
+    "V2 migration guide lists three breaking changes: V1 plugins do not run in V2; the server API has new contracts and integrations must move to `@opencode/client`; layered `tui.json(c)` files become one global `~/.config/opencode/cli.json`. `OPENCODE_SERVER_USERNAME` is no longer supported, and `OPENCODE_PASSWORD` is the new password variable (`OPENCODE_SERVER_PASSWORD` still works).",
+    "Credential storage differs by major version. V1 stores credentials in `~/.local/share/opencode/auth.json`. V2 stores API keys and OAuth tokens in the server's SQLite database, usually `~/.local/share/opencode/opencode.db` (print it with `opencode debug paths db`), and imports a legacy `auth.json` during migration. Windows-specific paths are not documented on the pages read.",
+    "Config: `opencode.json` or `opencode.jsonc`, globally at `~/.config/opencode/opencode.json` and per project, merged rather than replaced, with schema `https://opencode.ai/config.json`. `{env:VAR}` and `{file:path}` substitutions keep keys out of the file. V2 reads the same locations as V1.",
+    "Permissions (V1 docs): values are `allow`, `ask` and `deny`, and most default to `allow`. `--auto` approves requests that are not explicitly denied, and explicit `deny` rules still apply. The legacy `tools` boolean config has been deprecated since v1.1.1.",
+    "Subscription caveat (V1 providers page): \"There are plugins that allow you to use your Claude Pro/Max models with OpenCode. Anthropic explicitly prohibits this.\" The bundled plugins were removed in 1.3.0. V2 instead offers a \"Claude Agent\" provider that uses a local Claude Code login (Claude Code 2.1.248 or later).",
+    "OpenCode's own desktop app is Electron (`packages/desktop` is described as the \"Electron desktop application\" in CONTRIBUTING.md) and ships as .dmg, .exe, .deb, .rpm and AppImage."
+  ],
+  "recommendations": [
+    "In the spec, describe OpenCode only as far as the attached Harnessify documents do. Use this research to word version and sign-in caveats, and put anything the attached documents do not state about how the engine drives OpenCode in the engine-gaps list.",
+    "Have the doctor view show the detected OpenCode version and major line (1.x or 2.x), taken from whatever the engine reports. Call it out as an engine gap if the attached documents do not say the engine reports it.",
+    "Do not have the desktop app call OpenCode directly, since the build allows one path between app and engine. OpenCode sign-in state and model lists should come through harnessify's doctor and model commands.",
+    "If the spec mentions how a user signs in to OpenCode, point to the user running `opencode auth login` (or `/connect` in the TUI) themselves and to `opencode auth list` for checking. The app must not read `auth.json` or `opencode.db`, which hold secrets.",
+    "Avoid depending on the OpenCode HTTP server API, the `@opencode-ai/sdk` package, or plugins in any app design. All three changed incompatibly between V1 and V2, and V2 changelog entries keep altering the public event and SDK surface.",
+    "Treat `opencode run --format json` output as untrusted, schema-unstable text in the safe-rendering section. The official pages read do not document the event fields.",
+    "For the Windows-first requirement, note that V1 docs recommend WSL and that V2 Windows install guidance is inconsistent between the docs intro and the README. The doctor screen should give install guidance per detected platform rather than one fixed command.",
+    "Record the Anthropic subscription prohibition from the V1 docs as an independence or terms note beside OpenCode in the providers section. Keep it separate from the Kiro third-party-harness caveat, which this item did not research."
+  ],
+  "as_of": "2026-12-02 (V2 2.4.3 per the official CHANGELOG entry dated 2026-11-29; V1 1.19.6 per the npm registry)",
+  "sources": [
+    {
+      "title": "OpenCode V2 docs source: Intro (rendered at opencode.ai/docs)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/index.mdx",
+      "type": "official-docs",
+      "quote": "Windows package managers are not supported"
+    },
+    {
+      "title": "OpenCode V2 docs source: CLI Commands",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/cli/commands.mdx",
+      "type": "official-docs",
+      "quote": "`--format json` emits newline-delimited JSON for scripts (paraphrased by the reader tool; flag names exact)"
+    },
+    {
+      "title": "OpenCode V2 docs source: Migrate from V1",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/migrate-v1.mdx",
+      "type": "official-docs",
+      "quote": "V1 plugin implementations do not run in V2."
+    },
+    {
+      "title": "OpenCode V2 docs source: CLI Providers",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/cli/providers.mdx",
+      "type": "official-docs",
+      "quote": "Saved API keys and OAuth tokens live in the server's SQLite database."
+    },
+    {
+      "title": "OpenCode V2 docs source: Providers",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/providers.mdx",
+      "type": "official-docs",
+      "quote": "Use your Claude plan or another Claude Code login."
+    },
+    {
+      "title": "OpenCode V2 docs source: Troubleshooting",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/troubleshooting.mdx",
+      "type": "official-docs",
+      "quote": "Do not delete or edit service files or the database while troubleshooting."
+    },
+    {
+      "title": "OpenCode V2 docs navigation (list of docs pages)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/lib/navigation.ts",
+      "type": "repo",
+      "quote": "Migrate from V1 | migrate-v1 (navigation entry, as listed by the reader tool)"
+    },
+    {
+      "title": "OpenCode docs layout notes (where V1 and V2 docs live)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/README.md",
+      "type": "repo",
+      "quote": "The V2 docs at `/docs` and the V1 docs at `/v1/docs` are part of this app (`src/docs/`, see `src/docs/AGENTS.md`)."
+    },
+    {
+      "title": "OpenCode V1 docs source at tag v1.19.6: CLI",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/cli.mdx",
+      "type": "official-docs",
+      "quote": "run [message..]: flags --command, --continue/-c, --session/-s, --fork, --share, --model/-m, --agent, --file/-f, --format, ... --auto (flag names exact, descriptions paraphrased)"
+    },
+    {
+      "title": "OpenCode V1 docs source at tag v1.19.6: Intro",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/index.mdx",
+      "type": "official-docs",
+      "quote": "For the best experience on Windows, we recommend using Windows Subsystem for Linux (WSL)."
+    },
+    {
+      "title": "OpenCode V1 docs source at tag v1.19.6: Server",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/server.mdx",
+      "type": "official-docs",
+      "quote": "Set `OPENCODE_SERVER_PASSWORD` to protect the server with HTTP basic auth."
+    },
+    {
+      "title": "OpenCode V1 docs source at tag v1.19.6: Config",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/config.mdx",
+      "type": "official-docs",
+      "quote": "Configuration files are merged together, not replaced."
+    },
+    {
+      "title": "OpenCode V1 docs source at tag v1.19.6: Permissions",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/permissions.mdx",
+      "type": "official-docs",
+      "quote": "As of `v1.1.1`, the legacy `tools` boolean config is deprecated and has been merged into `permission`."
+    },
+    {
+      "title": "OpenCode V1 docs source at tag v1.19.6: Providers",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/providers.mdx",
+      "type": "official-docs",
+      "quote": "There are plugins that allow you to use your Claude Pro/Max models with OpenCode. Anthropic explicitly prohibits this."
+    },
+    {
+      "title": "OpenCode V1 docs source at tag v1.19.6: SDK",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/sdk.mdx",
+      "type": "official-docs",
+      "quote": "starts both a server and a client"
+    },
+    {
+      "title": "OpenCode V1 docs source at tag v1.19.6: Windows (WSL)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/windows-wsl.mdx",
+      "type": "official-docs",
+      "quote": "we recommend using Windows Subsystem for Linux (WSL) for the best experience."
+    },
+    {
+      "title": "OpenCode CHANGELOG.md (dev branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/CHANGELOG.md",
+      "type": "repo",
+      "quote": "v2.4.3 (2026-11-29); v2.0.30: \"Remove the retired session-sharing backend and unavailable `/share` command.\""
+    },
+    {
+      "title": "OpenCode README (dev branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/README.md",
+      "type": "repo",
+      "quote": "npm i -g @opencode/cli@latest      # or bun/pnpm/yarn"
+    },
+    {
+      "title": "OpenCode CONTRIBUTING.md (dev branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/CONTRIBUTING.md",
+      "type": "repo",
+      "quote": "`packages/desktop`: Electron desktop application (as listed by the reader tool)"
+    },
+    {
+      "title": "OpenCode root package.json (dev branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/package.json",
+      "type": "repo",
+      "quote": "\"version\": \"2.4.3\" ... \"packageManager\": \"bun@1.4.4\""
+    },
+    {
+      "title": "OpenCode packages/cli/package.json (dev branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/cli/package.json",
+      "type": "repo",
+      "quote": "name @opencode/cli, version 2.4.3, bin: opencode, opencode2"
+    },
+    {
+      "title": "OpenCode packages/cli/src/index.ts (dev branch, registered commands)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/cli/src/index.ts",
+      "type": "repo",
+      "quote": "\"upgrade\", \"uninstall\", \"acp\", \"api\", \"login\", \"models\", \"stats\", \"mini\", \"run\", \"pair\", \"reload\", \"serve\""
+    },
+    {
+      "title": "npm registry: @opencode/cli latest",
+      "url": "https://registry.npmjs.org/@opencode/cli/latest",
+      "type": "other",
+      "quote": "version 2.4.3; repository git+https://github.com/anomalyco/opencode.git; license MIT"
+    },
+    {
+      "title": "npm registry: opencode-ai latest",
+      "url": "https://registry.npmjs.org/opencode-ai/latest",
+      "type": "other",
+      "quote": "version 1.19.6; bin opencode; license MIT"
+    }
+  ],
+  "current_version": "V2: 2.4.3 (npm `@opencode/cli`, dist-tag latest; official CHANGELOG dates it 2026-11-29). V1 line still published: 1.19.6 (npm `opencode-ai`, dist-tag latest; release date not confirmed [uncertain]).",
+  "api_surface": [
+    "opencode --version (V1 global flag `--version/-v`; V2 troubleshooting page uses `opencode --version`)",
+    "opencode auth list (V1 alias `ls`; V2 supports `--format json`)",
+    "opencode auth login (V1 flags `--provider/-p`, `--method/-m`; V2 form `opencode auth login <provider> --method key`); interactive terminal required for API-key entry in V2",
+    "opencode auth logout (V2 form `opencode auth logout <provider> <account>`)",
+    "opencode models [provider] (V1 flags `--refresh`, `--verbose`; output as provider/model); V2 `opencode models` with no documented flags",
+    "opencode run \"<message>\" --format json --model <provider/model> --agent <name> (present in both V1 and V2 docs)",
+    "opencode run --continue / --session <id> (resume a session; both versions)",
+    "opencode run --auto (auto-approve permission requests not explicitly denied; both versions)",
+    "opencode run --file <path> (attach files; both versions)",
+    "opencode run --dir <path> (V1 docs only; not on the V2 commands page)",
+    "opencode run --standalone / --server <url> (V2 only: private server or a named server)",
+    "opencode upgrade [target] --method <curl|npm|pnpm|bun|brew> --major (V1); opencode upgrade [version] --method (V2)",
+    "Config files: `~/.config/opencode/opencode.json(c)`, `<project>/opencode.json(c)`, `<project>/.opencode/`; schema `https://opencode.ai/config.json`; keys `model`, `small_model`, `provider` (V1) or `providers` (V2 custom providers), `permission`, `enabled_providers`, `disabled_providers`",
+    "Environment variables (V1): `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_CONTENT`, `OPENCODE_PERMISSION`, `OPENCODE_DISABLE_AUTOUPDATE`, `OPENCODE_GIT_BASH_PATH` (Git Bash path on Windows)",
+    "Not for this build, reference only: `opencode serve` (V1 default 127.0.0.1:4096, OpenAPI at `/doc`, SSE at `/event`), `@opencode-ai/sdk` (V1), `@opencode/client` (V2), `opencode acp`"
+  ],
+  "pitfalls": [
+    "Two major lines share one executable name. V1 (`opencode-ai`, 1.19.6) and V2 (`@opencode/cli`, 2.4.3) both install `opencode`, and the V2 guide says to remove a package-managed V1 first because the V2 curl installer replaces the V1 binary. A machine may hold either, so version detection is required.",
+    "Package and install names changed: npm `opencode-ai` became `@opencode/cli`, the install script moved from `opencode.ai/install` to `opencode.ai/v2/install`, and the Homebrew tap formula is now `opencode-v2`. Old install instructions silently install V1.",
+    "V1 plugins do not run in V2 and must be ported to the new plugin API.",
+    "The server API and client package changed in V2: integrations must move from the V1 HTTP API and `@opencode-ai/sdk` to the V2 API and `@opencode/client`. `OPENCODE_SERVER_USERNAME` is no longer supported in V2.",
+    "V2 keeps changing its public surface in minor releases. v2.1.0 (2026-10-20) removed the `session.compacted` event and changed provider fields (\"Integrations must adopt the new fields\"); v2.2.x changed `@opencode/ai` exports; v2.4.0 (2026-11-23) renamed `experimental_image_generate` to `generate_image` and made some endpoints return partial lists at startup while plugins load.",
+    "Credential location moved from `~/.local/share/opencode/auth.json` (V1) to the SQLite database `opencode.db` (V2). Any tool that checked sign-in by reading `auth.json` breaks on V2; use `opencode auth list` instead.",
+    "V2 routes commands through a shared background service by default (`opencode service ...`), with `--standalone` for a private server. Environment-variable API keys must be set on the server process (`opencode service set env NAME VALUE`), so a key exported only in the calling shell may not be seen.",
+    "V2 does not run language servers: `lsp` config is accepted and preserved but there are no LSP tools or diagnostics.",
+    "Session sharing was removed in V2 (v2.0.30, 2026-10-15), so V1's `--share` flag and `share` config have no V2 equivalent; the OpenCode GitHub Action is no longer published as of v2.2.0 (2026-10-27).",
+    "V2 flag differences on `run`: the V2 commands page does not list `--dir`, `--attach`, `--variant`, `--thinking` or `--title`, and a V2 changelog entry mentions a removed `--port` argument. The V2 page lists flags by example only, so confirm with `opencode run --help` on the installed version.",
+    "The JSON event fields emitted by `opencode run --format json` are not documented on the official pages read, in either version. Parsers must tolerate unknown and changed fields.",
+    "Terminal config moved from layered `tui.json(c)` to one global `~/.config/opencode/cli.json` in V2; earlier, V1 deprecated `theme`, `keybinds` and `tui` keys inside `opencode.json` in favour of `tui.json`.",
+    "V1 deprecated the `tools` boolean config in v1.1.1 in favour of `permission`. Permissions default to `allow` for most tools, so an unconfigured OpenCode edits files and runs commands without asking.",
+    "Anthropic subscription use: V1 docs state Anthropic explicitly prohibits using Claude Pro/Max through OpenCode plugins, and the bundled plugins were removed in 1.3.0.",
+    "Windows: V1 docs recommend WSL over native Windows; the V2 intro says Windows package managers are not supported and points to zip downloads, while the README says npm-family packages cover Windows [uncertain which applies to npm on Windows].",
+    "Secondary articles (search snippets only, not opened) say V2 launched in October 2026 and that `opencode upgrade --major` has existed since v1.19.0 released 11 October [uncertain]. The `--major` flag itself is confirmed in the v1.19.6 CLI docs; the 2.0.0 release date was not found in the changelog portions read [uncertain].",
+    "The rendered site opencode.ai (and v2.opencode.ai) could not be opened from this environment; docs facts come from the MDX source in the official repository, which may be slightly ahead of or behind the published pages."
+  ],
+  "uncertain": [
+    "current_version",
+    "key_findings",
+    "pitfalls"
+  ]
+}

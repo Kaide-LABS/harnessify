@@ -1,0 +1,196 @@
+{
+  "summary": "[uncertain] WebFetch was refused by the proxy for every page in this session, so every fact below was read only from search-result excerpts of the official pages and has not been confirmed against the opened pages. GitHub Releases is a hosted GitHub feature with no version number of its own and nothing to install; a release is created on a repository through the web UI, the gh CLI or the REST API. The versioned surface is the REST API: 2026-03-10 is the newest version, and 2022-11-28 is still the default when no X-GitHub-Api-Version header is sent, supported until 10 March 2028. For this build, the updater only needs the public URL https://github.com/OWNER/REPO/releases/latest/download/<asset> or GET /repos/{owner}/{repo}/releases/latest, on a public repository with no token in the app. Changes in the last two years are asset SHA256 digests (June 2025), immutable releases (GA 28 October 2025), tighter unauthenticated rate limits (May 2025) and the first breaking REST version (March 2026), which shows no release-specific breaking entries in the excerpts seen.",
+  "key_findings": [
+    "[uncertain] All findings below come from search-result excerpts of the cited pages; no page could be opened directly in this session.",
+    "[uncertain] GitHub Releases has no product version. The REST API is date-versioned: 2026-03-10 has no end-of-support date scheduled, and 2022-11-28 is supported until 10 March 2028.",
+    "[uncertain] Requests without the X-GitHub-Api-Version header default to 2022-11-28. An unsupported version returns 410 Gone in the current docs (an older Enterprise Server page says 400).",
+    "[uncertain] GET /repos/{owner}/{repo}/releases/latest returns 'the most recent non-prerelease, non-draft release, sorted by the created_at attribute'. created_at is the date of the commit used for the release, not when it was drafted or published. Responses are 200 or 404.",
+    "[uncertain] The stable latest-asset link is /releases/latest/download/asset-name.zip appended to the repository URL (Linking to releases page).",
+    "[uncertain] Limits: each release file must be under 2 GiB, up to 1000 assets per release, and no limit on total release size or bandwidth.",
+    "[uncertain] Create a release (POST /repos/{owner}/{repo}/releases) takes draft and prerelease (booleans, default false), generate_release_notes, and make_latest (string: true, false or legacy; default true for newly published releases). Drafts and prereleases cannot be set as latest.",
+    "[uncertain] Creating a release with a fine-grained token needs 'Contents' repository permission (write), plus 'Workflows' (write) if the target commit changes files under .github/workflows.",
+    "[uncertain] Asset download through the API: GET /repos/{owner}/{repo}/releases/assets/{asset_id} with Accept: application/octet-stream; clients must handle both a 200 and a 302 response.",
+    "[uncertain] Asset upload goes to the uploads.github.com host using the upload_url returned by Create a release, with the raw bytes as the body. An upstream failure returns 502 Bad Gateway and can leave an empty asset in state 'starter', which can be safely deleted.",
+    "[uncertain] Since 3 June 2025 GitHub computes a SHA256 digest for every uploaded release asset and shows it in the UI. The example asset JSON in the REST docs includes a digest field, but its exact format was not confirmed.",
+    "[uncertain] Immutable releases: public preview 26 August 2025, generally available 28 October 2025, not enabled by default. They are enabled in repository Settings, 'Releases' section, 'Enable release immutability', and apply only to future releases.",
+    "[uncertain] On an immutable release, assets cannot be added, replaced or deleted after publishing and the tag cannot be moved or deleted. Title, notes, pre-release flag and latest flag stay editable.",
+    "[uncertain] Publishing an immutable release creates a release attestation in Sigstore bundle format. It is verified with gh release verify <tag> and gh release verify-asset <tag> <asset>; verify-asset cannot verify the source zip or tarball.",
+    "[uncertain] Rate limits: 60 requests per hour unauthenticated, per IP address; 5,000 per hour authenticated; 1,000 per hour per repository for GITHUB_TOKEN in Actions. A changelog entry of 8 May 2025 tightened unauthenticated limits for anonymous REST calls, HTTPS clones and raw.githubusercontent.com.",
+    "[uncertain] Tauri v2's official updater docs show a GitHub endpoint of the form https://github.com/user/repo/releases/latest/download/latest.json in plugins.updater.endpoints.",
+    "[uncertain] electron-builder's GitHub publish provider creates a draft release by default (releaseType: draft, prerelease or release), reads GH_TOKEN or GITHUB_TOKEN, and uploads latest.yml, latest-mac.yml and latest-linux.yml. A public repository needs only provider, owner and repo in the app, with no token."
+  ],
+  "recommendations": [
+    "[uncertain] These recommendations rest on search-result excerpts; the teammate should re-read the cited official pages before the spec is treated as final.",
+    "In the auto-update section, name GitHub Releases on the public repository as the update host, and name the update manifest as a release asset reached through /releases/latest/download/: latest.json for Tauri, or latest.yml, latest-mac.yml and latest-linux.yml for Electron.",
+    "State that the app ships with no GitHub token. A public repository is already required by the Kiroween rules, so updates work unauthenticated.",
+    "Have the spec say the app checks for updates through the github.com latest-download URL rather than api.github.com where possible, and checks rarely (on launch and at most every few hours), because the anonymous API limit is 60 requests per hour per IP address and is shared behind NAT.",
+    "If the spec mentions any direct REST call, require the headers Accept: application/vnd.github+json and an explicit X-GitHub-Api-Version, and require following redirects on asset downloads.",
+    "Specify the release flow as: create a draft, upload every installer, signature and manifest, then publish. Recommend turning on release immutability for the repository.",
+    "Specify that the updater verifies a signature from the stack's own updater (Tauri updater signature, or OS code-signing checks with electron-updater). Treat the GitHub asset digest and release attestation as an additional check, not the only one.",
+    "Specify that stable releases are neither draft nor prerelease, and that beta builds are marked prerelease so they never become 'latest'.",
+    "Keep each installer under 2 GiB and avoid asset-name collisions across platforms and architectures.",
+    "Avoid private-repository update feeds; they would need a token on each user's machine, which electron-builder's docs describe as a special case.",
+    "Keep actual publishing out of scope in the spec, as the build's constraints require; describe the release process only."
+  ],
+  "as_of": "[uncertain] 2 December 2026, from search-result excerpts of the GitHub Docs pages for REST API version 2026-03-10; no page could be opened directly.",
+  "sources": [
+    {
+      "title": "About releases - GitHub Docs",
+      "url": "https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) Each file included in a release must be under 2 GiB. Up to 1000 release assets may be associated with a single release."
+    },
+    {
+      "title": "REST API endpoints for releases - GitHub Docs",
+      "url": "https://docs.github.com/en/rest/releases/releases",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) The latest release is the most recent non-prerelease, non-draft release, sorted by the created_at attribute."
+    },
+    {
+      "title": "REST API endpoints for release assets - GitHub Docs",
+      "url": "https://docs.github.com/en/rest/releases/assets?apiVersion=2026-03-10",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) API clients should handle both a 200 or 302 response. ... When an upstream failure occurs, you will receive a 502 Bad Gateway status. This may leave an empty asset with a state of starter. It can be safely deleted."
+    },
+    {
+      "title": "API Versions - GitHub Docs",
+      "url": "https://docs.github.com/en/rest/about-the-rest-api/api-versions",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) Requests without the X-GitHub-Api-Version header will default to use the 2022-11-28 version. ... 2026-03-10 | Not yet scheduled; 2022-11-28 | March 10, 2028"
+    },
+    {
+      "title": "Breaking changes - GitHub Docs",
+      "url": "https://docs.github.com/en/rest/about-the-rest-api/breaking-changes?apiVersion=2026-03-10",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) The rate property has been deprecated since 2021 and duplicates information available in the resources.core property."
+    },
+    {
+      "title": "REST API version 2026-03-10 is now available - GitHub Changelog",
+      "url": "https://github.blog/changelog/2026-03-12-rest-api-version-2026-03-10-is-now-available/",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) non-breaking changes (e.g., new endpoints, optional parameters, additional response fields) continue to be available across all supported API versions."
+    },
+    {
+      "title": "Linking to releases - GitHub Docs",
+      "url": "https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) the suffix is /releases/latest/download/asset-name.zip"
+    },
+    {
+      "title": "Managing releases in a repository - GitHub Docs",
+      "url": "https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) If you have enabled immutable releases for your repository, it's recommended to create releases as drafts first, attach all assets, and then publish."
+    },
+    {
+      "title": "Immutable releases - GitHub Docs",
+      "url": "https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) You can still edit the title and release notes, and change whether the release is a pre-release or the latest release."
+    },
+    {
+      "title": "Preventing changes to your releases - GitHub Docs",
+      "url": "https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) Scroll down to the \"Releases\" section, then select Enable release immutability."
+    },
+    {
+      "title": "Verifying the integrity of a release - GitHub Docs",
+      "url": "https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verifying-the-integrity-of-a-release",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) gh release verify-asset ... this command cannot be used to verify the source code zip file or tarball for a release."
+    },
+    {
+      "title": "Immutable releases are now generally available - GitHub Changelog",
+      "url": "https://github.blog/changelog/2025-10-28-immutable-releases-are-now-generally-available/",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) all new releases are immutable (i.e., assets are locked and tags are protected)."
+    },
+    {
+      "title": "Releases now expose digests for release assets - GitHub Changelog",
+      "url": "https://github.blog/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) GitHub now automatically computes and displays SHA256 checksums (digests) for all uploaded release assets."
+    },
+    {
+      "title": "Rate limits for the REST API - GitHub Docs",
+      "url": "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) The primary rate limit for unauthenticated requests is 60 requests per hour."
+    },
+    {
+      "title": "Updated rate limits for unauthenticated requests - GitHub Changelog",
+      "url": "https://github.blog/changelog/2025-05-08-updated-rate-limits-for-unauthenticated-requests/",
+      "type": "official-docs",
+      "quote": "[uncertain] (search summary, page not opened) Tighter limits on unauthenticated HTTPS clones, anonymous REST API calls and raw.githubusercontent.com downloads."
+    },
+    {
+      "title": "Updater - Tauri v2 plugin documentation",
+      "url": "https://v2.tauri.app/plugin/updater/",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) https://github.com/user/repo/releases/latest/download/latest.json"
+    },
+    {
+      "title": "Publish - electron-builder documentation",
+      "url": "https://www.electron.build/docs/publish",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) by default draft release will be created"
+    },
+    {
+      "title": "Auto Update - electron-builder documentation",
+      "url": "https://electron.build/auto-update",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) latest.yml (or latest-mac.yml for macOS, or latest-linux.yml for Linux) is generated and uploaded for all providers except bintray."
+    },
+    {
+      "title": "gh release create - GitHub CLI manual",
+      "url": "https://cli.github.com/manual/gh_release_create",
+      "type": "official-docs",
+      "quote": "[uncertain] (search excerpt, page not opened) gh release create [<tag>] [<filename>... | <pattern>...]"
+    }
+  ],
+  "current_version": "[uncertain] GitHub Releases is an unversioned hosted feature. The REST API it is served through is at version 2026-03-10 (newest); 2022-11-28 remains the default without a header and is supported until 10 March 2028.",
+  "api_surface": [
+    "[uncertain] All entries below are from search-result excerpts of the official pages, not from opened pages.",
+    "https://github.com/OWNER/REPO/releases/latest/download/<asset-name> (stable link to an asset of the latest release; the updater's manifest URL)",
+    "GET /repos/{owner}/{repo}/releases/latest (latest release that is neither draft nor prerelease; 200 or 404)",
+    "GET /repos/{owner}/{repo}/releases (list releases)",
+    "GET /repos/{owner}/{repo}/releases/tags/{tag} (get a release by tag)",
+    "GET /repos/{owner}/{repo}/releases/{release_id} (get a release by ID)",
+    "GET /repos/{owner}/{repo}/releases/assets/{asset_id} with Accept: application/octet-stream (binary download; handle 200 and 302)",
+    "POST /repos/{owner}/{repo}/releases with tag_name, draft, prerelease, generate_release_notes, make_latest (release pipeline only; needs Contents: write)",
+    "POST to the upload_url on uploads.github.com (asset upload; release pipeline only)",
+    "Request headers: Accept: application/vnd.github+json and X-GitHub-Api-Version: 2026-03-10 (or 2022-11-28)",
+    "Asset object fields: name, browser_download_url, size, digest [uncertain: digest format not confirmed]",
+    "gh release create [<tag>] [<files>...] with --generate-notes and --latest; gh release upload; gh release verify <tag>; gh release verify-asset <tag> <asset>",
+    "Repository setting: Settings > Releases > Enable release immutability",
+    "Tauri: plugins.updater.endpoints set to the releases/latest/download/latest.json URL",
+    "Electron: electron-builder publish config with provider: github, owner, repo, releaseType; GH_TOKEN only in CI"
+  ],
+  "pitfalls": [
+    "[uncertain] All pitfalls below are from search-result excerpts of the official pages, not from opened pages.",
+    "'Latest' excludes drafts and prereleases, so /releases/latest/download/ returns the old manifest until a full release is published. electron-builder creates a draft by default, so users get no update until someone publishes it.",
+    "'Latest' in the REST API is sorted by created_at, which is the commit date and not the publish date; a release cut from an older commit may not become latest unless make_latest is set.",
+    "With immutable releases (GA 28 October 2025) no asset can be added, replaced or deleted after publishing. A pipeline that publishes first and uploads installers or the manifest afterwards will fail, so it must draft, upload, then publish.",
+    "Immutability applies only to releases made after it is enabled; older releases stay mutable.",
+    "The anonymous REST limit is 60 requests per hour per IP address and was tightened further on 8 May 2025; an updater that polls api.github.com from shared networks can be throttled.",
+    "REST API version 2026-03-10 (announced 12 March 2026) is the first with breaking changes, for example the rate property removed from the rate-limit endpoint and merge_commit_sha removed from pull request responses. No release-endpoint breaking change appeared in the excerpts seen, but the full list was not read.",
+    "Sending an unsupported X-GitHub-Api-Version returns 410 Gone; 2022-11-28 ends support on 10 March 2028.",
+    "Asset downloads through the API may answer 302, so the client must follow redirects.",
+    "A failed upload returns 502 and can leave an empty 'starter' asset that blocks a retry under the same name until it is deleted.",
+    "The asset digest and release attestation do not cover the auto-generated source zip or tarball.",
+    "Files are limited to under 2 GiB each (GiB, not GB) and 1000 assets per release.",
+    "A private repository would need a token on every user's machine for updates; never embed a token in the app.",
+    "[uncertain] tauri-action skips uploading latest.json when no .sig files are found, and its releaseDraft input must match an existing release's draft state; this came from fork READMEs, not the upstream repository."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "as_of",
+    "sources",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

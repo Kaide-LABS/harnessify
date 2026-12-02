@@ -1,0 +1,91 @@
+{
+  "summary": "Antigravity is Google's agent coding product; the part this build touches is the Antigravity CLI, whose binary is `agy`, and the newest version in the official changelog is 1.5.22. It installs through an official script (bash on macOS/Linux, PowerShell or CMD on Windows) and signs in through the system keyring with a Google Sign-In fallback. The relevant surface is headless print mode (`agy -p` with `--output-format json` or `stream-json`), plus `agy models`, `agy usage` and `agy mcp`. The main pitfalls are frequent releases that changed headless defaults, exit codes and permission behaviour. The antigravity.google/docs site refused every connection from this environment, so anything known only from its search snippets, and the separate desktop app version (about 2.37.0), is [uncertain].",
+  "key_findings": [
+    "Official README (google-antigravity/antigravity-cli, main branch, read 2 December 2026): the binary is `agy`; running `agy` with no arguments opens a terminal user interface.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Official README authentication: 'The CLI authenticates via the system keyring, falling back to Google Sign-In if no active session exists.' It opens the default browser locally, prints an authorisation URL over SSH, and `/logout` clears saved credentials. Enterprise access connects a GCP project during onboarding.",
+    "The official CHANGELOG.md runs from 1.0.0 ('Initial release of the Antigravity CLI.') to 1.5.22 at the top of the file. It carries no release dates.",
+    "Headless mode: 1.1.8 added `--output-format` to print mode (`-p` / `--print`), including `stream-json` ('a strongly-typed NDJSON event stream') and `--json-schema`. 1.1.15 added `--input-format stream-json`, which reads newline-delimited JSON prompts from stdin.",
+    "Headless result fields named in the changelog: `status` (1.5.13), `finished_reason` (1.4.11), `denied_actions` (1.1.27), a usage object with token accounting (1.1.8), and an `init` event in `stream-json` (1.1.9).",
+    "Models: 1.0.5 added `--model` and a `models` subcommand to list available models. 1.1.5 added `--effort` and stable model slugs. 1.1.12 added machine-readable output for `models` and `agents` through `--output-format`. 1.3.4 lets `--model` take a base model name without `--effort`.",
+    "Quota: 1.5.22 added `agy usage` 'to check account quota from the command line without starting a conversation'. `-p \"/usage\"` answers without an agent turn (1.1.11), and piped and `--json` output keep UTC timestamps (1.2.15).",
+    "Sign-in options in the changelog: Google sign-in via the OS keyring; `GEMINI_API_KEY` with `modelProvider: \"gemini\"` in `settings.json` (1.1.13); Application Default Credentials, Business sign-in and Workforce Identity Federation (1.1.10).",
+    "MCP and editor integration: 1.1.16 added `agy mcp` subcommands (`add`, `remove`, `list`, `enable`, `disable`), with servers stored in `mcp_config.json`. 1.5.0 added `agy acp`, which runs the CLI as an Agent Client Protocol server over stdio.",
+    "Sessions: `--conversation` with aliases `-r` and `--resume` (1.5.16), `--continue` (1.5.9), and `agy conversations list` / `clean` (1.5.19). Conversations are stored in `~/.gemini/antigravity-cli/conversations` by default (1.5.15).",
+    "Config locations named in the changelog: shared `~/.gemini/config/` (including `hooks.json`, `config.json`, `plugins`, `projects/`), CLI-specific `~/.gemini/antigravity-cli/`, and workspace `<workspace>/.agents/hooks.json`.",
+    "Permission modes: `default`, `accept-edits` and `plan` (1.1.0); Auto mode (1.3.5), selectable with `--mode auto`; `--sandbox`; `--dangerously-skip-permissions`.",
+    "Not opened, known from search snippets only [uncertain]: official pages antigravity.google/docs/cli/install, /docs/cli/headless/ and /docs/cli/reference/ exist; install paths are ~/.local/bin/agy and C:\\Users\\<username>\\AppData\\Local\\agy\\bin; `agy --version` verifies the install; a separate Python SDK installs with `pip install google-antigravity`; the desktop app is at about v2.37.0 (30 November 2026); Antigravity CLI replaced Gemini CLI, retired June 2026; the software is proprietary.",
+    "Nothing in the README or changelog mentions per-model credit multipliers for Antigravity. The changelog refers only to 'AI credits', plan quota and an 'Out of credits' status."
+  ],
+  "recommendations": [
+    "Keep the app out of direct contact with `agy`. The locked build has one path from app to engine, so Antigravity facts belong in the providers and models section as provider background, and every statement about what Harnessify does with Antigravity must still cite an attached document.",
+    "Label every Antigravity fact in the spec as 'external, as of Antigravity CLI 1.5.22 (changelog read 2 December 2026)'. The CLI went from 1.0.0 to 1.5.22 in many small releases, so the facts will age quickly.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "If the attached documents show the engine detecting or checking Antigravity, describe the sign-in check in terms of that engine output. If they do not, list an Antigravity sign-in or quota check as an engine gap instead of specifying an `agy` call from the app.",
+    "Treat any Antigravity credit multiplier or model flag shown in the model list as coming from the engine's own data in the attached documents. Antigravity's README and changelog do not confirm such values.",
+    "Record a minimum Antigravity CLI version as an open question for the engine owner. 1.5.20 and 1.5.22 fixed headless exit-code and JSON error reporting that an engine parsing `agy` output would rely on.",
+    "Pass all Antigravity-originated text (model output, error lines such as `AGY_ERROR`, MCP tool output) through the spec's safe-rendering rules as untrusted text.",
+    "Before the spec is final, have a person open antigravity.google/docs/cli/headless/ and /docs/cli/reference/ in a browser to confirm the items marked [uncertain]; this environment could not reach them."
+  ],
+  "as_of": "2 December 2026; Antigravity CLI 1.5.22 is the top entry of CHANGELOG.md on the main branch of google-antigravity/antigravity-cli",
+  "sources": [
+    {
+      "title": "Antigravity CLI README (google-antigravity/antigravity-cli, main branch)",
+      "url": "https://raw.githubusercontent.com/google-antigravity/antigravity-cli/main/README.md",
+      "type": "official-docs",
+      "quote": "The CLI authenticates via the system keyring, falling back to Google Sign-In if no active session exists."
+    },
+    {
+      "title": "Antigravity CLI CHANGELOG.md (google-antigravity/antigravity-cli, main branch)",
+      "url": "https://raw.githubusercontent.com/google-antigravity/antigravity-cli/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Added the `agy usage` subcommand to check account quota from the command line without starting a conversation"
+    }
+  ],
+  "current_version": "Antigravity CLI 1.5.22 (top entry of the official CHANGELOG.md on main, read 2 December 2026; the file gives no release date). The separate Antigravity desktop app is about v2.37.0, dated 30 November 2026 [uncertain], which comes from a search snippet of a third-party tracker and was not opened.",
+  "api_surface": [
+    "`agy`: starts the interactive terminal UI (README)",
+    "`agy -p \"<prompt>\"` / `--print` / `--prompt`: headless single-prompt run (changelog 1.1.8, 1.2.x)",
+    "`--output-format json` or `stream-json`: machine-readable result or NDJSON event stream (changelog 1.1.8)",
+    "`--input-format stream-json`: newline-delimited JSON prompts on stdin (changelog 1.1.15); it requires `--output-format stream-json` [uncertain] (search snippet of the official headless page only)",
+    "`--json-schema <schema or file>`: enforce structured output; stricter validation since 1.2.14",
+    "`--print-timeout`: headless time limit; exit code 3 when it cuts a turn short (changelog 1.5.0)",
+    "`--model <slug>` and `--effort <level>`: model and reasoning effort (changelog 1.0.5, 1.1.5, 1.3.4)",
+    "`--mode <default|accept-edits|plan|auto>`: agent mode, honoured in headless runs since 1.1.12",
+    "`--conversation <id>` / `-r` / `--resume`, and `--continue`: resume a saved conversation (changelog 1.5.16, 1.5.9)",
+    "`--sandbox`, `--dangerously-skip-permissions`, `--settings <file>`, `--agent <name>`: flags named in the changelog",
+    "`agy models` (with `--output-format`) and `agy agents`: list available models and agents (changelog 1.0.5, 1.1.12)",
+    "`agy usage`: account quota without starting a conversation (changelog 1.5.22); also `-p \"/usage\"`",
+    "`agy mcp add|remove|list|enable|disable`: manage MCP servers stored in `mcp_config.json` (changelog 1.1.16)",
+    "`agy acp`: Agent Client Protocol server over stdio (changelog 1.5.0)",
+    "`agy conversations list|clean`: saved conversations and their disk usage (changelog 1.5.19)",
+    "`agy --help` (changelog 1.5.0) and `agy --version` [uncertain] (search snippet only)",
+    "Sign-in: OS keyring with Google Sign-In fallback, `/logout`, `GEMINI_API_KEY` with `modelProvider: \"gemini\"` in `settings.json`, or Application Default Credentials",
+    "Config and state: `~/.gemini/config/` (shared `hooks.json`, `config.json`, plugins, `projects/`), `~/.gemini/antigravity-cli/` (cache, conversations), `<workspace>/.agents/hooks.json`",
+    "Headless result fields: `status`, `finished_reason`, `denied_actions`, usage token counts; `init` event in `stream-json`"
+  ],
+  "pitfalls": [
+    "1.5.7 changed the default Agent Mode from Default to Auto for sessions with no saved mode, including headless `-p` runs. Unattended behaviour therefore differs across versions unless `--mode` is set explicitly.",
+    "1.5.2 changed `--dangerously-skip-permissions`: commands on the system command denylist are blocked, and headless `-p` runs with that flag treat terminal commands differently. The fetched quote was truncated, so read the full entry.",
+    "1.5.20: a headless run with an unknown `--conversation` id now exits non-zero with `conversation \"<id>\" not found`. Earlier versions silently started a new conversation with exit code 0.",
+    "Exit codes shifted over time: empty-response failures became non-zero in 1.1.1; code 3 arrived for mid-stream model or agent errors with an `AGY_ERROR` line (1.2.10) and for `--print-timeout` expiry (1.5.0); code 2 arrived for certain launch and `-p` conditions (1.5.11, 1.5.12).",
+    "1.2.6 changed the default headless timeout from 5 minutes to unlimited. Since 1.5.0, `-p` runs without `--print-timeout` wait for background tasks to finish, so a run can hang.",
+    "1.5.22 fixed print mode with `json` or `stream-json` overwriting terminal run errors, and fixed usage and cost totals missing `run_workflow` child agents. Older versions under-report errors and usage.",
+    "1.5.14 and 1.5.16 widened Auto mode to read, create or edit files outside the workspace without asking. The fetched quotes were truncated.",
+    "1.1.28 changed URL fetching from always allowed to ask first. 1.1.3 made headless runs soft-deny tools that need confirmation, printing a notice on stderr.",
+    "Storage and config paths moved between versions: `~/.gemini/antigravity-cli/` versus the shared `~/.gemini/config/` (1.0.8, 1.1.0), and conversations moved to `~/.gemini/antigravity-cli/conversations` in 1.5.15.",
+    "Windows: print-mode output was silently discarded before 1.0.15; BOM-prefixed JSON config files failed to parse before 1.1.23 and 1.2.16; the terminal sandbox does not run on some Windows versions (1.4.1, 1.4.3); Auto mode needs Windows 11 24H2 or later for personal accounts (1.4.4); 1.5.14 fixed a Windows path security issue in workspace permission rules.",
+    "1.1.0 replaced `/planning` with `/plan` and removed `/fast`. 1.2.2 warns about deprecated `unsandboxed` permission rules.",
+    "The changelog has no dates, so mapping a version to the two-year research window relies on third-party trackers [uncertain]; one search snippet dated 1.5.18 to 26 November 2026.",
+    "Search snippets say Antigravity CLI replaced Gemini CLI (retired June 2026) and that the CLI is proprietary software [uncertain]. Neither claim was opened and read, and the README and changelog do not mention Gemini CLI.",
+    "Name collisions: 'Antigravity' also names the desktop app and IDE (separate version numbers), a Python SDK package `google-antigravity` [uncertain], and Python's unrelated `antigravity` joke module. The spec should say 'Antigravity CLI (`agy`)' each time."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "current_version",
+    "api_surface",
+    "pitfalls",
+    "recommendations"
+  ]
+}

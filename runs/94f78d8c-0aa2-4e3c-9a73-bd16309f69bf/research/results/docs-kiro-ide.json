@@ -1,0 +1,145 @@
+{
+  "summary": "Kiro IDE is the desktop editor of Kiro, Amazon's agentic development platform, and its official documentation lives at kiro.dev/docs with the IDE changelog at kiro.dev/changelog/ide. I could not open kiro.dev directly (the proxy refused every attempt), so everything below except the official GitHub README comes from search-engine extracts of kiro.dev pages and is marked [uncertain]. The latest IDE line appears to be 1.5, with patch 1.5.49 dated 25 Nov 2026 [uncertain]. For this build the relevant surface is the workspace .kiro folder: specs, steering, hooks and MCP config, which the Kiroween section must describe. The main pitfall is the 1.0 hooks change from .kiro.hook files to .kiro/hooks/*.json [uncertain].",
+  "key_findings": [
+    "Opened and read: the official kirodotdev/Kiro README describes Kiro as 'an agentic AI development platform that helps developers and teams plan, build, and review software', working across IDE, CLI, Web, Mobile and Crew.",
+    "Opened and read: the README says the GitHub repo is a public tracker for bugs and ideas, does not host Kiro's source code, and states no software licence.",
+    "Opened and read: the README lists Specs, Steering, Hooks, Powers, MCP, custom agents, Agent Skills, .kiroignore and checkpoints as capabilities, and links to kiro.dev/docs/getting-started/installation/ for install and kiro.dev/downloads/ for the IDE.",
+    "[uncertain] Version: the IDE changelog lists 'Latest Patches' 1.5.49 (25 Nov 2026), 1.5.44 (25 Nov 2026) and 1.5.37 (24 Nov 2026); the 1.5 minor entry is 1.5.11, dated 20 Nov 2026. A downloads-page extract showed '1.4.154 Latest', which may be a stale cache.",
+    "[uncertain] Install: download the installer from kiro.dev for macOS (Intel and Apple Silicon), Windows 10/11 (x64 or ARM64) or Linux (Ubuntu 24+, Debian 13+, Fedora 40+, Arch, Mint 22+; x86_64 or ARM64).",
+    "[uncertain] Sign-in: GitHub, Google, AWS Builder ID or AWS IAM Identity Center; no AWS account is needed.",
+    "[uncertain] Specs: saved under .kiro/specs/ as three files: requirements.md (or bugfix.md for bugfix specs), design.md and tasks.md. Feature-spec requirements use EARS notation, and the workflow can be requirements-first or design-first.",
+    "[uncertain] Quick Spec generates all three spec files in one pass with no approval gates; Plan mode produces no requirements, design or tasks files.",
+    "[uncertain] Steering: Markdown files in .kiro/steering/ (workspace) and ~/.kiro/steering/ (global). Kiro generates product.md, tech.md and structure.md as foundational files.",
+    "[uncertain] Steering inclusion is set in YAML front matter at the very top of the file, with modes always (default), fileMatch (with fileMatchPattern glob), manual and auto (matched on the description field).",
+    "[uncertain] AGENTS.md files in the workspace root, subdirectories or the global steering folder are always included and do not support inclusion modes.",
+    "[uncertain] Hooks (IDE 1.x): each hook is a JSON file at .kiro/hooks/<id>.json with top-level \"version\": \"v1\" and a \"hooks\" array. Each hook needs name, trigger and action (type command or agent); matcher, timeout (seconds, default 60 for command actions) and enabled are optional.",
+    "[uncertain] Hook triggers use PascalCase: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, PostFileCreate, PostFileSave, PostFileDelete, PreTaskExec, PostTaskExec and Manual. Newer versions add SubagentStop, PostCompact and PermissionRequest.",
+    "[uncertain] MCP: workspace config is .kiro/settings/mcp.json and user config is ~/.kiro/settings/mcp.json; they merge, with workspace taking precedence and agent-config mcpServers ranking highest.",
+    "[uncertain] MCP server properties: local (stdio) servers take command (required), args, env, disabled, autoApprove and disabledTools. Remote servers take url (required; HTTPS, or HTTP for localhost), headers, env, oauth, oauthScopes, disabled, autoApprove and disabledTools. Environment values can use ${VAR}.",
+    "[uncertain] The 'How Kiro works' page says the IDE, CLI, Web and Mobile apps all talk to one agent harness, so the same steering, hooks and MCP config apply across surfaces.",
+    "[uncertain] Kiroween 2026: the Devpost page asks for a video under three minutes and submissions close 4 Dec 2026 at 2:00 PM PT, matching the attached rules. Third-party guides say .kiro must sit at the repo root and not be git-ignored. Devpost could not be opened.",
+    "Not confirmed here: the Kiro third-party-harness terms caveat. Nothing I read addressed it, so acceptance criterion 25 should keep the 'unverified against Kiro's own pages' marking."
+  ],
+  "recommendations": [
+    "In the Kiroween section, name the exact Kiro artefacts the project will show: .kiro/specs/<feature>/requirements.md, design.md and tasks.md; .kiro/steering/product.md, tech.md and structure.md; .kiro/hooks/*.json; and .kiro/settings/mcp.json. Mark each path 'per Kiro docs, verify on kiro.dev before submission', because kiro.dev could not be opened during this research.",
+    "Do not create any .kiro files in this build. The deliverable may only add Markdown under docs/desktop-app/, and hooks and MCP config are .json files, which acceptance criterion 3 forbids. Describe them as follow-up work for the teammate.",
+    "For the Kiroween MCP item, describe registering the Harnessify MCP server as a local stdio entry (command and args) in .kiro/settings/mcp.json. Keep it clearly separate from the app's runtime path, so the spec still has exactly one primary app-to-engine path with no AI coding assistant in between.",
+    "Cite full requirements/design/tasks specs as the Kiroween spec evidence. Avoid relying on Plan mode, which leaves no spec files, and note that Quick Spec skips approval gates.",
+    "Write any hook examples in the 1.x format (.kiro/hooks/*.json, version v1, PascalCase triggers such as PostFileSave or PreToolUse). Do not use the 0.x .kiro.hook format or camelCase trigger names.",
+    "Put always-on project rules in .kiro/steering with front matter on the first line, and state that the root .kiro folder must be committed and never listed in .gitignore.",
+    "Do not pin the spec to an exact Kiro IDE patch version. Say 'Kiro IDE 1.x (1.5 line as of late November 2026, unverified)' and tell the teammate to check kiro.dev/changelog/ide/.",
+    "Do not describe Kiro IDE as open source. The open-source-licence requirement in the Kiroween criteria applies to the Harnessify repository, not to Kiro.",
+    "Keep the Kiro terms caveat worded exactly as in the attached CLI spec and marked unverified, because this research did not confirm it."
+  ],
+  "as_of": "2 December 2026. The official GitHub README was read directly; kiro.dev content is from search-engine extracts reporting IDE 1.5.49 (25 Nov 2026) [uncertain].",
+  "sources": [
+    {
+      "title": "kirodotdev/Kiro README (official Kiro GitHub repository)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/Kiro/main/README.md",
+      "type": "repo",
+      "quote": "Kiro is an agentic AI development platform that helps developers and teams plan, build, and review software."
+    },
+    {
+      "title": "IDE changelog - Kiro",
+      "url": "https://kiro.dev/changelog/ide/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened, proxy refused kiro.dev; search extract] Latest Patches: 1.5.49 Nov 25, 2026; 1.5.44 Nov 25, 2026; 1.5.37 Nov 24, 2026."
+    },
+    {
+      "title": "Installation - Get Started - Docs - Kiro",
+      "url": "https://kiro.dev/docs/getting-started/installation/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] IDE - macOS (Intel + Apple Silicon), Windows 10/11 on x64 or ARM64, or Linux (Ubuntu 24+, Debian 13+, Fedora 40+, Arch, Mint 22+) on x86_64 or ARM64."
+    },
+    {
+      "title": "Specs - Features - Docs - Kiro",
+      "url": "https://kiro.dev/docs/specs/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] Every spec produces three core files: requirements.md (or bugfix.md), design.md and tasks.md."
+    },
+    {
+      "title": "Steering - Features - Docs - Kiro",
+      "url": "https://kiro.dev/docs/steering/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] AGENTS.md do not support inclusion modes and are always included."
+    },
+    {
+      "title": "Hooks - Features - Docs - Kiro",
+      "url": "https://kiro.dev/docs/hooks/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] Each hook file is a standalone JSON file at .kiro/hooks/<id>.json."
+    },
+    {
+      "title": "Hook triggers - Hooks - Features - Docs - Kiro",
+      "url": "https://kiro.dev/docs/hooks/types/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] Triggers include SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, PostFileCreate, PostFileSave, PostFileDelete, PreTaskExec, PostTaskExec, Manual."
+    },
+    {
+      "title": "Configuration - MCP - Features - Docs - Kiro",
+      "url": "https://kiro.dev/docs/mcp/configuration/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] If both files exist, configurations are merged with workspace settings taking precedence."
+    },
+    {
+      "title": "What's new in 1.0 - IDE 1.x - Docs - Kiro",
+      "url": "https://kiro.dev/docs/ide/whats-new-v1/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] Legacy hooks won't execute until you migrate them."
+    },
+    {
+      "title": "0.x reference - IDE 1.x - Docs - Kiro",
+      "url": "https://kiro.dev/docs/ide/0x-reference/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] In 1.0 hooks moved from .kiro.hook files to .kiro/hooks/*.json files using a versioned JSON schema."
+    },
+    {
+      "title": "Agent config changes - What's new in 1.0 - IDE 1.x - Docs - Kiro",
+      "url": "https://kiro.dev/docs/ide/whats-new-v1/agent-config/",
+      "type": "official-docs",
+      "quote": "[uncertain: page not opened; search extract] The hooks field in agent configs is CLI-only, and IDE ignores agents containing this field."
+    },
+    {
+      "title": "Kiroween 2026 - Devpost",
+      "url": "https://kiroween.devpost.com/",
+      "type": "other",
+      "quote": "[uncertain: page not opened, proxy refused; search extract] Video under three minutes, uploaded publicly to YouTube; judges need not watch past three minutes."
+    }
+  ],
+  "current_version": "[uncertain] Kiro IDE 1.5.49 (patch dated 25 Nov 2026; 1.5 minor entry 1.5.11 dated 20 Nov 2026), from a search extract of kiro.dev/changelog/ide/. The page could not be opened, and a downloads-page extract showed '1.4.154 Latest'.",
+  "api_surface": [
+    "[uncertain] .kiro/specs/<feature>/requirements.md (or bugfix.md), design.md, tasks.md: spec files with EARS-style requirements",
+    "[uncertain] .kiro/steering/*.md: workspace steering, with foundational files product.md, tech.md, structure.md; global steering in ~/.kiro/steering/",
+    "[uncertain] Steering YAML front matter on the first line of the file: inclusion mode always | fileMatch (with fileMatchPattern) | manual | auto (with description); the exact front-matter key name was not confirmed",
+    "[uncertain] AGENTS.md at the workspace root: always included, no inclusion modes",
+    "[uncertain] .kiro/hooks/<id>.json: {\"version\": \"v1\", \"hooks\": [{name, trigger, matcher?, action: {type: \"command\" | \"agent\"}, timeout?, enabled?}]}",
+    "[uncertain] Hook triggers: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, PostFileCreate, PostFileSave, PostFileDelete, PreTaskExec, PostTaskExec, Manual",
+    "[uncertain] .kiro/settings/mcp.json (workspace) and ~/.kiro/settings/mcp.json (user): mcpServers entries with command, args, env, disabled, autoApprove, disabledTools for local servers; url, headers, oauth for remote servers",
+    "Root .kiro folder committed to the public repo and not git-ignored (Kiroween requirement from the attached rules; Kiro stores specs, steering, hooks and settings there)",
+    "Kiro IDE installer from https://kiro.dev/downloads/ (link read in the official README)"
+  ],
+  "pitfalls": [
+    "[uncertain] Breaking change in IDE 1.0: hooks moved from .kiro.hook files to .kiro/hooks/*.json, and the when/then fields became trigger/matcher/action. The legacy file stays on disk but is no longer loaded after migration.",
+    "[uncertain] Official sources conflict on hook migration: the 'What's new in 1.0' page says legacy hooks will not run until migrated by hand from the Agent Hooks panel, while the 1.0.52 changelog says hooks auto-migrate. Assume the manual step is needed.",
+    "[uncertain] Hook trigger names are PascalCase in the v1 schema (Stop, PreToolUse); the 0.x and CLI 2.x camelCase names (agentStop, preToolUse) are legacy. Names such as FileEdit or FileCreate do not appear in the docs.",
+    "[uncertain] The hooks field inside a custom agent config is CLI-only; the IDE ignores agents that contain it.",
+    "[uncertain] Steering files are not loaded automatically for custom agents; they must be added to the agent's resources (for example file://.kiro/steering/**/*.md).",
+    "[uncertain] Steering front matter must be at the very top of the file, with no blank lines or content before it, or the inclusion mode will not apply.",
+    "[uncertain] Remote MCP servers must use HTTPS (HTTP only for localhost); workspace mcp.json overrides the user file, and agent-config mcpServers override both.",
+    "[uncertain] Plan mode writes no spec files and Quick Spec skips approval gates, so neither is good evidence of spec-driven work for Kiroween judging.",
+    "[uncertain] 1.0 introduced a capability-based permissions model; the docs tell users to review their permissions config after upgrading.",
+    "The kirodotdev/Kiro GitHub repo is an issue tracker only, with no source code and no stated software licence, so Kiro IDE must not be described as open source.",
+    "Version numbering in the extracts is inconsistent (1.0.x, 1.4.x and 1.5.x entries with conflicting dates and a '1.4.154 Latest' label), so any exact version in the spec needs a manual check on kiro.dev.",
+    "kiro.dev and kiroween.devpost.com could not be opened in this research (proxy refused), so every kiro.dev-derived detail needs a human check before the spec presents it as verified.",
+    "The Kiro third-party-harness terms caveat was not confirmed against Kiro's own pages here."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "as_of",
+    "sources",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

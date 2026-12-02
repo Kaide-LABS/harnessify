@@ -1,0 +1,104 @@
+{
+  "summary": "Kiro CLI's official documentation lives at kiro.dev/docs/cli, but that host was blocked from this research environment, so no kiro.dev page was opened. Everything attributed to kiro.dev below comes from search-index summaries and is marked [uncertain]. The newest version I could verify from an opened source is 3.8.1, in the Agent Client Protocol (ACP) registry entry for Kiro CLI, which lists macOS and Linux binaries only. Opened AWS and Kiro GitHub sources confirm the surface the Harnessify engine would use for Kiro as a provider: `kiro-cli login`, `kiro-cli chat --no-interactive` with tool-trust flags and `--model`, `kiro-cli chat --list-models --format json` with a per-model `rate_multiplier`, and `kiro-cli acp` as a JSON-RPC 2.0 stdio server. The Kiro third-party-harness terms caveat was not confirmed against Kiro's own pages, so the spec must keep it marked unverified.",
+  "key_findings": [
+    "Verified (ACP registry `kiro/agent.json`, opened 2026-12-02): Kiro CLI version is 3.8.1, launched as `./kirocli/bin/kiro-cli` with args `[\"acp\"]`, with archives under `https://prod.download.cli.kiro.dev/stable/3.8.1/`.",
+    "Verified (same registry entry): binaries are listed for darwin-aarch64, darwin-x86_64, linux-x86_64, linux-aarch64 and the two Linux musl variants; there is no Windows binary in that entry.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Verified (same doc): sign-in is required before any chat turn; commands needing a model otherwise \"drop into an interactive device-code login and block\". Sign-in is `kiro-cli login --license free --use-device-flow` or `kiro-cli login --license pro` (IAM Identity Center start URL and region). `KIRO_HOME` redirects the global `~/.kiro` directory.",
+    "Verified (same doc): headless form is `kiro-cli chat --no-interactive --trust-all-tools --model <model> \"prompt\"`; `--no-interactive` requires a prompt argument; `--trust-tools=<names>` approves only named tools; `--effort` and `--agent` also exist.",
+    "Verified (same doc): headless output is ANSI-coloured text, not JSON; the run summary goes to stderr as \"▸ Credits: 0.21 • Time: 17s\"; Kiro reports credits and no token counts.",
+    "Verified (same doc): `kiro-cli chat --list-models --format json` returns machine-readable models, requires login, and each model has a `rate_multiplier` credit weight (examples given: claude-opus-5 = 2.2, qwen3-coder-next = 0.05). Per-run credits already include the multiplier.",
+    "Verified (same doc): kiro-cli supports only Kiro's managed, Bedrock-backed models and cannot target self-hosted or OpenAI-compatible endpoints.",
+    "Verified (kirodotdev/KiroCrew `docs/architecture/overview.md`): Kiro's own Crew product drives the CLI with `kiro-cli acp --agent-engine v3` (default) or `kiro-cli acp --agent <name>`, describes ACP as \"a JSON-RPC 2.0 stdio interface any orchestrator can drive\", and notes kiro-cli reads agent specs from `~/.kiro/agents/`.",
+    "Verified (kirodotdev/Kiro README): the CLI is positioned for \"Terminal-native work, headless automation, and CI/CD\"; the official setup page is https://kiro.dev/docs/cli/setup/ and the same README links official Specs, Steering, Hooks and MCP docs. The repo is an issue tracker, not product source.",
+    "[uncertain] Search summary of kiro.dev/changelog/cli/ (not opened): top entry is 3.8.0, dated 30 Nov 2026 (UserPromptSubmit hook can block a prompt; MCP servers can serve skills). A third-party tally gave 3.6.2 on 25 Nov 2026, so releases are landing every few days.",
+    "[uncertain] Search summary of kiro.dev/changelog/cli/3-0/ and kiro.dev/docs/cli/v3/ (not opened): 3.0.0 made V3 the default agent harness, made Kiro CLI a single standalone `kiro-cli` binary, and retired the Classic interface, the desktop app and inline autocomplete.",
+    "[uncertain] Search summary of kiro.dev/docs/cli/v3/ (not opened): `kiro-cli doctor` is retired in V3 and points to `kiro-cli diagnostic` or `kiro-cli issue`; `autocomplete`, `inline`, `translate`, `theme` and `dashboard` are unavailable; the built-in AWS tool is gone (AWS access via MCP servers).",
+    "[uncertain] Search summary of kiro.dev/docs/cli/v3/hooks-migration/ and kiro.dev/docs/hooks/ (not opened): hooks are now standalone `.kiro/hooks/*.json` files (global in `~/.kiro/hooks/`) or a profile-scoped array; `/upgrade-agent` converts old hooks.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "[uncertain] Search summary of kiro.dev/docs/cli/headless/ (not opened): headless auth uses a stored login or the `KIRO_API_KEY` environment variable; a stored login takes precedence and the CLI reports which is used at startup. API keys are reported as limited to Pro, Pro+, Pro Max and Power plans.",
+    "[uncertain] Search summary of kiro.dev/docs/cli/acp/ and kiro.dev/docs/cli/v3/acp-migration/ (not opened): ACP methods are initialize, session/new, session/load, session/prompt, session/cancel, session/set_mode; `session/set_model` is CLI v2 only; V3 adds session/list and session/fork and changes models via session/set_config_option; V3 uses newline-delimited JSON-RPC 2.0.",
+    "[uncertain] Search summary of kiro.dev/faq/ (not opened): the Pricing & Plans FAQ reportedly lists permitted surfaces (Kiro IDE, Kiro CLI, Kiro Web, iOS and Android apps, Kiro Crew, ACP compatible IDEs, automation in software development such as CI/CD reviews) and states \"Use through third-party automation harnesses (such as OpenClaw) that route requests outside of Kiro's native interfaces is not permitted.\" This wording was not read on Kiro's page."
+  ],
+  "recommendations": [
+    "Keep the Kiro terms caveat exactly as worded in the attached CLI spec and mark it \"unverified against Kiro's own pages\": this research could not open kiro.dev/faq/ or any Kiro terms page. Add a pointer that kiro.dev/faq/ (Pricing & Plans) is the page a teammate should read before enabling the Kiro provider.",
+    "Keep Kiro CLI as an opt-in provider in the providers and models section; the reported FAQ restriction on third-party automation harnesses [uncertain] is reason enough not to enable it by default.",
+    "Do not describe the desktop app as calling `kiro-cli` directly. The app talks only to the harnessify engine; any Kiro command in the spec should be attributed to the engine's attached documents, or placed in the engine-gaps list if those documents do not state it.",
+    "In the model list UI, show Kiro's cost as a credit multiplier (`rate_multiplier`) and Kiro usage as credits, not tokens. If the attached engine documents do not expose Kiro credits or multipliers, record that as an engine gap rather than inventing an event.",
+    "Distinguish Harnessify's own doctor from Kiro's: do not tell users to run `kiro-cli doctor`, since it is reportedly retired in CLI 3.x [uncertain]. Word any Kiro sign-in check as whatever the attached engine documents say the engine runs.",
+    "State a Windows caveat for the Kiro provider: Kiro CLI on Windows reportedly needs Windows 11 and PowerShell [uncertain], and the ACP registry entry ships no Windows binary. On a Windows-first app the Kiro seat may be unavailable or limited, and the UI should show it as not installed rather than failing.",
+    "Do not hard-code a Kiro CLI version in the spec. It moved from 2.x to 3.8.1 within about two months; say \"3.x, checked 2 December 2026\" and have the app display whatever version the engine reports.",
+    "For the Kiroween section, cite Kiro's official feature docs for specs, steering, hooks and MCP by URL (kiro.dev/docs/specs/, /steering/, /hooks/, /mcp/), and note that the hook file layout `.kiro/hooks/*.json` is the reported V3 format [uncertain] to be checked before the demo.",
+    "Avoid relying on parsing Kiro's headless stdout: it is ANSI text with the credit summary on stderr, as observed on 2.18.1."
+  ],
+  "as_of": "2 December 2026. Kiro CLI 3.8.1 per the ACP registry entry opened that day; headless and model-list details verified only against an AWS sample doc written for kiro-cli 2.18.1; kiro.dev pages not opened.",
+  "sources": [
+    {
+      "title": "Agent Client Protocol registry: kiro/agent.json (Kiro CLI entry)",
+      "url": "https://raw.githubusercontent.com/agentclientprotocol/registry/main/kiro/agent.json",
+      "type": "repo",
+      "quote": "\"name\": \"Kiro CLI\", \"version\": \"3.8.1\" ... \"cmd\": \"./kirocli/bin/kiro-cli\", \"args\": [\"acp\"]"
+    },
+    {
+      "title": "Kiro Crew architecture overview (kirodotdev/KiroCrew, official Kiro organisation docs)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/architecture/overview.md",
+      "type": "official-docs",
+      "quote": "a JSON-RPC 2.0 stdio interface any orchestrator can drive"
+    },
+    {
+      "title": "Kiro Crew README (kirodotdev/KiroCrew)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/README.md",
+      "type": "official-docs",
+      "quote": "runs on `kiro-cli`, which you install and sign in to separately."
+    },
+    {
+      "title": "Kiro README (kirodotdev/Kiro, official issue and feedback tracker)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/Kiro/main/README.md",
+      "type": "repo",
+      "quote": "Terminal-native work, headless automation, and CI/CD"
+    },
+    {
+      "title": "aws-samples/sample-agentic-coding-harness-benchmarks: docs/kiro-cli-setup.md",
+      "url": "https://raw.githubusercontent.com/aws-samples/sample-agentic-coding-harness-benchmarks/main/docs/kiro-cli-setup.md",
+      "type": "repo",
+      "quote": "Verified version at time of writing: kiro-cli 2.18.1."
+    }
+  ],
+  "current_version": "3.8.1 (verified from the ACP registry entry for Kiro CLI, opened 2 December 2026). The official changelog at kiro.dev/changelog/cli/ was not opened; a search summary shows 3.8.0 dated 30 November 2026 as its top entry [uncertain].",
+  "api_surface": [
+    "The desktop app itself uses no Kiro CLI API; only the harnessify engine would invoke `kiro-cli`. The items below are what the engine's Kiro provider depends on.",
+    "`kiro-cli login --license free --use-device-flow` and `kiro-cli login --license pro`: sign-in (verified on 2.18.1)",
+    "`kiro-cli chat --no-interactive [--trust-all-tools | --trust-tools=<names>] [--model <model>] [--agent <name>] [--effort <level>] \"prompt\"`: headless run (verified on 2.18.1)",
+    "`kiro-cli chat --list-models --format json`: model list with `rate_multiplier` per model; requires login (verified on 2.18.1)",
+    "`kiro-cli acp`, `kiro-cli acp --agent-engine v3`, `kiro-cli acp --agent <name>`: JSON-RPC 2.0 over stdio (verified from the ACP registry and Kiro Crew docs)",
+    "`KIRO_HOME` environment variable: relocates `~/.kiro` (verified on 2.18.1); `~/.kiro/agents/` holds agent specs (verified from Kiro Crew docs)",
+    "stderr run summary line \"▸ Credits: <n> • Time: <n>s\": the only cost signal, in credits (verified on 2.18.1)",
+    "`KIRO_API_KEY` environment variable for headless auth, with stored login taking precedence [uncertain]",
+    "`kiro-cli chat --resume` / `-r`, `kiro-cli whoami`, `kiro-cli --version`, `kiro-cli update`, `kiro-cli diagnostic`, `kiro-cli issue`, `kiro-cli --v3` [uncertain]",
+    "ACP methods initialize, session/new, session/load, session/prompt, session/cancel, session/set_mode; V3 adds session/list, session/fork, session/set_config_option [uncertain]",
+    "Kiro project files for the Kiroween criteria: root `.kiro/` folder with specs, steering, hooks (`.kiro/hooks/*.json`) and MCP config [uncertain]"
+  ],
+  "pitfalls": [
+    "kiro.dev was unreachable from this research environment, so nothing from Kiro's own documentation site, changelog, FAQ or terms was read first-hand. The terms caveat is therefore unconfirmed.",
+    "Reported terms restriction [uncertain]: Kiro's FAQ is said to forbid use of a subscription through third-party automation harnesses that route requests outside Kiro's native interfaces. Harnessify driving Kiro CLI could fall under this, which is why the provider must be opt-in and carry the caveat.",
+    "Breaking change in 3.0.0 [uncertain]: V3 harness became the default; Classic interface, the desktop app and inline autocomplete were retired; Kiro CLI is now one standalone `kiro-cli` binary. The 2.18.1 sample doc saw three binaries (`kiro-cli`, `kiro-cli-chat`, `kiro-cli-term`), so install-detection logic based on those names may be stale.",
+    "`kiro-cli doctor` reportedly no longer runs diagnostics in V3 and redirects to `kiro-cli diagnostic` or `kiro-cli issue` [uncertain]. Do not confuse it with Harnessify's doctor.",
+    "Hook format changed in V3 to standalone `.kiro/hooks/*.json` files [uncertain]; older hook examples will not match, which matters for the Kiroween hooks criterion.",
+    "ACP differences between engines [uncertain]: `session/set_model` is v2 only, and V3 changes models through `session/set_config_option`.",
+    "Windows support is narrower than macOS/Linux: reported as Windows 11 with PowerShell only [uncertain], and the verified ACP registry entry has no Windows binary.",
+    "Any command that needs a model blocks on an interactive device-code login if the user is not signed in (verified on 2.18.1). A background engine call would appear to hang.",
+    "Headless output is ANSI-coloured text, not JSON, and Kiro reports credits rather than tokens (verified on 2.18.1). Token usage for a Kiro seat cannot be shown.",
+    "Non-interactive runs need tool trust pre-granted; `--trust-all-tools` auto-approves every tool call (verified on 2.18.1), which is a safety consideration for the approval-gate and warnings sections.",
+    "Kiro CLI supports only Kiro-managed, Bedrock-backed models (verified on 2.18.1); model names from other providers cannot be assigned to a Kiro seat.",
+    "Release cadence is very fast: a third-party tally counted 104 CLI releases between 17 Nov 2025 and 25 Nov 2026 [uncertain], and the version moved from 2.x in October 2026 to 3.8.1 by 2 December 2026. Version-specific statements go stale quickly.",
+    "API-key headless auth is reportedly limited to paid plans (Pro, Pro+, Pro Max, Power), and a stored login silently takes precedence over `KIRO_API_KEY` [uncertain]."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

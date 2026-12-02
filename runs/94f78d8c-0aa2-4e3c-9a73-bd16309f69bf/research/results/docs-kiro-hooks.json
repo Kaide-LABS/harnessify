@@ -1,0 +1,84 @@
+{
+  "summary": "Kiro hooks are documented officially at https://kiro.dev/docs/hooks/ (linked from the official Kiro README, which I opened), but every kiro.dev page was refused by this session's network proxy, so the hook details below come from search-result summaries of kiro.dev and are marked [uncertain]. The only corroboration I opened is a third-party repository (HookForge) that checked the Kiro docs on 26 November 2026. [uncertain] Since Kiro IDE 1.0, hooks are standalone JSON files at .kiro/hooks/<id>.json with a top-level \"version\": \"v1\" and a \"hooks\" array; each hook has name, trigger, optional matcher, and an action of type \"command\" or \"agent\". They need no separate install: they ship with the Kiro IDE and Kiro CLI and are enabled by placing a file in .kiro/hooks/ or creating one from the Agent Hooks panel. For this spec-only build, the Kiroween section can describe the planned hooks but must not add them, because hook files are .json and acceptance criteria 2 and 3 forbid them in this diff.",
+  "key_findings": [
+    "Opened and verified: the official Kiro README (github.com/kirodotdev/Kiro) lists Hooks as a core feature ('React to agent events with Hooks'), says hooks follow the project across Kiro surfaces through one shared agent harness, and links https://kiro.dev/docs/hooks/ as the hooks documentation.",
+    "Not opened: every fetch of kiro.dev (docs, changelog, llms.txt) failed with 'proxy refused the connection', as did aws.amazon.com, docs.rs, dev.to and dev.classmethod.jp. All kiro.dev facts below are from search-result summaries only.",
+    "[uncertain] Official hook pages reported by search (not opened): https://kiro.dev/docs/hooks/ (main and field reference), https://kiro.dev/docs/hooks/types/ (hook triggers), https://kiro.dev/docs/hooks/management/, https://kiro.dev/docs/ide/whats-new-v1/hooks/ (1.0 migration), https://kiro.dev/docs/cli/v3/hooks/ and https://kiro.dev/docs/cli/v3/hooks-migration/ (CLI V3), https://kiro.dev/docs/ide/0x-reference/ and https://kiro.dev/docs/cli/2x-reference/ (legacy).",
+    "[uncertain] File format per kiro.dev summaries: one standalone JSON file per hook at .kiro/hooks/<id>.json, wrapper {\"version\": \"v1\", \"hooks\": [...]}; fields are name (required), description (documentation only), trigger (required), matcher (optional, defaults to always-match), action (required), timeout (default 60 seconds, 0 = unlimited) and enabled (default true).",
+    "[uncertain] action.type is \"command\" (shell command, deterministic, receives the event as JSON on stdin; needs action.command) or \"agent\" (prompt injected into the conversation; needs action.prompt).",
+    "[uncertain] Triggers use PascalCase names. Names seen in summaries: PostFileSave, PostFileCreate, PostFileDelete, PreToolUse, PostToolUse, UserPromptSubmit, Stop, PreTaskExec, PermissionRequest, Pre/Post Compaction, and Manual (CLI V3). I could not confirm the full list or exact spellings.",
+    "[uncertain] Matcher: for file triggers it is a regex against the file path; for PreToolUse/PostToolUse it is a tool selector or a regex against the tool ID.",
+    "[uncertain] Blocking: a PreToolUse command hook that exits with code 2 denies the tool call; PostToolUse and PostFileSave cannot block; a Stop command hook can return a 'decision: block' JSON to make the agent take another turn.",
+    "Opened third-party corroboration (HookForge, checked against the Kiro docs on 26 November 2026, reviewed in Kiro IDE 1.4.236): hooks live at .kiro/hooks/<id>.json with version \"v1\" and a hooks array; its example has name, trigger PostFileSave, a matcher for .py files, a command action, timeout 120 and enabled true. Its README counts 13 documented canonical IDE 1.x trigger names and says PermissionRequest is agent-only.",
+    "[uncertain] Creating a hook in the IDE: click + in the Agent Hooks section of the Kiro panel and choose 'Ask Kiro to create a hook'; 'Guided Hook Creation' is named in the IDE 1.0.242 changelog title.",
+    "[uncertain] Global (user-level) hooks live in ~/.kiro/hooks/ and run alongside workspace hooks; they arrived in IDE 1.0.182 (20 July 2026) and CLI 2.13.0 V3 early access (17 July 2026).",
+    "[uncertain] Recent hook changes per changelog summaries: IDE 1.0.116 made hooks fire on agent file writes, creates and deletes; IDE 1.2.56 (8 October 2026) 'Flexible Hook Matching'; IDE 1.4.121 (5 November 2026) Pre and Post Compaction triggers; IDE 1.4.236 (18 November 2026) Permission Request hooks and PreToolUse input rewriting; CLI 3.4.0 (16 November 2026) the same for the CLI."
+  ],
+  "recommendations": [
+    "In the Kiroween section, describe hooks as workspace hook files under the root .kiro/hooks/ folder, one JSON file per hook, and state that the root .kiro folder must be committed and not git-ignored.",
+    "Do not add any .kiro/hooks/*.json file in this build: acceptance criteria 2 and 3 allow only Markdown under docs/desktop-app/. Write the planned hooks as prose or a Markdown table (name, trigger, matcher, action type, purpose) and assign creating them to a roadmap step.",
+    "Mark the hook schema details in the spec as 'unverified against kiro.dev at research time' and have the teammate confirm them against https://kiro.dev/docs/hooks/ and https://kiro.dev/docs/hooks/types/ before authoring hook files.",
+    "Propose two or three hooks judges can see working: a file-save hook on the spec Markdown that runs a citation or link check (command action), a file-save hook on source files that runs lint or tests, and an agent-action hook that asks Kiro to update docs when engine-facing code changes.",
+    "Keep command actions cross-platform (for example call a Node script), because the build is Windows first and hook commands run in the local shell. [uncertain] I could not confirm which shell Kiro uses on Windows.",
+    "Avoid the legacy .kiro.hook (when/then) format, hooks embedded in CLI 2.x agent configs, and manual/userTriggered hooks; use the v1 trigger/matcher/action format only.",
+    "Do not rely on global hooks in ~/.kiro/hooks/ for the submission: they are outside the repository, so judges cannot see them.",
+    "Do not rely on a hook blocking behaviour (exit code 2) in the demo unless it has been tested on the installed Kiro version; blocking rules differ by trigger and by surface.",
+    "In the under-three-minute demo, show one hook firing live (for example saving a file triggers the check) and show the hook file in .kiro/hooks/ next to specs and steering."
+  ],
+  "as_of": "2026-12-02. Official README opened on this date; kiro.dev content is from search summaries reflecting roughly late November 2026 [uncertain]; HookForge corroboration reflects a 26 November 2026 docs snapshot.",
+  "sources": [
+    {
+      "title": "Kiro (official kirodotdev/Kiro repository README)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/Kiro/main/README.md",
+      "type": "official-docs",
+      "quote": "React to agent events with Hooks, add on-demand tools and knowledge through Powers, and connect external systems with MCP."
+    },
+    {
+      "title": "HookForge README (third-party Kiro hook builder, checked against Kiro docs 26 November 2026)",
+      "url": "https://raw.githubusercontent.com/KylieWen/hookforge/main/README.md",
+      "type": "repo",
+      "quote": "All 13 documented canonical IDE 1.x trigger names in the 26 November 2026 snapshot."
+    },
+    {
+      "title": "HookForge example hook file .kiro/hooks/hookforge-safe-test-runner.json (third-party)",
+      "url": "https://raw.githubusercontent.com/KylieWen/hookforge/main/.kiro/hooks/hookforge-safe-test-runner.json",
+      "type": "repo",
+      "quote": "\"trigger\": \"PostFileSave\" (as reported by the fetch tool's summary of the file; version \"v1\", command action, timeout 120, enabled true)"
+    }
+  ],
+  "current_version": "[uncertain] Hook file schema version \"v1\" (introduced with Kiro IDE 1.0; corroborated by an opened third-party file, not by an opened official page). Kiro IDE about 1.5.x: changelog summary shows 1.5.11 dated 20 November 2026, with fragments mentioning 1.5.37 to 1.5.49 on 24-25 November 2026. Kiro CLI 3.4.0 dated 16 November 2026. Hooks are a built-in Kiro feature with no separate version number.",
+  "api_surface": [
+    "[uncertain] Workspace hook file: .kiro/hooks/<id>.json at the repository root (must be committed, not git-ignored)",
+    "[uncertain] Wrapper: {\"version\": \"v1\", \"hooks\": [ ... ]}",
+    "[uncertain] Hook fields: name (required), description, trigger (required), matcher (optional regex or tool selector), action (required), timeout (default 60 s), enabled (default true)",
+    "[uncertain] action: {\"type\": \"command\", \"command\": \"...\"} or {\"type\": \"agent\", \"prompt\": \"...\"}",
+    "[uncertain] Triggers most useful to this project: PostFileSave, PostFileCreate, PostFileDelete (file events), PreToolUse and PostToolUse (tool events), UserPromptSubmit, Stop",
+    "[uncertain] Command hooks read the event as JSON on stdin; exit code 2 blocks on triggers that can block (PreToolUse)",
+    "[uncertain] IDE entry point: Agent Hooks section of the Kiro panel, + button, 'Ask Kiro to create a hook'; hooks can be toggled on and off there",
+    "[uncertain] Global hooks: ~/.kiro/hooks/ (not for the submission)",
+    "[uncertain] Migration commands for old CLI hooks: 'kiro-cli agent migrate' or '/upgrade-agent' (summaries disagree on which)"
+  ],
+  "pitfalls": [
+    "I could not open any kiro.dev page (proxy refused), so the exact schema, trigger list and blocking rules are unverified; the spec must not present them as confirmed.",
+    "[uncertain] Breaking change at Kiro IDE 1.0: the old .kiro.hook files with when/then keys were replaced by .kiro/hooks/*.json with trigger/matcher/action. Legacy hooks show an upgrade badge and do not run until migrated; the old files stay on disk but are no longer loaded.",
+    "[uncertain] Trigger names changed in the migration (for example fileEdited became PostFileSave). Guides from 2025 use the old names and format.",
+    "[uncertain] Manual hooks conflict: legacy userTriggered hooks are not migrated to v1 and the IDE 1.0 notes say manual hooks were replaced by manual steering files, yet the CLI V3 trigger table lists a Manual trigger.",
+    "[uncertain] Trigger lists differ between the IDE and the CLI; some triggers exist on only one surface.",
+    "[uncertain] UserPromptSubmit blocking is described inconsistently: one page says exit code 2 blocks the prompt, the CLI V3 migration page says the prompt is sent regardless and the hook output is passed to the agent as context.",
+    "[uncertain] Since IDE 1.0.116, file hooks also fire on agent-made writes, creates and deletes, so a file-save hook that itself edits files can trigger repeatedly; scope matchers narrowly.",
+    "[uncertain] The official 0.x reference page shows a 'Current format (1.0)' example that still uses when/then, contradicting the 1.0 hooks page; follow the main hooks page.",
+    "[uncertain] Hooks are changing quickly: new triggers landed in November 2026 (PermissionRequest, Pre/Post Compaction), and IDE 1.4.86 fixed hook toggles that failed without an error.",
+    "[uncertain] CLI 2.x hooks embedded in agent configs with camelCase keys are a compatibility input only; the standalone v1 file is the current form.",
+    "Hook files are .json, so creating them is outside this spec-only build (acceptance criteria 2 and 3); the Kiroween section can only describe them.",
+    "A git-ignored .kiro folder, or hooks kept only in ~/.kiro/hooks/, would leave the public repository with no visible hook usage for judges."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "as_of",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

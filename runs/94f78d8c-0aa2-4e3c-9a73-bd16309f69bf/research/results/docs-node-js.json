@@ -1,0 +1,173 @@
+{
+  "summary": "Node.js is documented at nodejs.org/api, and as of 2 December 2026 the latest LTS is v26.14.0 (\"Lithium\"); v24.23.0 and v22.23.5 are also still supported LTS lines. The build's floor of Node.js 22 remains valid, but v22 reaches end-of-life on 30 April 2027, so the spec should treat 22 as the minimum and 24 or 26 as the tested target. Node.js is installed from the official Windows .msi, macOS .pkg or Linux tarballs on nodejs.org. For an app that spawns the harnessify CLI with --json and follows event logs, the relevant surface is node:child_process (spawn, kill), node:fs (watch, createReadStream), node:readline and process signals. The main pitfalls in the last two years are Windows-specific: .cmd/.bat shims fail with EINVAL unless a shell is used, passing args with shell: true is a runtime deprecation from v24 (DEP0190), and kill() on Windows is always a forced termination.",
+  "key_findings": [
+    "Latest LTS is v26.14.0 (codename Lithium), dated 2026-11-30 in nodejs.org/dist/index.json; the newest entry overall is v27.0.0-alpha.0.2.0 (2026-11-25), a pre-release that is not for production.",
+    "Supported lines on the releases page on 2026-12-02: v26.14.0 (LTS), v24.23.0 (LTS, Krypton), v22.23.5 (LTS, Jod). v20 and v25 are EOL.",
+    "nodejs/Release schedule.json dates: v22 start 2024-04-24, LTS 2024-10-29, maintenance 2025-10-21, end 2027-04-30; v24 start 2025-05-06, LTS 2025-10-28, maintenance 2026-10-20, end 2028-04-30; v26 start 2026-05-05, LTS 2026-10-28, maintenance 2027-10-20, end 2029-04-30; v27 start 2027-04-22, end 2030-04-30.",
+    "Release model change: starting with 27.x Node.js moves to one major release per year (April) with LTS promotion in October; every release becomes LTS, preceded by a six-month Alpha phase. Node.js 26 is the last line under the old model.",
+    "Official downloads for v26.14.0: Windows node-v26.14.0-x64.msi and node-v26.14.0-arm64.msi (plus win-x64 and win-arm64 .zip), macOS node-v26.14.0.pkg (plus darwin-x64 and darwin-arm64 tarballs), Linux x64, arm64, ppc64le and s390x .tar.xz, with signed SHASUMS256.txt.asc.",
+    "The download page advises the Windows Installer (.msi) for system-wide installs, and says a .zip or .7z archive should be extracted to a directory not writable by untrusted users.",
+    "Package-manager install commands such as `winget install OpenJS.NodeJS.LTS` appeared only in a search snippet; the page I opened did not show them [uncertain].",
+    "child_process.spawn(command[, args][, options]) options documented for v26.14.0: shell (default false), windowsHide (default false), windowsVerbatimArguments, detached, stdio ('pipe', 'overlapped', 'ipc', 'ignore', 'inherit'), signal (AbortSignal), killSignal (default 'SIGTERM'), timeout.",
+    "Since the April 2024 security releases (CVE-2024-27980, High; 18.x, 20.x, 21.x on Windows), Node.js errors with EINVAL if a .bat or .cmd file is passed to spawn or spawnSync without the shell option.",
+    "DEP0190: passing an args array to spawn or execFile with shell: true or a shell path is documentation-deprecated in v22.15.0 and v23.11.0 and runtime-deprecated in v24.0.0, because the values are not escaped, only space-separated, which can lead to shell injection.",
+    "Stdout and stderr pipes have limited, platform-specific capacity: if the child writes more than that without the output being read, the child blocks.",
+    "On Windows there are no POSIX signals: kill() with SIGKILL, SIGTERM, SIGINT or SIGQUIT terminates the process forcefully and abruptly. On Linux, children of a killed child (for example a process started through a shell) are not terminated.",
+    "subprocess.killed only means a signal was sent successfully; it does not mean the process has terminated.",
+    "fs.watch(filename[, options][, listener]) is \"not 100% consistent across platforms\": the filename argument can be null, Linux and macOS watch the inode (delete and recreate stops events for the new file), network and virtualised file systems can be unreliable, and Windows emits no events if the watched directory is moved or renamed.",
+    "readline.createInterface({ input, crlfDelay: Infinity }) with for await...of is the documented line-by-line pattern; it is slower than the 'line' event, can miss lines if async work happens between creating the interface and iterating, and does not forward input stream errors.",
+    "Node.js 22 to 24 migration: no pre-built 32-bit Windows (x86) binaries since 23.0.0, no 32-bit armv7 Linux binaries since 24.0.0, macOS binaries require macOS 13.5 or later, Linux binaries need glibc 2.28 or later, and OpenSSL 3.5 runs at security level 2 (RSA, DSA and DH keys under 2048 bits and RC4 suites prohibited).",
+    "Node.js 26.0.0 (2026-05-05): Temporal enabled by default, V8 14.6, Undici 8.0.2, module.register() runtime-deprecated (DEP0205), --experimental-transform-types removed, _stream_* modules removed, http writeHeader() removed, NODE_MODULE_VERSION 147. The release notes list no semver-major changes for child_process, fs, readline or process.",
+    "Single executable applications are at stability 1.1 (Active development): `node --build-sea sea-config.json` exists since v25.5.0, tested on Windows, macOS arm64 only (x64 not supported) and Linux except Alpine and s390x. That flag is not available on Node 22 or 24 [uncertain: inferred from the 'since v25.5.0' note, not checked against v22/v24 docs].",
+    "Security releases of 11 November 2026 fixed 22.23.5, 24.22.3 and 26.13.1. They include CVE-2026-123829 (recursive fs.watch name leak under the Permission Model, macOS and Windows) and CVE-2026-106071 (wildcard --allow-fs-read/--allow-fs-write over-match); none are listed for child_process."
+  ],
+  "recommendations": [
+    "State the engine requirement as Node.js 22 or newer (per the attached CLI PRD), and name v24 or v26 LTS as the recommended runtime, with a note that v22 leaves support on 2027-04-30.",
+    "In the packaging section, decide whether the app relies on a system Node.js or ships a pinned Node runtime beside the app. If it relies on the system one, the 'doctor' or first-run check should read the Node version and fail clearly below 22.",
+    "On Windows, do not spawn the npm-generated harnessify.cmd shim directly: it fails with EINVAL without a shell, and shell: true with an args array triggers DEP0190 on Node 24 and later. Spawn the node executable with the CLI's JavaScript entry file as the first argument and shell left false.",
+    "Never build a shell command string from the user's prompt or file paths. Pass them as separate args array elements with no shell, or through stdin or a file, to avoid the injection risk the docs warn about.",
+    "Set windowsHide: true for spawned engine processes so no console window flashes.",
+    "Always consume or ignore the child's stdout and stderr; an unread pipe will stall the engine.",
+    "Design cancel around the documented signal limits: on Windows kill() is a hard stop with no graceful handler in the child, and on Linux grandchildren survive. If the attached engine documents do not describe a cooperative cancel path, record that as an engine gap rather than assuming one.",
+    "For following event logs, do not rely on fs.watch alone. Combine it with a periodic size check or re-read, handle a null filename, and re-open the watch if the file is recreated.",
+    "Read JSON lines with readline and crlfDelay: Infinity, attach the 'line' handler immediately after creating the interface, and handle stream errors on the underlying stream yourself.",
+    "Parse each event line defensively and treat every string from the engine as untrusted text; Node.js gives no sanitising here.",
+    "Do not make the single-executable feature the primary packaging route: it is still marked Active development, lacks macOS x64, and its build flag arrived after Node 22. Mention it only as a later option.",
+    "Do not target 32-bit Windows, and set macOS 13.5 as the minimum if a Node 24 or newer runtime is bundled.",
+    "Avoid the Node.js Permission Model as a security boundary for the app, given the two permission-related CVEs fixed in November 2026.",
+    "Do not use Node 27 alpha builds for anything in the spec."
+  ],
+  "as_of": "2026-12-02 (Node.js v26.14.0 LTS documentation; v24.23.0 and v22.23.5 are the latest in the other supported lines)",
+  "sources": [
+    {
+      "title": "Node.js Releases (previous releases)",
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "type": "official-docs",
+      "quote": "Starting with Node.js 27, the release cycle will be annual and every major version will move to LTS status after its six-month Current phase (and six additional months of Alpha phase)."
+    },
+    {
+      "title": "Node.js dist index.json",
+      "url": "https://nodejs.org/dist/index.json",
+      "type": "official-docs",
+      "quote": "v26.14.0 | 2026-11-30 | Lithium"
+    },
+    {
+      "title": "Node.js Download",
+      "url": "https://nodejs.org/en/download",
+      "type": "official-docs",
+      "quote": "use the Windows Installer (.msi) for system-wide installations when possible. If you use a .zip or .7z archive for a system-wide installation, extract Node.js to a directory that is not writable by untrusted users."
+    },
+    {
+      "title": "Node.js download listing for v26.14.0 (package-manager/all page)",
+      "url": "https://nodejs.org/en/download/package-manager/all",
+      "type": "official-docs",
+      "quote": "node-v26.14.0-x64.msi, node-v26.14.0-arm64.msi ... node-v26.14.0.pkg ... node-v26.14.0-linux-x64.tar.xz ... SHASUMS256.txt.asc"
+    },
+    {
+      "title": "Node.js v26.14.0 documentation: Child process",
+      "url": "https://nodejs.org/api/child_process.html",
+      "type": "official-docs",
+      "quote": "On Windows, however, .bat and .cmd files are not executable on their own without a terminal, and therefore cannot be launched using child_process.execFile()."
+    },
+    {
+      "title": "Node.js documentation: Deprecated APIs (DEP0190)",
+      "url": "https://nodejs.org/api/deprecations.html",
+      "type": "official-docs",
+      "quote": "When an args array is passed to child_process.execFile or child_process.spawn with the option { shell: true } or { shell: '/path/to/shell' }, the values are not escaped, only space-separated, which can lead to shell injection."
+    },
+    {
+      "title": "Node.js v26.14.0 documentation: File system (fs.watch caveats)",
+      "url": "https://nodejs.org/api/fs.html",
+      "type": "official-docs",
+      "quote": "The fs.watch API is not 100% consistent across platforms, and is unavailable in some situations."
+    },
+    {
+      "title": "Node.js v26.14.0 documentation: Readline",
+      "url": "https://nodejs.org/api/readline.html",
+      "type": "official-docs",
+      "quote": "readline.createInterface() will start to consume the input stream once invoked. Having asynchronous operations between interface creation and asynchronous iteration may result in missed lines."
+    },
+    {
+      "title": "Node.js v26.14.0 documentation: Process (Signal events)",
+      "url": "https://nodejs.org/api/process.html",
+      "type": "official-docs",
+      "quote": "Windows does not support signals so has no equivalent to termination by signal, but Node.js offers some emulation with process.kill(), and subprocess.kill()"
+    },
+    {
+      "title": "Node.js v26.14.0 documentation: Single executable applications",
+      "url": "https://nodejs.org/api/single-executable-applications.html",
+      "type": "official-docs",
+      "quote": "To generate a single executable application directly, the --build-sea flag can be used. It takes a path to a configuration file in JSON format."
+    },
+    {
+      "title": "Node.js v22 to v24 migration guide",
+      "url": "https://nodejs.org/en/blog/migrations/v22-to-v24",
+      "type": "official-docs",
+      "quote": "Node.js no longer provides pre-built binaries for: 32-bit Windows (x86) as of Node.js 23.0.0. ... Pre-built binaries for macOS now require a minimum of macOS 13.5."
+    },
+    {
+      "title": "Node.js 26.0.0 (Current) release notes",
+      "url": "https://nodejs.org/en/blog/release/v26.0.0",
+      "type": "official-docs",
+      "quote": "module: runtime-deprecate module.register() (Geoffrey Booth) [#62401]"
+    },
+    {
+      "title": "Evolving the Node.js Release Schedule",
+      "url": "https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule",
+      "type": "official-docs",
+      "quote": "Starting with 27.x, Node.js will move from two major releases per year to one."
+    },
+    {
+      "title": "nodejs/Release schedule.json",
+      "url": "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json",
+      "type": "repo",
+      "quote": "v22: start 2024-04-24, lts 2024-10-29, maintenance 2025-10-21, end 2027-04-30, codename Jod"
+    },
+    {
+      "title": "Wednesday, April 10, 2024 Security Releases (CVE-2024-27980)",
+      "url": "https://nodejs.org/en/blog/vulnerability/april-2024-security-releases-2",
+      "type": "official-docs",
+      "quote": "Node.js will now error with EINVAL if a .bat or .cmd file is passed to child_process.spawn and child_process.spawnSync without the shell option set."
+    },
+    {
+      "title": "Wednesday, November 11, 2026 Security Releases",
+      "url": "https://nodejs.org/en/blog/vulnerability/november-2026-security-releases",
+      "type": "official-docs",
+      "quote": "22.x: 22.23.5; 24.x: 24.22.3; 26.x: 26.13.1"
+    }
+  ],
+  "current_version": "v26.14.0 (latest LTS, \"Lithium\", released 2026-11-30). Other supported lines: v24.23.0 (LTS \"Krypton\", EOL 2028-04-30) and v22.23.5 (LTS \"Jod\", the build's minimum line, EOL 2027-04-30). v27.0.0-alpha.0.2.0 is a pre-release only.",
+  "api_surface": [
+    "node:child_process: spawn(command[, args][, options]) with options shell (leave false), windowsHide, stdio, detached, signal, killSignal, timeout",
+    "node:child_process: subprocess.kill([signal]), subprocess.killed, subprocess.stdout / subprocess.stderr streams, and the 'exit' / 'close' / 'error' events [uncertain: the event text was not in the portion of the page I read]",
+    "node:fs: fs.watch(filename[, options][, listener]) with options persistent, recursive, encoding, signal; fs.watchFile as the slower stat-polling fallback",
+    "node:fs: fs.createReadStream(path) for reading event log files (used in the official readline example)",
+    "node:readline: readline.createInterface({ input, crlfDelay: Infinity }), the 'line' event, and for await...of over the interface",
+    "process signals: 'SIGINT', 'SIGTERM', 'SIGBREAK' (Windows Ctrl+Break), 'SIGHUP'; process.kill(pid, 0) as a platform-independent existence test",
+    "process.version / `node -v` for the Node.js 22-or-newer check [uncertain: not read on the process page; standard usage]",
+    "Installers: node-v26.14.0-x64.msi / -arm64.msi (Windows), node-v26.14.0.pkg (macOS), node-v26.14.0-linux-x64.tar.xz / -arm64.tar.xz (Linux), SHASUMS256.txt.asc for verification",
+    "Optional, later: `node --build-sea sea-config.json` (fields main, output, mainFormat, assets, useCodeCache, useSnapshot, execArgv), plus `signtool sign /fd SHA256` on Windows and `codesign --sign -` on macOS"
+  ],
+  "pitfalls": [
+    "Windows: spawning a .cmd or .bat file (including npm bin shims) without the shell option fails with EINVAL since the April 2024 security releases (CVE-2024-27980).",
+    "DEP0190: args array combined with shell: true is a runtime deprecation warning on Node 24 and later (documentation-only on 22.15+); the args are not escaped, so it is also an injection risk.",
+    "DEP0196 (v22.17.0, v24.2.0, documentation-only): calling spawn functions with shell: '' is deprecated.",
+    "DEP0209 (v26.8.2, documentation-only): using an AbortSignal to dispose of long-lived resources, including spawn() with signal, is deprecated in favour of `using`; AbortSignal remains fine for cancelling actions and timeouts.",
+    "Windows has no graceful signal: SIGINT, SIGTERM and SIGKILL sent through kill() all terminate the target unconditionally, so the engine cannot run cleanup handlers when the app kills it.",
+    "Linux: killing a child does not kill its own children, which matters if the engine spawns provider CLIs.",
+    "subprocess.killed being true does not mean the process has exited.",
+    "Unread stdout or stderr pipes block the child once the platform-specific pipe buffer fills.",
+    "fs.watch: filename may be null, recreated files are not followed on Linux and macOS, network and virtualised file systems are unreliable, and Windows reports EPERM when the watched directory is deleted.",
+    "readline async iteration can miss lines if anything asynchronous runs between createInterface() and the loop, and it does not forward input stream errors.",
+    "Node 22 is in maintenance and ends on 2027-04-30; Node 20 and Node 25 are already EOL.",
+    "From Node 23: no 32-bit Windows binaries. From Node 24: macOS 13.5 minimum, OpenSSL 3.5 security level 2, fs.F_OK-style constants and fs.existsSync with invalid types runtime-deprecated, dirent.path replaced by dirent.parentPath.",
+    "From Node 26: module.register() runtime-deprecated, --experimental-transform-types removed, the extensionless CommonJS exception for type: module packages removed, _stream_* internal modules removed, native addons need rebuilding for NODE_MODULE_VERSION 147.",
+    "Node 27 changes the release model (annual, every release LTS, alpha builds from October); alpha builds appear at the top of dist/index.json, so 'newest entry' is not the stable version.",
+    "Single executable applications remain 'Active development', do not support macOS x64, and a blob must be built by the same Node.js version it is injected into.",
+    "Permission Model flaws fixed in November 2026 (CVE-2026-123829, CVE-2026-106071) show it should not be the app's only safeguard."
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface"
+  ]
+}

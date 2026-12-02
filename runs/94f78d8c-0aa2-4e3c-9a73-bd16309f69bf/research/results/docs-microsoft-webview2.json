@@ -1,0 +1,179 @@
+{
+  "summary": "WebView2 only matters to this build if the spec picks Tauri, which renders through the system WebView2 Runtime on Windows; the spec should say so in its stack, packaging and auto-update sections. The current stable Runtime is 158.0.4370.33 (21 Nov 2026) and the current Release SDK is 1.0.4370.26 (16 Nov 2026); the Runtime has shipped a new major version every 2 weeks since v152. It is installed either as the shared, self-updating Evergreen Runtime (included in Windows 11, present on most Windows 10 devices, otherwise added by a ~2 MB bootstrapper or an offline installer) or as an app-bundled Fixed Version of over 250 MB that the app must patch itself. The main pitfalls in the last 2 years are the faster cadence, a tightened Fixed Version sandbox/ACL requirement from v159, and Runtime diagnostic data that the app cannot fully switch off. learn.microsoft.com was refused by the proxy, so every Microsoft fact below was read from the Markdown source of those pages in the MicrosoftDocs/edge-developer repository, not from the rendered pages.",
+  "key_findings": [
+    "Stable Runtime versions listed (runtime release-notes index, ms.date 11/21/2026): 158.0.4370.33 (Nov. 21, 2026), 157.0.4341.42 (Nov. 6, 2026), 156.0.4314.42 (Oct. 23, 2026), 155.0.4283.45 (Oct. 12, 2026), 154.0.4258.31 (Sep. 28, 2026), 153.0.4234.32 (Sep. 11, 2026), 152.0.4191.53 (Aug. 28, 2026). Preview Runtime 159.0.4402.13 (Nov. 21, 2026) is for early testing only.",
+    "SDK versions listed (SDK release-notes index, ms.date 11/16/2026): Release SDK 1.0.4370.26 for Runtime 158 (Nov. 16, 2026), which requires WebView2 158.0.4370.26 or later for full API compatibility; Prerelease SDK 1.0.4392-prerelease for Runtime 159 (Nov. 11, 2026). The NuGet package is Microsoft.Web.WebView2. SDKs are released when there are bug fixes, security fixes, new APIs or features, not on a fixed schedule.",
+    "Cadence: the Runtime 150 notes state that from version 152 (Aug. 28, 2026) the Runtime moves to a 2-week release cadence and that 151 is the final 4-week release. The runtime index confirms a 2-week cadence in sync with Microsoft Edge.",
+    "The minimum Runtime version able to load WebView2 is 86.0.616.0, and it changes only when a breaking change occurs in the web platform. Release SDK APIs are stable and forward-compatible; Prerelease/Experimental APIs are not (versioning page, ms.date 04/25/2023, older than the 2-year range).",
+    "Evergreen distribution (distribution page, ms.date 06/27/2024, slightly older than the range): the Runtime updates automatically with no action from the app. It is included in Windows 11, and the vast majority of Windows 10 devices already have it, but a small number do not.",
+    "Evergreen installers: the bootstrapper is about 2 MB and downloads the matching Runtime; the standalone installer is a full offline installer. Silent commands are MicrosoftEdgeWebview2Setup.exe /silent /install and MicrosoftEdgeWebView2RuntimeInstaller{X64/X86/ARM64}.exe /silent /install. Running elevated installs per-machine.",
+    "Runtime detection: read the pv (REG_SZ) value under HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5} and HKEY_CURRENT_USER\\Software\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}; it is valid only if greater than 0.0.0.0. Alternatively call GetAvailableCoreWebView2BrowserVersionString, where nullptr means no Runtime.",
+    "Fixed Version distribution: the Runtime is not auto-updated, the binaries are over 250 MB, it cannot be installed by an installer, and it cannot run from a network or UNC path. Only the most-patched builds of the latest and second-latest major releases are downloadable, so teams must archive the versions they need.",
+    "Supported OS (WebView2 overview page, ms.date 06/10/2025): the same Windows versions as Microsoft Edge, namely Windows 10 (1709 and later, including LTSC editions), Windows 11, and Windows Server 2016/2019/2022. WebView2 is Windows-only, so macOS and Linux builds use other system webviews.",
+    "User data folder (ms.date 06/26/2026): the default location is the directory the app .exe runs in. Installers usually put the app in a protected area where the folder cannot be created, so a custom folder next to the app's other data should be set. One folder allows at most one WebView2 session at a time, and uninstall may need to clean it up.",
+    "Security guidance (\"Develop secure WebView2 apps\", ms.date 07/14/2026): treat all web content as untrusted, validate web messages and host-object parameters, design specific messages instead of generic proxies, and check the origin before ExecuteScript or PostWebMessageAsJson/String. Turn off AreHostObjectsAllowed, IsWebMessageEnabled, IsScriptEnabled and AreDefaultScriptDialogsEnabled when not needed, block navigations in NavigationStarting/FrameNavigationStarting, and host WebView2 in a non-elevated process.",
+    "Local content (ms.date 02/21/2025): NavigateToString has a 2 MB limit, a null origin and no external resources. file:// URLs give each path its own origin and lack secure-context APIs. SetVirtualHostNameToFolderMapping gives an HTTP(S) origin but is slow for media and loads no source maps. WebResourceRequested is the slowest and runs on the UI thread.",
+    "Privacy (data-privacy page, ms.date 06/02/2023, older than the range): WebView2 collects required diagnostic data regardless of settings, and optional data is governed by the Windows Diagnostic data setting, which the developer does not control. SmartScreen is on by default; if it is left on, the app must give users notice that it includes Microsoft Defender SmartScreen and sends user information to Microsoft. Setting IsCustomCrashReportingEnabled to true stops Windows sending crash data to Microsoft.",
+    "Tauri v2 Windows installer docs: bundle.windows.webviewInstallMode.type accepts downloadBootstrapper (default, needs internet, +0 MB), embedBootstrapper (~1.8 MB), offlineInstaller (~127 MB), fixedRuntime (~180 MB, needs a path) and skip (not recommended). bundle.windows.minimumWebview2Version can force a Runtime update at install time.",
+    "Tauri prerequisites page: \"Tauri uses Microsoft Edge WebView2 to render content on Windows\", and WebView2 is already installed on Windows 10 from version 1803 onward and later versions of Windows."
+  ],
+  "recommendations": [
+    "If the spec picks Tauri, name WebView2 Evergreen as the Windows rendering engine and say plainly that the app does not ship or update the browser engine: Windows updates it every 2 weeks, independently of the app's own auto-update.",
+    "Packaging section: keep Tauri's default webviewInstallMode of downloadBootstrapper (or embedBootstrapper for about 1.8 MB) for the normal installer. Mention offlineInstaller (about 127 MB) as the option for air-gapped users, and do not use skip.",
+    "Avoid Fixed Version unless a hard requirement appears. It adds 180 to 250+ MB, makes the team responsible for security patching on a 2-week cadence, and from v159 needs ACL grants on the runtime folder in installer, updater and repair flows.",
+    "Set bundle.windows.minimumWebview2Version only if the UI depends on a recent web-platform feature; otherwise leave it unset and rely on Evergreen.",
+    "Safe-rendering section: treat engine output (plans, logs, diffs, research text) as untrusted in the webview. Use narrow typed messages between UI and host with validation on both sides and no generic proxy, block unexpected navigations and new windows, and never run WebView2 elevated. Load the UI from the framework's app origin rather than file:// or NavigateToString (2 MB limit, null origin).",
+    "Packaging section: state that the WebView2 user data folder must live in a per-user writable app-data location, not next to the executable under Program Files, and say whether uninstall removes it.",
+    "Telemetry section: say the app's own telemetry is off by default, and disclose separately that the WebView2 Runtime collects Microsoft diagnostic data governed by the Windows Diagnostic data setting, which the app cannot fully disable. Record a decision to either disable SmartScreen reputation checking or include the required user notice.",
+    "Roadmap checks: add a yes/no check that the app starts on a clean Windows 10 machine without WebView2 (the installer adds it), and a check against the Edge Beta/preview Runtime to catch 2-week regressions early.",
+    "Accessibility section: rely on standard HTML/ARIA exposed through WebView2's UI Automation tree and test with Narrator and JAWS or NVDA on each Runtime update, because recent Runtime notes list screen-reader and UIA regressions and fixes. I could not open an official WebView2 accessibility page (404), so treat this guidance as [uncertain].",
+    "If the spec picks Electron instead, WebView2 is not used because Electron bundles its own Chromium [uncertain: no source opened for this in this research]; in that case this item reduces to a short note explaining why WebView2 is irrelevant."
+  ],
+  "as_of": "2026-12-02. Runtime release-notes index ms.date 11/21/2026 (stable Runtime 158.0.4370.33); SDK release-notes index ms.date 11/16/2026 (Release SDK 1.0.4370.26). Some concept pages are older: distribution 06/27/2024, versioning 04/25/2023, data-privacy 06/02/2023.",
+  "sources": [
+    {
+      "title": "Release notes for the WebView2 Runtime (Markdown source of the Microsoft Learn page, MicrosoftDocs/edge-developer)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/release-notes/runtime/index.md",
+      "type": "official-docs",
+      "quote": "The WebView2 Runtime has a 2-week release cadence, in sync with Microsoft Edge."
+    },
+    {
+      "title": "Release notes for WebView2 SDKs (Markdown source of the Microsoft Learn page)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/release-notes/sdk/index.md",
+      "type": "official-docs",
+      "quote": "WebView2 SDKs and WebView2 Prerelease SDKs are released when there are bug fixes, security fixes, new APIs or features"
+    },
+    {
+      "title": "Release SDK 1.0.4370.26, for Runtime 158 (Nov. 16, 2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/release-notes/sdk/1-0-4370-26.md",
+      "type": "official-docs",
+      "quote": "requires WebView2 158.0.4370.26 or later"
+    },
+    {
+      "title": "Runtime 158.0.4370.33 (Nov. 21, 2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/release-notes/runtime/158.md",
+      "type": "official-docs",
+      "quote": "Starting with v159, WebView2 is strengthening the renderer sandbox for app-managed Fixed Version deployments."
+    },
+    {
+      "title": "Preview Runtime 159.0.4402.13 (Nov. 21, 2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/release-notes/runtime/159.md",
+      "type": "official-docs",
+      "quote": "This is a Preview Runtime, for early testing."
+    },
+    {
+      "title": "Runtime 150.0.4078.44 (Jul. 7, 2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/release-notes/runtime/150.md",
+      "type": "official-docs",
+      "quote": "Starting with version 152 (Aug. 28, 2026), the WebView2 Runtime moves to a 2-week release cadence."
+    },
+    {
+      "title": "Runtime 152.0.4191.53 (Aug. 28, 2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/release-notes/runtime/152.md",
+      "type": "official-docs",
+      "quote": "Fixed an issue that could cause WebView2 apps to crash during startup."
+    },
+    {
+      "title": "Distribute your app and the WebView2 Runtime (ms.date 06/27/2024)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/concepts/distribution.md",
+      "type": "official-docs",
+      "quote": "The Evergreen WebView2 Runtime will be included as part of the Windows 11 operating system."
+    },
+    {
+      "title": "Evergreen vs. Fixed Version of the WebView2 Runtime (ms.date 10/10/2025)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/concepts/evergreen-vs-fixed-version.md",
+      "type": "official-docs",
+      "quote": "The Fixed Version runtime can't be installed by using an installer."
+    },
+    {
+      "title": "Prerelease and Release SDKs for WebView2 (ms.date 04/25/2023)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/concepts/versioning.md",
+      "type": "official-docs",
+      "quote": "The WebView2 APIs in a Release SDK package are stable and forward-compatible."
+    },
+    {
+      "title": "Develop secure WebView2 apps (ms.date 07/14/2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/concepts/security.md",
+      "type": "official-docs",
+      "quote": "Validate web messages and host object parameters before consuming them, because web messages and parameters can be malformed"
+    },
+    {
+      "title": "Manage user data folders (ms.date 06/26/2026)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/concepts/user-data-folder.md",
+      "type": "official-docs",
+      "quote": "A UDF can only have at most one WebView2 session at a time."
+    },
+    {
+      "title": "Using local content in WebView2 apps (ms.date 02/21/2025)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/concepts/working-with-local-content.md",
+      "type": "official-docs",
+      "quote": "has a size limit of 2MB"
+    },
+    {
+      "title": "Data and privacy in WebView2 (ms.date 06/02/2023)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/concepts/data-privacy.md",
+      "type": "official-docs",
+      "quote": "WebView2 collects required data that's necessary to maintain performance and reliability."
+    },
+    {
+      "title": "Introduction to Microsoft Edge WebView2 (ms.date 06/10/2025)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/index.md",
+      "type": "official-docs",
+      "quote": "The Windows operating systems that are supported by Webview2 are the same as those supported by Microsoft Edge."
+    },
+    {
+      "title": "Overview of WebView2 APIs (ms.date 08/11/2025; first 100,000 characters read)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/edge-developer/main/microsoft-edge/webview2/concepts/overview-features-apis.md",
+      "type": "official-docs",
+      "quote": "send messages to the web content that's within the WebView2 control."
+    },
+    {
+      "title": "Tauri v2 docs: Windows Installer (Markdown source, tauri-apps/tauri-docs v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/windows-installer.mdx",
+      "type": "official-docs",
+      "quote": "The installers by default download the WebView2 bootstrapper and executes it if the runtime is not installed."
+    },
+    {
+      "title": "Tauri v2 docs: Prerequisites (Markdown source, tauri-apps/tauri-docs v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/prerequisites.mdx",
+      "type": "official-docs",
+      "quote": "WebView 2 is already installed on Windows 10 (from version 1803 onward) and later versions of Windows."
+    }
+  ],
+  "current_version": "WebView2 Runtime 158.0.4370.33 (stable, Nov. 21, 2026); Release SDK 1.0.4370.26 (Nov. 16, 2026, NuGet Microsoft.Web.WebView2). Preview Runtime 159.0.4402.13 and Prerelease SDK 1.0.4392-prerelease are not stable. On the 2-week cadence a stable 159 is due around early December 2026 [uncertain: not yet listed in the release notes I read].",
+  "api_surface": [
+    "Tauri config: bundle.windows.webviewInstallMode { type: downloadBootstrapper | embedBootstrapper | offlineInstaller | fixedRuntime (+ path) | skip }",
+    "Tauri config: bundle.windows.minimumWebview2Version (for example \"110.0.1531.0\")",
+    "Evergreen bootstrapper silent install: MicrosoftEdgeWebview2Setup.exe /silent /install",
+    "Evergreen standalone silent install: MicrosoftEdgeWebView2RuntimeInstaller{X64/X86/ARM64}.exe /silent /install",
+    "Runtime detection: registry value pv (REG_SZ) under ...\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5} in HKLM (WOW6432Node) and HKCU, or GetAvailableCoreWebView2BrowserVersionString",
+    "Environment creation: CreateCoreWebView2EnvironmentWithOptions / CoreWebView2Environment.CreateAsync with userDataFolder and browserExecutableFolder (called by the framework, not written by hand in a Tauri app)",
+    "Host-to-web messaging: CoreWebView2.PostWebMessageAsJson, PostWebMessageAsString, WebMessageReceived (with a Source check); the framework's IPC sits on top of this",
+    "Script injection: AddScriptToExecuteOnDocumentCreatedAsync, ExecuteScriptAsync",
+    "CoreWebView2Settings hardening switches: IsScriptEnabled, IsWebMessageEnabled, AreHostObjectsAllowed, AreDefaultScriptDialogsEnabled",
+    "Navigation control: NavigationStarting, FrameNavigationStarting; also PermissionRequested and DownloadStarting to deny by default",
+    "Local content: SetVirtualHostNameToFolderMapping (with CoreWebView2HostResourceAccessKind) or WebResourceRequested",
+    "Privacy switches: IsCustomCrashReportingEnabled, IsReputationCheckingRequired (SmartScreen)",
+    "Environment variables: WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, WEBVIEW2_BROWSER_EXECUTABLE_FOLDER (WEBVIEW2_* variables are ignored in elevated processes)"
+  ],
+  "pitfalls": [
+    "Cadence change (Aug. 28, 2026, v152): a new Evergreen major version arrives every 2 weeks instead of every 4, so the UI can meet a new engine version between app releases; test against the preview Runtime or Edge preview channels.",
+    "Fixed Version breaking change from v159 (currently preview): app-managed unpackaged Fixed Version runtimes on Windows 10 and 11 must have icacls grants for *S-1-15-2-2 and *S-1-15-2-1 with (OI)(CI)(RX) on the runtime folder, kept through install, update and repair. Microsoft says not to use no-sandbox as a workaround.",
+    "The older distribution page (2024) still says the ACL step applies only to Windows 10 for Fixed Version 120+ and does not affect Windows 11. The v159 notes extend it to Windows 11, so the two pages currently disagree; follow the newer release notes.",
+    "Fixed Version downloads cover only the latest and second-latest major releases. With a 2-week cadence that window is about 4 weeks, so a pinned runtime goes stale quickly and must be archived by the team.",
+    "Size figures differ by source: Microsoft says Fixed Version adds over 250 MB, while Tauri's docs say fixedRuntime adds about 180 MB and offlineInstaller about 127 MB. Treat installer-size numbers in the spec as approximate.",
+    "A small number of Windows 10 devices have no WebView2 Runtime, and the default downloadBootstrapper mode needs internet at install time; offline installs need offlineInstaller.",
+    "The default user data folder is next to the executable and is not writable under Program Files, which makes WebView2 creation fail unless a custom folder is set. A user data folder also cannot be shared across simultaneous sessions with different environment options or across logon sessions.",
+    "WebView2 collects required diagnostic data regardless of app settings, and SmartScreen is on by default with a notice obligation. A \"no telemetry by default\" claim must be scoped to the app's own telemetry, not the Runtime's.",
+    "The Runtime 158 notes say it stamps the browser-authoritative origin on the host pipe to prevent spoofing of WebMessageReceivedEventArgs.Source (the Runtime 150 notes list the same hardening). Machines on older Runtimes lack it, so message handlers should still validate content and not trust Source alone.",
+    "Runtime 158 deprecates the PPAPI process-kind and process-failure enum values (kept for compatibility but no longer emitted). v159 removes the msAbydosHandwritingAttr browser flag. Runtime 150/151 changed handwriting behaviour in WindowToVisual hosting. None of these affects a standard windowed Tauri app.",
+    "NavigateToString is limited to 2 MB with a null origin, and file:// content lacks secure-context APIs and shared storage; neither suits an app UI.",
+    "Prerelease SDK and Experimental APIs are not forward-compatible and can be removed; the spec should rely only on Release SDK APIs.",
+    "WebView2 is Windows-only: the macOS and Linux builds render with different system webviews, so UI behaviour and accessibility must be tested per platform [uncertain: no source naming the macOS and Linux webviews was opened in this research]."
+  ],
+  "uncertain": [
+    "current_version",
+    "recommendations",
+    "pitfalls"
+  ]
+}

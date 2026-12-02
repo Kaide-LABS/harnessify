@@ -1,0 +1,162 @@
+{
+  "summary": "WAI-ARIA is a W3C specification of roles, states and properties, not a library: there is nothing to install, and the app enables it by writing `role` and `aria-*` attributes in its HTML, which the webview maps to the platform accessibility APIs. The current stable version is WAI-ARIA 1.2, a W3C Recommendation published 6 June 2023; WAI-ARIA 1.3 is still a draft and should not be relied on. For this build the relevant surface is the live-region roles and attributes for live progress, `progressbar` for run progress, `tablist`/`tab`/`tabpanel` and `tree`/`treeitem` for provider, artifact and swarm views, `dialog` with `aria-modal` for the approval gate if it is modal, and `aria-invalid` with `aria-errormessage` for config validation. Caveat on evidence: the proxy refused every direct fetch of w3.org, so I read the W3C's own source files on GitHub instead; role and attribute quotes come from the 1.3 Editor's Draft source, not the published 1.2 page.",
+  "key_findings": [
+    "WAI-ARIA 1.2 is the current Recommendation: the W3C WAI-ARIA Overview source says it \"was published as a completed W3C Recommendation on 6 June 2023\" and that 1.3 \"is under development\".",
+    "The w3c/aria main branch is titled \"Accessible Rich Internet Applications (WAI-ARIA) 1.3\" with ReSpec `specStatus: \"ED\"` and `shortName: \"wai-aria-1.3\"`.",
+    "The latest published 1.3 Working Draft appears to be dated 4 June 2026, with no Candidate Recommendation found [uncertain: search listing only, page not opened].",
+    "Role and attribute quotes below are from the 1.3 Editor's Draft source; search snippets of the 1.2 Recommendation showed the same definitions for log, status, alert and progressbar, but I could not open the 1.2 page to confirm [uncertain].",
+    "Live region roles are alert, log and status (\"The following roles are live regions and can be modified by live region attributes\").",
+    "`log`: \"A type of live region where new information is added in meaningful order and old information can disappear.\" It has an implicit `aria-live` of polite.",
+    "`status`: advisory information \"not important enough to justify an alert\"; implicit `aria-live` polite and `aria-atomic` true; authors SHOULD ensure it does not receive focus when it changes.",
+    "`alert`: \"A type of live region with important, and usually time-sensitive, information\"; implicit `aria-live` assertive and `aria-atomic` true.",
+    "`aria-live` takes assertive, off (default) or polite; \"authors SHOULD NOT use the assertive value unless the interruption is imperative.\"",
+    "`aria-relevant` takes additions, removals, text or all (default `additions text`); `aria-busy` true means \"The element is being updated.\"",
+    "`progressbar`: \"An element that displays the progress status for tasks that take a long time.\" Authors SHOULD supply `aria-valuenow` unless the value is indeterminate; `aria-valuetext` only when the value cannot be meaningfully shown as a number.",
+    "`tab` elements MUST be accessibility children of a `tablist`, and authors MUST manage focus of `tablist` descendants.",
+    "`tree`: authors MUST manage focus of descendants; `treeitem` elements MUST be accessibility children of an element with role `tree`.",
+    "The APG tree view pattern has parent nodes own a `group`, sets `aria-expanded` on parent nodes, and requires a label on the tree.",
+    "`dialog`: authors SHOULD focus an element in a modal dialog when it is displayed; with `aria-modal` true, \"authors MUST ensure the interface can be controlled using only descendants of the modal element.\"",
+    "`aria-errormessage`: \"Authors MUST use aria-invalid in conjunction with aria-errormessage.\"",
+    "`region`: authors MUST give each region a brief label.",
+    "The ARIA Authoring Practices Guide (APG) is informative, not normative: \"The APG does not specify normative requirements and thus does not have a conformance model.\"",
+    "ARIA in HTML defines author rules for WAI-ARIA 1.2 attributes on HTML elements: \"Authors MUST NOT use the ARIA role and aria-* attributes in a manner that conflicts\" with native semantics, and redundant roles are NOT RECOMMENDED.",
+    "ARIA in HTML was republished as a Recommendation dated 7 April 2026 [uncertain: search listing only; the repository source I opened still shows the previous Recommendation as 2021-12-09].",
+    "The 1.3 Editor's Draft adds `Element.ariaNotify()`; MDN's compatibility data lists Chrome 141, Firefox 150, Safari 27, Edge mirroring Chrome, and marks it non-experimental and standards-track.",
+    "A Chromium Intent to Ship post gives Chrome 140 rather than 141 for `ariaNotify` [uncertain: search listing only]."
+  ],
+  "recommendations": [
+    "Target WAI-ARIA 1.2 in the accessibility section and cite 1.3 only as a draft; do not require 1.3-only features (`suggestion`, `comment`, `mark`, `sectionheader`, `sectionfooter`, `aria-description`, braille attributes).",
+    "State the order of preference: native HTML elements first, ARIA only where HTML has no equivalent, and never a role that conflicts with or duplicates native semantics.",
+    "Live progress: render the event stream in a `role=\"log\"` container (add `aria-live=\"polite\"` redundantly for compatibility), created empty at screen load and then appended to.",
+    "Live progress: use `role=\"status\"` for low-priority summaries such as token and credit usage and the DONE summary.",
+    "Live progress: reserve `role=\"alert\"` for the FAILED outcome and warnings that need immediate attention.",
+    "Throttle or batch announcements for high-frequency events (build turns, research items, usage counters) so a screen reader is not flooded; set `aria-busy=\"true\"` on a region during bulk updates.",
+    "Progress indicators: use `role=\"progressbar\"` with `aria-valuenow`, `aria-valuemin` and `aria-valuemax` when a percentage is known; omit `aria-valuenow` when indeterminate; use `aria-valuetext` for text such as \"step 3 of 14\".",
+    "Approval gate: if shown as a modal, use `role=\"dialog\"` with `aria-modal=\"true\"` and `aria-labelledby`, move focus in on open, trap Tab, close on Escape, and return focus to the invoker.",
+    "Approval gate: set `aria-modal` only if the rest of the app really is inert and visually obscured.",
+    "Tabbed views (providers, artifacts): follow the APG tabs pattern with `aria-selected`, `aria-controls`, a labelled `tabpanel`, and arrow-key navigation.",
+    "Hierarchical views (swarm seats and phases, artifact trees): follow the APG tree view pattern with `aria-expanded`, `aria-level`, `aria-setsize`, `aria-posinset` and arrow, Home and End keys.",
+    "Config editor: pair `aria-invalid` with `aria-errormessage` or `aria-describedby` on invalid fields, and show a secret as a labelled native field with a text status such as \"set\" or \"not set\", never the value.",
+    "Give every landmark `region`, `tablist`, `tree` and `dialog` an accessible name through `aria-labelledby` or `aria-label`.",
+    "Treat `ariaNotify()` as optional progressive enhancement behind feature detection, with live regions as the baseline.",
+    "Add yes/no roadmap checks for keyboard-only operation and for a screen-reader pass on each supported OS (for example NVDA or Narrator on Windows, VoiceOver on macOS, Orca on Linux); the APG says assistive-technology testing is essential before production."
+  ],
+  "as_of": "2026-12-02. Sources were W3C and MDN repository files read that day; WAI-ARIA 1.2 Recommendation dated 6 June 2023; WAI-ARIA 1.3 read as the Editor's Draft on the w3c/aria main branch.",
+  "sources": [
+    {
+      "title": "WAI-ARIA Overview (W3C WAI page source, w3c/wai-intro-aria)",
+      "url": "https://raw.githubusercontent.com/w3c/wai-intro-aria/master/index.md",
+      "type": "official-docs",
+      "quote": "was published as a completed W3C Recommendation on 6 June 2023."
+    },
+    {
+      "title": "Accessible Rich Internet Applications (WAI-ARIA) 1.3, Editor's Draft source (w3c/aria)",
+      "url": "https://raw.githubusercontent.com/w3c/aria/main/index.html",
+      "type": "official-docs",
+      "quote": "Elements with the role log have an implicit aria-live value of polite."
+    },
+    {
+      "title": "w3c/aria repository README",
+      "url": "https://raw.githubusercontent.com/w3c/aria/main/README.md",
+      "type": "repo",
+      "quote": "\"WD\": \"http://www.w3.org/TR/wai-aria-1.3/\","
+    },
+    {
+      "title": "ARIA Authoring Practices Guide: Read Me First (w3c/aria-practices source)",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/practices/read-me-first/read-me-first-practice.html",
+      "type": "official-docs",
+      "quote": "Unlike HTML input elements, ARIA roles do not cause browsers to provide keyboard behaviors or styling."
+    },
+    {
+      "title": "ARIA Authoring Practices Guide: Introduction (w3c/aria-practices source)",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/about/introduction/introduction.html",
+      "type": "official-docs",
+      "quote": "The APG does not specify normative requirements and thus does not have a conformance model."
+    },
+    {
+      "title": "ARIA Authoring Practices Guide: Tabs pattern (w3c/aria-practices source)",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/patterns/tabs/tabs-pattern.html",
+      "type": "official-docs",
+      "quote": "Each element with role tab has the property aria-controls referring to its associated tabpanel element."
+    },
+    {
+      "title": "ARIA Authoring Practices Guide: Dialog (Modal) pattern (w3c/aria-practices source)",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/patterns/dialog-modal/dialog-modal-pattern.html",
+      "type": "official-docs",
+      "quote": "The dialog container element has aria-modal set to true."
+    },
+    {
+      "title": "ARIA Authoring Practices Guide: Tree View pattern (w3c/aria-practices source)",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/patterns/treeview/treeview-pattern.html",
+      "type": "official-docs",
+      "quote": "Each element serving as a tree node has role treeitem."
+    },
+    {
+      "title": "ARIA Authoring Practices Guide: Alert pattern (w3c/aria-practices source)",
+      "url": "https://raw.githubusercontent.com/w3c/aria-practices/main/content/patterns/alert/alert-pattern.html",
+      "type": "official-docs",
+      "quote": "It is also important to avoid designing alerts that disappear automatically."
+    },
+    {
+      "title": "ARIA in HTML, Editor's Draft source (w3c/html-aria)",
+      "url": "https://raw.githubusercontent.com/w3c/html-aria/gh-pages/index.html",
+      "type": "official-docs",
+      "quote": "Authors MUST NOT use the ARIA `role` and `aria-*` attributes in a manner that conflicts"
+    },
+    {
+      "title": "MDN: ARIA live regions (mdn/content source)",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/accessibility/aria/guides/live_regions/index.md",
+      "type": "article",
+      "quote": "Establish the live region before updating its content."
+    },
+    {
+      "title": "MDN: Element.ariaNotify() (mdn/content source)",
+      "url": "https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/api/element/arianotify/index.md",
+      "type": "article",
+      "quote": "aria-live announcements will take priority over ariaNotify() announcements."
+    },
+    {
+      "title": "MDN browser-compat-data: api/Element.json (ariaNotify entry)",
+      "url": "https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/Element.json",
+      "type": "repo",
+      "quote": "ariaNotify: chrome version_added \"141\"; firefox \"150\"; safari \"27\"; experimental: false, standard_track: true"
+    }
+  ],
+  "current_version": "WAI-ARIA 1.2, W3C Recommendation, published 6 June 2023. WAI-ARIA 1.3 is a draft under development and is not stable.",
+  "api_surface": [
+    "Enabling: no install or runtime; `role=\"…\"` and `aria-*` attributes in the app's HTML/JSX, exposed by the webview to the OS accessibility APIs",
+    "Live region roles: `role=\"log\"`, `role=\"status\"`, `role=\"alert\"`",
+    "Live region attributes: `aria-live` (off | polite | assertive), `aria-atomic`, `aria-relevant` (additions | removals | text | all), `aria-busy`",
+    "Progress: `role=\"progressbar\"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`, `aria-valuetext`",
+    "Approval gate dialog: `role=\"dialog\"` or `role=\"alertdialog\"`, `aria-modal=\"true\"`, `aria-labelledby`, `aria-describedby`",
+    "Tabs: `role=\"tablist\"`, `role=\"tab\"`, `role=\"tabpanel\"`, `aria-selected`, `aria-controls`, `aria-orientation`",
+    "Trees: `role=\"tree\"`, `role=\"treeitem\"`, `role=\"group\"`, `aria-expanded`, `aria-level`, `aria-setsize`, `aria-posinset`, `aria-multiselectable`",
+    "Naming and landmarks: `aria-label`, `aria-labelledby`, `role=\"region\"` (label required), `role=\"toolbar\"`",
+    "Form validation in the config editor: `aria-invalid`, `aria-errormessage`, `aria-describedby`, `aria-required`, `aria-disabled`",
+    "Hiding decorative content: `aria-hidden=\"true\"` (never on the root element)",
+    "Optional, 1.3 draft only: `element.ariaNotify(announcement, { priority: \"normal\" | \"high\" })` behind feature detection",
+    "Reflected properties when set from script: `ariaLabel`, `ariaLive` and the rest of ARIAMixin",
+    "Reference documents: APG patterns (tabs, tree view, modal dialog, alert) and ARIA in HTML for which roles are allowed on which elements"
+  ],
+  "pitfalls": [
+    "ARIA adds semantics only, not behaviour: a role does not give keyboard handling or styling, so every custom tab, tree and dialog needs scripted keyboard and focus management.",
+    "The APG warns that incorrect ARIA \"misrepresents visual experiences, with potentially devastating effects\"; wrong ARIA is worse than none.",
+    "A live region must exist, empty, before its content changes; a region inserted together with its content may not be announced.",
+    "`role=\"alert\"` is implicitly assertive and atomic, so using it for routine progress events interrupts the user constantly; alerts must not move focus and should not disappear automatically.",
+    "`role=\"status\"` is implicitly atomic, so the whole region is re-read on each change; keep status regions short.",
+    "MDN recommends adding a redundant `aria-live=\"polite\"` to `role=\"log\"` for compatibility.",
+    "`aria-modal=\"true\"` can hide everything outside the dialog from some assistive technologies; use it only when outside content is truly inert and obscured, and never place the dialog inside an `aria-hidden=\"true\"` ancestor.",
+    "Deprecated: `aria-grabbed` and `aria-dropeffect` (since ARIA 1.1), the `directory` role, and `aria-haspopup`, `aria-invalid` and `aria-errormessage` as global attributes (since ARIA 1.2); use the last three only on roles that support them.",
+    "`aria-label` and `aria-labelledby` are prohibited on some roles (for example `caption` and `code`); do not label arbitrary elements.",
+    "Do not build against 1.3 draft behaviour: its change log includes \"aria-atomic has no default\", \"Change aria-errormessage to ID reference list\", `aria-hidden=\"false\"` becoming a synonym of undefined, `role=image` as a synonym of `img`, and new roles; drafts can change.",
+    "`ariaNotify()` is not in the 1.2 Recommendation; it shipped in Chromium only in late 2025 and ordering is not guaranteed across screen readers, so availability depends on the webview engine version.",
+    "Engine support differs by stack and OS: Electron bundles Chromium, while Tauri uses the system webview (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux), so ARIA and `ariaNotify` support can vary per OS under Tauri [uncertain: not verified in this research].",
+    "APG examples are not guaranteed to work with every browser and assistive technology combination, and the APG does not say which examples work on touch.",
+    "Redundant ARIA (a role equal to the element's implicit role) is NOT RECOMMENDED by ARIA in HTML, and conflicting ARIA is a MUST NOT.",
+    "Evidence limit: the w3.org pages themselves could not be opened, so exact wording of the published 1.2 Recommendation should be re-checked before the spec quotes it verbatim."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

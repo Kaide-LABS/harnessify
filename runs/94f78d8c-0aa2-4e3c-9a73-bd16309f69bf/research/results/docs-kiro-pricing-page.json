@@ -1,0 +1,112 @@
+{
+  "summary": "[uncertain] I could not open any page in this session: every fetch of kiro.dev (and of every other host tried) was refused by the session proxy, so everything below comes from search-engine extracts of the official pages, not from pages I read. Those extracts say the Kiro pricing page (kiro.dev/pricing) is an unversioned web page listing Free (50 credits), Pro $20 (1,000), Pro+ $40 (2,000), Pro Max $100 (5,000) and Power $200 (10,000) per user per month, with prepaid add-on credits at $0.04 each. For this build the page matters in two ways: per-model credit multipliers (Auto is the 1.0x baseline) and the third-party-harness clause, which the extracts place on kiro.dev/faq and kiro.dev/docs/billing/related-questions rather than on the pricing page. Because nothing was read directly, the research stage did NOT confirm the Kiro terms caveat; the spec must keep the attached CLI spec's wording and mark it unverified against Kiro's own pages (criterion 25).",
+  "key_findings": [
+    "[uncertain] Access failure: about 20 fetch attempts were refused by the proxy (kiro.dev pricing, billing, FAQ, the AWS blog, third-party guides, even example.com); web.archive.org is blocked by the tool and one GitHub issue returned HTTP 403. No fact below was read from an opened page.",
+    "[uncertain] Plans per search extracts of kiro.dev/pricing: Free $0 with 50 credits; Pro $20 with 1,000; Pro+ $40 with 2,000; Pro Max $100 with 5,000; Power $200 with 10,000, all per user per month. Enterprise is billed through AWS.",
+    "[uncertain] Add-on credits cost $0.04 each on paid plans; packs run from $5 (125 credits) to $100, with at most 5 packs held at once. They are used only after plan credits run out and expire 12 months after purchase. Free cannot buy them; monthly plan credits do not roll over.",
+    "[uncertain] A Kiro changelog entry dated 1 July 2026 says add-on credits replaced the earlier month-end overage model for individual paid plans. Enterprise plans keep pay-per-use overage.",
+    "[uncertain] A Kiro blog post says that from 1 November 2026 a first upgrade from Free gets the rest of that month free plus 500 trial credits usable for 12 months, and that plan fees and credits are prorated on mid-month upgrades.",
+    "[uncertain] Credit multipliers per extracts of kiro.dev/docs/models/available-models: Auto 1.0x (baseline), Claude Sonnet 5.5 1.3x, Claude Opus 5 2.2x, Claude Opus 5.5 2.0x. The docs reportedly warn that models with the same multiplier do not necessarily use the same credits per task.",
+    "[uncertain] Harness clause as returned by search for kiro.dev/faq and kiro.dev/docs/billing/related-questions: \"Use through third-party automation harnesses (such as OpenClaw) that route requests outside of Kiro's native interfaces is not permitted.\" This is a search extract, not a verified quote.",
+    "[uncertain] Permitted surfaces per the same extracts: Kiro IDE, Kiro CLI, Kiro Web, Kiro for iOS and Android apps, Kiro Crew, ACP-compatible IDEs, and automation in software development (for example reviews during CI/CD). No extract defined \"native interfaces\", so it is unclear whether a harness that spawns the real Kiro CLI is covered by the ban.",
+    "[uncertain] Kiro CLI: `/usage` shows usage and remaining credits, adds credits used in the session from CLI 3.1.0, and prints the full breakdown in non-interactive runs. Headless use is `KIRO_API_KEY` with `kiro-cli chat --no-interactive \"prompt\"`; a browser login from `kiro-cli login` takes precedence over the key.",
+    "[uncertain] An aws-samples setup note tied to kiro-cli 2.18.1 says `kiro-cli chat --list-models --format json` (login required) returns the managed models with a per-model `rate_multiplier`, and `--model <MODEL>` selects one. I found no official kiro.dev reference for these flags."
+  ],
+  "recommendations": [
+    "Keep the Kiro terms caveat exactly as worded in the attached CLI spec and mark it \"unverified against Kiro's own pages\"; this research did not confirm it by direct read.",
+    "Have a person open kiro.dev/faq and kiro.dev/docs/billing/related-questions before the spec is treated as final, and record the date read; only then drop the unverified marking.",
+    "Do not put Kiro prices, credit allowances or multipliers into the spec as fixed facts. If mentioned at all, label them \"as reported December 2026, unverified\" and link to kiro.dev/pricing.",
+    "State that credit multipliers and model flags shown in the app come from the harnessify engine's own output as the attached documents describe it. Do not describe any Kiro CLI flag (`--list-models`, `rate_multiplier`, `/usage`) as something the engine uses unless an attached document says so; otherwise put it in the engine-gaps list.",
+    "Keep Kiro as an opt-in provider in the providers and models section, with the terms caveat shown next to the opt-in control and the user's explicit acknowledgement required.",
+    "Do not claim that Harnessify's use of Kiro CLI is permitted or prohibited by Kiro's terms. Present it as an open question the user must check against Kiro's current pages.",
+    "For token and credit usage in live progress, cite the attached engine document for the data source; do not promise a live Kiro credit balance unless an attached document says the engine exposes one."
+  ],
+  "as_of": "2 December 2026, from search-engine extracts only [uncertain]; no page was opened, so page dates are unconfirmed.",
+  "sources": [
+    {
+      "title": "Pricing - Kiro",
+      "url": "https://kiro.dev/pricing/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED (proxy refused the fetch). Search extract, not a verified quote: Pro, Pro+, Pro Max and Power at $20, $40, $100 and $200 per user per month with 1,000, 2,000, 5,000 and 10,000 credits; add-on credits $0.04 each."
+    },
+    {
+      "title": "Related questions - Billing - Docs - Kiro",
+      "url": "https://kiro.dev/docs/billing/related-questions/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED. Search extract: \"Use through third-party automation harnesses (such as OpenClaw) that route requests outside of Kiro's native interfaces is not permitted.\""
+    },
+    {
+      "title": "FAQs - Kiro",
+      "url": "https://kiro.dev/faq/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED. Search extract: subscriptions can be used with Kiro IDE, Kiro CLI, Kiro Web, Kiro for iOS and Android apps, Kiro Crew, ACP compatible IDEs, and automation in software development (ex: reviews during CI/CD)."
+    },
+    {
+      "title": "Purchasing add-on credits - Billing - Docs - Kiro",
+      "url": "https://kiro.dev/docs/billing/add-on-credits/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED. Search extract: minimum purchase $5 (125 credits), maximum $100 per pack, up to 5 packs; unused add-on credits expire 12 months after purchase."
+    },
+    {
+      "title": "Add-on credits for individual plans (Kiro changelog)",
+      "url": "https://kiro.dev/changelog/general/add-on-credits/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED. Search extract: \"Add-on credits replace the previous overage model with a prepaid approach that gives you full control over spending.\""
+    },
+    {
+      "title": "Kiro's new free trial gives you 500 extra credits - Kiro",
+      "url": "https://kiro.dev/blog/kiros-new-free-trial-gives-you-500-extra-credits/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED. Search extract: \"starting on November 1, we're changing how the Kiro free trial works. If you upgrade to Pro for the first time, the rest of that month is on us.\""
+    },
+    {
+      "title": "Available models - Models - Docs - Kiro",
+      "url": "https://kiro.dev/docs/models/available-models/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED. Search extract: \"Cost is relative to Auto (1.0x baseline)\"; Claude Sonnet 5.5 has a 1.3x Kiro credit multiplier."
+    },
+    {
+      "title": "Slash commands - Commands and Reference - Docs - Kiro",
+      "url": "https://kiro.dev/docs/reference/slash-commands/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED. Search extract: in non-interactive runs, /usage prints the full usage breakdown instead of a one-line summary."
+    },
+    {
+      "title": "Authentication - Get Started - Docs - Kiro",
+      "url": "https://kiro.dev/docs/getting-started/authentication/",
+      "type": "official-docs",
+      "quote": "[uncertain] NOT OPENED. Search extract: set KIRO_API_KEY and run kiro-cli chat --no-interactive \"your prompt here\"; the browser session from kiro-cli login takes precedence."
+    },
+    {
+      "title": "aws-samples/sample-agentic-coding-harness-benchmarks: docs/kiro-cli-setup.md",
+      "url": "https://github.com/aws-samples/sample-agentic-coding-harness-benchmarks/blob/main/docs/kiro-cli-setup.md",
+      "type": "repo",
+      "quote": "[uncertain] NOT OPENED. Search extract: kiro-cli chat --list-models --format json (requires login) returns the managed models and a per-model rate_multiplier; tied to kiro-cli 2.18.1."
+    }
+  ],
+  "current_version": "[uncertain] Not versioned: kiro.dev/pricing is a live web page. Latest dated changes found in search extracts are the 1 July 2026 switch to add-on credits and the 1 November 2026 free-trial change; neither was confirmed by opening the page.",
+  "api_surface": [
+    "[uncertain] None from the pricing page itself: it is a reference web page with no install step and no API. The build only links to https://kiro.dev/pricing/ and to the terms pages https://kiro.dev/faq/ and https://kiro.dev/docs/billing/related-questions/.",
+    "[uncertain] Kiro CLI `/usage` reports credits used and remaining. Describe it in the spec only if an attached engine document says harnessify reads it.",
+    "[uncertain] `kiro-cli chat --list-models --format json` reportedly returns a per-model `rate_multiplier`, and `--model <MODEL>` selects a model. This is third-party sourced and tied to kiro-cli 2.18.1; treat it as an engine-gap candidate, not an engine fact.",
+    "[uncertain] Headless sign-in: `KIRO_API_KEY` with `kiro-cli chat --no-interactive`. It is relevant to sign-in checks only if the attached documents describe it."
+  ],
+  "pitfalls": [
+    "[uncertain] The research could not open kiro.dev at all, so the Kiro terms caveat remains unconfirmed; treating search extracts as confirmation would breach criterion 25.",
+    "[uncertain] Billing model changed on 1 July 2026: month-end overage for individual plans was replaced by prepaid add-on credits. Older official pages still describe overage, so the pages disagree with each other.",
+    "[uncertain] The billing docs' tier table reportedly omits Pro Max while the pricing page lists it. The plan line-up has changed several times since August 2025.",
+    "[uncertain] Multipliers change with model releases (Opus 5 at 2.2x, Opus 5.5 at 2.0x), and the same multiplier does not mean the same credits per task; a hardcoded table in the spec would go stale.",
+    "[uncertain] \"Native interfaces\" is not defined in any extract found, so whether a harness that drives the real Kiro CLI falls under the ban is unclear. A related GitHub issue reportedly says the official answer \"seems to be no\" for third-party harness use, with no enforcement seen.",
+    "[uncertain] API-key headless sign-in is reportedly limited to Pro, Pro+ and Power subscribers per the CLI 2.0 changelog, and a browser login overrides the key; a sign-in check may therefore read differently per plan.",
+    "[uncertain] One older Kiro CLI page reportedly describes `/usage` as showing context-window usage rather than credits, so its output differs by CLI version."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "as_of",
+    "sources",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

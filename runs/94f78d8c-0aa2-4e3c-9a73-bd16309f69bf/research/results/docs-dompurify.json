@@ -1,0 +1,111 @@
+{
+  "summary": "DOMPurify (cure53) is at stable version 3.5.1, published to npm on 2026-12-02, with 3.5.0 published on 2026-11-22; the official documentation is the repository README plus the Security Goals & Threat Model wiki page and SECURITY.md. It is installed with `npm install dompurify`, ships its own TypeScript declarations, and is called as `DOMPurify.sanitize(dirty, config)`, which returns a clean HTML string by default. For the Harnessify desktop spec, it should run in the app's renderer (a real browser DOM in either Tauri or Electron), sanitising string input straight before the HTML sink, using an HTML-only profile and a narrowed URI allow-list. The main pitfalls from the last two years are a steady run of security-relevant patch releases (seventeen 3.4.x/3.5.x releases since June 2026), repeated hardening of IN_PLACE, DOM-node input, custom elements and SAFE_FOR_TEMPLATES, and documented non-goals: it is not a CSS sanitiser and does not stop external resource requests. Only the latest release is supported, so the spec should require staying on the current version, not a fixed old pin.",
+  "key_findings": [
+    "Current stable version is 3.5.1: npm dist-tags show {\"latest\":\"3.5.1\"}, the README says the project \"has reached version v3.5.1\", and the repo package.json on main says 3.5.1.",
+    "npm publish dates (registry `time` object): 3.2.0 on 2024-11-11, 3.2.4 on 2025-01-30, 3.3.0 on 2025-10-13, 3.3.2 on 2026-03-05, 3.4.0 on 2026-04-14, 3.4.13 on 2026-08-03, 3.4.16 on 2026-09-23, 3.4.18 on 2026-11-14, 3.5.0 on 2026-11-22, 3.5.1 on 2026-12-02.",
+    "Release cadence is high: 21 releases between 3.4.0 (2026-04-14) and 3.5.1 (2026-12-02).",
+    "Install: `npm install dompurify`; browser bundles are `dist/purify.js` and `dist/purify.min.js`; ESM usage is `import DOMPurify from 'dompurify'` then `DOMPurify.sanitize(dirty)`.",
+    "Package 3.5.1 ships its own types: `types` is `./dist/purify.cjs.d.ts`, the ESM export uses `./dist/purify.es.d.mts`, and the only dependency is `@types/trusted-types ^2.0.7`. A separate @types/dompurify package is not needed. The exact version where built-in types first shipped is 3.2.0 [uncertain].",
+    "Licence is dual `(MPL-2.0 OR Apache-2.0)` per the npm registry and package.json.",
+    "Default output is a string; by default HTML, SVG and MathML are all allowed, and `USE_PROFILES: { html: true }` restricts output to HTML only.",
+    "`USE_PROFILES` overrides `ALLOWED_TAGS` and `ALLOWED_ATTR`; the README warns not to combine them.",
+    "Default URI allow-list covers (protocol-)relative URLs, http, https, ftp, ftps, tel, mailto and further schemes; `ALLOWED_URI_REGEXP` narrows it and `ALLOW_UNKNOWN_PROTOCOLS` is off by default.",
+    "`ALLOW_DATA_ATTR` and `ALLOW_ARIA_ATTR` default to true, so ARIA attributes survive sanitisation, which matters for the accessibility section.",
+    "Documented hook names: beforeSanitizeElements, uponSanitizeElement, afterSanitizeElements, beforeSanitizeAttributes, uponSanitizeAttribute, afterSanitizeAttributes, beforeSanitizeShadowDOM, uponSanitizeShadowNode, afterSanitizeShadowDOM.",
+    "Node usage needs a DOM: `createDOMPurify(window)` with a jsdom window. The README says tests run on Node.js v20, v22, v24 and v26 with jsdom; package.json devDependency is jsdom ^29.1.1 and devEngines is Node >=20.",
+    "The README says happy-dom is \"not considered safe at this point\" and that combining it with DOMPurify \"will likely lead to XSS\".",
+    "SECURITY.md states supported versions are \"Always the latest release\"; releases are Sigstore-signed and git tags are GPG-signed, and npm publishing is done manually by the maintainer.",
+    "The threat model lists non-goals: not a CSS sanitiser, does not reliably stop HTML that requests external resources, does not protect when output is moved to a different markup context, does not sanitise closed shadow roots, and does not protect against framework script gadgets.",
+    "2026 CVEs reported by third-party trackers, seen in search results only and not opened: CVE-2026-0540 (XSS, fixed in 3.3.2), CVE-2026-41239 (SAFE_FOR_TEMPLATES bypass in RETURN_DOM mode, fixed in 3.4.0), GHSA-v9jr-rg53-9pgp (custom element handling, fixed in 3.4.0), CVE-2026-49459 (IN_PLACE clobbered root element), CVE-2026-109344 (IN_PLACE XSS in 3.4.13 to before 3.4.16) [uncertain]."
+  ],
+  "recommendations": [
+    "Name DOMPurify 3.5.1 or newer as the sanitiser in the safe-rendering section, with a rule to track the latest release, because upstream supports only the latest release and shipped many security-relevant patches in 2026.",
+    "Specify that sanitising happens in the renderer process against the real browser DOM (WebView2/WKWebView/WebKitGTK under Tauri, Chromium under Electron), not in a Node process with jsdom, and never with happy-dom.",
+    "Specify string input and string output only: `DOMPurify.sanitize(html, config)` called immediately before the HTML sink. Avoid `IN_PLACE`, DOM-node input, `RETURN_DOM`, `SAFE_FOR_TEMPLATES` and `CUSTOM_ELEMENT_HANDLING`, which are where most 2026 hardening fixes and best-effort caveats sit.",
+    "Specify an HTML-only profile (`USE_PROFILES: { html: true }`) so SVG and MathML are dropped, and do not combine it with `ALLOWED_TAGS`/`ALLOWED_ATTR`; tighten with `FORBID_TAGS`/`FORBID_ATTR` (for example style, form, input, img if remote images are unwanted).",
+    "Narrow `ALLOWED_URI_REGEXP` to the schemes the app needs (for example https and mailto) and keep `ALLOW_UNKNOWN_PROTOCOLS` off; route link clicks through the shell's external-open handler instead of in-app navigation.",
+    "Because DOMPurify does not stop external resource requests or sanitise CSS, pair it with a strict Content-Security-Policy (no remote img/style/font/connect) and forbid `style` elements and attributes; this also backs the no-telemetry-by-default requirement, since rendered engine output cannot fetch tracking pixels.",
+    "State that sanitised output must not be modified or re-processed by another library afterwards, and that the pipeline order is Markdown-to-HTML first, DOMPurify last.",
+    "Render engine text that is not meant to be rich (event log lines, file paths, model names, warnings, diffs) as plain text nodes, and reserve DOMPurify for Markdown artifacts such as the research report, spec, decisions and handoffs.",
+    "If hooks are used (for example to add rel=\"noopener noreferrer\" to links), make changes in `uponSanitizeAttribute` via `hookEvent.attrValue`, not in `afterSanitize*` hooks, whose writes are not re-checked.",
+    "Pass config per call or call `setConfig` once at start-up, not both: once `setConfig` is set, options passed to `sanitize` are ignored.",
+    "Do not use `DOMPurify.removed` for security decisions; it may be used only for a non-critical 'content was cleaned' notice.",
+    "Optionally enable Trusted Types in the renderer CSP with `RETURN_TRUSTED_TYPE`; do not pass a policy that wraps DOMPurify back as `TRUSTED_TYPES_POLICY`.",
+    "Do not add @types/dompurify; the package ships its own declarations."
+  ],
+  "as_of": "2026-12-02 (DOMPurify 3.5.1, published to npm 2026-12-02T11:06:40Z)",
+  "sources": [
+    {
+      "title": "DOMPurify README (cure53/DOMPurify, main branch)",
+      "url": "https://raw.githubusercontent.com/cure53/DOMPurify/main/README.md",
+      "type": "official-docs",
+      "quote": "if you first sanitize HTML and then modify it afterwards, you might easily void the effects of sanitization."
+    },
+    {
+      "title": "DOMPurify wiki: Security Goals & Threat Model",
+      "url": "https://raw.githubusercontent.com/wiki/cure53/DOMPurify/Security-Goals-&-Threat-Model.md",
+      "type": "official-docs",
+      "quote": "DOMPurify will NOT reliably stop HTML that requests external resources"
+    },
+    {
+      "title": "DOMPurify SECURITY.md (cure53/DOMPurify, main branch)",
+      "url": "https://raw.githubusercontent.com/cure53/DOMPurify/main/SECURITY.md",
+      "type": "official-docs",
+      "quote": "Always the latest release."
+    },
+    {
+      "title": "DOMPurify package.json (cure53/DOMPurify, main branch)",
+      "url": "https://raw.githubusercontent.com/cure53/DOMPurify/main/package.json",
+      "type": "repo",
+      "quote": "version 3.5.1; devEngines Node.js >=20; devDependency jsdom ^29.1.1; license (MPL-2.0 OR Apache-2.0)"
+    },
+    {
+      "title": "npm registry: dompurify latest version metadata",
+      "url": "https://registry.npmjs.org/dompurify/latest",
+      "type": "other",
+      "quote": "\"version\": \"3.5.1\" ... \"types\": \"./dist/purify.cjs.d.ts\" ... \"license\": \"(MPL-2.0 OR Apache-2.0)\""
+    },
+    {
+      "title": "npm registry: dompurify full package document (dist-tags and publish times)",
+      "url": "https://registry.npmjs.org/dompurify",
+      "type": "other",
+      "quote": "dist-tags: {\"latest\":\"3.5.1\"}; time: 3.5.0: 2026-11-22T14:32:04.961Z, 3.5.1: 2026-12-02T11:06:40.950Z"
+    }
+  ],
+  "current_version": "3.5.1 (npm dist-tag latest, published 2026-12-02; 3.5.0 published 2026-11-22)",
+  "api_surface": [
+    "npm install dompurify",
+    "import DOMPurify from 'dompurify'",
+    "DOMPurify.sanitize(dirty: string, config?) -> string (default return type)",
+    "Config: USE_PROFILES: { html: true }",
+    "Config: FORBID_TAGS, FORBID_ATTR",
+    "Config: ALLOWED_URI_REGEXP (ALLOW_UNKNOWN_PROTOCOLS left at its default of off)",
+    "Config: ALLOW_ARIA_ATTR (default true, keep), ALLOW_DATA_ATTR (default true, consider false)",
+    "Config: SANITIZE_DOM (default on, keep), SANITIZE_NAMED_PROPS (optional extra DOM-clobbering isolation)",
+    "Config: RETURN_TRUSTED_TYPE and TRUSTED_TYPES_POLICY (optional, if the renderer CSP enforces Trusted Types)",
+    "DOMPurify.addHook('uponSanitizeAttribute' | 'afterSanitizeAttributes', fn) for link hardening",
+    "DOMPurify.setConfig(config) / DOMPurify.clearConfig() for one app-wide configuration",
+    "DOMPurify.isSupported (fail closed to plain-text rendering if false)",
+    "DOMPurify.removed (non-security 'content was cleaned' notice only)",
+    "Not to be used by this build: IN_PLACE, RETURN_DOM, RETURN_DOM_FRAGMENT, SAFE_FOR_TEMPLATES, CUSTOM_ELEMENT_HANDLING, ADD_TAGS/ADD_ATTR, jsdom-based createDOMPurify(window)"
+  ],
+  "pitfalls": [
+    "Only the latest release is supported (SECURITY.md); 21 releases shipped between 2026-04-14 and 2026-12-02, so an old pin goes stale quickly.",
+    "3.5.0 behaviour changes documented in the README: a custom-element name inside SVG or MathML is now removed; two more DOM-built tree shapes are removed; nested `DOMPurify.sanitize()` calls inside hooks now restore the outer configuration (before 3.5.0 a nested call replaced the outer configuration for the rest of the pass); removing several attributes in `uponSanitizeAttribute` could make `sanitize()` throw before 3.5.0.",
+    "IN_PLACE and DOM-node input were hardened repeatedly (README cites 3.4.13 and 3.4.14); the root node must be an allowed tag and not DOM-clobbered, and DOMPurify cannot undo engine mutations that fired before `sanitize()` was called.",
+    "`afterSanitize*` hooks run after validation and what they write is not re-checked.",
+    "Since 3.4.12, elements admitted via `CUSTOM_ELEMENT_HANDLING.tagNameCheck` go through `afterSanitizeElements`, which can change hook behaviour for apps that allow custom elements.",
+    "`SAFE_FOR_TEMPLATES` is guaranteed only for string input and only for `{{ }}`, `${ }` and `<% %>`; the README calls it not recommended for production.",
+    "`USE_PROFILES` overrides `ALLOWED_TAGS` and `ALLOWED_ATTR`; once `setConfig` is called, per-call options to `sanitize` are ignored.",
+    "Defaults allow SVG and MathML as well as HTML, plus data-* attributes; widening allow-lists (`ADD_TAGS`, `ADD_ATTR`, `ALLOWED_URI_REGEXP`) is where upstream says most application-specific bypasses originate.",
+    "Not a CSS sanitiser and does not block external resource loads (tracking pixels), so CSP is still required; output is safe only for the HTML context it was sanitised for.",
+    "Server-side use depends on a current jsdom (README cites XSS vectors in jsdom v19.0.0 fixed in v20.0.0); happy-dom is documented as unsafe.",
+    "Trusted Types: passing a policy that wraps DOMPurify back as `TRUSTED_TYPES_POLICY` now throws a TypeError to prevent infinite recursion; creating your own policy with DOMPurify requires `RETURN_TRUSTED_TYPE: false`.",
+    "2026 advisories reported by third-party trackers and not opened directly: CVE-2026-0540 (fixed 3.3.2), CVE-2026-41239 and GHSA-v9jr-rg53-9pgp (fixed 3.4.0), CVE-2026-49459 and CVE-2026-109344 (IN_PLACE issues, the latter fixed in 3.4.16) [uncertain].",
+    "Official GitHub release notes could not be opened (github.com returned 403), so per-release change details beyond what the README states, including a reported statement that no further 3.4.x releases are planned, are [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

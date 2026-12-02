@@ -1,0 +1,61 @@
+{
+  "queries": [
+    "tauri desktop app node sidecar spawn cli json events",
+    "electron desktop app wrapping coding agent cli jsonl event log",
+    "open source desktop gui for claude code cli",
+    "opencode desktop app tauri",
+    "codex cli desktop gui open source",
+    "multi-agent git worktree parallel agents desktop app",
+    "tauri updater github releases signed update example",
+    "kiro hooks steering specs example repository .kiro"
+  ],
+  "repos": [
+    {
+      "fullName": "Yotech-AI/hersir",
+      "description": "Desktop app where AI coding agents work your kanban board in parallel on Claude Code, Codex CLI or Gemini CLI: a Team Lead you chat with, builders, QA, DevOps and roles you add, like Design or R&D. Each card gets its own git worktree. Built-in editor and terminal. Free and open source.",
+      "stars": 5,
+      "language": "Rust",
+      "url": "https://github.com/Yotech-AI/hersir",
+      "updatedAt": "2026-11-28T06:55:03Z",
+      "license": "Apache-2.0",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "Advance-Labs/ninebrains",
+      "description": "Run Claude Code and Codex agents in parallel, each in its own git worktree, with a central Brain and verification gates. Free, open-source desktop app for macOS, Windows and Linux.",
+      "stars": 3,
+      "language": "TypeScript",
+      "url": "https://github.com/Advance-Labs/ninebrains",
+      "updatedAt": "2026-11-13T04:37:35Z",
+      "license": "Apache-2.0",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "hermes-hq/hermes-ide",
+      "description": "One console for every coding agent. Claude Code, Codex, Copilot, OpenCode and any CLI run in their own terminal, each task on its own branch, with one inbox for agents waiting on you. Free desktop app for macOS, Windows and Linux.",
+      "stars": 363,
+      "language": "TypeScript",
+      "url": "https://github.com/hermes-hq/hermes-ide",
+      "updatedAt": "2026-12-01T07:40:41Z",
+      "license": "NOASSERTION",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    }
+  ],
+  "summary": "**Evidence limit:** all three READMEs were unavailable, so this rests on one-line descriptions, primary language and licence only. Treat every pattern as an idea to verify, not a confirmed implementation; I did not inspect any code.\n\n## Patterns worth reusing (ideas only)\n\n- **Yotech-AI/hersir (Rust, Apache-2.0)**\n  - One git worktree per work card is a good mental model for the parallel build swarm views: one lane per seat, each with its own diff.\n  - Named roles (lead, builders, QA) map onto builder and reviewer seats.\n  - The Rust primary language suggests a Tauri-style shell driving external CLIs. That is weak supporting evidence for a Rust shell over a Node engine, not proof.\n- **Advance-Labs/ninebrains (TypeScript, Apache-2.0)**\n  - \"Verification gates\" between parallel agents and a central coordinator parallel the reviewer verdicts and continuity checks. Show gate status as a first-class UI state, not buried in logs.\n  - It ships on Windows, macOS and Linux from a TypeScript codebase, which shows the three-platform target is realistic.\n- **hermes-hq/hermes-ide (TypeScript, 363 stars)**\n  - \"One inbox for agents waiting on you\" is the strongest idea here. Adapt it as a single \"needs you\" surface for the one approval gate and for notifications.\n  - It treats providers uniformly as \"any CLI\", which is useful framing for the five-provider seat editor.\n\n## What not to copy\n\n- **Embedded terminals and editors (hersir, hermes-ide):** raw terminal output conflicts with safe rendering of untrusted text, and both are out of scope. Render the engine's structured events instead.\n- **Chat-with-a-lead or kanban as the main loop (hersir):** Harnessify has exactly one approval gate, so do not import multi-step human interaction.\n- **Their orchestration logic (all three):** the harnessify CLI is the engine, and the app must not re-implement worktree or agent management.\n- **Any feature inferred from these repos as an engine capability:** engine claims must cite the attached documents or go in the engine-gaps list.\n\n## Licences\n\n- **hersir, ninebrains:** Apache-2.0 is permissive, but copying code requires keeping the licence and notices. Moot here, since the deliverable is a spec only.\n- **hermes-ide:** NOASSERTION means no detected licence, so treat it as all rights reserved. Borrow ideas only and copy no code or text.",
+  "notes": [
+    "The GitHub token (OSA_GITHUB_TOKEN or GITHUB_TOKEN) was rejected (HTTP 401 Bad credentials), so the lookup continued unauthenticated with the lower limits. Replace or unset the token.",
+    "No repositories matched \"tauri desktop app node sidecar spawn cli json events\"; retried as \"tauri desktop app\".",
+    "No repositories matched \"electron desktop app wrapping coding agent cli jsonl event log\"; retried as \"electron desktop app\".",
+    "Only weak matches for \"open source desktop gui for claude code cli\"; also tried \"open source desktop\".",
+    "Only weak matches for \"codex cli desktop gui open source\"; also tried \"codex cli desktop\".",
+    "No repositories matched \"tauri updater github releases signed update example\"; retried as \"tauri updater github\".",
+    "No repositories matched \"kiro hooks steering specs example repository .kiro\"; retried as \"kiro hooks steering\"."
+  ],
+  "problems": [
+    "search \"tauri updater github\": HTTP 403 (rate limited)",
+    "search \"kiro hooks steering\": HTTP 403 (rate limited)"
+  ]
+}

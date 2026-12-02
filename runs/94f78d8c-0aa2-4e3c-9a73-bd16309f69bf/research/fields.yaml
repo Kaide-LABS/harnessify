@@ -1,0 +1,413 @@
+# OSA research field schema -- every item result must cover these fields.
+common:
+  - name: "summary"
+    description: "2-5 sentences answering the item's question for THIS build."
+    type: "string"
+    required: true
+  - name: "key_findings"
+    description: "Concrete, verifiable findings (versions, signatures, limits, dates)."
+    type: "string[]"
+    required: true
+  - name: "recommendations"
+    description: "What the build should do, and what it should avoid."
+    type: "string[]"
+    required: true
+  - name: "as_of"
+    description: "The date or version the information is current as of."
+    type: "string"
+    required: true
+  - name: "sources"
+    description: "Every source relied on: title, url, type (official-docs|paper|repo|article|forum|other), and a short supporting quote."
+    type: "sources"
+    required: true
+byItem:
+  docs-tauri:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-electron:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-node-js:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-typescript:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-model-context-protocol:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-kiro-ide:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-kiro-cli:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-kiro-specs:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-kiro-steering:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-kiro-hooks:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-kiro-powers:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-kiro-pricing-page:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-claude-code:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-codex-cli:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-opencode:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-antigravity:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-microsoft-webview2:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-webkitgtk:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-electron-builder:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-electron-updater:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-tauri-updater-plugin:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-tauri-shell-and-sidecar-plugin:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-microsoft-code-signing-trusted-signing-and-smartsc:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-apple-notarization:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-wcag-2-2:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-wai-aria:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-content-security-policy:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-dompurify:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-github-releases:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true
+  docs-devpost-kiroween-2026-official-rules:
+    - name: "current_version"
+      description: "The current stable version of the library/framework/API."
+      type: "string"
+      required: true
+    - name: "api_surface"
+      description: "The commands/functions/endpoints/config this build will actually use."
+      type: "string[]"
+      required: true
+    - name: "pitfalls"
+      description: "Breaking changes, deprecations and known gotchas in the research time range."
+      type: "string[]"
+      required: true

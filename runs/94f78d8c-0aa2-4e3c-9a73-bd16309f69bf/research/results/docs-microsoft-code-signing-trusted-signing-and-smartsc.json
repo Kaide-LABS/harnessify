@@ -1,0 +1,160 @@
+{
+  "summary": "Microsoft's managed code-signing service is now called Azure Artifact Signing; it was formerly Trusted Signing, and the Microsoft Learn docs live under /azure/artifact-signing. It is a non-versioned Azure service enabled by registering the Microsoft.CodeSigning resource provider, creating an account (Basic or Premium), passing identity validation in the Azure portal, and creating a Public Trust certificate profile. Signing runs on Windows through SignTool with the Artifact Signing dlib and a metadata.json file, or through the azure/artifact-signing-action@v2 GitHub Action. Both Tauri (bundle.windows.signCommand) and electron-builder (Azure signing options) wrap that same path. For this Windows-first spec the key point is that no certificate type gives instant SmartScreen trust: EV stopped bypassing SmartScreen in 2024, Artifact Signing builds reputation over time, and only Microsoft Store distribution avoids first-download warnings. Individual developers can only use Public Trust if they are in the United States or Canada, so the spec needs a fallback path.",
+  "key_findings": [
+    "Naming: the service is 'Artifact Signing' in the current Microsoft Learn docs (overview ms.date 01/02/2026). The Tauri docs say it was 'previously called Azure Code Signing/Azure Trusted Signing'. Client tooling was renamed to match: az extension 'artifact-signing', NuGet 'Microsoft.ArtifactSigning.Client', WinGet 'Microsoft.Azure.ArtifactSigningClientTools', GitHub Action 'azure/artifact-signing-action', and roles 'Artifact Signing Identity Verifier' and 'Artifact Signing Certificate Profile Signer'.",
+    "Unchanged identifiers: the Azure resource provider is still 'Microsoft.CodeSigning', the dlib file is still 'Azure.CodeSigning.Dlib.dll', and endpoints are still https://<region>.codesigning.azure.net (for example eus, wus2, weu, neu).",
+    "Eligibility (quickstart, ms.date 05/21/2026): Public Trust is available to organizations in the United States, Canada, European Union, United Kingdom, Australia, New Zealand, Japan, South Korea, Singapore, Switzerland, Norway and Israel. 'Individual developers must be located in the United States or Canada', and the billing account must have Account Type 'Individual'.",
+    "Identity validation can only be completed in the Azure portal, not the Azure CLI. The quickstart says processing 'takes from 1 to 30 business days'. Renewal opens 60 days before expiry and can take 1-20 business days; if it lapses, certificate renewal stops and signing halts.",
+    "Certificates are short-lived: 'Artifact Signing certificates are renewed daily and are valid for only 72 hours' (certificate management page, ms.date 09/30/2026). RFC 3161 timestamping is therefore required in practice; the recommended endpoint is http://timestamp.acs.microsoft.com.",
+    "Keys are held in FIPS 140-3 level 3 HSMs with zero-touch lifecycle management, so no hardware token is needed. The file is hashed locally ('Your file never leaves your endpoint').",
+    "SignTool setup (integrations page, ms.date 05/14/2026): Windows SDK SignTool with the minimum version printed as '10.0.2261.755', the .NET 8.0 Runtime, and the Microsoft.ArtifactSigning.Client dlib (latest on NuGet: 1.0.151). The page states the '20348 Windows SDK version isn't supported with our dlib'.",
+    "Authentication uses DefaultAzureCredential. The signer needs the 'Artifact Signing Certificate Profile Signer' role, and a region/endpoint mismatch 'commonly causes a 403 Forbidden error'.",
+    "GitHub Action: azure/artifact-signing-action@v2 runs only on Windows runners (windows-2022 and windows-2025; Windows Arm is not supported). It recommends OpenID Connect via azure/login.",
+    "SmartScreen (Microsoft Learn, ms.date 05/04/2026): it evaluates publisher reputation and file-hash reputation. 'EV certificates no longer bypass SmartScreen.' With Artifact Signing, 'reputation accumulates over time based on download volume and behavior'. 'Unsigned files must build reputation anew with every update.' There is no manual submission mechanism for consumer endpoints, and building reputation can take several weeks and hundreds of clean installs.",
+    "Smart App Control on Windows 11 'will block execution of unsigned files unless the file has a positive reputation', and it applies to all executables, not only downloaded ones.",
+    "Code signing options (Microsoft Learn, ms.date 04/20/2026): Artifact Signing costs 'Approximately $9.99/month' and is 'Recommended for non-Store distribution'. OV certificates cost $150-300/year and need HSM key storage since June 2023. EV costs $400+/year with the same SmartScreen behaviour as OV since 2024. Microsoft Store distribution shows no warnings. The page points open-source projects to SignPath Foundation for free signing.",
+    "The Artifact Signing FAQ (ms.date 11/17/2026) says it does not issue EV certificates and has no plan to. A custom Common Name or Organization is not supported: the CN is always the validated legal name. Billing is not prorated, and the pricing page says billing starts when the account is created.",
+    "Tauri v2 docs: signing uses bundle.windows.signCommand with the 'artifact-signing-cli' cargo tool and the AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and AZURE_TENANT_ID environment variables. The docs recommend Windows 11 SDK 10.0.26100.0 or later and .NET 8.",
+    "electron-builder (master source): the Azure signing config takes type 'azure', publisherName as a full Distinguished Name, endpoint, certificateProfileName and codeSigningAccountName. The timestamp server defaults to http://timestamp.acs.microsoft.com. The signtool /dlib integration arrived in toolsets.winCodeSign 1.3.0, and the legacy PowerShell integration is deprecated.",
+    "[uncertain] The Azure pricing page could not be opened. Its search-result text gave Basic 5,000 and Premium 100,000 signatures per month, with one and ten certificate profiles of each type respectively. The Premium price was not confirmed.",
+    "[uncertain] The Microsoft blog post announcing general availability and the rename (reported as January 2026) could not be opened; the date comes from a search result only."
+  ],
+  "recommendations": [
+    "In the signing section, name the service 'Azure Artifact Signing (formerly Trusted Signing)' and cite learn.microsoft.com/azure/artifact-signing. Use the new tool names throughout.",
+    "Make Artifact Signing (Public Trust profile, Basic tier) the primary Windows signing path, run in CI on a Windows runner with azure/artifact-signing-action@v2 and OpenID Connect login rather than a stored client secret where possible.",
+    "State eligibility as a precondition: the publisher must be an organization in a supported country or an individual in the United States or Canada. Record a fallback for anyone else: an OV certificate on an HSM or cloud key service, SignPath Foundation for the open-source repo, or Microsoft Store distribution.",
+    "Do not recommend an EV certificate for SmartScreen reasons; Microsoft says the premium is 'no longer justified'.",
+    "Write the SmartScreen expectation honestly: early downloads will show 'Windows protected your PC' with the verified publisher name until reputation builds. Sign every release with the same identity, never modify files after signing, and warn early testers and the demo audience.",
+    "Always timestamp with http://timestamp.acs.microsoft.com using SHA256, because certificates last 72 hours and untimestamped signatures expire with them.",
+    "Start identity validation early (up to 30 business days) and put the renewal window (60 days before expiry) on the release checklist.",
+    "Do not hard-pin the leaf certificate in update verification, because it rotates daily. Verify the updater against the stable publisher subject (the validated legal name) or the updater's own signature scheme.",
+    "For the stack-specific hook, cite Tauri's bundle.windows.signCommand with artifact-signing-cli, or electron-builder's Azure signing options with a full Distinguished Name as publisherName. Check the exact flags against the tool version pinned at build time.",
+    "Keep Azure credentials in CI secrets only; this matches the build's rule that secrets are never displayed.",
+    "Avoid describing unsigned or self-signed installers as acceptable for public release: Smart App Control blocks unsigned files and self-signed certificates block installation for public users."
+  ],
+  "as_of": "2026-12-02 (Microsoft Learn pages dated between 12/30/2025 and 11/17/2026; Microsoft.ArtifactSigning.Client 1.0.151 on NuGet; azure/artifact-signing-action@v2)",
+  "sources": [
+    {
+      "title": "What is Artifact Signing? (Microsoft Learn source, azure-docs)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/overview.md",
+      "type": "official-docs",
+      "quote": "Artifact Signing is a Microsoft fully managed, end-to-end signing solution that simplifies the certificate signing process"
+    },
+    {
+      "title": "Quickstart: Set up Artifact Signing (Microsoft Learn source)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/quickstart.md",
+      "type": "official-docs",
+      "quote": "Individual developers must be located in the United States or Canada."
+    },
+    {
+      "title": "Set up signing integrations to use Artifact Signing (Microsoft Learn source)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/how-to-signing-integrations.md",
+      "type": "official-docs",
+      "quote": "20348 Windows SDK version isn't supported with our dlib"
+    },
+    {
+      "title": "Artifact Signing FAQ (Microsoft Learn source)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/faq.yml",
+      "type": "official-docs",
+      "quote": "No, Artifact Signing doesn't issue Extended Validation (EV) certificates."
+    },
+    {
+      "title": "Artifact Signing certificate management (Microsoft Learn source)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/concept-certificate-management.md",
+      "type": "official-docs",
+      "quote": "Artifact Signing certificates are renewed daily and are valid for only 72 hours."
+    },
+    {
+      "title": "Artifact Signing trust models (Microsoft Learn source)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/concept-trust-models.md",
+      "type": "official-docs",
+      "quote": "Public Trust is one of the two trust models that are provided in Artifact Signing and is the most commonly used model."
+    },
+    {
+      "title": "Renew Artifact Signing identity validation (Microsoft Learn source)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/artifact-signing/how-to-renew-identity-validation.md",
+      "type": "official-docs",
+      "quote": "Failure to renew Identity Validation before the expiration date will stop certificate renewal."
+    },
+    {
+      "title": "SmartScreen reputation for Windows app developers (Microsoft Learn source, windows-dev-docs)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/windows-dev-docs/docs/hub/apps/package-and-deploy/smartscreen-reputation.md",
+      "type": "official-docs",
+      "quote": "EV certificates no longer bypass SmartScreen."
+    },
+    {
+      "title": "Code signing options for Windows app developers (Microsoft Learn source, windows-dev-docs)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/windows-dev-docs/docs/hub/apps/package-and-deploy/code-signing-options.md",
+      "type": "official-docs",
+      "quote": "Paying the EV premium ($400+/year) solely to avoid SmartScreen warnings is no longer justified"
+    },
+    {
+      "title": "Azure/artifact-signing-action README",
+      "url": "https://raw.githubusercontent.com/Azure/artifact-signing-action/main/README.md",
+      "type": "repo",
+      "quote": "uses: azure/artifact-signing-action@v2"
+    },
+    {
+      "title": "NuGet version index for Microsoft.ArtifactSigning.Client",
+      "url": "https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/index.json",
+      "type": "other",
+      "quote": "1.0.151"
+    },
+    {
+      "title": "Tauri v2 docs: Windows Code Signing (docs source)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/windows.mdx",
+      "type": "official-docs",
+      "quote": "artifact-signing-cli -e https://wus2.codesigning.azure.net -a MyAccount -c MyProfile -d MyApp %1"
+    },
+    {
+      "title": "electron-builder winOptions.ts (WindowsAzureSigningConfig)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/src/options/winOptions.ts",
+      "type": "repo",
+      "quote": "The legacy PowerShell integration is deprecated"
+    },
+    {
+      "title": "Electron docs: Code Signing tutorial (source)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/code-signing.md",
+      "type": "official-docs",
+      "quote": "Azure Artifact Signing is currently limited to developers in certain countries."
+    }
+  ],
+  "current_version": "Azure Artifact Signing is a generally available Azure service with no version number (renamed from Trusted Signing; general availability reported as January 2026 [uncertain]). Current client pieces: Microsoft.ArtifactSigning.Client dlib 1.0.151 on NuGet, GitHub Action azure/artifact-signing-action@v2, Azure CLI extension 'artifact-signing', .NET 8.0 Runtime, and Windows SDK SignTool (docs print the minimum as '10.0.2261.755', which is probably a typo for 10.0.22621.755 [uncertain]; Tauri recommends SDK 10.0.26100.0 or later).",
+  "api_surface": [
+    "az provider register --namespace \"Microsoft.CodeSigning\"",
+    "az extension add --name artifact-signing",
+    "az artifact-signing create -n <Account> -l <region> -g <ResourceGroup> --sku Basic",
+    "az artifact-signing certificate-profile create -g <ResourceGroup> --account-name <Account> -n <Profile> --profile-type PublicTrust --identity-validation-id <guid>",
+    "Azure portal only: identity validation request and renewal (needs the 'Artifact Signing Identity Verifier' role)",
+    "Role assignment: 'Artifact Signing Certificate Profile Signer' on the certificate profile for the CI identity",
+    "winget install -e --id Microsoft.Azure.ArtifactSigningClientTools (or nuget install Microsoft.ArtifactSigning.Client -x)",
+    "metadata.json: { \"Endpoint\": \"https://<region>.codesigning.azure.net\", \"CodeSigningAccountName\": \"...\", \"CertificateProfileName\": \"...\", optional \"CorrelationId\", optional \"ExcludeCredentials\": [...] }",
+    "signtool.exe sign /v /debug /fd SHA256 /tr \"http://timestamp.acs.microsoft.com\" /td SHA256 /dlib \"<dlib folder>\\x64\\Azure.CodeSigning.Dlib.dll\" /dmdf \"<path>\\metadata.json\" <file>",
+    "GitHub Actions: azure/login@v3 with OpenID Connect, then azure/artifact-signing-action@v2 with endpoint, signing-account-name, certificate-profile-name, files-folder, files-folder-filter, file-digest: SHA256, timestamp-rfc3161: http://timestamp.acs.microsoft.com, timestamp-digest: SHA256",
+    "Environment credentials for non-OIDC use: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET",
+    "If Tauri: tauri.conf.json bundle.windows.signCommand = \"artifact-signing-cli -e <endpoint> -a <account> -c <profile> -d <description> %1\" (tool installed with cargo install artifact-signing-cli)",
+    "If Electron: electron-builder Azure signing config (search results name the key win.azureSignOptions) with type 'azure', publisherName as a full Distinguished Name, endpoint, certificateProfileName, codeSigningAccountName, and optional timestampRfc3161 and additionalMetadata"
+  ],
+  "pitfalls": [
+    "Rename: Trusted Signing became Artifact Signing. Older guides, package names, action names and role names using the old name are stale, yet the resource provider (Microsoft.CodeSigning), dlib file name and endpoint domain did not change. Mixed naming is expected.",
+    "No instant SmartScreen trust: the EV bypass was removed in 2024 and Artifact Signing also builds reputation over time. A new signed installer will still warn at first.",
+    "The Electron code-signing tutorial contradicts Microsoft: it says Artifact Signing 'gets rid of SmartScreen warnings' and that Microsoft requires EV since June 2023. Follow Microsoft's pages, not that tutorial, on these two points.",
+    "Individual developers outside the United States and Canada cannot get Public Trust; organizations are limited to the listed countries.",
+    "Microsoft's own pages disagree on organization eligibility: the code signing options page (04/20/2026) lists only USA, Canada, EU and UK, while the newer quickstart (05/21/2026) adds eight more. Trust the quickstart and recheck before committing.",
+    "Identity validation is portal-only, can take up to 30 business days and expires. A lapsed validation stops certificate renewal and therefore signing.",
+    "Certificates last 72 hours: a signature without a timestamp becomes invalid within days, and anything pinned to the leaf certificate breaks daily.",
+    "A custom publisher name is not possible: the CN is the validated legal name. For an individual, a personal legal name appears in the UAC and SmartScreen prompts.",
+    "Region mismatch between the endpoint URI and the account or profile gives 403 Forbidden; a missing 'Artifact Signing Certificate Profile Signer' role also gives 403.",
+    "Toolchain traps: Windows SDK 20348 is unsupported by the dlib, the dlib and SignTool architectures must match, the .NET 8 runtime is required, and the 0x80070032 'SignerSign() failed' error means SignTool is outdated.",
+    "Signing is Windows-bound in Microsoft's tooling: the GitHub Action runs only on Windows runners and not on Windows Arm. Tauri says a custom sign command is mandatory when cross-compiling from Linux or macOS.",
+    "electron-builder: a bare publisherName (not a full Distinguished Name) fails the build since v27 per the master source, and the old PowerShell integration is deprecated. The Electron docs still label the electron-builder path as beta.",
+    "Billing starts at account creation and is not prorated. The Premium price and overage rates were not confirmed [uncertain].",
+    "The general-availability date and the list of what existing customers had to change at the rename could not be read from the Microsoft blog post [uncertain].",
+    "Smart App Control on Windows 11 blocks unsigned executables regardless of how they arrived, so unsigned preview builds may not run for some users."
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version",
+    "pitfalls"
+  ]
+}

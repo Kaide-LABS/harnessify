@@ -1,0 +1,180 @@
+{
+  "summary": "WCAG 2.2 is a W3C accessibility standard, not a library: there is nothing to install or enable. The build adopts it by naming a conformance target in the spec's accessibility section (Level AA is the sensible target) and listing the success criteria the app's screens must meet. The current stable text is WCAG 2.2 as republished on 12 December 2024 (first published 5 October 2023), with only editorial errata since. Because the app is desktop software and not a website, the spec should read WCAG 2.2 together with the W3C Group Note WCAG2ICT, which says how each criterion applies to non-web software. I could not open www.w3.org itself (the proxy refused every request), so all facts were read from W3C's official source repositories on GitHub; the Recommendation status and the ISO approval were not read on a page I opened.",
+  "key_findings": [
+    "Current text: the official source config for WCAG 2.2 has shortName \"WCAG22\" and publishDate \"2024-12-12\". The change log says \"2024-12-12: Republished WCAG 2.2, incorporating the following errata\" and gives the original publication date as 05 October 2023.",
+    "WCAG 2.2 is a W3C Recommendation at https://www.w3.org/TR/WCAG22/ [uncertain: that page could not be opened; the source config shows the Editor's Draft status, so Recommendation status comes from search results and prior knowledge].",
+    "Backwards compatibility: \"Content that conforms to WCAG 2.2 also conforms to WCAG 2.0 and WCAG 2.1.\" and \"The publication of WCAG 2.2 does not deprecate or supersede WCAG 2.0 or WCAG 2.1.\"",
+    "Nine success criteria are new in 2.2: 2.4.11 Focus Not Obscured (Minimum) (AA), 2.4.12 Focus Not Obscured (Enhanced) (AAA), 2.4.13 Focus Appearance (AAA), 2.5.7 Dragging Movements (AA), 2.5.8 Target Size (Minimum) (AA), 3.2.6 Consistent Help (A), 3.3.7 Redundant Entry (A), 3.3.8 Accessible Authentication (Minimum) (AA), 3.3.9 Accessible Authentication (Enhanced) (AAA).",
+    "One criterion was removed: the change log says \"2023-01-25: 4.1.1 Parsing marked as obsolete and removed.\" The criterion source says \"This criterion no longer has utility and is removed.\"",
+    "Conformance levels: Level A satisfies all Level A criteria; Level AA satisfies all Level A and AA criteria; Level AAA satisfies all A, AA and AAA criteria. The standard says \"It is not recommended that Level AAA conformance be required as a general policy for entire sites\".",
+    "Conformance is defined per full web page: \"Conformance (and conformance level) is for full web page(s) only, and cannot be achieved if part of a web page is excluded.\" Only accessibility-supported ways of using technologies may be relied on.",
+    "2.4.11 text: \"When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content.\" Where users can reposition content, only its initial position is tested. The Understanding document names sticky headers, sticky footers and non-modal dialogs as the usual causes of failure.",
+    "2.5.8: pointer targets must be at least 24 by 24 CSS pixels, with five exceptions (spacing, equivalent, inline, user agent control, essential). Sliders and similar spatial controls count as a single target.",
+    "2.5.7 text: \"All functionality that uses a dragging movement for operation can be achieved by a single pointer without dragging, unless dragging is essential or the functionality is determined by the user agent and not modified by the author.\"",
+    "4.1.2 Name, Role, Value (A): the name and role of every user interface component must be programmatically determinable, and changes must be notified to assistive technologies. 4.1.3 Status Messages (AA): status messages must be programmatically determinable through role or properties, so they can be announced without moving focus.",
+    "Errata for 2.2 are all editorial: 11 entries since the 05 October 2023 publication (dated 2024-11-19 and 2024-11-22) and 17 since the current publication (dated 2025-06-27, 2025-10-28 and 2026-08-17). No substantive errata are listed.",
+    "WCAG2ICT is \"a W3C Group Note on Applying WCAG 2 to Non-Web Information and Communications Technologies\". It covers WCAG 2.0, 2.1 and 2.2 at Levels A, AA and AAA, and it is informative: it \"is not a standard and does not describe how non-web ICT should conform to it or to WCAG 2.\"",
+    "WCAG2ICT's change log names earlier Note publications of 15 November 2024, 21 August 2025 and 11 December 2025; the date of the current publication is [uncertain].",
+    "WCAG2ICT software readings: 2.4.11 and 3.3.7 apply as written. 2.5.7 and 2.5.8 replace \"user agent\" with \"user agent or other platform software\". 2.4.2 Page Titled becomes a window or screen title requirement. 1.4.4 Resize Text is limited to the platform's text-sizing ability. 2.4.1, 2.4.5, 3.2.3, 3.2.4 and 3.2.6 are written for \"sets of software programs\", which it calls rare.",
+    "WCAG 2.2 was approved as ISO/IEC 40500:2025, announced by W3C on 21 October 2025; the ISO edition is the October 2023 text, not the December 2024 republication [uncertain: from search results only; the W3C and ISO pages could not be opened]."
+  ],
+  "recommendations": [
+    "In the accessibility section, set the target as \"WCAG 2.2 Level AA\", cite https://www.w3.org/TR/WCAG22/, and state the text relied on (12 December 2024 republication).",
+    "Do not make Level AAA a blanket requirement; the standard itself advises against it. Individual AAA criteria such as 2.4.13 Focus Appearance can be listed as optional goals.",
+    "Say plainly that the app is non-web software and that WCAG2ICT (informative, a W3C Group Note) is used to interpret the criteria. Word the claim as \"designed to meet WCAG 2.2 AA as interpreted by WCAG2ICT\", not as formal page-level conformance.",
+    "Tie criteria to screens: 4.1.3 Status Messages for live progress, warnings, notifications and the DONE or FAILED summary; 2.1.1, 2.1.2, 2.4.3 and 2.4.7 for keyboard use of the approval gate and the seat and pool editor; 2.4.11 for sticky progress bars, toasts and non-modal panels; 2.5.8 for dense run lists and swarm views; 2.5.7 for any drag-to-reorder seat or pool control.",
+    "Also tie 1.4.1 and 1.4.11 to status and verdict indicators (never colour alone); 1.4.3 to text contrast; 1.4.4, 1.4.10 and 1.4.12 to long logs, diffs and artifacts; 3.3.1 and 3.3.3 to config validation errors; 3.3.7 to resume flows; 3.3.8 to provider sign-in checks; 4.1.2 to all custom controls.",
+    "Use the WCAG2ICT reading of 2.4.2: every window or screen gets a descriptive title.",
+    "Add accessibility items to each roadmap step's yes/no checks, for example \"every action is reachable by keyboard\", \"focus is always visible and never fully covered\", \"progress changes are announced by a screen reader without moving focus\".",
+    "Avoid citing 4.1.1 Parsing as a requirement, and avoid treating automated scanner output as proof of conformance; WCAG criteria need human judgement.",
+    "Avoid citing WCAG 3.0 as a target; it is not a stable standard [uncertain: the only page opened that mentions it was last updated 7 March 2024 and calls it an early draft]."
+  ],
+  "as_of": "2 December 2026. WCAG 2.2 text as republished 12 December 2024; errata list read with entries up to 17 August 2026. Read from W3C's official GitHub repositories (w3c/wcag, w3c/wcag2ict, w3c/wai-intro-wcag) because www.w3.org could not be opened.",
+  "sources": [
+    {
+      "title": "WCAG 2.2 guidelines source (w3c/wcag, guidelines/index.html) - abstract, conformance, comparison with 2.1, change log",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/index.html",
+      "type": "official-docs",
+      "quote": "Content that conforms to WCAG 2.2 also conforms to WCAG 2.0 and WCAG 2.1."
+    },
+    {
+      "title": "WCAG 2.2 respec configuration (w3c/wcag, guidelines/respec-config.js)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/respec-config.js",
+      "type": "official-docs",
+      "quote": "publishDate: \"2024-12-12\""
+    },
+    {
+      "title": "WCAG 2.2 errata source (w3c/wcag, errata/22.html)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/errata/22.html",
+      "type": "official-docs",
+      "quote": "Errata since 05 October 2023 Publication"
+    },
+    {
+      "title": "w3c/wcag repository README",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/README.md",
+      "type": "repo",
+      "quote": "content for WCAG 2"
+    },
+    {
+      "title": "What's New in WCAG 2.2 (WAI page source, w3c/wai-intro-wcag; dated 5 October 2023, older than the December 2024 republication)",
+      "url": "https://raw.githubusercontent.com/w3c/wai-intro-wcag/master/content/new-in-22.md",
+      "type": "official-docs",
+      "quote": "4.1.1 Parsing is obsolete and removed from WCAG 2.2."
+    },
+    {
+      "title": "WCAG 2 Overview (WAI page source, w3c/wai-intro-wcag; dated 7 March 2024, may be behind the live page)",
+      "url": "https://raw.githubusercontent.com/w3c/wai-intro-wcag/master/content/index.md",
+      "type": "official-docs",
+      "quote": "W3C encourages you to use the most recent version of WCAG."
+    },
+    {
+      "title": "SC 4.1.1 Parsing source (w3c/wcag)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/20/parsing.html",
+      "type": "official-docs",
+      "quote": "This criterion no longer has utility and is removed."
+    },
+    {
+      "title": "SC 2.4.11 Focus Not Obscured (Minimum) source (w3c/wcag)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/22/focus-not-obscured-minimum.html",
+      "type": "official-docs",
+      "quote": "the component is not entirely hidden due to author-created content."
+    },
+    {
+      "title": "Understanding SC 2.4.11 Focus Not Obscured (Minimum) source (w3c/wcag)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/understanding/22/focus-not-obscured-minimum.html",
+      "type": "official-docs",
+      "quote": "Ensure when an item gets keyboard focus, it is at least partially visible."
+    },
+    {
+      "title": "SC 2.5.8 Target Size (Minimum) source (w3c/wcag)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/22/target-size-minimum.html",
+      "type": "official-docs",
+      "quote": "24 by 24 CSS pixels"
+    },
+    {
+      "title": "Understanding SC 2.5.8 Target Size (Minimum) source (w3c/wcag)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/understanding/22/target-size-minimum.html",
+      "type": "official-docs",
+      "quote": "The requirement is for targets to be at least 24 by 24 CSS pixels in size. There are five exceptions:"
+    },
+    {
+      "title": "SC 2.5.7 Dragging Movements source (w3c/wcag)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/22/dragging-movements.html",
+      "type": "official-docs",
+      "quote": "All functionality that uses a dragging movement for operation can be achieved by a single pointer without dragging,"
+    },
+    {
+      "title": "SC 4.1.2 Name, Role, Value source (w3c/wcag)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/20/name-role-value.html",
+      "type": "official-docs",
+      "quote": "the name and role can be programmatically determined;"
+    },
+    {
+      "title": "SC 4.1.3 Status Messages source (w3c/wcag)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/21/status-messages.html",
+      "type": "official-docs",
+      "quote": "can be programmatically determined through role or properties"
+    },
+    {
+      "title": "WCAG2ICT status of this document (w3c/wcag2ict)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag2ict/main/status-of-this-document.md",
+      "type": "official-docs",
+      "quote": "This is a W3C Group Note on Applying WCAG 2 to Non-Web Information and Communications Technologies (WCAG2ICT)."
+    },
+    {
+      "title": "WCAG2ICT introduction (w3c/wcag2ict)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag2ict/main/introduction.md",
+      "type": "official-docs",
+      "quote": "is not a standard and does not describe how non-web ICT should conform to it or to WCAG 2."
+    },
+    {
+      "title": "WCAG2ICT comments by guideline and success criterion (w3c/wcag2ict; first 100,000 of 105,573 characters read)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag2ict/main/comments-by-guideline-and-success-criterion.md",
+      "type": "official-docs",
+      "quote": "In non-web software implemented on a platform that supports a Title property for windows or screens, the non-web software provides titles that describe the name, topic or purpose of each window or screen."
+    },
+    {
+      "title": "WCAG2ICT success criteria problematic for closed functionality (w3c/wcag2ict)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag2ict/main/success-criteria-problematic-for-closed-functionality.md",
+      "type": "official-docs",
+      "quote": "programmatically determinable"
+    },
+    {
+      "title": "WCAG2ICT document shell with change log (w3c/wcag2ict, index.html)",
+      "url": "https://raw.githubusercontent.com/w3c/wcag2ict/main/index.html",
+      "type": "official-docs",
+      "quote": "Guidance on Applying WCAG 2 to Non-Web Information and Communications Technologies (WCAG2ICT)"
+    }
+  ],
+  "current_version": "WCAG 2.2, as republished 12 December 2024 (first published 5 October 2023); W3C Recommendation status [uncertain: read from W3C's official source repository and search results, not from the www.w3.org/TR/WCAG22/ page, which could not be opened]. Errata since then are editorial only, latest dated 17 August 2026. Also reported as ISO/IEC 40500:2025 [uncertain].",
+  "api_surface": [
+    "Nothing to install or enable: WCAG 2.2 is a specification. It is adopted by stating a conformance target in the spec and testing against it.",
+    "Conformance target for the spec: WCAG 2.2 Level AA (all Level A and AA success criteria), interpreted for desktop software through WCAG2ICT.",
+    "Canonical citation: https://www.w3.org/TR/WCAG22/, with Understanding documents under https://www.w3.org/WAI/WCAG22/Understanding/ [uncertain: URLs not opened; www.w3.org was unreachable].",
+    "Keyboard and focus: 2.1.1 Keyboard, 2.1.2 No Keyboard Trap, 2.4.3 Focus Order, 2.4.7 Focus Visible, 2.4.11 Focus Not Obscured (Minimum).",
+    "Pointer: 2.5.7 Dragging Movements, 2.5.8 Target Size (Minimum) at 24 by 24 CSS pixels.",
+    "Perception: 1.4.1 Use of Color, 1.4.3 Contrast (Minimum), 1.4.4 Resize Text, 1.4.10 Reflow, 1.4.11 Non-text Contrast, 1.4.12 Text Spacing, 1.3.1 Info and Relationships.",
+    "Live updates and custom controls: 4.1.2 Name, Role, Value and 4.1.3 Status Messages.",
+    "Forms and sign-in: 3.3.1 Error Identification, 3.3.3 Error Suggestion, 3.3.7 Redundant Entry, 3.3.8 Accessible Authentication (Minimum), 3.2.6 Consistent Help.",
+    "WCAG2ICT software substitutions: \"web page\" becomes non-web software or document; 2.4.2 Page Titled becomes a window or screen title requirement; \"user agent\" becomes \"user agent or other platform software\"."
+  ],
+  "pitfalls": [
+    "4.1.1 Parsing was removed in WCAG 2.2 (\"obsolete and removed\"). Checklists and tools that still list it are out of date for a 2.2 target.",
+    "There are two dated texts of WCAG 2.2 (5 October 2023 and 12 December 2024). The differences are editorial errata, but the spec should state which one it cites. The ISO/IEC 40500:2025 edition reportedly matches the 2023 text [uncertain].",
+    "WCAG conformance is defined for \"full web page(s) only\". A desktop app cannot claim it literally, so the spec should use WCAG2ICT's software reading and avoid an unqualified \"WCAG 2.2 conformant\" claim.",
+    "WCAG2ICT is an informative Group Note, not a standard, and has been republished several times (15 November 2024, 21 August 2025, 11 December 2025 per its change log). Cite it as guidance and give the date used.",
+    "2.5.8 is measured in CSS pixels. WCAG2ICT flags this as needing care for software that does not use CSS, and platform or display scaling changes physical size. In a webview UI the CSS pixel measure applies directly.",
+    "2.4.11 is easy to fail with sticky headers and footers, toasts and non-modal panels over a scrolling log or progress view. The focused item must never be fully covered.",
+    "Criteria about \"sets of web pages\" (2.4.1 Bypass Blocks, 2.4.5 Multiple Ways, 3.2.3 Consistent Navigation, 3.2.4 Consistent Identification, 3.2.6 Consistent Help) are written for sets of software programs in WCAG2ICT, which it calls rare. Treat them as good practice, not strict tests.",
+    "3.3.8 Accessible Authentication does not cover passwords that unlock the underlying platform, per WCAG2ICT. For provider sign-in handled by a provider's own CLI or browser, the app's duty is not to block paste or password managers in any field it owns.",
+    "The standard advises against Level AAA as a general policy; an AAA target would be unachievable for some content.",
+    "The WAI overview and \"What's new\" page sources I could open are dated 5 October 2023 and 7 March 2024, and may be behind the live w3.org pages."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "summary": "TypeScript's current stable release is 7.0.2 (npm dist-tag `latest`, read from the npm registry on 2026-12-02); it is the native (Go) port of the compiler and is installed per project with `npm install -D typescript`, which provides the `tsc` command. For this spec-only build, TypeScript is the language of the existing Harnessify engine (Node.js 22+) and of the planned desktop app, so the spec only needs to name a TypeScript line, the `tsc`/`tsconfig.json` settings, and the upgrade risks; it must add no .ts or .json files. The main risk is that 7.0 has no programmatic compiler API (Microsoft's typescript-go README lists API as \"not ready\"), and the 6.0 API lives on in the separate `@typescript/typescript6` package (6.0.2, binary `tsc6`). TypeScript 6.0 changed many defaults (strict on, module esnext, types [], rootDir fixed to the tsconfig directory) and deprecated options that 7.0 no longer supports. The official blog and typescriptlang.org could not be opened through the proxy, so the findings rest on the npm registry, Microsoft's GitHub repositories (including the docs-site source for the release notes) and the Node.js docs.",
+  "key_findings": [
+    "npm registry, `typescript` dist-tags (read 2026-12-02): latest = 7.0.2, rc = 7.0.1-rc, beta = 7.1.0-beta, next = 7.1.0-dev.20261202.1.",
+    "npm registry, typescript@7.0.2 manifest: bin is {\"tsc\":\"bin/tsc\"}; engines is {\"node\":\">=16.20.0\"}; there is no `main` field; `exports` maps \".\" to ./lib/version.cjs plus `./unstable/*` entries; platform-specific binaries ship as pinned packages such as @typescript/typescript-linux-arm 7.0.2 in optionalDependencies.",
+    "Install command from the microsoft/TypeScript README: `npm install -D typescript` for the latest stable version, and `npm install -D typescript@next` for nightly builds.",
+    "microsoft/typescript-go README: the repo \"was the staging repo for the TypeScript 7.0 release during the native port process, which is now completed\"; for 7.0 RC and later the command is `tsc` (the preview package @typescript/native-preview used `tsgo`).",
+    "typescript-go README status table: type checking, JS emit, declaration emit, watch mode, build mode/project references and incremental build are all \"done\"; Language service (LSP) is \"in progress\" (nearly all features implemented); API is \"not ready\".",
+    "npm registry, @typescript/typescript6@latest: version 6.0.2, bin {\"tsc6\":\"bin/tsc6\"}, main ./lib/typescript.js. This is the package that still exposes the classic JavaScript compiler API.",
+    "TypeScript 6.0 release notes (docs-site source): new defaults are strict on, `module` esnext, `target` floating to the most recent supported ECMAScript version, `types` = [] and `rootDir` = the directory containing tsconfig.json; `noUncheckedSideEffectImports` is on.",
+    "TypeScript 6.0 release notes: `target: es5`, `moduleResolution node/node10`, `baseUrl`, `downlevelIteration`, import `asserts` syntax and `module`-keyword namespaces are deprecated; `moduleResolution: classic` and `--outFile` are removed; AMD/UMD/SystemJS module values are no longer supported; the safer esModuleInterop behaviour and JavaScript strict mode are always on.",
+    "TypeScript 6.0 release notes: `\"ignoreDeprecations\": \"6.0\"` silences the deprecations in 6.0 only, and \"TypeScript 7.0 will not support any of these deprecated options\".",
+    "TypeScript 5.8 release notes: `--erasableSyntaxOnly` errors on TypeScript-only constructs with runtime behaviour; `--module nodenext` allows `require()` of ESM while `node18` disallows it; Node.js 22 no longer accepts import assertions using `assert`.",
+    "TypeScript 5.9 release notes: `tsc --init` generates a minimal tsconfig; `--module node20` is stable and implies `--target es2023`; `import defer` works only under `--module preserve` and `esnext`; `ArrayBuffer` is no longer a supertype of several TypedArray types, which can surface new errors with `Buffer`.",
+    "Node.js docs (v26.14.0 page): type stripping is enabled by default from v23.6.0 and v22.18.0 and marked stable from v25.2.0 and v24.12.0; Node performs no type checking, ignores tsconfig.json, requires file extensions in imports, and recommends TypeScript 5.8 or newer.",
+    "typescript-go CHANGES.md: TypeScript 7 drops Closure-style JSDoc features and constructor-function support in JS files, reports conflicting declarations at all contributing sites, uses UTF-8 node offsets, and does not aim to match the old compiler's declaration output exactly.",
+    "[uncertain] Release dates: TypeScript 7.0 announced 8 July 2026, 7.0 RC 18 June 2026, TypeScript 6.0 announced 23 March 2026. These come from search-result listings of devblogs.microsoft.com; the posts themselves could not be opened.",
+    "[uncertain] The 7.0 announcement reportedly says 7.0 \"does not ship with an API\" and that a new, different API is expected in 7.1. This wording is from search snippets only; the opened README confirms only that the API is \"not ready\".",
+    "[uncertain] Secondary blogs report that tools loading `typescript` as a library (typescript-eslint type-aware rules, ts-node, ts-jest, vue-tsc) do not yet work on 7.0 and use @typescript/typescript6 as a workaround. I did not open those pages."
+  ],
+  "recommendations": [
+    "In the spec's stack section, state TypeScript as the app language shared with the Node/TypeScript engine, and name the version line explicitly: `typescript` 7.0.x for `tsc` type-checking and builds, pinned exactly in the future app's devDependencies. Present this as a build-time instruction for the teammate; the spec itself must add no package.json or tsconfig.json.",
+    "Have the spec tell the teammate to check which TypeScript version the engine repository already pins before choosing the app's version, and to keep the app and engine on the same major version so shared types (event shapes, config types) compile identically. The engine's actual TypeScript version is not stated in this research and must come from the attached documents or the engine-gaps list.",
+    "Specify an explicit tsconfig for the app instead of relying on defaults: set `strict`, `module` (nodenext for the Node side), `target`, `rootDir` and `types` (for example [\"node\"]) explicitly, because the 6.0 defaults changed and 7.0 rejects the deprecated options.",
+    "Avoid any design that depends on the TypeScript compiler API at build or run time (custom transformers, ts-node, ts-jest, programmatic `ts.createProgram`). If a tool needs it, the spec should name @typescript/typescript6 as the stopgap and flag it as a risk to revisit when 7.1 is stable.",
+    "Do not adopt the 7.1.0-beta or `next` builds for the app; use the `latest` dist-tag only.",
+    "Avoid deprecated or removed options in any tsconfig guidance: `baseUrl`, `moduleResolution: node`, `target: es5`, `outFile`, AMD/UMD/SystemJS modules, `downlevelIteration`, and `ignoreDeprecations` as a long-term fix.",
+    "If the spec mentions running .ts files directly with Node.js, say that Node strips types without checking them, ignores tsconfig.json, and rejects enums, runtime namespaces and parameter properties; recommend `erasableSyntaxOnly` and `verbatimModuleSyntax` and keep `tsc --noEmit` as the type-check step.",
+    "Treat renderer bundling (Vite, esbuild or similar) as separate from type-checking: the bundler transpiles, and `tsc --noEmit` checks. Have the spec list linting support for TypeScript 7 as an item for the teammate to verify at build time.",
+    "Before the spec quotes the 7.0 release date or the 7.1 API plan, have a human open the official announcement on devblogs.microsoft.com; otherwise mark those statements as unverified."
+  ],
+  "as_of": "2026-12-02 (npm registry dist-tag latest = typescript 7.0.2)",
+  "sources": [
+    {
+      "title": "npm registry: typescript dist-tags",
+      "url": "https://registry.npmjs.org/-/package/typescript/dist-tags",
+      "type": "other",
+      "quote": "latest: 7.0.2 ... rc: 7.0.1-rc ... beta: 7.1.0-beta ... next: 7.1.0-dev.20261202.1"
+    },
+    {
+      "title": "npm registry: typescript@latest manifest",
+      "url": "https://registry.npmjs.org/typescript/latest",
+      "type": "other",
+      "quote": "\"version\":\"7.0.2\" ... \"engines\":{\"node\":\">=16.20.0\"} ... \"bin\":{\"tsc\":\"bin/tsc\"}"
+    },
+    {
+      "title": "npm registry: typescript@7.0.2 manifest",
+      "url": "https://registry.npmjs.org/typescript/7.0.2",
+      "type": "other",
+      "quote": "\"exports\":{\".\":\"./lib/version.cjs\",\"./unstable/fs\":\"./dist/api/fs.js\",\"./package.json\":\"./package.json\","
+    },
+    {
+      "title": "npm registry: @typescript/typescript6@latest manifest",
+      "url": "https://registry.npmjs.org/@typescript/typescript6/latest",
+      "type": "other",
+      "quote": "\"name\":\"@typescript/typescript6\" ... \"version\":\"6.0.2\" ... \"bin\":{\"tsc6\":\"bin/tsc6\"} ... \"main\":\"./lib/typescript.js\""
+    },
+    {
+      "title": "microsoft/TypeScript README (official repository)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/main/README.md",
+      "type": "repo",
+      "quote": "For the latest stable version: npm install -D typescript"
+    },
+    {
+      "title": "microsoft/typescript-go README (official repository, TypeScript 7 native port)",
+      "url": "https://raw.githubusercontent.com/microsoft/typescript-go/main/README.md",
+      "type": "repo",
+      "quote": "This was the staging repo for the TypeScript 7.0 release during the native port process, which is now completed!"
+    },
+    {
+      "title": "microsoft/typescript-go CHANGES.md (intentional differences in TypeScript 7)",
+      "url": "https://raw.githubusercontent.com/microsoft/typescript-go/main/CHANGES.md",
+      "type": "repo",
+      "quote": "In TypeScript 7, conflicting declarations now consistently error in all contributing sites."
+    },
+    {
+      "title": "TypeScript 6.0 release notes (official handbook source, microsoft/TypeScript-Website)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/v2/packages/documentation/copy/en/release-notes/TypeScript%206.0.md",
+      "type": "official-docs",
+      "quote": "In TypeScript 6.0, the default `types` value will be `[]` (an empty array)."
+    },
+    {
+      "title": "TypeScript 5.9 release notes (official handbook source, microsoft/TypeScript-Website)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/v2/packages/documentation/copy/en/release-notes/TypeScript%205.9.md",
+      "type": "official-docs",
+      "quote": "In TypeScript 5.9, a plain `tsc --init` with no other flags will generate the following `tsconfig.json`:"
+    },
+    {
+      "title": "TypeScript 5.8 release notes (official handbook source, microsoft/TypeScript-Website)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/v2/packages/documentation/copy/en/release-notes/TypeScript%205.8.md",
+      "type": "official-docs",
+      "quote": "When this flag is enabled, TypeScript will error on most TypeScript-specific constructs that have runtime behavior."
+    },
+    {
+      "title": "TypeScript 5.7 release notes (official handbook source, microsoft/TypeScript-Website)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/v2/packages/documentation/copy/en/release-notes/TypeScript%205.7.md",
+      "type": "official-docs",
+      "quote": "To support this scenario, we've added a new compiler option called `--rewriteRelativeImportExtensions`."
+    },
+    {
+      "title": "Node.js documentation: Modules: TypeScript (v26.14.0)",
+      "url": "https://nodejs.org/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Type stripping is compatible with most versions of TypeScript but we recommend version 5.8 or newer with the following `tsconfig.json` settings."
+    }
+  ],
+  "current_version": "7.0.2 (npm dist-tag `latest` on 2026-12-02; previous major line available as @typescript/typescript6 6.0.2; 7.1.0-beta is pre-release)",
+  "api_surface": [
+    "npm install -D typescript (per-project install; provides the `tsc` binary)",
+    "tsc --noEmit (type-check only, used alongside a bundler)",
+    "tsc -p tsconfig.json (compile a project)",
+    "tsc --build / project references (if the app and engine share types across packages)",
+    "tsc --watch (development)",
+    "tsc --init (generates a minimal tsconfig since 5.9)",
+    "tsconfig.json compilerOptions to set explicitly: strict, target, module, moduleResolution, rootDir, outDir, types, lib, noEmit",
+    "tsconfig.json compilerOptions for Node-run code: erasableSyntaxOnly, verbatimModuleSyntax, rewriteRelativeImportExtensions",
+    "--module nodenext or node20 for Node.js-side code",
+    "@typescript/typescript6 (binary `tsc6`, classic JS compiler API) only as a stopgap for tools that need the programmatic API",
+    "Node.js built-in type stripping (`node file.ts`, `--no-strip-types` to disable) as an optional way to run erasable-syntax TypeScript without a build step"
+  ],
+  "pitfalls": [
+    "TypeScript 7.0 has no usable programmatic compiler API: the typescript-go README lists API as \"not ready\", and the 7.0.2 package has no `main` and exports only ./lib/version.cjs plus `./unstable/*` paths. Anything that does `import ts from 'typescript'` to compile or analyse code will not work on 7.0.",
+    "[uncertain] The replacement API is reported to arrive in 7.1 (currently 7.1.0-beta on npm) and to differ from the old one; the timing and shape come from search snippets, not an opened official page.",
+    "[uncertain] Type-aware lint rules and tools such as ts-node, ts-jest and vue-tsc are reported by secondary sources not to support 7.0 yet; verify at build time.",
+    "6.0 flipped defaults: strict is on, `module` is esnext, `target` floats to the newest ECMAScript version, `types` is [] (so @types/node and test globals are no longer picked up automatically), and `rootDir` is always the tsconfig directory (output layout can change). Set all of these explicitly.",
+    "Options deprecated in 6.0 are not supported in 7.0: `target: es5`, `moduleResolution node/node10`, `baseUrl`, `downlevelIteration`, import `asserts`, `module`-keyword namespaces; `outFile`, `moduleResolution: classic` and AMD/UMD/SystemJS were already removed in 6.0. `ignoreDeprecations: \"6.0\"` works only on 6.0.",
+    "7.0 installs a native binary through platform-specific optional packages (for example @typescript/typescript-linux-arm). Installs with `--no-optional` or `--ignore-scripts`-style restrictions, or lockfiles created on one OS and used on another (Windows-first with macOS and Linux CI), can leave the binary missing.",
+    "The 7.0 language service is listed as \"in progress\" in the typescript-go README, so editor features may differ from 6.0.",
+    "7.0 changes JS/JSDoc checking (no Closure-style types, no constructor functions, stricter call checks) and does not guarantee identical declaration output to 6.0; this matters if the engine ships .js files with JSDoc types or published .d.ts files.",
+    "5.9 made `ArrayBuffer` no longer a supertype of several TypedArray types, which can produce new errors with Node `Buffer`; 5.7 made TypedArrays generic. Expect type errors when upgrading older Node-facing code.",
+    "Node.js type stripping does no type checking, ignores tsconfig.json (so `paths` do not work), requires explicit file extensions and `import type`, and rejects enums, runtime namespaces, parameter properties and decorators. It is on by default from Node 22.18.0 but only marked stable from 24.12.0 and 25.2.0.",
+    "Node.js 22 rejects import assertions written with `assert`; use `with` for JSON imports.",
+    "The preview package @typescript/native-preview and its `tsgo` command are superseded; from 7.0 RC the command is `tsc`, and the typescript-go repo was due to be archived in September 2026."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

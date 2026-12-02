@@ -1,0 +1,223 @@
+{
+  "summary": "electron-builder's stable line is v26: npm `latest` is 26.18.0 (published 2026-10-20), with a newer patch 26.18.1 (2026-10-26) under the `v26` dist-tag; v27 is alpha only (`next` = 27.0.0-alpha.15, 2026-11-21). It is installed as a dev dependency (`npm install --save-dev electron-builder`, or yarn/pnpm/bun) and configured under the `build` key of package.json or in `electron-builder.yml`; auto-update needs the separate runtime package `electron-updater` (latest 6.8.11). If the spec picks Electron, this build would use the NSIS target (Windows first), DMG plus zip (macOS), AppImage/deb (Linux), `extraResources`/`asarUnpack` to ship the harnessify CLI outside the ASAR archive so it can be spawned, the `win.signtoolOptions`/`win.azureSignOptions` and `CSC_*` signing settings, and `publish` plus electron-updater. The rendered site www.electron.build was blocked by my network proxy, so I read the same official documentation from its Markdown source in the electron-userland/electron-builder repository, at the `electron-builder@26.18.0` tag for v26 and at `master` for v27. The main pitfall is that the repository's `master` docs (and, as far as search results indicate, the default pages on the docs site) now describe v27, whose config keys, Node floor (22.12.0) and updater behaviour differ from stable v26.",
+  "key_findings": [
+    "npm dist-tags on 2026-12-02: latest = 26.18.0, v26 = 26.18.1, next = 27.0.0-alpha.15.",
+    "npm publish times: 25.0.0 on 2024-07-15, 26.0.0 on 2025-01-26, 26.18.0 on 2026-10-20, 26.18.1 on 2026-10-26, 27.0.0-alpha.0 on 2026-06-11, 27.0.0-alpha.15 on 2026-11-21.",
+    "electron-builder 26.18.0 declares engines node >=14.0.0, bin `electron-builder` (./cli.js) and `install-app-deps`, main out/index.js, typings out/index.d.ts. v27 requires Node.js >=22.12.0 and ships as native ES modules.",
+    "electron-updater's npm `latest` is 6.8.11; the v27 line pairs with electron-updater 7.0.0-alpha.x.",
+    "Install (v26 README): `yarn add electron-builder --dev`, with npm, pnpm or bun as alternatives. Yarn 3 PnP is not supported: set `nodeLinker: \"node-modules\"`.",
+    "Config lives in package.json under the top-level `build` key, or in a file passed with `--config` (default `electron-builder.yml`; json, json5, toml, js/ts also supported). Do not name a JS config `electron-builder.js`.",
+    "Auto-updatable targets (v26 docs): macOS DMG, Linux AppImage/DEB/Pacman/RPM, Windows NSIS. Squirrel.Windows is not supported, and a macOS app must be signed for auto-update to work.",
+    "Auto-update setup (v26 docs): add `electron-updater` as an app dependency, configure `publish`, build, use `autoUpdater` from electron-updater and call `autoUpdater.checkForUpdatesAndNotify()`; do not call `setFeedURL`. The build generates `app-update.yml` and `latest*.yml`.",
+    "Packaging content (v26 docs): `**/*` from the app directory is included by default, production `node_modules` are always included, ASAR is on by default, `extraResources` copies into `resources/` outside the ASAR (recommended for native binaries and CLI tools), and `asarUnpack` extracts files to `app.asar.unpacked/`.",
+    "Windows signing (v26 docs): classic signtool options sit under `win.signtoolOptions`; Azure Trusted Signing sits under `win.azureSignOptions` (publisherName, endpoint, certificateProfileName, codeSigningAccountName) with AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET. EV certificates cannot be exported, which blocks ordinary CI signing.",
+    "Signing env vars: CSC_LINK, CSC_KEY_PASSWORD, CSC_NAME, CSC_IDENTITY_AUTO_DISCOVERY, CSC_KEYCHAIN, WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD. With no credentials the build proceeds unsigned unless `forceCodeSigning: true` (from the master docs; the env var names are long-standing).",
+    "Cross-building is limited: \"Don't expect that you can build an app for all platforms on one platform\"; macOS code signing works only on macOS and native dependencies compile only on the target platform, so use one CI runner per OS.",
+    "Publishing: providers are Bitbucket, GitHub, GitLab, Keygen, S3, Snap Store, Spaces and Generic; the first `publish` entry is the default update server. `--publish` takes onTag, onTagOrDraft, always or never. Implicit publishing on CI is deprecated in v26 and removed in v27.",
+    "NSIS: one-click installer is the default; `oneClick: false` gives the assisted installer with a per-user or per-machine choice. `--x64 --arm64` produces a single installer. Do not change `appId` after release, because the installer GUID derives from it (from the master NSIS page).",
+    "26.15.0 (2026-06-05) replaced the Go `app-builder-bin` binary with a TypeScript implementation; 26.16.0 added `allowMissingDependencies`; 26.17.0 added `store-asar` differential updates."
+  ],
+  "recommendations": [
+    "If the spec picks Electron, name electron-builder 26.x as the packager (pin `^26.18.0` or exact 26.18.1) with electron-updater 6.8.x, and say v27 is alpha as of 2026-12-02 and must not be adopted until it is stable.",
+    "Give the reader the v26 docs explicitly (the repo tag `electron-builder@26.18.0` under website/docs, or the site's /v26/ pages) and warn that the repository's `master` docs describe v27 keys such as `win.sign` and `crossOriginHeaders`.",
+    "Specify targets as NSIS for Windows (the first platform), DMG plus zip for macOS, and AppImage plus deb for Linux; these are the auto-updatable defaults. Do not use Squirrel.Windows, MSI or portable for the update channel.",
+    "Describe engine packaging in prose only: ship the harnessify CLI and its production dependencies via `extraResources` or `asarUnpack` and resolve it from `process.resourcesPath`, so the app can spawn it with `--json`. The spec must not add any config file, since the acceptance criteria forbid .json, .toml and .js changes.",
+    "Specify one CI runner per OS (Windows, macOS, Linux) and `--publish never` on non-release builds; state `publish` explicitly instead of relying on CI auto-detection.",
+    "For Windows signing, recommend Azure Trusted Signing (`win.azureSignOptions`) or an OV certificate through `WIN_CSC_LINK`/`WIN_CSC_KEY_PASSWORD` held in CI secrets, and set `forceCodeSigning: true` on release builds so an unsigned build fails loudly.",
+    "For macOS, require a Developer ID Application certificate, hardened runtime and notarization; say auto-update will not work on an unsigned macOS build.",
+    "Square auto-update with the no-telemetry rule: an update check is a network request to the publish feed, so the spec should make it user-visible and switchable, and say it carries no usage data.",
+    "Avoid the private-GitHub update path (it needs a token on the user's machine); use public GitHub Releases, which also fits the Kiroween public-repo requirement.",
+    "If the spec picks Tauri instead, record electron-builder only as the rejected alternative's packager and keep these version facts in the comparison."
+  ],
+  "as_of": "2026-12-02 (npm registry and GitHub source read on this date; stable electron-builder 26.18.0/26.18.1, pre-release 27.0.0-alpha.15, electron-updater 6.8.11)",
+  "sources": [
+    {
+      "title": "npm registry: electron-builder (dist-tags and publish times)",
+      "url": "https://registry.npmjs.org/electron-builder",
+      "type": "other",
+      "quote": "\"latest\": \"26.18.0\" ... \"v26\": \"26.18.1\" ... \"next\": \"27.0.0-alpha.15\"; 26.18.0: \"2026-10-20T21:24:08.041Z\""
+    },
+    {
+      "title": "npm registry: electron-builder 26.18.0 manifest",
+      "url": "https://registry.npmjs.org/electron-builder/26.18.0",
+      "type": "other",
+      "quote": "\"engines\":{\"node\":\">=14.0.0\"} ... \"bin\":{\"electron-builder\":\"./cli.js\",\"install-app-deps\":\"./install-app-deps.js\"}"
+    },
+    {
+      "title": "npm registry: electron-builder 26.18.1 manifest",
+      "url": "https://registry.npmjs.org/electron-builder/26.18.1",
+      "type": "other",
+      "quote": "\"version\":\"26.18.1\" ... \"engines\":{\"node\":\">=14.0.0\"}"
+    },
+    {
+      "title": "npm registry: electron-updater latest",
+      "url": "https://registry.npmjs.org/electron-updater/latest",
+      "type": "other",
+      "quote": "\"version\":\"6.8.11\""
+    },
+    {
+      "title": "electron-builder README at tag electron-builder@26.18.0",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/README.md",
+      "type": "official-docs",
+      "quote": "yarn add electron-builder --dev ... Yarn 3 uses PnP by default, but electron-builder still needs node-modules."
+    },
+    {
+      "title": "Auto Update (official docs source, v26.18.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/website/docs/features/auto-update.md",
+      "type": "official-docs",
+      "quote": "macOS application must be signed in order for auto updating to work. ... Squirrel.Windows is not supported. ... Do not call `setFeedURL`."
+    },
+    {
+      "title": "Windows Code Signing (official docs source, v26.18.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/website/docs/features/code-signing/code-signing-win.md",
+      "type": "official-docs",
+      "quote": "it is not possible to export the EV Certificate ... Additional fields can be provided under `win.azureSignOptions`"
+    },
+    {
+      "title": "macOS Code Signing (official docs source, v26.18.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/website/docs/features/code-signing/code-signing-mac.md",
+      "type": "official-docs",
+      "quote": "signing is skipped for all architectures"
+    },
+    {
+      "title": "Configuration (official docs source, v26.18.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/website/docs/configuration.md",
+      "type": "official-docs",
+      "quote": "using the `build` key on the top level ... do not name it `electron-builder.js`. It will conflict"
+    },
+    {
+      "title": "Application Contents (official docs source, v26.18.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/website/docs/contents.md",
+      "type": "official-docs",
+      "quote": "`package.json` and `node_modules/**/*` (production only) are always included regardless of patterns."
+    },
+    {
+      "title": "Publish (official docs source, v26.18.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/website/docs/publish.md",
+      "type": "official-docs",
+      "quote": "This implicit publishing behavior is deprecated and will be disabled in electron-builder v27."
+    },
+    {
+      "title": "Windows targets (official docs source, v26.18.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/website/docs/win.md",
+      "type": "official-docs",
+      "quote": "The top-level win key contains a set of options instructing electron-builder on how it should build Windows targets."
+    },
+    {
+      "title": "Adding Electron Fuses (official docs source, v26.18.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/website/docs/tutorials/adding-electron-fuses.md",
+      "type": "official-docs",
+      "quote": "set electron-builder configuration property `electronFuses: FuseOptionsV1` to activate electron-builder's integration."
+    },
+    {
+      "title": "CHANGELOG.md at tag electron-builder@26.18.0",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-builder@26.18.0/CHANGELOG.md",
+      "type": "repo",
+      "quote": "26.18.0 (2026-10-20) ... 26.15.0 (2026-06-05): the Go `app-builder-bin` binary was fully replaced by a TypeScript implementation"
+    },
+    {
+      "title": "CHANGELOG.md on master (v27 alphas)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/CHANGELOG.md",
+      "type": "repo",
+      "quote": "27.0.0-alpha.15 (2026-11-20)"
+    },
+    {
+      "title": "README on master (v27)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/README.md",
+      "type": "official-docs",
+      "quote": "Node.js >=22.12.0 is required for v27."
+    },
+    {
+      "title": "CLI (official docs source, master/v27)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/cli.md",
+      "type": "official-docs",
+      "quote": "electron-builder --win --arm64 ... electron-builder --mac --publish never"
+    },
+    {
+      "title": "v27 Breaking Changes (official docs source, master)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/migration/v27-breaking-changes.md",
+      "type": "official-docs",
+      "quote": "raises the minimum runtime to Node.js 22.12.0 ... Windows update signature verification fails closed"
+    },
+    {
+      "title": "Migrating from v26 to v27 (official docs source, master)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/migration/v26-to-v27.md",
+      "type": "official-docs",
+      "quote": "web-installer updates are rejected (`ERR_UPDATER_WEB_INSTALLER_DISABLED`) unless it is `false`."
+    },
+    {
+      "title": "What's New in v27 (official docs source, master)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/migration/whats-new-v27.md",
+      "type": "official-docs",
+      "quote": "Signed update manifests: `latest*.yml` files are Ed25519-signed and verified by electron-updater before download."
+    },
+    {
+      "title": "Auto Update (official docs source, master/v27)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/features/auto-update.md",
+      "type": "official-docs",
+      "quote": "Set `autoUpdater.crossOriginHeaders`, which is required"
+    },
+    {
+      "title": "Code Signing overview (official docs source, master/v27)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/features/code-signing/code-signing.md",
+      "type": "official-docs",
+      "quote": "`WIN_CSC_LINK`: Windows certificate path or base64 string. Falls back to `CSC_LINK` if unset"
+    },
+    {
+      "title": "Windows Code Signing (official docs source, master/v27)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/features/code-signing/code-signing-win.md",
+      "type": "official-docs",
+      "quote": "since 2024 no longer earns SmartScreen reputation immediately"
+    },
+    {
+      "title": "NSIS (official docs source, master/v27)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/nsis.md",
+      "type": "official-docs",
+      "quote": "If you build both ia32 and x64 arch (`--x64 --ia32`), you will always get one installer."
+    },
+    {
+      "title": "Multi Platform Build (official docs source, master/v27)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/features/multi-platform-build.md",
+      "type": "official-docs",
+      "quote": "Don't expect that you can build an app for all platforms on one platform. ... macOS Code Signing works only on macOS."
+    }
+  ],
+  "current_version": "26.18.0 (npm `latest`, published 2026-10-20); 26.18.1 is the newest 26.x patch (npm tag `v26`, 2026-10-26); 27.0.0-alpha.15 is pre-release only (npm tag `next`, 2026-11-21). Companion electron-updater: 6.8.11.",
+  "api_surface": [
+    "Install: `npm install --save-dev electron-builder` (or `yarn add electron-builder --dev`); runtime dependency `electron-updater` for updates",
+    "CLI: `electron-builder` (default build command), `electron-builder --dir` (unpacked test build), `electron-builder --win nsis`, `--mac dmg zip`, `--linux AppImage deb`, architecture flags `--x64 --arm64`",
+    "CLI: `-c, --config <path>`, `-p, --publish onTag|onTagOrDraft|always|never`, `electron-builder install-app-deps` (postinstall rebuild of native dependencies)",
+    "Config location: package.json top-level `build` key, or `electron-builder.yml` (json/json5/toml/js/ts also supported)",
+    "Config keys: `appId`, `productName`, `files`, `extraResources`, `extraFiles`, `asar`, `asarUnpack`, `directories`, `publish`, `forceCodeSigning`, `electronFuses`",
+    "Windows (v26): `win.target`, `win.signtoolOptions` (certificateFile, certificateSubjectName, certificateSha1, custom `sign` hook), `win.azureSignOptions` (publisherName, endpoint, certificateProfileName, codeSigningAccountName), `win.verifyUpdateCodeSignature`",
+    "NSIS: `nsis.oneClick`, `nsis.perMachine`, `nsis.allowToChangeInstallationDirectory`, `nsis.include` (build/installer.nsh)",
+    "macOS: `mac.target` (dmg plus zip), `mac.category`, `mac.hardenedRuntime`, `mac.entitlements`, `mac.identity`, `mac.notarize` [uncertain: I did not open the notarization page; key and Apple env var names are from memory]",
+    "Linux: `linux.target` (AppImage, deb, rpm, pacman, snap)",
+    "Signing env vars: `CSC_LINK`, `CSC_KEY_PASSWORD`, `CSC_NAME`, `CSC_IDENTITY_AUTO_DISCOVERY`, `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `GH_TOKEN`/`GITHUB_TOKEN` (publishing)",
+    "Publish providers: `github` (default when GH_TOKEN is set), `generic`, `s3`, `gitlab`, `bitbucket`, `keygen`, `spaces`, `snapStore`",
+    "electron-updater 6.x: `autoUpdater.checkForUpdatesAndNotify()`, `checkForUpdates()`, `autoDownload`, `quitAndInstall()`; events `error`, `checking-for-update`, `update-available`, `update-not-available`, `download-progress`, `update-downloaded`",
+    "Generated files: `app-update.yml` (inside resources), `latest.yml`/`latest-mac.yml`/`latest-linux.yml`, `.blockmap`; `dev-app-update.yml` for testing updates unpackaged; `stagingPercentage` in latest.yml for staged rollouts",
+    "Programmatic: `build({ targets: Platform.WINDOWS.createTarget(), config })` from `electron-builder`"
+  ],
+  "pitfalls": [
+    "Docs/version mismatch: the repository's `master` docs describe v27 (alpha), and the search results I saw suggest the default pages on www.electron.build do too (I could not open the site), with v26 under /v26/. v27 renames keys (signing moves to `win.sign` with `type: \"azure\"`) and adds a `migrate-schema` command, so copying examples across versions breaks builds.",
+    "v27 (pre-release) raises the build-time Node floor to 22.12.0 and goes ESM; v26 still declares node >=14. The harnessify engine's Node 22 requirement is unrelated to electron-builder's own requirement.",
+    "v27 changes updater behaviour: `autoUpdater.crossOriginHeaders` is mandatory, plain http feeds are rejected, Windows signature verification fails closed (a missing or non-DN `publisherName` fails the build), `latest*.yml` must be Ed25519-signed, `autoInstallOnAppQuit` becomes `autoInstallEvent`, and `quitAndInstall` takes an options object.",
+    "Implicit publishing on CI is deprecated in v26 and removed in v27 (`npm run release` no longer publishes); always pass `--publish` explicitly.",
+    "With no certificate, the build silently produces unsigned artifacts unless `forceCodeSigning: true`; an unsigned macOS build cannot auto-update.",
+    "EV certificates cannot be exported and so cannot be used in ordinary CI; the v27 docs add that since 2024 EV no longer gives immediate SmartScreen reputation.",
+    "Auto-update works only with NSIS on Windows; Squirrel.Windows is not supported. Staged rollouts and pulling a bad release require a higher version number.",
+    "Private GitHub update feeds need `GH_TOKEN` on the user's machine and are rate limited (5000 requests per user per hour); the docs call this unsuitable for all users.",
+    "Cross-compiling is unreliable: macOS signing only works on macOS and native modules compile only on their target platform, so a per-OS CI matrix is needed.",
+    "Executables cannot run from inside the ASAR; the engine CLI must go through `extraResources` or `asarUnpack`. Do not change `appId` after release (the NSIS GUID derives from it).",
+    "Yarn PnP is unsupported (`nodeLinker: node-modules`); several 26.15 to 26.18 fixes concern pnpm and workspace dependency collection, so pnpm monorepos should use the latest 26.x patch.",
+    "26.15.0 replaced the Go `app-builder-bin` helper with a TypeScript implementation, so behaviour may differ from older 26.x and 25.x builds.",
+    "[uncertain] The fuse `runAsNode: false` (shown in the electron-builder fuses example) would disable ELECTRON_RUN_AS_NODE, which matters if the app runs the harnessify CLI on Electron's bundled Node instead of a separate Node 22 runtime. This is my inference from Electron's fuse semantics, not something the electron-builder page states.",
+    "[uncertain] 26.0.0 (2025-01-26) is reported to have removed deprecated win/mac option fields (signing fields moved under `win.signtoolOptions`). I saw this only in a search snippet for 26.0.0-alpha.9 and could not open the 26.0.0 release notes.",
+    "[uncertain] 25.0.0 (2024-07-14/15): the changelog portion I could read showed no explicit breaking-change section, but the entry was cut off."
+  ],
+  "uncertain": [
+    "pitfalls",
+    "api_surface"
+  ]
+}

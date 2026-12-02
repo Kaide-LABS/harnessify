@@ -1,0 +1,111 @@
+{
+  "summary": "[uncertain] I could not open any page in this session: every fetch of kiroween.devpost.com and of the third-party guides was refused by the proxy, and GitHub returned 403. Everything below comes from search-result excerpts only and must be re-checked at https://kiroween.devpost.com/rules. On that evidence, the official rules are the Devpost \"Kiroween 2026\" Official Rules (sponsor Amazon Web Services, administrator Devpost), an unversioned web page with a submission period of 30 October 2026, 9:00 am PT to 4 December 2026, 2:00 pm PT, no extensions. The excerpts match the build's locked constraints: new work built during the submission period, other pre-existing code disclosed, a public open-source GitHub repo with a visible licence, /.kiro at the repo root and not git-ignored, a demo video under three minutes, and a write-up of how Kiro was used. The excerpts do not show specs, steering, hooks or MCP named as 2026 requirements; that wording appears only in the 2025 edition's materials, so the spec should present those four as evidence of Kiro use, not as quoted 2026 rule text.",
+  "key_findings": [
+    "[uncertain] Submission period, as excerpted from the official rules page: \"October 30, 2026 (9:00 am Pacific Time) – December 4, 2026 (2:00 pm Pacific Time)\", with \"No extensions will be granted\". This matches the build's attached deadline.",
+    "[uncertain] New work only: the official rules excerpt says \"The work described and submitted must have been built during the Submission Period\"; the Devpost overview says projects started before October 30, including Kiroween 2025 projects, are not eligible.",
+    "[uncertain] Pre-existing work: the official rules excerpt allows general development resources (frameworks, libraries, starter templates) but entrants \"must disclose any other pre-existing code or work incorporated into the Project\". This bears directly on building a desktop app over the existing harnessify CLI.",
+    "[uncertain] Repo and licence: the official rules excerpt says the repository must be public and open source \"by including an open source license file\", and the licence should be \"detectable and visible at the top of the repository page (in the About section)\". Third-party guides add that the repo must be on GitHub, not GitLab or Bitbucket.",
+    "[uncertain] .kiro folder: third-party guides and the 2025 Devpost page say /.kiro must sit at the repository root and must not be in .gitignore, and that git-ignoring it can disqualify an entry. No excerpt of the 2026 rules page itself showed this clause.",
+    "[uncertain] Demo video: the Devpost page excerpt says the video should stay under three minutes and judges need not watch beyond that. Third-party guides say it must be public on YouTube.",
+    "[uncertain] What to submit (2026): a category and any bonus prizes, a public GitHub repo URL, a working app URL, a text description, a demo video, and a write-up on how Kiro was used. Third-party guides also mention a free-testing requirement for judges.",
+    "[uncertain] What to build (2026): an app that uses Kiro (IDE, CLI, Web and/or Kiro Crew). Specs, steering, hooks and MCP were named as example features in 2025 materials; no 2026 excerpt lists them as requirements.",
+    "[uncertain] Judging (2026), from third-party guides and a GitHub issue claiming a 1 December 2026 read of the rules: a pass/fail first stage on theme fit and Kiro use, then five criteria at 20% each (potential impact, technical implementation with Kiro, design, innovation and idea, presentation). The 2025 edition used three criteria (potential value, implementation of Kiro, quality and design).",
+    "[uncertain] Categories (2026), same as 2025: Resurrection, Frankenstein, Skeleton Crew, Costume Contest.",
+    "[uncertain] Prizes: $100,000 cash pool; overall $30,000, $20,000 and $10,000; $5,000 per category winner; Best Startup Project $10,000; Best Student Project $1,500 each (sources disagree on three or four); a blog-post bonus and a \"Best Ghost of Kiroween Past\" bonus (one source says $2,000).",
+    "[uncertain] Eligibility: above the age of majority in the country of residence, some countries excluded, individuals, teams of up to three, or organisations; Amazon and Devpost employees or affiliates excluded; the project must not have been built with funding, investment, a contract or a commercial licence from AWS or Devpost.",
+    "[uncertain] Other dates: Kiro credit request (one-time 4,000 credits) closed 12:00 PM PT on 1 December 2026; judging runs 16 December 2026 to 29 January 2027."
+  ],
+  "recommendations": [
+    "Before finalising the Kiroween section, have a human open https://kiroween.devpost.com/rules and confirm each rule quoted here; where the attached rules document and this research differ, the attached document wins.",
+    "Keep the spec's Kiroween section tied to the attached rules: deadline 4 December 2026 2:00 PM PT, new projects only, pre-existing work disclosed.",
+    "State plainly in the spec that the harnessify CLI engine is pre-existing work to be disclosed in the Devpost submission, and that the desktop app is the new work.",
+    "Present specs, steering, hooks and MCP as the project's evidence of Kiro use for the write-up and the Kiro-implementation criterion; do not describe them as mandatory 2026 rule text unless the attached rules say so.",
+    "Specify a public GitHub repo with an open-source licence file at the root that GitHub detects and shows in the About panel, and a root .kiro folder that is committed and absent from .gitignore.",
+    "Plan the demo outline to total clearly under three minutes (for example 2:40 to 2:50) and note that it should be a public YouTube video.",
+    "List the other submission items as a checklist in the Kiroween section: chosen category, working app URL or a free way for judges to test a desktop build, text description, Kiro-usage write-up.",
+    "Avoid citing 2025 Kiroween pages (kiroween-2025.devpost.com) or the 2025 three-criterion judging scheme as current.",
+    "Avoid relying on third-party prize or student-prize figures; they conflict with each other."
+  ],
+  "as_of": "2 December 2026, from search-result excerpts only; no page could be opened [uncertain]",
+  "sources": [
+    {
+      "title": "Kiroween 2026: Build something wicked and git commit to the darkness. - Devpost (Official Rules)",
+      "url": "https://kiroween.devpost.com/rules",
+      "type": "official-docs",
+      "quote": "[uncertain: search-result excerpt, page fetch refused] Submission Period: October 30, 2026 (9:00 am Pacific Time) – December 4, 2026 (2:00 pm Pacific Time). No extensions will be granted. ... must disclose any other pre-existing code or work incorporated into the Project"
+    },
+    {
+      "title": "Kiroween 2026: Build something wicked and git commit to the darkness. - Devpost (overview)",
+      "url": "https://kiroween.devpost.com/",
+      "type": "official-docs",
+      "quote": "[uncertain: search-result summary, page fetch refused] Projects started before October 30, including Kiroween 2025 projects, are not eligible; videos should stay under three minutes and judges can stop watching after that."
+    },
+    {
+      "title": "Kiroween 2026 - Devpost resources",
+      "url": "https://kiroween.devpost.com/resources",
+      "type": "official-docs",
+      "quote": "[uncertain: search-result summary, page fetch refused] Theme categories are the same as last year's; deadline December 4, 2026 at 2:00 PM Pacific."
+    },
+    {
+      "title": "Kiroween (2025 edition) - Devpost",
+      "url": "https://kiroween-2025.devpost.com/",
+      "type": "official-docs",
+      "quote": "[uncertain: search-result summary, page fetch refused] 2025 judged on potential value, implementation of Kiro, and quality and design; public repo containing the /.kiro directory at the root (specs, hooks, steering)."
+    },
+    {
+      "title": "Kiroween 2026 Hackathon: $100,000, Deadline 4 Dec, Rules (Reconscribe)",
+      "url": "https://reconscribe.com/kiroween-2026-hackathon/",
+      "type": "article",
+      "quote": "[uncertain: search-result excerpt, page fetch refused] keep the /.kiro folder at the repository root and never add it to .gitignore, host the repository on GitHub, put the video on YouTube, keep your video under three minutes"
+    },
+    {
+      "title": "Kiroween 2026: Dates, Prizes and How to Join (LaunchPanda)",
+      "url": "https://www.launchpanda.dev/vibe-jams/kiroween-2026",
+      "type": "article",
+      "quote": "[uncertain: search-result excerpt, page fetch refused] Potential impact 20%, technical implementation with Kiro 20%, design 20%, innovation and idea 20%, presentation 20%"
+    },
+    {
+      "title": "[KIROWEEN][P0 SUBMISSION] Student, Blog, demo and Devpost prize evidence - Issue #17 - ErenTahiroglu/SpecForge",
+      "url": "https://github.com/ErenTahiroglu/SpecForge/issues/17",
+      "type": "forum",
+      "quote": "[uncertain: search-result summary, fetch returned HTTP 403] A fresh retrieval of the official rules confirmed the five 20% criteria."
+    }
+  ],
+  "current_version": "[uncertain] Unversioned web document: Kiroween 2026 Official Rules on Devpost, in force for the submission period 30 October 2026 to 4 December 2026 2:00 pm PT. Third-party sources disagree on whether the prize table was published on 30 October or 20 November 2026. Not software; nothing to install — entrants enable it by registering on the Devpost hackathon page.",
+  "api_surface": [
+    "[uncertain] Not an API. The rule clauses the spec's Kiroween section must address are listed below.",
+    "[uncertain] Submission deadline: 4 December 2026, 2:00 pm Pacific Time, no extensions.",
+    "[uncertain] New work built during the submission period; other pre-existing code or work disclosed (frameworks, libraries and starter templates allowed).",
+    "[uncertain] Public GitHub repository containing all source, assets and run instructions.",
+    "[uncertain] Open-source licence file, detectable and visible in the repo's About section.",
+    "[uncertain] /.kiro directory at the repository root, not listed in .gitignore.",
+    "[uncertain] Demo video under three minutes, public on YouTube.",
+    "[uncertain] Write-up of how Kiro was used (the build covers specs, steering, hooks and MCP here).",
+    "[uncertain] Category selection: Resurrection, Frankenstein, Skeleton Crew or Costume Contest.",
+    "[uncertain] Working app URL and a way for judges to test for free.",
+    "[uncertain] Judging: pass/fail stage on theme fit and Kiro use, then five criteria at 20% each (potential impact, technical implementation with Kiro, design, innovation and idea, presentation)."
+  ],
+  "pitfalls": [
+    "[uncertain] None of these rules could be verified by opening the official page in this session; treat every item as needing a human check against https://kiroween.devpost.com/rules.",
+    "[uncertain] Changed from 2025: judging moved from three criteria to five at 20% each; the build's 'score well' mapping should use the 2026 set.",
+    "[uncertain] Changed from 2025: the 2026 'what to build' wording is 'uses Kiro (IDE, CLI, Web and/or Kiro Crew)'; the named feature list (vibe coding, agent hooks, steering docs, MCP, specs) is 2025 wording.",
+    "[uncertain] Git-ignoring /.kiro, or placing it anywhere but the repo root, can disqualify the entry.",
+    "[uncertain] A licence file that GitHub cannot detect (so nothing shows in the About section) may fail the open-source requirement.",
+    "[uncertain] Judges may stop watching at three minutes; anything after that in the demo may not be scored.",
+    "[uncertain] Building on the existing harnessify CLI without disclosing it as pre-existing work risks ineligibility under the new-projects rule; projects started before 30 October 2026, including Kiroween 2025 entries, are ineligible.",
+    "[uncertain] A desktop app has no obvious 'working app URL'; the submission needs a downloadable build or another free route for judges to test.",
+    "[uncertain] The Kiro credit request window closed on 1 December 2026, and the deadline is two days after this research date.",
+    "[uncertain] Search results showed the official rules page with a cached age of about 396 days and mixed 2025 and 2026 content, so some excerpts attributed to 2026 may be 2025 text.",
+    "[uncertain] Third-party guides conflict on student prize count (three or four) and on when the prize table was published."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "as_of",
+    "sources",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "summary": "electron-updater is the auto-update runtime from the electron-builder project, and it only applies if the spec picks Electron. The current stable release on npm is 6.8.11 (published 2026-10-20); 6.8.12 exists under the `v26` dist-tag and 7.0.0-alpha.14 under `next`. It is installed as an app dependency, fed by electron-builder's `publish` config, and driven through the `autoUpdater` singleton: properties, `checkForUpdates`, `downloadUpdate`, `quitAndInstall` and eight events. No breaking changes are labelled in the 6.3 to 6.8 line, but the 7.0 alpha line breaks several of those calls and the master-branch docs already describe 7.0 behaviour. The electron.build site was unreachable from this environment, so the docs were read from their source files in the official repository at the `electron-updater@6.8.11` tag and on master.",
+  "key_findings": [
+    "npm `latest` is 6.8.11, published 2026-10-20T21:25:16Z, MIT licence, with no `engines`, `type` or `exports` field (CommonJS entry `out/main.js`, typings `./out/main.d.ts`).",
+    "Other dist-tags: `v26` is 6.8.12 (published 2026-10-26) and `next` is 7.0.0-alpha.14 (published 2026-11-21).",
+    "Install per the 6.8.11 docs: add `electron-updater` as an app dependency, configure `publish`, build so the `.yml` metadata files are produced, import `autoUpdater` from `electron-updater` instead of `electron`, then call `checkForUpdatesAndNotify()` or handle events yourself.",
+    "The docs say not to call `setFeedURL`; electron-builder generates an internal `app-update.yml` at build time.",
+    "Supported auto-update targets: Windows NSIS; macOS DMG, with a ZIP target also required for Squirrel.Mac and `latest-mac.yml`; Linux AppImage, DEB, Pacman and RPM. Squirrel.Windows is not supported.",
+    "The singleton picks its updater by platform: `NsisUpdater` on win32, `MacUpdater` on darwin, otherwise `AppImageUpdater` unless a `package-type` file in `process.resourcesPath` says deb, rpm or pacman.",
+    "Defaults in 6.8.11 source: `autoDownload = true`, `autoInstallOnAppQuit = true`, `autoRunAppAfterInstall = true`, `allowPrerelease = false`, `allowDowngrade = false`, `disableWebInstaller = false`, `disableDifferentialDownload = false`, `forceDevUpdateConfig = false`.",
+    "6.8.11 signatures: `checkForUpdates(): Promise<UpdateCheckResult | null>`, `downloadUpdate(cancellationToken?): Promise<Array<string>>`, `quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void`.",
+    "`isUpdaterActive()` returns true only when the app is packaged or `forceDevUpdateConfig` is set; otherwise `checkForUpdates()` returns null.",
+    "`UpdateCheckResult` has `isUpdateAvailable` (added in 6.5.0), `updateInfo`, optional `downloadPromise` and `cancellationToken`, and a deprecated `versionInfo`.",
+    "Event names in 6.8.11: `login`, `checking-for-update`, `update-available`, `update-not-available`, `update-cancelled`, `download-progress`, `update-downloaded`, `error`; the docs also list `appimage-filename-updated` for Linux AppImage.",
+    "The docs state a macOS app must be code-signed for auto-update to work, and that electron-updater validates code signatures on Windows as well as macOS.",
+    "Staged rollouts are set by hand with `stagingPercentage` in `latest.yml` or `latest-mac.yml`; a broken release is pulled by publishing a higher version, not by reusing the number.",
+    "GitHub provider limits per the 6.8.11 docs: 5,000 API requests per user per hour, up to 3 per update check; the private-repo provider is for special cases only and needs `GH_TOKEN`.",
+    "Additions in range: macOS differential downloads and `minimumSystemVersion` (6.3.0, 2024-07-15), pacman updates (6.4.0), `isUpdateSupported` hook (6.5.0), GitLab provider (6.6.7 and 6.7.0), download-progress events from the multi-range differential downloader (6.8.0, 2026-01-14).",
+    "Hardening in range: Windows signature check uses LiteralPath (6.3.0); auto-update flow hardened against relative PATH entries, path traversal and environment-variable interception (6.8.8, 2026-05-31); credential headers no longer sent cross-origin on differential downloads, with a 10-redirect limit (6.8.12)."
+  ],
+  "recommendations": [
+    "If the spec picks Electron, name electron-updater 6.8.x as the update mechanism and pin an exact version (6.8.11 is npm `latest`). Do not adopt 7.0.0-alpha, and write the spec so the documented 7.0 breaks are a known future migration.",
+    "Target NSIS on Windows (the Windows-first path), DMG plus ZIP on macOS, and AppImage as the baseline on Linux, since these are the documented auto-update targets.",
+    "Set `autoUpdater.autoDownload = false` and call `checkForUpdates()` then `downloadUpdate()` on user action, instead of `checkForUpdatesAndNotify()`. This fits the no-telemetry-by-default constraint, because the update check is then a disclosed, user-controllable network call.",
+    "Decide `autoInstallOnAppQuit` explicitly in the spec, because its default is true and 7.0 replaces it with `autoInstallEvent`.",
+    "Keep all updater calls in the Electron main process and forward only the event payloads to the renderer over IPC; treat release notes in `UpdateInfo` as untrusted text under the spec's safe-rendering rules.",
+    "Require code signing in the signing section as a precondition for updates: macOS updates do not work unsigned, and Windows NSIS updates are signature-validated.",
+    "Do not call `setFeedURL`; rely on the `publish` config and the generated `app-update.yml`.",
+    "Use a public GitHub Releases or generic HTTPS feed. Avoid the private GitHub provider, which the docs reserve for special cases and which needs a token in the app.",
+    "Serve updates over HTTPS only and avoid NSIS web installers, since 7.0 rejects plain-http feeds and disables web installers by default.",
+    "For update-UI testing, use `dev-app-update.yml` with `forceDevUpdateConfig = true`, and do final testing on an installed build, especially on Windows, as the docs advise.",
+    "When reading the docs, use the copy at the `electron-updater@6.8.11` tag; the master-branch page documents 7.0 and would lead a teammate to write `crossOriginHeaders`, which 6.x does not have."
+  ],
+  "as_of": "2026-12-02 (npm registry and electron-builder repository read on this date; stable 6.8.11, v26 tag 6.8.12, next 7.0.0-alpha.14)",
+  "sources": [
+    {
+      "title": "electron-builder docs source: Auto Update (tag electron-updater@6.8.11)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-updater%406.8.11/website/docs/features/auto-update.md",
+      "type": "official-docs",
+      "quote": "macOS apps must be code-signed for auto-updating to work (paraphrased by the fetch tool; page lists NSIS, DMG+ZIP, AppImage/DEB/Pacman/RPM as targets and says not to call setFeedURL)"
+    },
+    {
+      "title": "electron-builder docs source: Auto Update (master branch, documents 7.0 alpha)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/website/docs/features/auto-update.md",
+      "type": "official-docs",
+      "quote": "macOS application must be signed in order for auto updating to work."
+    },
+    {
+      "title": "npm registry: electron-updater latest",
+      "url": "https://registry.npmjs.org/electron-updater/latest",
+      "type": "other",
+      "quote": "\"version\": \"6.8.11\" ... \"main\": \"out/main.js\" ... \"license\": \"MIT\""
+    },
+    {
+      "title": "npm registry: electron-updater packument (dist-tags and publish times)",
+      "url": "https://registry.npmjs.org/electron-updater",
+      "type": "other",
+      "quote": "latest: 6.8.11; next: 7.0.0-alpha.14; v26: 6.8.12; time 6.8.11: 2026-10-20T21:25:16.751Z"
+    },
+    {
+      "title": "electron-updater CHANGELOG.md (master, 7.0.0-alpha.14 down to 6.3.0)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/electron-updater/CHANGELOG.md",
+      "type": "repo",
+      "quote": "`autoUpdater.crossOriginHeaders` is required; `quitAndInstall` takes a single options object; `autoInstallOnAppQuit` is replaced by `autoInstallEvent` (fetch-tool summary of the 7.0 alpha entries)"
+    },
+    {
+      "title": "electron-updater CHANGELOG.md (tag electron-updater@6.8.12)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-updater%406.8.12/packages/electron-updater/CHANGELOG.md",
+      "type": "repo",
+      "quote": "differential downloads made with single range requests no longer send credential headers"
+    },
+    {
+      "title": "electron-updater source: AppUpdater.ts (tag electron-updater@6.8.11)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-updater%406.8.11/packages/electron-updater/src/AppUpdater.ts",
+      "type": "repo",
+      "quote": "checkForUpdates(): Promise<UpdateCheckResult | null>"
+    },
+    {
+      "title": "electron-updater source: main.ts (tag electron-updater@6.8.11)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-updater%406.8.11/packages/electron-updater/src/main.ts",
+      "type": "repo",
+      "quote": "export declare const autoUpdater: AppUpdater"
+    },
+    {
+      "title": "electron-updater source: types.ts (tag electron-updater@6.8.11)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-updater%406.8.11/packages/electron-updater/src/types.ts",
+      "type": "repo",
+      "quote": "export const DOWNLOAD_PROGRESS = \"download-progress\"\nexport const UPDATE_DOWNLOADED = \"update-downloaded\""
+    },
+    {
+      "title": "electron-updater package.json (tag electron-updater@6.8.11)",
+      "url": "https://raw.githubusercontent.com/electron-userland/electron-builder/electron-updater%406.8.11/packages/electron-updater/package.json",
+      "type": "repo",
+      "quote": "\"name\": \"electron-updater\", \"version\": \"6.8.11\", \"main\": \"out/main.js\""
+    }
+  ],
+  "current_version": "6.8.11 (npm `latest`, published 2026-10-20). 6.8.12 is published under the `v26` dist-tag (2026-10-26) and 7.0.0-alpha.14 is the pre-release under `next` (2026-11-21).",
+  "api_surface": [
+    "Install: add `electron-updater` as a runtime dependency of the app (for example `npm install electron-updater`)",
+    "Import (CommonJS): `const { autoUpdater } = require(\"electron-updater\")`",
+    "Import (ESM/TypeScript): the 6.x docs use a default import and destructure `autoUpdater` from it, for ESM compatibility",
+    "electron-builder `publish` configuration, which generates `app-update.yml` in the packaged app and `latest.yml` / `latest-mac.yml` metadata",
+    "`autoUpdater.autoDownload: boolean` (default true)",
+    "`autoUpdater.autoInstallOnAppQuit: boolean` (default true)",
+    "`autoUpdater.autoRunAppAfterInstall: boolean` (default true)",
+    "`autoUpdater.allowPrerelease: boolean` (default false, GitHub only)",
+    "`autoUpdater.allowDowngrade: boolean` (default false; setting `channel` turns it on)",
+    "`autoUpdater.channel: string | null`",
+    "`autoUpdater.logger: Logger | null` (`info`, `warn`, `error`, optional `debug`; docs recommend electron-log)",
+    "`autoUpdater.forceDevUpdateConfig: boolean` with a `dev-app-update.yml` in the project root, for development testing",
+    "`autoUpdater.disableWebInstaller: boolean` and `autoUpdater.disableDifferentialDownload: boolean`",
+    "`autoUpdater.isUpdateSupported` hook: `(updateInfo: UpdateInfo) => boolean | Promise<boolean>`",
+    "`autoUpdater.checkForUpdates(): Promise<UpdateCheckResult | null>`",
+    "`autoUpdater.checkForUpdatesAndNotify(downloadNotification?): Promise<UpdateCheckResult | null>`",
+    "`autoUpdater.downloadUpdate(cancellationToken?: CancellationToken): Promise<Array<string>>`",
+    "`autoUpdater.quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void`",
+    "`autoUpdater.isUpdaterActive(): boolean`",
+    "`UpdateCheckResult`: `isUpdateAvailable`, `updateInfo`, `downloadPromise?`, `cancellationToken?`",
+    "Events: `checking-for-update`, `update-available` (info), `update-not-available` (info), `download-progress` (`bytesPerSecond`, `percent`, `total`, `transferred`), `update-downloaded` (info plus `downloadedFile`), `update-cancelled` (info), `error` (Error), `login`",
+    "`stagingPercentage` field in `latest.yml` / `latest-mac.yml` for staged rollouts (edited by hand)"
+  ],
+  "pitfalls": [
+    "The master-branch docs describe 7.0 alpha, not 6.x: they tell you to set `autoUpdater.crossOriginHeaders`, which does not appear in the 6.8.11 docs. The public electron.build site could not be opened, so which version it shows by default is [uncertain].",
+    "7.0 alpha breaks, per the changelog: native ESM requiring Node.js >=22.12.0; `crossOriginHeaders` required; `quitAndInstall` takes one options object; `autoInstallOnAppQuit` replaced by `autoInstallEvent`; `downloadUpdate()` resolves to `{ updateFile, packageFile? }` instead of an array; `disableWebInstaller` defaults to true; plain-http feeds and https-to-http redirects rejected; `verifyUpdateCodeSignature` deprecated.",
+    "Master docs state a planned v28 change: the `autoInstallEvent` default becomes `\"onNextLaunch\"` and sha2-only metadata will be rejected.",
+    "Blockmap format: binary `.blockmap` files need electron-updater 7.0.0-alpha.13 or later, so the builder and updater versions must be kept compatible.",
+    "6.x is CommonJS with no `exports` map, so a named ESM import can fail in some bundler setups; the 6.x docs work around this with a default import.",
+    "`autoDownload` and `autoInstallOnAppQuit` both default to true, so an app that just calls `checkForUpdates()` will download and install silently unless the spec sets them.",
+    "`checkForUpdates()` returns null in an unpackaged app unless `forceDevUpdateConfig` is set, so update UI appears dead in development.",
+    "macOS auto-update does not work on an unsigned app, and a ZIP target must be built alongside the DMG.",
+    "Squirrel.Windows is not supported; only the NSIS target auto-updates on Windows.",
+    "Changing the Windows signing certificate or publisher requires a transition release, per the master docs.",
+    "The GitHub provider is rate-limited (5,000 requests per user per hour, up to 3 per check).",
+    "`stagingPercentage` is not written by electron-builder; it is a manual edit of the metadata file, and a pulled release must be superseded by a higher version number.",
+    "Behaviour changes inside 6.x without a major bump: concurrent downloads limited to 1 (6.3.2), RPM updater no longer uninstalls before updating (6.3.0), Windows and Linux ARM builds stay on ARM (6.6.4), draft releases filtered in the private GitHub provider (6.8.5), cached update file names with path components rejected (6.8.11).",
+    "Differential downloads were unreliable before late 2026: 6.8.10 fixed multi-range downloads falling back to full downloads on real servers, and 6.8.12 fixed credential headers breaking range requests against pre-signed S3/R2 URLs.",
+    "6.8.12 carries credential-header and redirect hardening but is not the npm `latest` tag, so a plain install gets 6.8.11; why it sits under `v26` only is [uncertain].",
+    "The 6.3.0 LiteralPath signature-check fix is believed to correspond to CVE-2024-39698 [uncertain]; the advisory page could not be opened, so versions before 6.3.0 should simply be avoided."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

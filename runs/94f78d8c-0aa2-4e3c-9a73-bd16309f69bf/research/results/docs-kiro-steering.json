@@ -1,0 +1,122 @@
+{
+  "summary": "I could not open kiro.dev: the session proxy refused every direct fetch, so all kiro.dev facts below come from search-engine extracts of the official pages and are marked [uncertain]. The only page I opened myself is the official kirodotdev/Kiro README, which confirms steering is a core Kiro feature documented at https://kiro.dev/docs/steering/. Steering is not a separately versioned library: it is plain Markdown in `.kiro/steering/` (workspace) or `~/.kiro/steering/` (global), with optional YAML front matter that controls when each file loads [uncertain]. It is enabled simply by the files existing; the IDE can generate three foundation files, product.md, tech.md and structure.md [uncertain]. For this spec-only build, the Kiroween section should describe a committed root `.kiro/steering/` with those three always-included files, and must not create them, because the diff may only touch Markdown under docs/desktop-app/.",
+  "key_findings": [
+    "Verified by opening the page: the official kirodotdev/Kiro README lists steering as a way to guide agents with project conventions, names it among the items that carry across Kiro surfaces (with specs, permissions, hooks, MCP servers and custom agents), and links https://kiro.dev/docs/steering/ as its documentation. The README gives no version number (copyright 2026).",
+    "[uncertain] Locations: workspace steering lives in `.kiro/steering/` and works on IDE, CLI, Web and mobile; global steering lives in `~/.kiro/steering/` and works on IDE and CLI only. Steering from all scopes is merged, not overridden (kiro.dev/docs/steering/ and kiro.dev/docs/configuration/, search extract).",
+    "[uncertain] Foundation files: the IDE's Kiro panel has a 'Generate Steering Docs' button (or the + menu's Foundation option) that creates product.md (purpose, users, features), tech.md (frameworks, libraries, tools, constraints) and structure.md (file organisation, naming, architecture) in `.kiro/steering/`.",
+    "[uncertain] Inclusion modes are set in YAML front matter at the very top of the file between triple dashes: `inclusion: always` (the default), `inclusion: fileMatch` with `fileMatchPattern` (one glob such as `components/**/*.tsx`, or an array such as [\"**/*.ts\", \"**/*.tsx\"]), `inclusion: manual` (loaded only when referenced in chat), and `inclusion: auto` (requires `name` and `description`; loaded when a request matches the description and also exposed as a slash command).",
+    "[uncertain] File references: `#[[file:<relative_file_name>]]` pulls a live workspace file into steering and works across surfaces. IDE and CLI V3 also accept a line or inclusive range (`#[[file:docs/api-guidelines.md:12-28]]`) and a one-level folder listing (`#[[folder:config]]`). Paths resolve from the workspace root for workspace steering, from `~/.kiro/steering/` for global steering, and from the containing folder for AGENTS.md. An unresolved reference leaves a visible marker.",
+    "[uncertain] AGENTS.md: picked up automatically from `~/.kiro/steering/` or the workspace root, does not support inclusion modes and is always included. Nested AGENTS.md in subdirectories arrived in IDE 1.0.309 and CLI 2.18.0 (12 Aug 2026).",
+    "[uncertain] Kiro CLI: V3 supports all four inclusion modes; in V1 and V2 only `always` files load automatically, and fileMatch and manual files are excluded from automatic loading.",
+    "[uncertain] Custom agents: since CLI 2.7.0 they inherit default resources (steering, skills, AGENTS.md); CLI 2.10.0 added `chat.disableInheritingDefaultResources` to turn that off. The steering page still shows adding `\"resources\": [\"file://.kiro/steering/**/*.md\"]` explicitly. From CLI 3.1.0 an agent loads at most 32 `file://` resources and 100,000 characters in total, with each file capped at 50,000 characters and 1 MiB.",
+    "[uncertain] History: global steering was introduced in IDE 0.5 (0.5.9 dated 3 Nov 2025); CLI 2.27.0 added 'Live Steering Context' (file references resolved when the steering document loads, subject to the session's file-read policy); IDE 1.4.86 added 'Steering Warnings'.",
+    "[uncertain] Latest versions in the changelog extracts: Kiro CLI 3.8.0 (30 Nov 2026) and Kiro IDE 1.5.49 (25 Nov 2026). No December 2026 entries were visible.",
+    "[uncertain] Security guidance from the Kiro blog on global steering (about a year old): never put API keys, secrets, database credentials, internal URLs, customer data or proprietary algorithms in steering files, because they are plain-text Markdown that is often shared or synced and is not encrypted."
+  ],
+  "recommendations": [
+    "In the Kiroween section, state that the repo will carry a root `.kiro/steering/` folder, committed and not git-ignored, with product.md, tech.md and structure.md. Describe each file's intended content (Harnessify desktop product purpose; Node.js 22+/TypeScript engine and the chosen desktop stack; repo layout and naming).",
+    "Do not create any `.kiro/` file in this build. Acceptance criterion 2 allows only Markdown under docs/desktop-app/, so steering files are described as a later roadmap or submission task.",
+    "Keep the three foundation files on the default `inclusion: always` and keep them short. If scoped rules are wanted (for example UI components or untrusted-text rendering), specify `inclusion: fileMatch` with an explicit `fileMatchPattern` and tell the teammate to check it actually matches.",
+    "Rely on workspace steering only for the hackathon evidence. Global steering in `~/.kiro/steering/` is not in the repo, so judges cannot see it, and it has open bug reports.",
+    "Use `#[[file:docs/desktop-app/harnessify-desktop-spec.md]]` in steering to point Kiro at the spec instead of copying its text. Stick to the whole-file form, which is the one documented as working on every surface.",
+    "State that steering files must never contain secrets, which matches the build's rule that the config editor never shows secrets.",
+    "Mark every Kiro steering detail in the spec as unverified against Kiro's own pages. This research could not open kiro.dev directly, and a teammate should re-check https://kiro.dev/docs/steering/ before the 4 December 2026 deadline.",
+    "Do not describe Harnessify as reading, writing or showing Kiro steering files unless an attached engine document says so. Steering is a Kiro feature used to build the project, not an engine feature.",
+    "Do not use `inclusion: auto` in the spec's examples, because two official pages disagree on whether it can be set in front matter."
+  ],
+  "as_of": "2 December 2026. The README was opened on that date. kiro.dev content is from search-engine extracts whose newest dated entries are CLI 3.8.0 (30 Nov 2026) and IDE 1.5.49 (25 Nov 2026) [uncertain].",
+  "sources": [
+    {
+      "title": "kirodotdev/Kiro README (official repository) — opened and read",
+      "url": "https://raw.githubusercontent.com/kirodotdev/Kiro/main/README.md",
+      "type": "repo",
+      "quote": "Paraphrase of the fetched page: steering is listed as a way to guide agents with project conventions and as one of the items that carry across Kiro surfaces; docs link https://kiro.dev/docs/steering/; changelog link https://kiro.dev/changelog/."
+    },
+    {
+      "title": "Steering - Features - Docs - Kiro (official docs) — [uncertain] NOT opened, proxy refused the connection; content is a search-engine extract",
+      "url": "https://kiro.dev/docs/steering/",
+      "type": "official-docs",
+      "quote": "[uncertain] Search extract: AGENTS.md files do not support inclusion modes and are always included; fileMatch files are automatically included only when working with files that match the specified pattern; Kiro CLI V3 supports all four inclusion modes: always, fileMatch, manual, and auto."
+    },
+    {
+      "title": "New features in V3 - CLI - Docs - Kiro (official docs) — [uncertain] NOT opened; search-engine extract",
+      "url": "https://kiro.dev/docs/cli/v3/new-features/",
+      "type": "official-docs",
+      "quote": "[uncertain] Search extract: Modes: always, fileMatch, manual, auto. The auto mode is determined by the harness based on context — not directly configurable in file front matter."
+    },
+    {
+      "title": "Configuration reference - Custom agents - Docs - Kiro (official docs) — [uncertain] NOT opened; search-engine extract",
+      "url": "https://kiro.dev/docs/custom-agents/configuration-reference/",
+      "type": "official-docs",
+      "quote": "[uncertain] Search extract: with Kiro CLI 3.1.0 or later, an agent loads at most 32 file:// resource files and 100,000 characters in total."
+    },
+    {
+      "title": "Workflow Delegation, Live Steering Context, and Saved Prompt Commands - Kiro CLI 2.27 changelog (official) — [uncertain] NOT opened; search-engine extract",
+      "url": "https://kiro.dev/changelog/cli/2-27/",
+      "type": "official-docs",
+      "quote": "[uncertain] Search extract: the whole-file #[[file:...]] form works across surfaces; referenced content resolves when the Steering document loads, subject to the session's file-read policy."
+    },
+    {
+      "title": "Remote MCP, global steering, sequential hooks, and simplified trusted commands - Kiro IDE 0.5 changelog (official) — [uncertain] NOT opened; search-engine extract",
+      "url": "https://kiro.dev/changelog/ide/0-5/",
+      "type": "official-docs",
+      "quote": "[uncertain] Search extract: this release introduces global steering rules and project-specific agent configuration."
+    },
+    {
+      "title": "CLI changelog - Kiro (official) — [uncertain] NOT opened; search-engine extract",
+      "url": "https://kiro.dev/changelog/cli/",
+      "type": "official-docs",
+      "quote": "[uncertain] Search extract: latest CLI release 3.8.0 dated Nov 30, 2026; the IDE changelog shows 1.5.49 dated Nov 25, 2026."
+    },
+    {
+      "title": "Stop repeating yourself: why global steering is the AI context layer you've been missing - Kiro blog — [uncertain] NOT opened; search-engine extract",
+      "url": "https://kiro.dev/blog/stop-repeating-yourself/",
+      "type": "article",
+      "quote": "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]"
+    },
+    {
+      "title": "kirodotdev/Kiro issue #9117 (global steering files not loaded) — [uncertain] NOT opened, GitHub returned HTTP 403; search-engine extract",
+      "url": "https://github.com/kirodotdev/Kiro/issues/9117",
+      "type": "forum",
+      "quote": "[uncertain] Search extract: global steering files in ~/.kiro/steering/ were not loaded in Kiro 0.12.263."
+    },
+    {
+      "title": "kirodotdev/Kiro issue #7950 (kiro-cli 2.2.0 ignores inclusion: manual) — [uncertain] NOT opened; search-engine extract",
+      "url": "https://github.com/kirodotdev/Kiro/issues/7950",
+      "type": "forum",
+      "quote": "[uncertain] Search result title: Regression in 2.2.0: agents ignores inclusion: manual front matter on workspace steering files."
+    }
+  ],
+  "current_version": "Steering has no version of its own; it ships with Kiro. Latest seen: Kiro CLI 3.8.0 (30 Nov 2026) and Kiro IDE 1.5.49 (25 Nov 2026) [uncertain] — from search extracts of kiro.dev/changelog, not opened directly.",
+  "api_surface": [
+    "Workspace steering folder at the repo root: `.kiro/steering/*.md`, committed and not git-ignored [uncertain]",
+    "Foundation files: `.kiro/steering/product.md`, `.kiro/steering/tech.md`, `.kiro/steering/structure.md`, created by hand or via 'Generate Steering Docs' in the IDE's Kiro panel [uncertain]",
+    "YAML front matter at the top of a steering file: `inclusion: always` (default), `inclusion: fileMatch` plus `fileMatchPattern: \"<glob>\"` or an array of globs, `inclusion: manual` [uncertain]",
+    "`inclusion: auto` with required `name` and `description` (IDE; conflicting statement for CLI V3) [uncertain]",
+    "Live file reference inside steering: `#[[file:<path relative to workspace root>]]` [uncertain]",
+    "Optional `AGENTS.md` at the workspace root, always included, no inclusion modes [uncertain]",
+    "Global steering at `~/.kiro/steering/` (IDE and CLI only; not needed for this build) [uncertain]",
+    "Custom-agent opt-in: `\"resources\": [\"file://.kiro/steering/**/*.md\"]`; CLI setting `chat.disableInheritingDefaultResources` [uncertain]"
+  ],
+  "pitfalls": [
+    "[uncertain] Official pages disagree on `inclusion: auto`: the steering page shows it set in front matter with `name` and `description`, while the CLI V3 new-features page says auto is determined by the harness and is not configurable in front matter.",
+    "[uncertain] Behaviour depends on the surface and version: Kiro CLI V1/V2 load only `always` files and skip fileMatch and manual files; only CLI V3 supports all modes. Global steering is unavailable on Web and mobile.",
+    "[uncertain] Custom-agent loading changed over time: the steering page says steering is not loaded automatically for custom agents, while CLI 2.7.0+ inherits default resources and 2.10.0 added a switch to disable that. CLI 3.1.0+ caps agents at 32 file resources and 100,000 characters.",
+    "[uncertain] Reported bugs in kirodotdev/Kiro (issue pages not opened, fix status unknown): #9117 and #6171 global steering not loaded; #9176 fileMatch not working for global steering; #7950 kiro-cli 2.2.0 ignoring `inclusion: manual`; #11095 an unmatchable `fileMatchPattern` accepted silently so the file never loads; #11467 fileMatch not matching across roots in multi-root workspaces.",
+    "[uncertain] Front matter must be the very first thing in the file, between triple dashes; otherwise the inclusion mode is not read.",
+    "[uncertain] AGENTS.md cannot be scoped: it is always included, so a large one costs context on every request.",
+    "[uncertain] Steering files are plain text that is committed and shared; Kiro's guidance is never to put API keys, credentials, internal URLs or customer data in them.",
+    "A git-ignored `.kiro/` folder would hide steering from the judges; the build's criteria require a root `.kiro` folder that is not git-ignored.",
+    "Research limitation: kiro.dev could not be opened from this session (the proxy refused the connection), so none of the kiro.dev wording was read first-hand and it should be re-checked before the spec presents it as confirmed."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "as_of",
+    "sources",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

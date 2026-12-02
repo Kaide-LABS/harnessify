@@ -1,0 +1,138 @@
+{
+  "summary": "The Tauri updater plugin is the official `tauri-plugin-updater` Rust crate plus the `@tauri-apps/plugin-updater` JavaScript package; the current stable version of both is 2.14.1 (28 Oct 2026), with a 3.0.0-alpha line that the spec should not target. It is enabled with `tauri add updater`, a minisign key pair from `tauri signer generate`, `bundle.createUpdaterArtifacts: true`, and a `plugins.updater` block holding `pubkey` and HTTPS `endpoints`, plus the `updater:default` permission. The app-side surface is `check()` returning `Update | null`, then `download` / `install` / `downloadAndInstall` with Started/Progress/Finished events, then `relaunch()` from the process plugin. Update signatures are mandatory and separate from OS code signing, and on Windows (this build's first platform) the app exits when the installer starts. The tauri.app docs site refused connections here, so the guide was read from its source file in the official tauri-apps/tauri-docs repository.",
+  "key_findings": [
+    "Current stable is 2.14.1 for both packages: crates.io reports max_stable_version 2.14.1 (published 2026-10-28) and npm dist-tags.latest is 2.14.1 (published 2026-10-28T00:05Z).",
+    "A pre-release line exists: 3.0.0-alpha.3 (2026-10-14), with a declared rust_version of 1.95 against 1.90 for 2.14.1.",
+    "npm 2.14.1 depends on `@tauri-apps/api` ^2.12.0.",
+    "Install is `npm run tauri add updater` (or `cargo tauri add updater`). The manual route is `cargo add tauri-plugin-updater --target 'cfg(any(target_os = \"macos\", windows, target_os = \"linux\"))'` plus `npm install @tauri-apps/plugin-updater`.",
+    "Rust registration goes in `lib.rs` under `#[cfg(desktop)]`: `app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;`. The plugin supports Windows, macOS and Linux only.",
+    "Signing keys come from `tauri signer generate -w ~/.tauri/myapp.key`. The public key goes in `tauri.conf.json` as key content, not a file path. Losing the private key means no further updates can reach existing installs.",
+    "Build-time variables are `TAURI_SIGNING_PRIVATE_KEY` (key content or path) and the optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The guide states `.env` files do not work; on Windows they are set with PowerShell `$env:`.",
+    "`bundle.createUpdaterArtifacts` is `true` for new apps or `\"v1Compatible\"` when migrating from v1; the guide says the setting will be removed in v3.",
+    "v2 artifacts are `.sig` files beside the NSIS and MSI installers on Windows, `myapp.app.tar.gz` + `.sig` on macOS, and `myapp.AppImage` + `.sig` on Linux.",
+    "Plugin config keys (from `config.rs` on the v2 branch): `pubkey` (required), `endpoints`, `dangerousInsecureTransportProtocol`, `dangerousAcceptInvalidCerts`, `dangerousAcceptInvalidHostnames`, `requireSignedVersion`, `allowDowngrades` (all booleans default false), and `windows.installMode` / `windows.installerArgs`.",
+    "`windows.installMode` accepts `passive` (default, progress bar and no interaction), `basicUi` (needs user interaction) and `quiet` (no feedback, generally not recommended).",
+    "Endpoints must be HTTPS in release builds unless `dangerousInsecureTransportProtocol` is true; a non-HTTPS endpoint returns `Error::InsecureTransportProtocol` in release and only warns in debug.",
+    "Endpoint URLs support `{{current_version}}`, `{{target}}` (linux, windows, darwin) and `{{arch}}` (x86_64, i686, aarch64, armv7). The next endpoint is tried only on a non-2XX status.",
+    "Static JSON manifest: `version`, `platforms.<OS-ARCH>.url` and `platforms.<OS-ARCH>.signature` are required; `notes` and `pub_date` (RFC 3339) are optional. `signature` is the content of the `.sig` file, and the whole file is validated before the version is compared.",
+    "Dynamic server: respond 204 No Content for no update, or 200 with JSON where `url`, `version` and `signature` are required.",
+    "The `updater:default` permission set contains exactly `allow-check`, `allow-download`, `allow-install` and `allow-download-and-install`.",
+    "Default Cargo features are `rustls-tls`, `system-proxy` and `zip`; `native-tls` and `native-tls-vendored` are optional.",
+    "The v2-branch README states a minimum Rust version of 1.94, while crates.io records 1.90 for 2.14.1 [uncertain: the README may describe unreleased branch state]."
+  ],
+  "recommendations": [
+    "In the auto-update section, name `tauri-plugin-updater` / `@tauri-apps/plugin-updater` on the 2.x stable line (2.14.1 as of 2 Dec 2026) and tell the teammate to keep the crate and npm package on the same version; do not target 3.0.0-alpha.",
+    "Specify a user-initiated or prompted flow: `check()`, show `version` and `body`, `downloadAndInstall` with a progress bar driven by Started/Progress/Finished, then `relaunch()`. This is my suggestion, as it fits the no-tracking-by-default constraint better than a silent background check.",
+    "State in the telemetry section that an update check is an outbound request that sends the current version, target and arch to the endpoint when the URL uses those variables, and give it an on/off setting.",
+    "Treat release notes (`Update.body`) and `rawJson` as untrusted text and route them through the spec's safe-rendering rules.",
+    "For Windows first, keep `installMode` at the default `passive`, and require the app to finish or checkpoint engine work before install because the app exits when the installer launches. Block or warn on installing while a harnessify run is live (my inference from the Windows exit behaviour).",
+    "Describe the two signing layers separately: the mandatory updater minisign key, and OS code signing (Authenticode, Apple notarization), which the updater does not replace.",
+    "Require the private key to live in CI secrets as `TAURI_SIGNING_PRIVATE_KEY`, with an offline backup, since a lost key strands every existing install.",
+    "Use HTTPS endpoints only and leave `dangerousInsecureTransportProtocol`, `dangerousAcceptInvalidCerts`, `dangerousAcceptInvalidHostnames` and `allowDowngrades` at false; consider `requireSignedVersion: true` for a new app with no legacy signatures.",
+    "Recommend a static JSON manifest on a release host as the simplest endpoint, and note that every platform entry must be valid or the check fails for all platforms.",
+    "Grant `updater:default` only in the main window's capability file, and add the process plugin permission needed for `relaunch()`.",
+    "Because publishing is out of scope, present all of this as design guidance with yes/no roadmap checks (for example: 'Does the app show the new version and notes before installing?').",
+    "Avoid describing Linux coverage beyond AppImage as settled; the official guide documents AppImage, and the changelog's Deb/RPM mentions are not reflected in it."
+  ],
+  "as_of": "2026-12-02 (tauri-plugin-updater and @tauri-apps/plugin-updater 2.14.1, released 2026-10-28)",
+  "sources": [
+    {
+      "title": "Tauri docs: Updater plugin guide (source file updater.mdx in the official tauri-apps/tauri-docs repo, v2 branch; the rendered page at https://v2.tauri.app/plugin/updater/ refused connections through the proxy)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/updater.mdx",
+      "type": "official-docs",
+      "quote": "`.env` files do _not_ work!"
+    },
+    {
+      "title": "tauri-plugin-updater CHANGELOG (tauri-apps/plugins-workspace, v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/updater/CHANGELOG.md",
+      "type": "repo",
+      "quote": "**Breaking change:** the `allowDowngrades` option was removed from the `check` command"
+    },
+    {
+      "title": "tauri-plugin-updater README (tauri-apps/plugins-workspace, v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/updater/README.md",
+      "type": "repo",
+      "quote": "This plugin requires a Rust version of at least **1.94**"
+    },
+    {
+      "title": "Updater plugin JavaScript API source (guest-js/index.ts)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/updater/guest-js/index.ts",
+      "type": "repo",
+      "quote": "function check(options?: CheckOptions): Promise<Update | null>"
+    },
+    {
+      "title": "Updater plugin config source (src/config.rs)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/updater/src/config.rs",
+      "type": "repo",
+      "quote": "`allowDowngrades` (alias `allow-downgrades`), bool, default false (as summarised by the fetch tool; not a verbatim excerpt)"
+    },
+    {
+      "title": "Updater plugin default permission set (permissions/default.toml)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/updater/permissions/default.toml",
+      "type": "repo",
+      "quote": "The full workflow from checking for updates to installing them is enabled."
+    },
+    {
+      "title": "Updater plugin Cargo.toml (v2 branch)",
+      "url": "https://raw.githubusercontent.com/tauri-apps/plugins-workspace/v2/plugins/updater/Cargo.toml",
+      "type": "repo",
+      "quote": "Package version 2.14.1; default features rustls-tls, system-proxy, zip (as summarised by the fetch tool; not a verbatim excerpt)"
+    },
+    {
+      "title": "crates.io API: tauri-plugin-updater",
+      "url": "https://crates.io/api/v1/crates/tauri-plugin-updater",
+      "type": "other",
+      "quote": "max_stable_version: 2.14.1 (updated_at 2026-10-28T00:04:11Z)"
+    },
+    {
+      "title": "npm registry: @tauri-apps/plugin-updater",
+      "url": "https://registry.npmjs.org/@tauri-apps/plugin-updater",
+      "type": "other",
+      "quote": "dist-tags.latest: 2.14.1 (published 2026-10-28T00:05:15.953Z)"
+    }
+  ],
+  "current_version": "2.14.1 (Rust crate tauri-plugin-updater and npm @tauri-apps/plugin-updater, both released 2026-10-28). Pre-release 3.0.0-alpha.3 exists and is not stable.",
+  "api_surface": [
+    "CLI: `npm run tauri add updater` / `cargo tauri add updater`",
+    "CLI: `tauri signer generate -w <path>` to create the update signing key pair",
+    "Build environment: `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`",
+    "tauri.conf.json: `bundle.createUpdaterArtifacts: true`",
+    "tauri.conf.json: `plugins.updater.pubkey`, `plugins.updater.endpoints` (HTTPS, with `{{target}}`, `{{arch}}`, `{{current_version}}`)",
+    "tauri.conf.json: `plugins.updater.windows.installMode` (`passive` | `basicUi` | `quiet`) and `windows.installerArgs`",
+    "tauri.conf.json (optional hardening): `plugins.updater.requireSignedVersion`; `allowDowngrades` left false",
+    "Capability: `updater:default` (allow-check, allow-download, allow-install, allow-download-and-install)",
+    "Rust: `tauri_plugin_updater::Builder::new().build()` registered under `#[cfg(desktop)]`",
+    "Rust (optional): `UpdaterExt` with `app.updater()?.check().await?`, `download_and_install(progress, finished)`, `updater_builder()` with `on_before_exit`, `endpoints`, `pubkey`, `timeout`, `proxy`, `header`, `version_comparator`",
+    "JS: `check(options?: CheckOptions): Promise<Update | null>` with `headers`, `timeout`, `proxy`, `target`",
+    "JS: `Update` fields `currentVersion`, `version`, `date`, `body`, `rawJson`",
+    "JS: `Update.download(onEvent?, options?)`, `Update.install(options?)`, `Update.downloadAndInstall(onEvent?, options?)`, `Update.close()`",
+    "JS: `DownloadEvent` union: `Started` (`contentLength?`), `Progress` (`chunkLength`), `Finished`",
+    "JS: install option `restartAfterInstall` (Windows; default true)",
+    "JS: `relaunch()` from `@tauri-apps/plugin-process` after install on macOS and Linux",
+    "Server: static JSON manifest (`version`, `platforms.<OS-ARCH>.url`, `.signature`) or dynamic endpoint (204 for none; 200 with `url`, `version`, `signature`)"
+  ],
+  "pitfalls": [
+    "Breaking in 2.12.0: `allowDowngrades` was removed from the JS `check` call and is now only `plugins.updater.allowDowngrades` in config (default false, ignored when a custom default version comparator is set). Code written against 2.8–2.11 that passes it to `check()` no longer works.",
+    "Breaking in 2.5.0: `UpdaterBuilder::new` was removed; use `UpdaterExt::updater_builder`.",
+    "2.10.0 moved to `reqwest` 0.13; apps using `UpdaterBuilder::configure_client` must match that `reqwest` version.",
+    "2.13.0 raised the plugin's MSRV to 1.90, and the v2-branch README now says 1.94 [uncertain: which applies to 2.14.1]; pin the Rust toolchain in the spec's packaging section.",
+    "2.13.1, 2.13.3 and 2.14.1 changed public error types or messages through dependency bumps (`windows-rs`, `minisign-verify` 0.3, `zip` 9); do not match on error strings.",
+    "2.13.3 rejects non-canonical minisign signatures, so sign releases with a current Tauri CLI.",
+    "Since 2.14.0, `Update::install` verifies package bytes before installing, and `Updater::check` returns `None` rather than a target error when the release is not an update and has no entry for the current target.",
+    "Windows: the app exits when the installer launches. Use `on_before_exit` for clean-up; a declined UAC prompt surfaces as an installer launch error such as 'Access is denied' (2.14.0).",
+    "macOS and Linux: the new version does not run until the app is relaunched.",
+    "macOS: versions before 2.13.2 could delete the installed app on a failed install; require 2.13.2 or later.",
+    "Linux: AppImage updates failed with `os error 18` when the temp directory was a separate mount until 2.14.0; payloads that are not an AppImage are rejected.",
+    "`pubkey` must be the key content, not a file path, and `.env` files are not read for the signing variables.",
+    "One malformed platform entry in the static JSON breaks the update check for every platform.",
+    "`Update.available` is deprecated and always true; test for `check()` returning `null`.",
+    "`createUpdaterArtifacts` is slated for removal in v3 and the 3.0 alphas are already published, so the spec should pin the 2.x line and flag v3 as a future migration.",
+    "Custom URL variables are not supported in endpoints; only a custom `{{target}}` can be set.",
+    "The official guide says downgrades need a Rust `version_comparator` override and does not mention the `allowDowngrades` config key; the guide lags the 2.12.0 changelog here.",
+    "Deb/RPM/NSIS/MSI 'all bundle types' support appears in the 2.10.0 changelog, but the guide documents only AppImage for Linux [uncertain: whether Deb/RPM self-update is supported for production use]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,238 @@
+{
+  "summary": "Electron's current stable line is 45: the npm `latest` tag is 45.6.0, and Electron 45.0.0 shipped with Chromium 156, V8 15.6 and Node.js v24.22.0, so its bundled Node satisfies the engine's Node.js 22+ requirement. It is installed with `npm install electron --save-dev`; since Electron 42 the binary downloads on first run of the `electron` bin (or via `npx install-electron`), not in a postinstall script. For this build the relevant surface is: a sandboxed, context-isolated renderer; a narrow `contextBridge`/`ipcRenderer.invoke` preload API; the engine spawned from the main process (`child_process.spawn` or `utilityProcess.fork`); `protocol.handle` plus a CSP for untrusted text; fuses; async `safeStorage`; and `autoUpdater` (Windows and macOS only). The main pitfalls from the last two years are the removal of Node shims from sandboxed preloads (45), ASAR limits on spawning, the `runAsNode` fuse trade-off, the removal of sync `safeStorage` in 46, and the Windows signing rules. electronjs.org was unreachable from this environment, so every docs fact was read from the same official docs' source files in the electron/electron and electron/website GitHub repositories.",
+  "key_findings": [
+    "Current stable: npm dist-tag `latest` = 45.6.0 (read 2026-12-02). Other tags: `45-x-y` 45.6.0, `44-x-y` 44.12.0, `43-x-y` 43.8.13, `alpha` 46.0.0-alpha.15.",
+    "Electron 45.0.0 was announced on 2026-10-21 with Chromium 156.0.8078.48, V8 15.6 and Node.js v24.22.0. Electron 44.0.0 was announced on 2026-08-25 with Chromium 152.0.7977.54 and Node.js v24.18.1.",
+    "Support policy: the latest three stable majors are supported, with a new major every 8 weeks (4 weeks alpha, 4 weeks beta). Supported now: 45, 44 and 43; the Electron 45 post says 42.x.y is end-of-support.",
+    "Electron 46 is not stable: only 46.0.0-alpha.15 is on npm and no Electron 46 blog post exists yet. The main-branch docs already list breaking changes for 46 and 47.",
+    "The npm package `electron@45.6.0` declares `engines.node >= 22.12.0`, has no `scripts` field (no postinstall), and exposes two bins: `electron` (cli.js) and `install-electron` (install.js).",
+    "Install: `npm install electron --save-dev`. The binary is downloaded the first time Electron is run in development (`electron .`), or on demand with `npx install-electron --no`. `ELECTRON_SKIP_BINARY_DOWNLOAD` is no longer supported (since 42).",
+    "Install environment variables: `ELECTRON_INSTALL_ARCH`, `ELECTRON_INSTALL_PLATFORM`, `ELECTRON_MIRROR`, `ELECTRON_CUSTOM_DIR`, `ELECTRON_CUSTOM_FILENAME`, `ELECTRON_GET_USE_PROXY`, `electron_config_cache`. The Windows cache is `$LOCALAPPDATA/electron/Cache`.",
+    "Platform support per the README: Windows 10 and up (x64, arm64), macOS Ventura and up (Intel, Apple Silicon), Linux (x64, arm64). Windows ia32 and Linux armv7l binaries were dropped in 44.",
+    "Secure defaults: `contextIsolation` on since 12.0.0, `nodeIntegration` off for remote content since 5.0.0, renderer sandbox on since 20.0.0. The security checklist has 20 items, including a CSP, limiting navigation and new windows, not passing untrusted content to `shell.openExternal`, validating the sender of every IPC message, and preferring custom protocols over `file://`.",
+    "A sandboxed preload can `require` only `electron` (also `electron/renderer`, `electron/common`), which gives `contextBridge`, `crashReporter`, `ipcRenderer`, `nativeImage`, `webFrame` and `webUtils`. No Node built-ins or Node globals are available as of 45.",
+    "`utilityProcess.fork(modulePath[, args][, options])` works only after app `ready`. Options include `env`, `execArgv`, `cwd`, `stdio` (`pipe`, `ignore` or `inherit`, default `inherit`) and `serviceName`. Only stdout and stderr can be configured; setting stdin to anything but `ignore` throws. Messaging is `child.postMessage` and `process.parentPort`.",
+    "`ELECTRON_RUN_AS_NODE` starts Electron as a plain Node.js process and is ignored when the `runAsNode` fuse is disabled. With that fuse disabled `child_process.fork` throws, and the docs recommend utility processes instead.",
+    "In packaged apps only `--max-http-header-size` and `--http-parser` are honoured in `NODE_OPTIONS`. Electron's Node `crypto` is built on BoringSSL, so the OpenSSL and FIPS flags are unsupported.",
+    "ASAR limits: archives are read-only, the working directory cannot be inside an archive, and only `child_process.execFile` can run a binary inside one (`exec` and `spawn` cannot). Files that must exist on disk go in `app.asar.unpacked`. Since 45, file descriptors for archived files work only with `fs` and fail with `EBADF` in `child_process` stdio.",
+    "Fuses (`@electron/fuses`) are flipped at package time, before code signing. Defaults: `runAsNode`, `nodeOptions`, `nodeCliInspect` and `grantFileProtocolExtraPrivileges` enabled; `embeddedAsarIntegrityValidation` and `onlyLoadAppFromAsar` disabled. ASAR integrity is supported on macOS from 16 and Windows from 30, and is set up automatically by `@electron/forge` 7.4.0+ and `@electron/packager` 18.3.1+.",
+    "`autoUpdater` has no built-in Linux support. macOS uses Squirrel.Mac and the app must be signed. Windows picks Squirrel.Windows or the MSIX updater automatically. Methods: `setFeedURL`, `getFeedURL`, `checkForUpdates`, `quitAndInstall`.",
+    "update.electronjs.org requires a public GitHub repository, builds published to GitHub Releases, macOS or Windows, and code signing on macOS. `update-electron-app` is the drop-in module and also supports static storage through `updateSource.baseUrl`.",
+    "Windows signing: the docs say Microsoft has required EV certificates since June 2023, held on FIPS 140 Level 2 or Common Criteria EAL 4+ hardware, so CI needs cloud signing. Azure Artifact Signing (formerly Azure Trusted Signing) is described as the cheapest option but is limited to developers in certain countries. Tooling is `@electron/windows-sign`.",
+    "macOS distribution needs code signing plus notarization, which requires Apple Developer Program membership and Xcode on a Mac. Tooling is `@electron/osx-sign` and `@electron/notarize`, both driven by Electron Forge.",
+    "`safeStorage` is async-only from 46: `isAsyncEncryptionAvailable()`, `encryptStringAsync()` and `decryptStringAsync()`, which returns `{ shouldReEncrypt, result }`. Windows uses DPAPI, which protects against other users but not other apps in the same session. Linux can fall back to `basic_text`, which is effectively unprotected.",
+    "Accessibility: Electron apps enable Chromium accessibility automatically when assistive technology such as JAWS or VoiceOver is present. `app.setAccessibilitySupportEnabled()` can force the accessibility tree on, but system assistive utilities override it.",
+    "Packaging: the docs recommend Electron Forge. On Windows, rebranding must also rename `electron_wer.dll` to match the executable so crash capture keeps working."
+  ],
+  "recommendations": [
+    "If the spec picks Electron, pin Electron 45.x and plan one major at a time, since each major is supported for only about 24 weeks. State that 46 is in alpha and removes the sync `safeStorage` methods and the `utilityProcess` force-kill.",
+    "Justify the stack with the facts above: the Electron main process is Node.js 24, the engine needs Node 22+, and the app can drive a Node/TypeScript CLI in the same language. Prebuilt binaries cover Windows 10+ x64/arm64, macOS 13+ and Linux x64/arm64.",
+    "Spawn the harnessify CLI from the main process only, never from the renderer, using `child_process.spawn` with `--json` and a line-buffered stdout reader. Forward parsed events to the renderer with `webContents.send`, and take commands through `ipcMain.handle` with sender validation.",
+    "Decide explicitly which Node runtime runs the engine and record it as a packaging decision. The options are a Node on the user's PATH, `process.execPath` with `ELECTRON_RUN_AS_NODE=1` (needs the `runAsNode` fuse left enabled), or `utilityProcess.fork` (no stdin; uses `parentPort` messages, so it is not a plain CLI spawn).",
+    "Ship the engine's files outside `app.asar` (`app.asar.unpacked` or extra resources). Never set the child's working directory inside the archive.",
+    "Keep the renderer sandboxed and context-isolated with `nodeIntegration: false`. Bundle the preload into one file that requires only `electron` and exposes one function per action through `contextBridge.exposeInMainWorld`; never expose raw `ipcRenderer`.",
+    "Render untrusted engine and model text as text. Serve the UI from a custom scheme (`protocol.registerSchemesAsPrivileged` plus `protocol.handle`) with a strict `script-src 'self'` CSP. Deny `will-navigate`, use `setWindowOpenHandler` to deny new windows, and pass only allowlisted https URLs to `shell.openExternal`.",
+    "Flip fuses at package time, before signing: disable `nodeCliInspect` and `nodeOptions`, enable `embeddedAsarIntegrityValidation` and `onlyLoadAppFromAsar`, and disable `grantFileProtocolExtraPrivileges` when using a custom scheme. Disable `runAsNode` only if the engine is not launched through `ELECTRON_RUN_AS_NODE`.",
+    "If the config editor ever stores secrets, use the async `safeStorage` API only, and on Linux check `getSelectedStorageBackend()` for `basic_text`. Keep secrets in the main process and send the renderer only a 'set / not set' flag.",
+    "Package with Electron Forge. On Windows choose Squirrel.Windows or MSIX and sign through `@electron/windows-sign` with a cloud-held certificate. On macOS sign and notarize. On Linux distribute through package formats, because `autoUpdater` does not cover Linux.",
+    "For updates, use `autoUpdater` with update.electronjs.org or `update-electron-app`, which fits a public GitHub repository. Guard with `app.isPackaged`, skip the check on `--squirrel-firstrun`, and never call `checkForUpdates()` twice in a row.",
+    "Avoid `BrowserView` (use `WebContentsView`), `File.path` (use `webUtils.getPathForFile`), the `clipboard` module in the renderer, the `register*Protocol` methods, positional `console-message` arguments and `ELECTRON_SKIP_BINARY_DOWNLOAD`.",
+    "In the accessibility section, state that the UI is ordinary web content, so semantic HTML, ARIA and keyboard support apply. Note that Chromium's accessibility tree turns on automatically with JAWS, NVDA or VoiceOver, and include manual screen-reader checks on Windows first.",
+    "Treat this item's docs facts as read from the GitHub source of the official docs. Re-check the exact patch version and schedule on releases.electronjs.org before the spec is final."
+  ],
+  "as_of": "2026-12-02 (npm `latest` = electron 45.6.0; docs read from the electron/electron `main` and `45-x-y` branches and the electron/website blog sources)",
+  "sources": [
+    {
+      "title": "npm registry: electron dist-tags",
+      "url": "https://registry.npmjs.org/-/package/electron/dist-tags",
+      "type": "other",
+      "quote": "latest: 45.6.0; alpha: 46.0.0-alpha.15; 44-x-y: 44.12.0; 43-x-y: 43.8.13"
+    },
+    {
+      "title": "npm registry: electron@latest package manifest",
+      "url": "https://registry.npmjs.org/electron/latest",
+      "type": "other",
+      "quote": "Version 45.6.0; engines node >= 22.12.0; bin: electron -> cli.js, install-electron -> install.js; no scripts field"
+    },
+    {
+      "title": "Electron 45.0.0 release post (electron/website blog source)",
+      "url": "https://raw.githubusercontent.com/electron/website/main/blog/electron-45-0.md",
+      "type": "official-docs",
+      "quote": "Chromium 156.0.8078.48, V8 15.6, Node.js v24.22.0 ... Electron 42.x.y has reached end-of-support"
+    },
+    {
+      "title": "Electron 44.0.0 release post (electron/website blog source)",
+      "url": "https://raw.githubusercontent.com/electron/website/main/blog/electron-44-0.md",
+      "type": "official-docs",
+      "quote": "Electron 41.x.y has reached end-of-support; no prebuilt binaries for win32-ia32 or linux-armv7l"
+    },
+    {
+      "title": "Electron docs: Breaking Changes (main branch)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/breaking-changes.md",
+      "type": "official-docs",
+      "quote": "Electron will now download itself dynamically the first time that its main `bin` script is run"
+    },
+    {
+      "title": "Electron docs: Breaking Changes (45-x-y branch)",
+      "url": "https://raw.githubusercontent.com/electron/electron/45-x-y/docs/breaking-changes.md",
+      "type": "official-docs",
+      "quote": "Removed: Node.js module shims and `Buffer`, `setImmediate`, `clearImmediate` globals in sandboxed preload scripts"
+    },
+    {
+      "title": "Electron docs: Electron Releases (timelines)",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/electron-timelines.md",
+      "type": "official-docs",
+      "quote": "The latest three stable major versions are supported by the Electron team."
+    },
+    {
+      "title": "Electron docs: Installation",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/installation.md",
+      "type": "official-docs",
+      "quote": "npm install electron --save-dev ... is downloaded by default the first time you run Electron in development mode"
+    },
+    {
+      "title": "Electron README: Platform support",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/README.md",
+      "type": "repo",
+      "quote": "Windows (Windows 10 and up): Electron provides `x64` (`amd64`) and `arm64` binaries for Windows."
+    },
+    {
+      "title": "Electron docs: Security",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/security.md",
+      "type": "official-docs",
+      "quote": "You should be validating the `sender` of **all** IPC messages by default."
+    },
+    {
+      "title": "Electron docs: Process Sandboxing",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/sandbox.md",
+      "type": "official-docs",
+      "quote": "sandboxed processes can only freely use CPU cycles and memory."
+    },
+    {
+      "title": "Electron docs: Context Isolation",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/context-isolation.md",
+      "type": "official-docs",
+      "quote": "enabled by default since Electron 12"
+    },
+    {
+      "title": "Electron docs: Inter-Process Communication",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/ipc.md",
+      "type": "official-docs",
+      "quote": "openFile: () => ipcRenderer.invoke('dialog:openFile')"
+    },
+    {
+      "title": "Electron docs: utilityProcess API",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/utility-process.md",
+      "type": "official-docs",
+      "quote": "utilityProcess.fork(modulePath[, args][, options]) ... `pipe` maps to ['ignore', 'pipe', 'pipe']"
+    },
+    {
+      "title": "Electron docs: Environment Variables",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/environment-variables.md",
+      "type": "official-docs",
+      "quote": "ELECTRON_RUN_AS_NODE: starts the process as a normal Node.js process; ignored if the `runAsNode` fuse is disabled"
+    },
+    {
+      "title": "Electron docs: ASAR Archives",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/asar-archives.md",
+      "type": "official-docs",
+      "quote": "only `execFile` is supported to execute binaries inside ASAR archive."
+    },
+    {
+      "title": "Electron docs: Fuses",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/fuses.md",
+      "type": "official-docs",
+      "quote": "Because they are flipped at package time before you code sign your app, the OS becomes responsible"
+    },
+    {
+      "title": "Electron docs: ASAR Integrity",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/asar-integrity.md",
+      "type": "official-docs",
+      "quote": "supported on macOS from Electron 16.0.0 and on Windows from Electron 30.0.0"
+    },
+    {
+      "title": "Electron docs: protocol API",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/protocol.md",
+      "type": "official-docs",
+      "quote": "protocol.handle(scheme, handler) ... handler: (request: GlobalRequest) => Response | Promise<Response>"
+    },
+    {
+      "title": "Electron docs: autoUpdater API",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/auto-updater.md",
+      "type": "official-docs",
+      "quote": "There is no built-in support for auto-updater on Linux"
+    },
+    {
+      "title": "Electron docs: Updating Applications",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/updates.md",
+      "type": "official-docs",
+      "quote": "a drop-in Node.js module that sets up autoUpdater and prompts the user with a native dialog."
+    },
+    {
+      "title": "Electron docs: Code Signing",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/code-signing.md",
+      "type": "official-docs",
+      "quote": "currently limited to developers in certain countries"
+    },
+    {
+      "title": "Electron docs: safeStorage API",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/api/safe-storage.md",
+      "type": "official-docs",
+      "quote": "safeStorage.decryptStringAsync(encrypted) -> Promise<{ shouldReEncrypt: boolean, result: string }>"
+    },
+    {
+      "title": "Electron docs: Accessibility",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/accessibility.md",
+      "type": "official-docs",
+      "quote": "Electron applications will automatically enable accessibility features in the presence of assistive technology."
+    },
+    {
+      "title": "Electron docs: Application Packaging / Distribution",
+      "url": "https://raw.githubusercontent.com/electron/electron/main/docs/tutorial/application-distribution.md",
+      "type": "official-docs",
+      "quote": "We recommend using Electron Forge"
+    }
+  ],
+  "current_version": "45.6.0 (npm `latest` on 2026-12-02; the 45 line launched with Chromium 156 and Node.js v24.22.0). The 45.6.0 release date and exact bundled Node patch were not read [uncertain]. Electron 46 is in alpha (46.0.0-alpha.15); its stable date is expected around mid-December 2026 by the 8-week cadence [uncertain].",
+  "api_surface": [
+    "Install and run: `npm install electron --save-dev`, `npx electron .`, `npx install-electron --no`; env `ELECTRON_INSTALL_ARCH`, `ELECTRON_INSTALL_PLATFORM`, `ELECTRON_MIRROR`, `electron_config_cache`",
+    "Main process lifecycle: `app.whenReady()`, `app.isPackaged`, `app.getVersion()`, `app.enableSandbox()`, `app.quit()`",
+    "Windows: `new BrowserWindow({ webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false } })`, `BrowserWindow.fromWebContents(event.sender)`",
+    "Preload: `contextBridge.exposeInMainWorld('api', {...})`, `ipcRenderer.invoke(channel, ...args)`, `ipcRenderer.on(channel, listener)` wrapped so the event object is not leaked",
+    "Main-side IPC: `ipcMain.handle(channel, handler)`, `ipcMain.on(channel, handler)`, `webContents.send(channel, payload)`; payloads must be structured-cloneable",
+    "Engine process (primary path): Node `child_process.spawn` of the harnessify CLI with `--json` from the main process; alternatives are `utilityProcess.fork(modulePath, args, { stdio: 'pipe', cwd, env, serviceName })` or `ELECTRON_RUN_AS_NODE=1` with `process.execPath`",
+    "`UtilityProcess`: `child.stdout`, `child.stderr`, `child.pid`, `child.postMessage()`, `child.kill()`, events `spawn`, `exit`, `message`, `error`",
+    "Safe rendering and navigation: `protocol.registerSchemesAsPrivileged([...])` before `ready`, `protocol.handle(scheme, handler)` after `ready`, `net.fetch`, a `Content-Security-Policy` header via `session.webRequest.onHeadersReceived`, `webContents.setWindowOpenHandler`, the `will-navigate` event, `ses.setPermissionRequestHandler`, `shell.openExternal` (allowlisted URLs only)",
+    "Files and dialogs: `dialog.showOpenDialog`, `dialog.showMessageBox`, `webUtils.getPathForFile(file)` for dropped files",
+    "Secrets: `safeStorage.isAsyncEncryptionAvailable()`, `safeStorage.encryptStringAsync()`, `safeStorage.decryptStringAsync()`, `safeStorage.getSelectedStorageBackend()` (Linux)",
+    "Updates: `autoUpdater.setFeedURL({ url })`, `autoUpdater.checkForUpdates()`, `autoUpdater.quitAndInstall()`, events `update-available`, `update-downloaded`, `error`, `before-quit-for-update`; or `update-electron-app` (`updateElectronApp({ updateSource })`)",
+    "Hardening and packaging: `@electron/fuses` (`FuseV1Options.RunAsNode`, `EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments`, `EnableEmbeddedAsarIntegrityValidation`, `OnlyLoadAppFromAsar`, `GrantFileProtocolExtraPrivileges`), Electron Forge, `@electron/packager`, `@electron/asar` with `app.asar.unpacked`, `@electron/windows-sign`, `@electron/osx-sign`, `@electron/notarize`",
+    "Accessibility and notifications: `app.setAccessibilitySupportEnabled(enabled)`, `Notification` (macOS notifications need a signed app since 42)"
+  ],
+  "pitfalls": [
+    "42: `electron` no longer downloads its binary in a postinstall script. It downloads on first run of the `electron` bin or via `install-electron`, and `ELECTRON_SKIP_BINARY_DOWNLOAD` is unsupported. CI and offline builds must pre-fetch the binary.",
+    "45: sandboxed preloads lost the `events`, `timers` and `url` shims and the `Buffer`, `setImmediate` and `clearImmediate` globals. `require` loads only `electron`, so the preload must be bundled and use Web APIs.",
+    "45: file descriptors for files inside ASAR archives work only through `fs`. Native addons, `child_process` stdio and `net.Socket({ fd })` fail with `EBADF`.",
+    "ASAR: `child_process.spawn` and `exec` cannot run binaries inside `app.asar` (only `execFile` can), and the working directory cannot be inside an archive. An engine packed in ASAR will not spawn unless unpacked.",
+    "Disabling the `runAsNode` fuse breaks `ELECTRON_RUN_AS_NODE` and makes `child_process.fork` throw. Leaving it enabled lets external scripts run commands through the app. The choice has to be made together with how the engine is launched.",
+    "Packaged apps honour only `--max-http-header-size` and `--http-parser` in `NODE_OPTIONS`. Electron's Node uses BoringSSL, so an engine that depends on OpenSSL or FIPS flags behaves differently under Electron's Node.",
+    "`utilityProcess` cannot provide stdin (only stdout and stderr are configurable), so any CLI interaction that needs stdin must use `child_process.spawn` or message ports.",
+    "46 (alpha, on the main-branch docs): `utilityProcess` `child.kill()` sends only SIGTERM and no longer escalates to SIGKILL, so the app must handle an engine that ignores it. Windows also skips Node stdio init when `NUL` is unavailable, and `--experimental-transform-types` is removed.",
+    "45 deprecates and 46 removes the sync `safeStorage` methods (`isEncryptionAvailable`, `encryptString`, `decryptString`). On Linux the `basic_text` fallback is effectively unprotected.",
+    "44: Windows 32-bit (ia32) and Linux armv7l binaries were dropped and macOS 12 support was removed. The `clipboard` module is no longer available in renderers and its methods became Promise-based.",
+    "45: `window.open()` children of unsandboxed windows get their own sandboxed process with no opener link. Screen capture is now requested as `display-capture`, not `media`, in `setPermissionRequestHandler`.",
+    "43: dialogs default `defaultPath` to the Downloads folder, so the OS no longer remembers the last directory. 42: unsigned macOS apps' notifications are not shown and emit `failed`.",
+    "38: Linux defaults to native Wayland (`--ozone-platform` auto) and `ELECTRON_OZONE_PLATFORM_HINT` is removed. 36: GTK 4 is the default on GNOME, and `app.commandLine` lowercases switches and no longer propagates them to child processes.",
+    "35: an empty `urls` array in a `WebRequestFilter` no longer matches all URLs; use `<all_urls>`. This matters if the CSP is injected through `onHeadersReceived` with a filter. The `console-message` positional arguments were deprecated in 35 and removed in 47.",
+    "32: `File.path` was removed (use `webUtils.getPathForFile`) and the `webContents` navigation methods moved to `navigationHistory`. 30: `BrowserView` was deprecated in favour of `WebContentsView`.",
+    "`autoUpdater` has no Linux support, requires a signed app on macOS, fails on the Squirrel.Windows first run until the file lock is released, and downloads the update twice if `checkForUpdates()` is called twice.",
+    "Windows signing: EV certificates on hardware modules cannot be downloaded to CI, so cloud signing is needed. Azure Artifact Signing is limited to certain countries, and unsigned builds trigger Windows warnings.",
+    "A CSP `<meta>` tag cannot be used for `file://` loads, and `file://` pages can read any local file after an XSS. Use a custom protocol with a path-traversal check.",
+    "Only three majors are supported and a new one ships every 8 weeks, so a pinned major goes out of support in about 24 weeks. The `main` docs describe unreleased 46 and 47 behaviour, so read the `45-x-y` branch docs when targeting 45.",
+    "The official docs' own Swift accessibility sample references an undefined `error` variable, so do not copy it verbatim. Electron 46 appears to move to Node.js 26, inferred from the breaking-change note [uncertain]."
+  ],
+  "uncertain": [
+    "current_version",
+    "pitfalls"
+  ]
+}
