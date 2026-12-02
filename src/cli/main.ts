@@ -31,6 +31,14 @@ import { renderOsaRunReport, runOsaCommand } from "../osa/pipeline.ts";
 import { applyFeatureFlags, describeFeatures, mergeFlags, parseFeatureFlag, renderFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
+import { DEFAULT_POLL_INTERVAL_MS, isHarnessifyCommand, runHarnessify } from "./harnessify/index.ts";
+import { DEFAULT_CANCEL_POLL_MS, defaultCancel, defaultResume, realCancelDeps, runForegroundCommand } from "./harnessify/control.ts";
+import { readForegroundRecord } from "./harnessify/run-store.ts";
+import { realNotifier } from "./harnessify/notify.ts";
+import { defaultRunIndexDir, resolveRunLocation } from "./harnessify/run-index.ts";
+import { runCancelScope } from "../util/exec.ts";
+import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 
 const USAGE_TEXT = `Usage: osa <command> [options]
 
@@ -842,6 +850,18 @@ function renderDriveHumanReport(report: DriveReport): string {
   return lines.join("\n") + "\n";
 }
 
+/** The `notify` key of osa.config.json in `dir`. A config that fails to load gives false and one warning on `err`. */
+async function loadNotifyConfig(dir: string, err: { write(chunk: string): void }): Promise<boolean> {
+  try {
+    const loaded = await loadOsaConfig(dir);
+    for (const w of loaded.warnings) err.write(`warning: ${w}\n`);
+    return loaded.config.notify === true;
+  } catch (e) {
+    err.write(`warning: could not read the config for notify: ${e instanceof Error ? e.message : String(e)}\n`);
+    return false;
+  }
+}
+
 /**
  * Writes `text` to `stream` and resolves only once the underlying write is actually flushed (Node's
  * write callback), never merely queued. Used so output is fully flushed before the process may end, and can never be truncated by a
@@ -858,6 +878,36 @@ function writeFlushed(stream: NodeJS.WritableStream, text: string): Promise<void
  * `process.exit`.
  */
 export async function main(argv: readonly string[]): Promise<number> {
+  let userArgs = argv.slice(2);
+  let notifyFlag = false;
+  if (!isHarnessifyCommand(userArgs) && userArgs.includes("--notify")) {
+    notifyFlag = true;
+    userArgs = userArgs.filter((a) => a !== "--notify");
+    argv = [argv[0] ?? "node", argv[1] ?? "osa", ...userArgs];
+  }
+  if (isHarnessifyCommand(userArgs)) {
+    const watchConfig = await loadNotifyConfig(process.cwd(), process.stderr);
+    // <cwd>/.osa/runs first, as before; else the repo dir a foreground run recorded for this id (see harnessify/run-index.ts for why
+    // this is an index and not a --repo-dir flag on the verbs).
+    const { repoDir, runsDir } = await resolveRunLocation(process.cwd(), defaultRunIndexDir(), userArgs[1] ?? "");
+    return runHarnessify(userArgs, {
+      runsDir,
+      pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
+      now: () => Date.now(),
+      out: process.stdout,
+      err: process.stderr,
+      runFlow: (args) => main([argv[0] ?? "node", argv[1] ?? "osa", ...args]),
+      hostName: () => hostname(),
+      notify: realNotifier(),
+      notifyConfig: watchConfig,
+      resume: (runId, opts) => defaultResume(repoDir, runsDir, runId, opts, process.stderr),
+      cancel: async (runId) => {
+        const record = await readForegroundRecord(resolve(runsDir, runId), runId);
+        if (record === null) return 1;
+        return defaultCancel(runId, record.pid, realCancelDeps(runsDir), process.stderr);
+      },
+    });
+  }
   try {
     const command = parseArgs(argv);
     switch (command.kind) {
@@ -926,8 +976,24 @@ export async function main(argv: readonly string[]): Promise<number> {
         return r.exitCode;
       }
       case "osa": {
-        const report = await runOsaCommand(command);
-        await writeFlushed(process.stdout, command.json ? JSON.stringify(report, null, 2) + "\n" : renderOsaRunReport(report));
+        // Foreground wrapper: the run id is minted here so cli-run.json / cli-result.json name the run the pipeline writes.
+        // Its repo dir is recorded in the run index so watch/status/resume/cancel find it from another cwd; a run that throws is still
+        // notified (as failed) before the error reaches the catch below.
+        const runId = randomUUID();
+        const report = await runForegroundCommand({
+          repoDir: command.repoDir,
+          runId,
+          indexDir: defaultRunIndexDir(),
+          pid: process.pid,
+          host: hostname(),
+          pollIntervalMs: DEFAULT_CANCEL_POLL_MS,
+          err: process.stderr,
+          now: () => new Date(),
+          run: (abort) => runCancelScope(abort.signal, () => runOsaCommand(command, { runId })),
+          print: (r) => writeFlushed(process.stdout, command.json ? JSON.stringify(r, null, 2) + "\n" : renderOsaRunReport(r)),
+          notifyEnabled: async () => notifyFlag || (await loadNotifyConfig(command.repoDir, process.stderr)),
+          notifier: realNotifier(),
+        });
         return report.exit_code;
       }
       case "mcp-config": {

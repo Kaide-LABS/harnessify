@@ -1,0 +1,141 @@
+import { isVerb, parseVerb } from "./route.ts";
+import { eventLogPath, hasEvent, readForegroundRecord, readRunSnapshot } from "./run-store.ts";
+import { removeCancelRequest, writeCancelRequest } from "./control.ts";
+import type { RunSnapshot } from "./run-store.ts";
+import { notifyMessageFor, sendNotification } from "./notify.ts";
+import type { NotifyMessage } from "./notify.ts";
+import { EventTailer } from "./tailer.ts";
+import { renderEventLine, renderFinalLine, renderSnapshotJson, renderStatus, renderUnknownJson, renderWatchJson } from "./render.ts";
+
+export { isHarnessifyCommand } from "./route.ts";
+export { readRunSnapshot } from "./run-store.ts";
+export type { CheckState, RunSnapshot, RunStatus, VerificationView } from "./run-store.ts";
+export { EventTailer } from "./tailer.ts";
+
+export const DEFAULT_POLL_INTERVAL_MS = 300;
+
+export interface HarnessifyDeps {
+  runsDir: string;
+  pollIntervalMs: number;
+  now(): number;
+  out: { write(chunk: string): void };
+  err: { write(chunk: string): void };
+  runFlow(argv: string[]): Promise<number>;
+  /** Carries on a failed or cancelled run; 0 on success. */
+  resume(runId: string, opts: { acceptRisky: boolean }): Promise<number>;
+  /** Stops a running foreground run after its cancel request was written; 0 on success. */
+  cancel(runId: string): Promise<number>;
+  /** This machine's host name (compared with the foreground record). */
+  hostName(): string;
+  /** Sends a desktop notification (best effort). */
+  notify(message: NotifyMessage): Promise<void>;
+  /** The `notify` key of osa.config.json. */
+  notifyConfig: boolean;
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+function exitFor(s: RunSnapshot): number {
+  return s.status === "completed" ? 0 : 1;
+}
+
+function unknown(runId: string, json: boolean, deps: HarnessifyDeps): number {
+  if (json) deps.out.write(renderUnknownJson(runId));
+  else deps.err.write(`error: unknown run ${runId}\n`);
+  return 1;
+}
+
+async function status(runId: string, json: boolean, deps: HarnessifyDeps): Promise<number> {
+  const snap = await readRunSnapshot(deps.runsDir, runId);
+  if (snap === null) return unknown(runId, json, deps);
+  deps.out.write(json ? renderSnapshotJson(snap) : renderStatus(snap));
+  return 0;
+}
+
+async function watch(runId: string, json: boolean, notify: boolean, deps: HarnessifyDeps): Promise<number> {
+  let snap = await readRunSnapshot(deps.runsDir, runId);
+  if (snap === null) return unknown(runId, json, deps);
+  const tailer = new EventTailer(eventLogPath(snap.folder), (m) => deps.err.write(m + "\n"));
+  const print = (lines: string[]): void => {
+    if (!json) for (const l of lines) deps.out.write(renderEventLine(l) + "\n");
+  };
+  for (;;) {
+    if (snap.status !== "running") {
+      print(await tailer.flush());
+      break;
+    }
+    print(await tailer.poll());
+    await sleep(deps.pollIntervalMs);
+    const next = await readRunSnapshot(deps.runsDir, runId);
+    if (next === null) return unknown(runId, json, deps);
+    snap = next;
+  }
+  deps.out.write(json ? renderWatchJson(snap) : renderFinalLine(snap) + "\n");
+  if (notify || deps.notifyConfig) await sendNotification(deps.notify, notifyMessageFor(snap));
+  return exitFor(snap);
+}
+
+export async function runHarnessify(argv: string[], deps: HarnessifyDeps): Promise<number> {
+  const verb = argv[0];
+  if (!isVerb(verb)) return deps.runFlow(argv);
+  const parsed = parseVerb(verb, argv.slice(1));
+  if (parsed.kind === "usage") {
+    deps.err.write(parsed.message + "\n");
+    return 2;
+  }
+  switch (parsed.verb) {
+    case "status":
+      return status(parsed.runId, parsed.json, deps);
+    case "watch":
+      return watch(parsed.runId, parsed.json, parsed.notify, deps);
+    case "resume":
+      return resume(parsed.runId, parsed.acceptRisky, deps);
+    case "cancel":
+      return cancel(parsed.runId, deps);
+  }
+}
+
+async function resume(runId: string, acceptRisky: boolean, deps: HarnessifyDeps): Promise<number> {
+  const snap = await readRunSnapshot(deps.runsDir, runId);
+  if (snap === null) return unknown(runId, false, deps);
+  if (snap.status !== "failed" && snap.status !== "cancelled") {
+    deps.err.write(`error: run ${runId} is ${snap.status}; only a failed or cancelled build can be resumed.\n`);
+    return 1;
+  }
+  if (!(await hasEvent(snap.folder, "build_started"))) {
+    deps.err.write(
+      `error: run ${runId} never started its build. A run waiting at the approval gate is approved with osa_build, because approving it from here would build a spec nobody was shown.\n`,
+    );
+    return 1;
+  }
+  return (await deps.resume(runId, { acceptRisky })) === 0 ? 0 : 1;
+}
+
+async function cancel(runId: string, deps: HarnessifyDeps): Promise<number> {
+  const snap = await readRunSnapshot(deps.runsDir, runId);
+  if (snap === null) return unknown(runId, false, deps);
+  if (snap.status !== "running") {
+    deps.err.write(`error: run ${runId} is ${snap.status}, not running; nothing to cancel.\n`);
+    return 1;
+  }
+  const record = await readForegroundRecord(snap.folder, runId);
+  if (record === null) {
+    deps.err.write(`error: run ${runId} was not started from a terminal. Stop it with osa_cancel in the tool that started it.\n`);
+    return 1;
+  }
+  if (record.host !== deps.hostName()) {
+    deps.err.write(`error: run ${runId} runs on host ${record.host}, not on this machine; cancel it there.\n`);
+    return 1;
+  }
+  if ((await writeCancelRequest(deps.runsDir, runId, new Date(deps.now()).toISOString())) === "exists") {
+    deps.err.write(`error: a cancel request for run ${runId} already exists.\n`);
+    return 1;
+  }
+  let code = 1;
+  try {
+    code = await deps.cancel(runId);
+  } finally {
+    if (code !== 0) await removeCancelRequest(deps.runsDir, runId);
+  }
+  return code === 0 ? 0 : 1;
+}

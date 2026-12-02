@@ -1,0 +1,142 @@
+﻿import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { runHarnessify } from "./index.ts";
+import { capturingDeps, makeFakeRun } from "./fixtures.ts";
+
+function lastLine(text: string): string {
+  const lines = text.split("\n").filter((l) => l !== "");
+  return lines[lines.length - 1] ?? "";
+}
+
+test("AC4: watch on a completed run exits 0 with a DONE line carrying verification and folder", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.appendEvent("run_started", { files: 0 });
+  await run.suite("passed");
+  await run.finish({ ok: true, review: "different model family" });
+  const d = capturingDeps(run.runsDir);
+  assert.equal(await runHarnessify(["watch", run.runId], d), 0);
+  const last = lastLine(d.outText());
+  assert.ok(last.startsWith("DONE "), last);
+  assert.equal(last, `DONE ${run.runId} | tests: passed | typecheck: not recorded | review: different model family | folder: ${run.folder}`);
+  assert.match(d.outText(), / run_started \{"files":0\}\n/);
+});
+
+test("AC5: watch on a failed run exits non-zero with a FAILED line", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.appendEvent("run_started");
+  await run.finish({ ok: false });
+  const d = capturingDeps(run.runsDir);
+  assert.notEqual(await runHarnessify(["watch", run.runId], d), 0);
+  assert.ok(lastLine(d.outText()).startsWith("FAILED "));
+});
+
+test("a cancelled run gives FAILED and exit 1", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.finish({ cancelled: true });
+  const d = capturingDeps(run.runsDir);
+  assert.equal(await runHarnessify(["watch", run.runId], d), 1);
+  assert.ok(lastLine(d.outText()).startsWith("FAILED "));
+});
+
+test("AC6: an event appended while the run is in progress is printed within 3 seconds", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.appendEvent("run_started");
+  const d = capturingDeps(run.runsDir, 100);
+  const watching = runHarnessify(["watch", run.runId], d);
+  await new Promise((r) => setTimeout(r, 250));
+  assert.doesNotMatch(d.outText(), /live_event/);
+  const appendedAt = Date.now();
+  await run.appendEvent("live_event", { n: 1 });
+  while (!/live_event/.test(d.outText())) {
+    assert.ok(Date.now() - appendedAt < 3000, "event not printed within 3 seconds");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.doesNotMatch(d.outText(), /^(DONE|FAILED) /m);
+  await run.finish({ ok: true });
+  assert.equal(await watching, 0);
+  assert.ok(lastLine(d.outText()).startsWith("DONE "));
+});
+
+test("AC7: status on a known run exits 0 and prints a summary", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.appendEvent("run_started");
+  const d = capturingDeps(run.runsDir);
+  assert.equal(await runHarnessify(["status", run.runId], d), 0);
+  const out = d.outText();
+  assert.match(out, new RegExp(`run: ${run.runId}`));
+  assert.match(out, /status: running/);
+  assert.match(out, /events: 1/);
+  assert.match(out, /tests: not recorded/);
+  assert.ok(out.includes(`folder: ${run.folder}`));
+});
+
+test("AC8: status --json and watch --json print exactly one JSON object", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.appendEvent("run_started");
+  await run.finish({ ok: true });
+  const s = capturingDeps(run.runsDir);
+  assert.equal(await runHarnessify(["status", run.runId, "--json"], s), 0);
+  const status = JSON.parse(s.outText()) as Record<string, unknown>;
+  assert.equal(status["runId"], run.runId);
+  assert.equal(status["status"], "completed");
+  const w = capturingDeps(run.runsDir);
+  assert.equal(await runHarnessify(["watch", run.runId, "--json"], w), 0);
+  const watched = JSON.parse(w.outText()) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(watched).sort(), ["eventCount", "folder", "runId", "status", "verification"]);
+  assert.equal(watched["eventCount"], 1);
+});
+
+test("AC9: watch and status on an unknown id print an error and exit 1", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  for (const verb of ["watch", "status"]) {
+    const d = capturingDeps(run.runsDir);
+    assert.equal(await runHarnessify([verb, "missing-run"], d), 1);
+    assert.equal(d.errText(), "error: unknown run missing-run\n");
+    const j = capturingDeps(run.runsDir);
+    assert.equal(await runHarnessify([verb, "missing-run", "--json"], j), 1);
+    assert.deepEqual(JSON.parse(j.outText()), { error: "unknown run missing-run" });
+  }
+});
+
+test("a FINAL_STATE that is not valid JSON is treated as not yet final, and watch keeps waiting", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await writeFile(join(run.folder, "mcp-result.json"), '{"finished_at": "2026', "utf8");
+  const d = capturingDeps(run.runsDir, 50);
+  let done = false;
+  const watching = runHarnessify(["watch", run.runId], d).then((c) => ((done = true), c));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(done, false);
+  await run.finish({ ok: true });
+  assert.equal(await watching, 0);
+});
+
+test("a missing verification record shows not recorded in the final line", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.finish({ ok: true });
+  const d = capturingDeps(run.runsDir);
+  await runHarnessify(["watch", run.runId], d);
+  assert.match(lastLine(d.outText()), /\| tests: not recorded \| typecheck: not recorded \| review: not recorded \|/);
+});
+
+test("watch --json on a failed run exits 1 and prints one JSON object", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.appendEvent("run_started");
+  await run.finish({ ok: false });
+  const d = capturingDeps(run.runsDir);
+  assert.equal(await runHarnessify(["watch", run.runId, "--json"], d), 1);
+  const obj = JSON.parse(d.outText()) as Record<string, unknown>;
+  assert.equal(obj["status"], "failed");
+});
+

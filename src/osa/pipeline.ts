@@ -97,6 +97,7 @@ import { DEFAULT_ROLE_PROBE, ROLE_NAMES, describeRoleSeats, resolveRoles } from 
 import type { ResolvedRoles, RoleName } from "./roles.ts";
 import { loadRedTeamTemplate, runRedTeamAgent } from "../agents/red-team.ts";
 import type { ProviderProbe } from "./seats.ts";
+import { summarizePlan } from "../cli/harnessify/plan-summary.ts";
 import { describeIndependence, independenceOf } from "../domain/independence.ts";
 import type { Seat } from "../domain/independence.ts";
 import { KIRO_EXCLUDED_MODELS, classifyModel, kiroExcludedWarning } from "../adapters/model-classes.ts";
@@ -226,6 +227,8 @@ export interface OsaDeps {
   readonly runTestSuiteFn?: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome>;
   /** Test seam: the run's dispatch scheduler. Default: created once per run from the seat plan and `providers.pool`. */
   readonly scheduler?: Scheduler;
+  /** Where the start-of-run plan summary is written (default: stderr). Tests capture it. */
+  readonly planOut?: { write(chunk: string): void };
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -919,6 +922,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...(resolvedRoles !== null ? { roles: describeRoleSeats(resolvedRoles) } : {}),
     ...(reseated && before !== null ? { reseated: true, previous: seatsRecord(before.pair, before.seatModels, before.author, before.reviewer), now: seatsRecord(seatPlan.pair, seatPlan.seatModels, buildReview.author, buildReview.reviewer) } : {}),
   });
+  // Start-of-run summary of the seats (stderr only), before the first stage call. No prompt, no waiting.
+  const planOut = deps.planOut ?? process.stderr;
+  const planRoles = resolvedRoles === null ? undefined : Object.entries(resolvedRoles.seats).flatMap(([name, s]) => (s === null ? [] : [{ seat: name, provider: s.provider, model: s.model }]));
+  for (const line of summarizePlan(seatPlan.pair.map((provider, i) => ({ seat: String(i), provider, model: seatPlan.seatModels[i] ?? null })), planRoles)) planOut.write(line + "\n");
   await events.emit("review_independence", { role: "build", author: buildReview.author, reviewer: buildReview.reviewer, level: buildReview.level });
   // The red team's role prompt is read NOW, so a missing or oversized custom template fails in seconds, not after the research stage.
   const redTeamTemplate = config.agents.redTeam ? await loadRedTeamTemplate(opts.repoDir, config.agents.redTeamPrompt) : null;

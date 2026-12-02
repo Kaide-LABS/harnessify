@@ -16,7 +16,7 @@ const input = (over: { maxPhases?: number; events?: MemoryEventSink } = {}) => (
 test("validateSpecReply: a sound reply is parsed and returned unchanged", async () => {
   const r = await validateSpecReply(FAKE_SPEC_REPLY, input());
   assert.equal(r.totalPhases, 2);
-  assert.deepEqual(r.assumptions, ["Output uses plain text.", "Nothing from the unconfirmed claims was relied on."]);
+  assert.deepEqual(r.assumptions, ["[safe] Output uses plain text.", "[safe] Nothing from the unconfirmed claims was relied on."]);
   assert.match(r.contextMd, /# Context/);
   assert.match(r.specMd, /# Phase 1/);
 });

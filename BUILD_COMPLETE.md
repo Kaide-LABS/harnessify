@@ -1,47 +1,76 @@
-# Build complete: OSA-faster (run f920b7d5-89b1-4f02-8330-2928ae67efc6)
+# Build complete: harnessify terminal CLI (OSA run e310d865-90dc-4a00-a7ef-a56c16337712)
 
-This is the completion record for the seven-phase build that makes OSA faster without weakening its checks. It was written by the Phase 7 reviewer after checking the Phase 7 diff (953ef62..eec2ada) against `runs/f920b7d5-89b1-4f02-8330-2928ae67efc6/spec/PHASE_7_SPEC.md`.
+Branch `feat/harnessify-cli`. Phase 2 was the last phase in the plan (PHASE_2_SPEC.md: "This phase completes the request"). This file is the Phase 2 reviewer's record. It reports findings and does not overrule the spec or the executors.
 
-## What was built, by phase
+## What was built
 
-| Phase | Work | Main files |
+| Request item | Where | Status |
 |---|---|---|
-| 1. Measurement | Local `measurements.json` with turn and phase wall times, OSA suite results, agent self-reports labelled separately, and a list of what cannot be observed. Writing it never fails the build. Fair before/after method documented. | `src/osa/measurements*.ts`, `docs/osa/MEASURING.md`, `docs/osa/DEFAULT_CHANGES.md` |
-| 2. B1a: test command | Command taken from config or detected from project files (never from model text), shown at approval, pinned and hashed, run through `runProcess` with a scrubbed environment, a total timeout with process-tree kill, no stall window, and a baseline run. | `src/osa/test-runner.ts`, `src/osa/test-command*.ts` |
-| 3. B1b: per-commit gate | OSA runs the full suite once per code state before each reviewer turn. `runs/`-only commits do not count as code changes. Every attempt is kept, and a phase is accepted only on a pass for the commit being accepted. One bounded fix turn, then exit 26 with all work kept. Agents are told to run targeted tests. | `src/dispatch/run-loop.ts`, `suite-runs.json` |
-| 4. B3: shorter specs | Spec and reviewer prompts ask for behaviour, interfaces, constraints, edge cases and tests. A deterministic AC mapping check runs at the spec stage and on each reviewer-written spec (exit 27). | `src/osa/spec.ts`, AC mapping check |
-| 5. B2: process level | Light or full classifier (light must be earned; any doubt gives full). Shown before approval, overridable, acknowledgement recorded. Light caps research and phases, and runs one executor plus one reviewer. A light phase that touches a risky area stops with exit 28. | `src/osa/process-level.ts`, `src/osa/light-risk-check.ts` |
-| 6. B4a: worktree safety and the decision | `build.parallel` config (off, limit 2), a worktree registry recorded before creation, junction-safe removal (sentinel test), and `docs/osa/PARALLEL_PARTS.md` with **Decision: NO-GO**. Also the carry-on routes for the light risk stop, the gate level switch, and a deterministic source cap. | `src/verify/worktree.ts`, `src/dispatch/worktree-registry.ts` |
-| 7. B4b under NO-GO | The parallel-parts line at approval and a tested sequential fallback. Phase 6 carry-overs: the risk-stop message names `osa_build`, gate-switch warnings, gate limits taken from config, a refused `git worktree add` is recorded, tracked links are left to git. Legacy-run end-to-end tests (AC34), a dependency-key test, and the final checks. | `src/osa/pipeline.ts`, `src/osa/legacy-run-e2e.test.ts`, `src/osa/parallel-fallback-pipeline.test.ts`, `src/osa/gate-switch-warnings.test.ts` |
+| (1) `harnessify` bin next to `osa`, same flow and flags | `package.json` bin, `src/cli/main.ts`, `src/cli/harnessify/route.ts` | done (Phase 1) |
+| (2) `watch` / `status` with `--json`, DONE/FAILED line, exit codes | `src/cli/harnessify/{index,run-store,tailer,render}.ts` | done (Phase 1); a cancelled run gives FAILED and exit 1 (Phase 2) |
+| (3) optional desktop notification, no new dependency | `src/cli/harnessify/notify.ts`, `--notify`, `notify` config key | done for `watch` and the foreground goal run (Phase 2) |
+| (4) `resume` / `cancel` | `src/cli/harnessify/control.ts`, `index.ts`, foreground wrapper in `main.ts` | done, with the limits listed below (Phase 2) |
+| (5) start-of-run summary with opt-in and caveat warnings | `plan-summary.ts`, `provider-notes.ts`, hook in `src/osa/pipeline.ts` | done; roles listed since Phase 2 (F1) |
+| (6) kiro-cli terms note, adapter unchanged | `plan-summary.ts` Kiro block | done; `src/adapters/kiro-cli.ts` unchanged |
 
-Parallel execution itself (AC29 to AC31 and AC33 as positive tests) was **not shipped**. The PRD allows this when per-part exact-turn resume cannot be shown to hold: parallel execution is then not enabled, and a design note explains why. The reasons are in `docs/osa/PARALLEL_PARTS.md` section 4. `build.parallel.enabled: true` shows one line at approval and gives one warning, and the build runs exactly as with the setting off. No build creates a worktree, a part branch or `worktrees.json`.
+Phase 2 commits under review: `a862544` (Part A: resume, cancel, foreground records, routing, status precedence) and `e22fe26` (Part B: notifier, `notify` key, role lines, README).
 
-## Acceptance criteria status
+## Phase 1 findings, as resolved in Phase 2
 
-- AC1 to AC27: delivered in Phases 1 to 5, with Phase 6 and 7 carry-overs for AC23 and AC25.
-- AC28: off by default, limit 2. With `enabled: true` the build is sequential and the line is shown at approval (`parallel-fallback-pipeline.test.ts`).
-- AC29, AC30, AC31, AC33: not enabled under NO-GO. The design note covers integration, overlap, failure handling and the resume obstacle.
-- AC32: sentinel junction tests in `src/verify/worktree.test.ts` (unchanged, passing).
-- AC34: `src/osa/legacy-run-e2e.test.ts` covers a saved legacy run, an interrupted legacy run resumed at its cut-off slot, and a Phase 5 record.
-- AC35: `docs/osa/DEFAULT_CHANGES.md`, Phases 1 to 7.
-- AC36: `git diff ffd4781^..HEAD -- src/adapters/ package.json` is empty.
-- AC37: typecheck and boundary scan pass. The full suite was run by the Phase 7 executor in seven foreground chunks covering all 204 test files: 1856 pass, 0 fail, 18 skipped.
-- AC38: `src/verify/dependency-keys.test.ts` checks that the dependencies are exactly `@modelcontextprotocol/sdk` and `zod`.
+- F1 (roles missing from the summary): fixed. `summarizePlan(seats, roles)` adds `role <name>: ...` lines, and the opt-in, `note:` and Kiro lines cover seats and roles together. The pipeline hook passes `resolvedRoles.seats`.
+- F2 (verb-shaped commands starting a build): fixed. A verb, a run id and any number of `-` words are routed; an unknown or repeated flag returns 2. `route.test.ts` checks `watch abc --yes`, `cancel abc --yes` and others, and the commit message names the expectation change.
+- F3 (no final state for terminal runs): fixed. `runForeground` writes `cli-run.json` before the pipeline and `cli-result.json` after it. The run store reads either final state, and the later `finished_at` wins.
+- F4 (shrink warning on every poll): fixed. The warning prints once until the file grows past the saved offset.
+- F5 (two existing osa test expectations edited in Phase 1, and `src/osa/pipeline.ts` outside the declared paths): still open. Phase 2 edited no test outside `src/cli/harnessify/` and changed only the summary hook in `pipeline.ts` (3 lines). The person has to decide whether to accept the Phase 1 edits under AC3 and AC20.
 
-## Checks run by the reviewer (this turn)
+## How it was checked (this turn)
 
-- `npm run typecheck`: no errors.
-- `node src/cli/main.ts doctor --boundary`: 183 files scanned, 0 violations.
-- Phase 7 test files (`parallel-fallback-pipeline`, `gate-switch-warnings`, `light-risk-check`, `osa-gate-level`, `worktree`, `dependency-keys`, `legacy-run-e2e`, `parallel-parts-doc`): 42 tests, 41 pass, 0 fail, 1 skipped.
-- The adapter test files and `package.json` are unchanged since before the run's first commit.
-- The reviewer did not re-run the full suite in one pass.
+- `node --test src/cli/harnessify/*.test.ts`: 77 tests, 77 pass, 0 fail.
+- `npx tsc --noEmit -p .`: exit 0.
+- OSA's own full test run on `e22fe26`: passed (1661.8 s), as reported to this turn.
+- `git diff --stat 688b72d HEAD -- package.json src/mcp src/adapters src/cli/run.ts`: only `package.json` changed, by the `harnessify` bin line from Phase 1. No dependency entries changed. `src/mcp/**`, `src/adapters/**` (including `kiro-cli.ts`) and `src/cli/run.ts` are unchanged (AC12, AC17, AC18, AC19).
+- Phase 2 diff (`26cb3e1..e22fe26`): code changes stay in the declared paths: `src/cli/harnessify/**`, `src/cli/main.ts`, `src/osa/pipeline.ts` (hook only), `src/domain/osa-config.ts`, `src/util/config-file.ts`, `README.md`. The other changed files are OSA's own step 14 files under `runs/`.
+- Read and checked against the spec: `control.ts` (exclusive `wx` create, a `node` name check before a forced kill, `taskkill /PID <pid> /T /F` and SIGTERM then SIGKILL as argument arrays through `runProcess` with `noShellFallback`), `notify.ts` (constant PowerShell and AppleScript strings, title and body only in env or argv, `withoutCredentials`, 10 s race, never throws), the run-store precedence, and the `main.ts` wrapper.
 
-## Known limits and open items
+## Acceptance criteria
 
-1. Carry-over 6 test (a), a tracked symlink left to `git worktree remove`, is skipped on this Windows machine: symlink creation fails with EPERM and `core.symlinks` is false. The tracked-link path has not been run on a passing machine. Even where it runs, the test checks that the worktree is removed, not that OSA skipped that link before calling git.
-2. The edge case "`git ls-files` fails during removal, so the entry is kept and no link is removed" is implemented but has no test.
-3. The no-declared-paths warning for a light run is added to the run warnings after the approval gate, before the first phase. It is not shown in the approval TL;DR itself.
-4. The approval TL;DR still shows the level decided at the start after a gate switch (out of scope by the spec).
-5. The legacy state in the AC34 tests is made by running the current code and then deleting the newer state files. It was not written by a pre-change binary.
-6. No speed claim is made. The before/after comparison with real providers (`docs/osa/MEASURING.md`) has not been run, as the PRD scopes it out.
-7. Parallel parts can be reconsidered only after a per-part ledger, resume planner, handoff path and continuity base are designed and tested (`PARALLEL_PARTS.md` section 4).
+| AC | Evidence | Verdict |
+|---|---|---|
+| AC1 | `parity.test.ts` (Phase 1); passes | met |
+| AC2 | `route.test.ts` bin check | met |
+| AC3 | existing osa tests pass in OSA's full run; Phase 1 edited two expectations (F5) | for the person |
+| AC4-AC9 | `watch-status.test.ts`, `watch-e2e.test.ts`, `route.test.ts`, `resume-cancel.test.ts` | met |
+| AC10 | `notify.test.ts` covers a **watched** run only | partly met (see G1) |
+| AC11 | `notify.test.ts`: `--notify` and `notifyConfig` on `watch` each call once | partly met (see G1) |
+| AC12 | no dependency change in `package.json` | met |
+| AC13 | `resume-cancel.test.ts` (fake resume, `--accept-risky` passed through) | met |
+| AC14 | `resume-cancel.test.ts` (fake cancel, later `status --json` is `cancelled`) | met |
+| AC15 | `parity.test.ts` order check for seats; role lines come from the same hook, before the first stage call | met for seats; roles not covered by a test of the order (G2) |
+| AC16 | `plan-summary.test.ts` (kiro-cli as a role or a seat; no Kiro text otherwise) | met |
+| AC17-AC19 | diff check above | met |
+| AC20 | Phase 2 stays in the declared paths; Phase 1 deviations are F5 | for the person |
+| AC21 | typecheck exit 0; OSA's full test run passed | met |
+| AC22 | all harnessify tests inject fakes (exec, kill, notifier, resume, cancel, run folders under `os.tmpdir()`) | met |
+
+## Findings from this review (flagged, not changed)
+
+- G1 (AC10, AC11). The spec asked `notify.test.ts` to show that a fake **foreground** run calls the notifier zero times with no flag or config and exactly once with `--notify`. `main()` has no notifier injection point, so the foreground path (`main.ts`, after `cli-result.json` is written) is not tested. The watch path and `sendNotification` are tested. The prior executor recorded the same gap.
+- G2 (AC15). `parity.test.ts` was not extended to configure roles. The role lines are covered by the pure `summarizePlan` test only.
+- G3. No test covers a non-boolean `notify` value becoming false with one warning (`src/util/config-file.ts`). The code does this; the spec listed it as a test case.
+- G4. `main.ts` strips `--notify` from every argv that is not a verb command, including subcommands such as `osa run --config x --notify` and `osa doctor --notify`. There it is dropped silently instead of being rejected as an unknown flag.
+- G5. `plan-summary.test.ts` contains a U+FEFF character in the middle of the file, before the first Phase 2 test. Several Phase 1 files (`parity.test.ts`, `provider-notes.ts`, `provider-notes.test.ts`, `watch-e2e.test.ts`, `watch-status.test.ts`) also contain U+FEFF. The tests still run.
+- G6. `defaultResume` (the real carry-on through `startOsaBuild`) and `realCancelDeps` are only reached through fakes in tests. This follows the spec's fakes-only rule. No test runs them end to end.
+
+## Known limits (documented in the README)
+
+- `resume` works only for runs planned through MCP (`plan-request.json`). Runs started from the command line are refused with a message. This leaves a gap against "a run started from the terminal can be resumed"; the spec marked it as a risky assumption for the person.
+- `cancel` works only for runs started from a terminal on this machine (`cli-run.json`, same host). Runs started through MCP are stopped with `osa_cancel`.
+- While a resumed MCP run builds, `watch` in another terminal sees the earlier `mcp-result.json` until the job writes a new one.
+- The liveness probes and the Kiro model listing run before the start-of-run summary, because they decide the plan.
+- typecheck always shows `not recorded` (no run file records it); the review verdict shown is `report.review.level`.
+
+## Decisions left to the person
+
+1. F5: accept or revert the Phase 1 edits to `src/osa/spec-reply.test.ts` and `src/osa/plain-choices.test.ts`, and the `src/osa/pipeline.ts` hook outside the originally declared paths.
+2. Whether a command-line carry-on is wanted so `resume` covers terminal-started runs.
+3. Whether G1-G4 should be closed with a notifier seam in `main()`, a roles case in `parity.test.ts`, a config-loader test, and a narrower `--notify` strip.
