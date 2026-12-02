@@ -18,7 +18,12 @@ import { OsaError, UsageError } from "../../domain/errors.ts";
 import { parseBabyPrd } from "../../osa/baby-prd.ts";
 import type { GateIO } from "../../osa/lock.ts";
 import type { OsaCommandOptions, OsaDeps, OsaRunReport } from "../../osa/pipeline.ts";
-import { runOsaCommand } from "../../osa/pipeline.ts";
+import { SAVED_SEATS_UNREADABLE, planRunSeats, runOsaCommand, savedSeatsOf } from "../../osa/pipeline.ts";
+import { describeRoleSeats } from "../../osa/roles.ts";
+import { sameBuildSeats } from "../../osa/seats.ts";
+import type { BuildSeats } from "../../osa/seats.ts";
+import type { OsaConfig } from "../../domain/osa-config.ts";
+import type { Seat } from "../../domain/independence.ts";
 import { lastFinishedPhase } from "../../osa/build-resume.ts";
 import { readResumeState } from "../../osa/resume-state.ts";
 import type { ResumeState } from "../../osa/resume-state.ts";
@@ -237,7 +242,8 @@ export const BUILD_TOOL_DESCRIPTION =
   "A build that stopped part-way through a phase carries on at the turn that did not finish, reopening that turn's recorded conversation; session_id gives the conversation to reopen " +
   "for a run recorded without one (claude-code: a UUID, opencode-cli: a ses_ id) and is ignored when the build is not carried on at a turn. If the cut-off turn had already " +
   "committed and OSA cannot show those commits are its own (a crash, HEAD moved after the stop, an older run), the call is refused with the commits listed and nothing is changed or run; only after the " +
-  "person has reviewed them, call again with accept_cut_off_head set to the HEAD commit id the refusal gives (never set it yourself; a stale or wrong id is refused). Typically " +
+  "person has reviewed them, call again with accept_cut_off_head set to the HEAD commit id the refusal gives (never set it yourself; a stale or wrong id is refused). " +
+  "When the run is carried on from its gate (lost to a restart, or stopped or declined before its build began), its seats are re-read from osa.config.json, so a different provider or model can be chosen at the gate; a build already under way keeps its seats, and a config change applies to a new run. Typically " +
   "30 to 60 minutes. The result's seats echo the provider and model the build will use. Follow with osa_status.";
 export const CANCEL_TOOL_DESCRIPTION =
   "Stop a run that is working in the background (research, spec or build) right now: the agent processes it started are killed and nothing further is " +
@@ -332,19 +338,127 @@ export async function readResolvedSeats(repoDir: string, runId: string): Promise
     const r = SeatShape.safeParse(v);
     return r.success ? r.data : null;
   };
-  const unnamed = seats.flatMap((s, i) => (s.model === null ? [`seat ${String(i)} (${s.provider})`] : []));
-  return {
+  return seatsView({
     seats,
-    build_author: seat(independence?.["author"]),
-    build_reviewer: seat(independence?.["reviewer"]),
-    review_independence: typeof independence?.["level"] === "string" ? independence["level"] : null,
-    chosen_automatically: resolved["auto"] === true,
-    config_source: source,
+    buildAuthor: seat(independence?.["author"]),
+    buildReviewer: seat(independence?.["reviewer"]),
+    reviewIndependence: typeof independence?.["level"] === "string" ? independence["level"] : null,
+    chosenAutomatically: resolved["auto"] === true,
+    configSource: source,
     roles: rolesFrom(resolved["roles"]),
-    model_note: unnamed.length === 0 ? null : `No model is named for ${unnamed.join(" and ")}, so it runs on that provider's own default model. To pin one, set providers.seatModels in osa.config.json.`,
     notes: Array.isArray(resolved["notes"]) ? resolved["notes"].filter((n): n is string => typeof n === "string") : [],
+  });
+}
+
+/** The seats as osa_status and osa_build show them. Pure. */
+function seatsView(v: {
+  readonly seats: [z.infer<typeof SeatShape>, z.infer<typeof SeatShape>];
+  readonly buildAuthor: z.infer<typeof SeatShape> | null;
+  readonly buildReviewer: z.infer<typeof SeatShape> | null;
+  readonly reviewIndependence: string | null;
+  readonly chosenAutomatically: boolean;
+  readonly configSource: string | null;
+  readonly roles: Record<string, string | null> | null;
+  readonly notes: readonly string[];
+}): ResolvedSeats {
+  const unnamed = v.seats.flatMap((s, i) => (s.model === null ? [`seat ${String(i)} (${s.provider})`] : []));
+  return {
+    seats: v.seats,
+    build_author: v.buildAuthor,
+    build_reviewer: v.buildReviewer,
+    review_independence: v.reviewIndependence,
+    chosen_automatically: v.chosenAutomatically,
+    config_source: v.configSource,
+    roles: v.roles,
+    model_note: unnamed.length === 0 ? null : `No model is named for ${unnamed.join(" and ")}, so it runs on that provider's own default model. To pin one, set providers.seatModels in osa.config.json.`,
+    notes: [...v.notes],
   };
 }
+
+type NowSeats =
+  | { readonly kind: "exact"; readonly seats: ResolvedSeats; readonly build: BuildSeats }
+  | { readonly kind: "pending"; readonly seats: ResolvedSeats; readonly build: BuildSeats; readonly providers: readonly string[] }
+  | { readonly kind: "auto" }
+  | { readonly kind: "invalid"; readonly reason: string };
+
+/** The seats and roles of a saved view, as the comparison reads them. */
+const buildOf = (v: ResolvedSeats): BuildSeats => ({ seats: v.seats, author: v.build_author, reviewer: v.build_reviewer });
+
+/**
+ * The seats a build would use NOW: osa.config.json as a build reads it, planned the way a run plans them, but WITHOUT asking any provider or reading
+ * Kiro's listing (this is a preview). When the config names no pair OSA chooses the providers when the build starts ("auto"). A Kiro seat whose model the
+ * config does not name gets its model from Kiro's listing when the build starts ("pending"): the preview shows the config's explicit seats, and the
+ * comparison treats those models as unknown. A config that cannot be read or planned is "invalid". Never throws.
+ */
+async function nowSeats(repoDir: string, deps: OsaToolDeps): Promise<NowSeats> {
+  try {
+    const pipeline: Partial<OsaDeps> = deps.pipeline ?? {};
+    let config: OsaConfig;
+    let source: string | null = null;
+    if (pipeline.config !== undefined) {
+      config = pipeline.config;
+    } else {
+      const loaded = await loadOsaConfig(repoDir);
+      if (!loaded.pairSet) return { kind: "auto" };
+      config = loaded.config;
+      source = loaded.source;
+    }
+    const choice = await planRunSeats(repoDir, config, true, pipeline, { discover: false });
+    const plan = choice.seatPlan;
+    const review = choice.resolvedRoles?.review ?? plan.review;
+    const named = new Set<string>([...config.providers.seatModels, config.providers.builderModel, config.providers.reviewerModel, ...Object.values(config.providers.modelOverrides ?? {})].filter((m): m is string => typeof m === "string"));
+    const listed = config.providers.models?.["kiro-cli"] === undefined;
+    const fromListing = (s: Seat): boolean => listed && s.provider === "kiro-cli" && !(s.model !== null && named.has(s.model));
+    const cmp = (s: Seat): { provider: string; model: string | null; fromDiscovery: boolean } => ({ provider: s.provider, model: s.model, fromDiscovery: fromListing(s) });
+    const planned = plan.pair.map((provider, i): Seat => ({ provider, model: plan.seatModels[i] ?? null }));
+    const build: BuildSeats = { seats: planned.map(cmp), author: cmp(review.author), reviewer: cmp(review.reviewer) };
+    const pending = listed && config.providers.pair.some((p, i) => p === "kiro-cli" && config.providers.seatModels[i] === null) ? ["kiro-cli"] : [];
+    if (pending.length > 0) {
+      const explicit = seatsView({
+        seats: [
+          { provider: config.providers.pair[0], model: config.providers.seatModels[0] },
+          { provider: config.providers.pair[1], model: config.providers.seatModels[1] },
+        ],
+        buildAuthor: null,
+        buildReviewer: null,
+        reviewIndependence: null,
+        chosenAutomatically: false,
+        configSource: source,
+        roles: null,
+        notes: [],
+      });
+      return { kind: "pending", seats: { ...explicit, model_note: null }, build, providers: pending };
+    }
+    return {
+      kind: "exact",
+      seats: seatsView({
+        seats: [
+          { provider: plan.pair[0], model: plan.seatModels[0] },
+          { provider: plan.pair[1], model: plan.seatModels[1] },
+        ],
+        buildAuthor: { provider: review.author.provider, model: review.author.model },
+        buildReviewer: { provider: review.reviewer.provider, model: review.reviewer.model },
+        reviewIndependence: review.level,
+        chosenAutomatically: plan.auto,
+        configSource: source,
+        roles: choice.resolvedRoles === null ? null : describeRoleSeats(choice.resolvedRoles),
+        notes: plan.notes,
+      }),
+      build,
+    };
+  } catch (err) {
+    return { kind: "invalid", reason: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+const seatLabel = (s: { readonly provider: string; readonly model: string | null }): string => (s.model === null ? s.provider : `${s.provider} (${s.model})`);
+const seatPhrase = (s: ResolvedSeats): string => `${seatLabel(s.build_author ?? s.seats[1])} builds, ${seatLabel(s.build_reviewer ?? s.seats[0])} reviews`;
+const pendingSeatsLine = (providers: readonly string[]): string => `${providers.join(" and ")} models are chosen when the build starts (from Kiro's own listing), so the seats shown are the ones named in osa.config.json.`;
+const autoSeatsLine = (saved: ResolvedSeats | null): string =>
+  `Seats are chosen automatically when the build starts (no providers.pair in osa.config.json); the spec was written with: ${saved === null ? "seats that were not recorded" : seatPhrase(saved)}.`;
+
+/** Refusal of osa_build "lock" for a spec still waiting in this process whose seats the config no longer matches. */
+const SEATS_CHANGED_AT_GATE = 'The seats changed after this spec was written. Call osa_build with decision "cancel" first (the spec is kept), then osa_build with decision "lock" again; the build then uses the seats in osa.config.json.';
 
 // ---- background jobs of THIS server process -------------------------------------------------------------------------------------
 
@@ -796,6 +910,16 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     }
     return { run_id: input.run_id, status: "cancelled", message: "The spec was declined; nothing was built. The research and spec are kept under runs/. The run is not final: once it has ended (osa_status), osa_build with decision \"lock\" and the same spec_sha256 builds it from this spec, or osa_spec carries it on (config changes, such as a different reviewer, are re-read).", seats: null };
   }
+  // A build that had begun keeps the seats and roles it started with, so they must be readable before anything is changed.
+  if (gate === undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) && (await savedSeatsOf(input.repo_dir, input.run_id)) === null) {
+    return { refusal: `${SAVED_SEATS_UNREADABLE} Nothing was changed.` };
+  }
+  // A spec still waiting in this process has its seats fixed by the job that resolved them, so a config change is not applied to it: decline and approve again.
+  if (gate !== undefined) {
+    const now = await nowSeats(input.repo_dir, deps);
+    const fixed = await readResolvedSeats(input.repo_dir, input.run_id);
+    if ((now.kind === "exact" || now.kind === "pending") && fixed !== null && !sameBuildSeats(buildOf(fixed), now.build)) return { refusal: SEATS_CHANGED_AT_GATE };
+  }
   let gateLevel: { level: ProcessLevel; acceptLightRisk: boolean } | undefined;
   if (gate !== undefined && input.level !== undefined) {
     const read = await readProcessLevel(input.repo_dir, input.run_id);
@@ -866,7 +990,26 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
           ? "The spec is confirmed. The run had been stopped or its spec declined before the build began, so it is carried on from its saved spec (the research and spec are not repeated; the cancel record is kept as mcp-result.cancelled.json) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status."
           : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.";
   const acceptNote = input.accept_cut_off_head === undefined ? "" : buildCarriedOn ? " accept_cut_off_head is used only if OSA refuses to count commits of a cut-off turn without it; if it is not needed, it is ignored and the build's warnings say so." : " accept_cut_off_head was not used: this is not a build carried on at an unfinished turn.";
-  return { run_id: input.run_id, status: "started", message: message + sessionNote + acceptNote, seats: await readResolvedSeats(input.repo_dir, input.run_id) };
+  // A build carried on at a turn keeps the seats it started with, and says so when the config now names others. A build carried on from its saved spec
+  // reports the seats the config names now (the job reads the config when it starts), or none when OSA chooses them when the build starts.
+  const saved = await readResolvedSeats(input.repo_dir, input.run_id);
+  let seats = saved;
+  let seatsNote = "";
+  if (buildCarriedOn) {
+    const now = await nowSeats(input.repo_dir, deps);
+    if ((now.kind === "exact" || now.kind === "pending") && saved !== null && !sameBuildSeats(buildOf(saved), now.build)) seatsNote = " Note: this build keeps the seats it started with; the config change applies to a new run.";
+  } else if (gate === undefined) {
+    const now = await nowSeats(input.repo_dir, deps);
+    if (now.kind === "exact") seats = now.seats;
+    else if (now.kind === "pending") {
+      seats = now.seats;
+      seatsNote = ` ${pendingSeatsLine(now.providers)}`;
+    } else if (now.kind === "auto") {
+      seats = null;
+      seatsNote = ` ${autoSeatsLine(saved)}`;
+    }
+  }
+  return { run_id: input.run_id, status: "started", message: message + sessionNote + acceptNote + seatsNote, seats };
 }
 
 // ---- osa_cancel ------------------------------------------------------------------------------------------------------------------
@@ -970,10 +1113,30 @@ async function latestRunId(repoDir: string): Promise<string | null> {
 }
 
 /** The state of one run, from its own files plus this process's job table. */
-export async function osaRunStatus(input: StatusInput): Promise<StatusOutput | { readonly refusal: string }> {
+export async function osaRunStatus(input: StatusInput, deps: OsaToolDeps = {}): Promise<StatusOutput | { readonly refusal: string }> {
   const status = await runStatusWithoutSeats(input);
   if ("refusal" in status) return status;
-  return { ...status, seats: await readResolvedSeats(input.repo_dir, status.run_id) };
+  const saved = await readResolvedSeats(input.repo_dir, status.run_id);
+  if (status.state !== "awaiting_confirmation" || status.stage !== "spec") return { ...status, seats: saved };
+  return gateSeatsStatus(input.repo_dir, status, saved, deps);
+}
+
+/**
+ * A run at the post-spec gate shows the seats a build would use NOW. When they differ from the seats the spec was written with, the message says so; when
+ * the config cannot be used, the saved seats are shown and the reason is said.
+ */
+async function gateSeatsStatus(repoDir: string, status: Omit<StatusOutput, "seats">, saved: ResolvedSeats | null, deps: OsaToolDeps): Promise<StatusOutput> {
+  const now = await nowSeats(repoDir, deps);
+  if (now.kind === "auto") return { ...status, message: `${status.message}\n\n${autoSeatsLine(saved)}`, seats: null };
+  if (now.kind === "invalid") return { ...status, message: `${status.message}\n\nThe seats in osa.config.json could not be used (${now.reason}), so the seats shown are the ones the spec was written with.`, seats: saved };
+  const listing = now.kind === "pending" ? `\n\n${pendingSeatsLine(now.providers)}` : "";
+  if (saved === null || sameBuildSeats(buildOf(saved), now.build)) return { ...status, message: `${status.message}${listing}`, seats: now.seats };
+  const held = pendingGates.has(status.run_id) ? ` The run is still waiting in this server process, which fixed its seats when it started: to use the new seats, call osa_build with decision "cancel" (the spec is kept), then osa_build with decision "lock".` : "";
+  const changed =
+    now.kind === "exact"
+      ? `The seats in osa.config.json changed since this spec was written; a build will use: ${seatPhrase(now.seats)} (the spec was written with ${seatPhrase(saved)}).`
+      : `The seats in osa.config.json changed since this spec was written (the spec was written with ${seatPhrase(saved)}).`;
+  return { ...status, message: `${status.message}\n\n${changed}${held}${listing}`, seats: now.seats };
 }
 
 async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOutput, "seats"> | { readonly refusal: string }> {
@@ -1207,7 +1370,7 @@ export function registerOsaTools(server: McpServer, deps: OsaToolDeps = {}): voi
   });
   server.registerTool("osa_status", { description: STATUS_TOOL_DESCRIPTION, inputSchema: StatusInput, outputSchema: StatusOutput }, async (input) => {
     try {
-      const r = await osaRunStatus(input);
+      const r = await osaRunStatus(input, deps);
       return "refusal" in r ? refuse(r.refusal) : ok(r);
     } catch (err) {
       return errorResult(err);

@@ -269,3 +269,34 @@ export function plannerSeatOf(config: OsaConfig): Seat {
 export function seatKey(s: Seat): string {
   return s.model === null ? s.provider : `${s.provider} (${s.model})`;
 }
+
+/** A seat as a comparison sees it. `fromDiscovery`: the model was chosen from a live listing, so it is not something the config states. */
+export interface ComparableSeat {
+  readonly provider: string;
+  readonly model: string | null;
+  readonly fromDiscovery?: boolean;
+}
+
+/**
+ * Whether two seat lists name the same provider in each seat, in the same order, and the same model wherever neither side's model came from a live
+ * listing (that model is unknown here, so it is not compared). Pure.
+ */
+export function sameSeats(a: readonly ComparableSeat[], b: readonly ComparableSeat[]): boolean {
+  return a.length === b.length && a.every((s, i) => {
+    const t = b[i];
+    return t !== undefined && s.provider === t.provider && (s.fromDiscovery === true || t.fromDiscovery === true || s.model === t.model);
+  });
+}
+
+/** A build's seats as the person sees them: the two seats of the pair, and the author and reviewer of the build (null when not known). */
+export interface BuildSeats {
+  readonly seats: readonly ComparableSeat[];
+  readonly author: ComparableSeat | null;
+  readonly reviewer: ComparableSeat | null;
+}
+
+/** Whether two builds have the same seats and the same roles. The roles are compared only when both sides know them. Pure. */
+export function sameBuildSeats(a: BuildSeats, b: BuildSeats): boolean {
+  if (a.author === null || a.reviewer === null || b.author === null || b.reviewer === null) return sameSeats(a.seats, b.seats);
+  return sameSeats([...a.seats, a.author, a.reviewer], [...b.seats, b.author, b.reviewer]);
+}

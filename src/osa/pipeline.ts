@@ -10,8 +10,8 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, PrdLockViolationError, UsageError } from "../domain/errors.ts";
 import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
-import { resolvePool } from "../domain/osa-config.ts";
-import type { OsaConfig, SeatChoice } from "../domain/osa-config.ts";
+import { OsaConfig, resolvePool } from "../domain/osa-config.ts";
+import type { SeatChoice } from "../domain/osa-config.ts";
 import { createScheduler } from "../dispatch/scheduler.ts";
 import type { Scheduler } from "../dispatch/scheduler.ts";
 import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, switchLevelAtGate, writeProcessLevel } from "./process-level.ts";
@@ -32,7 +32,7 @@ import type { TurnLedgerEntry } from "../dispatch/turn-ledger.ts";
 import { MEASUREMENT_STAGES, MeasurementRecorder, readAgentTestReport } from "./measurements.ts";
 import type { MeasurementDeps, MeasurementEnvironment, MeasurementSeats, MeasurementSessionKind } from "./measurements.ts";
 import { parseBabyPrd, renderBabyPrd } from "./baby-prd.ts";
-import { FileEventSink } from "./events.ts";
+import { FileEventSink, eventsPath } from "./events.ts";
 import type { EventSink } from "./events.ts";
 import { InjectionTracker } from "./untrusted.ts";
 import { runProcess } from "../util/exec.ts";
@@ -69,7 +69,9 @@ import { applicationNotes, chooseApplicationProvider, runApplicationAgent, write
 import type { ApplicationVerdict, Sandbox } from "../agents/application.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { isTextCapable } from "../ports/text-provider.ts";
-import type { ProviderId } from "../domain/run.ts";
+import { ProviderIdSchema } from "../domain/run.ts";
+import type { ProviderId, RolePin } from "../domain/run.ts";
+import { z } from "zod";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
 import { runSpecSwarmStage } from "./spec-swarm-stage.ts";
@@ -88,13 +90,16 @@ import { readMemoryForPrompt } from "../memory/store.ts";
 import { renderIndexContext } from "../code-index/search.ts";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import type { StageNote } from "./summary.ts";
-import { applySeatPlan, discoverKiroModels, healthyProviders, liveProbe, modelFor, planSeats, plannerSeatOf, probeProviders, seatKey } from "./seats.ts";
+import { applySeatPlan, discoverKiroModels, healthyProviders, liveProbe, modelFor, planSeats, plannerSeatOf, probeProviders, sameBuildSeats, seatKey } from "./seats.ts";
+import type { BuildSeats, SeatPlan } from "./seats.ts";
 import { KiroCliAdapter, type KiroListedModel } from "../adapters/kiro-cli.ts";
-import { DEFAULT_ROLE_PROBE, describeRoleSeats, resolveRoles } from "./roles.ts";
+import { DEFAULT_ROLE_PROBE, ROLE_NAMES, describeRoleSeats, resolveRoles } from "./roles.ts";
+import type { ResolvedRoles, RoleName } from "./roles.ts";
 import { loadRedTeamTemplate, runRedTeamAgent } from "../agents/red-team.ts";
 import type { ProviderProbe } from "./seats.ts";
-import { describeIndependence } from "../domain/independence.ts";
+import { describeIndependence, independenceOf } from "../domain/independence.ts";
 import type { Seat } from "../domain/independence.ts";
+import { KIRO_EXCLUDED_MODELS, classifyModel, kiroExcludedWarning } from "../adapters/model-classes.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { isReusableSpec, markProgress } from "./progress.ts";
@@ -606,18 +611,25 @@ async function carryOnProcessLevel(
   return { record: updated, carriedFrom: record.level };
 }
 
-async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
-  const runId = deps.runId ?? randomUUID();
-  const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS, pairSet: true };
-  // The optional plug-ins (CBM, trim-1, quoted stated rules): config < flag. Each is off unless switched on; nothing of an off feature runs.
-  const baseConfig = applyFeatureFlags(loaded.config, opts.features ?? {});
-  const featureStates = describeFeatures(baseConfig, loaded.explicit, opts.features ?? {});
-  // Who sits where (src/osa/seats.ts): the providers are chosen from what is installed unless the config names a pair, and two seats on
-  // one provider get different models. Nothing here refuses a configuration.
-  let healthy = loaded.pairSet ? [] : healthyProviders(await (deps.preflightFn ?? (() => runPreflight(opts.repoDir)))());
+/** The seats a run uses, planned from a config: the plan, the config with it written in, the roles it gives and the Kiro listing warnings. */
+export interface RunSeatChoice {
+  readonly seatPlan: SeatPlan;
+  readonly config: OsaConfig;
+  readonly resolvedRoles: ResolvedRoles | null;
+  readonly kiroWarnings: readonly string[];
+}
+
+/**
+ * The seats a run would use with `config`, planned the way a run plans them (src/osa/seats.ts). When OSA chooses the providers itself (`pairSet` false)
+ * the installed providers are checked and asked a tiny question first. Pass `pairSet` true to plan without asking any provider. `discover: false` also reads
+ * no Kiro listing (a preview: the seats that depend on the listing are then not known). Writes nothing.
+ */
+export async function planRunSeats(repoDir: string, config: OsaConfig, pairSet: boolean, deps: OsaDeps, options: { readonly discover?: boolean } = {}): Promise<RunSeatChoice> {
+  const discover = options.discover !== false;
+  let healthy = pairSet ? [] : healthyProviders(await (deps.preflightFn ?? (() => runPreflight(repoDir)))());
   let skipped: { provider: ProviderId; reason: string }[] = [];
-  if (!loaded.pairSet && healthy.length > 0) {
-    const probe = deps.probeProvider ?? (deps.textCall === undefined ? liveProbe({ cwd: opts.repoDir, ...(baseConfig.providers.modelOverrides !== undefined ? { modelOverrides: baseConfig.providers.modelOverrides } : {}) }) : null);
+  if (!pairSet && healthy.length > 0 && discover) {
+    const probe = deps.probeProvider ?? (deps.textCall === undefined ? liveProbe({ cwd: repoDir, ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}) }) : null);
     if (probe !== null) {
       const probed = await probeProviders(healthy, probe);
       healthy = probed.live;
@@ -625,28 +637,251 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     }
   }
   // Kiro's models, when a seat may be on Kiro and the config names none: Kiro's own listing, or the built-in list when that fails (src/osa/seats.ts).
-  const kiroSeat = loaded.pairSet ? baseConfig.providers.pair.includes("kiro-cli") : healthy.includes("kiro-cli");
-  const kiroListing = kiroSeat && baseConfig.providers.models?.["kiro-cli"] === undefined ? await discoverKiroModels(deps.kiroModels ?? (() => new KiroCliAdapter().listModels())) : null;
-  const seatPlan = planSeats({ config: baseConfig, pairSet: loaded.pairSet, healthy, skipped, ...(kiroListing !== null ? { discovered: { "kiro-cli": kiroListing.models }, kiroExcluded: kiroListing.kiroExcluded } : {}) });
-  const config = applySeatPlan(baseConfig, seatPlan);
+  const kiroSeat = pairSet ? config.providers.pair.includes("kiro-cli") : healthy.includes("kiro-cli");
+  const kiroListing = discover && kiroSeat && config.providers.models?.["kiro-cli"] === undefined ? await discoverKiroModels(deps.kiroModels ?? (() => new KiroCliAdapter().listModels())) : null;
+  const seatPlan = planSeats({ config, pairSet, healthy, skipped, ...(kiroListing !== null ? { discovered: { "kiro-cli": kiroListing.models }, kiroExcluded: kiroListing.kiroExcluded } : {}) });
+  const applied = applySeatPlan(config, seatPlan);
+  // Who does what, as it will really run. Reporting only: a failure here must never stop a run.
+  let resolvedRoles: ResolvedRoles | null = null;
+  try {
+    resolvedRoles = resolveRoles(applied, seatPlan.candidates, { ...DEFAULT_ROLE_PROBE, ...(deps.canExecute !== undefined ? { canExecute: deps.canExecute } : {}) });
+  } catch {
+    resolvedRoles = null;
+  }
+  return { seatPlan, config: applied, resolvedRoles, kiroWarnings: kiroListing?.warnings ?? [] };
+}
+
+/** Refusal of a build that had begun when its saved seats cannot be read: nothing is changed and the run is not carried on. */
+export const SAVED_SEATS_UNREADABLE = "This build's saved seats cannot be read, so it cannot be carried on safely; start a new run.";
+
+const PAIR_ONLY_RECORD_WARNING = "The saved seats of this build give only its pair and models, so its roles are taken from osa.config.json as they are now.";
+
+/** The seats and roles a run recorded last, as its `seats_resolved` event holds them, when every one of them is recorded. */
+export interface SavedSeats {
+  readonly pair: [ProviderId, ProviderId];
+  readonly seatModels: [string | null, string | null];
+  readonly auto: boolean;
+  readonly notes: readonly string[];
+  readonly roles: Readonly<Record<RoleName, Seat | null>>;
+}
+
+/** The pair and models a run recorded last, when the record does not hold every seat and role (it predates `roles`, or lacks a field). */
+export interface SavedPair {
+  readonly pair: [ProviderId, ProviderId];
+  readonly seatModels: [string | null, string | null];
+}
+
+/** What a run recorded last: all of it (`full`), or the pair and models only (`pair`). */
+export type SavedRecord = { readonly kind: "full"; readonly seats: SavedSeats } | { readonly kind: "pair"; readonly saved: SavedPair };
+
+const SavedPairShape = z.object({
+  pair: z.tuple([ProviderIdSchema, ProviderIdSchema]),
+  seatModels: z.tuple([z.string().min(1).nullable(), z.string().min(1).nullable()]),
+});
+const SavedRestShape = z.object({ auto: z.boolean(), notes: z.array(z.string()) });
+const SavedRolesShape = z.record(z.string(), z.string().min(1).nullable());
+
+/** A role as the event writes it: `provider` or `provider (model)` (see describeRoleSeats). Null when it is not that. */
+function seatOfKey(key: string): Seat | null {
+  const m = /^([a-z-]+)(?: \((.+)\))?$/.exec(key);
+  if (m === null) return null;
+  const provider = ProviderIdSchema.safeParse(m[1]);
+  return provider.success ? { provider: provider.data, model: m[2] ?? null } : null;
+}
+
+/**
+ * The seats a run recorded last (its latest `seats_resolved` event), read before the job writes its own. Null when there is no usable seat information: the
+ * events file cannot be read, the run recorded no seats, or the pair or models or a recorded role does not have the shape a run writes. A record that has
+ * the pair and models but not every role or field is `pair`; nothing else is planned from it.
+ */
+export async function savedSeatsOf(repoDir: string, runId: string): Promise<SavedRecord | null> {
+  let lines: string[];
+  try {
+    lines = (await readFile(eventsPath(repoDir, runId), "utf8")).split("\n");
+  } catch {
+    return null;
+  }
+  let data: unknown = undefined;
+  let recorded = false;
+  for (const l of lines) {
+    try {
+      const e = JSON.parse(l) as { event?: unknown; data?: unknown };
+      if (e.event === "seats_resolved") {
+        data = e.data;
+        recorded = true;
+      }
+    } catch {
+      // a damaged line is skipped
+    }
+  }
+  if (!recorded) return null;
+  const pair = SavedPairShape.safeParse(data);
+  if (!pair.success) return null;
+  const rolesRaw = (data as { roles?: unknown }).roles;
+  const checkedRoles = rolesRaw === undefined ? { success: true as const, data: {} as Record<string, string | null> } : SavedRolesShape.safeParse(rolesRaw);
+  if (!checkedRoles.success) return null;
+  const roles: Partial<Record<RoleName, Seat | null>> = {};
+  for (const name of ROLE_NAMES) {
+    const key = checkedRoles.data[name];
+    if (key === undefined) continue;
+    const seat = key === null ? null : seatOfKey(key);
+    if (key !== null && seat === null) return null;
+    roles[name] = seat;
+  }
+  const rest = SavedRestShape.safeParse(data);
+  const allRoles = ROLE_NAMES.every((name) => roles[name] !== undefined);
+  if (rest.success && allRoles && roles.builder != null && roles.reviewer != null) {
+    return { kind: "full", seats: { pair: pair.data.pair, seatModels: pair.data.seatModels, auto: rest.data.auto, notes: rest.data.notes, roles: roles as Record<RoleName, Seat | null> } };
+  }
+  return { kind: "pair", saved: pair.data };
+}
+
+const PIN_CHOICES: readonly (RolePin | undefined)[] = [undefined, "executor", "reviewer"];
+const sameSeat = (a: Seat, b: Seat): boolean => a.provider === b.provider && a.model === b.model;
+
+/**
+ * The role pins, and the builder model if one is needed, under which the turn planner gives the saved builder (the turn that writes the diff under
+ * review) and reviewer; null when none does. The planner's own function decides, so the build's turns are reproduced by the code that planned them.
+ */
+function pinsGiving(saved: SavedSeats, builder: Seat, reviewer: Seat): { readonly pins: Partial<Record<ProviderId, RolePin>>; readonly builderModel: string | undefined } | null {
+  const [p0, p1] = saved.pair;
+  const options: readonly (RolePin | undefined)[] = p0 === p1 ? [undefined] : PIN_CHOICES;
+  // builder_model applies to BOTH executor turns, so it is set only when the seats alone do not give the saved builder's model.
+  const builderModels: readonly (string | undefined)[] = builder.model !== null ? [undefined, builder.model] : [undefined];
+  for (const a of options) {
+    for (const b of options) {
+      for (const builderModel of builderModels) {
+        const pins: Partial<Record<ProviderId, RolePin>> = {};
+        if (a !== undefined) pins[p0] = a;
+        if (b !== undefined) pins[p1] = b;
+        const roleModels = { ...(builderModel !== undefined ? { builder_model: builderModel } : {}), ...(reviewer.model !== null ? { reviewer_model: reviewer.model } : {}) };
+        let turns: readonly TurnPlan[];
+        try {
+          turns = planTurnSequence({ executor_providers: saved.pair, seat_models: saved.seatModels, reviewer_provider: null, role_pins: pins, ...roleModels });
+        } catch {
+          continue;
+        }
+        const author = turns[1];
+        const turnReviewer = turns[2];
+        if (author === undefined || turnReviewer === undefined) continue;
+        if (sameSeat({ provider: author.provider, model: author.model ?? null }, builder) && sameSeat({ provider: turnReviewer.provider, model: turnReviewer.model ?? null }, reviewer)) return { pins, builderModel };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * The seats of a build that had begun, as it was started: the pair, the models and every role, from its saved `seats_resolved`. Nothing is planned again
+ * (no provider is asked, no listing is read). The config supplies only what is not a seat or a role. The build's turns are set up to give the saved
+ * builder and reviewer, and the planner and application roles are checked against the config; a config that cannot give them is refused.
+ */
+function pinnedSeatChoice(config: OsaConfig, saved: SavedSeats, deps: OsaDeps): RunSeatChoice {
+  const { roles } = saved;
+  const builder = roles.builder;
+  const reviewer = roles.reviewer;
+  if (builder === null || reviewer === null) throw new UsageError(SAVED_SEATS_UNREADABLE);
+  const reproduced = pinsGiving(saved, builder, reviewer);
+  if (reproduced === null) throw new UsageError("This build's saved seats cannot be carried on safely: osa.config.json can no longer give its builder and reviewer, so start a new run.");
+  const { pins } = reproduced;
+  const pairSeats = saved.pair.map((provider, i) => ({ provider, model: saved.seatModels[i] ?? null }));
+  const overrides = pinnedOverrides([...pairSeats, ...ROLE_NAMES.map((n) => roles[n]).filter((s): s is Seat => s !== null)]);
+  const { rolePins: _rolePins, builderModel: _builderModel, reviewerModel: _reviewerModel, planner: _planner, modelOverrides: _overrides, ...rest } = config.providers;
+  const { applicationModel: _applicationModel, ...restAgents } = config.agents;
+  const pinned: OsaConfig = {
+    ...config,
+    providers: {
+      ...rest,
+      pair: saved.pair,
+      seatModels: saved.seatModels,
+      ...(Object.keys(pins).length > 0 ? { rolePins: pins } : {}),
+      ...(reproduced.builderModel !== undefined ? { builderModel: reproduced.builderModel } : {}),
+      ...(reviewer.model !== null ? { reviewerModel: reviewer.model } : {}),
+      ...(roles.planner !== null ? { planner: { provider: roles.planner.provider, ...(roles.planner.model !== null ? { model: roles.planner.model } : {}) } } : {}),
+      ...(overrides !== undefined ? { modelOverrides: overrides } : {}),
+    },
+    agents: { ...restAgents, ...(roles.application?.model ? { applicationModel: roles.application.model } : {}) },
+  };
+  const candidates = saved.pair.map((provider, i) => ({ provider, model: saved.seatModels[i] ?? null }));
+  let derived: ResolvedRoles | null = null;
+  try {
+    derived = resolveRoles(pinned, candidates, { ...DEFAULT_ROLE_PROBE, ...(deps.canExecute !== undefined ? { canExecute: deps.canExecute } : {}) });
+  } catch {
+    derived = null;
+  }
+  for (const name of ["planner", "application"] as const) {
+    const savedSeat = roles[name];
+    const now = derived?.seats[name] ?? null;
+    if (savedSeat !== null && now !== null && !sameSeat(now, savedSeat)) {
+      throw new UsageError(`This build's saved seats cannot be carried on safely: osa.config.json now gives its ${name} as ${seatKey(now)}, but the build started with ${seatKey(savedSeat)}. Start a new run.`);
+    }
+  }
+  const flagged = candidates.flatMap((s) => (s.provider === "kiro-cli" && s.model !== null && KIRO_EXCLUDED_MODELS.includes(s.model) ? [s.model] : []));
+  const review = { author: builder, reviewer, level: independenceOf(builder, reviewer, classifyModel) };
+  const seatPlan: SeatPlan = { pair: saved.pair, seatModels: saved.seatModels, candidates, review, auto: saved.auto, notes: saved.notes, warnings: [...new Set(flagged)].map((model) => kiroExcludedWarning(model)) };
+  return { seatPlan, config: pinned, resolvedRoles: { seats: roles, review }, kiroWarnings: [] };
+}
+
+/** Per-provider model overrides that give the same model to every seat and role that uses that provider; a provider with any other model gets none. */
+function pinnedOverrides(seats: readonly Seat[]): Partial<Record<ProviderId, string>> | undefined {
+  const out: Partial<Record<ProviderId, string>> = {};
+  for (const provider of new Set(seats.map((s) => s.provider))) {
+    const models = new Set(seats.filter((s) => s.provider === provider).map((s) => s.model));
+    const [only] = [...models];
+    if (models.size === 1 && only !== null && only !== undefined) out[provider] = only;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The two seats and the build's author and reviewer, as the comparison of seats reads them. */
+function buildSeatsOf(pair: readonly ProviderId[], seatModels: readonly (string | null)[], author: Seat | null, reviewer: Seat | null): BuildSeats {
+  const comparable = (s: Seat | null): { provider: string; model: string | null } | null => (s === null ? null : { provider: s.provider, model: s.model });
+  return { seats: pair.map((provider, i) => ({ provider, model: seatModels[i] ?? null })), author: comparable(author), reviewer: comparable(reviewer) };
+}
+
+/** A build's roles as the `seats_resolved` event's `previous` and `now` record them. */
+function seatsRecord(pair: readonly ProviderId[], seatModels: readonly (string | null)[], author: Seat | null, reviewer: Seat | null) {
+  return { pair, seatModels, roles: { builder: author === null ? null : seatKey(author), reviewer: reviewer === null ? null : seatKey(reviewer) } };
+}
+
+/** The pair, models and the roles a saved record gives (no roles when the record does not hold them). */
+function savedViewOf(saved: SavedRecord | null): { readonly pair: [ProviderId, ProviderId]; readonly seatModels: [string | null, string | null]; readonly author: Seat | null; readonly reviewer: Seat | null } | null {
+  if (saved === null) return null;
+  if (saved.kind === "full") return { pair: saved.seats.pair, seatModels: saved.seats.seatModels, author: saved.seats.roles.builder, reviewer: saved.seats.roles.reviewer };
+  return { pair: saved.saved.pair, seatModels: saved.saved.seatModels, author: null, reviewer: null };
+}
+
+/** A build whose record gives only its pair and models: those are pinned, and everything else is planned from the config as a new run plans it. */
+function pairPinnedSeatChoice(repoDir: string, config: OsaConfig, saved: SavedPair, deps: OsaDeps): Promise<RunSeatChoice> {
+  return planRunSeats(repoDir, { ...config, providers: { ...config.providers, pair: saved.pair, seatModels: saved.seatModels } }, true, deps);
+}
+
+async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
+  const runId = deps.runId ?? randomUUID();
+  const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS, pairSet: true };
+  // The optional plug-ins (CBM, trim-1, quoted stated rules): config < flag. Each is off unless switched on; nothing of an off feature runs.
+  const baseConfig = applyFeatureFlags(loaded.config, opts.features ?? {});
+  const featureStates = describeFeatures(baseConfig, loaded.explicit, opts.features ?? {});
+  // Who sits where (src/osa/seats.ts, planRunSeats). A build carried on at a turn keeps the seats and roles it started with (recorded in events.jsonl). A
+  // carry-on from osa_build refuses a build whose seats cannot be read at all (src/mcp/tools/osa.ts); here a record with no seats is planned as a new run.
+  const saved = opts.resumeBuild === true ? await savedSeatsOf(opts.repoDir, runId) : null;
+  const choice =
+    saved === null ? await planRunSeats(opts.repoDir, baseConfig, loaded.pairSet, deps) : saved.kind === "full" ? pinnedSeatChoice(baseConfig, saved.seats, deps) : await pairPinnedSeatChoice(opts.repoDir, baseConfig, saved.saved, deps);
+
+  const seatPlan: SeatPlan = choice.seatPlan;
+  const config = choice.config;
   // One dispatch scheduler per run: every provider attempt takes a slot of its provider, and the test runs share one queue.
   const limits = schedulerLimitsFor(config, seatPlan);
   const scheduler = deps.scheduler ?? createScheduler({ limits, ...(config.providers.maxRunTokens !== undefined ? { tokenCap: config.providers.maxRunTokens } : {}) });
   const seatCandidates = seatPlan.candidates;
-  // Who does what, as it will really run (role pins and per-role models applied). Reporting only: a failure here must never stop a run.
-  let resolvedRoles: ReturnType<typeof resolveRoles> | null = null;
-  try {
-    resolvedRoles = resolveRoles(config, seatCandidates, { ...DEFAULT_ROLE_PROBE, ...(deps.canExecute !== undefined ? { canExecute: deps.canExecute } : {}) });
-  } catch {
-    resolvedRoles = null;
-  }
+  const resolvedRoles = choice.resolvedRoles;
   const buildReview = resolvedRoles?.review ?? seatPlan.review;
   // Every stage logs through a tracker so planted-instruction evidence (`injection_flagged`) reaches the cross-check and the summary.
   const events: EventSink = new InjectionTracker(deps.events ?? new FileEventSink(opts.repoDir, runId));
   track.events = events;
   track.runId = runId;
   track.config = config;
-  const warnings: string[] = [...loaded.warnings, ...(kiroListing?.warnings ?? []), ...seatPlan.warnings];
+  const warnings: string[] = [...loaded.warnings, ...choice.kiroWarnings, ...seatPlan.warnings, ...(saved?.kind === "pair" ? [PAIR_ONLY_RECORD_WARNING] : [])];
   if (config.build.parallel.enabled) warnings.push(SEQUENTIAL_BUILD_WARNING);
   track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
@@ -673,7 +908,17 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
   await events.emit("run_started", { prompt_chars: opts.prompt.length, files: opts.files.length, unattended: opts.yes });
   await events.emit("config_loaded", { source: loaded.source, warnings: loaded.warnings });
-  await events.emit("seats_resolved", { pair: seatPlan.pair, seatModels: seatPlan.seatModels, auto: seatPlan.auto, notes: seatPlan.notes, ...(resolvedRoles !== null ? { roles: describeRoleSeats(resolvedRoles) } : {}) });
+  // A build carried on from its gate that now has other seats or roles (the config changed since the spec was written) says so, with both sets.
+  const before = savedViewOf(saved ?? (opts.fromSpec === true ? await savedSeatsOf(opts.repoDir, runId) : null));
+  const reseated = before !== null && !sameBuildSeats(buildSeatsOf(before.pair, before.seatModels, before.author, before.reviewer), buildSeatsOf(seatPlan.pair, seatPlan.seatModels, buildReview.author, buildReview.reviewer));
+  await events.emit("seats_resolved", {
+    pair: seatPlan.pair,
+    seatModels: seatPlan.seatModels,
+    auto: seatPlan.auto,
+    notes: seatPlan.notes,
+    ...(resolvedRoles !== null ? { roles: describeRoleSeats(resolvedRoles) } : {}),
+    ...(reseated && before !== null ? { reseated: true, previous: seatsRecord(before.pair, before.seatModels, before.author, before.reviewer), now: seatsRecord(seatPlan.pair, seatPlan.seatModels, buildReview.author, buildReview.reviewer) } : {}),
+  });
   await events.emit("review_independence", { role: "build", author: buildReview.author, reviewer: buildReview.reviewer, level: buildReview.level });
   // The red team's role prompt is read NOW, so a missing or oversized custom template fails in seconds, not after the research stage.
   const redTeamTemplate = config.agents.redTeam ? await loadRedTeamTemplate(opts.repoDir, config.agents.redTeamPrompt) : null;

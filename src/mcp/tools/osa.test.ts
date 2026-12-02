@@ -71,9 +71,9 @@ test("osa_plan: a folder that is not a git repository is a plain error, not a cr
 });
 
 /** Polls osa_status until the run waits at the post-spec gate (the real pipeline with a scripted model reaches it in a few seconds). */
-async function awaitingGate(repoDir: string, runId: string): Promise<Extract<Awaited<ReturnType<typeof osaRunStatus>>, { state: string }>> {
+async function awaitingGate(repoDir: string, runId: string, deps: OsaToolDeps = {}): Promise<Extract<Awaited<ReturnType<typeof osaRunStatus>>, { state: string }>> {
   for (let i = 0; i < 600; i++) {
-    const st = await osaRunStatus({ repo_dir: repoDir, run_id: runId });
+    const st = await osaRunStatus({ repo_dir: repoDir, run_id: runId }, deps);
     if (!("refusal" in st) && st.state === "awaiting_confirmation" && st.stage === "spec") return st;
     if (!("refusal" in st) && (st.state === "stopped" || st.state === "finished")) throw new Error(`the run ended before the gate: ${st.message}`);
     await new Promise((r) => setTimeout(r, 100));
@@ -275,7 +275,7 @@ test("the seats a run actually resolved are echoed by osa_plan, osa_status and o
   assert.deepEqual(plan.seats?.build_reviewer, expected[0], "seat 0 reviews it");
 
   await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
-  const st = await awaitingGate(repoDir, plan.run_id);
+  const st = await awaitingGate(repoDir, plan.run_id, deps);
   assert.deepEqual(st.seats?.seats, expected, "osa_status shows them for a run waiting at the gate");
 
   const released = await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: st.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false });
