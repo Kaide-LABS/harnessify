@@ -303,6 +303,39 @@ are never trimmed**, and paths, hashes, errors, URLs and test names always survi
   one fact per line, written at the end of each run from its record and read at the next intake. **Secrets are rejected**
   and reported, never stored.
 
+
+## harnessify: follow and inspect runs from the terminal
+
+`harnessify` is a second command name for the same program as `osa` (both point to `dist/cli/main.js`). A goal runs the same one-shot flow; four verbs read a run that already exists.
+
+```
+harnessify "<what you want built>" [same flags as osa]   # the one-shot flow, unchanged
+harnessify watch <run-id> [--json]                       # follow the run's events live
+harnessify status <run-id> [--json]                      # one short summary
+```
+
+- `watch` prints the existing events, then new ones as they are written (polled every 300 ms). When the run ends it prints one last line: `DONE <run-id> | tests: <...> | typecheck: <...> | review: <...> | folder: <path>` or the same with `FAILED`. Exit codes: 0 completed, 1 failed, cancelled or unknown run, 2 usage error.
+- `--json` prints one JSON object and nothing else. `watch --json` does not stream: it waits for the end, then prints `runId`, `status`, `verification`, `folder` and `eventCount`. An unknown run prints `{"error": "unknown run <id>"}` on stdout and exits 1.
+- A run with no final-state file counts as running. `watch` waits until the file appears or you interrupt it; there is no timeout and no check that the process is still alive.
+- `resume` and `cancel` are reserved verbs; until they ship they print "not available yet" and exit 1.
+- Run ids match `^[A-Za-z0-9_-]{1,100}$`. Anything else is reported as an unknown run.
+- Both `osa` and `harnessify` print a plan summary to **stderr** before the first stage call: the seats, their provider and model, an `opt-in provider:` line for opt-in providers, a `note:` line for providers with a caveat, and, only when kiro-cli is in the plan, a notice that Kiro's pricing page says third-party automation harnesses that route requests outside Kiro's native interfaces are not permitted, so you should confirm Kiro's terms. stdout is unchanged.
+
+**Routing caveat.** A command is a run command only when the first word is `watch`, `status`, `resume` or `cancel`, a second word follows that does not start with `-`, and the optional third word is an allowed flag. So `osa status page` is treated as `status` of a run named `page`, and a bare `harnessify watch` is a goal, not a verb. A one-word goal that is exactly one of these verbs cannot be used as a goal.
+
+**Run files read.** Runs root: `<current folder>/.osa/runs/<run-id>/` (not `<cwd>/runs`, which holds only tracked artifacts).
+
+| Logical name | File and field |
+|---|---|
+| event log | `events.jsonl`, one `{schema_version, at, run_id, event, data}` object per line |
+| final state | `mcp-result.json` `{finished_at, report, error, cancelled}`; only the MCP path writes it, so a run started from the command line has none |
+| tests | the last entry of `suite-runs.json` (`passed` / `failed`) |
+| typecheck | no existing record: always `not recorded` |
+| review verdict | `report.review.level` in `mcp-result.json`, verbatim |
+| stage | `report.stage` in `mcp-result.json`, else the latest stage in `progress.json` |
+
+`watch` and `status` only read these files. A missing item is shown as `not recorded`.
+
 ## Logs, exit codes
 
 Every stage logs a stable event to `.osa/runs/<run-id>/events.jsonl` (`assumptions_generated`, `prd_locked`,

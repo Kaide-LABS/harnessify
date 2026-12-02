@@ -1,5 +1,7 @@
-import { test } from "node:test";
+﻿import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { runHarnessify } from "./index.ts";
 import { capturingDeps, makeFakeRun } from "./fixtures.ts";
 
@@ -104,3 +106,37 @@ test("AC9: watch and status on an unknown id print an error and exit 1", async (
     assert.deepEqual(JSON.parse(j.outText()), { error: "unknown run missing-run" });
   }
 });
+
+test("a FINAL_STATE that is not valid JSON is treated as not yet final, and watch keeps waiting", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await writeFile(join(run.folder, "mcp-result.json"), '{"finished_at": "2026', "utf8");
+  const d = capturingDeps(run.runsDir, 50);
+  let done = false;
+  const watching = runHarnessify(["watch", run.runId], d).then((c) => ((done = true), c));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(done, false);
+  await run.finish({ ok: true });
+  assert.equal(await watching, 0);
+});
+
+test("a missing verification record shows not recorded in the final line", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.finish({ ok: true });
+  const d = capturingDeps(run.runsDir);
+  await runHarnessify(["watch", run.runId], d);
+  assert.match(lastLine(d.outText()), /\| tests: not recorded \| typecheck: not recorded \| review: not recorded \|/);
+});
+
+test("watch --json on a failed run exits 1 and prints one JSON object", async (t) => {
+  const run = await makeFakeRun();
+  t.after(() => run.cleanup());
+  await run.appendEvent("run_started");
+  await run.finish({ ok: false });
+  const d = capturingDeps(run.runsDir);
+  assert.equal(await runHarnessify(["watch", run.runId, "--json"], d), 1);
+  const obj = JSON.parse(d.outText()) as Record<string, unknown>;
+  assert.equal(obj["status"], "failed");
+});
+

@@ -93,6 +93,7 @@ import { KiroCliAdapter, type KiroListedModel } from "../adapters/kiro-cli.ts";
 import { DEFAULT_ROLE_PROBE, describeRoleSeats, resolveRoles } from "./roles.ts";
 import { loadRedTeamTemplate, runRedTeamAgent } from "../agents/red-team.ts";
 import type { ProviderProbe } from "./seats.ts";
+import { summarizePlan } from "../cli/harnessify/plan-summary.ts";
 import { describeIndependence } from "../domain/independence.ts";
 import type { Seat } from "../domain/independence.ts";
 import { runPreflight } from "../verify/preflight.ts";
@@ -221,6 +222,8 @@ export interface OsaDeps {
   readonly runTestSuiteFn?: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome>;
   /** Test seam: the run's dispatch scheduler. Default: created once per run from the seat plan and `providers.pool`. */
   readonly scheduler?: Scheduler;
+  /** Where the start-of-run plan summary is written (default: stderr). Tests capture it. */
+  readonly planOut?: { write(chunk: string): void };
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -674,6 +677,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   await events.emit("run_started", { prompt_chars: opts.prompt.length, files: opts.files.length, unattended: opts.yes });
   await events.emit("config_loaded", { source: loaded.source, warnings: loaded.warnings });
   await events.emit("seats_resolved", { pair: seatPlan.pair, seatModels: seatPlan.seatModels, auto: seatPlan.auto, notes: seatPlan.notes, ...(resolvedRoles !== null ? { roles: describeRoleSeats(resolvedRoles) } : {}) });
+  // Start-of-run summary of the seats (stderr only), before the first stage call. No prompt, no waiting.
+  const planOut = deps.planOut ?? process.stderr;
+  for (const line of summarizePlan(seatPlan.pair.map((provider, i) => ({ seat: String(i), provider, model: seatPlan.seatModels[i] ?? null })))) planOut.write(line + "\n");
   await events.emit("review_independence", { role: "build", author: buildReview.author, reviewer: buildReview.reviewer, level: buildReview.level });
   // The red team's role prompt is read NOW, so a missing or oversized custom template fails in seconds, not after the research stage.
   const redTeamTemplate = config.agents.redTeam ? await loadRedTeamTemplate(opts.repoDir, config.agents.redTeamPrompt) : null;
