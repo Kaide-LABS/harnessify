@@ -188,8 +188,8 @@ export function renderSpecReply(task: TaskDef, n: number): string {
     "=== TOTAL_PHASES ===",
     "1",
     "=== SPEC_ASSUMPTIONS ===",
-    "- Tests use node:test and run with `node --test`.",
-    "- Nothing from the unconfirmed claims was relied on.",
+    "- [safe] Tests use node:test and run with `node --test`.",
+    "- [safe] Nothing from the unconfirmed claims was relied on.",
     "=== CONTEXT.MD ===",
     "# Context",
     `A tiny TypeScript project with no dependencies. ${task.title}. The test command is \`node --test\`.`,
@@ -233,10 +233,16 @@ export function taskPrd(task: TaskDef, n: number): BabyPrd {
 /** No network: every research fetch gets an empty answer. */
 const offlineFetch: FetchFn = () => Promise.resolve(new Response("", { status: 404 }));
 
+/** The reply the spec merge (the final writer of the spec swarm) gets: the spec reply plus the architecture decision, with the draft assumptions kept. Pure. */
+export function renderSpecMergeReply(task: TaskDef, n: number): string {
+  return ["=== ARCHITECTURE_DECISION ===", "Chosen: planned", "Why: One file per helper keeps the parts apart.", renderSpecReply(task, n)].join("\n");
+}
+
 /** The scripted text model: intake, research, spec and the agents between spec and build answer from the task. Pure apart from the log. */
 export function scriptedTextCall(task: TaskDef, n: number): TextCall {
   const prd = taskPrd(task, n);
   const spec = renderSpecReply(task, n);
+  const merge = renderSpecMergeReply(task, n);
   return (provider, req, purpose) => {
     const ok = (text: string) => Promise.resolve({ provider, outcome: { ok: true as const, text, failure: null }, durationMs: 1 });
     if (purpose.startsWith("research:")) {
@@ -256,6 +262,8 @@ export function scriptedTextCall(task: TaskDef, n: number): TextCall {
     }
     if (purpose === "intake") return ok(JSON.stringify(prd));
     if (purpose === "spec") return ok(spec);
+    if (purpose === "spec-merge") return ok(merge);
+    if (purpose === "fidelity") return ok(JSON.stringify({ findings: [] }));
     if (purpose === "lateral-architecture") {
       return ok(JSON.stringify({ alternatives: [{ name: "One module", summary: "Put every helper in one file.", howItDiffers: "One file instead of one per helper.", pros: ["fewer files"], cons: ["parts would overlap"], betterWhen: "never here" }], leaning: "keep-planned", note: "" }));
     }
