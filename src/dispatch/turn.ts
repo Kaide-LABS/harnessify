@@ -15,12 +15,17 @@ import { defaultActivityProbes } from "./activity.ts";
 import { OSA_DIR_NAME, chatLogPath, handoffPath } from "../util/paths.ts";
 import { assertNeutralCommits } from "../verify/commits.ts";
 import { commitEmpty, isAncestor, revParse, stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
+import { StatusUnreadableError, commitExactPaths, pathsChangedByTurn, snapshotWorkingTree } from "../verify/turn-capture.ts";
+import type { WorkingTreeSnapshot } from "../verify/turn-capture.ts";
 import { withoutOsaSecrets } from "../util/safe-env.ts";
 import { labelFailure } from "./failure-kind.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
 import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
 import { acceptCommitOnlyBlock, captureGroundTruthBefore, reconcileHandoffRecord } from "./record.ts";
+
+/** Reads the dirty paths of a working tree; `previous` is the snapshot from before the turn (see {@link snapshotWorkingTree}). */
+type SnapshotFn = (repoDir: string, previous?: WorkingTreeSnapshot) => Promise<WorkingTreeSnapshot>;
 
 /** Dependencies {@link runTurn} needs beyond the pure `TurnRequest`. */
 export interface RunTurnDeps {
@@ -29,6 +34,8 @@ export interface RunTurnDeps {
   readonly runProcessFn?: typeof runProcess;
   /** The activity probes of a monitored turn. Defaults to {@link defaultActivityProbes}; injectable for tests. */
   readonly activityProbesFn?: (input: ActivityProbeInput) => readonly ActivityProbe[];
+  /** Reads the dirty paths of the working tree before and after the turn. Defaults to {@link snapshotWorkingTree}; injectable so a test can make the status unreadable. */
+  readonly snapshotFn?: SnapshotFn;
 }
 
 /** The result of {@link runTurn}. */
@@ -152,12 +159,35 @@ export function buildAuditMarkerCommitMessage(req: TurnRequest): string {
  * causes are operator-environment defects (no `user.email`, a rejecting pre-commit hook), and
  * silently continuing would leave the turn to fail R3 later with a misleading diagnosis.
  */
-async function captureTurnLeftovers(req: TurnRequest): Promise<string | null> {
-  const changes = await workingTreeChanges(req.repoDir, LEFTOVER_SCAN_EXCLUDES);
-  if (!changes.hasAny) {
-    return null;
+async function captureTurnLeftovers(req: TurnRequest, before: WorkingTreeSnapshot | null, snapshotFn: SnapshotFn, warnings: string[]): Promise<string | null> {
+  // Only what the turn itself changed is captured (`../verify/turn-capture.ts`): a file that was already untracked or dirty before the turn and that
+  // the turn did not touch -- OSA's own `osa.config.json`, `.vscode/`, `.idea/`, a stray file -- stays where it is, uncommitted and undeleted.
+  // Never capture less than the turn did, and never fail the turn for this: when the paths cannot be told, take everything, as before, and say so.
+  const takeEverything = async (why: string): Promise<string | null> => {
+    warnings.push(`OSA could not tell which files this turn changed (${why}), so it committed everything the turn left uncommitted, as it did before it kept track.`);
+    const changes = await workingTreeChanges(req.repoDir, LEFTOVER_SCAN_EXCLUDES);
+    if (!changes.hasAny) {
+      return null;
+    }
+    return stageAllAndCommit(req.repoDir, buildFallbackCommitMessage(req), LEFTOVER_SCAN_EXCLUDES);
+  };
+  if (before === null) {
+    return takeEverything("the state before the turn could not be read");
   }
-  return stageAllAndCommit(req.repoDir, buildFallbackCommitMessage(req), LEFTOVER_SCAN_EXCLUDES);
+  let after: WorkingTreeSnapshot;
+  try {
+    after = await snapshotFn(req.repoDir, before);
+  } catch (err) {
+    return takeEverything(`the state after the turn could not be read (${err instanceof Error ? err.message : String(err)})`);
+  }
+  try {
+    return await commitExactPaths(req.repoDir, buildFallbackCommitMessage(req), pathsChangedByTurn(before, after, req.carriesWork === true));
+  } catch (err) {
+    if (err instanceof StatusUnreadableError) {
+      return takeEverything(`the staged paths could not be read (${err.message})`);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -226,6 +256,9 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
   const logPath = chatLogPath(req.repoDir, req.chatLogId);
 
   const captured = await captureGroundTruthBefore(req.repoDir);
+  // What was already dirty or untracked when the turn started, so the capture commit can leave it alone. Unreadable: the capture falls back to taking everything.
+  const snapshotFn = deps.snapshotFn ?? snapshotWorkingTree;
+  const before = await snapshotFn(req.repoDir).catch(() => null);
   // A resumed turn is reconciled from where it first started, so the commits a cut-off attempt made are part of its record (see `TurnRequest.reconcileFrom`).
   if (req.reconcileFrom !== undefined && req.reconcileFrom !== captured.headBefore && !(await isAncestor(req.repoDir, req.reconcileFrom, captured.headBefore))) {
     throw new InternalError(`The turn is to be reconciled from ${req.reconcileFrom}, which is not in the history of HEAD (${captured.headBefore}). Nothing was run.`, {
@@ -282,7 +315,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     return { outcome, record: null, chatLogWarnings };
   }
 
-  const leftovers = await captureTurnLeftovers(req);
+  const leftovers = await captureTurnLeftovers(req, before, snapshotFn, chatLogWarnings);
 
   const path = handoffPath(req.repoDir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
 

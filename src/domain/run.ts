@@ -290,6 +290,12 @@ export interface TurnRequest {
    * those commits were shown to belong to the turn or a person accepted them (`src/dispatch/cut-off-work.ts`). A ProviderAdapter must never read it.
    */
   readonly reconcileFrom?: string;
+  /**
+   * True when an earlier attempt of this same turn may have left its work uncommitted in the working tree (a retry, a takeover by a backup provider, a
+   * resumed turn). The capture commit then also takes the dirty files that were already there before this attempt, as it always did, instead of only
+   * what this attempt changed. A ProviderAdapter must never read it.
+   */
+  readonly carriesWork?: boolean;
 }
 
 /** The raw result of spawning a child process, before any provider-specific interpretation. */

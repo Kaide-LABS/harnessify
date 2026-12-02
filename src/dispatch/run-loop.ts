@@ -409,6 +409,8 @@ interface DispatchOneAttemptInput {
   readonly reopenSession?: TurnSession;
   /** Resume only: where the turn first started, so the commits a cut-off attempt made are part of this attempt's record (`TurnRequest.reconcileFrom`). */
   readonly reconcileFrom?: string;
+  /** True for every attempt of a resumed slot and for an attempt after a soft rewind, whose earlier work is still uncommitted in the tree (`TurnRequest.carriesWork`). */
+  readonly carriesWork?: boolean;
   /** The test-suite result the reviewer is told about (`buildReviewerPrompt`); null for an executor slot and for a run without a gate. */
   readonly suiteResult: SuiteReview | null;
   /** `"fix"` for the bounded fix turn after a failing suite run; written to the ledger entry. */
@@ -603,6 +605,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     chatLogId: config.chat_log_id ?? config.run_id,
     chatLogGitignored: config.chat_log_gitignored,
     ...(input.reconcileFrom !== undefined ? { reconcileFrom: input.reconcileFrom } : {}),
+    // Only a resumed slot, or an attempt after a soft rewind (which keeps the failed attempt's work in the tree), follows work left uncommitted: the capture commit keeps taking it.
+    ...(input.carriesWork === true ? { carriesWork: true } : {}),
   };
 
   // The turn is recorded, flushed to disk, BEFORE its provider is spawned, so a crash at any later point leaves its slot, session id and
@@ -876,6 +880,8 @@ async function runTurnLoop(
     readonly slot: TurnPlan;
     readonly prev: HandoffRecord | null;
     readonly note: string | null;
+    /** True only for the attempt that follows a soft rewind (the backup provider's), never for a first attempt. */
+    readonly carriesWork?: boolean;
     readonly purpose?: "fix" | "spec_fix";
     readonly diff?: string | null;
     readonly suiteResult?: SuiteReview | null;
@@ -898,6 +904,7 @@ async function runTurnLoop(
       diff: args.diff ?? null,
       nextArtifactPath,
       retryNote: args.note,
+      ...(args.carriesWork === true ? { carriesWork: true } : {}),
       roleTaskInstructions: args.slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer,
       suiteResult: args.suiteResult ?? null,
     });
@@ -954,7 +961,7 @@ async function runTurnLoop(
     attemptCounter += 1;
     const slot: TurnPlan = { archetype: args.slot.archetype, provider: backup, reviewerReviewedOwnWork: false };
     await resetSoft(config.repo_dir, first.headBefore);
-    const second = await dispatchAttempt({ ...args, index, slot, note: joinNotes(args.note, takeover) });
+    const second = await dispatchAttempt({ ...args, index, slot, note: joinNotes(args.note, takeover), carriesWork: true });
     warnings.push(
       `Turn ${String(args.index)} (${args.slot.archetype}/${failedProvider}) failed (${kind ?? "unknown"}), so it was run again on ${backup} as turn ${String(index)}; the failed attempt is kept in the build-turn ledger.`,
     );
@@ -1250,6 +1257,8 @@ async function runTurnLoop(
     attemptCounter += 1;
     const roleInstructions = slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer;
     let slotNoSession = false;
+    // True for every attempt of a resumed slot, and for an attempt that follows a soft rewind (set just before each one below): its earlier work is still uncommitted in the tree.
+    let attemptCarriesWork = resumedTurn !== null;
     const attempt = (index: number, retryNote: string | null, reopenSession?: TurnSession) => {
       refuseIfCapReached(index);
       return dispatchOneAttempt({
@@ -1262,6 +1271,7 @@ async function runTurnLoop(
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
+        ...(attemptCarriesWork ? { carriesWork: true } : {}),
         ...(resumedTurn?.purpose !== undefined ? { purpose: resumedTurn.purpose } : {}),
         slotIndex,
         specPartSplit,
@@ -1329,6 +1339,7 @@ async function runTurnLoop(
       );
       await (deps?.sleepFn ?? cancellableSleep)(delayMs);
       await resetSoft(config.repo_dir, rewindTarget);
+      attemptCarriesWork = true;
       turnIndex = attemptCounter;
       attemptCounter += 1;
       ({ result } = await attempt(turnIndex, buildNetworkRetryNote()));
@@ -1347,6 +1358,7 @@ async function runTurnLoop(
       // its `head_before` is the baseline the continuity checks expect. A retry that only finishes
       // what was already committed would otherwise report no commits and fail reconciliation.
       await resetSoft(config.repo_dir, rewindTarget);
+      attemptCarriesWork = true;
       turnIndex = attemptCounter;
       attemptCounter += 1;
       retriedForMissingHandoff = true;
@@ -1371,6 +1383,7 @@ async function runTurnLoop(
       turnIndex = attemptCounter;
       attemptCounter += 1;
       await resetSoft(config.repo_dir, rewindTarget);
+      attemptCarriesWork = true;
       ({ result } = await attempt(turnIndex, joinNotes(slotNote, takeover)));
       warnings.push(...result.chatLogWarnings);
       warnings.push(
@@ -1510,6 +1523,8 @@ async function runTurnLoop(
       await restoreResumeSnapshot(config.repo_dir, resumeSnapshot);
     }
 
+    // After the hard reset nothing of the failed attempt is kept in the tree, except for a resumed slot (its snapshot is restored above).
+    attemptCarriesWork = resumedTurn !== null;
     const retryTurnIndex = attemptCounter;
     attemptCounter += 1;
     const { result: retryResult } = await attempt(retryTurnIndex, buildRetryNote(verdict, resumeBaseline !== null));
