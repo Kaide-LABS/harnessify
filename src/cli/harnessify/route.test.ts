@@ -19,6 +19,9 @@ function deps(calls: string[][] = []): HarnessifyDeps & { outText: () => string;
       calls.push(argv);
       return Promise.resolve(7);
     },
+    resume: () => Promise.reject(new Error("resume must not be called")),
+    cancel: () => Promise.reject(new Error("cancel must not be called")),
+    hostName: () => "test-host",
     outText: () => out,
     errText: () => err,
   };
@@ -31,16 +34,13 @@ test("each verb with a valid id is routed", () => {
   assert.equal(isHarnessifyCommand(["status", "abc", "--json"]), true);
 });
 
-test("bare verbs, non-verbs, extra words and unknown flags are not routed", () => {
+test("bare verbs, non-verbs and extra plain words are not routed", () => {
   assert.equal(isHarnessifyCommand(["watch"]), false);
   assert.equal(isHarnessifyCommand(["status"]), false);
   assert.equal(isHarnessifyCommand(["build", "a", "thing"]), false);
   assert.equal(isHarnessifyCommand(["doctor"]), false);
   assert.equal(isHarnessifyCommand([]), false);
   assert.equal(isHarnessifyCommand(["status", "abc", "page"]), false);
-  assert.equal(isHarnessifyCommand(["status", "abc", "--json", "--x"]), false);
-  assert.equal(isHarnessifyCommand(["status", "abc", "--notify"]), false);
-  assert.equal(isHarnessifyCommand(["resume", "abc", "--json"]), false);
   assert.equal(isHarnessifyCommand(["watch", "--json"]), false);
 });
 
@@ -77,4 +77,19 @@ test("invalid run ids are treated as unknown (exit 1), not usage errors", async 
 test("AC2: package.json bin has osa and harnessify on dist/cli/main.js", async () => {
   const pkg = JSON.parse(await readFile(new URL("../../../package.json", import.meta.url), "utf8")) as { bin: Record<string, string> };
   assert.deepEqual(pkg.bin, { osa: "dist/cli/main.js", harnessify: "dist/cli/main.js" });
+});
+
+test("Phase 2 routing: verb + id + any flags is routed; disallowed or repeated flags are usage errors (exit 2), no build", async () => {
+  for (const argv of [["watch", "abc", "--yes"], ["status", "abc", "--verbose"], ["status", "abc", "--json", "--x"], ["status", "abc", "--notify"], ["resume", "abc", "--json"], ["cancel", "abc", "--yes"], ["watch", "abc", "--json", "--json"]]) {
+    assert.equal(isHarnessifyCommand(argv), true, argv.join(" "));
+    const calls: string[][] = [];
+    const d = deps(calls);
+    assert.equal(await runHarnessify(argv, d), 2, argv.join(" "));
+    assert.match(d.errText(), /^usage: harnessify /);
+    assert.deepEqual(calls, []);
+  }
+  assert.equal(isHarnessifyCommand(["watch", "abc", "--json", "--notify"]), true);
+  assert.equal(isHarnessifyCommand(["resume", "abc", "--accept-risky"]), true);
+  assert.equal(isHarnessifyCommand(["status", "page", "for", "my", "app"]), false);
+  assert.equal(isHarnessifyCommand(["watch", "abc", "--json", "plain"]), false);
 });

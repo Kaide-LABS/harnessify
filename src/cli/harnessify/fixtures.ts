@@ -49,6 +49,9 @@ export function capturingDeps(runsDir: string, pollIntervalMs = 100): CapturingD
     out: { write: (c: string) => void (out += c) },
     err: { write: (c: string) => void (err += c) },
     runFlow: () => Promise.reject(new Error("runFlow must not be called")),
+    resume: () => Promise.reject(new Error("resume must not be called")),
+    cancel: () => Promise.reject(new Error("cancel must not be called")),
+    hostName: () => "test-host",
     outText: () => out,
     errText: () => err,
   };

@@ -8,6 +8,7 @@ export class EventTailer {
   private readonly onWarning: (message: string) => void;
   private offset = 0;
   private carry = "";
+  private shrinkWarned = false;
   private readonly decoder = new StringDecoder("utf8");
 
   constructor(eventLogPath: string, onWarning: (message: string) => void = () => undefined) {
@@ -40,9 +41,11 @@ export class EventTailer {
     try {
       const size = (await handle.stat()).size;
       if (size < this.offset) {
-        this.onWarning(`warning: ${this.path} shrank below the read position; waiting for new data`);
+        if (!this.shrinkWarned) this.onWarning(`warning: ${this.path} shrank below the read position; waiting for new data`);
+        this.shrinkWarned = true;
         return "";
       }
+      if (size > this.offset) this.shrinkWarned = false;
       let text = "";
       const buf = Buffer.alloc(CHUNK);
       while (this.offset < size) {

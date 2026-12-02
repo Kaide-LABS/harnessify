@@ -32,6 +32,11 @@ import { applyFeatureFlags, describeFeatures, mergeFlags, parseFeatureFlag, rend
 import type { FeatureFlags } from "../features/features.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { DEFAULT_POLL_INTERVAL_MS, isHarnessifyCommand, runHarnessify } from "./harnessify/index.ts";
+import { DEFAULT_CANCEL_POLL_MS, defaultCancel, defaultResume, realCancelDeps, runForeground } from "./harnessify/control.ts";
+import { readForegroundRecord } from "./harnessify/run-store.ts";
+import { runCancelScope } from "../util/exec.ts";
+import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 
 const USAGE_TEXT = `Usage: osa <command> [options]
 
@@ -868,6 +873,14 @@ export async function main(argv: readonly string[]): Promise<number> {
       out: process.stdout,
       err: process.stderr,
       runFlow: (args) => main([argv[0] ?? "node", argv[1] ?? "osa", ...args]),
+      hostName: () => hostname(),
+      resume: (runId, opts) => defaultResume(process.cwd(), resolve(process.cwd(), ".osa", "runs"), runId, opts, process.stderr),
+      cancel: async (runId) => {
+        const runsDir = resolve(process.cwd(), ".osa", "runs");
+        const record = await readForegroundRecord(resolve(runsDir, runId), runId);
+        if (record === null) return 1;
+        return defaultCancel(runId, record.pid, realCancelDeps(runsDir), process.stderr);
+      },
     });
   }
   try {
@@ -938,7 +951,18 @@ export async function main(argv: readonly string[]): Promise<number> {
         return r.exitCode;
       }
       case "osa": {
-        const report = await runOsaCommand(command);
+        // Foreground wrapper: the run id is minted here so cli-run.json / cli-result.json name the run the pipeline writes.
+        const runId = randomUUID();
+        const report = await runForeground({
+          runsDir: resolve(command.repoDir, ".osa", "runs"),
+          runId,
+          pid: process.pid,
+          host: hostname(),
+          pollIntervalMs: DEFAULT_CANCEL_POLL_MS,
+          err: process.stderr,
+          now: () => new Date(),
+          run: (abort) => runCancelScope(abort.signal, () => runOsaCommand(command, { runId })),
+        });
         await writeFlushed(process.stdout, command.json ? JSON.stringify(report, null, 2) + "\n" : renderOsaRunReport(report));
         return report.exit_code;
       }

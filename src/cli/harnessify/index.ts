@@ -1,5 +1,6 @@
 import { isVerb, parseVerb } from "./route.ts";
-import { eventLogPath, readRunSnapshot } from "./run-store.ts";
+import { eventLogPath, hasEvent, readForegroundRecord, readRunSnapshot } from "./run-store.ts";
+import { removeCancelRequest, writeCancelRequest } from "./control.ts";
 import type { RunSnapshot } from "./run-store.ts";
 import { EventTailer } from "./tailer.ts";
 import { renderEventLine, renderFinalLine, renderSnapshotJson, renderStatus, renderUnknownJson, renderWatchJson } from "./render.ts";
@@ -18,6 +19,12 @@ export interface HarnessifyDeps {
   out: { write(chunk: string): void };
   err: { write(chunk: string): void };
   runFlow(argv: string[]): Promise<number>;
+  /** Carries on a failed or cancelled run; 0 on success. */
+  resume(runId: string, opts: { acceptRisky: boolean }): Promise<number>;
+  /** Stops a running foreground run after its cancel request was written; 0 on success. */
+  cancel(runId: string): Promise<number>;
+  /** This machine's host name (compared with the foreground record). */
+  hostName(): string;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -75,8 +82,53 @@ export async function runHarnessify(argv: string[], deps: HarnessifyDeps): Promi
     case "watch":
       return watch(parsed.runId, parsed.json, deps);
     case "resume":
+      return resume(parsed.runId, parsed.acceptRisky, deps);
     case "cancel":
-      deps.err.write(`error: harnessify ${parsed.verb} is not available yet\n`);
-      return 1;
+      return cancel(parsed.runId, deps);
   }
+}
+
+async function resume(runId: string, acceptRisky: boolean, deps: HarnessifyDeps): Promise<number> {
+  const snap = await readRunSnapshot(deps.runsDir, runId);
+  if (snap === null) return unknown(runId, false, deps);
+  if (snap.status !== "failed" && snap.status !== "cancelled") {
+    deps.err.write(`error: run ${runId} is ${snap.status}; only a failed or cancelled build can be resumed.\n`);
+    return 1;
+  }
+  if (!(await hasEvent(snap.folder, "build_started"))) {
+    deps.err.write(
+      `error: run ${runId} never started its build. A run waiting at the approval gate is approved with osa_build, because approving it from here would build a spec nobody was shown.\n`,
+    );
+    return 1;
+  }
+  return (await deps.resume(runId, { acceptRisky })) === 0 ? 0 : 1;
+}
+
+async function cancel(runId: string, deps: HarnessifyDeps): Promise<number> {
+  const snap = await readRunSnapshot(deps.runsDir, runId);
+  if (snap === null) return unknown(runId, false, deps);
+  if (snap.status !== "running") {
+    deps.err.write(`error: run ${runId} is ${snap.status}, not running; nothing to cancel.\n`);
+    return 1;
+  }
+  const record = await readForegroundRecord(snap.folder, runId);
+  if (record === null) {
+    deps.err.write(`error: run ${runId} was not started from a terminal. Stop it with osa_cancel in the tool that started it.\n`);
+    return 1;
+  }
+  if (record.host !== deps.hostName()) {
+    deps.err.write(`error: run ${runId} runs on host ${record.host}, not on this machine; cancel it there.\n`);
+    return 1;
+  }
+  if ((await writeCancelRequest(deps.runsDir, runId, new Date(deps.now()).toISOString())) === "exists") {
+    deps.err.write(`error: a cancel request for run ${runId} already exists.\n`);
+    return 1;
+  }
+  let code = 1;
+  try {
+    code = await deps.cancel(runId);
+  } finally {
+    if (code !== 0) await removeCancelRequest(deps.runsDir, runId);
+  }
+  return code === 0 ? 0 : 1;
 }

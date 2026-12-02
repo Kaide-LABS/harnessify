@@ -1,6 +1,9 @@
 // Runs root: <repo>/.osa/runs/<run-id> (eventsPath in src/osa/events.ts), not <cwd>/runs, which holds only tracked artifacts.
 // EVENT_LOG = events.jsonl, one {schema_version, at, run_id, event, data} object per line (src/osa/events.ts).
-// FINAL_STATE = mcp-result.json {finished_at, report, error, cancelled} (launchRunJob / osa_cancel in src/mcp/tools/osa.ts); CLI foreground runs write none.
+// FINAL_STATE = mcp-result.json {finished_at, report, error, cancelled} (launchRunJob / osa_cancel in src/mcp/tools/osa.ts), else
+// cli-result.json (same shape, written by the foreground wrapper in main.ts); when both parse, the later finished_at wins.
+// FOREGROUND_RECORD = cli-run.json {runId, pid, host, startedAt}; CANCEL_REQUEST = cancel-request.json {runId, requestedAt}.
+// Status: a completed final state wins; else a cancel request for this run gives cancelled; else the final state's status, or running.
 // VERIFICATION.tests = result of the last entry in suite-runs.json ("passed" / "failed"); typecheck has no existing record.
 // VERIFICATION.reviewVerdict = report.review.level from mcp-result.json, verbatim.
 // stage = report.stage from mcp-result.json, else the latest stage in progress.json.
@@ -30,6 +33,9 @@ export interface RunSnapshot {
 
 export const EVENT_LOG = "events.jsonl";
 export const FINAL_STATE = "mcp-result.json";
+export const CLI_FINAL_STATE = "cli-result.json";
+export const FOREGROUND_RECORD = "cli-run.json";
+export const CANCEL_REQUEST = "cancel-request.json";
 export const SUITE_RUNS = "suite-runs.json";
 export const PROGRESS = "progress.json";
 export const NOT_RECORDED = "not recorded";
@@ -108,6 +114,62 @@ function countEvents(text: string | null): { count: number; last: string | null 
   return { count, last };
 }
 
+/** The final state: mcp-result.json or cli-result.json, whichever parses; when both do, the later finished_at wins. */
+export async function readFinalState(folder: string): Promise<Record<string, unknown> | null> {
+  const mcp = await readJsonObject(join(folder, FINAL_STATE));
+  const cli = await readJsonObject(join(folder, CLI_FINAL_STATE));
+  const at = (o: Record<string, unknown> | null): string | null => (typeof o?.["finished_at"] === "string" ? (o["finished_at"] as string) : null);
+  const mcpAt = at(mcp);
+  const cliAt = at(cli);
+  if (mcpAt === null) return cliAt === null ? mcp : cli;
+  if (cliAt === null) return mcp;
+  return Date.parse(cliAt) > Date.parse(mcpAt) ? cli : mcp;
+}
+
+/** The status the final state alone gives (running when there is none). */
+export async function finalStatusOf(folder: string): Promise<RunStatus> {
+  return statusFromFinal(await readFinalState(folder));
+}
+
+/** True when cancel-request.json parses and names this run. */
+export async function hasCancelRequest(folder: string, runId: string): Promise<boolean> {
+  const req = await readJsonObject(join(folder, CANCEL_REQUEST));
+  return req !== null && req["runId"] === runId;
+}
+
+export interface ForegroundRecordView {
+  runId: string;
+  pid: number;
+  host: string;
+  startedAt: string;
+}
+
+/** cli-run.json when it parses, has the expected fields and names this run; otherwise null. */
+export async function readForegroundRecord(folder: string, runId: string): Promise<ForegroundRecordView | null> {
+  const r = await readJsonObject(join(folder, FOREGROUND_RECORD));
+  if (r === null || r["runId"] !== runId) return null;
+  const pid = r["pid"];
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) return null;
+  if (typeof r["host"] !== "string" || typeof r["startedAt"] !== "string") return null;
+  return { runId, pid, host: r["host"], startedAt: r["startedAt"] };
+}
+
+/** True when the event log has an event with this name. */
+export async function hasEvent(folder: string, name: string): Promise<boolean> {
+  const text = await readText(eventLogPath(folder));
+  if (text === null) return false;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (line === "") continue;
+    try {
+      if (asObject(JSON.parse(line))?.["event"] === name) return true;
+    } catch {
+      // ignore malformed lines
+    }
+  }
+  return false;
+}
+
 export async function readRunSnapshot(runsDir: string, runId: string): Promise<RunSnapshot | null> {
   if (!isValidRunId(runId)) return null;
   const folder = resolve(runsDir, runId);
@@ -116,9 +178,11 @@ export async function readRunSnapshot(runsDir: string, runId: string): Promise<R
   } catch {
     return null;
   }
-  const final = await readJsonObject(join(folder, FINAL_STATE));
-  const status = statusFromFinal(final);
-  const report = status === "running" ? null : asObject(final?.["report"]);
+  const final = await readFinalState(folder);
+  const finalStatus = statusFromFinal(final);
+  const cancelRequested = await hasCancelRequest(folder, runId);
+  const status: RunStatus = finalStatus === "completed" ? "completed" : cancelRequested ? "cancelled" : finalStatus;
+  const report = finalStatus === "running" ? null : asObject(final?.["report"]);
   const review = asObject(report?.["review"]);
   const verdict = review?.["level"];
   const events = countEvents(await readText(eventLogPath(folder)));

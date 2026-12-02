@@ -5,7 +5,7 @@ export const VERBS: readonly Verb[] = ["watch", "status", "resume", "cancel"];
 const ALLOWED_FLAGS: Readonly<Record<Verb, readonly string[]>> = {
   watch: ["--json", "--notify"],
   status: ["--json"],
-  resume: [],
+  resume: ["--accept-risky"],
   cancel: [],
 };
 
@@ -19,18 +19,18 @@ export function isValidRunId(id: string): boolean {
   return RUN_ID_RE.test(id);
 }
 
+/**
+ * Routed when argv[0] is a verb, a run id follows that does not start with "-", and every later word starts with "-". Which flags are
+ * allowed is checked by parseVerb (an unknown or repeated flag is a usage error), so a verb-shaped command never falls through to a build.
+ */
 export function isHarnessifyCommand(argv: readonly string[]): boolean {
-  const verb = argv[0];
-  if (!isVerb(verb)) return false;
-  if (argv.length < 2 || argv.length > 3) return false;
-  const id = argv[1] as string;
-  if (id.startsWith("-")) return false;
-  const flag = argv[2];
-  return flag === undefined || ALLOWED_FLAGS[verb].includes(flag);
+  if (!isVerb(argv[0])) return false;
+  if (argv.length < 2) return false;
+  if ((argv[1] as string).startsWith("-")) return false;
+  return argv.slice(2).every((w) => w.startsWith("-"));
 }
-
 export type ParsedVerb =
-  | { readonly kind: "verb"; readonly verb: Verb; readonly runId: string; readonly json: boolean; readonly notify: boolean }
+  | { readonly kind: "verb"; readonly verb: Verb; readonly runId: string; readonly json: boolean; readonly notify: boolean; readonly acceptRisky: boolean }
   | { readonly kind: "usage"; readonly message: string };
 
 export function usageLine(verb: Verb): string {
@@ -41,13 +41,10 @@ export function usageLine(verb: Verb): string {
 export function parseVerb(verb: Verb, rest: readonly string[]): ParsedVerb {
   const id = rest[0];
   if (id === undefined || id.startsWith("-")) return { kind: "usage", message: usageLine(verb) };
-  let json = false;
-  let notify = false;
+  const seen = new Set<string>();
   for (const arg of rest.slice(1)) {
-    if (!ALLOWED_FLAGS[verb].includes(arg)) return { kind: "usage", message: usageLine(verb) };
-    if (arg === "--json") json = true;
-    if (arg === "--notify") notify = true;
+    if (!ALLOWED_FLAGS[verb].includes(arg) || seen.has(arg)) return { kind: "usage", message: usageLine(verb) };
+    seen.add(arg);
   }
-  if (rest.length > 2) return { kind: "usage", message: usageLine(verb) };
-  return { kind: "verb", verb, runId: id, json, notify };
+  return { kind: "verb", verb, runId: id, json: seen.has("--json"), notify: seen.has("--notify"), acceptRisky: seen.has("--accept-risky") };
 }

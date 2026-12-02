@@ -1,4 +1,4 @@
-﻿import { test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -68,3 +68,20 @@ test("a file that shrinks warns, keeps the offset and is not modified", async (t
   assert.deepEqual(await tail.poll(), ["new"]);
 });
 
+
+test("F4: a shrink produces one warning across several polls, and warns again only after a later shrink", async (t) => {
+  const log = await tempLog(t);
+  await writeFile(log, "one\ntwo\n", "utf8");
+  const warnings: string[] = [];
+  const tail = new EventTailer(log, (m) => warnings.push(m));
+  assert.deepEqual(await tail.poll(), ["one", "two"]);
+  await writeFile(log, "x\n", "utf8");
+  for (let i = 0; i < 5; i += 1) assert.deepEqual(await tail.poll(), []);
+  assert.equal(warnings.length, 1);
+  await writeFile(log, "y".repeat(7) + "\nnew\n", "utf8");
+  assert.deepEqual(await tail.poll(), ["new"]);
+  await writeFile(log, "z\n", "utf8");
+  await tail.poll();
+  await tail.poll();
+  assert.equal(warnings.length, 2);
+});
