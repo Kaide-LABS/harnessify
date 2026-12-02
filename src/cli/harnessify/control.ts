@@ -7,6 +7,9 @@ import { join, resolve } from "node:path";
 import { isValidRunId } from "./route.ts";
 import { runProcess } from "../../util/exec.ts";
 import { CANCEL_REQUEST, CLI_FINAL_STATE, FOREGROUND_RECORD, finalStatusOf, readRunSnapshot } from "./run-store.ts";
+import { notifyMessageFor, sendNotification } from "./notify.ts";
+import type { NotifyMessage } from "./notify.ts";
+import { recordRunLocation } from "./run-index.ts";
 
 export interface CancelRequest { runId: string; requestedAt: string }
 export interface ForegroundRecord { runId: string; pid: number; host: string; startedAt: string }
@@ -130,6 +133,61 @@ export async function runForeground<R>(input: ForegroundInput<R>): Promise<R> {
   }
   if (thrown !== null) throw thrown.e;
   return report as R;
+}
+
+export interface ForegroundCommandInput<R> {
+  repoDir: string;
+  runId: string;
+  /** Where the run's repo dir is recorded (run-index.ts), so the verbs find it from another cwd. */
+  indexDir: string;
+  pid: number;
+  host: string;
+  pollIntervalMs: number;
+  err: Writer;
+  now(): Date;
+  run(abort: AbortController): Promise<R>;
+  /** Prints the report of a run that returned (not called when it threw). */
+  print(report: R): Promise<void>;
+  /** --notify or the notify config key; asked once the run has ended. */
+  notifyEnabled(): Promise<boolean>;
+  notifier(message: NotifyMessage): Promise<void>;
+}
+
+/**
+ * The `osa` foreground run: records the run's repo dir, runs it through runForeground, prints the report, then sends the notification
+ * when enabled. A run that throws is still notified (after cli-result.json recorded the error) before the error is rethrown, so the exit
+ * code and the printed error are those of before. If cli-result.json could not be written the snapshot still reads running; a thrown run
+ * has ended, so it is notified as failed.
+ */
+export async function runForegroundCommand<R>(input: ForegroundCommandInput<R>): Promise<R> {
+  await recordRunLocation(input.indexDir, input.runId, input.repoDir, input.err);
+  const runsDir = resolve(input.repoDir, ".osa", "runs");
+  const notifyEnded = async (threw: boolean): Promise<void> => {
+    if (!(await input.notifyEnabled())) return;
+    const snap = await readRunSnapshot(runsDir, input.runId);
+    if (snap === null) return;
+    if (snap.status !== "running") await sendNotification(input.notifier, notifyMessageFor(snap));
+    else if (threw) await sendNotification(input.notifier, notifyMessageFor({ ...snap, status: "failed" }));
+  };
+  let report: R;
+  try {
+    report = await runForeground({
+      runsDir,
+      runId: input.runId,
+      pid: input.pid,
+      host: input.host,
+      pollIntervalMs: input.pollIntervalMs,
+      err: input.err,
+      now: input.now,
+      run: input.run,
+    });
+  } catch (e) {
+    await notifyEnded(true);
+    throw e;
+  }
+  await input.print(report);
+  await notifyEnded(false);
+  return report;
 }
 
 // ---- default cancel ------------------------------------------------------------------------------------------------------------

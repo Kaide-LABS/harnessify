@@ -32,9 +32,10 @@ import { applyFeatureFlags, describeFeatures, mergeFlags, parseFeatureFlag, rend
 import type { FeatureFlags } from "../features/features.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { DEFAULT_POLL_INTERVAL_MS, isHarnessifyCommand, runHarnessify } from "./harnessify/index.ts";
-import { DEFAULT_CANCEL_POLL_MS, defaultCancel, defaultResume, realCancelDeps, runForeground } from "./harnessify/control.ts";
-import { readForegroundRecord, readRunSnapshot } from "./harnessify/run-store.ts";
-import { notifyMessageFor, realNotifier, sendNotification } from "./harnessify/notify.ts";
+import { DEFAULT_CANCEL_POLL_MS, defaultCancel, defaultResume, realCancelDeps, runForegroundCommand } from "./harnessify/control.ts";
+import { readForegroundRecord } from "./harnessify/run-store.ts";
+import { realNotifier } from "./harnessify/notify.ts";
+import { defaultRunIndexDir, resolveRunLocation } from "./harnessify/run-index.ts";
 import { runCancelScope } from "../util/exec.ts";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
@@ -886,8 +887,11 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
   if (isHarnessifyCommand(userArgs)) {
     const watchConfig = await loadNotifyConfig(process.cwd(), process.stderr);
+    // <cwd>/.osa/runs first, as before; else the repo dir a foreground run recorded for this id (see harnessify/run-index.ts for why
+    // this is an index and not a --repo-dir flag on the verbs).
+    const { repoDir, runsDir } = await resolveRunLocation(process.cwd(), defaultRunIndexDir(), userArgs[1] ?? "");
     return runHarnessify(userArgs, {
-      runsDir: resolve(process.cwd(), ".osa", "runs"),
+      runsDir,
       pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
       now: () => Date.now(),
       out: process.stdout,
@@ -896,9 +900,8 @@ export async function main(argv: readonly string[]): Promise<number> {
       hostName: () => hostname(),
       notify: realNotifier(),
       notifyConfig: watchConfig,
-      resume: (runId, opts) => defaultResume(process.cwd(), resolve(process.cwd(), ".osa", "runs"), runId, opts, process.stderr),
+      resume: (runId, opts) => defaultResume(repoDir, runsDir, runId, opts, process.stderr),
       cancel: async (runId) => {
-        const runsDir = resolve(process.cwd(), ".osa", "runs");
         const record = await readForegroundRecord(resolve(runsDir, runId), runId);
         if (record === null) return 1;
         return defaultCancel(runId, record.pid, realCancelDeps(runsDir), process.stderr);
@@ -974,22 +977,23 @@ export async function main(argv: readonly string[]): Promise<number> {
       }
       case "osa": {
         // Foreground wrapper: the run id is minted here so cli-run.json / cli-result.json name the run the pipeline writes.
+        // Its repo dir is recorded in the run index so watch/status/resume/cancel find it from another cwd; a run that throws is still
+        // notified (as failed) before the error reaches the catch below.
         const runId = randomUUID();
-        const report = await runForeground({
-          runsDir: resolve(command.repoDir, ".osa", "runs"),
+        const report = await runForegroundCommand({
+          repoDir: command.repoDir,
           runId,
+          indexDir: defaultRunIndexDir(),
           pid: process.pid,
           host: hostname(),
           pollIntervalMs: DEFAULT_CANCEL_POLL_MS,
           err: process.stderr,
           now: () => new Date(),
           run: (abort) => runCancelScope(abort.signal, () => runOsaCommand(command, { runId })),
+          print: (r) => writeFlushed(process.stdout, command.json ? JSON.stringify(r, null, 2) + "\n" : renderOsaRunReport(r)),
+          notifyEnabled: async () => notifyFlag || (await loadNotifyConfig(command.repoDir, process.stderr)),
+          notifier: realNotifier(),
         });
-        await writeFlushed(process.stdout, command.json ? JSON.stringify(report, null, 2) + "\n" : renderOsaRunReport(report));
-        if (notifyFlag || (await loadNotifyConfig(command.repoDir, process.stderr))) {
-          const snap = await readRunSnapshot(resolve(command.repoDir, ".osa", "runs"), runId);
-          if (snap !== null && snap.status !== "running") await sendNotification(realNotifier(), notifyMessageFor(snap));
-        }
         return report.exit_code;
       }
       case "mcp-config": {
