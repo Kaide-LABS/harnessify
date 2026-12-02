@@ -157,6 +157,35 @@ async function reconcileReadFileRefs(
   return settled.filter((r): r is FileRef => r !== null);
 }
 
+/** The facts about a turn that OSA itself knows for certain (the request it built), as opposed to what the agent wrote about itself. */
+export interface TurnIdentity {
+  readonly runId: string;
+  readonly phase: number;
+  readonly turnIndex: number;
+  readonly role: HandoffRecord["role"];
+}
+
+/**
+ * [DET] Sets a draft's `run_id`, `phase`, `turn_index` and `role` to the values of the turn request, and reports each field where the agent wrote
+ * something else. These four are facts OSA built the turn from: the agent copies them from the handoff path, and a real swarm run showed it can copy
+ * them wrong (a part's phase run id differs from the main OSA run id that fills its context, and a builder wrote the main one into half its records).
+ * Never refuses: a wrong value is replaced, and each replacement is returned as a warning so the wrong draft stays visible. The combine step still
+ * refuses a part record that is not its own; this makes sure the record it reads carries the turn's real identity. A draft with all four right is
+ * returned as is. Pure.
+ */
+export function groundTurnIdentity(draft: HandoffRecord, identity: TurnIdentity): { readonly record: HandoffRecord; readonly warnings: readonly string[] } {
+  const warnings: string[] = [];
+  const check = (field: string, written: string | number, actual: string | number): void => {
+    if (written !== actual) warnings.push(`The turn's hand-over record said ${field} ${JSON.stringify(written)}; OSA recorded ${JSON.stringify(actual)}, the value of the turn itself.`);
+  };
+  check("run_id", draft.run_id, identity.runId);
+  check("phase", draft.phase, identity.phase);
+  check("turn_index", draft.turn_index, identity.turnIndex);
+  check("role", draft.role, identity.role);
+  if (warnings.length === 0) return { record: draft, warnings };
+  return { record: { ...draft, run_id: identity.runId, phase: identity.phase, turn_index: identity.turnIndex, role: identity.role }, warnings };
+}
+
 /**
  * [DET, DECISION Phase 3, PRD §7 I2] Overwrites the agent-authored draft's `repo`, `spec_ref`, and
  * every artifact `FileRef`'s `sha256` with OSA's own independently-computed ground truth,

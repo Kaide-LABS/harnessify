@@ -199,6 +199,62 @@ test("runTurn: happy path reconciles and persists the record, overwriting the ag
   }
 });
 
+// SW5 gate bug: in a swarm each part has its own phase run id, and a builder copied the MAIN OSA run id into its own handoff record. OSA's own
+// facts about the turn (run id, phase, turn index, role) are authoritative: the stored record carries the request's values and the difference is a warning.
+test("runTurn: an agent draft with a wrong run_id, phase, turn_index and role is stored with the request's values and each difference is a warning", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const mainRunId = "11111111-2222-4333-8444-555555555555";
+
+    const fakeRunProcess: typeof runProcess = async () => {
+      await commitFile(dir, "foo.txt", "v1\n", "agent's turn");
+      const draft = draftFor(req, { branch: "x", head_before: "1".repeat(40), head_after: "2".repeat(40), commits: ["2".repeat(40)] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] });
+      await writeHandoffRecord(path, { ...draft, run_id: mainRunId, phase: 7, turn_index: 3, role: "reviewer" });
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.equal(result.record?.run_id, req.runId);
+    assert.equal(result.record?.phase, req.phase);
+    assert.equal(result.record?.turn_index, req.turnIndex);
+    assert.equal(result.record?.role, req.archetype);
+    const onDisk = JSON.parse(await readFile(path, "utf8")) as { run_id: string; phase: number; turn_index: number; role: string };
+    assert.deepStrictEqual([onDisk.run_id, onDisk.phase, onDisk.turn_index, onDisk.role], [req.runId, req.phase, req.turnIndex, req.archetype]);
+    for (const field of ["run_id", "phase", "turn_index", "role"]) {
+      assert.ok(result.chatLogWarnings.some((w) => w.includes(field)), `a warning names ${field}: ${JSON.stringify(result.chatLogWarnings)}`);
+    }
+    assert.ok(result.chatLogWarnings.some((w) => w.includes(mainRunId) && w.includes(req.runId)), "the run id warning shows both values");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: a draft whose identity fields are right is stored unchanged and adds no warning", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const fakeRunProcess: typeof runProcess = async () => {
+      await commitFile(dir, "foo.txt", "v1\n", "agent's turn");
+      await writeHandoffRecord(path, draftFor(req, { branch: "x", head_before: "1".repeat(40), head_after: "2".repeat(40), commits: [] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] }));
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.deepStrictEqual(result.chatLogWarnings, []);
+    assert.equal(result.record?.run_id, req.runId);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test("runTurn: an adapter-reported failure short-circuits before reading any on-disk record", async () => {
   const dir = await freshRepo();
   try {

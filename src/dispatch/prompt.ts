@@ -28,13 +28,16 @@ function quotedList(values: readonly string[]): string {
  * canonical schemas (`RELAY_SCHEMA_VERSION`, `PROVIDER_IDS`, `MODEL_TIERS`) rather than duplicated,
  * so the prompt cannot drift from what `parseHandoffRecord()` actually enforces.
  */
-function handoffRecordFieldSpecLines(role: "executor" | "reviewer"): readonly string[] {
+function handoffRecordFieldSpecLines(role: "executor" | "reviewer", partRunId?: string): readonly string[] {
   return [
     `- schema_version: the bare JSON integer ${String(RELAY_SCHEMA_VERSION)} -- no quotes, no ` +
       `decimal point. This is a schema revision number, not a semver string: "1.0", "1.0.0", and ` +
       `the quoted string "${String(RELAY_SCHEMA_VERSION)}" are all rejected outright.`,
-    "- run_id: this run's UUID string. It is the directory name directly under runs/ in the " +
-      "handoff path above -- copy it from there, do not invent one.",
+    partRunId !== undefined
+      ? `- run_id: exactly \`${partRunId}\` -- this run's UUID string, the directory name directly under runs/ in the handoff path above. Other ` +
+        "run ids appear in the files you read; they are not yours, so write this one."
+      : "- run_id: this run's UUID string. It is the directory name directly under runs/ in the " +
+        "handoff path above -- copy it from there, do not invent one.",
     "- phase: a bare integer >= 1 (no quotes). It is the directory name directly under handoff/ " +
       "in the handoff path above.",
     "- turn_index: a bare integer >= 0 (no quotes). The handoff file name starts with this number " +
@@ -157,6 +160,11 @@ export interface ProtocolInstructionParams {
   readonly builder?: BuilderAssignment;
   /** Where this turn may write its optional self-report of test runs (`src/osa/measurements.ts`); the paragraph is omitted when absent. */
   readonly testReportAbsPath?: string;
+  /**
+   * This turn's own run id. Written into the run_id line only for a builder in a part's worktree (`builder.part` set): there it differs from the main
+   * OSA run id that fills the builder's context, and a real run had builders copy the wrong one. Every other prompt keeps the generic wording.
+   */
+  readonly runId?: string;
 }
 
 /** The paragraph that tells a builder which turn it is and which part of the spec is its own, plus any items a blocked first builder handed on. */
@@ -409,7 +417,7 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
     `When your turn ends (whether complete or not), write a single JSON HandoffRecord document to ` +
       `the exact path "${p.handoffAbsPath}". The record must be a JSON object with exactly these ` +
       `eighteen top-level fields, each carrying exactly the value shape stated here:`,
-    ...handoffRecordFieldSpecLines(p.role),
+    ...handoffRecordFieldSpecLines(p.role, isBuilder && p.builder?.part !== undefined ? p.runId : undefined),
     "",
     "These value shapes are validated mechanically and a mismatch refuses the whole turn, so " +
       "follow them literally rather than substituting a conventional-looking equivalent.",
@@ -574,6 +582,8 @@ export interface BuildExecutorPromptParams {
    */
   readonly builder?: BuilderAssignment;
   readonly testReportAbsPath?: string;
+  /** This turn's run id; named in the run_id line only for a builder in a part's worktree (see {@link ProtocolInstructionParams.runId}). */
+  readonly runId?: string;
 }
 
 /**
@@ -600,6 +610,7 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
       contextRepoRelPath: params.contextRepoRelPath,
       builder: params.builder ?? { position: params.priorRecord === null ? "first" : "second", partSplit: true },
       ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
+      ...(params.runId !== undefined ? { runId: params.runId } : {}),
     }),
   );
   if (params.priorRecord !== null) {

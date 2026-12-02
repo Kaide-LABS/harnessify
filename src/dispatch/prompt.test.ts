@@ -12,6 +12,7 @@ import { MODEL_TIERS } from "../domain/tiers.ts";
 import {
   buildArtifactProductionInstructions,
   buildExecutorPrompt,
+  type BuilderAssignment,
   buildHandoffContext,
   buildProtocolInstructions,
   buildReviewerPrompt,
@@ -1152,4 +1153,35 @@ test("parts: with no part set, every builder prompt is unchanged from before par
   for (const [name, text] of fixtures) {
     assert.equal(createHash("sha256").update(text, "utf8").digest("hex"), SNAPSHOT_HASHES[name], `the prompt of ${name} changed`);
   }
+});
+
+// SW5 gate bug: a part's phase run id differs from the main OSA run id, which fills the builder's context, and a builder copied the main one into its
+// own handoff record. In a part's worktree the prompt now states the id literally; every other prompt keeps its wording (the snapshot hashes above).
+
+const PART_RUN_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+function executorPromptWith(builder: BuilderAssignment, runId: string | undefined): string {
+  return buildExecutorPrompt({
+    role: "executor",
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: null,
+    retryNote: null,
+    builder,
+    ...(runId !== undefined ? { runId } : {}),
+  });
+}
+
+test("parts: a builder in a part's worktree is told its run id literally", () => {
+  const out = executorPromptWith({ position: "first", partSplit: true, part: { letter: "A", files: PART_FILES } }, PART_RUN_ID);
+  assert.ok(out.includes(`- run_id: exactly \`${PART_RUN_ID}\``), "the field list names the id");
+});
+
+test("no part: the run_id line is the unchanged generic wording even when the run id is known", () => {
+  const withId = executorPromptWith({ position: "first", partSplit: true }, PART_RUN_ID);
+  const without = executorPromptWith({ position: "first", partSplit: true }, undefined);
+  assert.equal(withId, without);
+  assert.ok(!withId.includes(PART_RUN_ID));
 });

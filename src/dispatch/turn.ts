@@ -20,7 +20,7 @@ import { labelFailure } from "./failure-kind.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
 import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
-import { acceptCommitOnlyBlock, captureGroundTruthBefore, reconcileHandoffRecord } from "./record.ts";
+import { acceptCommitOnlyBlock, captureGroundTruthBefore, groundTurnIdentity, reconcileHandoffRecord } from "./record.ts";
 
 /** Dependencies {@link runTurn} needs beyond the pure `TurnRequest`. */
 export interface RunTurnDeps {
@@ -320,6 +320,11 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
   if (auditMarked) {
     draft = { ...draft, work_done: `${draft.work_done} (OSA note: this turn found nothing left to change; OSA recorded an empty audit-pass commit for it.)` };
   }
+
+  // The turn's own run id, phase, turn index and role replace whatever the agent wrote for them; a difference is a warning, never a failure.
+  const grounded = groundTurnIdentity(draft, { runId: req.runId, phase: req.phase, turnIndex: req.turnIndex, role: req.archetype === "executor" || req.archetype === "reviewer" ? req.archetype : draft.role });
+  chatLogWarnings.push(...grounded.warnings);
+  draft = grounded.record;
 
   let reconciled: HandoffRecord;
   try {

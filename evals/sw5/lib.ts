@@ -318,6 +318,12 @@ export interface FakeOptions {
   readonly turnLatencyMs?: number;
   /** Kill this part's turn: the run's cancel signal is aborted and the turn ends as killed. Used once. */
   readonly kill?: { readonly letter: string; readonly turnIndex: number };
+  /**
+   * Off by default. Every builder turn of this part (a letter) writes its own hand-over record with `run_id` set to the MAIN OSA run id instead of its
+   * own phase run id, as a real Haiku builder did in about half its records. The combine step refuses a part record that is not its own, so only OSA
+   * setting the identity fields from the turn itself lets this build pass.
+   */
+  readonly mainRunIdInPart?: string;
 }
 
 export interface FakeCall {
@@ -466,7 +472,7 @@ export class FakeWorld {
       for (const rel of p.files) if (existsSync(join(dir, rel))) read.push({ path: rel, sha256: await sha256File(join(dir, rel)) });
     }
     const written = await this.commit(dir, files.map((rel) => [rel, this.task.solution[rel] ?? ""] as const), `turn ${String(req.turnIndex)}`);
-    await this.record(req, [...base, ...read], written, head);
+    await this.record(req, [...base, ...read], written, head, part !== null && this.options.mainRunIdInPart?.toLowerCase() === part ? this.runId : undefined);
     call.outcome = "ok";
     return okRaw();
   };
@@ -519,11 +525,11 @@ export class FakeWorld {
     }
   }
 
-  private async record(req: TurnRequest, read: readonly FileRef[], written: readonly FileRef[], headBefore: string): Promise<void> {
+  private async record(req: TurnRequest, read: readonly FileRef[], written: readonly FileRef[], headBefore: string, runIdWritten?: string): Promise<void> {
     const after = git(req.repoDir, "rev-parse", "HEAD");
     const rec: HandoffRecord = {
       schema_version: 1,
-      run_id: req.runId,
+      run_id: runIdWritten ?? req.runId,
       phase: req.phase,
       turn_index: req.turnIndex,
       role: req.archetype as "executor" | "reviewer",

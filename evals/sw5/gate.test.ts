@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readParallelGate } from "../../src/osa/parallel-gate.ts";
 import { DEFAULT_GATE_OUT, main as gateMain, parseGateArgs, runGate, runKillResumeScenario } from "./gate.ts";
-import { loadGateTask } from "./lib.ts";
+import { loadGateTask, runBuild } from "./lib.ts";
 
 const LONG = { timeout: 900_000 };
 let home = "";
@@ -85,6 +85,15 @@ test("kill/resume: part A is killed during its second turn, and the carry-on reo
   assert.equal(r.outcome.checks.suiteGreen, true);
   assert.equal(r.outcome.checks.allContinued, true);
   assert.equal(r.passed, true);
+});
+
+// A real gate run: a builder in a part's worktree copied the MAIN OSA run id into its own hand-over record (the part's phase run id is another id), and the
+// combine step refused the part's record as not its own. OSA now sets run_id, phase, turn_index and role from the turn itself, so the build passes.
+test("a part's builder that writes the main OSA run id into its own record does not fail the build: OSA records the turn's own run id", LONG, async () => {
+  const task = await loadGateTask();
+  const o = await runBuild({ task, parts: 2, parallel: true, mode: "fake", seats: { provider: "claude-code", model: "claude-haiku-5-5", reviewerModel: "claude-haiku-5-5" }, fake: { mainRunIdInPart: "A" } });
+  assert.deepEqual(o.problems, []);
+  assert.deepEqual(o.checks, { parallelUsed: true, bothPartsBuilt: true, combinedWithoutConflict: true, suiteGreen: true, reviewPassed: true, allContinued: true, noHumanStepIn: true }, JSON.stringify(o.checks));
 });
 
 test("--install-gate is refused with --fake: a fake pass never becomes the real gate", async () => {

@@ -363,6 +363,8 @@ interface BuildPromptInput {
   readonly suiteResult: SuiteReview | null;
   /** True for a combined review (`reviewer_only`): the reviewer is told the diff is the combined work of several parts. */
   readonly combinedWork: boolean;
+  /** The turn's own run id, named in a part's builder prompt only. */
+  readonly runId: string;
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -378,6 +380,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
       roleTaskInstructions: input.roleTaskInstructions,
       builder: input.builder,
       testReportAbsPath: input.testReportAbsPath,
+      runId: input.runId,
     });
   }
   // The reviewer slot always has a non-null prevRecord and diff -- it is never the first slot in
@@ -628,6 +631,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
     suiteResult: input.suiteResult,
     combinedWork: config.reviewer_only === true,
+    runId: config.run_id,
   });
   const req: TurnRequest = {
     runId: config.run_id,
