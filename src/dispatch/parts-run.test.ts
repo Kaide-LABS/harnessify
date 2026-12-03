@@ -73,6 +73,7 @@ function result(overrides: Partial<RunResult> = {}): RunResult {
 }
 
 interface Call {
+  readonly turnPlanDuringRun: unknown;
   readonly config: RunConfig;
   readonly deps: RunDispatchDeps | undefined;
   readonly stateDuringRun: string | undefined;
@@ -82,7 +83,7 @@ function fakeDispatch(repoDir: string, outcome: RunResult | Error) {
   const calls: Call[] = [];
   const fn = async (config: RunConfig, deps?: RunDispatchDeps): Promise<RunResult> => {
     const index = await readPartsIndex(repoDir, OSA_RUN);
-    calls.push({ config, deps, stateDuringRun: index?.entries[0]?.state });
+    calls.push({ config, deps, stateDuringRun: index?.entries[0]?.state, turnPlanDuringRun: index?.entries[0]?.turn_plan });
     if (outcome instanceof Error) throw outcome;
     return outcome;
   };
@@ -334,6 +335,8 @@ test("a part not yet recorded gets its letter's turn plan, written to parts.json
     const dispatch = fakeDispatch(repoDir, result());
     await runPart(runInput(repoDir, baseSha, rootDir, { letter: "B" }), { runDispatchFn: dispatch.fn });
     assert.deepEqual(dispatch.calls[0]?.config.part_plan, { letter_index: 1, second_pass: "when-blocked" });
+    // Already on disk when the part's run starts, so a crash during the first turn leaves a plan to resume from.
+    assert.deepEqual(dispatch.calls[0]?.turnPlanDuringRun, { second_pass: "when-blocked", providers: ["codex-cli", "claude-code"] });
     const entry = (await readPartsIndex(repoDir, OSA_RUN))?.entries[0];
     assert.equal(entry?.state, "built");
     assert.deepEqual(entry?.turn_plan, { second_pass: "when-blocked", providers: ["codex-cli", "claude-code"] });

@@ -38,5 +38,5 @@ test('build.parallel.secondPass takes "never", "when-blocked" or "always" and no
   for (const secondPass of ["never", "when-blocked", "always"] as const) {
     assert.equal(OsaConfig.parse({ build: { parallel: { secondPass } } }).build.parallel.secondPass, secondPass);
   }
-  assert.throws(() => OsaConfig.parse({ build: { parallel: { secondPass: "twice" } } }));
+  assert.throws(() => OsaConfig.parse({ build: { parallel: { secondPass: "twice" } } }), /secondPass/);
 });

@@ -1031,3 +1031,20 @@ test("an unfinished part with no turn plan, or other planned providers, refuses 
     assert.equal(git(h.repo, "rev-parse", "HEAD"), h.base);
   }
 });
+
+test("a refused resume names every affected part, each with its own cause, and says once that nothing was changed", async (t) => {
+  const h = await harness(t);
+  const f = fakes();
+  const entry = (part: "A" | "B", phaseRunId: string) => ({ phase: 1, part, name: partName(1, part), phase_run_id: phaseRunId, state: "pending" as const, updated_at: "2026-12-01T10:00:00.000Z" });
+  await upsertPart(h.repo, OSA_RUN, entry("A", "8a8a8a8a-8a8a-4a8a-8a8a-8a8a8a8a8a8a"));
+  // Part B's recorded providers are part A's order, not its own.
+  await upsertPart(h.repo, OSA_RUN, { ...entry("B", "8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b"), turn_plan: { second_pass: "when-blocked", providers: ["codex-cli", "claude-code"] } });
+  const run = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
+  const result = await runParallelPhase(run.input, run.deps);
+  const reason = result.stopReason ?? "";
+  assert.equal(result.ok, false);
+  assert.match(reason, /Part p1-a .*no turn plan.*Part p1-b was planned on codex-cli, claude-code but would now run on /);
+  assert.equal(reason.match(/Nothing was changed./g)?.length, 1);
+  assert.match(reason, /Nothing was changed.$/);
+  assert.equal(f.partsCalls.length, 0, "no part was started");
+});

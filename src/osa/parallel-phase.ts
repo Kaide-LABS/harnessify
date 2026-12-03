@@ -258,10 +258,16 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   if (typeof known === "string") return stop(known, ExitCode.STAGE_FAILED, []);
   const ids = known.parts;
   // Every unfinished part is checked against its recorded turn plan before ANY part starts, so a refusal changes nothing.
+  // Every affected part is named, so one refusal tells the whole story.
+  const planProblems: string[] = [];
   for (const entry of (await readPartsIndex(input.repoDir, input.osaRunId))?.entries ?? []) {
     if (entry.phase !== phase || (entry.state !== "stopped" && entry.state !== "running" && entry.state !== "pending")) continue;
     const problem = turnPlanProblem(entry, input.runConfig);
-    if (problem !== null) return stop(problem, ExitCode.STAGE_FAILED, []);
+    if (problem !== null) planProblems.push(problem);
+  }
+  if (planProblems.length > 0) {
+    const reasons = planProblems.map((p) => p.replace(/ Nothing was changed.$/, "")).join(" ");
+    return stop(`${reasons} Nothing was changed.`, ExitCode.STAGE_FAILED, []);
   }
   const names = ids.map((p) => partName(phase, p.letter));
   const stored = await storedCombine(input.repoDir, input.osaRunId, phase);
