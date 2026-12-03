@@ -8,34 +8,38 @@
 - The real speed, cost and defect targets are not proven until someone runs a real comparison.
 
 ## It did not finish
-The build stopped before it was finished.
+The project's tests did not pass for a finished stage, even after one fix attempt, so the build stopped with its tests unverified. All work is kept and the build can be carried on.
 
 ## Stage by stage
 
 ### Stage 1 (did not complete)
 #### What was built
 
-**This stage did not complete.** It stopped partway, and the record points to the AI service being unreachable (a network drop or provider outage).
+**The stage did not complete.** The final test run ran out of time, so whether everything passes is unconfirmed. The work so far is saved and can be continued.
 
-Before that, the first of two portions was finished and saved. In side-by-side mode, each half is now normally built once instead of twice. The system also has a new way of judging whether two builders can really work at the same time.
+The first half of the plan is written:
+- Each half of a job is now normally built once, with a second attempt only under certain conditions.
+- Side-by-side building now depends on whether the AI services have room to work at once.
+- A refused restart now explains what blocked each affected half.
+
+Many targeted checks passed.
 
 #### What was decided
 
-- A second building pass happens by default only when work is blocked, to avoid repeating effort.
-- Very small "light" pieces keep their single builder, because the new plan format doesn't apply to them.
-- The reviewer now also checks records of earlier attempts, so earlier builders are still counted.
-- Some older tests keep the two-pass setting, to avoid rewriting each one.
+- The second attempt defaults to happening only when blocked, to avoid doing work twice.
+- Very small halves keep their single simple builder, because the new planning step does not fit them.
+- Work from earlier sessions counts when choosing a reviewer, so authorship is not overlooked.
+- Some existing tests were adjusted to fit the new behaviour or correct faulty test data.
 
 #### What is uncertain
 
-- The second portion remains: getting build plans to say which half owns what (needed for the mode to switch on), full practice runs, the time-saved estimate and written guidance.
-- Five tests fail both with and without this change; they were left alone.
-- Some tests failed or timed out under heavy load but passed when rerun separately. One related set of practice tests was not run.
-- Three of the project's success checks are unverified.
-- Real speed, cost and defect targets remain unproven.
+- The second half is not started. It includes getting build plans to say which files each half owns, complete practice runs and documentation.
+- Some tests timed out or failed once under heavy load, then passed when rerun.
+- Two interruptions occurred because an AI service could not be reached.
+- Time savings, cost and defect targets remain unproven.
 
 ## Tests
-- Stage 1: unverified (the stage stopped before OSA could run the tests).
+- Stage 1: did not pass at 5832731138bd (timed_out (cannot tell)).
 
 ## Choices made for you
 - (you confirmed this risky one) The 75% wall time, 115% token and zero-extra-missed-defect targets cannot be measured with fake providers. This build delivers the turn counts, overlap tests and paper estimate, and reports the three targets as unverified until a real comparison is run.
@@ -64,14 +68,14 @@ Before that, the first of two portions was finished and saved. In side-by-side m
 - (you confirmed this risky one, from the spec) The `evals/sw5` harness changes only as far as one turn per part requires. Its kill point moves to part A's turn 0, and it must still prove exact-turn resume.
 - (you confirmed this risky one, from the spec) Once specs carry `Files:` lines, real runs can reach the unfixed audit faults F5 to F8. The setting stays off by default, and turning it on is not advised until they are fixed.
 - (you confirmed this risky one, from the spec) "Phase spec prompts" means the spec author prompt, the architecture rewrite, the spec merge and the reviewer's next-phase spec instructions. The change applies with parallel building off, so the golden is re-recorded once.
-- **Limited scope and unproven targets:** The audit document was missing, so only fix steps 1–3 from your request are covered. The speed, usage-cost and missed-mistake goals stay unverified until someone runs a real comparison. The speed goal is aimed at two independent pieces of about 5–10 minutes each, and isn't met when pieces are very short.
-- **One pass per part by default:** A second builder steps in only if the first gets stuck, and a second block stops that part. This drops a builder-to-builder cross-check, relying on the remaining checks and review to catch mistakes. You can require two passes, or none extra, in the settings file only.
-- **When parts run side by side:** This depends on enough builder slots being free for first attempts, and is checked again when resuming. If parts would have to wait, it stops and keeps their work. Extra builders beyond the working pair get no first turn.
-- **Resuming and older versions:** A resumed run sticks to its original plan. It refuses to start if an unfinished part has no saved plan or the builders have changed. Older versions of the tool cannot read the new saved progress.
-- **Action needed from you:** Parallel building will not engage until you rerun the approval check and install the new version.
-- **Keep parallel building off for now:** It stays off by default. New planning notes about which files each part touches could expose four known, unfixed faults in real runs, so don't turn it on until they are fixed.
-- **Changes even when it's off:** The instructions used to write plans change too, so the saved comparison examples are re-recorded once. If a plan doesn't properly say whether its parts are independent, you only get a warning at build time, and only with parallel building on.
-- **Reuses the existing build process:** After an independent review, the original design was kept instead of creating a separate way to run parts, which would have needed its safety and resume checks proven all over again.
+- **Scope and proof:** The audit document was missing, so only the first three fix steps in your request are covered. The speed, usage-cost and no-extra-missed-bugs targets stay unproven until someone runs a real comparison. The speed target assumes two independent pieces of about 5 to 10 minutes each, and isn't met if building is very short compared with review and coordination.
+- **Fewer checks for speed:** A piece that finishes first time gets no second builder looking over it, unless you set it to always take two turns in the settings file. Later combined checks and tests are relied on to catch mistakes. A piece blocked once gets one more try, and stops if blocked again.
+- **Who builds and when:** Only builders allowed in the pair get first turns. If pieces would have to wait in line, they aren't run side by side, even when resuming; saved work is kept.
+- **Resuming old work:** Interrupted side-by-side work won't resume if its saved plan is missing or the builders have changed, and nothing in that stage starts. Older versions of the tool can't read the new saved plans.
+- **Action needed from you:** Side-by-side building won't switch on until you re-run the approval check and install the new version.
+- **Known risk:** Real runs can now hit other known, unfixed faults. The feature stays off by default, and you shouldn't turn it on until those are fixed.
+- **Planning changes even when off:** The instructions for writing plans change even with side-by-side building off. Plans must say when work can't be split; a missing or faulty statement only causes a warning at building time.
+- **Design choice:** The original plan was kept after an independent review, reusing the existing way of running work so its safety checks don't need proving a second time. The new behaviour will be written down in the project's record of changed defaults.
 
 ## How it was checked
 - Research: 15 official documentation source(s), 0 academic paper(s) and 3 existing project(s) were consulted.
@@ -79,17 +83,16 @@ Before that, the first of two portions was finished and saved. In side-by-side m
 - Every build stage was written by one AI and reviewed by a different one, and every change was recorded in git.
 
 ## What to look at
-- Light run: research cut to 3 of 5 free items (process.light.maxResearchItems).
-- Light run: research cut to 3 of 10 documentation targets (process.light.maxDocsTargets).
-- 15 research claim(s) were not confirmed by the independent check.
-- OSA could not tell whether tests were failing before the build (timed_out).
-- An earlier build had left "BUILD_COMPLETE.md" in the repository; it was moved to "docs/previous-builds/BUILD_COMPLETE.before-run-f1133892.md" (and committed) so this build could start.
+- This run was carried on from its saved spec: intake, research and spec were not repeated.
+- The build was carried on at turn 1 of phase 1: phases 1 to 0 and 1 finished turn(s) of phase 1 were kept, and nothing was reset. 2 commit(s) since the turn first started are counted as its work: OSA's record of where each attempt stopped shows they are the turn's own. The unfinished turn reopened its earlier conversation.
+- phase 1: Turn 2 (executor/claude-code) could not reach its provider (a network drop or a provider-side outage); waiting 30s, then running it again.
+- phase 1: Turn 3 (executor/claude-code) could not reach its provider (a network drop or a provider-side outage); waiting 90s, then running it again.
 
 ## For engineers (technical detail)
 
 _Everything above is written for non-engineers; this is the raw detail behind it._
 
-- `Phase 1's own runDispatch() call did not complete successfully: claude-code: The AI provider could not be reached (a network drop or a provider-side outage). It usually clears within minutes..`
+- `Phase 1's own runDispatch() call did not complete successfully: Phase 1: the test command did not pass at 5832731138bd (timed_out, cannot tell). The run stopped as unverified; all work is kept and it can be carried on..`
 - `decision: [risky] 'docs/swarm-audit.md' is not in this worktree, so fix-plan steps 1-3 as quoted in the original request are treated as the whole scope.`
 - `decision: [risky] The 75% wall time, 115% token and zero-extra-missed-defect targets cannot be measured with fake providers. They are reported as unverified until a person runs a real comparison.`
 - `decision: [risky] A "medium real task" means two independent parts of about 5 to 10 minutes of builder work each in a real repository with dependencies. The 75% target is not met when a builder turn is shorter than half the review time plus twice the swarm overhead.`
@@ -111,4 +114,4 @@ _Everything above is written for non-engineers; this is the raw detail behind it
 - `decision: [defaulted] The not-independent statement is the line 'Parts: not independent - <reason>', with no 'Files:' line in either part.`
 - `decision: [defaulted] 'secondPass' is set in the config file only, with no CLI flag.`
 - `decision: Architecture: kept the original plan after an independent review -- A dedicated part runner would create a second turn-running path and a new ledger record kind. C1-C5, hashing, read-attestation, commit-neutrality and exact-turn resume would then have to be proven again on that path, while the planned optional input to 'planTurnSequence' reuses it and derives the conditional slot from the durable previous record. Gang reservation adds slot-release failure modes and buys nothing here: 'runParts' builds a fresh in-memory scheduler from the per-provider 'limits' ('src/dispatch/parts-swa`
-- `tokens (estimated): 615661 total -- file_exploration 47%, research_input 24%, handoffs 2%, spec_prd 16%, tool_output 2%, model_output 9%`
+- `tokens (estimated): 162243 total -- file_exploration 59%, research_input 0%, handoffs 18%, spec_prd 8%, tool_output 11%, model_output 5%`
