@@ -2,23 +2,27 @@
 
 ## What was built
 
-**This stage did not complete.** It stopped partway, and the record points to the AI service being unreachable (a network drop or provider outage).
+**The stage did not complete.** The final test run ran out of time, so whether everything passes is unconfirmed. The work so far is saved and can be continued.
 
-Before that, the first of two portions was finished and saved. In side-by-side mode, each half is now normally built once instead of twice. The system also has a new way of judging whether two builders can really work at the same time.
+The first half of the plan is written:
+- Each half of a job is now normally built once, with a second attempt only under certain conditions.
+- Side-by-side building now depends on whether the AI services have room to work at once.
+- A refused restart now explains what blocked each affected half.
+
+Many targeted checks passed.
 
 ## What was decided
 
-- A second building pass happens by default only when work is blocked, to avoid repeating effort.
-- Very small "light" pieces keep their single builder, because the new plan format doesn't apply to them.
-- The reviewer now also checks records of earlier attempts, so earlier builders are still counted.
-- Some older tests keep the two-pass setting, to avoid rewriting each one.
+- The second attempt defaults to happening only when blocked, to avoid doing work twice.
+- Very small halves keep their single simple builder, because the new planning step does not fit them.
+- Work from earlier sessions counts when choosing a reviewer, so authorship is not overlooked.
+- Some existing tests were adjusted to fit the new behaviour or correct faulty test data.
 
 ## What is uncertain
 
-- The second portion remains: getting build plans to say which half owns what (needed for the mode to switch on), full practice runs, the time-saved estimate and written guidance.
-- Five tests fail both with and without this change; they were left alone.
-- Some tests failed or timed out under heavy load but passed when rerun separately. One related set of practice tests was not run.
-- Three of the project's success checks are unverified.
-- Real speed, cost and defect targets remain unproven.
+- The second half is not started. It includes getting build plans to say which files each half owns, complete practice runs and documentation.
+- Some tests timed out or failed once under heavy load, then passed when rerun.
+- Two interruptions occurred because an AI service could not be reached.
+- Time savings, cost and defect targets remain unproven.
 
-Tests: unverified (the stage stopped before OSA could run the tests).
+Tests: did not pass at 5832731138bd (timed_out (cannot tell)).
