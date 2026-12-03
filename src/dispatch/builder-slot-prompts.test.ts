@@ -386,3 +386,21 @@ test("parts: a part label without a letter and files (the takeover note's label 
   assertFirstBuilder(plain.prompts[0] ?? "", "slot 0");
   assertSecondBuilder(plain.prompts[1] ?? "", "slot 1");
 });
+
+/** The reviewer of a one-builder phase: it reads back the sole builder's file. */
+const soleReviewer = (provider: ProviderId): Step => async (scene, turn) => {
+  await commitFiles(scene.dir, { "PHASE_2_SPEC.md": "phase 2\n" }, `turn ${String(turn)}`);
+  await record(scene, turn, provider, "reviewer", [ref("foo.txt")], [{ path: "PHASE_2_SPEC.md", sha256: await sha256File(`${scene.dir}/PHASE_2_SPEC.md`) }]);
+  return OK;
+};
+
+test("a light run whose saved spec has Part A and Part B and no next-phase fields assigns both to the sole builder", { timeout: TEST_MS }, async () => {
+  const r = await scenario({ spec: SPLIT_SPEC, config: { process_level: "light" }, steps: [firstBuilder("codex-cli"), soleReviewer("claude-code")] });
+  assert.ok(r.ok, r.problems.join("; "));
+  const [builder = "", review = ""] = r.prompts;
+  assert.ok(builder.includes("you are the ONLY builder turn"));
+  assert.ok(builder.includes("in both its Part A and its Part B sections"));
+  assert.ok(!builder.includes("builder turns"));
+  assert.ok(review.includes("no part counts as unassigned"));
+  assertReviewer(review, "reviewer");
+});

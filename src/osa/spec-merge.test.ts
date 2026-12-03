@@ -6,7 +6,8 @@ import type { DocsReport } from "../research/docs.ts";
 import type { LateralReport } from "../agents/lateral-architecture.ts";
 import { MemoryEventSink } from "./events.ts";
 import { assembleSpec, runSpecMerge } from "./spec-merge.ts";
-import { FAKE_SPEC_REPLY, scriptedTextCall } from "./fixtures.test.ts";
+import { phaseShape } from "../dispatch/phase-shape.ts";
+import { FAKE_LIGHT_SPEC_REPLY, FAKE_SPEC_REPLY, scriptedTextCall } from "./fixtures.test.ts";
 
 const sha = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex");
 
@@ -269,4 +270,30 @@ test("assembleSpec returns the list it wrote, body items included, and reports t
   });
   assert.deepEqual(out.assumptions, ["[safe] Output uses plain text.", "[risky] Deletes the old table.", "[risky] Drops the index."]);
   assert.deepEqual(out.untagged, ["Drops the index."]);
+});
+
+test("the merge prompt asks for the shape's part count and Files rule, in all four combinations", async () => {
+  for (const level of ["light", "full"] as const) {
+    for (const parallelEnabled of [false, true]) {
+      const shape = phaseShape({ level, parallelEnabled });
+      const model = scriptedTextCall([new Error("stop")]);
+      await assert.rejects(runSpecMerge({ ...mergeInput(model), shape }), StageError);
+      const prompt = model.requests[0]?.req.prompt ?? "";
+      const hard = prompt.slice(0, prompt.indexOf("=== LOCKED BABY PRD ==="));
+      const label = `${level} parallel=${String(parallelEnabled)}`;
+      assert.equal(/exactly one part with no '## Part A' or '## Part B' headings/.test(hard), shape.parts === 1, label);
+      assert.equal(/'## Part A \(first agent\)' and '## Part B \(second agent\)' sections/.test(hard), shape.parts === 2, label);
+      assert.equal(/'Files: <comma-separated/.test(hard), shape.requireFiles, label);
+      assert.equal(hard.includes("Parts are not independent."), shape.requireFiles, label);
+    }
+  }
+});
+
+test("a one-part merge rejects a split reply and accepts the one-part reply", async () => {
+  const shape = phaseShape({ level: "light", parallelEnabled: false });
+  const split = scriptedTextCall([GOOD]);
+  await assert.rejects(runSpecMerge({ ...mergeInput(split), shape }), (e: unknown) => e instanceof StageError && /exactly one part/.test(e.message));
+  const one = scriptedTextCall([`${DECISION_PLANNED}\n${DISPOSITION}\n${FAKE_LIGHT_SPEC_REPLY}`]);
+  const merged = await runSpecMerge({ ...mergeInput(one), shape });
+  assert.doesNotMatch(merged.specMd, /## Part/);
 });

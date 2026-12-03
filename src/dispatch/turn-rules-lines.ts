@@ -15,3 +15,18 @@ export const PART_WORKTREE_RULE_LINE =
 export function forPartWorktree(text: string): string {
   return text.includes(TWO_AGENT_RULE_LINE) ? text.replace(TWO_AGENT_RULE_LINE, () => PART_WORKTREE_RULE_LINE) : text;
 }
+
+/** The ordinary context's commit rule, byte for byte as step 14 writes it. It speaks of an earlier agent, so a sole builder reads another. */
+export const COMMIT_RULE_LINE =
+  '- Every coding agent must finish with at least one real commit. If the earlier agent seems to have finished everything, do not report "nothing to do": check the work against every acceptance criterion and your own part, then add the missing tests, edge cases or documentation and commit that. Never make an empty or cosmetic commit.';
+
+/** The lines a light phase (one builder turn) reads instead of {@link TWO_AGENT_RULE_LINE} and {@link COMMIT_RULE_LINE}. */
+export const ONE_BUILDER_RULE_LINE =
+  "- If you are a builder, you are the only coding agent building this phase, followed by a review. The whole phase is your assignment, every part section of its spec included. The review judges the whole phase.";
+export const ONE_BUILDER_COMMIT_RULE_LINE =
+  "- The coding agent must finish with at least one real commit: check the work against every acceptance criterion before you report. Never make an empty or cosmetic commit.";
+
+/** `text` with the two-agent lines swapped for the one-builder lines; lines `text` does not hold are left alone. */
+export function forSoleBuilder(text: string): string {
+  return text.replace(TWO_AGENT_RULE_LINE, () => ONE_BUILDER_RULE_LINE).replace(COMMIT_RULE_LINE, () => ONE_BUILDER_COMMIT_RULE_LINE);
+}

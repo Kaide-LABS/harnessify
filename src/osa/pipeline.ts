@@ -88,6 +88,7 @@ import { z } from "zod";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
 import { runSpecSwarmStage } from "./spec-swarm-stage.ts";
+import { phaseShape } from "../dispatch/phase-shape.ts";
 import { buildPhaseSpecCheck } from "./spec-mapping-check.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
@@ -1217,7 +1218,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     void measurements.startStage("spec");
     const prdMarkdown = await readFile(prdAbs, "utf8");
     const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
+    const shape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled });
     const spec: SpecStageResult = await runSpecStage({
+      shape,
       repoDir: opts.repoDir,
       runId,
       prdMarkdown,
@@ -1250,7 +1253,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       warnings.push("The spec swarm was skipped: the run's token cap was already reached before the reviewers started, so the reviews ran one at a time.");
     }
     if (swarmOn) {
-      const swarm = await runSpecSwarmStage({ repoDir: opts.repoDir, runId, config, prdMarkdown, acceptanceCriteria: outcome.prd.acceptanceCriteria, researchDigest: reportForSpec, docs: research.docs, spec, redTeamTemplate, scheduler, textCall, events });
+      const swarm = await runSpecSwarmStage({ repoDir: opts.repoDir, runId, config, prdMarkdown, acceptanceCriteria: outcome.prd.acceptanceCriteria, researchDigest: reportForSpec, docs: research.docs, spec, shape, redTeamTemplate, scheduler, textCall, events });
       warnings.push(...swarm.warnings);
       architecture = swarm.architecture;
       implications = swarm.implications;
@@ -1274,6 +1277,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       });
       if (lateral.report !== null) {
         const decision = await runArchitectureDecision({
+          shape,
           repoDir: opts.repoDir,
           runId,
           prdMarkdown,
@@ -1737,7 +1741,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   };
   // A build carried on after an interruption keeps the context the finished phases already handed on; only a new build starts it.
   // The settings every phase of the drive shares; the slot plan for a turn-level resume is built from exactly these.
+  // The next phase spec the reviewer writes describes a phase built at the level of the rest of the build (not of a resumed phase).
+  const nextShape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled });
   const sharedDriveSettings = {
+    ...(nextShape.parts === 1 ? { next_phase_single_part: true as const } : {}),
+    ...(nextShape.requireFiles ? { next_phase_files_required: true as const } : {}),
     repo_dir: opts.repoDir,
     baby_prd_path: prdPath,
     context_path: carried.spec.contextPath,

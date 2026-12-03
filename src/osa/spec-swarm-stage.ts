@@ -9,6 +9,7 @@ import type { Seat } from "../domain/independence.ts";
 import type { ProviderId } from "../domain/run.ts";
 import { resolvePool } from "../domain/osa-config.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
+import type { PhaseShape } from "../dispatch/phase-shape.ts";
 import type { DocsReport } from "../research/docs.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { repoRelToAbs } from "../util/paths.ts";
@@ -49,6 +50,8 @@ export interface SpecSwarmStageInput {
   readonly docs: DocsReport;
   /** The draft, as runSpecStage wrote it. */
   readonly spec: SpecStageResult;
+  /** The phase's shape, passed to the final writer. Absent = two parts, no `Files:` requirement. */
+  readonly shape?: PhaseShape;
   /** The red-team ROLE layer, or null when the red team is not loaded. */
   readonly redTeamTemplate: string | null;
   readonly scheduler: SwarmScheduler;
@@ -219,6 +222,7 @@ export async function runSpecSwarmStage(i: SpecSwarmStageInput): Promise<SpecSwa
       acceptanceCriteria: i.acceptanceCriteria,
       draftContext,
       draftSpec,
+      ...(i.shape !== undefined ? { shape: i.shape } : {}),
       draftAssumptions: i.spec.specAssumptions,
       draftTotalPhases: i.spec.totalPhases,
       alternatives,

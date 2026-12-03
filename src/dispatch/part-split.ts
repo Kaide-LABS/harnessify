@@ -6,13 +6,14 @@
 // Two parts overlap when they name the same file, or one names a folder containing the other's file. Comparison ignores case on every platform,
 // which can only add overlaps. A manifest or lockfile named by any part forces sequential building, and so does a tsconfig*.json or any path under
 // runs/ or .osa/. A Windows short name (`SLUG~1.TS`), a segment ending in a dot or a space, and a name that differs only in Unicode normal form
-// are refused or compared after NFC normalisation.
+// are refused or compared after NFC normalisation. A spec that says "Parts are not independent." on its own line is sequential whatever it declares.
 //
 // The merge of the parts (SW5 build plan, step 5) must read the changes with `git diff --no-renames`, since a rename shows only the new name and
 // hides the deleted path. It must also check on disk that no declared folder is a symlink to another (a link `lib` -> `src` is not a textual overlap).
 
 import { isSafeRepoRelPath } from "../util/paths.ts";
 import { PART_LETTERS, type PartLetter } from "./parts-index.ts";
+import { NOT_INDEPENDENT_LINE } from "./phase-shape.ts";
 
 export interface PartDeclaration {
   readonly letter: PartLetter;
@@ -153,11 +154,19 @@ export function isSharedFile(path: string): boolean {
   return segments.some((s) => SHARED_FOLDER_NAMES.includes(s));
 }
 
+/** True for the not-independent statement on its own line, also when wrapped in emphasis or written as a list item. */
+function saysNotIndependent(line: string): boolean {
+  return line.replace(/[*_]/g, "").trim().replace(/^[-+]\s+/, "") === NOT_INDEPENDENT_LINE;
+}
+
 /**
  * Decides whether a spec's parts may be built at once. Any refusal, overlap or shared file gives a sequential plan with the reason.
  * It never gives a parallel plan that a later check would have to undo. Pure.
  */
 export function planPartSplit(specMd: string): PartSplitPlan {
+  if (specMd.split(/\r?\n/).some(saysNotIndependent)) {
+    return { parallel: false, reason: "The spec says the parts are not independent, so they are built one after another." };
+  }
   const reading = parseDeclaredFiles(specMd);
   if (!reading.ok) return { parallel: false, reason: reading.reason };
   const { parts } = reading;

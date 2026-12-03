@@ -123,7 +123,11 @@ for (const [label, prd, light] of [["a two-phase full run", samplePrd({ risky: f
     assert.equal(on.report.ok, true, JSON.stringify(on.report.problems));
     assert.equal(off.report.ok, true, JSON.stringify(off.report.problems));
     assert.ok(on.configs.length >= 1, "phases were dispatched");
-    assert.deepEqual(normalise(on.configs, on.repoDir), normalise(off.configs, off.repoDir));
+    // The one intended difference: with parallel parts enabled, a full build asks the next phase spec to declare each part's files.
+    const onConfigs = normalise(on.configs, on.repoDir) as Record<string, unknown>[];
+    assert.ok(onConfigs.every((c) => c["next_phase_files_required"] === (light ? undefined : true)), JSON.stringify(onConfigs));
+    for (const c of onConfigs) delete c["next_phase_files_required"];
+    assert.deepEqual(onConfigs, normalise(off.configs, off.repoDir));
     assert.equal(on.report.warnings.filter((w) => w === SEQUENTIAL_BUILD_WARNING).length, 1);
     assert.equal(off.report.warnings.some((w) => w === SEQUENTIAL_BUILD_WARNING), false);
     assert.equal(existsSync(worktreeRegistryPath(on.repoDir, RUN_ID)), false);

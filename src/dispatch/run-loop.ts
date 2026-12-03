@@ -59,7 +59,8 @@ import type { VerifiedCombineRecord } from "./combine-record.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type SuiteReview } from "./prompt.ts";
+import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type ReviewedAssignment, type SuiteReview } from "./prompt.ts";
+import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
 import { runTurn } from "./turn.ts";
@@ -365,6 +366,10 @@ interface BuildPromptInput {
   readonly combinedWork: boolean;
   /** The turn's own run id, named in a part's builder prompt only. */
   readonly runId: string;
+  /** How the phase was assigned, for the reviewer; unused for an executor slot. */
+  readonly assignment: ReviewedAssignment;
+  /** The next phase's shape, for the reviewer's next-spec instructions; unused for an executor slot. */
+  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles">;
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -399,6 +404,8 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     testReportAbsPath: input.testReportAbsPath,
     ...(input.suiteResult !== null ? { suiteResult: input.suiteResult } : {}),
     ...(input.combinedWork ? { combinedWork: true } : {}),
+    assignment: input.assignment,
+    nextPhaseShape: input.nextPhaseShape,
   });
 }
 
@@ -619,6 +626,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const tier = getRole(slot.archetype).tier;
   const modelOverride = slot.model ?? config.model_overrides?.[slot.provider] ?? null;
   const handoffAbsPath = handoffPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider);
+  // A light phase has one builder turn (a part's worktree is never light), so that turn is assigned the whole phase, on retries and fixes too.
+  const sole = config.process_level === "light" && input.part === undefined;
   const prompt = buildPromptForSlot({
     slot,
     specRepoRelPath: config.spec_path,
@@ -634,6 +643,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     builder: {
       position: input.slotIndex === 0 ? "first" : "second",
       partSplit: input.specPartSplit,
+      ...(sole ? { sole: true } : {}),
       ...(input.part !== undefined
         ? { part: { ...input.part, ...(config.part_plan !== undefined ? { secondPass: config.part_plan.second_pass } : {}) } }
         : {}),
@@ -643,6 +653,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     suiteResult: input.suiteResult,
     combinedWork: config.reviewer_only === true,
     runId: config.run_id,
+    assignment: { sole, partSplit: input.specPartSplit },
+    nextPhaseShape: { parts: config.next_phase_single_part === true ? 1 : 2, requireFiles: config.next_phase_files_required === true },
   });
   const req: TurnRequest = {
     runId: config.run_id,

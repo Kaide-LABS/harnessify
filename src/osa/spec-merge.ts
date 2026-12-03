@@ -16,6 +16,7 @@ import { applyRedTeam } from "../agents/red-team.ts";
 import type { RedTeamFinding } from "../agents/red-team.ts";
 import type { FidelityFinding } from "../agents/fidelity.ts";
 import { NO_QUESTIONS } from "./prompt-rules.ts";
+import { DEFAULT_PHASE_SHAPE, FILES_DECLARATION_RULES, type PhaseShape } from "../dispatch/phase-shape.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import type { EventSink } from "./events.ts";
 import { appendSpecAssumptions, ensureDocSources, parseDecisionReply, validateSpecReply } from "./spec.ts";
@@ -75,9 +76,13 @@ export interface SpecMergeInput {
   readonly timeoutMs: number;
   readonly textCall: TextCall;
   readonly events: EventSink;
+  /** The phase's shape, as the spec author was given it. Absent = two parts, no `Files:` requirement. */
+  readonly shape?: PhaseShape;
 }
 
 function buildMergePrompt(i: SpecMergeInput, retryNote: string | null): string {
+  const shape = i.shape ?? DEFAULT_PHASE_SHAPE;
+  const keptParts = shape.parts === 1 ? "the spec as exactly one part with no '## Part A' or '## Part B' headings" : "the '## Part A (first agent)' and '## Part B (second agent)' sections";
   const names = i.alternatives?.alternatives.map((a) => a.name) ?? [];
   const findings =
     i.fidelity.length === 0
@@ -93,7 +98,8 @@ function buildMergePrompt(i: SpecMergeInput, retryNote: string | null): string {
     "- Fix every REQUEST-FIDELITY finding below: add what the request states and the draft lacks, and correct any line that contradicts it.",
     ...(i.fidelity.length > 0 ? [`- Answer EVERY request-fidelity finding (F1 to F${String(i.fidelity.length)}) in the FIDELITY_DISPOSITIONS section: 'addressed' with where in the spec you fixed it, or 'rejected' with the reason it is wrong. A reply that leaves one out is rejected.`] : []),
     names.length > 0 ? `- An independent reviewer proposed these alternative architecture(s): ${names.join("; ")}. Weigh them honestly. Keep the planned architecture unless an alternative is clearly better for this project.` : "- No architecture alternative was proposed: keep the planned architecture.",
-    "- Keep every acceptance-criteria mapping (each AC<n> in the context and in the spec), every documentation URL already in the spec, and the '## Part A (first agent)' and '## Part B (second agent)' sections.",
+    `- Keep every acceptance-criteria mapping (each AC<n> in the context and in the spec), every documentation URL already in the spec, and ${keptParts}.`,
+    ...(shape.requireFiles ? FILES_DECLARATION_RULES : []),
     `- Keep TOTAL_PHASES at exactly ${String(i.draftTotalPhases)}, the number the draft plans.`,
     "- SPEC_ASSUMPTIONS: carry over every draft assumption listed below WITH its tag, and add any new decision you made. " + SPEC_TAG_RULES,
     "- Do not add 'Implications', 'Red-team findings' or 'Spec assumptions' sections to PHASE_1_SPEC.MD: OSA adds those itself.",
@@ -191,7 +197,7 @@ async function readMerge(text: string, i: SpecMergeInput, attempt: number): Prom
   };
   if (names.length === 0) return { ...base, decision: null };
   if (decision.block === null) throw new StageError("The merged reply has no ARCHITECTURE_DECISION section, though an independent reviewer proposed alternatives.");
-  const d = parseDecisionReply(`=== ARCHITECTURE_DECISION ===\n${decision.block}\n=== CONTEXT.MD ===\n${parsed.contextMd}\n=== PHASE_1_SPEC.MD ===\n${parsed.specMd}`, names);
+  const d = parseDecisionReply(`=== ARCHITECTURE_DECISION ===\n${decision.block}\n=== CONTEXT.MD ===\n${parsed.contextMd}\n=== PHASE_1_SPEC.MD ===\n${parsed.specMd}`, names, i.shape);
   return { ...base, decision: { chosen: d.chosen, why: d.why } };
 }
 

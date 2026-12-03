@@ -16,6 +16,7 @@ import type { TextCall } from "../ports/text-provider.ts";
 import type { DocsReport } from "../research/docs.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import type { EventSink } from "./events.ts";
+import { DEFAULT_PHASE_SHAPE, FILES_DECLARATION_RULES, NOT_INDEPENDENT_LINE, type PhaseShape } from "../dispatch/phase-shape.ts";
 import { UNTRUSTED_RULES, findSpecDirectives, safeExcerpt, wrapUntrusted } from "./untrusted.ts";
 import { SPEC_ASSUMPTIONS_HEADING, SPEC_TAG_RULES, assumptionsHeadingProblem, mergeAssumptionLists, oneLine, renderAssumptionsSection, splitAssumption, standardAssumption, stripAssumptionsSections, tagUntagged } from "./spec-risky.ts";
 
@@ -44,6 +45,8 @@ export interface SpecStageInput {
   readonly extraSections?: readonly SpecExtraSection[];
   /** A light run's phase cap: the prompt states it and a reply with more phases is rejected (one retry, then the stage fails). */
   readonly maxPhases?: number;
+  /** How many builder turns and parts the build will run for the phase. Absent = two parts, no `Files:` requirement. Never inferred from `maxPhases`. */
+  readonly shape?: PhaseShape;
   readonly config: OsaConfig;
   readonly textCall: TextCall;
   readonly events: EventSink;
@@ -75,11 +78,48 @@ export function specDirRel(runId: string): string {
   return `runs/${runId}/spec`;
 }
 
+/** The spec author's account of who builds a phase, and so how many parts its spec has. Pure. */
+function executionModelLines(shape: PhaseShape): readonly string[] {
+  if (shape.parts === 1) {
+    return [
+      "- EXECUTION MODEL: each build phase is carried out by ONE coding agent and then reviewed by a separate pass. The agent must finish with",
+      "  at least one real commit. The Phase 1 spec MUST describe the whole phase as exactly ONE part, with its concrete deliverables and tests",
+      "  (core implementation, edge cases, error handling, README/usage docs). Do NOT write '## Part A' or '## Part B' headings.",
+    ];
+  }
+  if (shape.requireFiles) {
+    return [
+      "- EXECUTION MODEL: each build phase is carried out by TWO coding agents (they cannot talk to each other), either at the same time, one",
+      "  part each, or in sequence (the second continues from the first's commits), and then reviewed by a third pass. EVERY agent must finish",
+      "  with at least one real commit, so the Phase 1 spec MUST be split into '## Part A (first agent)' and '## Part B (second agent)', each with",
+      "  its own concrete deliverables and tests. Even for a tiny project, Part B must contain genuinely separate work.",
+      ...FILES_DECLARATION_RULES,
+    ];
+  }
+  return [
+    "- EXECUTION MODEL: each build phase is carried out by TWO coding agents in sequence (they cannot talk to each other; the second",
+    "  continues from the first's commits) and then reviewed by a third pass. EVERY agent must finish with at least one real commit, so",
+    "  the Phase 1 spec MUST be split into '## Part A (first agent)' and '## Part B (second agent)', each with its own concrete deliverables",
+    "  and tests. Put the core implementation in Part A; put what depends on it in Part B (edge cases and their tests, error handling,",
+    "  integration or end-to-end tests, README/usage docs). Even for a tiny project, Part B must contain genuinely separate work.",
+  ];
+}
+
+/** The part of the reply-format line that says how the spec's work is laid out. Pure. */
+function partsOutline(shape: PhaseShape): string {
+  if (shape.parts === 1) return "the whole phase as one part (files, interfaces and behaviour, edge cases and tests), with no '## Part A' or '## Part B' headings";
+  const two = "'## Part A (first agent)' and '## Part B (second agent)' (each: files, interfaces and behaviour, edge cases and tests)";
+  return shape.requireFiles ? `${two}, each with its one 'Files:' line unless the spec says '${NOT_INDEPENDENT_LINE}'` : two;
+}
+
 /** Builds the spec-author prompt. Pure. */
-export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acceptanceCriteria" | "reportMarkdown" | "flaggedClaims" | "extraSections" | "docs" | "maxPhases">): string {
+export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acceptanceCriteria" | "reportMarkdown" | "flaggedClaims" | "extraSections" | "docs" | "maxPhases" | "shape">): string {
+  const shape = input.shape ?? DEFAULT_PHASE_SHAPE;
   const lines: string[] = [
     "You are the spec author for OSA (One-Shot Anything). A human locked the baby PRD below and will NOT answer questions.",
-    "Write the project context and the PHASE 1 implementation spec that coding agents will build from.",
+    shape.parts === 1
+      ? "Write the project context and the PHASE 1 implementation spec that the coding agent will build from."
+      : "Write the project context and the PHASE 1 implementation spec that coding agents will build from.",
     "",
     "Hard rules:",
     "- NEVER ask a question. If something is unclear, decide, and list the decision under SPEC_ASSUMPTIONS (one per line).",
@@ -94,17 +134,13 @@ export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acc
     "- Keep every acceptance criterion, security constraint and cross-phase contract. Length is guidance only (aim for roughly 15 KB or less) and is never a reason to drop required content.",
     "- Map every acceptance criterion in the ACCEPTANCE CRITERIA list below to the phase that satisfies it: list each AC<n> ID in the spec's 'Acceptance-criteria mapping' section (a table row or a bullet such as '- AC3: ...'). OSA checks that every ID is mapped.",
     "- Tell agents to run the tests relevant to the files they change, and the tests of code that depends on those files where that can be determined. Do not tell agents to run the whole test suite repeatedly: OSA runs it once per code state and gives the reviewer the result.",
-    "- EXECUTION MODEL: each build phase is carried out by TWO coding agents in sequence (they cannot talk to each other; the second",
-    "  continues from the first's commits) and then reviewed by a third pass. EVERY agent must finish with at least one real commit, so",
-    "  the Phase 1 spec MUST be split into '## Part A (first agent)' and '## Part B (second agent)', each with its own concrete deliverables",
-    "  and tests. Put the core implementation in Part A; put what depends on it in Part B (edge cases and their tests, error handling,",
-    "  integration or end-to-end tests, README/usage docs). Even for a tiny project, Part B must contain genuinely separate work.",
+    ...executionModelLines(shape),
     "",
     "Reply with EXACTLY these four sections, each starting with its marker on its own line, and nothing before the first marker:",
     "=== TOTAL_PHASES ===        a single integer 1-" + String(input.maxPhases ?? MAX_PLANNED_PHASES) + ": how many build phases the whole project needs (keep it as small as honestly possible" + (input.maxPhases !== undefined ? `; this is a light run, so at most ${String(input.maxPhases)} phases)` : ")"),
     "=== SPEC_ASSUMPTIONS ===    bullet list, one decision/assumption per line, each starting with its tag [risky], [safe] or [defaulted] (or the single line '- none')",
     "=== CONTEXT.MD ===          markdown: stack and why, repo layout, conventions, constraints, glossary, a one-paragraph research digest, the phase plan (what each phase delivers), a REQUIRED '## Planned architecture' section (the architecture you chose and why, in 1-3 paragraphs -- an independent reviewer will challenge it), and a REQUIRED '## Acceptance-criteria mapping' table (criterion, phase) that lists every AC<n> ID",
-    "=== PHASE_1_SPEC.MD ===     markdown: Goal; Scope; '## Part A (first agent)' and '## Part B (second agent)' (each: files, interfaces and behaviour, edge cases and tests); '## Acceptance-criteria mapping' (every AC<n> ID this phase covers); '## Documentation sources' (bulleted URLs); 'Out of scope for this phase'",
+    "=== PHASE_1_SPEC.MD ===     markdown: Goal; Scope; " + partsOutline(shape) + "; '## Acceptance-criteria mapping' (every AC<n> ID this phase covers); '## Documentation sources' (bulleted URLs); 'Out of scope for this phase'",
     "",
     "=== LOCKED BABY PRD (verbatim) ===",
     input.prdMarkdown.trim(),
@@ -232,18 +268,45 @@ export async function assertNoPlantedDirectives(specText: string, prdText: strin
   );
 }
 
+/** The lines of `specMd` outside fenced code blocks. Pure. */
+function linesOutsideFences(specMd: string): string[] {
+  const out: string[] = [];
+  let fence: string | null = null;
+  for (const line of specMd.split(/\r?\n/)) {
+    const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence === null) {
+      if (mark !== null) fence = mark[1] as string;
+      else out.push(line);
+    } else if (mark !== null && (mark[1] as string).startsWith(fence) && (mark[2] ?? "").trim() === "") {
+      fence = null;
+    }
+  }
+  return out;
+}
+
+/**
+ * The mechanical part check of a newly authored spec. Two parts: {@link assertTwoParts}. One part: no level-2 '## Part A' or '## Part B' heading
+ * outside code fences, because the single builder turn builds one part. `Files:` declarations are never checked here. Pure.
+ */
+export function assertPartCount(specMd: string, shape: PhaseShape = DEFAULT_PHASE_SHAPE): void {
+  if (shape.parts === 2) return assertTwoParts(specMd);
+  if (linesOutsideFences(specMd).some((line) => /^ {0,3}##[ \t]+Part[ \t]+[AB]\b/i.test(line))) {
+    throw new StageError("This phase has a single builder turn: the Phase 1 spec must describe exactly one part, with no '## Part A' or '## Part B' headings.");
+  }
+}
+
 /**
  * Parses one spec-author reply and runs every mechanical check on it: the phase count and a light run's cap, Part A / Part B, criteria coverage,
  * the context listing, and the planted-directive scan. Throws {@link StageError} naming what is wrong. Shared by the draft and any retry.
  */
-export async function validateSpecReply(text: string, input: Pick<SpecStageInput, "acceptanceCriteria" | "maxPhases" | "prdMarkdown" | "events">): Promise<ParsedSpecReply> {
+export async function validateSpecReply(text: string, input: Pick<SpecStageInput, "acceptanceCriteria" | "maxPhases" | "prdMarkdown" | "events" | "shape">): Promise<ParsedSpecReply> {
   const parsed = parseSpecReply(text);
   const headingProblem = assumptionsHeadingProblem(parsed.specMd);
   if (headingProblem !== null) throw new StageError(`The spec cannot be used: ${headingProblem}. Write the assumptions as one "${SPEC_ASSUMPTIONS_HEADING}" section, or leave the section out.`);
   if (input.maxPhases !== undefined && parsed.totalPhases > input.maxPhases) {
     throw new StageError(`This is a light run: the spec may plan at most ${String(input.maxPhases)} phases, and the reply planned ${String(parsed.totalPhases)}.`);
   }
-  assertTwoParts(parsed.specMd);
+  assertPartCount(parsed.specMd, input.shape);
   const coverage = checkCoverage({
     criteriaCount: input.acceptanceCriteria.length,
     totalPhases: parsed.totalPhases,
@@ -359,10 +422,13 @@ export interface ArchitectureDecisionInput {
   readonly contextPath: string;
   /** The spec's saved assumptions list (tagged). A rewrite keeps every one of them, with its risk. */
   readonly specAssumptions: readonly string[];
+  /** The phase's shape, as the spec author was given it. Absent = two parts, no `Files:` requirement. */
+  readonly shape?: PhaseShape;
 }
 
 /** Builds the decision prompt. Pure. */
-export function buildDecisionPrompt(i: Pick<ArchitectureDecisionInput, "prdMarkdown" | "contextMarkdown" | "specMarkdown" | "alternativesText">, retryNote: string | null = null): string {
+export function buildDecisionPrompt(i: Pick<ArchitectureDecisionInput, "prdMarkdown" | "contextMarkdown" | "specMarkdown" | "alternativesText" | "shape">, retryNote: string | null = null): string {
+  const shape = i.shape ?? DEFAULT_PHASE_SHAPE;
   const lines = [
     "You are the planner who wrote the context and Phase 1 spec below. An independent reviewer proposed alternative architecture(s).",
     "Weigh them HONESTLY against the locked PRD (scope, constraints, acceptance criteria) and the research. Keeping your plan is a fine outcome if it is the better fit;",
@@ -372,7 +438,12 @@ export function buildDecisionPrompt(i: Pick<ArchitectureDecisionInput, "prdMarkd
     "=== ARCHITECTURE_DECISION ===   first line exactly 'Chosen: planned' OR 'Chosen: <the alternative's name>'; then 'Why: ...' (2-5 sentences naming the deciding trade-off)",
     "=== CONTEXT.MD ===               REQUIRED only if you adopt an alternative: the full revised context.md; otherwise omit this section",
     "=== PHASE_1_SPEC.MD ===          REQUIRED only if you adopt an alternative: the full revised Phase 1 spec; otherwise omit this section",
-    "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the '## Part A (first agent)' / '## Part B (second agent)' structure (two agents build each phase in sequence; each must commit real work).",
+    shape.parts === 1
+      ? "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the spec as exactly one part with no '## Part A' or '## Part B' headings (one agent builds each phase and must commit real work)."
+      : shape.requireFiles
+        ? "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the '## Part A (first agent)' / '## Part B (second agent)' structure (two agents build each phase, at the same time or in sequence; each must commit real work)."
+        : "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the '## Part A (first agent)' / '## Part B (second agent)' structure (two agents build each phase in sequence; each must commit real work).",
+    ...(shape.requireFiles ? FILES_DECLARATION_RULES : []),
     "The spec's '## Spec assumptions' section is kept by OSA: never remove or retag an item in it. If your revision makes a new decision, add it as a bullet in that section. " + SPEC_TAG_RULES,
     "",
     "=== LOCKED BABY PRD ===",
@@ -392,7 +463,7 @@ export function buildDecisionPrompt(i: Pick<ArchitectureDecisionInput, "prdMarkd
 }
 
 /** Parses the decision reply. Throws {@link StageError} naming the problem. Pure. */
-export function parseDecisionReply(text: string, alternativeNames: readonly string[]): { chosen: string; why: string; contextMd: string | null; specMd: string | null } {
+export function parseDecisionReply(text: string, alternativeNames: readonly string[], shape: PhaseShape = DEFAULT_PHASE_SHAPE): { chosen: string; why: string; contextMd: string | null; specMd: string | null } {
   const sections = new Map<string, string>();
   const re = /^=== ([A-Z0-9_.]+) ===[^\n]*$/gm;
   const hits = [...text.matchAll(re)].filter((m) => ["ARCHITECTURE_DECISION", "CONTEXT.MD", "PHASE_1_SPEC.MD"].includes(m[1] ?? ""));
@@ -416,7 +487,7 @@ export function parseDecisionReply(text: string, alternativeNames: readonly stri
   if (!planned && (contextMd === null || contextMd === "" || specMd === null || specMd === "")) {
     throw new StageError("Adopting an alternative requires the full revised CONTEXT.MD and PHASE_1_SPEC.MD sections.");
   }
-  if (!planned && specMd !== null) assertTwoParts(specMd);
+  if (!planned && specMd !== null) assertPartCount(specMd, shape);
   return { chosen: planned ? "planned" : (alternativeNames.find((n) => n.toLowerCase() === chosenLine.toLowerCase()) ?? chosenLine), why, contextMd: planned ? null : contextMd, specMd: planned ? null : specMd };
 }
 
@@ -453,7 +524,7 @@ export async function runArchitectureDecision(i: ArchitectureDecisionInput): Pro
       continue;
     }
     try {
-      const d = parseDecisionReply(call.outcome.text, i.alternativeNames);
+      const d = parseDecisionReply(call.outcome.text, i.alternativeNames, i.shape);
       const revisedContext = d.contextMd ?? i.contextMarkdown;
       const revisedSpec = d.specMd ?? i.specMarkdown;
       if (d.contextMd !== null || d.specMd !== null) {

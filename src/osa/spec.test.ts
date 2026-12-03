@@ -5,8 +5,11 @@ import { StageError } from "../domain/errors.ts";
 import { OsaConfig, defaultOsaConfig } from "../domain/osa-config.ts";
 import type { DocsReport } from "../research/docs.ts";
 import { MemoryEventSink } from "./events.ts";
-import { FAKE_SPEC_REPLY, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
-import { appendSpecAssumptions, buildSpecPrompt, ensureDocSources, parseSpecReply, renderDecisionSection, renderDocSourcesSection, runArchitectureDecision, runSpecStage } from "./spec.ts";
+import { FAKE_LIGHT_SPEC_REPLY, FAKE_SPEC_REPLY, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
+import { buildExecutorPrompt, buildReviewerPrompt } from "../dispatch/prompt.ts";
+import { NOT_INDEPENDENT_LINE, phaseShape, type PhaseShape } from "../dispatch/phase-shape.ts";
+import type { HandoffRecord } from "../domain/relay.ts";
+import { appendSpecAssumptions, assertPartCount, buildDecisionPrompt, buildSpecPrompt, parseDecisionReply, ensureDocSources, parseSpecReply, renderDecisionSection, renderDocSourcesSection, runArchitectureDecision, runSpecStage } from "./spec.ts";
 
 const docs: DocsReport = { sources: [{ title: "Node docs", url: "https://nodejs.org/docs", itemSlug: "docs-node-js" }], covered: ["Node.js"], uncovered: [] };
 const noDocs: DocsReport = { sources: [], covered: [], uncovered: ["Node.js"] };
@@ -298,4 +301,105 @@ test("AC26: context.md must list every criterion at least once, even when the ph
     runSpecStage({ ...base(), repoDir: await tempGitRepo(), textCall: scriptedTextCall([contextMissingAc2, contextMissingAc2]).call }),
     (e: unknown) => e instanceof StageError && /context\.md does not list these acceptance criteria[\s\S]*AC2/.test(e.message),
   );
+});
+
+// ---- part shape: the prompts, the mechanical check and the builder/reviewer agreement ----
+
+const LEVELS = ["light", "full"] as const;
+const FILES_RULE = /exactly one line[\s\S]*'Files: <comma-separated repo-relative paths>'/;
+const REFUSED = [/absolute/, /drive letter/, /backslash/, /'\.\.' segment/, /glob/, /repository root/, /manifest, a lockfile, a tsconfig\*\.json/, /runs\/ or \.osa\//];
+
+const authorPrompt = (shape: PhaseShape) => buildSpecPrompt({ prdMarkdown: "P", acceptanceCriteria: ["a"], reportMarkdown: "R", flaggedClaims: [], docs, shape });
+const rewritePrompt = (shape: PhaseShape) => buildDecisionPrompt({ prdMarkdown: "P", contextMarkdown: "C", specMarkdown: "S", alternativesText: "A", shape });
+
+function assertShapeWording(prompt: string, shape: PhaseShape, label: string): void {
+  if (shape.parts === 1) {
+    assert.match(prompt, /exactly one part|exactly ONE part|as one part/i, label);
+    assert.match(prompt, /no '## Part A' or '## Part B' headings|NOT write '## Part A' or '## Part B' headings/, label);
+    assert.doesNotMatch(prompt, /Part A \(first agent\)|Part B \(second agent\)|TWO coding agents|two agents|genuinely separate work|in Part A/, label);
+  } else {
+    assert.match(prompt, /## Part A \(first agent\)/, label);
+    assert.match(prompt, /## Part B \(second agent\)/, label);
+  }
+  if (shape.requireFiles) {
+    assert.match(prompt, FILES_RULE, label);
+    assert.ok(prompt.includes(`write this line on its own: ${NOT_INDEPENDENT_LINE}`), label);
+    for (const rule of REFUSED) assert.match(prompt, rule, label);
+    assert.match(prompt, /Only when the parts are not independent[^\n]*what depends on it in Part B/, label);
+    assert.doesNotMatch(prompt, /and tests\. Put the core implementation in Part A/, label);
+  } else {
+    assert.doesNotMatch(prompt, /Files:|Parts are not independent/, label);
+  }
+}
+
+test("phaseShape: light is one builder and one part; full is two; Files is required only for full with parallel on", () => {
+  assert.deepEqual(phaseShape({ level: "light", parallelEnabled: false }), { builderTurns: 1, parts: 1, requireFiles: false });
+  assert.deepEqual(phaseShape({ level: "light", parallelEnabled: true }), { builderTurns: 1, parts: 1, requireFiles: false });
+  assert.deepEqual(phaseShape({ level: "full", parallelEnabled: false }), { builderTurns: 2, parts: 2, requireFiles: false });
+  assert.deepEqual(phaseShape({ level: "full", parallelEnabled: true }), { builderTurns: 2, parts: 2, requireFiles: true });
+});
+
+test("the spec author and architecture rewrite prompts ask for the shape's part count and Files rule, in all four combinations", () => {
+  for (const level of LEVELS) {
+    for (const parallelEnabled of [false, true]) {
+      const shape = phaseShape({ level, parallelEnabled });
+      assertShapeWording(authorPrompt(shape), shape, `author ${level} parallel=${String(parallelEnabled)}`);
+      assertShapeWording(rewritePrompt(shape), shape, `rewrite ${level} parallel=${String(parallelEnabled)}`);
+    }
+  }
+});
+
+test("without a shape the author prompt is the full, parallel-off one; the light phase cap does not decide the shape", () => {
+  const input = { prdMarkdown: "P", acceptanceCriteria: ["a"], reportMarkdown: "R", flaggedClaims: [] as string[], docs };
+  // The untrusted-data fence carries a random id on every call.
+  const unfenced = (prompt: string) => prompt.replace(/(UNTRUSTED-DATA )[0-9a-f]+/g, "$1id");
+  assert.equal(unfenced(buildSpecPrompt(input)), unfenced(buildSpecPrompt({ ...input, shape: phaseShape({ level: "full", parallelEnabled: false }) })));
+  assert.match(buildSpecPrompt({ ...input, maxPhases: 2 }), /## Part B \(second agent\)/);
+});
+
+test("assertPartCount: one part rejects only a level-2 Part A or Part B heading outside code fences; two parts are as before", () => {
+  const one = phaseShape({ level: "light", parallelEnabled: false });
+  for (const bad of ["## Part A (first agent)\nx", "x\r\n## Part B\r\ny", "```\ncode\n```\n## part a\n"]) {
+    assert.throws(() => assertPartCount(bad, one), (e: unknown) => e instanceof StageError && /exactly one part, with no '## Part A' or '## Part B'/.test(e.message), bad);
+  }
+  for (const good of ["Part A is mentioned in prose.", "### Part A\nsub", "```\n## Part A\n```\n", "~~~~md\n~~~\n## Part B\n~~~~\n", "## Particulars"]) {
+    assert.doesNotThrow(() => assertPartCount(good, one), good);
+  }
+  const two = phaseShape({ level: "full", parallelEnabled: true });
+  assert.throws(() => assertPartCount("## Part A\nonly", two), StageError);
+  assert.doesNotThrow(() => assertPartCount("## Part A\nx\n## Part B\ny", two), "no Files lines are needed at the spec stage");
+});
+
+test("a light spec stage retries a split reply once, saying exactly one part is required, and accepts the one-part reply", async () => {
+  const repoDir = await tempGitRepo();
+  const model = scriptedTextCall([FAKE_SPEC_REPLY, FAKE_LIGHT_SPEC_REPLY]);
+  await runSpecStage({ ...base({ shape: phaseShape({ level: "light", parallelEnabled: false }) }), repoDir, textCall: model.call });
+  assert.equal(model.requests.length, 2);
+  assert.match(model.requests[1]?.req.prompt ?? "", /PREVIOUS REPLY WAS REJECTED[\s\S]*exactly one part, with no '## Part A' or '## Part B' headings/);
+  await assert.rejects(runSpecStage({ ...base({ shape: phaseShape({ level: "light", parallelEnabled: false }) }), repoDir, textCall: scriptedTextCall([FAKE_SPEC_REPLY]).call }), StageError);
+});
+
+test("the architecture rewrite of a one-part spec rejects a Part A / Part B revision", () => {
+  const reply = ["=== ARCHITECTURE_DECISION ===", "Chosen: Streaming", "Why: better.", "=== CONTEXT.MD ===", "c", "=== PHASE_1_SPEC.MD ===", "## Part A\nx\n## Part B\ny"].join("\n");
+  assert.throws(() => parseDecisionReply(reply, ["Streaming"], phaseShape({ level: "light", parallelEnabled: false })), StageError);
+  assert.doesNotThrow(() => parseDecisionReply(reply, ["Streaming"]));
+});
+
+test("the spec, builder and reviewer prompts agree on the part count in all four combinations", () => {
+  const prior = { schema_version: 1, status: "completed", spec_ref: { path: "s.md", sha256: "0".repeat(64) }, work_done: "w", next_steps: [], open_questions: [], artifacts_written: [] } as unknown as HandoffRecord;
+  const common = { specRepoRelPath: "s.md", handoffAbsPath: "/h.json", babyPrdRepoRelPath: "p.md", contextRepoRelPath: "c.md", retryNote: null };
+  for (const level of LEVELS) {
+    for (const parallelEnabled of [false, true]) {
+      const shape = phaseShape({ level, parallelEnabled });
+      const sole = shape.builderTurns === 1;
+      const label = `${level} parallel=${String(parallelEnabled)}`;
+      assertShapeWording(authorPrompt(shape), shape, label);
+      const builder = buildExecutorPrompt({ ...common, role: "executor", priorRecord: null, builder: { position: "first", partSplit: shape.parts === 2, ...(sole ? { sole: true } : {}) } });
+      assert.equal(/you are the ONLY builder turn/.test(builder), sole, label);
+      assert.equal(/the FIRST of the two builder turns/.test(builder), !sole, label);
+      const reviewer = buildReviewerPrompt({ ...common, priorRecord: prior, diff: "", expectedArtifactPath: "next.md", isFinalPhase: true, assignment: { sole, partSplit: shape.parts === 2 } });
+      assert.equal(/this phase had ONE builder, so it is one part/.test(reviewer), sole, label);
+      assert.equal(/this phase has two parts and two builders/.test(reviewer), !sole, label);
+    }
+  }
 });

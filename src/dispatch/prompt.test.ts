@@ -19,6 +19,7 @@ import {
   sanitizeProjectRolePrompt,
   specHasPartSplit,
 } from "./prompt.ts";
+import { COMMIT_RULE_LINE, ONE_BUILDER_RULE_LINE, TWO_AGENT_RULE_LINE } from "./turn-rules-lines.ts";
 
 const HANDOFF_RECORD_FIELD_NAMES = [
   "schema_version",
@@ -1217,3 +1218,89 @@ function partPromptWithPass(position: "first" | "second", secondPass: "never" | 
     builder: { position, partSplit: true, part: { letter: "A", files: ["src/a.ts"], secondPass } },
   });
 }
+
+// ---- part shape: the sole builder, the reviewer's assignment and the next phase's spec ----
+
+function soleBuilderPrompt(partSplit: boolean, context: string | null = null, retryNote: string | null = null): string {
+  return buildExecutorPrompt({
+    role: "executor",
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: null,
+    retryNote,
+    roleTaskInstructions: context,
+    builder: { position: "first", partSplit, sole: true },
+  });
+}
+
+const ORDINARY_CONTEXT = `## Turn rules\n${TWO_AGENT_RULE_LINE}\n${COMMIT_RULE_LINE}`;
+
+test("a sole builder is assigned the whole phase, both part sections included, and no text mentions another builder", () => {
+  for (const partSplit of [true, false]) {
+    const out = soleBuilderPrompt(partSplit, ORDINARY_CONTEXT, "RETRY NOTICE");
+    assert.ok(out.includes("you are the ONLY builder turn"));
+    assert.ok(out.includes("Your assigned work is the whole phase"));
+    assert.equal(out.includes("in both its Part A and its Part B sections"), partSplit);
+    assert.ok(out.includes('status: "completed" means that the whole phase is done'));
+    assert.ok(out.includes(ONE_BUILDER_RULE_LINE));
+    assert.doesNotMatch(out, /second builder|second agent|other builder|two builder|two coding agents|earlier agent|first agent|leave it to them/i);
+    assertNoWholePhaseCompletionRule(out);
+  }
+});
+
+test("a customized context without the two-agent line is left as it is, and the sole assignment is still stated", () => {
+  const out = soleBuilderPrompt(true, "my own rules");
+  assert.ok(out.includes("my own rules"));
+  assert.ok(out.includes("you are the ONLY builder turn"));
+});
+
+test("two builders given a one-part spec are each assigned the whole phase", () => {
+  for (const position of ["first", "second"] as const) {
+    assert.ok(builderPrompt({ position, partSplit: false }).includes("your assigned work is the whole phase"), position);
+  }
+});
+
+function reviewerWith(over: Partial<Parameters<typeof buildReviewerPrompt>[0]>): string {
+  return buildReviewerPrompt({
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: priorRecord(),
+    diff: "",
+    expectedArtifactPath: "PHASE_2_SPEC.md",
+    isFinalPhase: false,
+    retryNote: null,
+    ...over,
+  });
+}
+
+test("the reviewer of a sole builder is told nothing is unassigned, and reads the one-builder rule", () => {
+  const out = reviewerWith({ assignment: { sole: true, partSplit: true }, roleTaskInstructions: ORDINARY_CONTEXT });
+  assert.ok(out.includes("assigned the whole phase, including every part section the spec has, so no part counts as unassigned"));
+  assert.ok(out.includes("Judge the whole phase."));
+  assert.ok(out.includes(ONE_BUILDER_RULE_LINE));
+  assert.ok(!out.includes(TWO_AGENT_RULE_LINE));
+});
+
+test("the reviewer of two builders, or of combined parts, is told who was assigned what", () => {
+  assert.match(reviewerWith({ assignment: { sole: false, partSplit: true } }), /first builder was assigned Part A and the second Part B/);
+  assert.match(reviewerWith({ assignment: { sole: false, partSplit: false } }), /each of them was assigned the whole phase/);
+  assert.match(reviewerWith({ assignment: { sole: false, partSplit: true }, combinedWork: true }), /built in parts at the same time/);
+});
+
+test("the next phase spec instructions follow the next phase's shape, and a final phase has none", () => {
+  const one = buildArtifactProductionInstructions("PHASE_2_SPEC.md", false, { parts: 1, requireFiles: false });
+  assert.match(one, /ONE builder turn[\s\S]*exactly one part[\s\S]*no '## Part A' or '## Part B' headings/);
+  assert.doesNotMatch(one, /Part A \(first agent\)|Files:/);
+  const two = buildArtifactProductionInstructions("PHASE_2_SPEC.md", false);
+  assert.match(two, /## Part A \(first agent\)' and '## Part B \(second agent\)/);
+  assert.doesNotMatch(two, /Files:|Parts are not independent/);
+  const files = buildArtifactProductionInstructions("PHASE_2_SPEC.md", false, { parts: 2, requireFiles: true });
+  assert.match(files, /'Files: <comma-separated repo-relative paths>'/);
+  assert.ok(files.includes("write this line on its own: Parts are not independent."));
+  assert.doesNotMatch(buildArtifactProductionInstructions("DONE.md", true, { parts: 2, requireFiles: true }), /Part A|Files:/);
+  assert.equal(reviewerWith({ nextPhaseShape: { parts: 1, requireFiles: false } }).includes("ONE builder turn"), true);
+});

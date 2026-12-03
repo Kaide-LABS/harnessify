@@ -111,6 +111,10 @@ const RunConfigShape = z.strictObject({
   role_pins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
   /** `"light"` gives one executor and one reviewer turn (`planTurnSequence`); absent means full, today's three-slot process (PHASE_5_SPEC.md, B2). */
   process_level: z.enum(["light", "full"]).optional(),
+  /** The NEXT phase has one builder turn, so the reviewer writes its spec as one part. Absent = two parts. */
+  next_phase_single_part: z.literal(true).optional(),
+  /** The NEXT phase may be built in parallel parts, so the reviewer's next spec must declare `Files:` or that the parts are not independent. */
+  next_phase_files_required: z.literal(true).optional(),
   /**
    * When `true`, the run plans builder turns only and no reviewer turn, in both full and light mode (`planTurnSequence`). Absent or `false` is
    * today's plan. The SW5 part runner sets it on every part (`src/dispatch/parts-run.ts`).

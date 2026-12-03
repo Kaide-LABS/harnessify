@@ -13,7 +13,7 @@ import { runOsaCommand } from "./pipeline.ts";
 import type { OsaDeps, OsaRunReport } from "./pipeline.ts";
 import { FakeWorld, configWith, dropNewStateFiles, fakeSuite, gate, markerLines, opts, removeContextMapping } from "./legacy-world.test.ts";
 import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
-import { FAKE_SPEC_REPLY, fakeModel, samplePrd, tempGitRepo } from "./fixtures.test.ts";
+import { FAKE_LIGHT_SPEC_REPLY, FAKE_SPEC_REPLY, fakeModel, samplePrd, tempGitRepo } from "./fixtures.test.ts";
 
 const RUN_ID = "7a7a7a7a-7a7a-4a7a-8a7a-7a7a7a7a7a7a";
 const E2E_TEST_MS = 360_000;
@@ -117,7 +117,7 @@ test("a Phase 5 process-level record with no declared paths or risk stop parses,
   const suite = await fakeSuite();
   const world = new FakeWorld(repo, RUN_ID);
   const config = configWith(suite.argv);
-  const model = fakeModel({ prd: lightPrd(), spec: FAKE_SPEC_REPLY });
+  const model = fakeModel({ prd: lightPrd(), spec: FAKE_LIGHT_SPEC_REPLY });
   const first = await runOsaCommand(opts(repo, { stopAfterSpec: true }), world.deps(config, FAKE_SPEC_REPLY, { textCall: model.call }));
   assert.equal(first.ok, true, first.problems.join("; "));
   await removeContextMapping(repo, RUN_ID);

@@ -11,7 +11,8 @@ import { getRole } from "../domain/roles.ts";
 import { PROVIDER_IDS } from "../domain/run.ts";
 import { MODEL_TIERS } from "../domain/tiers.ts";
 import type { SecondPass } from "../domain/run.ts";
-import { forPartWorktree } from "./turn-rules-lines.ts";
+import { forPartWorktree, forSoleBuilder } from "./turn-rules-lines.ts";
+import { DEFAULT_PHASE_SHAPE, nextPhasePartLines, type PhaseShape } from "./phase-shape.ts";
 
 function quotedList(values: readonly string[]): string {
   return values.map((v) => `"${v}"`).join(", ");
@@ -137,6 +138,11 @@ export interface BuilderAssignment {
    * sequential build) = the first/second-builder wording above, unchanged.
    */
   readonly part?: BuilderPart;
+  /**
+   * The phase has this one builder turn only (a light phase, not a part's worktree): it is assigned the whole phase, every part section of the
+   * spec included, whatever `partSplit` says.
+   */
+  readonly sole?: boolean;
 }
 
 /** The part a builder turn belongs to (see {@link BuilderAssignment.part}): its letter and the files (or folders) the spec declares for it. */
@@ -179,6 +185,13 @@ function builderAssignmentParagraph(b: BuilderAssignment): string {
 /** The paragraph that tells a builder which turn it is and which part of the spec is its own. */
 function ownPartParagraph(b: BuilderAssignment): string {
   if (b.part !== undefined) return partWorktreeParagraph(b.part, b.position);
+  if (b.sole === true) {
+    return (
+      "Your place in this phase: you are the ONLY builder turn, and the review follows it. Your assigned work is the whole phase: every item, " +
+      "deliverable and test the spec lists" +
+      (b.partSplit ? ", in both its Part A and its Part B sections (both are yours, whatever their headings say about who builds them)." : ", in every section.")
+    );
+  }
   const turn = b.position === "first" ? "the FIRST of the two builder turns, and the review follows both" : "the SECOND of the two builder turns, after the first builder and before the review";
   const carry = b.position === "second" ? " Part A was the first builder's: your job is to continue its real work, not to restart it." : "";
   if (!b.partSplit) {
@@ -277,6 +290,10 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
     completed =
       `For you, status: "completed" means that Part ${L}, the only part this worktree builds, is done: every item the spec assigns to Part ${L}, including carried-over ` +
       `fixes and tests listed under it, is finished and committed.${reason}`;
+  } else if (b.sole === true) {
+    completed =
+      'For you, status: "completed" means that the whole phase is done: every item the spec lists, in every part section it has, including ' +
+      "carried-over fixes and tests, is finished and committed.";
   } else if (!b.partSplit) {
     completed =
       'For you, status: "completed" means that your own work, the whole phase, is done: every item the spec lists, including carried-over ' +
@@ -300,7 +317,7 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
       ? handedOn !== null
         ? `Part ${b.part.letter} and the items handed on to you`
         : `Part ${b.part.letter}`
-      : b !== undefined && !b.partSplit
+      : b !== undefined && (b.sole === true || !b.partSplit)
         ? "your assigned work"
         : handedOn !== null
           ? "your own part and the items handed on to you"
@@ -607,7 +624,8 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
   const parts: string[] = [getRole("executor").profileSummary];
   if (params.roleTaskInstructions !== null && params.roleTaskInstructions !== undefined) {
     // In a part's worktree the context file's "two agents, Part A the first's and Part B the second's" rule would contradict the turn's own part.
-    parts.push(params.builder?.part !== undefined ? forPartWorktree(params.roleTaskInstructions) : params.roleTaskInstructions);
+    const context = params.roleTaskInstructions;
+    parts.push(params.builder?.part !== undefined ? forPartWorktree(context) : params.builder?.sole === true ? forSoleBuilder(context) : context);
   }
   parts.push(
     buildProtocolInstructions({
@@ -645,7 +663,11 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
  * this is the one file a reviewer turn is most likely to leave untracked. Never called from
  * {@link buildExecutorPrompt}. Implements PHASE_4_SPEC.md §6.2.
  */
-export function buildArtifactProductionInstructions(expectedArtifactPath: string, isFinalPhase: boolean): string {
+export function buildArtifactProductionInstructions(
+  expectedArtifactPath: string,
+  isFinalPhase: boolean,
+  nextShape: Pick<PhaseShape, "parts" | "requireFiles"> = DEFAULT_PHASE_SHAPE,
+): string {
   const contentDescription = isFinalPhase
     ? "this build's completion record"
     : `the real next phase's technical blueprint (following this project's own established spec ` +
@@ -663,6 +685,7 @@ export function buildArtifactProductionInstructions(expectedArtifactPath: string
     ...(isFinalPhase
       ? []
       : [
+          ...nextPhasePartLines(nextShape),
           "State behaviour, interfaces (signatures and data shapes), constraints, edge cases and tests. " +
             "Do NOT write near-code: no function bodies or step-by-step code. Code blocks only for interface or type declarations and data formats.",
           "Keep every acceptance criterion, security constraint and cross-phase contract. Include an 'Acceptance-criteria mapping' section that " +
@@ -701,6 +724,33 @@ export interface BuildReviewerPromptParams {
   readonly suiteResult?: SuiteReview;
   /** True for the combined review of SW5's parts (`reviewer_only`): the diff is the combined work of several parts. Absent or false is the default prompt. */
   readonly combinedWork?: boolean;
+  /** How the phase under review was assigned. Omitted = the prompt does not say. */
+  readonly assignment?: ReviewedAssignment;
+  /** The shape of the NEXT phase, whose spec this turn writes. Omitted = two parts, no `Files:` requirement. */
+  readonly nextPhaseShape?: Pick<PhaseShape, "parts" | "requireFiles">;
+}
+
+/** How the reviewed phase was assigned: whether it had a single builder turn, and whether its spec splits into Part A and Part B. */
+export interface ReviewedAssignment {
+  readonly sole: boolean;
+  readonly partSplit: boolean;
+}
+
+/** The reviewer's statement of the part count and of which builder turns were assigned which work. Pure. */
+function assignmentParagraph(a: ReviewedAssignment, combined: boolean): string {
+  const judge = " Judge the whole phase.";
+  if (combined) {
+    return `Assignment: this phase was built in parts at the same time; each '## Part X' section of the spec was assigned to the builder or builders working in that part's own worktree.${judge}`;
+  }
+  if (a.sole) {
+    return (
+      "Assignment: this phase had ONE builder, so it is one part. That sole builder was assigned the whole phase, including every part " +
+      `section the spec has, so no part counts as unassigned.${judge}`
+    );
+  }
+  return a.partSplit
+    ? `Assignment: this phase has two parts and two builders. The first builder was assigned Part A and the second Part B.${judge}`
+    : `Assignment: this phase had two builders and its spec has no Part A / Part B split, so each of them was assigned the whole phase.${judge}`;
 }
 
 const COMBINED_WORK_PARAGRAPH =
@@ -734,7 +784,7 @@ export function suiteReviewParagraph(review: SuiteReview): string {
 export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
   const parts: string[] = [getRole("reviewer").profileSummary];
   if (params.roleTaskInstructions !== null && params.roleTaskInstructions !== undefined) {
-    parts.push(params.roleTaskInstructions);
+    parts.push(params.assignment?.sole === true ? forSoleBuilder(params.roleTaskInstructions) : params.roleTaskInstructions);
   }
   parts.push(
     buildProtocolInstructions({
@@ -745,7 +795,8 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
       contextRepoRelPath: params.contextRepoRelPath,
       ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
     }),
-    buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase),
+    buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase, params.nextPhaseShape),
+    ...(params.assignment !== undefined ? [assignmentParagraph(params.assignment, params.combinedWork === true)] : []),
     buildHandoffContext(params.priorRecord),
     ...(params.combinedWork === true ? [COMBINED_WORK_PARAGRAPH] : []),
     `Diff under review (${params.specRepoRelPath}'s executor turns):\n${truncateDiff(params.diff)}`,

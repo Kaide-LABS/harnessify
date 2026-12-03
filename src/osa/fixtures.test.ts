@@ -102,6 +102,12 @@ export const FAKE_SPEC_REPLY = [
   "- https://example.org/docs-node-js",
 ].join("\n");
 
+/** {@link FAKE_SPEC_REPLY} for a build with one builder turn (a light run): the whole phase as one part. */
+export const FAKE_LIGHT_SPEC_REPLY = FAKE_SPEC_REPLY.replace("## Part A (first agent)\n", "## Work\n")
+  .replace("\n\n## Part B (second agent)", "")
+  .replace("(Part A test)", "(test)")
+  .replace("(Part B test)", "(test)");
+
 /** The fake spec reply with its SPEC_ASSUMPTIONS list replaced by these lines (none given = the author's "- none"). */
 export function fakeSpecReply(assumptions: readonly string[]): string {
   const lines = FAKE_SPEC_REPLY.split("\n");
@@ -159,7 +165,8 @@ export function fakeModel(opts: { docsType?: "official-docs" | "article"; crossc
       );
     }
     if (purpose === "intake") return ok(JSON.stringify(opts.prd ?? samplePrd()));
-    if (purpose === "spec") return ok(opts.spec ?? FAKE_SPEC_REPLY);
+    // A light run's spec prompt asks for one coding agent, and is answered with the one-part reply.
+    if (purpose === "spec") return ok(opts.spec ?? (req.prompt.includes("ONE coding agent") ? FAKE_LIGHT_SPEC_REPLY : FAKE_SPEC_REPLY));
     if (purpose === "lateral-architecture") {
       return ok(JSON.stringify(opts.lateral ?? { alternatives: [{ name: "Streaming pipeline", summary: "Process files as streams.", howItDiffers: "Streams data instead of reading whole files.", pros: ["low memory"], cons: ["more code"], betterWhen: "files are huge" }], leaning: "keep-planned", note: "" }));
     }

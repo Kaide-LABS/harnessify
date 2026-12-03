@@ -227,3 +227,23 @@ test("a part that names a tsconfig or a file under .osa/ is built one after anot
   assert.equal(planPartSplit(spec("Files: src/a.ts, tsconfig.json", B_FILES)).parallel, false);
   assert.equal(planPartSplit(spec("Files: src/a.ts", "Files: .osa/notes/x.md")).parallel, false);
 });
+
+test("the not-independent line forces a sequential build, with or without Files lines, also in emphasis", () => {
+  const forms = ["Parts are not independent.", "  Parts are not independent.  ", "**Parts are not independent.**", "_Parts are not independent._", "- Parts are not independent."];
+  for (const line of forms) {
+    for (const md of [spec(`${A_FILES}\n${line}`, B_FILES), spec("Build slug.", `Build clamp.\n${line}`)]) {
+      const plan = planPartSplit(md);
+      assert.equal(plan.parallel, false, line);
+      assert.match(plan.parallel ? "" : plan.reason, /says the parts are not independent/, line);
+    }
+  }
+  assert.equal(planPartSplit(spec(`${A_FILES}\nIf needed, write "Parts are not independent." here.`, B_FILES)).parallel, true, "a mention inside a sentence is not the statement");
+});
+
+test("paths that differ only in letter case, or a folder holding the other part's file, build sequentially", () => {
+  for (const [a, b] of [["Files: src/Slug.ts", "Files: src/slug.ts"], ["Files: src/lib", "Files: src/lib/clamp.ts"], ["Files: SRC/Lib/x.ts", "Files: src/lib"]] as const) {
+    const plan = planPartSplit(spec(a, b));
+    assert.equal(plan.parallel, false, `${a} | ${b}`);
+    assert.match(plan.parallel ? "" : plan.reason, /overlap/, `${a} | ${b}`);
+  }
+});

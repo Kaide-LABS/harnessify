@@ -221,6 +221,8 @@ export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath
     ...(config.turn_stall_ms !== undefined ? { turn_stall_ms: config.turn_stall_ms } : {}),
     ...(config.ledger_run_id !== undefined ? { ledger_run_id: config.ledger_run_id } : {}),
     ...(config.process_level !== undefined ? { process_level: config.process_level } : {}),
+    ...(config.next_phase_single_part !== undefined ? { next_phase_single_part: config.next_phase_single_part } : {}),
+    ...(config.next_phase_files_required !== undefined ? { next_phase_files_required: config.next_phase_files_required } : {}),
   };
 }
 
