@@ -370,7 +370,19 @@ At the approval gate, `osa_build` with `level` switches the build's level: resea
 
 ### Parallel parts
 
-Parallel parts are off by default. `build.parallel` in `osa.config.json` (`enabled`, `maxParts` up to 2, `worktreeRoot`, `installCommand`) is validated now, but in this version `enabled: true` only adds a warning and the build still runs one part after another. The approval screen then shows one line saying parallel parts are not available, and the build runs one phase at a time with the same slot plans as with the setting off. The design note `docs/osa/PARALLEL_PARTS.md` compares worktrees with per-part clones, picks merge for integration, sets out the failure handling, and records the decision: NO-GO, because per-part exact-turn resume is not yet shown to hold as strongly as for a sequential phase.
+Parallel parts are off by default. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot` and `installCommand`. A parallel build also needs a passed swarm gate record for the exact OSA build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
+
+**Part shape.** A phase spec has exactly the parts the build runs. A light phase has one builder turn and one part, with no Part A / Part B split. A full phase has Part A and Part B. When parallel parts are enabled, every prompt that writes or rewrites a full phase's spec asks for either independent parts, each with exactly one `Files:` line (comma-separated repo-relative paths that do not overlap), or the line `Parts are not independent.`. A missing or invalid declaration never fails the spec: the phase is built one part after another, and the run warns with the reason.
+
+**Second builder turn.** Each part has one builder turn. `build.parallel.secondPass` sets whether it gets a second: `"when-blocked"` (default, only after a first turn that ended "blocked"), `"never"`, or `"always"`.
+
+**Turn counts and break-even (a paper estimate, not a measurement).** Before: 4 builder turns + 1 review in parallel, against 2 + 1 sequential. Now: 2 builder turns in parallel + 1 review. With W one part's builder-turn time, R the review time and O the overhead of worktrees and combining, a parallel phase takes at most 75% of the sequential time when W >= 0.5R + 2O. The speed, token and missed-defect targets are unmeasured.
+
+**Provider slots.** Two different providers with one slot each run the two parts in parallel, one part per provider. Parts whose first builder turns need the same provider, with one slot and no pool that gives it more, are built one after another, with a reason.
+
+A phase is also built one part after another, with the reason in a warning, when: the gate is not passed for this build; the run or phase is light; the phase already started building sequentially; the spec says the parts are not independent; a part has no `Files:` line, more than one, or a path OSA refuses (absolute, drive letter, backslash, `..`, glob, repository root); there are fewer than two parts; a part names a manifest, lockfile, `tsconfig*.json` or a path under `runs/` or `.osa/`; the parts' paths overlap; the repository has submodules; the worktree root cannot be used; there are more parts than `maxParts`; there is no test-suite gate; or the run has a token cap.
+
+Once parts are built in parallel, real runs can reach known faults that are not yet fixed (audit findings F4 to F14), such as a part that cannot be resumed or a leftover worktree. The design note `docs/osa/PARALLEL_PARTS.md` records the original design and its decision at that time.
 
 ## Measurements
 

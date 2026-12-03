@@ -359,3 +359,36 @@ No default changed in this phase other than the entries below. The sequential bu
 - **New behaviour**: no behaviour change. `src/osa/legacy-run-e2e.test.ts` runs a saved run, an interrupted run resumed at its cut-off turn, and a Phase 5 record through the pipeline, with fake provider turns and a fake test command that only writes a marker.
 - **Justification**: the PRD's backward-compatibility promise is checked, not assumed.
 - **Opt-out**: not applicable.
+
+## Swarm speed and part shape
+
+Compared with commit 87e35db. Parallel parts remain off by default (`build.parallel.enabled: false`).
+
+### 1. The part-shape rule
+
+- **Previous behaviour**: every spec prompt asked for '## Part A (first agent)' and '## Part B (second agent)', also for a light phase with one builder turn, so Part B was never assigned. No prompt asked for `Files:` lines.
+- **New behaviour**: a light phase is asked for one part with no Part A / Part B headings, and a newly authored light spec that has them is rejected (one retry). A full phase is asked for Part A and Part B. With parallel parts enabled, full-phase spec prompts also require either independent parts with exactly one `Files:` line each or the line `Parts are not independent.`; a missing or invalid declaration only warns and builds sequentially. A sole builder is assigned every part its spec has, and the reviewer is told which builders were assigned what. These prompt changes apply with parallel parts off too.
+- **Justification**: no part is left unbuilt, and the swarm can engage.
+- **Opt-out**: not applicable.
+
+### 2. `build.parallel.secondPass`, and one builder turn per part
+
+- **Previous behaviour**: each part ran two builder turns (4 in all for two parts).
+- **New behaviour**: new setting with three values. `"when-blocked"` (default): a second turn runs only after a first turn that ended "blocked". `"never"`: one turn. `"always"`: two turns, as before. A part keeps the value it started with.
+- **Justification**: a two-part parallel phase is 2 builder turns in parallel plus 1 review.
+- **Opt-out**: `build.parallel.secondPass: "always"`.
+
+### 3. Parallel only when the parts can truly run at once
+
+- **Previous behaviour**: the decision counted free builder slots across the pool.
+- **New behaviour**: each part's first builder turn is matched to its provider's slot limit. Two different providers with one slot each run the two parts in parallel, one part per provider. Parts that need the same provider with one slot and no pool are built one after another, with a reason.
+- **Justification**: parts that would queue gain nothing from running in parts.
+- **Opt-out**: not applicable.
+
+The other cases that build one part after another, each with a reason (`src/osa/parallel-decision.ts`, `src/dispatch/part-split.ts`): the setting is off; the gate is not passed for this build; a light run or phase; a phase already started sequentially; the not-independent line; a missing, repeated or refused `Files:` declaration; fewer than two parts; a shared file (manifest, lockfile, `tsconfig*.json`, `runs/`, `.osa/`); overlapping paths; submodules; an unusable worktree root; more parts than `maxParts`; no test-suite gate; a token cap.
+
+### 4. Paper estimate and limits
+
+- Before: 4 builder turns + 1 review in parallel against 2 + 1 sequential. After: 2 in parallel + 1 review. With W one part's builder-turn time, R the review time and O the swarm overhead, a parallel phase takes at most 75% of the sequential time when W >= 0.5R + 2O.
+- The wall-time, token and missed-defect targets are unmeasured. The gate record is tied to the build stamp, so a person must re-run the swarm gate on the new build before real use.
+- Known faults that are not fixed (audit findings F4 to F14) can now be reached by real runs.
