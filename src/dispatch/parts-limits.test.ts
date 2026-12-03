@@ -431,8 +431,16 @@ test("the token cap is one total for the parts: each part stays under it while t
   try {
     const h = harness((part) => RUN_IDS[part] ?? RUN_A, (ctx, ok) => ok(sized(ctx.prompt, TURN_TOKENS)));
     const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { baseConfig: ONE_SEAT }), swarmDeps(h, { limits: PAIR_LIMITS, maxRunTokens: PART_CAP }));
-    assert.deepEqual(out.parts.map((p) => p.state), ["built", "stopped"]);
-    assert.equal(h.log.length, 3, "A's two turns and B's first turn ran; B's second turn was refused");
+    // The two parts' first turns ask for the one claude-code slot together, and the queue is first come, first served: the part that got the slot
+    // first runs both its turns, the other runs one and its second is refused. Which part that is is a race, so the parts are named by it.
+    const first = h.log[0]?.part ?? "";
+    const second = first === "p1-a" ? "p1-b" : "p1-a";
+    const byName = (name: string) => out.parts.find((p) => p.name === name);
+    assert.ok(first === "p1-a" || first === "p1-b", `a part ran first, got ${first}`);
+    assert.deepEqual(Object.fromEntries(out.parts.map((p) => [p.name, p.state])), { [first]: "built", [second]: "stopped" });
+    assert.equal(h.log.length, 3, "the first part's two turns and the other part's first turn ran; its second turn was refused");
+    assert.equal(h.log.filter((c) => c.part === first).length, 2);
+    assert.equal(h.log.filter((c) => c.part === second).length, 1);
     assert.equal(out.halted, true);
     assert.equal(out.resumable, true);
     assert.match(out.reason ?? "", /token cap of 10000 was reached/);
@@ -442,11 +450,11 @@ test("the token cap is one total for the parts: each part stays under it while t
     assert.ok(out.tokens.overshootTokens > 0, `the tokens over the cap are reported, got ${String(out.tokens.overshootTokens)}`);
     assert.equal(out.tokens.overshootTokens, out.tokens.used - PART_CAP);
     assert.equal(out.tokens.startedAfterCap, 0);
-    assert.match(out.parts[1]?.runResult?.stopReason ?? "", /token cap of 10000/);
-    assert.equal(out.parts[0]?.runResult?.stopReason, undefined, "A was not stopped by the cap");
-    const partA = out.parts[0];
-    assert.ok(partA?.worktreePath !== null && partA?.worktreePath !== undefined && existsSync(partA.worktreePath), "the worktree is kept");
-    assert.equal(await completedTurns(join(rootDir, "worktrees", "p1-b")), 1, "B's first turn is the only completed turn of B");
+    assert.match(byName(second)?.runResult?.stopReason ?? "", /token cap of 10000/);
+    assert.equal(byName(first)?.runResult?.stopReason, undefined, "the first part was not stopped by the cap");
+    for (const part of out.parts) assert.ok(part.worktreePath !== null && existsSync(part.worktreePath), `${part.name}'s worktree is kept`);
+    assert.equal(await completedTurns(join(rootDir, "worktrees", second)), 1, "the other part's first turn is its only completed turn");
+    assert.equal(await completedTurns(join(rootDir, "worktrees", first)), 2);
   } finally {
     await cleanup(repoDir, rootDir);
   }
@@ -787,7 +795,7 @@ test("a stopped part reruns from its saved turn in its own worktree: the built p
       ["p1-a", "created"],
       ["p1-b", "created"],
     ], "each worktree was created once");
-    assert.deepEqual((await readPartsIndex(repoDir, OSA_RUN))?.entries.map((e) => e.state), ["built", "built"]);
+    assert.deepEqual(await indexStates(repoDir), { "p1-a": "built", "p1-b": "built" });
   } finally {
     await cleanup(repoDir, rootDir);
   }
@@ -814,7 +822,7 @@ test("a stopped part whose branch does not descend from the phase base is refuse
     assert.match(second.parts[1]?.reason ?? "", /does not descend from the phase base/);
     assert.equal(h.log.length, callsBefore, "no turn was run for the refused part");
     assert.equal(second.parts[1]?.worktreePath, bWorktree, "the refused part names the worktree it keeps");
-    assert.deepEqual((await readPartsIndex(repoDir, OSA_RUN))?.entries.map((e) => e.state), ["built", "stopped"], "the index is unchanged for the refused part");
+    assert.deepEqual(await indexStates(repoDir), { "p1-a": "built", "p1-b": "stopped" }, "the index is unchanged for the refused part");
     assert.equal(second.resumable, false);
     assert.equal(existsSync(bWorktree), true, "the worktree is kept");
   } finally {
@@ -826,20 +834,27 @@ test("a fallback onto a provider another part is using waits in the shared pool:
   const { repoDir, baseSha, rootDir } = await makeRepo();
   try {
     const bCodex = barrier(1, 60_000);
+    const aFailed = barrier(1, 60_000);
     const aWorktree = join(rootDir, "worktrees", "p1-a");
     const h = harness((part) => RUN_IDS[part] ?? RUN_A, async (ctx, ok) => {
       if (ctx.part === "p1-a" && ctx.n === 0) {
         await bCodex.wait();
+        aFailed.arrive();
         return RATE_LIMIT;
       }
       if (ctx.part === "p1-b" && ctx.provider === "codex-cli") {
         bCodex.arrive();
-        await until(async () => ((await readTurnLedger(aWorktree, OSA_RUN).catch(() => null))?.entries.length ?? 0) >= 2, "part A's fallback to be queued");
+        // A's ledger is read only from the moment A's first attempt has failed (A then writes it twice: the failed attempt, then the fallback's
+        // entry just before it asks for the slot), and no more often than the writer's whole rename retry span (`writeDurably`, 5 tries 50 ms
+        // apart). A read holds the file, and on Windows a rename onto a held file is refused, so a faster poll could refuse all five tries and
+        // fail A's ledger write; at this pace one read can refuse at most one of them.
+        await aFailed.wait();
+        await until(async () => ((await readTurnLedger(aWorktree, OSA_RUN).catch(() => null))?.entries.length ?? 0) >= 2, "part A's fallback to be queued", 250);
       }
       return ok();
     });
     const out = await runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: { "claude-code": 2, "codex-cli": 1 }, fallback: "auto" }));
-    assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"]);
+    assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"], out.parts.map((p) => `${p.name}: ${p.reason ?? "no reason"}`).join(" | "));
     assert.equal(h.peak("codex-cli"), 1, "codex-cli never had two processes at once");
     assert.deepEqual(h.log.filter((c) => c.provider === "codex-cli").map((c) => c.part), ["p1-b", "p1-a", "p1-a"], "A's fallback ran after B's codex turn, then A's own second turn");
   } finally {
