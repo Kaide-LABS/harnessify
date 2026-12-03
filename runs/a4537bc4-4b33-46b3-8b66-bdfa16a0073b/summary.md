@@ -7,33 +7,32 @@
 - You will know it works when the named checks pass using stand-in AI services; whether it is actually faster is measured later in a real comparison.
 
 ## It did not finish
-The build stopped before it was finished.
+The project's tests did not pass for a finished stage, even after one fix attempt, so the build stopped with its tests unverified. All work is kept and the build can be carried on.
 
 ## Stage by stage
 
 ### Stage 1 (did not complete)
 #### What was built
-- The agents did not record what they built in this stage in plain terms.
+- Build plans for small, one-piece steps now list just that one piece, so no unbuilt second piece should be left over.
+- Added automated checks, including one showing two pieces being built at the same time, using stand-in AI services.
+- Updated the written guides and the speed-comparison tool, and addressed older test problems.
 
 #### What was decided
-- 2 change(s) were saved to the project's history.
+- When the system isn't told a step is small, it assumes two pieces, following the stated rule.
+- Older review findings (numbered 4 to 14) were left unexamined and unfixed.
+- An older design record still advising against the two-at-once option was kept, because a check requires that wording.
+- The recent-change review looked for serious problems only against the main goal and safety limits; it found none.
 
 #### What is uncertain
-- This stage did NOT finish.
-- claude-code: The AI provider could not be reached (a network drop or a provider-side outage). It usually clears within minutes.
-- Open question: The shape field on the spec stage, rewrite, merge and spec swarm inputs is optional and defaults to two parts without Files; the pipeline always passes it. Alternative not taken: a required field.
-- Open question: The not-independent line also matches when written as a list item or with emphasis anywhere around it. Alternative not taken: only whitespace and wrapping emphasis.
-- Open question: For a light phase the context file's commit rule line (which mentions an earlier agent) is swapped as well as the two-agent line. Alternative not taken: swap only TWO_AGENT_RULE_LINE.
-- An open question was recorded (see "For engineers").
-- Open question: A standalone run or drive config with process_level light and no next_phase fields asks the next spec for two parts, per the spec's rule that absence means two parts.
-- Open question: With parallel parts enabled but refused at build time, phase RunConfigs now carry next_phase_files_required, so they differ from the parallel-off configs by that field.
-- Note: chat log: credential-shaped content detected in phase 1 turn 0 (executor/claude-code, response entry). The log was written verbatim -- nothing was redacted, masked, or altered.
-- Note: Turn 1 (executor/claude-code) could not reach its provider (a network drop or a provider-side outage); waiting 30s, then running it again.
-- Note: Turn 2 (executor/claude-code) could not reach its provider (a network drop or a provider-side outage); waiting 90s, then running it again.
-- Note: Turn 3 (executor/claude-code) could not reach its provider (a network drop or a provider-side outage); waiting 180s, then running it again.
+- **This stage did not complete.** The overall test command failed, and the failure was labelled as already existing. The work is saved and can be resumed.
+- The complete set of tests was never run by the builders. One check timed out once, then passed in a later run.
+- Someone must re-run the safety trial for building two pieces at once before real use.
+- The speed tool's passing mark (120%) differs from your stated 115%. Please check which you want.
+- A saved chat record may contain a password or access key, left unhidden. Please check it.
+- Whether this is faster has not been measured.
 
 ## Tests
-- Stage 1: unverified (the stage stopped before OSA could run the tests).
+- Stage 1: did not pass at 49c56ddfe4ce (failed (pre-existing)).
 
 ## Choices made for you
 - (you confirmed this risky one) The builder turn count follows the process level of the phase: a light phase has one builder turn and gets one part; a full phase has two builder turns, or two swarm parts, and gets Part A and Part B. Light runs still never build in parallel, as the current code decides.
@@ -49,7 +48,14 @@ The build stopped before it was finished.
 - (you confirmed this risky one, from the spec) A spec containing the line `Parts are not independent.` builds sequentially even if it also has `Files:` lines.
 - (you confirmed this risky one, from the spec) A next-phase spec's part count follows the level of the phase it describes. It gets the new prompt wording but no new mechanical part check, because next-phase specs have none today.
 - (you confirmed this risky one, from the spec) The whole-branch review from 87e35db is done by the Part B agent (which fixes qualifying findings) and again by the reviewer, who records it in the phase artifact and hand-over record.
-- 11 technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.
+- **Short one-person jobs must now be planned as a single piece (risky):** a two-part plan is rejected, as is a newly written one-builder plan containing either part heading. One saved comparison example changes more than just instruction length, a slightly looser reading of the agreed test.
+- **Running parts side by side needs your decision (risky):** your request implies two different services limited to one job each should take turns, but the tool lets them run together. I left that as is, noted both rules in the guide and flagged the conflict.
+- **When work is split (risky):** a plan stating the parts are not independent runs them one after another, even if it lists separate files for each. Plans for a following stage are sized to that stage and get the new wording, but no new automatic check of the split.
+- **Extra review (risky):** all changes since an earlier set point are checked twice, first by one builder, who fixes problems that qualify, then by a reviewer, who records the result for handover.
+- **Single-builder instructions:** the builder is given a one-person working rule instead of the two-person one, while the saved background notes stay unchanged.
+- **Protecting private information:** if the tool that hides sensitive details cannot load, the closing lines of installation messages are withheld, so you may see less when troubleshooting.
+- **Older settings still work:** if the new settings are missing, work is treated as two parts and plans need not list files for each.
+- **Original design kept after independent review:** this avoids re-proving that interrupted work resumes reliably. The catch is that a plan's number of parts may not match a later change in effort level, though all parts should still be assigned to a builder.
 
 ## How it was checked
 - Research: 21 official documentation source(s), 0 academic paper(s) and 0 existing project(s) were consulted.
@@ -57,19 +63,15 @@ The build stopped before it was finished.
 - Every build stage was written by one AI and reviewed by a different one, and every change was recorded in git.
 
 ## What to look at
-- Light run: research cut to 3 of 6 documentation targets (process.light.maxDocsTargets).
-- 12 research claim(s) were not confirmed by the independent check.
-- The test suite was already failing before the build (baseline at b81bf424b57d).
-- phase 1: chat log: credential-shaped content detected in phase 1 turn 0 (executor/claude-code, response entry). The log was written verbatim -- nothing was redacted, masked, or altered.
-- phase 1: Turn 1 (executor/claude-code) could not reach its provider (a network drop or a provider-side outage); waiting 30s, then running it again.
-- phase 1: Turn 2 (executor/claude-code) could not reach its provider (a network drop or a provider-side outage); waiting 90s, then running it again.
-- phase 1: Turn 3 (executor/claude-code) could not reach its provider (a network drop or a provider-side outage); waiting 180s, then running it again.
+- This run was carried on from its saved spec: intake, research and spec were not repeated.
+- The build was carried on at turn 2 of phase 1: phases 1 to 0 and 1 finished turn(s) of phase 1 were kept, and nothing was reset. 2 commit(s) since the turn first started are counted as its work: OSA's record of where each attempt stopped shows they are the turn's own. The unfinished turn reopened its earlier conversation.
+- phase 1: chat log: credential-shaped content detected in phase 1 turn 5 (executor/claude-code, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
 
 ## For engineers (technical detail)
 
 _Everything above is written for non-engineers; this is the raw detail behind it._
 
-- `Phase 1's own runDispatch() call did not complete successfully: claude-code: The AI provider could not be reached (a network drop or a provider-side outage). It usually clears within minutes..`
+- `Phase 1's own runDispatch() call did not complete successfully: Phase 1: the test command did not pass at 49c56ddfe4ce (failed, pre-existing). The run stopped as unverified; all work is kept and it can be carried on..`
 - `decision: [risky] A light run's spec stage now rejects a Part A / Part B reply, so the golden's 'light' scenario needs a one-part scripted reply. Its golden diff therefore also holds values derived from that fixture's spec text (such as spec hashes), which reads AC10 slightly more widely than "prompt length".`
 - `decision: [risky] The request says that "on two providers with one slot each, or the same provider without a pool, the parts build sequentially with a reason". At planning time 'parallel-decision.ts' and its test let two different one-slot providers run in parallel. Behaviour is left unchanged; the docs quote the request's sentence, state the code's rule beside it, and the conflict is reported for a person to settle.`
 - `decision: [risky] A spec containing the line 'Parts are not independent.' builds sequentially even if it also has 'Files:' lines.`
@@ -81,4 +83,4 @@ _Everything above is written for non-engineers; this is the raw detail behind it
 - `decision: [safe] New RunConfig and DriveConfig fields are optional, and their absence means two parts with no 'Files:' requirement.`
 - `decision: [defaulted] The shared part-shape rule lives in a new module, 'src/dispatch/phase-shape.ts'.`
 - `decision: Architecture: kept the original plan after an independent review -- Alternative 1 contradicts the locked PRD: spec prompts would never ask for Part A and Part B (AC2) or be told how many parts the build will run. It also adds a partitioner as a new path to a parallel build, so resume, ledger and continuity guarantees would need proving again. Alternative 2 adds saved run state, with compatibility and continuity risk, when the planned pure function plus prompts that follow the turns actually run already handles later level changes. The trade-off accepted is that a spec can have a diff`
-- `tokens (estimated): 622893 total -- file_exploration 51%, research_input 12%, handoffs 5%, spec_prd 21%, tool_output 1%, model_output 11%`
+- `tokens (estimated): 144849 total -- file_exploration 68%, research_input 0%, handoffs 11%, spec_prd 8%, tool_output 0%, model_output 12%`
