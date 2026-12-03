@@ -67,7 +67,7 @@ node evals/sw5/gate.ts --real --yes-spend --install-gate   # also writes ~/.osa/
 
 Per run the gate checks: parallel parts were used, both parts built, combined without conflict, suite green, review passed, every
 continuity check in the step-14 hand-over CONTINUED, nobody stepped in (any question after the build started, or a run that did not finish).
-It stops at the first failed run. Then part A is killed during its turn 1 (the run's cancel signal; in `--real` 30 s after the turn starts),
+It stops at the first failed run. Then part A is killed during its turn 0, its one builder turn (the run's cancel signal; in `--real` 30 s after the turn starts),
 the build is carried on, and part A must resume on exactly the slot that was cut off, with no completed slot of either part run again. This
 is read from each part's own turn ledger: OSA reopens a cut-off slot under a new turn index, so the check is by slot, not turn index. Pass = 3/3 and the kill/resume run.
 Only then is the record written, in the format `src/osa/parallel-gate.ts` reads. It goes to `--gate-out` (default
@@ -93,8 +93,8 @@ review passed. Pass bar: wall time <= 75%, tokens <= 120%, extra missed defects 
 ## What spends money
 
 Only `--real --yes-spend`. Every build turn (builders, the review, a fix turn) is one provider process; nothing else calls a model. See
-`COST_ESTIMATE.md`: the gate is about 21 Haiku turns (0.2 M to 4.3 M tokens, about 0.7 M expected); the 2-part comparison about 120 turns
-(1.2 M to 25.7 M, about 4.0 M expected).
+`COST_ESTIMATE.md`: the gate is about 13 Haiku turns (0.13 M to 2.9 M tokens, about 0.43 M expected); the 2-part comparison about 90 turns
+(0.93 M to 20.5 M, about 3.0 M expected).
 
 ## Tests
 

@@ -4,7 +4,7 @@
 //   1. Tokens per build turn come from the recorded runs: OSA's own `token_breakdown` estimate (characters / 4 of what the turn's provider
 //      transcript holds) for a phase or a build session, divided by the build turns that phase or session ran. `node evals/sw5/estimate.ts --scan`
 //      recomputes the data points from the run folders (read only).
-//   2. The harness scripts every text stage, so a real run spends only build turns: per run, 2 builder turns per part (2 for a sequential
+//   2. The harness scripts every text stage, so a real run spends only build turns: per run, 1 builder turn per part (2 for a sequential
 //      build) and 1 review turn. The high case adds one fix turn per run (a failed suite gets one fix turn).
 //   3. The recorded turns were all on the OSA repository itself (hundreds of files, specs of several hundred lines); the fixture tasks have
 //      about five files and a 30-line spec. The per-turn token figures for the fixture are therefore SCALED, and the scale is an assumption:
@@ -65,9 +65,9 @@ export interface TurnEstimate {
   readonly high: TurnCount;
 }
 
-/** Build turns of one run: 2 builder turns per part in parallel, 2 in all for a sequential build; 1 review. */
+/** Build turns of one run: 1 builder turn per part in parallel, 2 in all for a sequential build; 1 review. */
 export function runTurns(parallel: boolean, parts: number): TurnCount {
-  return { builder: parallel ? 2 * parts : 2, review: 1 };
+  return { builder: parallel ? parts : 2, review: 1 };
 }
 
 function plus(a: TurnCount, b: TurnCount): TurnCount {

@@ -8,11 +8,11 @@ What a REAL gate and a REAL comparison would spend, in provider turns and tokens
 
 | What | Provider turns (low / expected / high) | Haiku tokens, OSA estimate (low / expected / high) |
 |---|---|---|
-| Gate: 3 runs + 1 kill/resume run | 21 / 21 / 25 | 0.22 M / 0.70 M / 4.3 M |
-| Comparison, 2 parts: 5 tasks x (3 seq + 3 par) | 120 / 120 / 150 | 1.2 M / 4.0 M / 25.7 M |
-| Comparison, 3 parts (a full second comparison) | 150 / 150 / 180 | 1.6 M / 5.0 M / 30.8 M |
-| Comparison, 4 parts (a full third comparison) | 180 / 180 / 210 | 1.9 M / 6.0 M / 35.9 M |
-| Gate + 2-part comparison (what is needed first) | 141 / 141 / 175 | 1.5 M / 4.7 M / 29.9 M |
+| Gate: 3 runs + 1 kill/resume run | 13 / 13 / 17 | 0.13 M / 0.43 M / 2.9 M |
+| Comparison, 2 parts: 5 tasks x (3 seq + 3 par) | 90 / 90 / 120 | 0.93 M / 3.0 M / 20.5 M |
+| Comparison, 3 parts (a full second comparison) | 105 / 105 / 135 | 1.1 M / 3.5 M / 23.1 M |
+| Comparison, 4 parts (a full third comparison) | 120 / 120 / 150 | 1.2 M / 4.0 M / 25.7 M |
+| Gate + 2-part comparison (what is needed first) | 103 / 103 / 137 | 1.1 M / 3.4 M / 23.4 M |
 
 The 3- and 4-part comparisons cannot start on this build yet: `build.parallel.maxParts` is capped at 2 (plan decision 5). They are listed as
 the extra a later decision would cost.
@@ -65,13 +65,13 @@ recorded hand-overs above):
 | Run | Builder turns | Review turns |
 |---|---|---|
 | sequential | 2 | 1 |
-| parallel, P parts | 2 per part = 2P | 1 (one combined review) |
-| kill/resume (2 parts) | 4 + 1 (the killed turn runs again) | 1 |
+| parallel, P parts | 1 per part = P (a second only for a part whose first turn ended blocked) | 1 (one combined review) |
+| kill/resume (2 parts) | 2 + 1 (the killed turn runs again) | 1 |
 
 low = expected = these counts. high adds one fix turn per run (a failed suite gets one fix turn).
 
-- Gate: 3 x (4 + 1) + (5 + 1) = 21 turns; high 21 + 4 = 25.
-- Comparison at P parts: 5 tasks x (3 x 3 + 3 x (2P + 1)); P = 2: 120, P = 3: 150, P = 4: 180; high adds 30.
+- Gate: 3 x (2 + 1) + (3 + 1) = 13 turns; high 13 + 4 = 17.
+- Comparison at P parts: 5 tasks x (3 x 3 + 3 x (P + 1)); P = 2: 90, P = 3: 105, P = 4: 120; high adds 30.
 
 Tokens = turns x per-turn tokens of the same case.
 

@@ -385,8 +385,8 @@ class RecordingAdapter implements ProviderAdapter {
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /**
- * The fake builders and reviewer. A builder in a part's worktree writes that part's reference files: its first turn the source files, its second
- * the test files. A builder in the main folder (a sequential build) writes every file of the parts its slot takes (slot 0: A and C, slot 1: B
+ * The fake builders and reviewer. A builder in a part's worktree writes that part's reference files, source and tests, in its one turn.
+ * A builder in the main folder (a sequential build) writes every file of the parts its slot takes (slot 0: A and C, slot 1: B
  * and D). The reviewer refuses a planted defect it finds with the hidden checker (unless told to miss it), else commits BUILD_COMPLETE.md and
  * hands over what the phase wrote (the combine record's files, or the parts' files).
  */
@@ -473,9 +473,12 @@ export class FakeWorld {
           this.killedAfterCommit = true;
         }
       }
-      // Let every other part finish what it is doing first, so the only turn the kill cuts off is this one.
+      // Let every other part start and finish its turn first, so the only turn the kill cuts off is this one. Each part has one builder turn, so
+      // the others may not even have started when this one is killed.
       const deadline = Date.now() + 20_000;
-      while (Date.now() < deadline && this.calls.some((c) => c !== call && c.outcome === "running")) await sleep(50);
+      const others = this.parts.map((p) => p.letter.toLowerCase()).filter((l) => l !== part);
+      const unfinished = (): boolean => others.some((l) => !this.calls.some((c) => c.part === l)) || this.calls.some((c) => c !== call && c.outcome === "running");
+      while (Date.now() < deadline && unfinished()) await sleep(50);
       this.onKill?.();
       return { exitCode: null, signal: "SIGKILL", stdout: "", stderr: "killed by the SW5 gate harness", durationMs: 1, timedOut: false };
     }
@@ -508,9 +511,7 @@ export class FakeWorld {
     if (part === null) return this.parts.filter((_p, i) => i % 2 === turnIndex % 2).flatMap(writable);
     const def = this.parts.find((p) => p.letter.toLowerCase() === part);
     if (def === undefined) return [];
-    const all = writable(def);
-    const half = all.filter((f) => (turnIndex % 2 === 0) === !/\.test\./.test(f));
-    return half.length > 0 ? half : all;
+    return writable(def);
   }
 
   private async commit(dir: string, files: readonly (readonly [string, string])[], message: string): Promise<FileRef[]> {

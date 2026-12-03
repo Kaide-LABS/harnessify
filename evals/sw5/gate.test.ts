@@ -71,14 +71,14 @@ test("the gate fails when one run's review fails: no record is written, and the 
   assert.deepEqual(result.gateWritten, []);
 });
 
-test("kill/resume: part A is killed during its second turn, and the carry-on reopens that exact slot without rerunning any completed slot", LONG, async () => {
+test("kill/resume: part A is killed during its turn 0, and the carry-on reopens that exact slot without rerunning any completed slot", LONG, async () => {
   const task = await loadGateTask();
   const r = await runKillResumeScenario({ task, mode: "fake", seats: { provider: "claude-code", model: "claude-haiku-5-5", reviewerModel: "claude-haiku-5-5" } });
-  assert.equal(r.killedTurn, 1);
+  assert.equal(r.killedTurn, 0);
   assert.equal(r.firstStopped, true, "the first attempt stopped when the part was killed");
-  assert.equal(r.killedSlot, 1, "the killed turn is part A's second slot, and its ledger shows it did not complete");
-  assert.equal(r.resumedSlot, 1, "part A's first turn after the carry-on reopens that same slot (OSA gives the reopened turn a new turn index)");
-  assert.ok(r.resumedAtTurn !== null && r.resumedAtTurn > 1, String(r.resumedAtTurn));
+  assert.equal(r.killedSlot, 0, "the killed turn is part A's one builder slot, and its ledger shows it did not complete");
+  assert.equal(r.resumedSlot, 0, "part A's first turn after the carry-on reopens that same slot (OSA gives the reopened turn a new turn index)");
+  assert.ok(r.resumedAtTurn !== null && r.resumedAtTurn > 0, String(r.resumedAtTurn));
   assert.deepEqual(r.rerunCompletedTurns, [], "no slot that had completed was run again, in either part");
   assert.equal(r.resumedAtExactTurn, true);
   // The fake kill lands AFTER the turn committed (as the real one does): the cut-off entry must say where HEAD was and which commit the turn made,

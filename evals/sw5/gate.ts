@@ -6,7 +6,7 @@
 //
 // The fixture (evals/sw5/fixtures/gate) is built N times (default 3) with parallel parts ON. Each run must have: both parts built, combined
 // without conflict, the suite green, the review passed, every continuity check CONTINUED, and nobody stepping in. Then one more run kills
-// part A during its second turn and carries the build on: part A must resume at exactly that turn, with no finished turn run again.
+// part A during its one builder turn (turn 0) and carries the build on: part A must resume at exactly that turn, with no finished turn run again.
 // Pass = every run passed (at least 3) and the kill/resume run passed. Only then is the gate record written, in the format
 // src/osa/parallel-gate.ts reads, to --gate-out (default evals/sw5/out/parallel-gate.json, git-ignored). It goes to the real
 // ~/.osa/parallel-gate.json (or OSA_PARALLEL_GATE) only with --install-gate, which needs --real.
@@ -116,8 +116,8 @@ export function planLines(args: GateArgs): string[] {
   const t = runTurns(true, 2);
   const lines = [`Gate plan (${args.mode === "dry-run" ? "dry run" : args.mode}): fixture evals/sw5/fixtures/gate, 2 parts (Part A src/slug.ts, Part B src/clamp.ts), parallel parts ON`];
   lines.push(`  seats: every seat ${args.seats.provider}, builders on ${args.seats.model}, reviewer on ${args.seats.reviewerModel}`);
-  for (let i = 1; i <= args.runs; i++) lines.push(`  run ${String(i)}/${String(args.runs)}: build in parts: ${String(t.builder)} builder turns (2 per part) + ${String(t.review)} combined review = ${String(t.builder + t.review)} provider turns`);
-  lines.push(`  kill/resume run: part A killed during its turn 1, carried on: ${String(t.builder)} + 1 rerun of the killed turn + ${String(t.review)} review = ${String(t.builder + t.review + 1)} provider turns`);
+  for (let i = 1; i <= args.runs; i++) lines.push(`  run ${String(i)}/${String(args.runs)}: build in parts: ${String(t.builder)} builder turns (1 per part) + ${String(t.review)} combined review = ${String(t.builder + t.review)} provider turns`);
+  lines.push(`  kill/resume run: part A killed during its turn 0, carried on: ${String(t.builder)} + 1 rerun of the killed turn + ${String(t.review)} review = ${String(t.builder + t.review + 1)} provider turns`);
   lines.push("  (it runs only if every run above passed; the gate stops at the first failed run)");
   lines.push(`  on pass: gate record -> ${args.gateOut}${args.installGate ? " and the real gate path (--install-gate)" : ""}`);
   return lines;
@@ -141,12 +141,12 @@ export interface KillResumeResult {
   readonly passed: boolean;
 }
 
-const KILL = { letter: "A", turnIndex: 1 } as const;
+const KILL = { letter: "A", turnIndex: 0 } as const;
 
 /**
- * Builds the fixture in parts, kills part A during its turn 1 (the run's cancel signal is aborted while that turn runs, which kills the provider
+ * Builds the fixture in parts, kills part A during its turn 0 (the run's cancel signal is aborted while that turn runs, which kills the provider
  * process the way a stall does), then carries the build on as `osa_build` would after a restart. Fake mode kills inside the fake provider, after the
- * turn committed part of its work (`killAfterCommit: false` kills it before); real mode aborts as soon as part A's turn 1 has committed, or
+ * turn committed part of its work (`killAfterCommit: false` kills it before); real mode aborts as soon as part A's turn 0 has committed, or
  * `realKillAfterMs` (default 30 s) after OSA asks the real adapter for that turn if it has not. Which turns ran is read from the fake world or from
  * the observed adapter requests. When the kill did land on a committed turn, the cut-off ledger entry must carry `head_after` and its commits (a
  * cancelled run that closes the entry without them leaves the resume unable to prove the commit, and it refuses the part).

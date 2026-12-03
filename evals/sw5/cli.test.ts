@@ -107,11 +107,11 @@ test("--keep is taken by the gate and the comparison, and absent otherwise", () 
 
 test("estimate: turn counts follow the plan, and low <= expected <= high", () => {
   const g = gateTurns(3);
-  assert.deepEqual({ builder: g.expected.builder, review: g.expected.review }, { builder: 3 * 4 + 5, review: 4 }, "3 runs of 2 parts x 2 builder turns + 1 review, and a kill/resume run with one turn run again");
+  assert.deepEqual({ builder: g.expected.builder, review: g.expected.review }, { builder: 3 * 2 + 3, review: 4 }, "3 runs of 2 parts x 1 builder turn + 1 review, and a kill/resume run with one turn run again");
   const c2 = compareTurns(2, 3, 5);
-  assert.deepEqual({ builder: c2.expected.builder, review: c2.expected.review }, { builder: 5 * (3 * 2 + 3 * 4), review: 5 * 6 });
+  assert.deepEqual({ builder: c2.expected.builder, review: c2.expected.review }, { builder: 5 * (3 * 2 + 3 * 2), review: 5 * 6 });
   const c4 = compareTurns(4, 3, 5);
-  assert.equal(c4.expected.builder, 5 * (3 * 2 + 3 * 8));
+  assert.equal(c4.expected.builder, 5 * (3 * 2 + 3 * 4));
   for (const turns of [g, c2, c4]) {
     const t = estimateTokens(turns);
     assert.ok(t.low <= t.expected && t.expected <= t.high, JSON.stringify(t));

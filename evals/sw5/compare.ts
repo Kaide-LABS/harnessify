@@ -196,7 +196,7 @@ function planLines(args: CompareArgs, taskIds: readonly string[], defects: reado
     `Comparison plan (${args.mode === "dry-run" ? "dry run" : args.mode}): ${String(taskIds.length)} tasks x (${String(args.reps)} sequential + ${String(args.reps)} parallel) at ${String(args.parts)} parts = ${String(taskIds.length * args.reps * 2)} runs`,
     `  seats: every seat ${args.seats.provider}, builders on ${args.seats.model}, reviewer on ${args.seats.reviewerModel}`,
     `  sequential run: ${String(seq.builder)} builder turns + ${String(seq.review)} review = ${String(seq.builder + seq.review)} provider turns`,
-    `  parallel run: ${String(par.builder)} builder turns (2 per part, ${String(args.parts)} parts at once) + ${String(par.review)} combined review = ${String(par.builder + par.review)} provider turns`,
+    `  parallel run: ${String(par.builder)} builder turns (1 per part, ${String(args.parts)} parts at once) + ${String(par.review)} combined review = ${String(par.builder + par.review)} provider turns`,
     ...taskIds.map((id) => `  task ${id}${defects.includes(id) ? " (PLANTED defect, hidden checker)" : ""}: ${String(args.reps)} x sequential, ${String(args.reps)} x parallel`),
   ];
   if (!maxPartsAllowed(args.parts)) lines.push(`  NOTE: this OSA build caps build.parallel.maxParts at 2 (plan decision 5: 3 parts only after 2 parts pass), so a ${String(args.parts)}-part run cannot start yet.`);
