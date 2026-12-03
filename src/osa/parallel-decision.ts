@@ -3,9 +3,28 @@
 // the reason, as one plain sentence. Nothing is decided here that a later check would have to undo.
 
 import { planPartSplit, type PartDeclaration } from "../dispatch/part-split.ts";
+import { PART_LETTERS } from "../dispatch/parts-index.ts";
+import type { ProviderId } from "../domain/run.ts";
 import type { ParallelGateCheck } from "./parallel-gate.ts";
 
-const MIN_FREE_SLOTS = 2;
+/**
+ * Why the parts' first turns could not all run at once, or null when they can. No lease is held when a phase is decided (phases run one at a time),
+ * so each provider's limit is free; extra pool providers and fallbacks add nothing.
+ */
+function queueReason(parts: readonly PartDeclaration[], input: ParallelDecisionInput): string | null {
+  const demand = new Map<ProviderId, string[]>();
+  for (const part of parts) {
+    const provider = input.partProviders[PART_LETTERS.indexOf(part.letter)];
+    if (provider === undefined) return `Parallel parts are not used because Part ${part.letter} has no planned provider.`;
+    demand.set(provider, [...(demand.get(provider) ?? []), part.letter]);
+  }
+  for (const [provider, letters] of demand) {
+    const slots = input.limits[provider] ?? 1;
+    if (letters.length <= slots) continue;
+    return `Parallel parts are not used because parts ${letters.join(" and ")} would queue: their first turns all need ${provider}, which has ${String(slots)} slot${slots === 1 ? "" : "s"}.`;
+  }
+  return null;
+}
 
 export interface ParallelDecisionInput {
   readonly phase: number;
@@ -18,8 +37,10 @@ export interface ParallelDecisionInput {
   readonly light: boolean;
   /** True when the phase already has a turn that was built one part at a time (a sequential ledger entry). */
   readonly startedSequentially: boolean;
-  /** The slots that can run builder turns in the pool (reviewer-only providers do not count). See `builderSlotsFor` in pipeline.ts. */
-  readonly freeSlots: number;
+  /** The provider of each part's first turn, by letter index (A = 0), as `partTurnPlan` plans it. */
+  readonly partProviders: readonly ProviderId[];
+  /** The per-provider slot limits the parts scheduler is built with. A provider with no entry has 1, as in the scheduler. */
+  readonly limits: Partial<Record<ProviderId, number>>;
   /** The phase spec's text, which declares each part's files. */
   readonly specMd: string;
   readonly submodules: boolean;
@@ -39,9 +60,10 @@ export function decideParallel(input: ParallelDecisionInput): ParallelDecision {
   if (!input.gate.allowed) return no(`Parallel parts are not used because ${input.gate.reason}.`);
   if (input.light) return no("Parallel parts are not used on a light run.");
   if (input.startedSequentially) return no(`Phase ${String(input.phase)} already started building one part at a time, so it stays sequential.`);
-  if (input.freeSlots < MIN_FREE_SLOTS) return no(`Parallel parts need at least ${String(MIN_FREE_SLOTS)} free provider slots, and the pool has ${String(input.freeSlots)}.`);
   const split = planPartSplit(input.specMd);
   if (!split.parallel) return no(`Parallel parts are not used: ${split.reason}`);
+  const queued = queueReason(split.parts, input);
+  if (queued !== null) return no(queued);
   if (input.submodules) return no("Parallel parts are not used because the repository has submodules.");
   if (!input.worktreeRoot.ok) return no(`Parallel parts are not used: ${input.worktreeRoot.reason}`);
   if (split.parts.length > input.maxParts) return no(`The phase has ${String(split.parts.length)} parts, more than build.parallel.maxParts (${String(input.maxParts)}).`);

@@ -33,7 +33,7 @@ import { MemoryEventSink } from "./events.ts";
 import type { GateIO } from "./lock.ts";
 import { writeParallelGate } from "./parallel-gate.ts";
 import type { ParallelGate } from "./parallel-gate.ts";
-import { builderSlotsFor, phaseStartedSequentially, runOsaCommand } from "./pipeline.ts";
+import { phaseStartedSequentially, runOsaCommand } from "./pipeline.ts";
 import type { OsaCommandOptions, OsaDeps, OsaRunReport } from "./pipeline.ts";
 import { TurnLedgerEntry, upsertTurnLedgerEntry, writeDurably } from "../dispatch/turn-ledger.ts";
 import type { TurnResumeStart } from "../dispatch/turn-resume.ts";
@@ -83,12 +83,12 @@ function git(repo: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...GIT_ENV } }).trim();
 }
 
-function configWith(enabled: boolean, tests: Record<string, unknown>, worktreeRoot?: string): OsaConfig {
+function configWith(enabled: boolean, tests: Record<string, unknown>, worktreeRoot?: string, secondPass?: string): OsaConfig {
   return OsaConfig.parse({
     providers: { pair: ["codex-cli", "claude-code"] },
     agents: { application: false },
     memory: { global: { capture: false, reuse: { enabled: false } } },
-    build: { parallel: { enabled, ...(worktreeRoot !== undefined ? { worktreeRoot } : {}) } },
+    build: { parallel: { enabled, ...(worktreeRoot !== undefined ? { worktreeRoot } : {}), ...(secondPass !== undefined ? { secondPass } : {}) } },
     tests,
   });
 }
@@ -143,6 +143,15 @@ class FakeBuild {
   failReviewer = false;
   haltPart: "a" | "b" | null = null;
   strayFile: string | null = null;
+  /** The first builder turn in this part's worktree ends "blocked", with nothing committed. */
+  blockPart: "a" | "b" | null = null;
+  /** When set, each part's first turn waits until both have started; the times they started are kept. */
+  barrier = false;
+  readonly partStarts = new Map<string, number>();
+  private bothStarted: () => void = () => undefined;
+  private readonly started = new Promise<void>((resolve) => {
+    this.bothStarted = resolve;
+  });
 
   remember(req: TurnRequest): void {
     this.calls.push(req);
@@ -178,6 +187,20 @@ class FakeBuild {
       return ok();
     }
     if (inWorktree && this.strayFile !== null) await writeFile(join(this.repo, this.strayFile), "stray\n", "utf8");
+    if (inWorktree && this.barrier && !this.partStarts.has(letter)) {
+      this.partStarts.set(letter, Date.now());
+      if (this.partStarts.size === 2) this.bothStarted();
+      let timer: NodeJS.Timeout | undefined;
+      const timedOut = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("the other part's turn never started")), 10_000);
+      });
+      await Promise.race([this.started, timedOut]).finally(() => clearTimeout(timer));
+    }
+    if (inWorktree && this.blockPart === letter) {
+      this.blockPart = null;
+      await this.halted(req, head, base, "blocked");
+      return ok();
+    }
     const read: FileRef[] = [];
     for (const rel of ["a-p1.txt", "b-p1.txt"]) {
       if (existsSync(join(dir, rel))) read.push({ path: rel, sha256: await sha256File(join(dir, rel)) });
@@ -188,7 +211,7 @@ class FakeBuild {
   };
 
   /** The hand-over record of a builder that stops by itself: halted, with nothing committed. */
-  private async halted(req: TurnRequest, head: string, read: readonly FileRef[]): Promise<void> {
+  private async halted(req: TurnRequest, head: string, read: readonly FileRef[], status: "halted" | "blocked" = "halted"): Promise<void> {
     const rec: HandoffRecord = {
       schema_version: 1,
       run_id: req.runId,
@@ -203,11 +226,11 @@ class FakeBuild {
       spec_ref: { path: req.specRef.path, sha256: req.specRef.sha256 },
       artifacts_read: [...read],
       artifacts_written: [],
-      status: "halted",
+      status,
       work_done: "the fake builder stopped for the test",
       next_steps: [],
       open_questions: [],
-      halt: { code: "TEST_HALT", message: "the fake builder halted for the test" },
+      halt: status === "halted" ? { code: "TEST_HALT", message: "the fake builder halted for the test" } : null,
     };
     await writeHandoffRecord(handoffPath(req.repoDir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider), rec);
   }
@@ -296,6 +319,8 @@ interface Built {
 interface BuildOptions {
   /** A gate record written into the project's own `.osa/` folder, as an agent could write it: it must have no effect. */
   readonly projectGateText?: string;
+  readonly secondPass?: "never" | "when-blocked" | "always";
+  readonly setup?: (world: FakeBuild) => void;
 }
 
 async function buildWith(spec: string, enabled: boolean, gateRecord: ParallelGate | null, gateText: string | null = null, options: BuildOptions = {}): Promise<Built> {
@@ -303,6 +328,7 @@ async function buildWith(spec: string, enabled: boolean, gateRecord: ParallelGat
   const suite = await fakeSuite();
   const world = new FakeBuild();
   world.repo = repo;
+  options.setup?.(world);
   await setGate(gateRecord, gateText);
   if (options.projectGateText !== undefined) {
     await mkdir(join(repo, ".osa"), { recursive: true });
@@ -316,7 +342,7 @@ async function buildWith(spec: string, enabled: boolean, gateRecord: ParallelGat
     interactive: true,
     runId: RUN_ID,
     buildStamp: STAMP,
-    config: configWith(enabled, { command: suite }, worktreeRoot),
+    config: configWith(enabled, { command: suite }, worktreeRoot, options.secondPass),
     textCall: model.call,
     research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
     trimmer: { trimmer: new NoopTrimmer("noop in tests"), note: null },
@@ -471,23 +497,6 @@ test("a gate record an agent writes into the project's own .osa folder has no ef
   assert.equal((run.events.events.filter((e) => e.event === "parallel_decided")).some((e) => e.data["parallel"] === true), false);
   assert.equal(existsSync(join(run.repo, ".osa", "parallel-gate.json")), true, "the project file is left as the agent wrote it, and is not read");
   assert.equal(existsSync(partsIndexPath(run.repo, RUN_ID)), false);
-});
-
-test("the slots a parallel phase counts are builder slots: a provider pinned to the reviewer role adds none", () => {
-  const config = OsaConfig.parse({
-    providers: {
-      pair: ["codex-cli", "claude-code"],
-      pool: [
-        { provider: "codex-cli", maxConcurrent: 2 },
-        { provider: "claude-code", maxConcurrent: 1 },
-        { provider: "copilot-cli", maxConcurrent: 3 },
-      ],
-      rolePins: { "copilot-cli": "reviewer" },
-    },
-  });
-  assert.equal(builderSlotsFor(config, { pair: ["codex-cli", "claude-code"], seatModels: [null, null] }), 3, "the reviewer-only provider's three slots are not builder slots");
-  const noPin = OsaConfig.parse({ providers: { pair: ["codex-cli", "claude-code"], pool: [{ provider: "codex-cli", maxConcurrent: 2 }, { provider: "claude-code", maxConcurrent: 1 }, { provider: "copilot-cli", maxConcurrent: 3 }] } });
-  assert.equal(builderSlotsFor(noPin, { pair: ["codex-cli", "claude-code"], seatModels: [null, null] }), 6);
 });
 
 /** A repository whose history is `subjects` (empty commits, oldest first). Returns the repository and the commit of each subject. */
@@ -679,3 +688,50 @@ test(
     assert.equal(again.events.names().includes("combine_done"), true);
   },
 );
+
+/** The turns of a build, as `<where> <archetype> <provider>`, sorted so concurrent parts compare the same. */
+function turnsOf(built: Built): string[] {
+  return built.world.calls.map((c) => `${c.repoDir === built.repo ? "main" : c.repoDir.slice(-4)} ${c.archetype} ${c.provider}`).sort();
+}
+
+test("a two-part phase is exactly two builder turns on two different seats, started together, and one review", { timeout: E2E_TEST_MS }, async () => {
+  const built = await buildWith(TWO_PARTS_ONE_PHASE, true, passedGate(), null, {
+    setup: (world) => {
+      world.barrier = true;
+    },
+  });
+  assert.equal(built.report.ok, true, JSON.stringify(built.report.problems));
+  assert.deepEqual(turnsOf(built), ["main reviewer codex-cli", "p1-a executor codex-cli", "p1-b executor claude-code"]);
+  const [a, b] = [built.world.partStarts.get("a"), built.world.partStarts.get("b")];
+  assert.ok(a !== undefined && b !== undefined);
+  assert.ok(Math.abs(a - b) < 2_000, `the parts started ${String(Math.abs(a - b))} ms apart`);
+});
+
+test("only the part whose first turn ended blocked gets a second turn, on the other seat", { timeout: E2E_TEST_MS }, async () => {
+  const built = await buildWith(TWO_PARTS_ONE_PHASE, true, passedGate(), null, {
+    setup: (world) => {
+      world.blockPart = "a";
+    },
+  });
+  assert.equal(built.report.ok, true, JSON.stringify(built.report.problems));
+  assert.deepEqual(turnsOf(built), ["main reviewer codex-cli", "p1-a executor claude-code", "p1-a executor codex-cli", "p1-b executor claude-code"]);
+  const second = built.world.calls.find((c) => c.repoDir.endsWith("p1-a") && c.provider === "claude-code");
+  assert.match(second?.prompt ?? "", /The first turn on Part A ended "blocked"/);
+});
+
+test('with secondPass "never" a blocked part stops the build, and no second turn runs', { timeout: E2E_TEST_MS }, async () => {
+  const built = await buildWith(TWO_PARTS_ONE_PHASE, true, passedGate(), null, {
+    secondPass: "never",
+    setup: (world) => {
+      world.blockPart = "a";
+    },
+  });
+  assert.equal(built.report.ok, false);
+  assert.deepEqual(turnsOf(built), ["p1-a executor codex-cli", "p1-b executor claude-code"]);
+});
+
+test('with secondPass "always" each part runs two turns', { timeout: E2E_TEST_MS }, async () => {
+  const built = await buildWith(TWO_PARTS_ONE_PHASE, true, passedGate(), null, { secondPass: "always" });
+  assert.equal(built.report.ok, true, JSON.stringify(built.report.problems));
+  assert.equal(built.world.calls.filter((c) => c.archetype === "executor").length, 4);
+});

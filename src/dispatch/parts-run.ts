@@ -14,15 +14,15 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, InternalError, LockHeldError, RunCancelledError } from "../domain/errors.ts";
-import { RunConfig } from "../domain/run.ts";
+import { RunConfig, type SecondPass } from "../domain/run.ts";
 import type { EventSink } from "../osa/events.ts";
 import { acquireLockAt, reclaimIfStaleOrThrow, releaseLockAt } from "../util/lock.ts";
 import { partLockPath } from "../util/paths.ts";
 import { currentBranch, isAncestor, revParse } from "../verify/git.ts";
 import { createPartWorktree } from "../verify/worktree.ts";
 import { DEFAULT_INSTALL_TIMEOUT_MS, runInstallStep } from "./install-command.ts";
-import { planTurnSequence } from "./plan.ts";
-import { partName, readPartsIndex, upsertPart, type PartLetter, type PartsIndexEntry } from "./parts-index.ts";
+import { planTurnSequence, type TurnPlan } from "./plan.ts";
+import { PART_LETTERS, partName, readPartsIndex, upsertPart, type PartLetter, type PartsIndexEntry } from "./parts-index.ts";
 import { planPartsResume } from "./turn-resume-parts.ts";
 import { runDispatch, type RunDispatchDeps, type RunResult } from "./run-loop.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
@@ -51,6 +51,8 @@ export interface PartRunInput {
    * only and may change only these files (`partLabel.letter` / `partLabel.files`, read by the run loop). Absent = the turns are not told, as before.
    */
   readonly files?: readonly string[];
+  /** `build.parallel.secondPass` for a part not yet recorded; a recorded part keeps its own. Absent = "when-blocked". */
+  readonly secondPass?: SecondPass;
 }
 
 export interface PartRunDeps {
@@ -96,14 +98,43 @@ function cancelledResult(message: string): RunResult {
   return { ok: false, exitCode: ExitCode.RUN_CANCELLED, turns: [], halt: null, problems: [message], warnings: [] };
 }
 
-function partConfigFor(input: PartRunInput, worktreeDir: string): RunConfig {
+/**
+ * The run config that decides one part's turns, from the phase's template. A light run keeps its one executor and takes no `part_plan`.
+ */
+function partPlanConfig(baseConfig: RunConfig, letter: PartLetter, secondPass: SecondPass): RunConfig {
   return {
-    ...input.baseConfig,
+    ...baseConfig,
+    reviewer_provider: null,
+    builder_only: true,
+    ...(baseConfig.process_level === "light" ? {} : { part_plan: { letter_index: PART_LETTERS.indexOf(letter), second_pass: secondPass } }),
+  };
+}
+
+/** The builder slots of one part. The runner, the parallel decision and the recorded turn plan all take them from here. */
+export function partTurnPlan(baseConfig: RunConfig, letter: PartLetter, secondPass: SecondPass = "when-blocked"): readonly TurnPlan[] {
+  return planTurnSequence(partPlanConfig(baseConfig, letter, secondPass));
+}
+
+/**
+ * Why a stopped or interrupted part cannot follow the turn plan it was recorded with, or null when it can. A part with no recorded plan, or whose
+ * recorded providers are not the ones planned now, is refused rather than guessed at.
+ */
+export function turnPlanProblem(entry: PartsIndexEntry, baseConfig: RunConfig): string | null {
+  const recorded = entry.turn_plan;
+  if (recorded === undefined) {
+    return `Part ${entry.name} is recorded ${entry.state} with no turn plan (it may be from an older OSA version), so it cannot be carried on. Nothing was changed.`;
+  }
+  const now = partTurnPlan(baseConfig, entry.part, recorded.second_pass).map((slot) => slot.provider);
+  if (now.join() === recorded.providers.join()) return null;
+  return `Part ${entry.name} was planned on ${recorded.providers.join(", ")} but would now run on ${now.join(", ")}, so it cannot be carried on. Nothing was changed.`;
+}
+
+function partConfigFor(input: PartRunInput, worktreeDir: string, secondPass: SecondPass): RunConfig {
+  return {
+    ...partPlanConfig(input.baseConfig, input.letter, secondPass),
     repo_dir: worktreeDir,
     run_id: input.phaseRunId,
     ledger_run_id: input.osaRunId,
-    reviewer_provider: null,
-    builder_only: true,
   };
 }
 
@@ -127,6 +158,7 @@ async function isAncestorSafe(dir: string, ancestor: string, descendant: string)
 async function resumeStoppedPart(
   input: PartRunInput,
   name: string,
+  secondPass: SecondPass,
 ): Promise<{ readonly path: string; readonly branch: string; readonly turnResume: TurnResumeStart } | { readonly refused: string; readonly path: string | null; readonly branch: string | null }> {
   const recorded = await registryEntryOf(input.repoDir, input.osaRunId, name);
   const refuse = (why: string) => ({ refused: `${why}. Nothing was changed.`, path: recorded?.path ?? null, branch: recorded?.branch ?? null });
@@ -147,7 +179,7 @@ async function resumeStoppedPart(
     repoDir: input.repoDir,
     osaRunId: input.osaRunId,
     phase: input.phase,
-    parts: [{ name, phaseRunId: input.phaseRunId, branch: recorded.branch, worktreeDir: recorded.path, boundary: input.baseSha, plan: planTurnSequence(partConfigFor(input, recorded.path)) }],
+    parts: [{ name, phaseRunId: input.phaseRunId, branch: recorded.branch, worktreeDir: recorded.path, boundary: input.baseSha, plan: planTurnSequence(partConfigFor(input, recorded.path, secondPass)) }],
   });
   if ("refused" in planned) return { refused: planned.refused, path: recorded.path, branch: recorded.branch };
   const only = planned.parts[0];
@@ -187,6 +219,14 @@ export async function runPart(input: PartRunInput, deps: PartRunDeps = {}): Prom
     return { ...known, state: "failed", reason: `Part ${name} is recorded ${earlier.state}; only a part that stopped or was interrupted is resumed, so it is not run again. Nothing was changed.` };
   }
 
+  if (earlier !== undefined) {
+    const problem = turnPlanProblem(earlier, input.baseConfig);
+    if (problem !== null) {
+      const recorded = await registryEntryOf(input.repoDir, input.osaRunId, name);
+      return { state: "failed", worktreePath: recorded?.path ?? null, branch: recorded?.branch ?? null, runResult: null, reason: problem };
+    }
+  }
+
   const lockPath = partLockPath(input.repoDir, input.osaRunId, name);
   const held = { value: false };
   try {
@@ -202,6 +242,8 @@ export async function runPart(input: PartRunInput, deps: PartRunDeps = {}): Prom
  */
 async function runPartLocked(input: PartRunInput, deps: PartRunDeps, earlier: PartsIndexEntry | undefined, name: string, lockPath: string, held: { value: boolean }): Promise<PartRunResult> {
   const gate = deps.serializeWorktrees ?? runDirectly;
+  // A recorded part follows the mode it was recorded with, never the current config.
+  const secondPass = earlier?.turn_plan?.second_pass ?? input.secondPass ?? "when-blocked";
   const takeLock = async (): Promise<string | null> => {
     const refused = await claimPartLock(input.osaRunId, name, lockPath);
     if (refused === null) held.value = true;
@@ -221,14 +263,14 @@ async function runPartLocked(input: PartRunInput, deps: PartRunDeps, earlier: Pa
     const recorded = await registryEntryOf(input.repoDir, input.osaRunId, name);
     const refusedLock = await takeLock();
     if (refusedLock !== null) return { state: "failed", worktreePath: recorded?.path ?? null, branch: recorded?.branch ?? null, runResult: null, reason: refusedLock };
-    const resumed = await resumeStoppedPart(input, name);
+    const resumed = await resumeStoppedPart(input, name, secondPass);
     if ("refused" in resumed) return { state: "failed", worktreePath: resumed.path, branch: resumed.branch, runResult: null, reason: resumed.refused };
     worktree = resumed;
     turnResume = resumed.turnResume;
   }
 
   const entry = { phase: input.phase, part: input.letter, name, phase_run_id: input.phaseRunId };
-  if (earlier === undefined) await upsertPart(input.repoDir, input.osaRunId, { ...entry, state: "pending", updated_at: new Date().toISOString() });
+  if (earlier === undefined) await upsertPart(input.repoDir, input.osaRunId, { ...entry, state: "pending", updated_at: new Date().toISOString(), turn_plan: { second_pass: secondPass, providers: partTurnPlan(input.baseConfig, input.letter, secondPass).map((slot) => slot.provider) } });
   await upsertPart(input.repoDir, input.osaRunId, { ...entry, state: "running", updated_at: new Date().toISOString() });
 
   // A part interrupted before any of its turns finished may have stopped in the install step, so the install runs again for it.
@@ -244,7 +286,7 @@ async function runPartLocked(input: PartRunInput, deps: PartRunDeps, earlier: Pa
     }
   }
 
-  const partConfig = partConfigFor(input, worktree.path);
+  const partConfig = partConfigFor(input, worktree.path, secondPass);
   const runDispatchFn = deps.runDispatchFn ?? runDispatch;
   const partLabel = input.files !== undefined ? { name, worktree: worktree.path, letter: input.letter, files: input.files } : undefined;
   const withLabel = partLabel === undefined ? deps.dispatchDeps : { ...(deps.dispatchDeps ?? {}), partLabel };

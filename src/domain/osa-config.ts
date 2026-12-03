@@ -3,7 +3,7 @@
 // is a loud error rather than a silently ignored setting. Pure: no I/O (see src/util/config-file.ts).
 
 import { z } from "zod";
-import { ProviderIdSchema, RolePinSchema } from "./run.ts";
+import { ProviderIdSchema, RolePinSchema, SecondPass } from "./run.ts";
 import type { ProviderId, RolePin } from "./run.ts";
 import { UsageError } from "./errors.ts";
 
@@ -340,6 +340,11 @@ const BuildParallelConfig = z.strictObject({
   enabled: z.boolean().default(false),
   /** How many parts may run at once when parallel parts ship (integer 1 to 2 in this version). */
   maxParts: z.number().int().min(1).max(2).default(2),
+  /**
+   * Whether a part gets a second builder turn: "when-blocked" (only after a first turn that ended "blocked"), "never", or "always" (two turns per
+   * part, as before). A part keeps the value it started with.
+   */
+  secondPass: SecondPass.default("when-blocked"),
   /** Absolute directory for part worktrees. Absent = the default root under the user temp directory. */
   worktreeRoot: z.string().min(1).refine((p) => ABSOLUTE_PATH.test(p), { message: "worktreeRoot must be an absolute path" }).optional(),
   /**

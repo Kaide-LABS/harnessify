@@ -1070,7 +1070,8 @@ test("parts: the turn rules in the context lose the first-agent/second-agent lin
     const out = withContext(position, { letter: "A", files: PART_FILES }, TURN_RULES);
     assert.ok(!out.includes("one of two coding agents"), position);
     assert.ok(!/first agent's and Part B the second's/.test(out), position);
-    assert.ok(out.includes("this worktree builds one part of the phase, in two builder turns"), position);
+    assert.ok(out.includes("this worktree builds one part of the phase, while other builders"), position);
+    assert.ok(!out.includes("in two builder turns,"), position);
     assert.ok(!out.includes("Part B"), `${position}: Part B is never named`);
     assert.ok(out.includes("Every coding agent must finish with at least one real commit"), position);
     assert.ok(out.includes("Never edit the locked PRD or its lock record"), position);
@@ -1185,3 +1186,34 @@ test("no part: the run_id line is the unchanged generic wording even when the ru
   assert.equal(withId, without);
   assert.ok(!withId.includes(PART_RUN_ID));
 });
+
+test("parts: unless the part always has two turns, the first builder is told to build all of it and nothing of a second turn", () => {
+  for (const secondPass of ["never", "when-blocked"] as const) {
+    const out = partPromptWithPass("first", secondPass);
+    assert.ok(out.includes("this worktree builds Part A of the spec ONLY"), secondPass);
+    assert.ok(out.includes("Build all of Part A, including its tests."), secondPass);
+    assert.ok(out.includes('status: "completed" means that Part A'), secondPass);
+    assert.ok(!/two builder turns|second turn|whichever turn you are/i.test(out), secondPass);
+  }
+  assert.ok(partPromptWithPass("first", "always").includes("You are the first of the two builder turns in this worktree"));
+});
+
+test('parts: a second turn reached after "blocked" is told so and that it must finish the part', () => {
+  const out = partPromptWithPass("second", "when-blocked");
+  assert.ok(out.includes('The first turn on Part A ended "blocked"'));
+  assert.ok(out.includes("you must finish Part A"));
+  assert.ok(partPromptWithPass("second", "always").includes("You are the second of the two builder turns in this worktree."));
+});
+
+function partPromptWithPass(position: "first" | "second", secondPass: "never" | "when-blocked" | "always"): string {
+  return buildExecutorPrompt({
+    role: "executor",
+    specRepoRelPath: "PHASE_1_SPEC.md",
+    handoffAbsPath: "/repo/handoff.json",
+    babyPrdRepoRelPath: BABY_PRD_REPO_REL_PATH,
+    contextRepoRelPath: CONTEXT_REPO_REL_PATH,
+    priorRecord: position === "first" ? null : priorRecord(),
+    retryNote: null,
+    builder: { position, partSplit: true, part: { letter: "A", files: ["src/a.ts"], secondPass } },
+  });
+}

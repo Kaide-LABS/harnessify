@@ -221,3 +221,42 @@ test("planTurnSequence reviewer_only absent or false: the same plan as before, f
 test("planTurnSequence refuses reviewer_only together with builder_only", () => {
   assert.throws(() => planTurnSequence(baseConfig({ reviewer_only: true, builder_only: true })), InternalError);
 });
+
+// ---- part_plan: one part of a phase built in parts ----
+
+type PartPlanOf = NonNullable<RunConfig["part_plan"]>;
+
+function partPlan(letter_index: number, second_pass: PartPlanOf["second_pass"], over: Partial<RunConfig> = {}) {
+  return planTurnSequence(baseConfig({ builder_only: true, part_plan: { letter_index, second_pass }, ...over }));
+}
+
+test("part_plan: the three second-pass modes, with the first seat picked by the letter index", () => {
+  const first = { archetype: "executor", provider: "claude-code", reviewerReviewedOwnWork: false };
+  const second = { archetype: "executor", provider: "codex-cli", reviewerReviewedOwnWork: false };
+  assert.deepStrictEqual(partPlan(0, "never"), [first]);
+  assert.deepStrictEqual(partPlan(0, "when-blocked"), [first, { ...second, onlyWhenBlocked: true }]);
+  assert.deepStrictEqual(partPlan(0, "always"), [first, second]);
+  assert.deepStrictEqual(partPlan(1, "when-blocked"), [second, { ...first, onlyWhenBlocked: true }]);
+});
+
+test("part_plan: letters wrap round the building seats", () => {
+  assert.deepStrictEqual([0, 1, 2, 3].map((i) => partPlan(i, "never")[0]?.provider), ["claude-code", "codex-cli", "claude-code", "codex-cli"]);
+});
+
+test("part_plan: a seat pinned reviewer is not a building seat, so one seat takes every slot", () => {
+  for (const index of [0, 1]) {
+    assert.deepStrictEqual(partPlan(index, "when-blocked", { role_pins: { "claude-code": "reviewer" } }).map((s) => s.provider), ["codex-cli", "codex-cli"]);
+  }
+});
+
+test("part_plan: the same provider on two models keeps each seat's model", () => {
+  const over: Partial<RunConfig> = { executor_providers: ["claude-code", "claude-code"], seat_models: ["m1", "m2"] };
+  assert.deepStrictEqual(partPlan(1, "always", over).map((s) => s.model), ["m2", "m1"]);
+  assert.deepStrictEqual(partPlan(1, "always", { ...over, builder_model: "b" }).map((s) => s.model), ["b", "b"]);
+});
+
+test("part_plan is refused without builder_only or on a light run", () => {
+  const part_plan: PartPlanOf = { letter_index: 0, second_pass: "never" };
+  assert.throws(() => planTurnSequence(baseConfig({ part_plan })), InternalError);
+  assert.throws(() => planTurnSequence(baseConfig({ part_plan, builder_only: true, process_level: "light" })), InternalError);
+});

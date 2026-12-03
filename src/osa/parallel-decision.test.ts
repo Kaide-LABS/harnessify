@@ -24,7 +24,8 @@ function passing(over: Partial<ParallelDecisionInput> = {}): ParallelDecisionInp
     gate: { allowed: true },
     light: false,
     startedSequentially: false,
-    freeSlots: 2,
+    partProviders: ["claude-code", "codex-cli"],
+    limits: { "claude-code": 1, "codex-cli": 1 },
     specMd: SPEC,
     submodules: false,
     worktreeRoot: { ok: true },
@@ -70,8 +71,25 @@ test("a phase that already started one part at a time stays sequential", () => {
   assert.equal(refusedReason(passing({ startedSequentially: true })), "Phase 1 already started building one part at a time, so it stays sequential.");
 });
 
-test("a pool with one free slot cannot build two parts at once", () => {
-  assert.equal(refusedReason(passing({ freeSlots: 1 })), "Parallel parts need at least 2 free provider slots, and the pool has 1.");
+/** Both parts' first turns on one provider. */
+const ONE_PROVIDER: Partial<ParallelDecisionInput> = { partProviders: ["codex-cli", "codex-cli"], limits: { "codex-cli": 1 } };
+const QUEUE_REASON = "Parallel parts are not used because parts A and B would queue: their first turns all need codex-cli, which has 1 slot.";
+
+test("two parts that need the same provider with one slot would queue, so the phase stays sequential", () => {
+  assert.equal(refusedReason(passing(ONE_PROVIDER)), QUEUE_REASON);
+});
+
+test("the same provider with two slots holds both parts at once", () => {
+  assert.equal(decideParallel(passing({ ...ONE_PROVIDER, limits: { "codex-cli": 2 } })).parallel, true);
+});
+
+test("a provider with no limit entry counts as one slot, and distinct providers need no entry", () => {
+  assert.equal(refusedReason(passing({ ...ONE_PROVIDER, limits: {} })), QUEUE_REASON);
+  assert.equal(decideParallel(passing({ limits: {} })).parallel, true);
+});
+
+test("slots of providers no first turn uses add nothing: a large pool does not help a needed provider at one slot", () => {
+  assert.equal(refusedReason(passing({ ...ONE_PROVIDER, limits: { "codex-cli": 1, "claude-code": 8, "copilot-cli": 8 } })), QUEUE_REASON);
 });
 
 test("a part that declares no files cannot be built in parts", () => {
@@ -111,9 +129,9 @@ test("more parts than build.parallel.maxParts gives a sequential decision", () =
 });
 
 test("the checks run in the order of section 3: the first failing check gives the reason", () => {
-  assert.equal(refusedReason(passing({ setting: false, light: true, freeSlots: 0 })), "Parallel parts are switched off in the configuration.");
-  assert.equal(refusedReason(passing({ light: true, freeSlots: 0 })), "Parallel parts are not used on a light run.");
-  assert.equal(refusedReason(passing({ freeSlots: 0, submodules: true })), "Parallel parts need at least 2 free provider slots, and the pool has 0.");
+  assert.equal(refusedReason(passing({ ...ONE_PROVIDER, setting: false, light: true })), "Parallel parts are switched off in the configuration.");
+  assert.equal(refusedReason(passing({ ...ONE_PROVIDER, light: true })), "Parallel parts are not used on a light run.");
+  assert.equal(refusedReason(passing({ ...ONE_PROVIDER, submodules: true })), QUEUE_REASON);
 });
 
 const NO_FILES_FOR_B = SPEC.replace("Files: src/b.ts", "");
@@ -126,10 +144,10 @@ const CHECKS: readonly { readonly name: string; readonly fail: Partial<ParallelD
   { name: "gate", fail: { gate: { allowed: false, reason: "the parallel-parts gate has not been passed" } }, reason: /^Parallel parts are not used because the parallel-parts gate has not been passed\.$/ },
   { name: "light", fail: { light: true }, reason: /^Parallel parts are not used on a light run\.$/ },
   { name: "started sequentially", fail: { startedSequentially: true }, reason: /^Phase 1 already started building one part at a time, so it stays sequential\.$/ },
-  { name: "pool slots", fail: { freeSlots: 1 }, reason: /^Parallel parts need at least 2 free provider slots, and the pool has 1\.$/ },
   { name: "declared files", fail: { specMd: NO_FILES_FOR_B }, reason: /^Parallel parts are not used: Part B has no 'Files:' line/ },
   { name: "overlap", fail: { specMd: OVERLAP }, reason: /^Parallel parts are not used: Parts A and B overlap/ },
   { name: "shared files", fail: { specMd: SHARED }, reason: /^Parallel parts are not used: Part B names a shared file/ },
+  { name: "queueing", fail: ONE_PROVIDER, reason: /^Parallel parts are not used because parts A and B would queue/ },
   { name: "submodules", fail: { submodules: true }, reason: /^Parallel parts are not used because the repository has submodules\.$/ },
   { name: "worktree root", fail: { worktreeRoot: { ok: false, reason: "The worktree root /x is inside the main working tree." } }, reason: /^Parallel parts are not used: The worktree root \/x/ },
   { name: "maxParts", fail: { maxParts: 1 }, reason: /^The phase has 2 parts, more than build\.parallel\.maxParts \(1\)\.$/ },

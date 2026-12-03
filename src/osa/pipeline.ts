@@ -35,6 +35,8 @@ import { readHandoffRecord } from "../domain/relay.ts";
 import { repositoryHasSubmodules, resolveWorktreeRoot, type RootResolution } from "../verify/worktree.ts";
 import { GATE_NOT_PASSED, checkParallelGate, runningBuildStamp } from "./parallel-gate.ts";
 import type { ParallelGateCheck } from "./parallel-gate.ts";
+import { PART_LETTERS } from "../dispatch/parts-index.ts";
+import { partTurnPlan } from "../dispatch/parts-run.ts";
 import { decideParallel } from "./parallel-decision.ts";
 import type { ParallelDecision } from "./parallel-decision.ts";
 import { reviewAttemptRunIds, runParallelPhase } from "./parallel-phase.ts";
@@ -449,14 +451,6 @@ export function schedulerLimitsFor(config: OsaConfig, plan: SeatChoice): Partial
   const limits: Partial<Record<ProviderId, number>> = {};
   for (const seat of resolvePool(config, plan)) limits[seat.provider] = seat.maxConcurrent;
   return limits;
-}
-
-/**
- * The slots of the pool that can run BUILDER turns: each pool provider's `maxConcurrent`, except a provider pinned to the reviewer role, whose slots
- * only ever run reviews. A parallel phase needs builder slots, so only these count.
- */
-export function builderSlotsFor(config: OsaConfig, plan: SeatChoice): number {
-  return resolvePool(config, plan).reduce((n, seat) => n + (config.providers.rolePins?.[seat.provider] === "reviewer" ? 0 : seat.maxConcurrent), 0);
 }
 
 /** The run id the combine record of a phase built in parts carries, or null when the phase has no combine record. */
@@ -2040,7 +2034,6 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   let parallelReasonWarned = parallelStartup !== null;
   const sequentialDispatch = deps.drive?.runDispatchFn ?? runDispatch;
   const gateForPhases: ParallelGateCheck = parallelGate ?? { allowed: false, reason: GATE_NOT_PASSED };
-  const builderSlots = parallelEnabled ? builderSlotsFor(config, seatPlan) : 0;
   const worktreeRootOf = (record: boolean): Promise<RootResolution> =>
     resolveWorktreeRoot({ repoDir: opts.repoDir, runId, ...(config.build.parallel.worktreeRoot !== undefined ? { configuredRoot: config.build.parallel.worktreeRoot } : {}), record }).catch((err: unknown) => ({
       ok: false as const,
@@ -2057,7 +2050,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       gate: gateForPhases,
       light: processLevel === "light" || carriedFrom === "light",
       startedSequentially: inParts ? false : await phaseStartedSequentially(opts.repoDir, runId, phase, phaseDeps?.turnResume),
-      freeSlots: builderSlots,
+      partProviders: PART_LETTERS.map((letter) => partTurnPlan(runConfig, letter, config.build.parallel.secondPass)[0]?.provider as ProviderId),
+      limits,
       specMd: await readFile(repoRelToAbs(opts.repoDir, runConfig.spec_path), "utf8").catch(() => ""),
       submodules: await repositoryHasSubmodules(opts.repoDir).catch(() => true),
       worktreeRoot: root.ok ? { ok: true } : { ok: false, reason: root.reason },
@@ -2092,6 +2086,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         worktreeRoot: recorded.root,
         limits,
         fallback: config.providers.fallback,
+        secondPass: config.build.parallel.secondPass,
         ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
         partDeps,
         review: { suiteGate, dispatchDeps: reviewDeps },

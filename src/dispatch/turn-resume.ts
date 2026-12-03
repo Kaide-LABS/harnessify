@@ -353,6 +353,8 @@ export async function planTurnResumeFromRunEntries(input: {
   let unfinishedSlot: number | null = null;
   let unfinishedPurpose: "fix" | "spec_fix" | null = null;
   for (let slotIndex = 0; slotIndex < plan.length; slotIndex++) {
+    // A part's conditional second slot is nothing to run unless the record before it ended "blocked" (the run loop's own rule).
+    if (plan[slotIndex]?.onlyWhenBlocked === true && completed.at(-1)?.record.status !== "blocked") continue;
     // The bounded fix turn after a failing test run (`purpose: "fix"`) is another attempt of the slot, checked against the slot's own accepted record
     // rather than the previous slot's, so it is set apart: the slot's accepted record is its newest ordinary attempt, and a finished fix turn
     // on top of it becomes the record the next slot carries on from.
@@ -405,6 +407,17 @@ export async function planTurnResumeFromRunEntries(input: {
       unfinishedSlot = slotIndex;
       break;
     }
+  }
+
+  // A conditional slot can have turns only on top of a "blocked" record: otherwise the ledger does not match how the plan runs.
+  for (const [slotIndex, planned] of plan.entries()) {
+    if (planned.onlyWhenBlocked !== true || !bySlot.has(slotIndex)) continue;
+    if (completed.find((c) => c.slotIndex === slotIndex - 1)?.record.status === "blocked") continue;
+    return {
+      refused:
+        `The build-turn ledger has turn ${String(slotIndex + 1)} of phase ${String(phase)}, which runs only after a "blocked" turn ${String(slotIndex)}, but no such blocked record is there, ` +
+        "so OSA cannot tell where to carry on. Nothing was changed.",
+    };
   }
 
   if (unfinishedSlot !== null) {

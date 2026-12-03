@@ -19,17 +19,18 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { ExitCode, RunCancelledError } from "../domain/errors.ts";
 import { readHandoffRecord, type HandoffRecord } from "../domain/relay.ts";
-import type { ProviderId, RunConfig } from "../domain/run.ts";
+import type { ProviderId, RunConfig, SecondPass } from "../domain/run.ts";
 import type { EventSink } from "./events.ts";
 import type { PhaseSuiteGate } from "../dispatch/suite-gate-types.ts";
 import { abortMerge, checkParts, combineParts, mergeInProgress, type CombineDeps, type CombinePart } from "../dispatch/parts-combine.ts";
 import { commitCombine, copyPartRecords, neutralCommitProblem, restoreCombineSidecar, sealCombineSeed, writeCombineRecord, type CombineRecordPart } from "../dispatch/combine-record.ts";
 import type { PartDeclaration } from "../dispatch/part-split.ts";
 import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
+import { turnPlanProblem } from "../dispatch/parts-run.ts";
 import { runParts, type PartsRunPart, type PartsRunResult } from "../dispatch/parts-swarm.ts";
 import { runCombinedReview } from "../dispatch/parts-review.ts";
 import type { RunDispatchDeps, RunResult, TurnAttemptSummary } from "../dispatch/run-loop.ts";
-import { writeDurably } from "../dispatch/turn-ledger.ts";
+import { readTurnLedger, writeDurably } from "../dispatch/turn-ledger.ts";
 import { readWorktreeRegistry, type WorktreeEntry } from "../dispatch/worktree-registry.ts";
 import { currentRunCancelled, currentRunSignal, runProcess } from "../util/exec.ts";
 import { combinePath, combineReviewPath } from "../util/paths.ts";
@@ -50,6 +51,8 @@ export interface ParallelPhaseInput {
   readonly fallback?: "off" | "auto";
   /** `build.parallel.installCommand`, if set. */
   readonly installCommand?: readonly string[];
+  /** `build.parallel.secondPass`. Absent = "when-blocked". A part already recorded keeps its own. */
+  readonly secondPass?: SecondPass;
   /** Dispatch deps for part turns. The parts runner sets the suite gate, scheduler, cap, fallback and label itself. */
   readonly partDeps: Omit<RunDispatchDeps, "suiteGate" | "scheduler" | "maxRunTokens" | "fallback" | "partLabel">;
   /** Dispatch deps for the combined review, with the phase's suite gate. */
@@ -254,6 +257,12 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   const known = await partRunIds(input);
   if (typeof known === "string") return stop(known, ExitCode.STAGE_FAILED, []);
   const ids = known.parts;
+  // Every unfinished part is checked against its recorded turn plan before ANY part starts, so a refusal changes nothing.
+  for (const entry of (await readPartsIndex(input.repoDir, input.osaRunId))?.entries ?? []) {
+    if (entry.phase !== phase || (entry.state !== "stopped" && entry.state !== "running" && entry.state !== "pending")) continue;
+    const problem = turnPlanProblem(entry, input.runConfig);
+    if (problem !== null) return stop(problem, ExitCode.STAGE_FAILED, []);
+  }
   const names = ids.map((p) => partName(phase, p.letter));
   const stored = await storedCombine(input.repoDir, input.osaRunId, phase);
   if (typeof stored === "string") return stop(stored, ExitCode.STAGE_FAILED, []);
@@ -286,6 +295,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
       worktreeRoot: input.worktreeRoot,
       parts: ids,
       ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
+      ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
     },
     {
       limits: input.limits,
@@ -331,7 +341,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
 
   const attempt = await startReviewAttempt(input, record);
   if ("refused" in attempt) return stop(attempt.refused, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
-  const extraWriterProviders = [...new Set(partTurns.filter((t) => t.archetype === "executor").map((t) => t.provider))];
+  const extraWriterProviders = await partWriterProviders(input.osaRunId, built, ids, partTurns);
   let review: Awaited<ReturnType<typeof runCombinedReview>>;
   try {
     review = await (deps.runCombinedReviewFn ?? runCombinedReview)(
@@ -356,6 +366,23 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   const warnings = [...partWarnings, ...(review.review?.warnings ?? [])];
   if (review.ok && review.review !== null) return { ...review.review, turns, warnings };
   return stop(review.reason ?? "The combined review did not pass.", haltCode(review.review?.exitCode ?? ExitCode.RUN_HALTED), turns, warnings);
+}
+
+/**
+ * The providers that wrote the parts: this run's builder turns, and every builder attempt each part's own ledger holds. A part built in an earlier
+ * run has no turns in this one, and with one turn per part its writer would otherwise be missed. An unreadable ledger adds nothing.
+ */
+async function partWriterProviders(osaRunId: string, built: PartsRunResult, ids: readonly PartsRunPart[], partTurns: readonly TurnAttemptSummary[]): Promise<ProviderId[]> {
+  const writers = new Set<ProviderId>(partTurns.filter((t) => t.archetype === "executor").map((t) => t.provider));
+  for (const part of built.parts) {
+    if (part.worktreePath === null) continue;
+    const phaseRunId = ids.find((p) => p.letter === part.letter)?.phaseRunId;
+    const ledger = await readTurnLedger(part.worktreePath, osaRunId).catch(() => null);
+    for (const entry of ledger?.entries ?? []) {
+      if (entry.phase_run_id === phaseRunId && entry.archetype === "executor") writers.add(entry.provider);
+    }
+  }
+  return [...writers];
 }
 
 type CombineOutcome = { readonly record: HandoffRecord } | { readonly stop: string };

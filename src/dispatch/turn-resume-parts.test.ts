@@ -556,3 +556,88 @@ test("a fifth part of a phase is refused, whichever part it would be", { timeout
   const [a, b, c, d] = [await addLane(f, 0), await addLane(f, 1), await addLane(f, 2), await addLane(f, 3)] as const;
   assert.match(refusedBy(await planParts(f, [a, b, c, d, { ...a, name: "p1-e", runId: OTHER_RUN }])), /1 to 4 parts; 5 were given/);
 });
+
+// ---- one planned turn, and a second one only after "blocked" ----
+
+const ONE_TURN: readonly TurnPlan[] = [{ archetype: "executor", provider: "claude-code", reviewerReviewedOwnWork: false }];
+const WHEN_BLOCKED: readonly TurnPlan[] = [...ONE_TURN, { archetype: "executor", provider: "claude-code", reviewerReviewedOwnWork: false, onlyWhenBlocked: true }];
+
+function planWith(f: Fixture, lanes: readonly Lane[], plan: readonly TurnPlan[]): Promise<PartsResumePlan> {
+  return planPartsResume({
+    repoDir: f.repo,
+    osaRunId: OSA_RUN,
+    phase: 1,
+    parts: lanes.map((lane) => ({ name: lane.name as string, phaseRunId: lane.runId, branch: lane.branch as string, worktreeDir: lane.dir, boundary: f.base, plan })),
+  });
+}
+
+/** A first turn that ended "blocked" after committing `file`: a failed entry with a blocked record. */
+async function blockTurn(f: Fixture, lane: Lane, file: string): Promise<string> {
+  const head = await commitIn(lane.dir, file);
+  const ref: FileRef = { path: file, sha256: await sha256File(join(lane.dir, file)) };
+  const record = recordOf(f, lane, { turn: 0, provider: "claude-code", headBefore: f.base, headAfter: head, read: [], written: [ref] });
+  await writeHandoffRecord(handoffPath(lane.dir, lane.runId, 1, 0, "executor", "claude-code"), { ...record, status: "blocked" });
+  await writeEntry(f, lane, entryOf(lane, { turn: 0, slot: 0, headBefore: f.base, state: "failed", failureKind: "blocked", headAfter: head, commits: [head] }));
+  return head;
+}
+
+for (const plan of [ONE_TURN, WHEN_BLOCKED]) {
+  test(`a part's one turn, interrupted before or after a commit, reopens at slot 0 (${String(plan.length)} slot plan)`, { timeout: 20_000 }, async () => {
+    const f = await fixture();
+    const a = await addPart(f, 0);
+    const b = await addPart(f, 1);
+    await startTurn(f, a, { turn: 0, slot: 0, headBefore: f.base });
+    await stallTurn(f, b, { turn: 0, slot: 0, headBefore: f.base, file: "b0.txt" });
+    const [pa, pb] = asParts(await planWith(f, [a, b], plan));
+    for (const part of [pa, pb]) {
+      assert.equal(part?.plan.unfinished?.slotIndex, 0);
+      assert.deepStrictEqual(part?.plan.unfinished?.reopen, { id: UUID, mode: "reopen" });
+      assert.deepStrictEqual(part?.plan.completed, []);
+    }
+    assert.equal(pa?.plan.cutOff, undefined);
+    assert.deepStrictEqual(pb?.plan.cutOff?.unproven, []);
+  });
+
+  test(`a part whose first turn completed has nothing left to run (${String(plan.length)} slot plan)`, { timeout: 20_000 }, async () => {
+    const f = await fixture();
+    const a = await addPart(f, 0);
+    await finishTurn(f, a, { turn: 0, slot: 0, headBefore: f.base, file: "a0.txt" });
+    const [pa] = asParts(await planWith(f, [a], plan));
+    assert.equal(pa?.plan.unfinished, null);
+    assert.deepStrictEqual(pa?.plan.completed.map((c) => c.slotIndex), [0]);
+  });
+}
+
+test("blocked, then stopped before the second turn: the second slot is the unfinished one", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const a = await addPart(f, 0);
+  await blockTurn(f, a, "a0.txt");
+  const [pa] = asParts(await planWith(f, [a], WHEN_BLOCKED));
+  assert.equal(pa?.plan.unfinished?.slotIndex, 1);
+  assert.equal(pa?.plan.unfinished?.lastAttempt, null);
+  assert.equal(pa?.plan.completed[0]?.record.status, "blocked");
+});
+
+test("an interrupted second turn reopens at slot 1", { timeout: 20_000 }, async () => {
+  const f = await fixture();
+  const a = await addPart(f, 0);
+  const head = await blockTurn(f, a, "a0.txt");
+  await startTurn(f, a, { turn: 1, slot: 1, headBefore: head });
+  const [pa] = asParts(await planWith(f, [a], WHEN_BLOCKED));
+  assert.equal(pa?.plan.unfinished?.slotIndex, 1);
+  assert.equal(pa?.plan.unfinished?.lastAttempt?.turn_index, 1);
+});
+
+test("second-slot turns without a blocked first record are refused, and nothing is changed", { timeout: 20_000 }, async () => {
+  for (const firstCompleted of [true, false]) {
+    const f = await fixture();
+    const a = await addPart(f, 0);
+    let head = f.base;
+    if (firstCompleted) head = (await finishTurn(f, a, { turn: 0, slot: 0, headBefore: f.base, file: "a0.txt" })).head;
+    else await startTurn(f, a, { turn: 0, slot: 0, headBefore: f.base });
+    await startTurn(f, a, { turn: 1, slot: 1, headBefore: head });
+    const before = await snapshot(f, [a]);
+    assert.match(refusedBy(await planWith(f, [a], WHEN_BLOCKED)), /runs only after a "blocked" turn 1/);
+    assert.equal(await snapshot(f, [a]), before, "nothing was changed");
+  }
+});

@@ -10,6 +10,7 @@ import { RELAY_SCHEMA_VERSION } from "../domain/relay.ts";
 import { getRole } from "../domain/roles.ts";
 import { PROVIDER_IDS } from "../domain/run.ts";
 import { MODEL_TIERS } from "../domain/tiers.ts";
+import type { SecondPass } from "../domain/run.ts";
 import { forPartWorktree } from "./turn-rules-lines.ts";
 
 function quotedList(values: readonly string[]): string {
@@ -142,6 +143,8 @@ export interface BuilderAssignment {
 export interface BuilderPart {
   readonly letter: string;
   readonly files: readonly string[];
+  /** The part's second-pass mode. Absent or "always" = two builder turns, worded as such. */
+  readonly secondPass?: SecondPass;
 }
 
 /** Parameters for {@link buildProtocolInstructions}. */
@@ -200,8 +203,9 @@ function cleanPath(raw: string): string {
 }
 
 /**
- * SW5 parts: the paragraph of a builder turn in a part's worktree. It is the same for both builder turns of the worktree except for the line that
- * says which turn it is: both build the one part, and neither is ever told it is "the second builder, so Part B". The context file's two-agent turn
+ * SW5 parts: the paragraph of a builder turn in a part's worktree. It is the same for every builder turn of the worktree except for the line that
+ * says what this turn is: each builds the one part, and none is ever told it is "the second builder, so Part B". Unless the part always has two
+ * turns, the first is not told another may follow, and a second one is only reached after a "blocked" first turn. The context file's two-agent turn
  * rule is swapped out of the prompt (`forPartWorktree`); the last sentence covers a context file whose rule was customized and so was not swapped.
  */
 function partWorktreeParagraph(part: BuilderPart, position: "first" | "second"): string {
@@ -211,14 +215,18 @@ function partWorktreeParagraph(part: BuilderPart, position: "first" | "second"):
     files.length > 0
       ? ` You may create or change ONLY these files, or files inside these folders: ${files.join(", ")}. Do not touch any other file (apart from the hand-over record you write for OSA): a change outside them makes this part fail the combine check.`
       : "";
-  const turn =
-    position === "first"
+  const twoTurns = part.secondPass === undefined || part.secondPass === "always";
+  const turn = !twoTurns
+    ? position === "first"
+      ? `Build all of Part ${L}, including its tests.`
+      : `The first turn on Part ${L} ended "blocked": your job is to continue its real work on Part ${L}, not to restart it, and you must finish Part ${L}. Do NOT start any other part.`
+    : position === "first"
       ? `You are the first of the two builder turns in this worktree: build Part ${L}.`
       : `You are the second of the two builder turns in this worktree. The first turn has already worked on Part ${L}: your job is to continue its real work on Part ${L}, not to restart it. Finish what is still undone, fix what is wrong, and add the tests or documentation Part ${L} still needs. Do NOT start any other part.`;
   return (
     `Your place in this phase: this worktree builds Part ${L} of the spec ONLY (the "## Part ${L}" section), and every builder turn in it, yours included, works on Part ${L} and nothing else. ${turn}${filesSentence} ` +
     `The other parts' sections of the spec belong to other builders in other worktrees: do not build them, even if the spec lists them, and do not touch their files. ` +
-    `If anything in your context describes a build by two agents in sequence with the parts split between them, ignore that here: Part ${L} is your part, whichever turn you are.`
+    `If anything in your context describes a build by two agents in sequence with the parts split between them, ignore that here: Part ${L} is your part${twoTurns ? ", whichever turn you are" : ""}.`
   );
 }
 

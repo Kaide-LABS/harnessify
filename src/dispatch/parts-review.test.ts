@@ -490,3 +490,24 @@ test("runCombinedReview passes extraWriterProviders on: a reviewer whose provide
     await cleanup(f.dir);
   }
 });
+
+test("one-turn parts written by two providers: the review runs once, and either writer reviewing is warned", async () => {
+  const f = await mergedRepo();
+  try {
+    const order: string[] = [];
+    const claude = new RecordingFakeAdapter("claude-code");
+    const result = await runCombinedReview(input(f, { extraWriterProviders: ["claude-code", "codex-cli"] }), {
+      suiteGate: suiteGate(f.dir, order, () => passed(f.merge)),
+      dispatchDeps: {
+        adapters: { "claude-code": claude },
+        runProcessFn: scripted(order, [{ name: "review", run: () => reviewerWrites(f, f.parts, 0, 1) }]),
+        preflightFn: fakeHealthyPreflight,
+      },
+    });
+    assert.equal(result.ok, true, result.reason ?? "");
+    assert.equal(claude.seenRequests.length, 1);
+    assert.ok(result.review?.warnings.some((w) => w.includes("is reviewing its own prior work")));
+  } finally {
+    await cleanup(f.dir);
+  }
+});

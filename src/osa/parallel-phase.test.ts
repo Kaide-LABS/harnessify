@@ -19,7 +19,7 @@ import type { TurnAttemptSummary } from "../dispatch/run-loop.ts";
 import { createPartWorktree } from "../verify/worktree.ts";
 import { runCancelScope } from "../util/exec.ts";
 import { sha256String } from "../util/hash.ts";
-import { combineHashPath, combinePath, combineReviewPath, handoffPath, worktreeRegistryPath } from "../util/paths.ts";
+import { partsIndexPath, combineHashPath, combinePath, combineReviewPath, handoffPath, worktreeRegistryPath } from "../util/paths.ts";
 import type { PhaseSuiteGate } from "../dispatch/suite-gate-types.ts";
 import { MemoryEventSink } from "./events.ts";
 import { runParallelPhase, skipHandoffCommits, type ParallelPhaseDeps, type ParallelPhaseInput } from "./parallel-phase.ts";
@@ -337,8 +337,8 @@ test("resume: the parts keep their phase run ids, and a stored combine record is
   const f = fakes();
   const ids = new Map<PartLetter, string>();
   const first = input(h, new MemoryEventSink(OSA_RUN), {}, f, ids);
-  await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "A", name: partName(1, "A"), phase_run_id: "9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a", state: "pending", updated_at: "2026-12-01T10:00:00.000Z" });
-  await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "B", name: partName(1, "B"), phase_run_id: "8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b", state: "pending", updated_at: "2026-12-01T10:00:00.000Z" });
+  await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "A", name: partName(1, "A"), phase_run_id: "9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a", state: "pending", turn_plan: { second_pass: "when-blocked", providers: ["codex-cli", "claude-code"] }, updated_at: "2026-12-01T10:00:00.000Z" });
+  await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "B", name: partName(1, "B"), phase_run_id: "8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b", state: "pending", turn_plan: { second_pass: "when-blocked", providers: ["claude-code", "codex-cli"] }, updated_at: "2026-12-01T10:00:00.000Z" });
   const stopped = await runParallelPhase(first.input, { ...first.deps, runCombinedReviewFn: async () => ({ ok: false, suite: null, fixTurnUsed: false, review: null, reason: "stopped for the test" }) });
   assert.equal(stopped.ok, false);
   const storedIds = [...ids.values()];
@@ -516,8 +516,8 @@ const PIN_B = "8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b";
 
 /** Fixes the part run ids in the parts index, so a resume in the same repository finds the records the parts wrote. */
 async function pinPartIds(h: Harness): Promise<void> {
-  await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "A", name: partName(1, "A"), phase_run_id: PIN_A, state: "pending", updated_at: "2026-12-01T10:00:00.000Z" });
-  await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "B", name: partName(1, "B"), phase_run_id: PIN_B, state: "pending", updated_at: "2026-12-01T10:00:00.000Z" });
+  await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "A", name: partName(1, "A"), phase_run_id: PIN_A, state: "pending", turn_plan: { second_pass: "when-blocked", providers: ["codex-cli", "claude-code"] }, updated_at: "2026-12-01T10:00:00.000Z" });
+  await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "B", name: partName(1, "B"), phase_run_id: PIN_B, state: "pending", turn_plan: { second_pass: "when-blocked", providers: ["claude-code", "codex-cli"] }, updated_at: "2026-12-01T10:00:00.000Z" });
 }
 
 test("a cancel right after the parts are combined, before the merge is committed: the merge is aborted, the run reports a cancel, and a resume proceeds", async (t) => {
@@ -1012,4 +1012,22 @@ test("a base that only step 14's commit sits on top of is refused before any mer
   assert.equal(git(h.repo, "rev-parse", "HEAD"), top, "nothing was merged");
   assert.equal(existsSync(join(h.repo, ".git", "MERGE_HEAD")), false);
   assert.equal(f.reviewCalls.length, 0);
+});
+
+test("an unfinished part with no turn plan, or other planned providers, refuses the phase before any part starts, and nothing is changed", async (t) => {
+  for (const turn_plan of [undefined, { second_pass: "when-blocked" as const, providers: ["codex-cli" as const, "claude-code" as const] }]) {
+    const h = await harness(t);
+    const f = fakes();
+    // Only part B is recorded (part A never started). Its recorded providers are part A's, not B's.
+    await upsertPart(h.repo, OSA_RUN, { phase: 1, part: "B", name: partName(1, "B"), phase_run_id: "8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b", state: "pending", updated_at: "2026-12-01T10:00:00.000Z", ...(turn_plan !== undefined ? { turn_plan } : {}) });
+    const indexPath = partsIndexPath(h.repo, OSA_RUN);
+    const before = await readFile(indexPath, "utf8");
+    const run = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
+    const result = await runParallelPhase(run.input, run.deps);
+    assert.equal(result.ok, false);
+    assert.match(result.stopReason ?? "", turn_plan === undefined ? /Part p1-b .*no turn plan.*Nothing was changed/ : /Part p1-b .*would now run on.*Nothing was changed/);
+    assert.equal(f.partsCalls.length, 0, "no part was started");
+    assert.equal(await readFile(indexPath, "utf8"), before);
+    assert.equal(git(h.repo, "rev-parse", "HEAD"), h.base);
+  }
 });

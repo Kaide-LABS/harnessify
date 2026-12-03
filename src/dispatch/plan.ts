@@ -35,6 +35,8 @@ export interface TurnPlan {
    * criterion 3.
    */
   readonly reviewerReviewedOwnWork: boolean;
+  /** `true` on a part's second slot under `second_pass: "when-blocked"`: it runs only when the record before it ended "blocked". */
+  readonly onlyWhenBlocked?: true;
   /** The model this slot's seat names; absent = the provider's default (or the run's per-provider `model_overrides`). */
   readonly model?: string;
 }
@@ -51,7 +53,7 @@ export function otherExecutorProvider(config: RunConfig, id: ProviderId): Provid
 }
 
 /** The fields of a {@link RunConfig} that decide who writes and who reviews. */
-export type TurnPlanInput = Pick<RunConfig, "executor_providers" | "seat_models" | "role_pins" | "reviewer_provider" | "builder_model" | "reviewer_model" | "process_level" | "builder_only" | "reviewer_only">;
+export type TurnPlanInput = Pick<RunConfig, "executor_providers" | "seat_models" | "role_pins" | "reviewer_provider" | "builder_model" | "reviewer_model" | "process_level" | "builder_only" | "reviewer_only" | "part_plan">;
 
 /** `true` iff `config.role_pins` pins `provider` to `role`. */
 function isPinned(config: TurnPlanInput, provider: ProviderId, role: RolePin): boolean {
@@ -70,6 +72,8 @@ const SEAT_INDEXES: readonly SeatIndex[] = [0, 1];
  * pin to `"executor"` removes it from reviewer eligibility. For two different providers this is byte-identical to the behaviour before
  * seats existed. `reviewerReviewedOwnWork` is true only when the reviewer's seat and the diff writer's seat are the same provider AND the
  * same model; a reviewer on a different model of the same provider is an independent-enough review that is reported, not warned about.
+ * With `part_plan` (one part of a phase built in parts) the building seats are those not pinned "reviewer", in order: the first slot is seat
+ * `letter_index mod count`, and the second (none under "never", conditional under "when-blocked") is the next one round.
  * Implements PHASE_3_SPEC.md §6.1, PHASE_7_SPEC.md §6.1.
  */
 export function planTurnSequence(config: TurnPlanInput): readonly TurnPlan[] {
@@ -111,6 +115,19 @@ export function planTurnSequence(config: TurnPlanInput): readonly TurnPlan[] {
     ...(modelOf(archetype, i) !== null ? { model: modelOf(archetype, i) as string } : {}),
     reviewerReviewedOwnWork: own,
   });
+  const part = config.part_plan;
+  if (part !== undefined) {
+    if (config.builder_only !== true || config.process_level === "light") {
+      throw new InternalError("planTurnSequence: part_plan needs builder_only on a run that is not light", { part_plan: part });
+    }
+    // One building seat appears once here, so both slots wrap onto it.
+    const building = SEAT_INDEXES.filter((i) => !isPinned(config, seat(i).provider, "reviewer"));
+    const at = (n: number): TurnPlan => slot("executor", building[n % building.length] as SeatIndex, false);
+    const first = at(part.letter_index);
+    if (part.second_pass === "never") return [first];
+    const second = at(part.letter_index + 1);
+    return [first, part.second_pass === "when-blocked" ? { ...second, onlyWhenBlocked: true } : second];
+  }
   const ownWork = seat(reviewer).provider === seat(diffWriter).provider && modelOf("reviewer", reviewer) === modelOf("executor", diffWriter);
   if (config.reviewer_only === true) {
     // The combined review (SW5): the reviewer turn only, full or light. No builder turn is planned.

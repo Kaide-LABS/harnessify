@@ -634,7 +634,9 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     builder: {
       position: input.slotIndex === 0 ? "first" : "second",
       partSplit: input.specPartSplit,
-      ...(input.part !== undefined ? { part: input.part } : {}),
+      ...(input.part !== undefined
+        ? { part: { ...input.part, ...(config.part_plan !== undefined ? { secondPass: config.part_plan.second_pass } : {}) } }
+        : {}),
       ...(input.slotIndex > 0 && input.prevRecord?.status === "blocked" ? { carriedOver: unfinishedItemsOf(input.prevRecord) } : {}),
     },
     testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
@@ -1280,6 +1282,10 @@ async function runTurnLoop(
       openSnapshot = null;
     }
     if (resumeSlotIndex !== null && slotIndex < resumeSlotIndex) {
+      continue;
+    }
+    // A part's conditional second slot runs only after a "blocked" record. A skipped slot spawns nothing and leaves no ledger entry or summary.
+    if (plannedSlot.onlyWhenBlocked === true && prevRecord?.status !== "blocked") {
       continue;
     }
     const resumedTurn = slotIndex === resumeSlotIndex ? (turnResume?.unfinished ?? null) : null;

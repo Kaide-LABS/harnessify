@@ -65,6 +65,9 @@ const TEMPLATE: RunConfig = RunConfigSchema.parse({
   context_path: "context.md",
 });
 
+/** Every builder turn of every part needs claude-code, so a limit of one really queues the parts. */
+const ONE_SEAT: RunConfig = RunConfigSchema.parse({ ...TEMPLATE, role_pins: { "codex-cli": "reviewer" } });
+
 const PAIR_LIMITS = { "claude-code": 1, "codex-cli": 1 } as const;
 const OPEN_LIMITS = { "claude-code": 2, "codex-cli": 2 } as const;
 
@@ -261,7 +264,7 @@ function harness(runIdOf: (part: string) => string, script: Script = (_ctx, ok) 
 }
 
 function swarmInput(repoDir: string, baseSha: string, rootDir: string, overrides: Partial<PartsRunInput> = {}): PartsRunInput {
-  return { repoDir, osaRunId: OSA_RUN, phase: 1, baseSha, baseConfig: TEMPLATE, worktreeRoot: join(rootDir, "worktrees"), parts: PARTS, ...overrides };
+  return { repoDir, osaRunId: OSA_RUN, phase: 1, baseSha, baseConfig: TEMPLATE, worktreeRoot: join(rootDir, "worktrees"), parts: PARTS, secondPass: "always", ...overrides };
 }
 
 function swarmDeps(h: Harness, overrides: Partial<PartsRunDeps> = {}): PartsRunDeps {
@@ -383,7 +386,7 @@ test("two parts run at the same time when the pool has two free slots for each p
       }
       return ok();
     });
-    const out = await runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: OPEN_LIMITS }));
+    const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { baseConfig: ONE_SEAT }), swarmDeps(h, { limits: OPEN_LIMITS }));
     assert.equal(h.peak("claude-code"), 2, "both parts' first turns were running together");
     assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"]);
     assert.equal(out.halted, false);
@@ -404,9 +407,9 @@ test("two parts run one after the other when the pool allows one turn at a time 
       }
       return ok();
     });
-    const out = await runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: PAIR_LIMITS }));
+    const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { baseConfig: ONE_SEAT }), swarmDeps(h, { limits: PAIR_LIMITS }));
     assert.equal(h.peak("claude-code"), 1, "no two claude-code turns overlapped");
-    assert.equal(h.peak("codex-cli"), 1, "no two codex-cli turns overlapped");
+    assert.equal(h.log.every((c) => c.provider === "claude-code"), true, "both parts needed the one claude-code slot");
     assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"]);
     assert.equal(h.log.length, 4, "each part ran its two builder turns");
   } finally {
@@ -418,7 +421,7 @@ test("the token cap is one total for the parts: each part stays under it while t
   const { repoDir, baseSha, rootDir } = await makeRepo();
   try {
     const h = harness((part) => RUN_IDS[part] ?? RUN_A, (ctx, ok) => ok(sized(ctx.prompt, TURN_TOKENS)));
-    const out = await runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: PAIR_LIMITS, maxRunTokens: PART_CAP }));
+    const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { baseConfig: ONE_SEAT }), swarmDeps(h, { limits: PAIR_LIMITS, maxRunTokens: PART_CAP }));
     assert.deepEqual(out.parts.map((p) => p.state), ["built", "stopped"]);
     assert.equal(h.log.length, 3, "A's two turns and B's first turn ran; B's second turn was refused");
     assert.equal(out.halted, true);
@@ -454,7 +457,7 @@ test("four parts on one provider with a limit of one: the first turn crosses the
       }, "the other three parts' first turns to be waiting for the slot", 100);
       return ok(sized(ctx.prompt, 2 * PART_CAP));
     });
-    const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { parts: PARTS4 }), swarmDeps(h, { limits: PAIR_LIMITS, maxRunTokens: PART_CAP }));
+    const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { parts: PARTS4, baseConfig: ONE_SEAT }), swarmDeps(h, { limits: PAIR_LIMITS, maxRunTokens: PART_CAP }));
     assert.deepEqual(h.log.map((c) => c.part), ["p1-a"], "only the first turn ran; the three waiting turns started nothing");
     assert.deepEqual(out.parts.map((p) => p.state), ["stopped", "stopped", "stopped", "stopped"]);
     for (const part of out.parts) assert.match(part.runResult?.stopReason ?? "", /token cap of 10000/);
@@ -547,7 +550,7 @@ test("abort while a turn runs and another waits in the queue: the running proces
       killed.push(raw);
       return raw;
     });
-    const run = runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: PAIR_LIMITS, signal: controller.signal }));
+    const run = runParts(swarmInput(repoDir, baseSha, rootDir, { baseConfig: ONE_SEAT }), swarmDeps(h, { limits: PAIR_LIMITS, signal: controller.signal }));
     await started.wait();
     const bLedger = join(rootDir, "worktrees", "p1-b");
     await until(async () => ((await readTurnLedger(bLedger, OSA_RUN))?.entries.length ?? 0) > 0, "part B's turn to be waiting for a slot");
@@ -679,7 +682,7 @@ test("a rate limit on part A's builder falls back to the backup inside A only: A
     const out = await runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: OPEN_LIMITS, fallback: "auto" }));
     assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"]);
     assert.deepEqual(h.log.filter((c) => c.part === "p1-a").map((c) => c.provider), ["claude-code", "codex-cli", "codex-cli"]);
-    assert.deepEqual(h.log.filter((c) => c.part === "p1-b").map((c) => c.provider), ["claude-code", "codex-cli"]);
+    assert.deepEqual(h.log.filter((c) => c.part === "p1-b").map((c) => c.provider), ["codex-cli", "claude-code"]);
     const partA = out.parts[0];
     const note = takeoverNoteOf(h.log.filter((c) => c.part === "p1-a")[1]?.prompt ?? "");
     assert.match(note, /claude-code stopped/);
@@ -753,7 +756,7 @@ test("a stopped part reruns from its saved turn in its own worktree: the built p
     const bWorktree = join(rootDir, "worktrees", "p1-b");
     const h = harness((part) => RUN_IDS[part] ?? RUN_A, async (ctx, ok) => {
       // B's first turn is big, and waits until A has finished both its turns: the cap is then passed by B's turn, and B's second turn is refused.
-      if (ctx.part === "p1-b" && ctx.provider === "claude-code") {
+      if (ctx.part === "p1-b" && ctx.n === 0) {
         await until(async () => (await completedTurns(aWorktree)) === 2, "part A to finish both its turns", 100);
         return ok(sized(ctx.prompt, 2 * PART_CAP));
       }
@@ -768,7 +771,7 @@ test("a stopped part reruns from its saved turn in its own worktree: the built p
     assert.equal(second.halted, false);
     assert.equal(second.reason, null);
     assert.deepEqual(h.log.filter((c) => c.part === "p1-a").map((c) => c.provider), ["claude-code", "codex-cli"], "A was built, so it was not run again");
-    assert.deepEqual(h.log.filter((c) => c.part === "p1-b").map((c) => c.provider), ["claude-code", "codex-cli"], "B's second turn was the one that ran on rerun");
+    assert.deepEqual(h.log.filter((c) => c.part === "p1-b").map((c) => c.provider), ["codex-cli", "claude-code"], "B's second turn was the one that ran on rerun");
     assert.equal(h.log.length, 4);
     assert.equal(second.parts[1]?.worktreePath, bWorktree, "B continued in its own worktree");
     assert.deepEqual((await readTurnLedger(bWorktree, OSA_RUN))?.entries.map((e) => [e.turn_index, e.state]), [[0, "completed"], [1, "completed"]]);
@@ -788,7 +791,7 @@ test("a stopped part whose branch does not descend from the phase base is refuse
   try {
     const bWorktree = join(rootDir, "worktrees", "p1-b");
     const h = harness((part) => RUN_IDS[part] ?? RUN_A, async (ctx, ok) => {
-      if (ctx.part === "p1-b" && ctx.provider === "claude-code") {
+      if (ctx.part === "p1-b" && ctx.n === 0) {
         await until(async () => (await completedTurns(join(rootDir, "worktrees", "p1-a"))) === 2, "part A to finish both its turns", 100);
         return ok(sized(ctx.prompt, 2 * PART_CAP));
       }
@@ -837,7 +840,7 @@ test("a fallback onto a provider another part is using waits in the shared pool:
   }
 });
 
-// A part's worktree runs the normal two builder slots, but both turns build that one part: the part's letter and declared files reach every builder prompt
+// With two builder turns in a part's worktree, both turns build that one part: the part's letter and declared files reach every builder prompt
 // (found by the first real gate run: the second slot of each part was told it was the second builder and built Part B too).
 test("every builder turn of a part is told its own part and files, never the other part's", { timeout: 120_000 }, async () => {
   const { repoDir, baseSha, rootDir } = await makeRepo();
@@ -871,6 +874,26 @@ test("parts given no declared files keep the slot wording, as before", { timeout
     assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"]);
     assert.ok(h.log.length >= 4);
     for (const turn of h.log) assert.ok(!turn.prompt.includes("this worktree builds Part"), "no part wording without declared files");
+  } finally {
+    await cleanup(repoDir, rootDir);
+  }
+});
+
+test("by default parts on two one-slot providers run at the same time, one builder turn each", { timeout: 120_000 }, async () => {
+  const { repoDir, baseSha, rootDir } = await makeRepo();
+  try {
+    const meet = barrier(2, 60_000);
+    let met = 0;
+    const h = harness((part) => RUN_IDS[part] ?? RUN_A, async (_ctx, ok) => {
+      meet.arrive();
+      await meet.wait();
+      met = Math.max(met, h.log.length);
+      return ok();
+    });
+    const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { secondPass: "when-blocked" }), swarmDeps(h, { limits: PAIR_LIMITS }));
+    assert.deepEqual(out.parts.map((p) => p.state), ["built", "built"]);
+    assert.equal(met, 2);
+    assert.deepEqual(h.log.map((c) => `${c.part} ${c.provider}`).sort(), ["p1-a claude-code", "p1-b codex-cli"]);
   } finally {
     await cleanup(repoDir, rootDir);
   }

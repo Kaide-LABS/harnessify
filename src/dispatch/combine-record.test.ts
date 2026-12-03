@@ -134,7 +134,7 @@ function refsOf(files: Record<string, Content>): FileRef[] {
 }
 
 /** Writes one builder record for `part` at `turn`, in the real schema, under the part's worktree. */
-async function attest(part: Part, turn: number, headBefore: string, written: readonly FileRef[], spec: FileRef = SPEC): Promise<void> {
+async function attest(part: Part, turn: number, headBefore: string, written: readonly FileRef[], spec: FileRef = SPEC, status: "completed" | "blocked" = "completed"): Promise<void> {
   const headAfter = await tipOf(part);
   const record: HandoffRecord = {
     schema_version: 1,
@@ -150,7 +150,7 @@ async function attest(part: Part, turn: number, headBefore: string, written: rea
     spec_ref: spec,
     artifacts_read: [],
     artifacts_written: [...written],
-    status: "completed",
+    status,
     work_done: `Part ${part.letter} turn ${String(turn)}.`,
     next_steps: [],
     open_questions: [],
@@ -1244,5 +1244,29 @@ test("neutralCommitProblem is null for the combine's own commit, and gives commi
     assert.match(done.reason, /Remove that commit yourself/);
   } finally {
     await cleanup(main.repoDir, main.rootDir);
+  }
+});
+
+test("one record per part verifies, and so does a part whose blocked first turn was finished by a second", async () => {
+  for (const blockedFirst of [false, true]) {
+    const main = await makeMain();
+    try {
+      const a = await addPart(main, "A", ["src/slug.ts", "src/slug.test.ts"], RUN_A, A_FILES);
+      const b = await addPart(main, "B", ["src/clamp.ts", "src/clamp.test.ts"], RUN_B, B_FILES);
+      await attest(a, 0, main.baseSha, refsOf(A_FILES), SPEC, blockedFirst ? "blocked" : "completed");
+      if (blockedFirst) {
+        const afterTurnZero = await tipOf(a);
+        await commitInPart(a, { "src/slug.ts": "export const slug = 2;\n" });
+        await attest(a, 1, afterTurnZero, []);
+      }
+      await attest(b, 0, main.baseSha, refsOf(B_FILES));
+      const commit = await combineAndCommit(main, [a, b]);
+      const { record, warnings } = await writeCombined(main, commit, [a, b]);
+      assert.deepEqual(warnings, []);
+      assert.equal(record.artifacts_written.length, 4);
+      assert.equal((await verifyCombineRecord(verifyInput(main, record))).ok, true);
+    } finally {
+      await cleanup(main.repoDir, main.rootDir);
+    }
   }
 });

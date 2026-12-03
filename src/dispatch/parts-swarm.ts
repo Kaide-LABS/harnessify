@@ -10,7 +10,7 @@
 // crossed the cap included). A turn refused after its slot is released as not run, so it is never counted as started.
 
 import { ExitCode, InternalError, RunCancelledError } from "../domain/errors.ts";
-import type { ProviderId, RunConfig } from "../domain/run.ts";
+import type { ProviderId, RunConfig, SecondPass } from "../domain/run.ts";
 import { runCancelScope } from "../util/exec.ts";
 import { MAX_PARTS, type PartLetter, partName } from "./parts-index.ts";
 import { runPart, type PartState } from "./parts-run.ts";
@@ -46,6 +46,8 @@ export interface PartsRunInput {
   readonly installCommand?: readonly string[];
   /** Total time allowed for the install command. Absent = the default. */
   readonly installTimeoutMs?: number;
+  /** `build.parallel.secondPass`, passed to every part (see `PartRunInput.secondPass`). Absent = "when-blocked". */
+  readonly secondPass?: SecondPass;
 }
 
 export interface PartsRunDeps {
@@ -240,6 +242,7 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
             ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
             ...(input.installTimeoutMs !== undefined ? { installTimeoutMs: input.installTimeoutMs } : {}),
             ...(part.files !== undefined ? { files: part.files } : {}),
+            ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
           },
           {
             runDispatchFn: (config, extra) => dispatchPart(config, name, extra),

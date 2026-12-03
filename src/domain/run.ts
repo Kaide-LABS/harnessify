@@ -78,6 +78,10 @@ export type RolePin = (typeof ROLE_PINS)[number];
 /** zod schema for {@link RolePin}. */
 export const RolePinSchema = z.enum(ROLE_PINS);
 
+/** Whether a part's second builder slot runs: never, only after a first turn that ended "blocked", or always. */
+export const SecondPass = z.enum(["never", "when-blocked", "always"]);
+export type SecondPass = z.infer<typeof SecondPass>;
+
 /**
  * Operator-supplied run configuration. Phase 1 defines and validates it; Phase 3's dispatch loop
  * is its only consumer.
@@ -112,6 +116,11 @@ const RunConfigShape = z.strictObject({
    * today's plan. The SW5 part runner sets it on every part (`src/dispatch/parts-run.ts`).
    */
   builder_only: z.boolean().optional(),
+  /**
+   * The turn plan of ONE part of a phase built in parts: which part it is (0 = A) and whether it gets a second builder turn. Set by the SW5 part
+   * runner only; valid only with `builder_only` and not on a light run (`planTurnSequence`).
+   */
+  part_plan: z.strictObject({ letter_index: z.number().int().min(0).max(3), second_pass: SecondPass }).optional(),
   /**
    * When `true`, the run plans the reviewer turn only: the combined review of SW5's parts (`src/dispatch/parts-review.ts`). It needs a combine
    * record (`RunDispatchDeps.combineSeed`). Absent or `false` is today's plan. Cannot be combined with `builder_only`.
@@ -228,6 +237,9 @@ export const RunConfig = RunConfigShape.refine(
 ).refine(
   (c) => !(c.builder_only === true && c.reviewer_only === true),
   { message: "builder_only and reviewer_only cannot both be true -- a run plans builder turns or the reviewer turn, not both", path: ["reviewer_only"] },
+).refine(
+  (c) => c.part_plan === undefined || (c.builder_only === true && c.process_level !== "light"),
+  { message: "part_plan is valid only on a builder_only run that is not light", path: ["part_plan"] },
 );
 
 /** The inferred type of {@link RunConfig}. */

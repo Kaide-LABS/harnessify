@@ -354,3 +354,36 @@ test("pipeline wiring: with no providers.pool, the scheduler's limit for each pa
   assert.equal(limits["claude-code"], 1);
   assert.equal(limits["codex-cli"], 1);
 });
+
+for (const [label, letters, expected] of [
+  ["the first turns of parts A and B, on two providers with one slot each, are held at once", [0, 1], 2],
+  ["two first turns that need the same one-slot provider queue", [0, 2], 1],
+] as const) {
+  test(label, async () => {
+    const scheduler = createScheduler({ limits: { "claude-code": 1, "codex-cli": 1 } });
+    const dirs = [await freshRepoWithSpec(), await freshRepoWithSpec()];
+    try {
+      let active = 0;
+      let maxActive = 0;
+      const runProcessFn: typeof runProcess = async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        // Waits for the other attempt for a bounded time, so overlap is observed whenever the slots allow it.
+        for (let i = 0; i < 100 && maxActive < 2; i += 1) await sleep(20);
+        active -= 1;
+        return EXIT_FAILED;
+      };
+      await Promise.all(
+        dirs.map((dir, i) =>
+          runDispatch(
+            { ...baseConfig(dir), builder_only: true, part_plan: { letter_index: letters[i] as number, second_pass: "when-blocked" } },
+            { adapters: adapters(), runProcessFn, preflightFn: healthyPreflight, scheduler },
+          ),
+        ),
+      );
+      assert.equal(maxActive, expected);
+    } finally {
+      for (const dir of dirs) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+}

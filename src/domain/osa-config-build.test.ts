@@ -6,7 +6,7 @@ import { OsaConfig, defaultOsaConfig } from "./osa-config.ts";
 
 test("an existing config without a build section parses with parallel parts off and a part limit of 2 (AC28)", () => {
   const config = OsaConfig.parse({ process: { level: "auto" } });
-  assert.deepEqual(config.build.parallel, { enabled: false, maxParts: 2 });
+  assert.deepEqual(config.build.parallel, { enabled: false, maxParts: 2, secondPass: "when-blocked" });
   assert.equal(defaultOsaConfig().build.parallel.enabled, false);
   assert.equal(defaultOsaConfig().build.parallel.maxParts, 2);
 });
@@ -32,4 +32,11 @@ test("installCommand must be a non-empty argv array; it is validated and never r
 
 test("unknown keys inside build.parallel are a loud error", () => {
   assert.throws(() => OsaConfig.parse({ build: { parallel: { enabled: true, maxParts2: 2 } } }));
+});
+
+test('build.parallel.secondPass takes "never", "when-blocked" or "always" and nothing else', () => {
+  for (const secondPass of ["never", "when-blocked", "always"] as const) {
+    assert.equal(OsaConfig.parse({ build: { parallel: { secondPass } } }).build.parallel.secondPass, secondPass);
+  }
+  assert.throws(() => OsaConfig.parse({ build: { parallel: { secondPass: "twice" } } }));
 });

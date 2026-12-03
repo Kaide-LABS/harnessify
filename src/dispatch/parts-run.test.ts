@@ -327,3 +327,42 @@ test("a part run without declared files passes no part label, as before", async 
     await cleanup(repoDir, rootDir);
   }
 });
+
+test("a part not yet recorded gets its letter's turn plan, written to parts.json and kept through later states", async () => {
+  const { repoDir, baseSha, rootDir } = await makeRepo();
+  try {
+    const dispatch = fakeDispatch(repoDir, result());
+    await runPart(runInput(repoDir, baseSha, rootDir, { letter: "B" }), { runDispatchFn: dispatch.fn });
+    assert.deepEqual(dispatch.calls[0]?.config.part_plan, { letter_index: 1, second_pass: "when-blocked" });
+    const entry = (await readPartsIndex(repoDir, OSA_RUN))?.entries[0];
+    assert.equal(entry?.state, "built");
+    assert.deepEqual(entry?.turn_plan, { second_pass: "when-blocked", providers: ["codex-cli", "claude-code"] });
+    assert.ok(entry !== undefined);
+    await assert.rejects(upsertPart(repoDir, OSA_RUN, { ...entry, turn_plan: { second_pass: "never", providers: ["codex-cli"] } }), /keeps the turn plan/);
+  } finally {
+    await cleanup(repoDir, rootDir);
+  }
+});
+
+test("an unfinished part with no turn plan, or one planned on other providers, is refused with nothing changed", async () => {
+  for (const turn_plan of [undefined, { second_pass: "never" as const, providers: ["codex-cli" as const] }]) {
+    for (const state of ["pending", "running"] as const) {
+      const { repoDir, baseSha, rootDir } = await makeRepo();
+      try {
+        const entry = { phase: 1, part: "A" as const, name: "p1-a", phase_run_id: PHASE_RUN, updated_at: "2026-12-01T10:00:00.000Z", ...(turn_plan !== undefined ? { turn_plan } : {}) };
+        await upsertPart(repoDir, OSA_RUN, { ...entry, state: "pending" });
+        if (state === "running") await upsertPart(repoDir, OSA_RUN, { ...entry, state });
+        const before = JSON.stringify(await readPartsIndex(repoDir, OSA_RUN));
+        const dispatch = fakeDispatch(repoDir, result());
+        const out = await runPart(runInput(repoDir, baseSha, rootDir), { runDispatchFn: dispatch.fn });
+        assert.equal(out.state, "failed");
+        assert.match(out.reason ?? "", turn_plan === undefined ? /no turn plan.*Nothing was changed/ : /would now run on.*Nothing was changed/);
+        assert.equal(dispatch.calls.length, 0);
+        assert.equal(JSON.stringify(await readPartsIndex(repoDir, OSA_RUN)), before);
+        assert.equal(existsSync(join(rootDir, "worktrees")), false);
+      } finally {
+        await cleanup(repoDir, rootDir);
+      }
+    }
+  }
+});

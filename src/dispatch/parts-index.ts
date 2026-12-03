@@ -9,8 +9,10 @@
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { InternalError } from "../domain/errors.ts";
+import { ProviderIdSchema, SecondPass } from "../domain/run.ts";
 import { partsIndexPath } from "../util/paths.ts";
 import { writeDurably } from "./turn-ledger.ts";
 
@@ -53,6 +55,8 @@ export const PartsIndexEntry = z
     state: z.enum(PART_STATES),
     /** ISO-8601 UTC. */
     updated_at: z.string().min(1),
+    /** The part's turn plan, written when the part is first recorded and never changed: the second-pass mode and the planned providers, in slot order. */
+    turn_plan: z.strictObject({ second_pass: SecondPass, providers: z.array(ProviderIdSchema).min(1).max(2) }).optional(),
   })
   .refine((e) => e.name === nameFor(e.phase, e.part), { message: "name must be p<phase>-<letter> for this part's phase and letter", path: ["name"] });
 export type PartsIndexEntry = z.infer<typeof PartsIndexEntry>;
@@ -117,7 +121,11 @@ async function upsertNow(repoDir: string, osaRunId: string, entry: PartsIndexEnt
   if (previous !== undefined && previous.state !== next.state && !PART_STATE_CHANGES[previous.state].includes(next.state)) {
     throw new InternalError(`parts.json cannot move part ${next.name} from ${previous.state} to ${next.state}; nothing was written to ${path}.`, { path });
   }
-  const entries = at === -1 ? [...current, checked.data] : current.map((e, i) => (i === at ? checked.data : e));
+  if (previous !== undefined && next.turn_plan !== undefined && !isDeepStrictEqual(previous.turn_plan, next.turn_plan)) {
+    throw new InternalError(`Part ${next.name} keeps the turn plan it was first recorded with; nothing was written to ${path}.`, { path });
+  }
+  const kept = previous?.turn_plan !== undefined ? { ...next, turn_plan: previous.turn_plan } : next;
+  const entries = at === -1 ? [...current, kept] : current.map((e, i) => (i === at ? kept : e));
   const index: PartsIndex = { schema_version: 1, osa_run_id: osaRunId, entries };
   const valid = PartsIndex.safeParse(index);
   if (!valid.success) throw new InternalError(`The parts index ${path} would not match its schema, so nothing was written: ${z.prettifyError(valid.error)}`, { path });
