@@ -9,6 +9,7 @@ import { createScheduler } from "../dispatch/scheduler.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import type { TextCall } from "../ports/text-provider.ts";
+import { planPartSplit } from "../dispatch/part-split.ts";
 import { MemoryEventSink } from "./events.ts";
 import { runOsaCommand } from "./pipeline.ts";
 import type { OsaDeps } from "./pipeline.ts";
@@ -315,3 +316,21 @@ test("with a pool, a risky item and an untagged one the final writer put under i
 
   assert.ok(report.warnings.some((w) => /1 assumption\(s\) without a risk tag/.test(w) && /"Keeps the old file\."/.test(w)), "the untagged body item is warned, as runSpecStage warns it");
 });
+
+for (const declared of [false, true]) {
+  test(`with a pool and parallel parts enabled, the merge is asked for Files lines, and a merged spec ${declared ? "with them is" : "without them completes the spec stage and is not"} buildable in parallel`, async () => {
+    const repoDir = await tempGitRepo();
+    const merged = declared
+      ? MERGED.replace("## Part A (first agent)\n", "## Part A (first agent)\nFiles: src/a.ts\n").replace("## Part B (second agent)\n", "## Part B (second agent)\nFiles: src/b.ts\n")
+      : MERGED;
+    const model = swarmModel({ merge: [merged] });
+    const pool = poolConfig();
+    const config: OsaConfig = { ...pool, build: { ...pool.build, parallel: { ...pool.build.parallel, enabled: true } } };
+    const report = await runOsaCommand({ prompt: PROMPT, files: [], repoDir, yes: true, json: false, build: false }, deps({ config, textCall: model.call }));
+    assert.equal(report.ok, true, report.problems.join(" | "));
+    for (const purpose of ["spec", "spec-merge"]) assert.match(model.log.find((l) => l.purpose === purpose)?.req.prompt ?? "", /'Files: <comma-separated/, purpose);
+    assert.equal(model.log.filter((l) => l.purpose === "spec-merge").length, 1, "a missing declaration costs no retry");
+    const plan = planPartSplit(await readFile(`${repoDir}/runs/${RUN_ID}/spec/PHASE_1_SPEC.md`, "utf8"));
+    assert.equal(plan.parallel, declared, plan.parallel ? "" : plan.reason);
+  });
+}

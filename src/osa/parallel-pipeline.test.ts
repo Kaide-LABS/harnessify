@@ -17,6 +17,7 @@ import type { RunDispatchDeps } from "../dispatch/run-loop.ts";
 import { partsIndexPath, worktreeRegistryPath, combinePath, handoffPath } from "../util/paths.ts";
 import { InternalError } from "../domain/errors.ts";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
+import type { BabyPrd } from "../domain/intake.ts";
 import { writeHandoffRecord } from "../domain/relay.ts";
 import { OsaConfig } from "../domain/osa-config.ts";
 import type { BuildStamp } from "../verify/build-stamp.ts";
@@ -28,7 +29,7 @@ import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
 import { blobContentAt } from "../verify/git.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
-import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
+import { FAKE_LIGHT_SPEC_REPLY, FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
 import { MemoryEventSink } from "./events.ts";
 import type { GateIO } from "./lock.ts";
 import { writeParallelGate } from "./parallel-gate.ts";
@@ -137,6 +138,8 @@ class RecordingAdapter implements ProviderAdapter {
 class FakeBuild {
   repo = "";
   readonly calls: TurnRequest[] = [];
+  /** When each turn started and ended, in the order it happened: `start <part or main> <role>` / `end ...`. */
+  readonly order: string[] = [];
   private readonly byPrompt = new Map<string, TurnRequest>();
   private ids = 0;
   /** Stops of a build, all off by default: the reviewer's provider call fails; a builder in this part's worktree halts; a builder also dirties the main folder. */
@@ -167,6 +170,14 @@ class FakeBuild {
   readonly runProcessFn = async (opts: Parameters<typeof runProcess>[0]): Promise<RawInvocationResult> => {
     const req = this.byPrompt.get(String(opts.stdin ?? ""));
     if (req === undefined) throw new Error("the fake provider got a turn it did not recognise");
+    const who = `${req.repoDir === this.repo ? "main" : req.repoDir.slice(-4)} ${req.archetype}`;
+    this.order.push(`start ${who}`);
+    const result = await this.turn(req);
+    this.order.push(`end ${who}`);
+    return result;
+  };
+
+  private async turn(req: TurnRequest): Promise<RawInvocationResult> {
     const dir = req.repoDir;
     const head = git(dir, "rev-parse", "HEAD");
     const base: FileRef[] = [];
@@ -208,7 +219,7 @@ class FakeBuild {
     const written = await this.commit(dir, file, `${letter} ${req.provider}\n`, `turn ${String(req.turnIndex)}`);
     await this.record(req, [...base, ...read], [written], head);
     return ok();
-  };
+  }
 
   /** The hand-over record of a builder that stops by itself: halted, with nothing committed. */
   private async halted(req: TurnRequest, head: string, read: readonly FileRef[], status: "halted" | "blocked" = "halted"): Promise<void> {
@@ -250,7 +261,8 @@ class FakeBuild {
       return [...combine.artifacts_written];
     } catch {
       const out: FileRef[] = [];
-      for (const rel of ["a-p1.txt", "b-p1.txt"]) out.push({ path: rel, sha256: await sha256File(join(this.repo, rel)) });
+      // A phase with one builder turn writes one of the two files only.
+      for (const rel of ["a-p1.txt", "b-p1.txt"]) if (existsSync(join(this.repo, rel))) out.push({ path: rel, sha256: await sha256File(join(this.repo, rel)) });
       return out;
     }
   }
@@ -314,9 +326,12 @@ interface Built {
   readonly report: OsaRunReport;
   readonly events: MemoryEventSink;
   readonly world: FakeBuild;
+  /** The text calls (intake, research, spec and so on) the run made. */
+  readonly model: ReturnType<typeof fakeModel>;
 }
 
 interface BuildOptions {
+  readonly level?: "light";
   /** A gate record written into the project's own `.osa/` folder, as an agent could write it: it must have no effect. */
   readonly projectGateText?: string;
   readonly secondPass?: "never" | "when-blocked" | "always";
@@ -335,7 +350,10 @@ async function buildWith(spec: string, enabled: boolean, gateRecord: ParallelGat
     await writeFile(join(repo, ".osa", "parallel-gate.json"), options.projectGateText, "utf8");
   }
   const events = new MemoryEventSink(RUN_ID);
-  const model = fakeModel({ prd: samplePrd({ risky: false }), spec });
+  const prd = samplePrd({ risky: false });
+  // A light run is accepted only for paths its intake declared.
+  const light = { level: "light", smallSize: true, easyToReverse: true, riskyAreas: [], declaredPaths: ["**/*.txt", "**/*.md"], reason: "small text change" };
+  const model = fakeModel({ prd: options.level === "light" ? ({ ...prd, assumptions: [], processAssessment: light } as unknown as BabyPrd) : prd, spec });
   const worktreeRoot = join(await mkdtemp(join(tmpdir(), "osa-pp-wt-")), "parts");
   const deps: OsaDeps = {
     events,
@@ -354,9 +372,9 @@ async function buildWith(spec: string, enabled: boolean, gateRecord: ParallelGat
     },
     gateIo: gate(),
   };
-  const commandOptions: OsaCommandOptions = { prompt: "make a word counter", files: [], repoDir: repo, yes: false, json: false };
+  const commandOptions: OsaCommandOptions = { prompt: "make a word counter", files: [], repoDir: repo, yes: false, json: false, ...(options.level !== undefined ? { level: options.level } : {}) };
   const report = await runOsaCommand(commandOptions, deps);
-  return { repo, report, events, world };
+  return { repo, report, events, world, model };
 }
 
 /** A build with a fake dispatch that writes the next spec, as parallel-fallback-pipeline.test.ts does: no provider, no parts. */
@@ -702,6 +720,10 @@ test("a two-part phase is exactly two builder turns on two different seats, star
   });
   assert.equal(built.report.ok, true, JSON.stringify(built.report.problems));
   assert.deepEqual(turnsOf(built), ["main reviewer codex-cli", "p1-a executor codex-cli", "p1-b executor claude-code"]);
+  // Recorded order: both builders started before either ended, and the review started after both ended.
+  assert.deepEqual(built.world.order.slice(0, 2).sort(), ["start p1-a executor", "start p1-b executor"], built.world.order.join(" | "));
+  assert.deepEqual(built.world.order.slice(2, 4).sort(), ["end p1-a executor", "end p1-b executor"], built.world.order.join(" | "));
+  assert.deepEqual(built.world.order.slice(4), ["start main reviewer", "end main reviewer"]);
   const [a, b] = [built.world.partStarts.get("a"), built.world.partStarts.get("b")];
   assert.ok(a !== undefined && b !== undefined);
   assert.ok(Math.abs(a - b) < 2_000, `the parts started ${String(Math.abs(a - b))} ms apart`);
@@ -735,3 +757,55 @@ test('with secondPass "always" each part runs two turns', { timeout: E2E_TEST_MS
   assert.equal(built.report.ok, true, JSON.stringify(built.report.problems));
   assert.equal(built.world.calls.filter((c) => c.archetype === "executor").length, 4);
 });
+
+// ---- the part shape: `Files:` declarations that cannot be used, and a light phase ----
+
+const withFiles = (a: string, b: string): string =>
+  FAKE_SPEC_REPLY.replace("=== TOTAL_PHASES ===\n2\n", "=== TOTAL_PHASES ===\n1\n")
+    .replace("## Part A (first agent)\n", `## Part A (first agent)\n${a}\n`)
+    .replace("## Part B (second agent)\n", `## Part B (second agent)\n${b}\n`);
+
+for (const [label, spec, reason] of [
+  ["two parts name the same file", withFiles("Files: a-p1.txt", "Files: b-p1.txt, A-P1.txt"), /overlap/],
+  ["one part has two Files lines", withFiles("Files: a-p1.txt\nFiles: c-p1.txt", "Files: b-p1.txt"), /Part A.*'Files:'/],
+  ["a path cannot be read", withFiles("Files: /abs/a-p1.txt", "Files: b-p1.txt"), /\/abs\/a-p1\.txt/],
+  ["the spec says the parts are not independent", withFiles("Files: a-p1.txt\nParts are not independent.", "Files: b-p1.txt"), /says the parts are not independent/],
+] as const) {
+  test(`parallel parts enabled with a passed gate, but ${label}: the spec stage completes, the build is sequential, with one warning`, { timeout: E2E_TEST_MS }, async () => {
+    const run = await buildWith(spec, true, passedGate());
+    assert.equal(run.report.ok, true, JSON.stringify(run.report.problems));
+    assert.equal(run.model.log.filter((l) => l.purpose === "spec").length, 1, "the spec was accepted at the first reply");
+    const warnings = run.report.warnings.filter((w) => PARALLEL_LINE.test(w));
+    assert.equal(warnings.length, 1, JSON.stringify(run.report.warnings));
+    assert.match(warnings[0] ?? "", reason);
+    assert.deepEqual(turnsOf(run), ["main executor claude-code", "main executor codex-cli", "main reviewer codex-cli"]);
+    assert.equal(existsSync(partsIndexPath(run.repo, RUN_ID)), false);
+  });
+}
+
+test("a spec reply with a Files line in each part: the spec prompt asked for them, and the same run decides to build in parallel", { timeout: E2E_TEST_MS }, async () => {
+  const run = await buildWith(TWO_PARTS_ONE_PHASE, true, passedGate());
+  assert.equal(run.report.ok, true, JSON.stringify(run.report.problems));
+  const asked = run.model.log.find((l) => l.purpose === "spec")?.req.prompt ?? "";
+  assert.match(asked, /'Files: <comma-separated repo-relative paths>'/);
+  assert.deepEqual(run.events.events.filter((e) => e.event === "parallel_decided").map((e) => e.data["parallel"]), [true]);
+});
+
+for (const enabled of [false, true]) {
+  test(`a light run (parallel ${enabled ? "on" : "off"}): the single builder is assigned the whole phase, and the review is told no part is unassigned`, { timeout: E2E_TEST_MS }, async () => {
+    const spec = FAKE_LIGHT_SPEC_REPLY.replace("=== TOTAL_PHASES ===\n2\n", "=== TOTAL_PHASES ===\n1\n");
+    const run = await buildWith(spec, enabled, passedGate(), null, { level: "light" });
+    assert.equal(run.report.ok, true, JSON.stringify(run.report.problems));
+    const asked = run.model.log.find((l) => l.purpose === "spec")?.req.prompt ?? "";
+    assert.match(asked, /ONE coding agent/);
+    assert.doesNotMatch(asked, /Part A \(first agent\)|Files:/);
+    assert.deepEqual(run.world.calls.map((c) => c.archetype), ["executor", "reviewer"]);
+    const [builder, review] = run.world.calls;
+    assert.match(builder?.prompt ?? "", /you are the ONLY builder turn/);
+    assert.match(builder?.prompt ?? "", /Your assigned work is the whole phase/);
+    assert.match(builder?.prompt ?? "", /status: "completed" means that the whole phase is done/);
+    assert.doesNotMatch(builder?.prompt ?? "", /two coding agents|Part B \(second agent\)|the (FIRST|SECOND) of the two/);
+    assert.match(review?.prompt ?? "", /ONE builder, so it is one part[\s\S]*no part counts as unassigned/);
+    assert.equal(existsSync(partsIndexPath(run.repo, RUN_ID)), false);
+  });
+}

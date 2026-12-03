@@ -9,6 +9,7 @@ import { FAKE_LIGHT_SPEC_REPLY, FAKE_SPEC_REPLY, scriptedTextCall, tempGitRepo }
 import { buildExecutorPrompt, buildReviewerPrompt } from "../dispatch/prompt.ts";
 import { NOT_INDEPENDENT_LINE, phaseShape, type PhaseShape } from "../dispatch/phase-shape.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
+import { planPartSplit } from "../dispatch/part-split.ts";
 import { appendSpecAssumptions, assertPartCount, buildDecisionPrompt, buildSpecPrompt, parseDecisionReply, ensureDocSources, parseSpecReply, renderDecisionSection, renderDocSourcesSection, runArchitectureDecision, runSpecStage } from "./spec.ts";
 
 const docs: DocsReport = { sources: [{ title: "Node docs", url: "https://nodejs.org/docs", itemSlug: "docs-node-js" }], covered: ["Node.js"], uncovered: [] };
@@ -401,5 +402,27 @@ test("the spec, builder and reviewer prompts agree on the part count in all four
       assert.equal(/this phase had ONE builder, so it is one part/.test(reviewer), sole, label);
       assert.equal(/this phase has two parts and two builders/.test(reviewer), !sole, label);
     }
+  }
+});
+
+test("with parallel parts possible, the spec stage completes whatever the reply declares; the saved spec decides parallel or sequential", async () => {
+  const shape = phaseShape({ level: "full", parallelEnabled: true });
+  const declaring = (a: string, b: string) =>
+    FAKE_SPEC_REPLY.replace("## Part A (first agent)\n", `## Part A (first agent)\n${a}\n`).replace("## Part B (second agent)\n", `## Part B (second agent)\n${b}\n`);
+  for (const [label, reply, parallel] of [
+    ["no Files lines", FAKE_SPEC_REPLY, false],
+    ["overlapping paths", declaring("Files: src/a.ts", "Files: src/a.ts"), false],
+    ["two Files lines in one part", declaring("Files: src/a.ts\nFiles: src/c.ts", "Files: src/b.ts"), false],
+    ["an unreadable path", declaring("Files: ../a.ts", "Files: src/b.ts"), false],
+    ["one Files line in each part", declaring("Files: src/a.ts", "Files: src/b.ts"), true],
+  ] as const) {
+    const repoDir = await tempGitRepo();
+    const model = scriptedTextCall([reply]);
+    const result = await runSpecStage({ ...base({ shape }), repoDir, textCall: model.call });
+    assert.equal(model.requests.length, 1, `${label}: accepted at the first reply`);
+    assert.match(model.requests[0]?.req.prompt ?? "", /'Files: <comma-separated/, label);
+    const plan = planPartSplit(await readFile(`${repoDir}/${result.specPath}`, "utf8"));
+    assert.equal(plan.parallel, parallel, label);
+    if (!plan.parallel) assert.ok(plan.reason.length > 0, label);
   }
 });
