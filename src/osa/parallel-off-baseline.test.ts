@@ -34,7 +34,7 @@ import { handoffPath } from "../util/paths.ts";
 import { blobContentAt } from "../verify/git.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { MemoryEventSink } from "./events.ts";
-import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
+import { FAKE_LIGHT_SPEC_REPLY, FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
 import type { GateIO } from "./lock.ts";
 import { runOsaCommand } from "./pipeline.ts";
 import type { OsaCommandOptions, OsaDeps, OsaRunReport } from "./pipeline.ts";
@@ -282,7 +282,7 @@ async function captureRun(scenario: Scenario): Promise<Capture> {
   world.repo = repo;
   const events = new MemoryEventSink(RUN_ID);
   const shown: string[] = [];
-  const model = fakeModel({ prd: scenario === "light" ? lightPrd() : samplePrd({ risky: false }), spec: FAKE_SPEC_REPLY });
+  const model = fakeModel({ prd: scenario === "light" ? lightPrd() : samplePrd({ risky: false }), spec: scenario === "light" ? FAKE_LIGHT_SPEC_REPLY : FAKE_SPEC_REPLY });
   const common = {
     events,
     interactive: true,
