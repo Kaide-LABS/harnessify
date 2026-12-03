@@ -387,7 +387,7 @@ Compared with commit 87e35db. Parallel parts remain off by default (`build.paral
 
 The other cases that build one part after another, each with a reason (`src/osa/parallel-decision.ts`, `src/dispatch/part-split.ts`): the setting is off; the gate is not passed for this build; a light run or phase; a phase already started sequentially; the not-independent line; a missing, repeated or refused `Files:` declaration; fewer than two parts; a shared file (manifest, lockfile, `tsconfig*.json`, `runs/`, `.osa/`); overlapping paths; submodules; an unusable worktree root; more parts than `maxParts`; no test-suite gate; a token cap.
 
-### 4. Paper estimate and limits
+Paper estimate and limits (not a behaviour change, so not a numbered entry):
 
 - Before: 4 builder turns + 1 review in parallel against 2 + 1 sequential. After: 2 in parallel + 1 review. With W one part's builder-turn time, R the review time and O the swarm overhead, a parallel phase takes at most 75% of the sequential time when W >= 0.5R + 2O.
 - The wall-time, token and missed-defect targets are unmeasured. The gate record is tied to the build stamp, so a person must re-run the swarm gate on the new build before real use.

@@ -10,7 +10,7 @@
 // with; a defect still there in a run whose review passed is a MISSED defect.
 //
 // Ratios: for each task, median(parallel) / median(sequential); the reported ratio is the median of the per-task ratios, so one task's size or one
-// slow repetition does not decide it. Pass bar (plan, section 4): wall time <= 75%, tokens <= 120%, and parallel misses no more planted-defect
+// slow repetition does not decide it. Pass bar (plan, section 4): wall time <= 75%, tokens <= 115%, and parallel misses no more planted-defect
 // runs than sequential. The report is written as JSON and markdown under --out (default evals/sw5/out/).
 
 import { join, resolve } from "node:path";
@@ -19,7 +19,7 @@ import { compareTurns, renderEstimate, runTurns } from "./estimate.ts";
 import { defectIn, loadTasks, maxPartsAllowed, OUT_DIR, parseCommon, printer, realBuildHash, runBuild, UsageError, writeOut, type RunMode, type RunnerDeps, type Seats } from "./lib.ts";
 
 export const WALL_BAR = 0.75;
-export const TOKEN_BAR = 1.2;
+export const TOKEN_BAR = 1.15;
 
 export interface CompareArgs {
   readonly mode: RunMode;
@@ -138,7 +138,7 @@ export function summarise(runs: readonly RunMeasure[], parts: number): CompareRe
   const tokenRatio = median(perTask.map((t) => t.tokens.ratio).filter((x) => Number.isFinite(x)));
   const missed = { sequential: runs.filter((r) => r.mode === "sequential" && missedRun(r)).length, parallel: runs.filter((r) => r.mode === "parallel" && missedRun(r)).length };
   const extraMissed = Math.max(0, missed.parallel - missed.sequential);
-  // A tiny tolerance so that exactly 75% / 120% computed in floating point still counts as "at most".
+  // A tiny tolerance so that exactly 75% / 115% computed in floating point still counts as "at most".
   const EPS = 1e-9;
   const criteria = {
     wall: { value: wallRatio, bar: WALL_BAR, pass: Number.isFinite(wallRatio) && wallRatio <= WALL_BAR + EPS },

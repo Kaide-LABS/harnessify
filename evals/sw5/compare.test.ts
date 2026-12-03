@@ -1,5 +1,5 @@
 // SW5 step 11: the comparison's arithmetic, from canned results. The pass bar is the plan's (section 4): median wall time at most 75% of
-// sequential, tokens at most 120%, and zero extra missed defects.
+// sequential, tokens at most 115%, and zero extra missed defects.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,11 +48,17 @@ test("a parallel build at 60% of the wall time and 110% of the tokens, missing n
   assert.equal(r.runsPerMode.parallel, 15);
 });
 
-test("exactly 75% wall and exactly 120% tokens still pass: the bar is 'at most'", () => {
-  const r = summarise(canned(0.75, 1.2), 2);
+test("exactly 75% wall and exactly 115% tokens still pass: the bar is 'at most'", () => {
+  const r = summarise(canned(0.75, 1.15), 2);
   assert.equal(r.criteria.wall.pass, true, String(r.wallRatio));
   assert.equal(r.criteria.tokens.pass, true, String(r.tokenRatio));
   assert.equal(r.pass, true);
+});
+
+test("fails on tokens just over the bar: 118% of sequential", () => {
+  const r = summarise(canned(0.5, 1.18), 2);
+  assert.equal(r.criteria.tokens.pass, false, String(r.tokenRatio));
+  assert.equal(r.pass, false);
 });
 
 test("fails on wall time alone: 80% of sequential", () => {
@@ -100,7 +106,7 @@ test("the ratio is the median of the per-task ratios of medians, so one slow rep
 test("the markdown table names every criterion with its value and PASS or FAIL", () => {
   const md = renderMarkdown(summarise(canned(0.8, 1.3, 1, 0), 2));
   assert.match(md, /\| Wall time \(median, parallel \/ sequential\) \| 80\.0% \| <= 75% \| FAIL \|/);
-  assert.match(md, /\| Tokens \(median, parallel \/ sequential\) \| 130\.0% \| <= 120% \| FAIL \|/);
+  assert.match(md, /\| Tokens \(median, parallel \/ sequential\) \| 130\.0% \| <= 115% \| FAIL \|/);
   assert.match(md, /\| Extra missed defects \| 1 \| 0 \| FAIL \|/);
   assert.match(md, /Overall: FAIL/);
 });

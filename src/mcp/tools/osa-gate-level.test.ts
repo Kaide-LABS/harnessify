@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import type { BabyPrd, ProcessAssessment } from "../../domain/intake.ts";
 import { OsaConfig } from "../../domain/osa-config.ts";
-import { fakeModel, fakeSpecReply, researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
+import { FAKE_LIGHT_SPEC_REPLY, fakeModel, fakeSpecReply,researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
 import { processLevelPath } from "../../osa/process-level.ts";
 import { MinIntervalLimiter } from "../../research/net/http.ts";
 import { NoopTrimmer } from "../../trim/trimmer.ts";
@@ -137,7 +137,8 @@ test("a gate switch to light uses the config's light limits, and the record writ
 test("a light run waits at the gate for the spec's own risky assumption too: no phase starts until it is accepted, and the build then runs light", async () => {
   const repoDir = await tempGitRepo();
   const seen: Seen[] = [];
-  const deps = depsFor(prdWith({ assessment: LIGHT }), repoDir, seen, fakeSpecReply(["[risky] Uses a remote word list."]));
+  // A light run has one builder turn, so its spec is one part (FAKE_LIGHT_SPEC_REPLY) with the risky assumption of its own.
+  const deps = depsFor(prdWith({ assessment: LIGHT }), repoDir, seen, fakeSpecReply(["[risky] Uses a remote word list."], FAKE_LIGHT_SPEC_REPLY));
   const { runId, sha } = await waitingAtGate(repoDir, deps);
   assert.equal((await recordOf(repoDir, runId)).level, "light");
   const base = { repo_dir: repoDir, run_id: runId, spec_sha256: sha, decision: "lock" as const };

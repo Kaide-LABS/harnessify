@@ -108,9 +108,12 @@ export const FAKE_LIGHT_SPEC_REPLY = FAKE_SPEC_REPLY.replace("## Part A (first a
   .replace("(Part A test)", "(test)")
   .replace("(Part B test)", "(test)");
 
-/** The fake spec reply with its SPEC_ASSUMPTIONS list replaced by these lines (none given = the author's "- none"). */
-export function fakeSpecReply(assumptions: readonly string[]): string {
-  const lines = FAKE_SPEC_REPLY.split("\n");
+/**
+ * The fake spec reply with its SPEC_ASSUMPTIONS list replaced by these lines (none given = the author's "- none"). `base` picks the reply to edit:
+ * {@link FAKE_LIGHT_SPEC_REPLY} for a build with one builder turn.
+ */
+export function fakeSpecReply(assumptions: readonly string[], base: string = FAKE_SPEC_REPLY): string {
+  const lines = base.split("\n");
   const start = lines.indexOf("=== SPEC_ASSUMPTIONS ===");
   const end = lines.indexOf("=== CONTEXT.MD ===");
   return [...lines.slice(0, start + 1), ...(assumptions.length === 0 ? ["- none"] : assumptions.map((a) => `- ${a}`)), ...lines.slice(end)].join("\n");

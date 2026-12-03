@@ -112,6 +112,15 @@ async function completedTurns(worktree: string): Promise<number> {
   return ((await readTurnLedger(worktree, OSA_RUN))?.entries ?? []).filter((e) => e.state === "completed").length;
 }
 
+/**
+ * The parts index's state per part name. The index keeps entries in the order the parts first recorded themselves, and two parts started together
+ * race for that, so the entries are compared by name.
+ */
+async function indexStates(repoDir: string): Promise<Record<string, string>> {
+  const entries = (await readPartsIndex(repoDir, OSA_RUN))?.entries ?? [];
+  return Object.fromEntries(entries.map((e) => [e.name, e.state]));
+}
+
 async function git(cwd: string, args: readonly string[]): Promise<string> {
   const result = await runProcess({ command: "git", args, cwd, timeoutMs: GIT_TIMEOUT_MS });
   if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed (exit ${String(result.exitCode)}): ${result.stderr}`);
@@ -602,8 +611,7 @@ test("one part fails with an ordinary error while the other is still running its
     assert.match(out.reason ?? "", /Part p1-a failed/);
     assert.equal(out.tokens.capReached, false);
     assert.equal((await git(repoDir, ["rev-parse", "HEAD"])).trim(), baseSha, "nothing was merged into the main repository");
-    const index = await readPartsIndex(repoDir, OSA_RUN);
-    assert.deepEqual(index?.entries.map((e) => e.state), ["failed", "built"]);
+    assert.deepEqual(await indexStates(repoDir), { "p1-a": "failed", "p1-b": "built" });
   } finally {
     await cleanup(repoDir, rootDir);
   }
@@ -628,8 +636,7 @@ test("an error thrown by a part's run that was not cancelled: the part is record
     assert.match(partA?.reason ?? "", /preflight exploded/);
     assert.ok(out.reason?.includes(partA?.worktreePath ?? "\u0000"), "the halt reason names the worktree");
     assert.match(out.reason ?? "", /Its worktree .+ \(branch .+\) is kept/);
-    const index = await readPartsIndex(repoDir, OSA_RUN);
-    assert.deepEqual(index?.entries.map((e) => e.state), ["failed", "built"]);
+    assert.deepEqual(await indexStates(repoDir), { "p1-a": "failed", "p1-b": "built" });
   } finally {
     await cleanup(repoDir, rootDir);
   }

@@ -88,7 +88,7 @@ node evals/sw5/compare.ts --real --yes-spend --parts 3        # refused until bu
 
 Report: `out/compare-<parts>p-<mode>-<time>.json` and `.md`. The ratio of a criterion is, per task, median(parallel) / median(sequential),
 and then the median over the tasks. A planted defect is MISSED in a run when the hidden checker still finds it in the final tree and the
-review passed. Pass bar: wall time <= 75%, tokens <= 120%, extra missed defects = 0.
+review passed. Pass bar: wall time <= 75%, tokens <= 115%, extra missed defects = 0.
 
 ## What spends money
 
