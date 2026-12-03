@@ -8,7 +8,6 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { RawInvocationResult } from "../domain/run.ts";
-import { redactSecrets, stillHasSecret } from "../memory/global/redact.ts";
 import type { EventSink } from "../osa/events.ts";
 import { cmdShimPath, isResolvable, npmLaunch } from "../osa/test-runner.ts";
 import { buildWindowsCmdRelaunch, currentRunCancelled, runProcess } from "../util/exec.ts";
@@ -23,6 +22,7 @@ export const INSTALL_OUTPUT_TAIL_CHARS = 2000;
 const MAX_CAPTURED_OUTPUT_BYTES = 2_000_000;
 const WINDOWS_COMMAND_NOT_RECOGNISED = 9009;
 const WITHHELD = "[withheld: the output looked like a credential]";
+const UNMASKABLE = "[withheld: the output could not be checked for credentials]";
 
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const Iso = z.iso.datetime();
@@ -52,7 +52,13 @@ export interface InstallStepInput {
 export interface InstallStepDeps {
   /** Receives the install_step event, once per command actually started. Absent = no event. */
   readonly events?: EventSink;
+  /** Loads the masking functions. Default: a dynamic import of global memory's redaction. */
+  readonly loadRedaction?: LoadRedaction;
 }
+
+type LoadRedaction = () => Promise<Pick<typeof import("../memory/global/redact.ts"), "redactSecrets" | "stillHasSecret">>;
+
+const loadRedaction: LoadRedaction = () => import("../memory/global/redact.ts");
 
 export interface InstallStepResult {
   /** True when the command was started in this call. */
@@ -152,8 +158,18 @@ function reasonFor(outcome: Outcome, exitCode: number | null, timeoutMs: number)
   }
 }
 
-/** The last characters of the output, masked the way global memory masks secrets; withheld when a credential still shows after masking. */
-function outputTailOf(raw: RawInvocationResult): string {
+/**
+ * The last characters of the output, masked the way global memory masks secrets; withheld when a credential still shows after masking, or when the
+ * masking module cannot be loaded. The module is loaded here, so that no entry point statically imports src/memory/global/.
+ */
+async function outputTailOf(raw: RawInvocationResult, load: LoadRedaction): Promise<string> {
+  let redaction: Awaited<ReturnType<LoadRedaction>>;
+  try {
+    redaction = await load();
+  } catch {
+    return UNMASKABLE;
+  }
+  const { redactSecrets, stillHasSecret } = redaction;
   const masked = redactSecrets(raw.stdout + raw.stderr).text;
   const safe = stillHasSecret(masked) ? WITHHELD : masked;
   return safe.slice(-INSTALL_OUTPUT_TAIL_CHARS);
@@ -207,5 +223,5 @@ export async function runInstallStep(input: InstallStepInput, deps: InstallStepD
   if (ran && deps.events !== undefined) {
     await deps.events.emit("install_step", { part: input.partName, command, ok, exitCode, durationMs });
   }
-  return { ran, ok, alreadyInstalled: false, command, exitCode, durationMs, outputTail: raw === null ? "" : outputTailOf(raw), reason };
+  return { ran, ok, alreadyInstalled: false, command, exitCode, durationMs, outputTail: raw === null ? "" : await outputTailOf(raw, deps.loadRedaction ?? loadRedaction), reason };
 }

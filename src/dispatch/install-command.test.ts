@@ -248,6 +248,13 @@ test("a secret-shaped string in the output is masked in outputTail", async (t) =
   assert.match(out.outputTail, /\[redacted:a GitHub token\]/);
 });
 
+test("when the masking module cannot be loaded the output tail is withheld, and the step does not throw", async (t) => {
+  const dir = await worktree(t);
+  const result = await runInstallStep(input(dir, node("secret")), { loadRedaction: () => Promise.reject(new Error("cannot load")) });
+  assert.equal(result.ok, true);
+  assert.equal(result.outputTail, "[withheld: the output could not be checked for credentials]");
+});
+
 test("the command comes only from the argument: a spec or handoff record naming another command is ignored", async (t) => {
   const dir = await worktree(t);
   const handoff = join(dir, ".osa", "runs", "r1", "handoff", "1");
