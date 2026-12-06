@@ -1,26 +1,25 @@
 # Stage 1 (final)
 
 ## What was built
-
-**This stage did not complete.** The work is saved and can be resumed, but its changes are not verified.
-
-- Build plans are now written to match the pieces that will really be built.
-- New checks cover building two independent pieces at once, and falling back to one at a time with a stated reason.
-- The written guides and the speed-comparison tooling were updated.
+- The agents did not record what they built in this stage in plain terms.
 
 ## What was decided
-
-- Small jobs get a single builder responsible for everything, so nothing is left unassigned.
-- If a plan says its pieces depend on each other, they are built one after the other, for safety.
-- One set of expected test results was re-recorded because the instructions to the AI deliberately changed.
+- 9 change(s) were saved to the project's history.
 
 ## What is uncertain
+- This stage did NOT finish.
+- Phase 1: the test command did not pass at 5cecea38ab01 (timed_out, pre-existing). The run stopped as unverified; all work is kept and it can be carried on.
+- Open question: The shape field on the spec stage, rewrite, merge and spec swarm inputs is optional and defaults to two parts without Files; the pipeline always passes it. Alternative not taken: a required field.
+- Open question: The not-independent line also matches when written as a list item or with emphasis anywhere around it. Alternative not taken: only whitespace and wrapping emphasis.
+- Open question: For a light phase the context file's commit rule line (which mentions an earlier agent) is swapped as well as the two-agent line. Alternative not taken: swap only TWO_AGENT_RULE_LINE.
+- An open question was recorded (see "For engineers").
+- Open question: A standalone run or drive config with process_level light and no next_phase fields asks the next spec for two parts, per the spec's rule that absence means two parts.
+- Open question: With parallel parts enabled but refused at build time, phase RunConfigs now carry next_phase_files_required, so they differ from the parallel-off configs by that field.
+- An open question was recorded (see "For engineers").
+- An open question was recorded (see "For engineers").
+- An open question was recorded (see "For engineers").
+- Open question: Audit findings F4 to F14 were not examined or fixed.
+- Open question: The existing parallel-pipeline test still has its 2 s start-time assertion; the new recorded-order assertions were added beside it.
+- An open question was recorded (see "For engineers").
 
-- The run stopped because the project's tests were already failing at the point recorded. The full set was not run during this work.
-- One check timed out earlier but passed in a later run.
-- The agents' review of recent work found no serious problems. It does not clearly cover everything, and some earlier audit findings were not examined.
-- Someone must re-run the safety gate before using two-at-once building for real.
-- The speed comparison tool allows 120% on its token (AI usage) measure; your request said 115%.
-- Actual speed gains are unmeasured.
-
-Tests: did not pass at 950afe0c2848 (failed (pre-existing)).
+Tests: did not pass at 5cecea38ab01 (timed_out (pre-existing)).

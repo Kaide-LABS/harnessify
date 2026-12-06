@@ -89,4 +89,4 @@ Outcome: NOT completed (exit 26).
 - The fake reviewer in parallel-pipeline.test.ts now lists only the phase files that exist, so a one-builder phase can be reviewed.
 
 ## Problems
-- Phase 1: the test command did not pass at 950afe0c2848 (failed, pre-existing). The run stopped as unverified; all work is kept and it can be carried on.
+- Phase 1: the test command did not pass at 5cecea38ab01 (timed_out, pre-existing). The run stopped as unverified; all work is kept and it can be carried on.
