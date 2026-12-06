@@ -89,7 +89,4 @@ Outcome: NOT completed (exit 26).
 - The fake reviewer in parallel-pipeline.test.ts now lists only the phase files that exist, so a one-builder phase can be reviewed.
 
 ## Problems
-- Phase 1: the test command did not pass at 49c56ddfe4ce (failed, pre-existing). The run stopped as unverified; all work is kept and it can be carried on.
-
-## Warnings
-- chat log: credential-shaped content detected in phase 1 turn 5 (executor/claude-code, prompt entry). The log was written verbatim -- nothing was redacted, masked, or altered.
+- Phase 1: the test command did not pass at 950afe0c2848 (failed, pre-existing). The run stopped as unverified; all work is kept and it can be carried on.
