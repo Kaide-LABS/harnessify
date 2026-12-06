@@ -556,12 +556,15 @@ test("abort while a turn runs and another waits in the queue: the running proces
     const controller = new AbortController();
     const started = barrier(1, 60_000);
     const killed: RawInvocationResult[] = [];
-    let bTurns = 0;
+    // The two parts race for the one slot, so either may win it: the winner's turn hangs, and the other part is the queued one.
+    let running: string | null = null;
+    let queuedTurns = 0;
     const h = harness((part) => RUN_IDS[part] ?? RUN_A, async (ctx) => {
-      if (ctx.part === "p1-b") {
-        bTurns += 1;
+      if (running !== null) {
+        queuedTurns += 1;
         return EXIT_OK;
       }
+      running = ctx.part;
       started.arrive();
       const raw = await runProcess({ command: process.execPath, args: ["-e", "setTimeout(() => {}, 60000)"], cwd: ctx.cwd, timeoutMs: 60_000 });
       killed.push(raw);
@@ -569,13 +572,15 @@ test("abort while a turn runs and another waits in the queue: the running proces
     });
     const run = runParts(swarmInput(repoDir, baseSha, rootDir, { baseConfig: ONE_SEAT }), swarmDeps(h, { limits: PAIR_LIMITS, signal: controller.signal }));
     await started.wait();
-    const bLedger = join(rootDir, "worktrees", "p1-b");
-    await until(async () => ((await readTurnLedger(bLedger, OSA_RUN))?.entries.length ?? 0) > 0, "part B's turn to be waiting for a slot");
+    assert.ok(running !== null, "one part's turn started");
+    const runningWorktree = join(rootDir, "worktrees", running);
+    const queuedWorktree = join(rootDir, "worktrees", running === "p1-a" ? "p1-b" : "p1-a");
+    await until(async () => ((await readTurnLedger(queuedWorktree, OSA_RUN))?.entries.length ?? 0) > 0, "the other part's turn to be waiting for a slot");
     await sleep(150);
     controller.abort();
     const out = await run;
     assert.deepEqual(out.parts.map((p) => p.state), ["stopped", "stopped"]);
-    assert.equal(bTurns, 0, "the queued turn never reached its provider");
+    assert.equal(queuedTurns, 0, "the queued turn never reached its provider");
     assert.equal(killed.length, 1);
     assert.equal(killed[0]?.timedOut, false, "the process was killed by the cancel, not by its own timeout");
     assert.ok((killed[0]?.durationMs ?? Infinity) < 20_000, `the process was killed promptly, after ${String(killed[0]?.durationMs)} ms (its timeout is 60 s)`);
@@ -584,8 +589,8 @@ test("abort while a turn runs and another waits in the queue: the running proces
     assert.equal(out.resumable, true);
     assert.match(out.reason ?? "", /cancelled/);
     for (const part of out.parts) assert.ok(part.worktreePath !== null && existsSync(part.worktreePath), "the worktree is kept");
-    assert.ok(((await readTurnLedger(join(rootDir, "worktrees", "p1-a"), OSA_RUN))?.entries.length ?? 0) > 0, "A's ledger is kept");
-    assert.ok(((await readTurnLedger(bLedger, OSA_RUN))?.entries.length ?? 0) > 0, "B's ledger is kept");
+    assert.ok(((await readTurnLedger(runningWorktree, OSA_RUN))?.entries.length ?? 0) > 0, "the running part's ledger is kept");
+    assert.ok(((await readTurnLedger(queuedWorktree, OSA_RUN))?.entries.length ?? 0) > 0, "the queued part's ledger is kept");
     const index = await readPartsIndex(repoDir, OSA_RUN);
     assert.deepEqual(index?.entries.map((e) => e.state), ["stopped", "stopped"]);
   } finally {
