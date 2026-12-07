@@ -381,7 +381,7 @@ Compared with commit 87e35db. Parallel parts remain off by default (`build.paral
 ### 3. Parallel only when the parts can truly run at once
 
 - **Previous behaviour**: the decision counted free builder slots across the pool.
-- **New behaviour**: each part's first builder turn is matched to its provider's slot limit. Two different providers with one slot each run the two parts in parallel, one part per provider. Parts that need the same provider with one slot and no pool are built one after another, with a reason.
+- **New behaviour**: each part's first builder turn is matched to its provider's slot limit. Two different building providers (neither pinned to the reviewer role, for example by `roles.reviewer`) with one slot each run the two parts in parallel, one part per provider. A builder-plus-reviewer `roles` config on two providers has only one building provider, so the swarm engages only if a pool gives the builder's provider at least 2 concurrent slots (`maxConcurrent` >= 2); otherwise the parts build one after the other and the run says why. Parts that need the same provider with one slot and no pool are built one after another, with a reason.
 - **Justification**: parts that would queue gain nothing from running in parts.
 - **Opt-out**: not applicable.
 
