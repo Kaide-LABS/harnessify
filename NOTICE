@@ -1,0 +1,13 @@
+Harnessify
+Copyright 2026 Kaide LABS
+
+Harnessify began as LOOPR (first commit 2026-07-02), became multi-loopr (repository
+created 2026-08-16) and OSA (One-Shot Anything, from 2026-10-23), and is now named
+Harnessify. The full history of those stages is kept in this repository.
+
+Versions published before 2026-12-07 were released under the MIT License. This and
+later versions are licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The names "Harnessify" and "OSA" and any logos are not licensed under the Apache
+License (see section 6 of the License). Please do not use them in a way that suggests
+a fork or product is the official one.

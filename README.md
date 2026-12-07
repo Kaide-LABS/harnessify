@@ -1,5 +1,8 @@
 # OSA -- One-Shot Anything
 
+> **Harnessify** (formerly OSA, One-Shot Anything). Lineage: LOOPR (July 2026) → multi-loopr (August 2026) → OSA (October 2026) → Harnessify.
+> The full history is in this repository. Licensed under Apache-2.0; versions before 2026-12-07 were MIT. The `osa` command and `osa.config.json` still work under the old name.
+
 Give OSA **one prompt**. It turns it into a plain-language plan, asks you to confirm **once**, and then runs to
 completion on its own: it researches, writes a spec, builds with one AI model writing and a different one
 reviewing, tests the result like a user would, and hands you a summary you can read without being an engineer. It runs

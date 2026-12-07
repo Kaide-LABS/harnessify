@@ -3,14 +3,14 @@
   "version": "0.5.0",
   "description": "OSA -- One-Shot Anything: a local, headless harness that takes one prompt, locks a baby PRD, and runs a build with an independent reviewer across Claude Code, Codex CLI and Antigravity CLI, driven by CLI or as a local MCP server.",
   "type": "module",
-  "license": "MIT",
-  "homepage": "https://github.com/Kaide-LABS/osa#readme",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/Kaide-LABS/harnessify#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Kaide-LABS/osa.git"
+    "url": "git+https://github.com/Kaide-LABS/harnessify.git"
   },
   "bugs": {
-    "url": "https://github.com/Kaide-LABS/osa/issues"
+    "url": "https://github.com/Kaide-LABS/harnessify/issues"
   },
   "keywords": [
     "ai",
@@ -36,7 +36,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
