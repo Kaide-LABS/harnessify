@@ -215,6 +215,11 @@ function lightPrd(): BabyPrd {
 const TIME_KEY = /(^ms|_ms|Ms|_at|At|duration|elapsed)$/;
 /** Counts that follow the length of a temporary path, or how many pieces a timed indexer reached, so they differ between machines and between two runs. */
 const MACHINE_COUNT_KEY = /^(total|handoffs|file_exploration|model_output|research_input|spec_prd|tool_output|chunks)$/;
+/**
+ * A run of code-index hits as they are listed in a prompt or in the approval text ("- `path:1-9` (symbol) score 0.42" and its indented snippet).
+ * Which hits come back, how many, and in what order depends on how far the timed indexer got, so the whole list is one label.
+ */
+const INDEX_HITS = /(?:^- `[^`\n]*:\d+-\d+`.*score [\d.]+\n(?: {4}.*(?:\n|$))*)+/gm;
 /** The summary line that repeats the token estimate. */
 const TOKEN_LINE = /tokens \(estimated\): \d+ total -- [^`]*/g;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -230,7 +235,7 @@ const GIT_INDEX = /index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})/g;
  * also labels the abbreviated blob ids of git diffs; it is set only where they vary, since the recorded sections hold them as they are.
  */
 function canon(value: unknown, roots: readonly string[], blobIds = false): unknown {
-  let text = JSON.stringify(value, (key, v: unknown) => (TIME_KEY.test(key) && typeof v !== "object" ? "<time>" : MACHINE_COUNT_KEY.test(key) && typeof v === "number" ? "<n>" : v));
+  let text = JSON.stringify(value, (key, v: unknown) => (TIME_KEY.test(key) && typeof v !== "object" ? "<time>" : MACHINE_COUNT_KEY.test(key) && typeof v === "number" ? "<n>" : typeof v === "string" ? v.replace(INDEX_HITS, "<index hits>\n") : v));
   for (const root of roots) {
     text = text.split(JSON.stringify(root).slice(1, -1)).join("<dir>").split(root).join("<dir>");
   }
