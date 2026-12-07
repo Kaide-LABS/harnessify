@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { labelFailure } from "../dispatch/failure-kind.ts";
@@ -246,7 +246,7 @@ test("listModels: a listing that exits non-zero, or lists no model, throws, and 
 });
 
 test("FAKE CLI, build turn: the argv the binary receives is the one built; it runs in the project folder; a success is ok", async () => {
-  const repo = await mkdtemp(join(tmpdir(), "osa-kiro-repo-"));
+  const repo = await realpath(await mkdtemp(join(tmpdir(), "osa-kiro-repo-")));
   await writeFile(join(repo, "README.md"), "# demo\n", "utf8");
   const adapter = new KiroCliAdapter("kiro-cli");
   const inv = adapter.buildInvocation(request({ repoDir: repo, modelOverride: "claude-haiku-5.5", tier: "research-grade" }));

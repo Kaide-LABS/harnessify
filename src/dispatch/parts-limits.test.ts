@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ExitCode, InternalError, TurnTimeoutError } from "../domain/errors.ts";
@@ -134,8 +134,9 @@ async function commitFile(dir: string, relPath: string, content: string, message
 }
 
 async function makeRepo(): Promise<{ repoDir: string; baseSha: string; rootDir: string }> {
-  const repoDir = await mkdtemp(join(tmpdir(), "osa-parts-limits-repo-"));
-  const rootDir = await mkdtemp(join(tmpdir(), "osa-parts-limits-root-"));
+  // The real path: macOS temp folders sit behind a symlink (/var -> /private/var) and Windows may give short names; git reports the real one.
+  const repoDir = await realpath(await mkdtemp(join(tmpdir(), "osa-parts-limits-repo-")));
+  const rootDir = await realpath(await mkdtemp(join(tmpdir(), "osa-parts-limits-root-")));
   await git(repoDir, ["init", "--quiet", "-b", "main"]);
   await git(repoDir, ["config", "user.email", "test@example.com"]);
   await git(repoDir, ["config", "user.name", "Test"]);

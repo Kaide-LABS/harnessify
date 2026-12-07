@@ -68,7 +68,8 @@ const AMBIGUOUS_PROJECT = "more than one test ecosystem was found in the project
 const UNINSPECTABLE_PROJECT = "the project files could not be inspected";
 
 function isNotFound(err: unknown): boolean {
-  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
+  const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
+  return code === "ENOENT" || code === "ENOTDIR";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

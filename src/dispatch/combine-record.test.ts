@@ -121,6 +121,8 @@ async function renameInPart(part: Part, from: string, to: string): Promise<void>
 }
 
 async function chmodInPart(part: Part, path: string): Promise<void> {
+  // With core.fileMode on (Linux, macOS) the file on disk must carry the bit too, or git sees the file as modified.
+  await chmod(join(part.worktreePath, path), 0o755);
   await git(part.worktreePath, ["update-index", "--chmod=+x", "--", path]);
   await git(part.worktreePath, ["commit", "--quiet", "-m", "part chmod"]);
 }
