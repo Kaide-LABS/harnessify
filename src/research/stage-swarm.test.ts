@@ -54,7 +54,9 @@ test("with a pool set, item i runs on the eligible provider it was leased for (r
   const { result } = await run(model, POOLED, { ...ALL_CAPABLE, scheduler: fakeScheduler(acquired) });
   const outline = buildOutline(samplePrd(), POOLED);
   const eligible: ProviderId[] = ["claude-code", "opencode-cli"];
-  assert.deepEqual(acquired.filter((line) => line.startsWith("acquire:")), outline.items.map((_, i) => `acquire:${eligible[i % 2] ?? ""}`));
+  // The items run at once, so which one asks for its lease first is not fixed; the leases asked for are compared in sorted order. Each item's own
+  // provider is checked below, against the calls it made.
+  assert.deepEqual(acquired.filter((line) => line.startsWith("acquire:")).sort(), outline.items.map((_, i) => `acquire:${eligible[i % 2] ?? ""}`).sort());
   assert.equal(acquired.filter((line) => line.startsWith("release:")).length, outline.items.length, "every lease is released");
   const itemCalls = model.log.filter((l) => l.purpose.startsWith("research:"));
   assert.ok(itemCalls.length > 0);

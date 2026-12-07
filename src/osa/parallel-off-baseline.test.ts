@@ -384,7 +384,9 @@ for (const { label, key, scenario } of CASES) {
         return;
       }
       const section = SECTIONS[key] as Record<string, unknown>;
-      assert.deepEqual(recordedPart(first, section), section);
+      const actual = recordedPart(first, section);
+      assert.equal(firstDifference(actual, section), null, "the capture matches the recorded baseline");
+      assert.deepEqual(actual, section);
     },
   );
 }
