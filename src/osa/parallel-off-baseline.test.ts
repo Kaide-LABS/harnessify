@@ -219,7 +219,9 @@ const MACHINE_COUNT_KEY = /^(total|handoffs|file_exploration|model_output|resear
  * A run of code-index hits as they are listed in a prompt or in the approval text ("- `path:1-9` (symbol) score 0.42" and its indented snippet).
  * Which hits come back, how many, and in what order depends on how far the timed indexer got, so the whole list is one label.
  */
-const INDEX_HITS = /(?:^- `[^`\n]*:\d+-\d+`.*score [\d.]+\n(?: {4}.*(?:\n|$))*)+/gm;
+const INDEX_HITS = /(?:^[+\- ]?- `[^`\n]*:\d+-\d+`.*score [\d.]+\n(?:[+\- ]? {4}.*(?:\n|$))*)+/gm;
+/** A git diff's hunk header ("@@ -7,8 +7,14 @@"): its line counts follow the number of index hits in the diffed file. */
+const HUNK_HEADER = /@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/g;
 /** The summary line that repeats the token estimate. */
 const TOKEN_LINE = /tokens \(estimated\): \d+ total -- [^`]*/g;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -235,7 +237,7 @@ const GIT_INDEX = /index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})/g;
  * also labels the abbreviated blob ids of git diffs; it is set only where they vary, since the recorded sections hold them as they are.
  */
 function canon(value: unknown, roots: readonly string[], blobIds = false): unknown {
-  let text = JSON.stringify(value, (key, v: unknown) => (TIME_KEY.test(key) && typeof v !== "object" ? "<time>" : MACHINE_COUNT_KEY.test(key) && typeof v === "number" ? "<n>" : typeof v === "string" ? v.replace(INDEX_HITS, "<index hits>\n") : v));
+  let text = JSON.stringify(value, (key, v: unknown) => (TIME_KEY.test(key) && typeof v !== "object" ? "<time>" : MACHINE_COUNT_KEY.test(key) && typeof v === "number" ? "<n>" : typeof v === "string" ? v.replace(INDEX_HITS, "<index hits>\n").replace(HUNK_HEADER, "@@ <hunk> @@") : v));
   for (const root of roots) {
     text = text.split(JSON.stringify(root).slice(1, -1)).join("<dir>").split(root).join("<dir>");
   }
