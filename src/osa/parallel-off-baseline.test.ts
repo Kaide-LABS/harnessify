@@ -213,11 +213,15 @@ function lightPrd(): BabyPrd {
 }
 
 const TIME_KEY = /(^ms|_ms|Ms|_at|At|duration|elapsed)$/;
+/** Counts that follow the length of a temporary path, or how many pieces a timed indexer reached, so they differ between machines and between two runs. */
+const MACHINE_COUNT_KEY = /^(total|handoffs|file_exploration|model_output|research_input|spec_prd|tool_output|chunks)$/;
+/** The summary line that repeats the token estimate. */
+const TOKEN_LINE = /tokens \(estimated\): \d+ total -- [^`]*/g;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const SHA = /\b[0-9a-f]{40}\b|\b[0-9a-f]{12}\b/g;
 const ISO = /\d{4}-\d{2}-\d{2}T[\d:.]+Z/g;
 /** The code index's ranked hits: their order and scores vary with timing, and their text is the repository's own. Only their presence is compared. */
-const INDEX_BLOCK = /<<<UNTRUSTED-DATA code search results[\s\S]*?<<<END-UNTRUSTED-DATA[^>\\"]*>>>/g;
+const INDEX_BLOCK = /<<<UNTRUSTED-DATA code search results[\s\S]*?(?:<<<END-UNTRUSTED-DATA[^>\\"]*>>>|(?=(?<!\\)"))/g;
 /** The abbreviated blob ids of a git diff ("index 8e2ad1e..56b57eb"), which the resumed scenario's prompts carry and which vary between runs. */
 const GIT_INDEX = /index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})/g;
 
@@ -226,10 +230,13 @@ const GIT_INDEX = /index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})/g;
  * also labels the abbreviated blob ids of git diffs; it is set only where they vary, since the recorded sections hold them as they are.
  */
 function canon(value: unknown, roots: readonly string[], blobIds = false): unknown {
-  let text = JSON.stringify(value, (key, v: unknown) => (TIME_KEY.test(key) && typeof v !== "object" ? "<time>" : v));
+  let text = JSON.stringify(value, (key, v: unknown) => (TIME_KEY.test(key) && typeof v !== "object" ? "<time>" : MACHINE_COUNT_KEY.test(key) && typeof v === "number" ? "<n>" : v));
   for (const root of roots) {
     text = text.split(JSON.stringify(root).slice(1, -1)).join("<dir>").split(root).join("<dir>");
   }
+  // The node binary differs between machines, and Windows separates path parts with a backslash (two characters in JSON text).
+  text = text.split(JSON.stringify(process.execPath).slice(1, -1)).join("<node>").split(process.execPath).join("<node>");
+  text = text.replace(/<dir>(?:(?:\\\\|\/)[\w.-]+)+/g, (m) => m.replace(/\\\\/g, "/")).replace(TOKEN_LINE, "tokens (estimated): <n> total -- <split>");
   const ordinals = new Map<string, string>();
   const label = (prefix: string, match: string): string => {
     const key = `${prefix}:${match.toLowerCase()}`;
