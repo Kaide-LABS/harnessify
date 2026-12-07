@@ -47,8 +47,12 @@ const E2E_TEST_MS = 360_000;
 /** The build this test process pretends to be: its stamp's hash is what a passed gate must carry. */
 const GATE_HASH = "e".repeat(64);
 const STAMP: BuildStamp = { schema_version: 1, source_hash: GATE_HASH, built_at: "2026-12-01T09:00:00.000Z", file_count: 200 };
-/** Every warning that talks about parallel parts or sequential building, whatever its words (the tests count all of them, not one prefix). */
-const PARALLEL_LINE = /parallel|sequential|one part at a time/i;
+/**
+ * Every warning that talks about parallel parts or sequential building, whatever its words (the tests count all of them, not one prefix). The
+ * path-length notice on a long worktree root names the build.parallel setting but is not about parallel building; it appears on CI, where
+ * temporary folders are long.
+ */
+const PARALLEL_LINE = /^(?!The worktree root is )(?=[\s\S]*(?:parallel|sequential|one part at a time))/i;
 
 let gateHome = "";
 let savedGateEnv: string | undefined;
