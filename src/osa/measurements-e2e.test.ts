@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { ClaudeCodeAdapter } from "../adapters/claude-code.ts";
 import { runDispatch } from "../dispatch/run-loop.ts";
 import type { RunDispatchDeps } from "../dispatch/run-loop.ts";
@@ -101,7 +102,7 @@ class FakeWorld {
   };
 
   private async commitFile(rel: string, content: string, message: string): Promise<void> {
-    await mkdir(`${this.repo}/${rel}/..`, { recursive: true });
+    await mkdir(dirname(`${this.repo}/${rel}`), { recursive: true });
     await writeFile(`${this.repo}/${rel}`, content, "utf8");
     git(this.repo, "add", "--", rel);
     git(this.repo, "commit", "-q", "-m", message);
@@ -162,7 +163,7 @@ class FakeWorld {
     await this.commitFile(`b-p${p}.txt`, `b ${String(req.turnIndex)}\n`, `turn ${String(req.turnIndex)}`);
     if (this.writeSelfReport) {
       const reportPath = agentTestReportPath(this.repo, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
-      await mkdir(`${reportPath}/..`, { recursive: true });
+      await mkdir(dirname(reportPath), { recursive: true });
       const report = { test_runs: [{ scope: "targeted", result: "passed", duration_seconds: 12, command: SECRET_MARKER, output: TEST_OUTPUT_MARKER }] };
       await writeFile(reportPath, JSON.stringify(report), "utf8");
     }

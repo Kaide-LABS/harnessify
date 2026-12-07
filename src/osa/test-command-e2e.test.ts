@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { ClaudeCodeAdapter } from "../adapters/claude-code.ts";
 import { runDispatch } from "../dispatch/run-loop.ts";
 import type { RunDispatchDeps } from "../dispatch/run-loop.ts";
@@ -106,7 +106,7 @@ class FakeWorld {
   };
 
   private async commitFile(rel: string, content: string, message: string): Promise<void> {
-    await mkdir(`${this.repo}/${rel}/..`, { recursive: true });
+    await mkdir(dirname(`${this.repo}/${rel}`), { recursive: true });
     await writeFile(`${this.repo}/${rel}`, content, "utf8");
     git(this.repo, "add", "--", rel);
     git(this.repo, "commit", "-q", "-m", message);
