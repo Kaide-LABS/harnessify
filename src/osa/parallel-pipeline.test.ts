@@ -449,7 +449,7 @@ test(
   async () => {
     const parallel = await buildWith(TWO_PARTS_ONE_PHASE, true, passedGate());
     assert.equal(parallel.report.ok, true, JSON.stringify(parallel.report.problems));
-    assert.equal(parallel.report.warnings.some((w) => PARALLEL_LINE.test(w)), false, "no parallel or sequential warning when the phase is built in parts");
+    assert.equal(parallel.report.warnings.some((w) => PARALLEL_LINE.test(w)), false, `no parallel or sequential warning when the phase is built in parts: ${JSON.stringify(parallel.report.warnings)}`);
     assert.equal(JSON.stringify(parallel.report).includes("not available"), false, "no line says parallel parts are unavailable when they are in use");
 
     const decided = parallel.events.events.filter((e) => e.event === "parallel_decided");
