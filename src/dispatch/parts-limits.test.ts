@@ -797,7 +797,8 @@ test("a stopped part reruns from its saved turn in its own worktree: the built p
     assert.equal(second.parts[1]?.worktreePath, bWorktree, "B continued in its own worktree");
     assert.deepEqual((await readTurnLedger(bWorktree, OSA_RUN))?.entries.map((e) => [e.turn_index, e.state]), [[0, "completed"], [1, "completed"]]);
     const registry = await readWorktreeRegistry(repoDir, OSA_RUN);
-    assert.deepEqual(registry?.entries.map((e) => [e.part, e.state]), [
+    // Which part's worktree is created first depends on which one gets the slot first, so the entries are compared in part order.
+    assert.deepEqual(registry?.entries.map((e) => [e.part, e.state]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))), [
       ["p1-a", "created"],
       ["p1-b", "created"],
     ], "each worktree was created once");

@@ -391,9 +391,19 @@ async function closeMeasurements(track: StopTracker): Promise<void> {
   if (recorder === null) return;
   try {
     for (const stage of MEASUREMENT_STAGES) void recorder.endStage(stage, "stopped");
-    const waited = new Promise<"timed_out">((resolve) => setTimeout(() => resolve("timed_out"), track.flushWaitMs).unref());
+    // The timer stays referenced while the run waits on it: an unreferenced one lets the process exit mid-run when a hung write is all that is left.
+    // It is cleared as soon as the flush settles, so a finished flush never holds the process for the rest of the bound.
+    let timer: NodeJS.Timeout | undefined;
+    const waited = new Promise<"timed_out">((resolve) => {
+      timer = setTimeout(() => resolve("timed_out"), track.flushWaitMs);
+    });
     const flushed = recorder.flush().then(() => "flushed" as const);
-    const outcome = await Promise.race([flushed, waited]);
+    let outcome: "flushed" | "timed_out";
+    try {
+      outcome = await Promise.race([flushed, waited]);
+    } finally {
+      clearTimeout(timer);
+    }
     const warnings = track.warnings;
     if (outcome === "timed_out" && warnings !== null && !warnings.some((w) => w.includes("measurement record"))) warnings.push(MEASUREMENT_FLUSH_TIMEOUT_WARNING);
   } catch {
