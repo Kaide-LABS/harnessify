@@ -112,8 +112,8 @@ async function fileExists(path: string): Promise<boolean> {
  * go through it, so a write keeps writing the file that already exists and creates the old name when neither exists.
  */
 export async function resolveConfigFile(repoDir: string): Promise<ResolvedConfigFile> {
-  const preferred = join(repoDir, PREFERRED_CONFIG_FILE_NAME);
-  const legacy = join(repoDir, CONFIG_FILE_NAME);
+  const preferred = `${repoDir}/${PREFERRED_CONFIG_FILE_NAME}`;
+  const legacy = `${repoDir}/${CONFIG_FILE_NAME}`;
   const [hasPreferred, hasLegacy] = await Promise.all([fileExists(preferred), fileExists(legacy)]);
   if (hasPreferred) return { path: preferred, name: PREFERRED_CONFIG_FILE_NAME, legacyIgnored: hasLegacy, exists: true };
   return { path: legacy, name: CONFIG_FILE_NAME, legacyIgnored: false, exists: hasLegacy };

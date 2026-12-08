@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import { writeCbmConfig } from "../code-index/cbm/install.ts";
 import { loadOsaConfig, resolveConfigFile } from "./config-file.ts";
 
@@ -65,13 +65,13 @@ test("an invalid harnessify.config.json is reported under its own name", async (
 test("resolveConfigFile: names the file a write would use", async () => {
   await withDir(async (dir) => {
     const none = await resolveConfigFile(dir);
-    assert.deepEqual([none.path, none.name, none.exists, none.legacyIgnored], [join(dir, OLD), OLD, false, false]);
+    assert.deepEqual([normalize(none.path), none.name, none.exists, none.legacyIgnored], [join(dir, OLD), OLD, false, false]);
     await put(dir, OLD, {});
     const old = await resolveConfigFile(dir);
-    assert.deepEqual([old.path, old.exists, old.legacyIgnored], [join(dir, OLD), true, false]);
+    assert.deepEqual([normalize(old.path), old.exists, old.legacyIgnored], [join(dir, OLD), true, false]);
     await put(dir, NEW, {});
     const both = await resolveConfigFile(dir);
-    assert.deepEqual([both.path, both.exists, both.legacyIgnored], [join(dir, NEW), true, true]);
+    assert.deepEqual([normalize(both.path), both.exists, both.legacyIgnored], [join(dir, NEW), true, true]);
   });
 });
 
@@ -80,7 +80,7 @@ const CBM = { index: { engine: "cbm" as const, cbm: { binaryPath: "/x/cbm", work
 test("writes: neither file exists -> osa.config.json is created", async () => {
   await withDir(async (dir) => {
     const path = await writeCbmConfig(dir, CBM);
-    assert.equal(path, join(dir, OLD));
+    assert.equal(normalize(path), join(dir, OLD));
     assert.equal(await exists(join(dir, NEW)), false);
   });
 });
@@ -89,7 +89,7 @@ test("writes: only harnessify.config.json exists -> it is updated and no osa.con
   await withDir(async (dir) => {
     await put(dir, NEW, { research: { academic: false } });
     const path = await writeCbmConfig(dir, CBM);
-    assert.equal(path, join(dir, NEW));
+    assert.equal(normalize(path), join(dir, NEW));
     const written = JSON.parse(await readFile(path, "utf8")) as { research: { academic: boolean }; index: { engine: string } };
     assert.equal(written.research.academic, false);
     assert.equal(written.index.engine, "cbm");
@@ -100,7 +100,7 @@ test("writes: only harnessify.config.json exists -> it is updated and no osa.con
 test("writes: only osa.config.json exists -> it is updated", async () => {
   await withDir(async (dir) => {
     await put(dir, OLD, { research: { academic: false } });
-    assert.equal(await writeCbmConfig(dir, CBM), join(dir, OLD));
+    assert.equal(normalize(await writeCbmConfig(dir, CBM)), join(dir, OLD));
     assert.equal(await exists(join(dir, NEW)), false);
   });
 });
