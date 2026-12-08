@@ -446,3 +446,34 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **New behaviour**: `origin` is removed from the copy, as it is for the pre-mortem's.
 - **Justification**: an agent with a shell in the copy cannot push to the real remote. The real repository is not protected from the shell otherwise; the pre-mortem only detects a change to it.
 - **Opt-out**: none.
+
+## Swarm reliability
+
+### 1. A hand-over record that fails validation gets one repair re-ask, for every build
+
+- **Previous behaviour**: a turn that ended without its hand-over record got one automatic re-run; a record that was written but did not validate (for example the required `halt` key missing, seen with Kiro CLI as `Invalid input: expected object, received undefined -> at halt`) stopped the phase at once.
+- **New behaviour**: the same single re-run now also covers an invalid record. The retry notice carries the validator's own message, tells the agent to rewrite the record with every required field (it names `"halt": null`) and not to redo the work, and re-opens the agent's own session when the provider can (a provider that refuses the session gets the same ask in a new one). The schema is not loosened: a missing `halt` is still an error. The hand-over instructions now say that `halt` is required in every record and show both forms (`"halt": null`, and `"halt": {"code": "SPEC_UNCLEAR", "message": "..."}`), which changes the text of every builder and reviewer prompt, so the recorded prompt baselines were re-recorded for that wording only.
+- **Justification**: it fixes the cause for sequential builds as well, at the cost of one more provider call only when the record was invalid.
+- **Opt-out**: none.
+
+### 2. A failed part is run again once
+
+- **Previous behaviour**: when one part of a parallel phase failed, the phase stopped with nothing combined.
+- **New behaviour**: a part that failed because its hand-over record was missing or invalid, its provider failed, or it timed out is run once more in its kept worktree, resuming from its own turn record (the `part_retried` event gives the part and the reason). The other part keeps its result. The phase fails only if the retry fails too, and says both reasons. A part that failed on tests, acceptance, the continuity or boundary checks, or never got a worktree is not retried, nothing is retried after the token cap was reached or the run was cancelled, and a part is never run more than twice. The retry's turns count toward the run's token cap like any other turn.
+- **Justification**: one flaky provider turn should not throw away a phase's other half.
+- **Cost**: at most one extra builder run for a failed part.
+- **Opt-out**: leave `build.parallel` off (the default).
+
+### 3. The spec author is told more about parts and files, and is asked once more when the declaration is refused
+
+- **Previous behaviour**: with `build.parallel` on, a spec that listed an unchanged `package.json`, repeated a `Files:` line or said `Parts are not independent.` without need built one part after the other.
+- **New behaviour**: the spec prompt now says: list only the files the part will create or change; never name a manifest, lockfile, `tsconfig*.json`, `runs/` or `.osa/`; leave out files that exist and need no change; use `Parts are not independent.` only when one part truly needs the other's code or both change the same file, with a `Reason:` line under it. A refused declaration (a missing, empty, repeated or unreadable `Files:` line, an overlap, a shared file, or the not-independent line with no reason) is sent back to the author once with the exact reason, as `spec_declaration_reasked`; if the second reply is also refused or unusable the first stands and the phase is built sequentially. A not-independent line that has a reason is respected. The refusal rules themselves are unchanged.
+- **Justification**: the benchmark's two sequential fallbacks were fixable declaration mistakes.
+- **Cost**: one more spec call, only with `build.parallel` on and a refused declaration.
+- **Opt-out**: leave `build.parallel` off (the default); prompts and behaviour are then unchanged apart from item 1.
+
+### 4. A refused swarm is named for every phase
+
+- **Previous behaviour**: one warning for the whole run said why parallel parts were not used.
+- **New behaviour**: each phase refused for a different reason gets its own plain sentence in the run's warnings ("Parallel parts were requested but not used for phase N, so it was built one part after the other: ...").
+- **Opt-out**: none.

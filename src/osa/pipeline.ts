@@ -2173,8 +2173,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     stoppedInParts.add(phase);
     return { ok: false, exitCode: ExitCode.RUN_HALTED, turns: [], halt: null, problems: [reason], warnings: [], stopReason: reason };
   };
-  // One warning per run for a refusal: the startup refusal already named it, otherwise the first refused phase does.
-  let parallelReasonWarned = parallelStartup !== null;
+  // One warning for each distinct refusal reason of a run (so a later phase refused for another reason is not silent): the startup refusal already named the first.
+  const warnedParallelReasons = new Set<string>();
+  let startupRefusalNamed = parallelStartup !== null;
   const sequentialDispatch = deps.drive?.runDispatchFn ?? runDispatch;
   const gateForPhases: ParallelGateCheck = parallelGate ?? { allowed: false, reason: GATE_NOT_PASSED };
   const worktreeRootOf = (record: boolean): Promise<RootResolution> =>
@@ -2204,9 +2205,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     await events.emit("parallel_decided", { phase, parallel: decision.parallel, reason: decision.parallel ? null : decision.reason });
     if (!decision.parallel) {
       if (inParts) return stopInParts(phase, `Phase ${String(phase)} was built in parts, so it cannot go on one part at a time: ${decision.reason}`);
-      if (!parallelReasonWarned) {
-        parallelReasonWarned = true;
-        warnings.push(`Parallel parts were not used for phase ${String(phase)}: ${decision.reason}`);
+      if (!warnedParallelReasons.has(decision.reason)) {
+        warnedParallelReasons.add(decision.reason);
+        if (startupRefusalNamed) startupRefusalNamed = false;
+        else warnings.push(`Parallel parts were requested but not used for phase ${String(phase)}, so it was built one part after the other: ${decision.reason}`);
       }
       return sequentialDispatch(runConfig, phaseDeps);
     }
