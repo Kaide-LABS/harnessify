@@ -129,6 +129,7 @@ import { runPreflight } from "../verify/preflight.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { isReusableSpec, markProgress } from "./progress.ts";
 import { approvePin, checkTestCommandDrift, createPin, describeTestCommand, readPin, resolveTestCommand, writePin } from "./test-command.ts";
+import { lastKnownSuiteMs, phaseLimit, pinLimitIsExplicit, refreshPinLimit, suiteLimitWarning } from "./test-limit.ts";
 import type { TestCommandPin } from "./test-command.ts";
 import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
 import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
@@ -458,6 +459,37 @@ async function loadSavedTestPin(repoDir: string, runId: string, warnings: string
   }
   warnings.push("This run was started by an earlier Harnessify version and has no saved test command, so its tests are unverified.");
   return null;
+}
+
+/** Carry-on: a tests.timeoutMs edited since the approval is re-read and used. The command pin and its approval are untouched. Silent when nothing changed. */
+async function refreshSavedLimit(repoDir: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, warnings: string[]): Promise<TestCommandPin> {
+  try {
+    const { pin: next, change } = await refreshPinLimit(repoDir, pin, config);
+    if (change !== null) {
+      await events.emit("test_limit_changed", { old_ms: change.old, new_ms: change.new });
+      warnings.push(`The test-suite time limit was changed in the config since the plan was approved (${String(change.old)} ms to ${String(change.new)} ms); the new limit is used. The approved test command is unchanged.`);
+    }
+    return next;
+  } catch {
+    return pin;
+  }
+}
+
+/** One line after the baseline: the phase limit that is in force when the user set none (the fallback is stated, not silent). */
+async function noteScaledLimit(repoDir: string, runId: string, pin: TestCommandPin, warnings: string[]): Promise<void> {
+  if (pinLimitIsExplicit(pin)) return;
+  try {
+    const limit = phaseLimit(pin, (await readSuiteRuns(repoDir, runId))?.runs ?? null);
+    if (limit.fallbackReason !== null) warnings.push(`The flat default test limit of ${String(Math.round(pin.timeout_ms / 60_000))} minutes applies to the phase runs: ${limit.fallbackReason}.`);
+    else if (limit.scaled) warnings.push(`The phase test runs are limited to ${String(Math.round(limit.timeoutMs / 60_000))} minutes (twice the baseline's measured time); set tests.timeoutMs to use a flat limit.`);
+  } catch {
+    // A note that cannot be built is left out.
+  }
+}
+
+function suiteLimitLines(lastMs: number | null, pin: TestCommandPin): string[] {
+  const warning = suiteLimitWarning(lastMs, pin.timeout_ms);
+  return warning === null ? [] : [warning];
 }
 
 function mirrorSuiteRun(measurements: MeasurementRecorder, entry: SuiteRunEntry): void {
@@ -1276,6 +1308,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     specRiskyRead = await readApprovedSpecAssumptions(opts.repoDir, runId, saved.spec.specAssumptions);
     approvedSaved = saved.spec.specAssumptions;
     testPin = await loadSavedTestPin(opts.repoDir, runId, warnings, savedPinUnreadable);
+    if (testPin !== null) testPin = await refreshSavedLimit(opts.repoDir, testPin, config, events, warnings);
     track.stage = "spec";
     warnings.push("This run was carried on from its saved spec: intake, research and spec were not repeated.");
     await events.emit("run_resumed", { spec_gate_sha256: specGateRecord.spec_gate_sha256 });
@@ -1479,7 +1512,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       researchSkipped: research.skipped,
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
-      testCommandLines: [...describeTestCommand(pin), ...(pin.argv !== null ? describeRemoteTests(config.tests) : [])],
+      testCommandLines: [...describeTestCommand(pin), ...(pin.argv !== null ? suiteLimitLines(await lastKnownSuiteMs(opts.repoDir, runId), pin) : []), ...(pin.argv !== null ? describeRemoteTests(config.tests) : [])],
       processLevelLines: [...processLevelTldrLines(processRecord), ...(parallelStartup !== null ? [sequentialBuildWarning(parallelStartup)] : [])],
     });
 
@@ -1779,7 +1812,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     await events.emit("test_command_approved", { status: testPin.status });
   }
   const runSuite = deps.runTestSuiteFn ?? selectSuiteRunner(config.tests, { onWarning: (message) => void warnings.push(message), ...(deps.remoteSuite !== undefined ? { overrides: deps.remoteSuite } : {}) });
-  if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, (suiteInput) => scheduler.runTests(() => runSuite(suiteInput), config.tests.queueWaitMs));
+  if (testPin !== null && testPin.approved) {
+    await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, (suiteInput) => scheduler.runTests(() => runSuite(suiteInput), config.tests.queueWaitMs));
+    await noteScaledLimit(opts.repoDir, runId, testPin, warnings);
+  }
 
   // One test-suite run per code state for every phase, gated before the review. A run with no saved test command (an earlier OSA version, or a pin that
   // cannot be read) gets no gate and keeps its original process; a pin of `none` or `unknown` gets a gate that only reports the tests as unverified.

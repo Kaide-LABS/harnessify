@@ -5,7 +5,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { OsaConfig } from "../domain/osa-config.ts";
+import { DEFAULT_TEST_TIMEOUT_MS, MAX_TEST_TIMEOUT_MS, type OsaConfig } from "../domain/osa-config.ts";
 import { writeDurably } from "../dispatch/turn-ledger.ts";
 import { InternalError } from "../domain/errors.ts";
 import { sha256String } from "../util/hash.ts";
@@ -37,6 +37,8 @@ export const TestCommandPin = z.strictObject({
   source: z.enum(TEST_COMMAND_SOURCES).nullable(),
   reason: z.string().nullable(),
   timeout_ms: z.number().int().positive(),
+  /** Where `timeout_ms` came from: `config` = the user set tests.timeoutMs, `default` = the flat default (phase runs are then scaled from the baseline). Absent on pins from before. */
+  timeout_source: z.enum(["config", "default"]).optional(),
   baseline_enabled: z.boolean(),
   command_sha256: Sha256.nullable(),
   script: PinScript.nullable(),
@@ -147,11 +149,12 @@ export async function resolveTestCommand(repoDir: string, config: OsaConfig): Pr
   }
 }
 
-function pinBase(osaRunId: string, config: OsaConfig, pinnedAt: string): Pick<TestCommandPin, "schema_version" | "run_id" | "timeout_ms" | "baseline_enabled" | "approved" | "approved_at" | "pinned_at" | "drift"> {
+function pinBase(osaRunId: string, config: OsaConfig, pinnedAt: string): Pick<TestCommandPin, "schema_version" | "run_id" | "timeout_ms" | "timeout_source" | "baseline_enabled" | "approved" | "approved_at" | "pinned_at" | "drift"> {
   return {
     schema_version: 1,
     run_id: osaRunId,
-    timeout_ms: config.tests.timeoutMs,
+    timeout_ms: config.tests.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS,
+    timeout_source: config.tests.timeoutMs === undefined ? "default" : "config",
     baseline_enabled: config.tests.baseline,
     approved: false,
     approved_at: null,
@@ -293,7 +296,10 @@ export function describeTestCommand(pin: TestCommandPin): string[] {
   }
   const shown = (pin.argv ?? []).join(" ");
   const label = pin.source === null ? "" : ` (${SOURCE_LABEL[pin.source]})`;
-  const limit = `limits each run to ${formatLimit(pin.timeout_ms)}`;
+  const explicit = pin.timeout_source === undefined ? pin.timeout_ms !== DEFAULT_TEST_TIMEOUT_MS : pin.timeout_source === "config";
+  const limit = explicit || !pin.baseline_enabled
+    ? `limits each run to ${formatLimit(pin.timeout_ms)}`
+    : `limits the baseline run to ${formatLimit(pin.timeout_ms)} and each phase run to the larger of that and twice the baseline's measured time (at most ${formatLimit(MAX_TEST_TIMEOUT_MS)}; set tests.timeoutMs to use one flat limit instead)`;
   const tail = pin.baseline_enabled ? `. After you approve, Harnessify runs it once now as a baseline and ${limit}.` : `. Harnessify ${limit}.`;
   const lines = [`**Test command:** \`${shown}\`${label}${tail}`];
   if (pin.source === "pytest" || pin.source === "go" || pin.source === "cargo") {
