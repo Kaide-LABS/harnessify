@@ -223,7 +223,9 @@ const INDEX_HITS = /(?:^[+\- ]?- `[^`\n]*:\d+-\d+`.*score [\d.]+\n(?:[+\- ]? {4}
 /** A git diff's hunk header ("@@ -7,8 +7,14 @@"): its line counts follow the number of index hits in the diffed file. */
 const HUNK_HEADER = /@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/g;
 /** The summary line that repeats the token estimate. */
-const TOKEN_LINE = /tokens \(estimated\): \d+ total -- [^`]*/g;
+const TOKEN_LINE = /tokens \(estimated\): \d+ total(?: over \d+ session\(s\) \(this session \d+\))? -- [^`]*/g;
+/** The summary's cost section repeats the token estimate in plain words. */
+const COST_LINE = /About \d+ tokens were used in total \(an estimate\)[^\\]*?\./g;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const SHA = /\b[0-9a-f]{40}\b|\b[0-9a-f]{12}\b/g;
 const ISO = /\d{4}-\d{2}-\d{2}T[\d:.]+Z/g;
@@ -243,7 +245,7 @@ function canon(value: unknown, roots: readonly string[], blobIds = false): unkno
   }
   // The node binary differs between machines, and Windows separates path parts with a backslash (two characters in JSON text).
   text = text.split(JSON.stringify(process.execPath).slice(1, -1)).join("<node>").split(process.execPath).join("<node>");
-  text = text.replace(/<dir>(?:(?:\\\\|\/)[\w.-]+)+/g, (m) => m.replace(/\\\\/g, "/")).replace(TOKEN_LINE, "tokens (estimated): <n> total -- <split>");
+  text = text.replace(/<dir>(?:(?:\\\\|\/)[\w.-]+)+/g, (m) => m.replace(/\\\\/g, "/")).replace(TOKEN_LINE, "tokens (estimated): <n> total -- <split>").replace(COST_LINE, "About <n> tokens were used in total (an estimate).");
   const ordinals = new Map<string, string>();
   const label = (prefix: string, match: string): string => {
     const key = `${prefix}:${match.toLowerCase()}`;

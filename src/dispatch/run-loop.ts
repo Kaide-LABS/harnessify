@@ -1336,13 +1336,15 @@ async function runTurnLoop(
       let verdict: SuiteVerdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
       // SS1: a failed or timed-out suite is still reviewed. The reviewer is told which tests failed; the phase then ends as not passed.
       let carriedFailure: Extract<SuiteVerdict, { kind: "not_passed" }> | null = null;
-      if (verdict.kind === "not_passed" && !reviewableFailure(verdict)) return notPassedResult(verdict);
       if (verdict.kind === "not_passed") {
         const lastExecutor = lastExecutorBefore(plan, slotIndex);
         // A combined review's plan has no executor slot: its one fix turn goes to the seat that wrote the combined work (`combinedFixSeat`).
         const fixSeat = combineSeed !== null ? combinedFixSeat(config) : lastExecutor === -1 ? null : { slot: plan[lastExecutor] as TurnPlan, index: lastExecutor };
         const fixAllowed = (combineSeed !== null || (lastExecutor !== -1 && !continuityRetried.has(lastExecutor))) && !(await fixTurnRan(config));
-        if (fixSeat === null || !fixAllowed) carriedFailure = verdict;
+        if (fixSeat === null || !fixAllowed) {
+          if (!reviewableFailure(verdict)) return notPassedResult(verdict);
+          carriedFailure = verdict;
+        }
         else {
         const fixIndex = attemptCounter;
         attemptCounter += 1;

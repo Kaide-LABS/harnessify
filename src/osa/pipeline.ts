@@ -2207,6 +2207,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
             runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
             hooks,
             ...(turnResume !== undefined ? { turnResume } : {}),
+            ...(turnResume !== undefined && turnResume.unfinished === null ? { startMarkerIsOwn: true } : {}),
           });
   } finally {
     // The semantic index (when index.engine is "cbm") holds a child process; it never outlives the build.

@@ -104,11 +104,11 @@ test("a full run switched to light at the gate, with no flagged work, gives ever
 test("a switch to light over flagged work is refused without the acknowledgement; nothing is built and the run keeps waiting", async () => {
   const repoDir = await tempGitRepo();
   const seen: Seen[] = [];
-  const deps = depsFor(prdWith({ assumptions: [{ text: "Keeps a lock file", risk: "risky" }], assessment: null }), repoDir, seen);
+  const deps = depsFor(prdWith({ assessment: { ...LIGHT, declaredPaths: [".github/workflows/ci.yml"] } }), repoDir, seen);
   const { runId, sha } = await waitingAtGate(repoDir, deps);
 
   const refused = await startOsaBuild({ repo_dir: repoDir, run_id: runId, spec_sha256: sha, decision: "lock", accept_risky_assumptions: true, level: "light" }, deps);
-  assert.ok("refusal" in refused && /flagged as risky/.test(refused.refusal) && /Nothing was built/.test(refused.refusal), JSON.stringify(refused));
+  assert.ok("refusal" in refused && /hard list/.test(refused.refusal) && /Nothing was built/.test(refused.refusal), JSON.stringify(refused));
   assert.deepEqual(runningJobs(), [runId], "the run is still waiting at the gate");
   assert.equal((await recordOf(repoDir, runId)).level, "full", "the record is unchanged");
   assert.equal(seen.length, 0, "no phase was dispatched");
@@ -156,7 +156,7 @@ test("a light run waits at the gate for the spec's own risky assumption too: no 
 test("with the acknowledgement the same switch is recorded with who gave it, and the phases run light", async () => {
   const repoDir = await tempGitRepo();
   const seen: Seen[] = [];
-  const deps = depsFor(prdWith({ assumptions: [{ text: "Keeps a lock file", risk: "risky" }], assessment: null }), repoDir, seen);
+  const deps = depsFor(prdWith({ assessment: { ...LIGHT, declaredPaths: [".github/workflows/ci.yml"] } }), repoDir, seen);
   const { runId, sha } = await waitingAtGate(repoDir, deps);
 
   const released = await startOsaBuild({ repo_dir: repoDir, run_id: runId, spec_sha256: sha, decision: "lock", accept_risky_assumptions: true, level: "light", accept_light_risk: true }, deps);
@@ -168,6 +168,6 @@ test("with the acknowledgement the same switch is recorded with who gave it, and
   assert.equal(record.classified, "full");
   assert.equal(record.source, "gate");
   assert.equal(record.acknowledgement?.by, "mcp");
-  assert.ok(record.acknowledgement?.signals.includes("risky_assumption"));
+  assert.ok(record.acknowledgement?.signals.includes("hard_ci"));
   assert.ok(seen.length > 0 && seen.every((s) => s.process_level === "light"));
 });

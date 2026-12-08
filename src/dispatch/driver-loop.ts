@@ -89,6 +89,11 @@ export interface DrivePhaseHooks {
  * supplied), mirroring `RunDispatchDeps`'s own three fields exactly one layer up.
  */
 export interface DriveDispatchDeps {
+  /**
+   * A carried-on build whose starting phase already has every turn finished (its reviewer wrote the completion marker, then the suite did not pass):
+   * the marker at the start is that phase's own, not a leftover, so the start check does not refuse it. Absent = the marker refuses, as before.
+   */
+  readonly startMarkerIsOwn?: boolean;
   readonly adapters?: Readonly<Partial<AdapterRegistry>>;
   readonly runProcessFn?: typeof runProcess;
   readonly preflightFn?: typeof runPreflight;
@@ -257,7 +262,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
   const entries: DriverLogEntry[] = [];
 
   const startCoherenceProblem = checkDriverStartCoherence({
-    buildCompleteAlreadyPresent: await fileExists(repoRelToAbs(config.repo_dir, config.build_complete_path)),
+    buildCompleteAlreadyPresent: deps?.startMarkerIsOwn !== true && (await fileExists(repoRelToAbs(config.repo_dir, config.build_complete_path))),
     startingPhase: config.starting_phase,
     buildCompletePath: config.build_complete_path,
   });

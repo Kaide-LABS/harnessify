@@ -357,9 +357,10 @@ test("AC11: a failing suite stops the run after one fix turn, and carrying it on
   assert.equal(first.build?.exit_code, ExitCode.TESTS_NOT_PASSED);
   assert.ok(first.problems.some((p) => p.includes("did not pass at")), first.problems.join("; "));
   assert.equal(world.log.filter((r) => r.prompt.includes("FIX NOTICE")).length, 1, "one fix turn");
-  assert.equal(world.log.filter((r) => r.archetype === "reviewer").length, 0, "no reviewer turn");
+  assert.equal(world.log.filter((r) => r.archetype === "reviewer").length, 1, "the reviewer still ran, and was told the suite failed");
+  assert.ok(world.log.filter((r) => r.archetype === "reviewer").every((r) => r.prompt.includes("it did NOT pass")));
   const afterFirst = (await readSuiteRuns(repo, RUN_ID))?.runs ?? [];
-  assert.deepEqual(afterFirst.map((r) => [r.kind, r.result]), [["baseline", "failed"], ["phase", "failed"], ["phase", "failed"]]);
+  assert.deepEqual(afterFirst.map((r) => [r.kind, r.result]), [["baseline", "failed"], ["phase", "failed"], ["phase", "failed"], ["phase", "failed"]], "the last is the acceptance run after the reviewer's commits");
 
   // The person fixes the cause, and the run is carried on.
   await writeFile(join(repo, "gate.flag"), "fixed\n", "utf8");
@@ -374,8 +375,8 @@ test("AC11: a failing suite stops the run after one fix turn, and carrying it on
   const ledger = (await readTurnLedger(repo, RUN_ID))?.entries ?? [];
   assert.equal(ledger.filter((e) => e.purpose === "fix").length, 1);
   const all = (await readSuiteRuns(repo, RUN_ID))?.runs ?? [];
-  assert.deepEqual(all.slice(0, 3).map((r) => r.result), ["failed", "failed", "failed"], "every earlier attempt is kept");
-  assert.equal(all.length > 3 && all.slice(3).every((r) => r.result === "passed"), true);
+  assert.deepEqual(all.slice(0, 4).map((r) => r.result), ["failed", "failed", "failed", "failed"], "every earlier attempt is kept");
+  assert.equal(all.length > 4 && all.slice(4).every((r) => r.result === "passed"), true);
   const record = MeasurementRecord.parse(JSON.parse(await readFile(measurementsPath(repo, RUN_ID), "utf8")));
   assert.deepEqual(record.osa_suite_runs.map((r) => r.id), all.map((r) => r.id));
 });
@@ -389,8 +390,9 @@ test("AC12: a failure that was already there before the build is reported as pre
   world.repo = repo;
   const report = await runOsaCommand(opts(repo), world.deps(configWith({ command: suite.argv }), ONE_PHASE, { gateIo: gate() }));
   assert.equal(report.ok, false);
-  assert.ok(report.problems.some((p) => p.includes("failed, pre-existing")), report.problems.join("; "));
-  assert.match(await phaseNote(repo, 1), /Tests: did not pass at [0-9a-f]{12} \(failed \(pre-existing\)\)\./);
+  // The fake suite prints no test names, so the failing tests cannot be compared with the baseline's: "could not compare", never "pre-existing" on a guess (SS3).
+  assert.ok(report.problems.some((p) => p.includes("failed, could not compare")), report.problems.join("; "));
+  assert.match(await phaseNote(repo, 1), /Tests: did not pass at [0-9a-f]{12} \(failed \(could not compare\)\)\./);
 });
 
 test("AC12: a failure that appeared during the build is reported as new", { timeout: E2E_TEST_MS }, async () => {
@@ -423,7 +425,8 @@ for (const c of NOT_PASSED_CASES) {
     assert.equal(report.ok, false);
     assert.equal(report.build?.exit_code, ExitCode.TESTS_NOT_PASSED);
     assert.equal(world.log.filter((r) => r.prompt.includes("FIX NOTICE")).length, 1, "one fix turn");
-    assert.equal(world.log.filter((r) => r.archetype === "reviewer").length, 0, "no reviewer turn");
+    // A timed-out suite is still reviewed; one that could not start has nothing to tell the reviewer, so the run stops without a review.
+    assert.equal(world.log.filter((r) => r.archetype === "reviewer").length, c.result === "timed_out" ? 1 : 0, "reviewer turns");
     const runs = (await readSuiteRuns(repo, RUN_ID))?.runs ?? [];
     assert.ok(runs.length >= 1 && runs.every((r) => r.result === c.result), JSON.stringify(runs.map((r) => r.result)));
     assert.ok(report.problems.some((p) => p.includes(c.result)), report.problems.join("; "));

@@ -413,16 +413,19 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 
 - **Previous behaviour**: any failure was labelled pre-existing whenever the baseline run also failed, even if different tests failed.
 - **New behaviour**: the sets of failing test names are compared. Only failures present in the baseline are `pre-existing`; any other failure makes the label `new` and the new tests are named. Where the names cannot be read on either side the label is `could not compare`.
+- **Justification**: a failure that merely differs from the baseline must not be blamed on, or excused as, the baseline.
 - **Opt-out**: none.
 
 ### The run summary is built from recorded facts
 
 - **Previous behaviour**: the plain-language stage notes were written by a model that was not told the test result or whether a review ran, so a note could say the full test set was not run when it was, that tests "were already failing" when they were new, that the review found no problems when no reviewer ran, or quote a token limit that no setting defines; the token total shown was only the last session's.
 - **New behaviour**: the writer is given OSA's recorded facts (the Tests line, whether the full suite ran, the Review line from the turn ledger, the configured `providers.maxRunTokens`), and a note that contradicts them is replaced by the deterministic note. Each stage note ends with a `Tests:` and a `Review:` line; `summary.md` gains a Review section, a Cost section (the total over all sessions of the run, kept in `.osa/runs/<id>/token-totals.json`, and the configured cap or that none is set), and no longer says every stage was reviewed when one was not. The 1.15 (115%) figure seen in such notes is the token bar of the swarm comparison (`evals/sw5/compare.ts`), not a run limit.
+- **Justification**: the summary is what a non-engineer reads, so it must say only what OSA recorded.
 - **Opt-out**: none.
 
 ### Light runs warn instead of refusing (`level.lightRisk`)
 
 - **Previous behaviour**: `--level light` was refused (the plan thrown away) when intake named a risky area, a single risk keyword appeared anywhere in the PRD, any assumption was tagged `[risky]`, or a declared path was in a risky area.
 - **New behaviour**: `level.lightRisk` is `"warn"` by default: the light run continues, the plan shows the risk reasons at the single confirmation, and approving it accepts them. Risk is scored from evidence (risky declared paths, size of the change, missing tests for the touched area, intake's risky areas, assumptions flagged `[risky area]`); keywords only add weight. Only a short hard list refuses light (secrets or credentials paths, destructive git or data migrations, CI or release configuration; `level.hardPaths` / `level.hardKeywords` add to it). A refusal keeps the plan and returns it with the risk note (CLI and MCP `osa_plan` `light_risk`), and one confirmation continues it. The planner now flags area (`riskyArea`, written `[risky area]` in the PRD) separately from "needs attention" (`[risky]`); only the area flag feeds the light-run check. `--accept-light-risk` still works. The "guard" middle level is not built.
+- **Justification**: a small, mostly safe task should not be refused (and its finished plan thrown away) because of one keyword or a tag that is on nearly every assumption; real danger (the hard list) is still refused.
 - **Opt-out**: `level.lightRisk: "refuse"` in `osa.config.json` or the user config keeps the earlier refusal (with the plan kept).
