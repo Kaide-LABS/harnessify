@@ -1,9 +1,9 @@
 // Shared fixtures for OSA pipeline tests. Named *.test.ts so the boundary scan and the publish build exclude it;
 // it contains only data builders (the runner reports it as an empty, passing file).
 
-import { execFileSync } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { seedRepoInto } from "../util/repo-template.test.ts";
 import type { BabyPrd } from "../domain/intake.ts";
 import { StageError } from "../domain/errors.ts";
 import type { ProviderId } from "../domain/run.ts";
@@ -60,19 +60,10 @@ export function scriptedTextCall(replies: readonly (string | Error)[]): { call: 
   return { call, requests };
 }
 
-/** A fresh temp git repo with one commit. */
+/** A fresh temp git repo with one commit (a private copy of a repository built once per test process, see repo-template.test.ts). */
 export async function tempGitRepo(prefix = "osa-test-"): Promise<string> {
   const dir = await mkdtemp(`${tmpdir()}/${prefix}`);
-  const run = (...args: string[]): void => {
-    execFileSync("git", args, { cwd: dir, stdio: "ignore" });
-  };
-  run("init", "-q");
-  run("config", "user.email", "osa-test@example.com");
-  run("config", "user.name", "osa-test");
-  run("config", "commit.gpgsign", "false");
-  await writeFile(`${dir}/README.md`, "# fixture\n", "utf8");
-  run("add", "-A");
-  run("commit", "-q", "-m", "initial");
+  await seedRepoInto(dir, { email: "osa-test@example.com", name: "osa-test", readme: "# fixture\n" });
   return dir;
 }
 
@@ -82,11 +73,17 @@ export const FAKE_SPEC_REPLY = [
   "=== TOTAL_PHASES ===",
   "2",
   "=== SPEC_ASSUMPTIONS ===",
-  "- Output uses plain text.",
-  "- Nothing from the unconfirmed claims was relied on.",
+  "- [safe] Output uses plain text.",
+  "- [safe] Nothing from the unconfirmed claims was relied on.",
   "=== CONTEXT.MD ===",
   "# Context",
   "Node CLI. Phase 1 builds the counter; phase 2 adds multiple files.",
+  "",
+  "## Acceptance-criteria mapping",
+  "| Criterion | Phase |",
+  "|---|---|",
+  "| AC1 | 1 |",
+  "| AC2 | 1 |",
   "=== PHASE_1_SPEC.MD ===",
   "# Phase 1",
   "Build the counter.",
@@ -97,9 +94,30 @@ export const FAKE_SPEC_REPLY = [
   "## Part B (second agent)",
   "Add edge-case tests, error handling for missing files, and the README.",
   "",
+  "## Acceptance-criteria mapping",
+  "- AC1: the counter prints the word count (Part A test)",
+  "- AC2: a missing file prints an error and exits non-zero (Part B test)",
+  "",
   "## Documentation sources",
   "- https://example.org/docs-node-js",
 ].join("\n");
+
+/** {@link FAKE_SPEC_REPLY} for a build with one builder turn (a light run): the whole phase as one part. */
+export const FAKE_LIGHT_SPEC_REPLY = FAKE_SPEC_REPLY.replace("## Part A (first agent)\n", "## Work\n")
+  .replace("\n\n## Part B (second agent)", "")
+  .replace("(Part A test)", "(test)")
+  .replace("(Part B test)", "(test)");
+
+/**
+ * The fake spec reply with its SPEC_ASSUMPTIONS list replaced by these lines (none given = the author's "- none"). `base` picks the reply to edit:
+ * {@link FAKE_LIGHT_SPEC_REPLY} for a build with one builder turn.
+ */
+export function fakeSpecReply(assumptions: readonly string[], base: string = FAKE_SPEC_REPLY): string {
+  const lines = base.split("\n");
+  const start = lines.indexOf("=== SPEC_ASSUMPTIONS ===");
+  const end = lines.indexOf("=== CONTEXT.MD ===");
+  return [...lines.slice(0, start + 1), ...(assumptions.length === 0 ? ["- none"] : assumptions.map((a) => `- ${a}`)), ...lines.slice(end)].join("\n");
+}
 
 const ARXIV = `<feed><entry><id>http://arxiv.org/abs/2001.00001v1</id><title>Word segmentation algorithms for text</title>
 <summary>We study word segmentation algorithms and tokenisation of text.</summary><published>2020-01-01T00:00:00Z</published>
@@ -150,7 +168,8 @@ export function fakeModel(opts: { docsType?: "official-docs" | "article"; crossc
       );
     }
     if (purpose === "intake") return ok(JSON.stringify(opts.prd ?? samplePrd()));
-    if (purpose === "spec") return ok(opts.spec ?? FAKE_SPEC_REPLY);
+    // A light run's spec prompt asks for one coding agent, and is answered with the one-part reply.
+    if (purpose === "spec") return ok(opts.spec ?? (req.prompt.includes("ONE coding agent") ? FAKE_LIGHT_SPEC_REPLY : FAKE_SPEC_REPLY));
     if (purpose === "lateral-architecture") {
       return ok(JSON.stringify(opts.lateral ?? { alternatives: [{ name: "Streaming pipeline", summary: "Process files as streams.", howItDiffers: "Streams data instead of reading whole files.", pros: ["low memory"], cons: ["more code"], betterWhen: "files are huge" }], leaning: "keep-planned", note: "" }));
     }

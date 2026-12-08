@@ -23,6 +23,8 @@ export interface RunSummaryInput {
   readonly stages: readonly StageNote[];
   /** Assumptions the person locked (risky first), as written in the PRD. */
   readonly lockedRiskyAssumptions: readonly string[];
+  /** The spec's own risky assumptions the person accepted (see spec-risky.ts), listed after the plan's. */
+  readonly lockedSpecRiskyAssumptions?: readonly string[];
   /** Defaulted assumptions (when --yes --accept-risky is used). */
   readonly lockedDefaultedAssumptions?: readonly string[];
   readonly specDecisions: readonly string[];
@@ -31,6 +33,10 @@ export interface RunSummaryInput {
   readonly warnings: readonly string[];
   /** Application-check lines (WS6), if any. */
   readonly applicationNotes?: readonly string[];
+  /** One deterministic "Tests:" line per stage (OSA's own result, never model text). Absent for callers that do not report tests. */
+  readonly testLines?: readonly { readonly phase: number; readonly line: string }[];
+  /** True for a run that started before OSA ran test commands: the summary says so plainly and never reports a pass. */
+  readonly testsLegacy?: boolean;
   /** Raw technical problems (paths, error text). Rendered ONLY in a clearly labelled section at the very end. */
   readonly technicalDetail?: readonly string[];
 }
@@ -51,9 +57,15 @@ export function renderRunSummary(i: RunSummaryInput): string {
   for (const s of i.stages) {
     L.push("", `### Stage ${String(s.phase)}${s.ok ? "" : " (did not complete)"}`, s.summary.replace(/^## /gm, "#### ").trim());
   }
+  if (i.testsLegacy === true || (i.testLines !== undefined && i.testLines.length > 0)) {
+    L.push("", "## Tests");
+    if (i.testsLegacy === true) L.push("- Tests unverified: this run started before OSA ran test commands.");
+    for (const t of i.testLines ?? []) L.push(`- Stage ${String(t.phase)}: ${t.line.replace(/^Tests: /, "")}`);
+  }
   L.push("", "## Choices made for you");
   const choices = [
     ...i.lockedRiskyAssumptions.map((a) => `- (you confirmed this risky one) ${a}`),
+    ...(i.lockedSpecRiskyAssumptions ?? []).map((a) => `- (you confirmed this risky one, from the spec) ${a}`),
     ...(i.lockedDefaultedAssumptions ?? []).map((a) => `- (you accepted this as-is) ${a}`),
     ...i.specDecisions.map((d) => `- ${d}`)
   ];
@@ -86,10 +98,10 @@ export function renderRunSummary(i: RunSummaryInput): string {
   return L.join("\n");
 }
 
-/** Writes `runs/<runId>/summary.md`; returns its repo-relative path. */
-export async function writeRunSummary(repoDir: string, runId: string, input: RunSummaryInput): Promise<string> {
-  const rel = `runs/${runId}/summary.md`;
-  await mkdir(repoRelToAbs(repoDir, `runs/${runId}`), { recursive: true });
+/** Writes `<folder>/<runId>/summary.md` (folder `runs` unless given); returns its repo-relative path. */
+export async function writeRunSummary(repoDir: string, runId: string, input: RunSummaryInput, folder = "runs"): Promise<string> {
+  const rel = `${folder}/${runId}/summary.md`;
+  await mkdir(repoRelToAbs(repoDir, `${folder}/${runId}`), { recursive: true });
   await writeFile(repoRelToAbs(repoDir, rel), renderRunSummary(input), "utf8");
   return rel;
 }

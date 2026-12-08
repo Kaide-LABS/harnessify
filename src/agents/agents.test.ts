@@ -24,14 +24,14 @@ const docs: DocsReport = { sources: [{ title: "Node docs", url: "https://nodejs.
 // ---------------------------------------------------------------- declarations
 
 test("each agent declares its inputs, outputs, provider key, config gate and event", () => {
-  assert.deepEqual(AGENT_SPECS.map((a) => a.name), ["lateral-architecture", "implication", "application"]);
+  assert.deepEqual(AGENT_SPECS.map((a) => a.name), ["lateral-architecture", "implication", "red-team", "application"]);
   for (const a of AGENT_SPECS) {
     assert.ok(a.inputs.length > 0 && a.outputs.length > 0 && a.description !== "");
-    assert.ok(["implication", "lateralArchitecture", "application"].includes(a.configGate));
+    assert.ok(["implication", "redTeam", "lateralArchitecture", "application"].includes(a.configGate));
     assert.ok(a.providerKey.endsWith("Provider"));
   }
   assert.equal(AGENT_SPECS.find((a) => a.name === "application")?.failureIsFatal, true);
-  assert.equal(defaultOsaConfig().agents.implication && defaultOsaConfig().agents.lateralArchitecture && defaultOsaConfig().agents.application, true, "all three default ON");
+  assert.equal(defaultOsaConfig().agents.implication && defaultOsaConfig().agents.lateralArchitecture && defaultOsaConfig().agents.application, true, "the original three default ON (the red team is opt-in, see red-team.test.ts)");
 });
 
 // ---------------------------------------------------------------- implication
@@ -162,7 +162,7 @@ test("decision parsing: 'planned' needs no revision; adopting an alternative nee
 test("the planner RECORDS which architecture was chosen and why in context.md; an adopted alternative rewrites the spec but keeps its doc sources", async () => {
   const repoDir = await tempGitRepo();
   const events = new MemoryEventSink();
-  const base = { repoDir, runId: "r1", prdMarkdown: "PRD", contextMarkdown: "# Ctx\n## Planned architecture\nA", specMarkdown: "# Spec\nsee https://nodejs.org/docs", alternativesText: "Alt", alternativeNames: ["Streaming"], docs, config: defaultOsaConfig(), events, specPath: "spec/PHASE_1_SPEC.md", contextPath: "spec/context.md" };
+  const base = { repoDir, runId: "r1", specAssumptions: [] as string[], prdMarkdown: "PRD", contextMarkdown: "# Ctx\n## Planned architecture\nA", specMarkdown: "# Spec\nsee https://nodejs.org/docs", alternativesText: "Alt", alternativeNames: ["Streaming"], docs, acceptanceCriteria: ["the counter prints the count"], totalPhases: 1, config: defaultOsaConfig(), events, specPath: "spec/PHASE_1_SPEC.md", contextPath: "spec/context.md" };
   const { mkdir } = await import("node:fs/promises");
   await mkdir(`${repoDir}/spec`, { recursive: true });
 
@@ -174,7 +174,11 @@ test("the planner RECORDS which architecture was chosen and why in context.md; a
   assert.match(ctx, /An independent reviewer proposed: Streaming\./);
   assert.ok(events.events.some((e) => e.event === "spec_assumption" && /kept the planned architecture/.test(String(e.data["text"]))));
 
-  const adoptReply = ["=== ARCHITECTURE_DECISION ===", "Chosen: Streaming", "Why: files can be huge.", "=== CONTEXT.MD ===", "# Ctx v2", "=== PHASE_1_SPEC.MD ===", "# Spec v2 with no links\n## Part A (first agent)\na\n## Part B (second agent)\nb"].join("\n");
+  const mappedContext = "# Ctx v2\n## Acceptance-criteria mapping\n| AC | Phase |\n|---|---|\n| AC1 | 1 |";
+  const mappedSpec = "# Spec v2 with no links\n## Part A (first agent)\na\n## Part B (second agent)\nb\n## Acceptance-criteria mapping\n- AC1: the count";
+  const adoptReply = ["=== ARCHITECTURE_DECISION ===", "Chosen: Streaming", "Why: files can be huge.", "=== CONTEXT.MD ===", mappedContext, "=== PHASE_1_SPEC.MD ===", mappedSpec].join("\n");
+  const droppedReply = ["=== ARCHITECTURE_DECISION ===", "Chosen: Streaming", "Why: files can be huge.", "=== CONTEXT.MD ===", "# Ctx v2\n## Acceptance-criteria mapping\n| AC | Phase |\n|---|---|", "=== PHASE_1_SPEC.MD ===", "# Spec v2\n## Part A (first agent)\na\n## Part B (second agent)\nb\n## Acceptance-criteria mapping\n- AC2: something else"].join("\n");
+  await assert.rejects(runArchitectureDecision({ ...base, textCall: scriptedTextCall([droppedReply, droppedReply]).call }), (e: unknown) => e instanceof StageError && /could not record an architecture decision[\s\S]*AC1/.test(e.message));
   const adopted = await runArchitectureDecision({ ...base, textCall: scriptedTextCall([adoptReply]).call });
   assert.equal(adopted.revised, true);
   const spec = await readFile(`${repoDir}/spec/PHASE_1_SPEC.md`, "utf8");

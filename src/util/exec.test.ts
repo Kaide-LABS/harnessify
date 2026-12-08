@@ -31,7 +31,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { ExitCode, RunCancelledError } from "../domain/errors.ts";
-import { buildWindowsCmdRelaunch, quoteForWindowsCommandLine, runCancelScope, runProcess } from "./exec.ts";
+import { buildWindowsCmdRelaunch, currentRunCancelled, outsideCancelScope, quoteForWindowsCommandLine, runCancelScope, runProcess } from "./exec.ts";
 
 const onlyWindows = { skip: process.platform !== "win32" };
 
@@ -379,4 +379,25 @@ test("runCancelScope: aborting kills a running child quickly (not after its time
   const outside = await runProcess({ ...sleeper, args: ["-e", "process.stdout.write('ok')"] });
   assert.equal(outside.exitCode, 0);
   assert.equal(outside.stdout, "ok");
+});
+
+test("outsideCancelScope: inside an aborted scope a process started through it runs and reports; outside the wrapper the scope still refuses; its own timeout still applies", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const quick = { command: process.execPath, args: ["-e", "process.stdout.write('read')"], cwd: process.cwd(), timeoutMs: 60_000 };
+  await runCancelScope(controller.signal, async () => {
+    assert.equal(currentRunCancelled(), true);
+    const read = await outsideCancelScope(async () => {
+      assert.equal(currentRunCancelled(), false, "the scope is exited inside the wrapper");
+      return runProcess(quick);
+    });
+    assert.equal(read.exitCode, 0);
+    assert.equal(read.stdout, "read");
+    // After the wrapper the surrounding scope is back in force.
+    assert.equal(currentRunCancelled(), true);
+    await assert.rejects(runProcess(quick), (err: unknown) => err instanceof RunCancelledError);
+    // A hard timeout of the process itself is still honoured inside the wrapper.
+    const slow = await outsideCancelScope(() => runProcess({ ...quick, args: ["-e", "setTimeout(() => undefined, 60000)"], timeoutMs: 300 }));
+    assert.equal(slow.timedOut, true);
+  });
 });

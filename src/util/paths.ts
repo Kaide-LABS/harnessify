@@ -94,6 +94,103 @@ export function driverLogPath(repoDir: string, driverRunId: string): string {
   return `${osaDir(repoDir)}/runs/${driverRunId}/driver-log.jsonl`;
 }
 
+/** The durable build-turn ledger of one OSA run (`src/dispatch/turn-ledger.ts`), next to its `resume-state.json`. */
+export function buildTurnsPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/build-turns.json`;
+}
+
+/** The per-run measurement record (`src/osa/measurements.ts`), next to the turn ledger. Local and never committed. */
+export function measurementsPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/measurements.json`;
+}
+
+/** The approved test command of one OSA run (`src/osa/test-command.ts`), next to its turn ledger. Local and never committed. */
+export function testCommandPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/test-command.json`;
+}
+
+/** The durable registry of every part worktree one OSA run creates (`src/dispatch/worktree-registry.ts`). Local and never committed. */
+export function worktreeRegistryPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/worktrees.json`;
+}
+
+/** The index of the parts one OSA run builds at once (`src/dispatch/parts-index.ts`). Local and never committed. */
+export function partsIndexPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/parts.json`;
+}
+
+/** The first 8 hex characters of an OSA run id: the short name a part worktree root and branch use (PHASE_6_SPEC.md, B4a). */
+export function worktreeRunPrefix(osaRunId: string): string {
+  return osaRunId.replace(/-/g, "").slice(0, 8);
+}
+
+/** The default part worktree root for one run: `<tempDir>/osa-wt/<8 hex chars>`, outside the main working tree (PHASE_6_SPEC.md, B4a). */
+export function defaultWorktreeRoot(tempDir: string, osaRunId: string): string {
+  return `${tempDir.replace(/[\\/]+$/, "")}/osa-wt/${worktreeRunPrefix(osaRunId)}`;
+}
+
+/**
+ * The combine record of one phase built in parts (`src/dispatch/combine-record.ts`). It lives outside every phase handoff folder, so the readers of
+ * `handoff/` (step 14, acceptance, turn resume) never see it as a turn. Local and never committed.
+ */
+export function combinePath(repoDir: string, osaRunId: string, phase: number): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/combine/phase-${String(phase)}.json`;
+}
+
+/** The SHA-256 sidecar of {@link combinePath}: the hash of the record's exact bytes. */
+export function combineHashPath(repoDir: string, osaRunId: string, phase: number): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/combine/phase-${String(phase)}.sha256`;
+}
+
+/**
+ * The folder a part's own handoff records are copied to, for one phase: `.osa/runs/<osaRunId>/parts/<partName>/handoff/<phase>/`. It sits under the
+ * OSA run, never under a phase run id, so a copied part record is never read as a turn of a whole phase.
+ */
+export function partCopyDir(repoDir: string, osaRunId: string, partName: string, phase: number): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/parts/${partName}/handoff/${String(phase)}`;
+}
+
+/** The lock a part holds while its builder runs (the same lock format and stale-lock rules as the run lock): `.osa/runs/<osaRunId>/parts/<part>/part.lock`. */
+export function partLockPath(repoDir: string, osaRunId: string, partName: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/parts/${partName}/part.lock`;
+}
+
+/**
+ * The attempts of the combined review of a phase, kept in the combine folder beside the combine record: each attempt's own phase run id and state.
+ * Outside every phase handoff folder, like the combine record itself.
+ */
+export function combineReviewPath(repoDir: string, osaRunId: string, phase: number): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/combine/phase-${String(phase)}-review.json`;
+}
+
+/** The durable store of every full test-suite attempt of one OSA run (`src/osa/test-runner.ts`). */
+export function suiteRunsPath(repoDir: string, osaRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/suite-runs.json`;
+}
+
+/** The local output tail of one suite-run attempt (`src/osa/test-runner.ts`). Never committed. */
+export function suiteOutputPath(repoDir: string, osaRunId: string, suiteRunId: string): string {
+  return `${osaDir(repoDir)}/runs/${osaRunId}/suite-output/${suiteRunId}.log`;
+}
+
+/** Where an agent may write its optional self-report of test runs for one turn (`src/osa/measurements.ts`). */
+export function agentTestReportPath(
+  repoDir: string,
+  phaseRunId: string,
+  phase: number,
+  turnIndex: number,
+  role: string,
+  provider: string,
+): string {
+  const paddedTurnIndex = String(turnIndex).padStart(3, "0");
+  return `${osaDir(repoDir)}/runs/${phaseRunId}/test-reports/${phase}/${paddedTurnIndex}-${role}-${provider}.json`;
+}
+
+/** Where a resumed turn's uncommitted files are copied before its first attempt (`src/dispatch/resume-snapshot.ts`), one per resume. */
+export function resumeSnapshotDir(repoDir: string, runId: string, turnIndex: number): string {
+  return `${osaDir(repoDir)}/runs/${runId}/resume-snapshot/${String(turnIndex).padStart(3, "0")}`;
+}
+
 /**
  * The repo-root-relative name of the persistent chat log's own directory. A separate directory
  * from `.osa/runs/<id>/` (rather than alongside `driver-log.jsonl` and the handoff

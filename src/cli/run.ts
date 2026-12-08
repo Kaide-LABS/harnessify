@@ -91,6 +91,13 @@ export async function runRunCommand(
     );
   }
   const config = result.data;
+  if (config.builder_only === true || config.reviewer_only === true) {
+    throw new UsageError(
+      `Config file "${opts.configPath}" sets builder_only or reviewer_only. Those switches are for the SW5 part runner and the combined review only; ` +
+        "a run from a config file must build and review its phase, so nothing was run.",
+      { configPath: opts.configPath },
+    );
+  }
 
   const dispatchResult = await runDispatch(config, deps);
 

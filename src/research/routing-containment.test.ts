@@ -38,3 +38,11 @@ test("the real adapters declare their web containment (live-verified in redteam-
   assert.equal(caps("claude-code"), "no-file-access");
   assert.equal(caps("codex-cli"), "read-only-files");
 });
+
+test("the same provider on two seats: the second seat (the cheaper model) researches and the first (the stronger model) cross-checks", () => {
+  const r = chooseResearchProviders(["claude-code", "claude-code"], () => true, () => false, ["opus", "sonnet"]);
+  assert.equal(r.researcher, "claude-code");
+  assert.equal(r.researcherModel, "sonnet");
+  assert.equal(r.reviewer, "claude-code");
+  assert.equal(r.reviewerModel, "opus");
+});

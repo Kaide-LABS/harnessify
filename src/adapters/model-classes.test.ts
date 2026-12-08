@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { cheapestModel } from "../code-index/rewrite-seat.ts";
 import { chooseReviewerSeat, independenceOf } from "../domain/independence.ts";
+import { OsaConfig } from "../domain/osa-config.ts";
+import { planSeats } from "../osa/seats.ts";
 import { classifyModel, classifyModelName, knownModels } from "./model-classes.ts";
 
 test("classifyModelName: family and capability band from the model's own name, wherever it is reached from", () => {
@@ -37,4 +40,67 @@ test("a person with ONE provider still gets a more independent reviewer: Claude 
   assert.deepEqual(pick, { seat: { provider: "claude-code", model: "opus" }, level: "different-class" });
   assert.equal(independenceOf(author, { provider: "codex-cli", model: null }, classifyModel), "different-family");
   assert.deepEqual(knownModels("codex-cli"), [], "no stable aliases: its models are named in the config");
+});
+
+test("Kiro CLI model ids are recognised by their vendor's name", () => {
+  assert.deepEqual(classifyModelName("claude-opus-5.5"), { family: "claude", band: "high" });
+  assert.deepEqual(classifyModelName("claude-sonnet-5.5"), { family: "claude", band: "mid" });
+  assert.deepEqual(classifyModelName("claude-haiku-5.5"), { family: "claude", band: "low" });
+  assert.equal(classifyModelName("gpt-5.6-sol").family, "gpt");
+  assert.equal(classifyModelName("gpt-5.6-luna").family, "gpt");
+  assert.deepEqual(classifyModelName("grok-4.7"), { family: "grok", band: "high" });
+  assert.equal(classifyModelName("deepseek-3.2").family, "deepseek");
+  assert.equal(classifyModelName("glm-5").family, "glm");
+  assert.equal(classifyModelName("qwen3-coder-next").family, "qwen");
+  assert.equal(classifyModelName("minimax-m2.5").family, "minimax");
+  assert.equal(classifyModelName("kimi-k3").family, "kimi");
+  assert.deepEqual(classifyModelName("auto"), { family: "unknown", band: "unknown" }, "Kiro's own chooser is not a model family");
+});
+
+test("knownModels('kiro-cli') is a small list of stable models from two families, and never kimi-k3", () => {
+  const known = knownModels("kiro-cli");
+  assert.deepEqual(known, ["claude-sonnet-5.5", "gpt-5.6-terra"]);
+  assert.ok(!known.includes("kimi-k3"));
+  assert.ok(!known.includes("auto"));
+});
+
+test("a Claude model reached through Kiro CLI is the same family as Claude Code: never a different-family reviewer", () => {
+  const kiroClaude = { provider: "kiro-cli" as const, model: "claude-sonnet-5.5" };
+  const claudeCodeDefault = { provider: "claude-code" as const, model: null };
+  const claudeCodeOpus = { provider: "claude-code" as const, model: "opus" };
+  const kiroClaudeOpus = { provider: "kiro-cli" as const, model: "claude-opus-5.5" };
+  assert.notEqual(independenceOf(claudeCodeDefault, kiroClaude, classifyModel), "different-family");
+  assert.notEqual(independenceOf(claudeCodeDefault, kiroClaude, classifyModel), "different-provider");
+  assert.notEqual(independenceOf(claudeCodeOpus, kiroClaudeOpus, classifyModel), "different-family");
+  assert.equal(independenceOf(kiroClaude, claudeCodeOpus, classifyModel), independenceOf(claudeCodeOpus, kiroClaude, classifyModel), "symmetric");
+  assert.equal(independenceOf({ provider: "kiro-cli", model: "gpt-5.6-terra" }, claudeCodeOpus, classifyModel), "different-family", "a GPT model through Kiro is a different family from Claude");
+});
+
+test("a Kiro seat on its default model is unclassified, so the ladder says so rather than guessing a family", () => {
+  assert.deepEqual(classifyModel({ provider: "kiro-cli", model: null }), { family: "unknown", band: "unknown" });
+});
+
+test("kimi-k3 stays eligible for automatic choice on Kiro: its Excluded Model flag does not remove it", () => {
+  const config = OsaConfig.parse({});
+  const plan = planSeats({ config, pairSet: false, healthy: ["kiro-cli"], discovered: { "kiro-cli": ["kimi-k3"] } });
+  assert.ok(plan.candidates.some((s) => s.model === "kimi-k3"), JSON.stringify(plan.candidates));
+  assert.ok(plan.seatModels.includes("kimi-k3"), JSON.stringify(plan.seatModels));
+});
+
+test("automatic selection among Kiro's models offers kimi-k3 alongside the others and still picks a different model for the reviewer", () => {
+  const config = OsaConfig.parse({});
+  const plan = planSeats({ config, pairSet: false, healthy: ["kiro-cli"], discovered: { "kiro-cli": ["kimi-k3", "claude-opus-5.5", "claude-haiku-5.5"] } });
+  assert.ok(plan.candidates.some((s) => s.model === "kimi-k3"), JSON.stringify(plan.candidates));
+  assert.ok(plan.candidates.some((s) => s.model === "claude-opus-5.5"));
+});
+
+test("automatic rewrite model picks the cheapest KNOWN band: kimi-k3 has no known band, so it is not the cheapest", () => {
+  assert.equal(cheapestModel("kiro-cli", ["kimi-k3"]), null);
+  assert.equal(cheapestModel("kiro-cli", ["kimi-k3", "claude-haiku-5.5"]), "claude-haiku-5.5");
+});
+
+test("an explicitly named kimi-k3 still works: a seat that names it in osa.config.json keeps it", () => {
+  const config = OsaConfig.parse({ providers: { pair: ["kiro-cli", "kiro-cli"], seatModels: ["kimi-k3", null] } });
+  const plan = planSeats({ config, pairSet: true, healthy: ["kiro-cli"] });
+  assert.equal(plan.seatModels[0], "kimi-k3");
 });

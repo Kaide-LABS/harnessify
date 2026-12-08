@@ -182,8 +182,10 @@ export interface GateInput {
   readonly runId: string;
   /** Repo-relative path of the artifact being gated (e.g., `runs/<id>/baby-prd.md`). */
   readonly artifactPath: string;
-  /** The risky assumptions that force a human (empty = nothing risky). */
+  /** The risky assumptions of the plan that force a human (empty = nothing risky). */
   readonly risky: readonly Assumption[];
+  /** The spec's own risky assumptions that the plan does not carry, listed after the plan's (see spec-risky.ts). */
+  readonly specRisky?: readonly string[];
   readonly io: GateIO;
   readonly events: EventSink;
   readonly mode: GateMode;
@@ -214,11 +216,14 @@ export async function runGate(input: GateInput): Promise<GateOutcome> {
   }
 
   if (input.mode.kind === "unattended") {
-    // unattended: lock only when zero risky, otherwise refuse.
-    if (input.mode.acceptRisky === false && input.risky.length > 0) {
-      const message = `Stopped at the gate: ${String(input.risky.length)} risky assumption(s) need review. ` +
-        `Rerun with \`--accept-risky\` to proceed, or refine your prompt and try again.`;
-      await input.events.emit("prd_lock_refused", { risky: input.risky.map((a) => a.text), reason: message });
+    // unattended: lock only when zero risky, otherwise refuse. The list is the plan's, then the spec's.
+    const riskyTexts = [...input.risky.map((a) => a.text), ...(input.specRisky ?? [])];
+    if (input.mode.acceptRisky === false && riskyTexts.length > 0) {
+      const fromSpec = (input.specRisky ?? []).length;
+      const message = `Stopped at the gate: ${String(riskyTexts.length)} risky assumption(s) need review${fromSpec > 0 ? ` (${String(fromSpec)} from the spec)` : ""}:\n` +
+        [...input.risky.map((a) => `- ${a.text}`), ...(input.specRisky ?? []).map((t) => `- (from the spec) [risky] ${t}`)].join("\n") + "\n" +
+        "Rerun with `--accept-risky` to accept all of them (the plan's and the spec's), or refine your prompt and try again.";
+      await input.events.emit("prd_lock_refused", { risky: riskyTexts, reason: message });
       return { kind: "refused", message };
     }
     // acceptRisky===true or no risky: lock now (hands-off).

@@ -1,0 +1,50 @@
+import type { RunSnapshot } from "./run-store.ts";
+
+export const SUMMARY_MAX = 160;
+
+export function renderEventLine(raw: string): string {
+  try {
+    const ev = JSON.parse(raw) as { at?: unknown; event?: unknown; data?: unknown };
+    const at = typeof ev.at === "string" ? ev.at : "-";
+    const type = typeof ev.event === "string" ? ev.event : "-";
+    const data = ev.data === undefined ? "" : JSON.stringify(ev.data);
+    return `${at} ${type} ${truncate(data)}`.trimEnd();
+  } catch {
+    return truncate(raw);
+  }
+}
+
+function truncate(text: string): string {
+  return text.length > SUMMARY_MAX ? text.slice(0, SUMMARY_MAX) : text;
+}
+
+export function renderFinalLine(s: RunSnapshot): string {
+  const word = s.status === "completed" ? "DONE" : "FAILED";
+  const v = s.verification;
+  return `${word} ${s.runId} | tests: ${v.tests} | typecheck: ${v.typecheck} | review: ${v.reviewVerdict} | folder: ${s.folder}`;
+}
+
+export function renderStatus(s: RunSnapshot): string {
+  return [
+    `run: ${s.runId}`,
+    `status: ${s.status}`,
+    `stage: ${s.stage ?? "not recorded"}`,
+    `events: ${String(s.eventCount)}${s.lastEventType !== null ? ` (last: ${s.lastEventType})` : ""}`,
+    `tests: ${s.verification.tests}`,
+    `typecheck: ${s.verification.typecheck}`,
+    `review: ${s.verification.reviewVerdict}`,
+    `folder: ${s.folder}`,
+  ].join("\n") + "\n";
+}
+
+export function renderWatchJson(s: RunSnapshot): string {
+  return JSON.stringify({ runId: s.runId, status: s.status, verification: s.verification, folder: s.folder, eventCount: s.eventCount }) + "\n";
+}
+
+export function renderSnapshotJson(s: RunSnapshot): string {
+  return JSON.stringify(s) + "\n";
+}
+
+export function renderUnknownJson(runId: string): string {
+  return JSON.stringify({ error: `unknown run ${runId}` }) + "\n";
+}

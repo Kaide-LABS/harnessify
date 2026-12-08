@@ -31,6 +31,14 @@ import { renderOsaRunReport, runOsaCommand } from "../osa/pipeline.ts";
 import { applyFeatureFlags, describeFeatures, mergeFlags, parseFeatureFlag, renderFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
+import { DEFAULT_POLL_INTERVAL_MS, isHarnessifyCommand, runHarnessify } from "./harnessify/index.ts";
+import { DEFAULT_CANCEL_POLL_MS, defaultCancel, defaultResume, realCancelDeps, runForegroundCommand } from "./harnessify/control.ts";
+import { readForegroundRecord } from "./harnessify/run-store.ts";
+import { realNotifier } from "./harnessify/notify.ts";
+import { defaultRunIndexDir, resolveRunLocation } from "./harnessify/run-index.ts";
+import { runCancelScope } from "../util/exec.ts";
+import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 
 const USAGE_TEXT = `Usage: osa <command> [options]
 
@@ -42,9 +50,12 @@ One-shot:
                                             assumptions (a broad prompt gets up to 3 optional questions
                                             with suggested answers), lock it automatically, research and
                                             write the spec, then confirm ONCE before the build.
-                                            --yes approves only when no assumption is risky (else exit 19);
-                                            --yes --accept-risky approves everything and records it.
+                                            --yes approves only when no assumption is risky, in the plan or the
+                                            spec's own assumptions (else exit 19, which lists them);
+                                            --yes --accept-risky approves all of them, the plan's and the spec's, and records it.
                                             --spec-only stops after research and the spec (no build).
+                                            --level light|full overrides the process level OSA decides from the request;
+                                            --accept-light-risk (with --level light) acknowledges light for work flagged as risky.
 
 Code index:
   osa index [--repo-dir <path>] [--json]    Build or refresh the local semantic code index (.osa/index, git-ignored).
@@ -343,6 +354,8 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   let json = false;
   let build = true;
   let stopAfterSpec = false;
+  let level: "light" | "full" | undefined;
+  let acceptLightRisk = false;
   let features: FeatureFlags = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string;
@@ -354,6 +367,15 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
       yes = true;
     } else if (arg === "--accept-risky") {
       acceptRisky = true;
+    } else if (arg === "--level") {
+      const value = args[i + 1];
+      if (value !== "light" && value !== "full") {
+        throw new UsageError(`--level must be light or full${value === undefined ? "" : `; got "${value}"`}.`, { flag: "--level" });
+      }
+      level = value;
+      i += 1;
+    } else if (arg === "--accept-light-risk") {
+      acceptLightRisk = true;
     } else if (arg === "--from-spec") {
       // The pipeline option exists but resuming from a finished spec is not implemented (it would stop with a stub message), and the CLI cannot name the run to resume.
       throw new UsageError("--from-spec is not available yet: resuming from a finished spec is not implemented. Run again, or use --stop-after-spec to stop after the spec.", { flag: "--from-spec" });
@@ -382,6 +404,9 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
   if (acceptRisky && !yes) {
     throw new UsageError("--accept-risky is only valid with --yes.", { flag: "--accept-risky" });
   }
+  if (acceptLightRisk && level !== "light") {
+    throw new UsageError("--accept-light-risk is only valid with --level light.", { flag: "--accept-light-risk" });
+  }
 
   const prompt = words.join(" ").trim();
   if (prompt === "" || (words.length === 1 && !/\s/.test(prompt))) {
@@ -397,6 +422,8 @@ function parsePromptArgs(args: readonly string[], repoDirDefault: string): Comma
     build,
     acceptRisky,
     stopAfterSpec,
+    ...(level !== undefined ? { level } : {}),
+    ...(acceptLightRisk ? { acceptLightRisk: true, acceptLightRiskBy: "flag" as const } : {}),
     ...(Object.keys(features).length > 0 ? { features } : {})
   };
 }
@@ -823,6 +850,18 @@ function renderDriveHumanReport(report: DriveReport): string {
   return lines.join("\n") + "\n";
 }
 
+/** The `notify` key of osa.config.json in `dir`. A config that fails to load gives false and one warning on `err`. */
+async function loadNotifyConfig(dir: string, err: { write(chunk: string): void }): Promise<boolean> {
+  try {
+    const loaded = await loadOsaConfig(dir);
+    for (const w of loaded.warnings) err.write(`warning: ${w}\n`);
+    return loaded.config.notify === true;
+  } catch (e) {
+    err.write(`warning: could not read the config for notify: ${e instanceof Error ? e.message : String(e)}\n`);
+    return false;
+  }
+}
+
 /**
  * Writes `text` to `stream` and resolves only once the underlying write is actually flushed (Node's
  * write callback), never merely queued. Used so output is fully flushed before the process may end, and can never be truncated by a
@@ -839,6 +878,36 @@ function writeFlushed(stream: NodeJS.WritableStream, text: string): Promise<void
  * `process.exit`.
  */
 export async function main(argv: readonly string[]): Promise<number> {
+  let userArgs = argv.slice(2);
+  let notifyFlag = false;
+  if (!isHarnessifyCommand(userArgs) && userArgs.includes("--notify")) {
+    notifyFlag = true;
+    userArgs = userArgs.filter((a) => a !== "--notify");
+    argv = [argv[0] ?? "node", argv[1] ?? "osa", ...userArgs];
+  }
+  if (isHarnessifyCommand(userArgs)) {
+    const watchConfig = await loadNotifyConfig(process.cwd(), process.stderr);
+    // <cwd>/.osa/runs first, as before; else the repo dir a foreground run recorded for this id (see harnessify/run-index.ts for why
+    // this is an index and not a --repo-dir flag on the verbs).
+    const { repoDir, runsDir } = await resolveRunLocation(process.cwd(), defaultRunIndexDir(), userArgs[1] ?? "");
+    return runHarnessify(userArgs, {
+      runsDir,
+      pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
+      now: () => Date.now(),
+      out: process.stdout,
+      err: process.stderr,
+      runFlow: (args) => main([argv[0] ?? "node", argv[1] ?? "osa", ...args]),
+      hostName: () => hostname(),
+      notify: realNotifier(),
+      notifyConfig: watchConfig,
+      resume: (runId, opts) => defaultResume(repoDir, runsDir, runId, opts, process.stderr),
+      cancel: async (runId) => {
+        const record = await readForegroundRecord(resolve(runsDir, runId), runId);
+        if (record === null) return 1;
+        return defaultCancel(runId, record.pid, realCancelDeps(runsDir), process.stderr);
+      },
+    });
+  }
   try {
     const command = parseArgs(argv);
     switch (command.kind) {
@@ -907,8 +976,24 @@ export async function main(argv: readonly string[]): Promise<number> {
         return r.exitCode;
       }
       case "osa": {
-        const report = await runOsaCommand(command);
-        await writeFlushed(process.stdout, command.json ? JSON.stringify(report, null, 2) + "\n" : renderOsaRunReport(report));
+        // Foreground wrapper: the run id is minted here so cli-run.json / cli-result.json name the run the pipeline writes.
+        // Its repo dir is recorded in the run index so watch/status/resume/cancel find it from another cwd; a run that throws is still
+        // notified (as failed) before the error reaches the catch below.
+        const runId = randomUUID();
+        const report = await runForegroundCommand({
+          repoDir: command.repoDir,
+          runId,
+          indexDir: defaultRunIndexDir(),
+          pid: process.pid,
+          host: hostname(),
+          pollIntervalMs: DEFAULT_CANCEL_POLL_MS,
+          err: process.stderr,
+          now: () => new Date(),
+          run: (abort) => runCancelScope(abort.signal, () => runOsaCommand(command, { runId })),
+          print: (r) => writeFlushed(process.stdout, command.json ? JSON.stringify(r, null, 2) + "\n" : renderOsaRunReport(r)),
+          notifyEnabled: async () => notifyFlag || (await loadNotifyConfig(command.repoDir, process.stderr)),
+          notifier: realNotifier(),
+        });
         return report.exit_code;
       }
       case "mcp-config": {

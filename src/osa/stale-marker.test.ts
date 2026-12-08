@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { appendFile, readFile, stat, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { tempGitRepo } from "./fixtures.test.ts";
 import { archiveStaleBuildMarker, archivedMarkerPath } from "./stale-marker.ts";
@@ -13,6 +13,8 @@ const exists = (p: string): Promise<boolean> => stat(p).then(() => true, () => f
 
 async function repoWithMarker(committed: boolean): Promise<string> {
   const repo = await tempGitRepo();
+  // As in a real run, OSA's own state directory is ignored: committing records the commit in `.osa/own-commits.jsonl`, which is not the repository's work.
+  await appendFile(`${repo}/.git/info/exclude`, ".osa/\n", "utf8");
   await writeFile(`${repo}/BUILD_COMPLETE.md`, "# Build complete\n\nAll phases done.\n", "utf8");
   if (committed) {
     git(repo, "add", "-A");

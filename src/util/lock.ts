@@ -177,7 +177,14 @@ export async function reclaimIfStaleOrThrow(lockPath: string, killFn: KillProbeF
  */
 export async function acquireRunLock(repoDir: string, runId: string): Promise<LockInfo> {
   await mkdir(osaDir(repoDir), { recursive: true });
-  const lockPath = runLockPath(repoDir);
+  return acquireLockAt(runLockPath(repoDir), runId);
+}
+
+/**
+ * Acquires the exclusive lock file at `lockPath` (the run lock's format and stale-lock rules, for any holder: a SW5 part holds one while its
+ * builder runs). Same contention and reclaim behaviour as {@link acquireRunLock}. The folder of `lockPath` must exist.
+ */
+export async function acquireLockAt(lockPath: string, runId: string): Promise<LockInfo> {
   const info: LockInfo = {
     pid: process.pid,
     runId,
@@ -198,6 +205,17 @@ export async function acquireRunLock(repoDir: string, runId: string): Promise<Lo
     `Run lock at ${lockPath} was re-acquired by another process during reclaim.`,
     { lockPath },
   );
+}
+
+/** Releases the lock file at `lockPath`, whoever holds it. Absent is not an error. Callers release only what they acquired. */
+export async function releaseLockAt(lockPath: string): Promise<void> {
+  try {
+    await unlink(lockPath);
+  } catch (err) {
+    if (!(isNodeError(err) && err.code === "ENOENT")) {
+      throw new InternalError(`Failed to unlink lock file ${lockPath}: ${err instanceof Error ? err.message : String(err)}`, { lockPath });
+    }
+  }
 }
 
 /** Reads the current lock, if any. Returns `null` when absent or unparseable -- never throws for those cases. */

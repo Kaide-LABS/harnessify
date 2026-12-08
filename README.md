@@ -106,11 +106,78 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "semantic": { "baseUrl": "", "model": "", "apiKeyEnv": "OSA_EMBEDDINGS_API_KEY", "candidateLimit": 300 },
                 "cbm": { "binaryPath": "", "workDir": "", "indexMode": "full" } },
   "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
-  "providers": { "independence": "auto", "turnTimeoutMs": 1800000, "textTimeoutMs": 900000 }
+  "providers": { "independence": "auto", "turnTimeoutMs": 7200000, "turnStallMs": 600000, "textTimeoutMs": 900000 },
+  "tests":     { "detect": true, "baseline": true, "timeoutMs": 1800000 }
   // optional: "providers.pair", "providers.seatModels", "providers.models", "providers.rolePins", "providers.modelOverrides",
   //           "agents.implicationProvider", "agents.applicationProvider"  (see "Providers, models and review independence")
+  //           "tests.command": ["npm", "test"]  (an argv array; no shell text)
 }
 ```
+
+**User-level defaults.** A file `~/.osa/config.json` (or the file named by the environment variable `OSA_USER_CONFIG`, an absolute path) holds the same keys as `osa.config.json` and applies to every project. Each project's `osa.config.json` is merged over it: objects merge key by key, arrays and single values in the project file replace the user file's, and the project wins. A missing user file is ignored; one that is not valid JSON or has a typo'd key stops OSA with an error naming the file. When it applies, the run's warnings say so, and `osa features` / `osa doctor --json` report a switch only it sets as `user-config`. For example, `{"build":{"parallel":{"enabled":true}}}` turns the build swarm on for every project (it still needs the passing gate record for the exact build). A `providers.pair` or `roles` in the user file counts as set, so OSA no longer chooses the seats from what is installed.
+
+The test command is the project's own: `tests.command` if you set one, otherwise detected from `package.json` `scripts.test` or the pytest, go and cargo markers. It is shown in the approval summary and runs only after you approve. Once approved it runs once on the starting commit as a baseline, so an existing failure is reported as pre-existing (`tests.baseline: false` turns this off). Each run is limited to `tests.timeoutMs` (30 minutes by default) and its whole process tree is stopped at that limit; no output-silence limit applies. OSA secrets and provider credentials are removed from its environment. Set `tests.detect: false` to stop detection, in which case tests are reported as unverified.
+
+Before each phase's review, OSA runs the approved command itself, once for each state of the code, and tells the reviewer the result and the commit it was run on; a phase is accepted only on a pass for the code being accepted. A failing run gets one fix turn from the existing retry budget; if it still does not pass, the run stops with exit code 26 (`TESTS_NOT_PASSED`), all work is kept, and carrying the build on runs the tests again. A project with no command, or one OSA cannot determine, is reported as "tests unverified", never as passed. Agents are asked to run only the tests relevant to the files they change. See `docs/osa/DEFAULT_CHANGES.md` (Phase 3) and `docs/osa/MEASURING.md`.
+
+### Build-turn monitoring
+
+A build turn is no longer cut off at a fixed time. It is stopped only after `providers.turnStallMs` (default 600000 = 10 minutes) with no sign of life, or when it reaches `providers.turnTimeoutMs`.
+
+- **`turnTimeoutMs` now means the hard ceiling** on one build turn's total time (default 7200000 = 2 hours, whatever the turn is doing). It used to be a fixed 30-minute turn limit. Existing configs that set it keep loading unchanged, and an explicitly set value now caps each build turn at that value.
+- Both settings range from 1000 to 7200000 ms. A stall window larger than the ceiling means the ceiling decides.
+- Signs of life: process output; changed or new non-ignored repository files (`.osa/` and `node_modules/` are excluded); new commits; growth of the provider's own session log (Claude Code `~/.claude/projects/...` or `CLAUDE_CONFIG_DIR`, including the session's subagent logs in `<session-id>/subagents/`; the OpenCode data directory, `~/.local/share/opencode` on every platform including Windows, or `$XDG_DATA_HOME/opencode`, or `OPENCODE_DATA`; Codex `CODEX_HOME/sessions`; Copilot `COPILOT_HOME`; none for Antigravity); and running child processes of the provider, such as a long silent test suite.
+- Claude Code's JSON output prints only at the end, so its stdout is not relied on.
+- Non-build calls (intake, research, spec, review agents, step 14) still use `textTimeoutMs` as a fixed limit.
+- Cost: a turn that keeps showing activity can run up to the ceiling, 2 hours by default, and a phase has 3 turns, so up to 6 hours of provider time. Lower `providers.turnTimeoutMs` to cap spend.
+
+A stopped turn reports why, for example:
+
+```
+claude-code: The build turn stalled: no sign of life for 10m 0s (stall window 10m 0s), so it was stopped. Last sign of life: file change in the repository (files changed: src/a.ts) at 2026-01-01T09:30:00.000Z.
+claude-code: The build turn hit the hard ceiling of 2h 0m 0s (providers.turnTimeoutMs) and was stopped. Last sign of life: process output (stdout (+120 bytes)) at 2026-01-01T11:29:58.000Z.
+```
+
+On a stop the whole provider process tree is killed (`taskkill /T /F` on Windows, including the `cmd.exe` shim; the process group on Linux and macOS, also when OSA itself is interrupted). Files and commits the turn made are left in place; nothing is reset or deleted.
+
+Known limitations:
+
+- A provider child that never exits (a helper such as an MCP or language server) makes a hung turn look alive until the ceiling.
+- A turn is never declared stalled while OSA cannot tell whether the provider has child processes running (the process-table query failed, for example during a long silent test run). While that check cannot run, only the hard ceiling can stop the turn; the stall window then counts only from the first check that works again. If the ceiling is what stopped it, the message says that the process check could not run and no stall was declared. A failed check is never shown as a sign of life.
+- The file-change check looks at the first 2000 changed or untracked non-ignored paths; activity beyond that, or in untracked build-output directories not covered by `.gitignore`, is not distinguished.
+- A stop can kill the provider in the middle of a git write and leave a `.git/index.lock`, a partial commit or a half-written file. OSA does not remove a lock; delete a stale `.git/index.lock` yourself before running again.
+- Session-log locations are best effort and may differ between provider versions; when none is found a long silent turn with no file, commit or child-process activity is stopped at the stall window, and the stop message says that no session log was found (and where OSA looked).
+
+### Build-turn sessions
+
+Before each build turn starts, OSA records the turn's slot, provider, conversation (session) id, state and starting commit in `.osa/runs/<run-id>/build-turns.json`. The entry is written and flushed to disk before the provider process is started, and updated when the turn ends (`completed`, `failed`, or `stopped` for a stall or ceiling stop, with the commits it made and `head_after`, the HEAD at the moment the attempt stopped). A turn that OSA never saw finish, because OSA itself was killed, stays `started`; that is how a resume finds the unfinished turn (see below). Every attempt (a retry after a network outage, a missing hand-over record or a continuity failure) gets its own entry and its own new session id. `resume-state.json` is not changed.
+
+| Provider | Session support | Flag used | Verified against (installed help) |
+|---|---|---|---|
+| `claude-code` | caller-chosen (OSA picks a UUID) | `--session-id <uuid>`; `--resume <uuid>` to reopen | claude 2.1.211: `--session-id <uuid>  Use a specific session ID for the conversation (must be a valid UUID)`; `-r, --resume [value]  Resume a conversation by session ID, or open interactive picker with optional search term` |
+| `opencode-cli` | caller-chosen (OSA picks a `ses_` id) | `--session <id>` (creates it if missing, continues it if present) | opencode v2.1.1, `opencode run --help`: `--session, -s string  Session ID to continue, or to create if it does not exist` |
+| `codex-cli` | none | none | codex-cli 0.160.0: `resume` takes an id Codex generated itself; no flag starts a new session under a given id |
+| `copilot-cli` | none | none | not installed on the verifying machine |
+| `antigravity-cli` | none | none | agy 1.5.19: `--conversation  Resume a previous conversation by ID` (an existing conversation only) |
+
+The table is the `SESSION_SUPPORT` constant in `src/adapters/session-support.ts` (checked on 2026-11-29 with `--help` and `--version` only); re-check it when a provider CLI is upgraded.
+
+- A provider marked `none` starts a new session for each turn, with no session flag. When a turn is resumed (see below), such a provider runs in a new session on the kept files, with a note saying so.
+- OpenCode 1.x does not create a session under a given id. If a turn's `--session` is refused before the provider did any work (no commit, no file change), OSA runs that turn once more with no session; the refused attempt stays in the ledger as `failed` with `failure_kind` `session_rejected`. A refusal after work was done is not retried.
+- Session ids are not secrets, but they identify local conversation files of the provider, and the ledger lives under `.osa/`; keep that directory out of version control.
+
+### Resuming a build at the unfinished turn
+
+An interrupted or errored build is carried on with `osa_build` (same `run_id`, the `spec_sha256` from `osa_status`). A build that stopped part-way through a phase (a stall, the hard ceiling, a provider failure, a crash or a server restart; not a run stopped with `osa_cancel`, which stays final) restarts at the **turn that did not finish**:
+
+- The turns that finished are not run again: their reconciled hand-over records are reused. A turn counts as finished only when its record is completed, its commit is still on the branch and it passes the continuity checks against the turn before it.
+- Nothing is reset, cleaned or checked out. Every commit and every uncommitted file the cut-off turn left stays where it is, and the turn is told so. If a resumed turn then fails the continuity checks, the repository is rewound only to where the resume began, never past the cut-off turn's work.
+- **A cut-off turn that had already committed** is reconciled as one turn from where it first started (the previous turn's `head_after`, or the phase's first `head_before` for the first turn): its hand-over record, the continuity checks C1 to C5, the commit-neutrality check and the reviewer's diff all cover the commits it made before it was cut off, exactly as for a turn that was never interrupted. (Reconciling from the HEAD at the resume instead hashed the files the previous turn handed over after the cut-off turn had already changed them, and C5 failed on every attempt.) A retry after a continuity failure still rewinds only to where the resume began, so it keeps those commits, and its record is reconciled from where the turn first started as well.
+- **OSA only counts those commits when it can show they are the turn's own.** The ledger records where every attempt started and where it stopped (a stall, the ceiling or a failure). The commits are the turn's when the attempts chain from the turn's start to the HEAD that is there now. When OSA cannot show that (HEAD moved after the recorded stop, OSA or the server crashed so no stop was recorded, or the run was recorded before the ledger kept `head_after`), the resume is **refused before any provider is called and nothing is changed**. The refusal lists the commits (short id and subject), says why, and appears in `osa_status` (the build stays resumable). If you have reviewed them and they are that turn's work, call `osa_build` again with the same `run_id` and `spec_sha256` and **`accept_cut_off_head`** set to the full id of the current HEAD commit the refusal names. A stale or wrong id is refused the same way, so an acceptance only ever covers the state you reviewed. After that the resume works as above; the build's warnings and a `build_turn_commits_accepted` event record which commits were accepted and that a person accepted them, and the commits go through the same neutrality check as every other commit of the turn. A cut-off turn that made no commits needs none of this. `accept_cut_off_head` is ignored, and the warnings say so, when there is nothing to accept.
+- The unfinished turn **reopens its recorded conversation** (`--resume <id>` for `claude-code`, `--session <id>` for `opencode-cli`) with a short fixed note: it was cut off, why, that its work is still in the repository, and that it should carry on and write its hand-over record. When the conversation cannot be reopened (the provider is marked `none`, no id was recorded, a different provider now holds that seat, or the provider refuses the id) only that turn runs in a **new session** on the kept files, with a note saying so. An id counts as refused only when the provider clearly said it cannot find that conversation (and the attempt changed nothing); any other failure leaves the id to be reopened again. A refused id is not lost: it stays in `build-turns.json` (the refused attempt's entry, `failure_kind: session_rejected`), the resume note and the build's warnings name it, and you can give it again as `session_id` to try it once more. Later turns run normally. OSA records the resume as a `build_turn_resumed` event and says so in the build's warnings.
+- A run recorded before the turn ledger existed has no recorded id: it still resumes at the first unfinished turn, which OSA finds from the phase's hand-over records, in a new session. To reopen a conversation for that turn, pass `session_id` to `osa_build` (a UUID for `claude-code`, a `ses_` id for `opencode-cli`). OSA refuses an id in the wrong format, one for a provider that cannot reopen by id, and one that contradicts the ids the run recorded for that turn (any id the ledger holds for that turn, including one the provider refused earlier, is accepted). `session_id` is ignored, and the warnings say so, when the build is not carried on at a turn.
+
+**Safety check.** Before anything is planned, a read-only check looks at the repository. It refuses, says why and changes nothing (HEAD, refs, index and working tree stay as they were) when: a merge, rebase, cherry-pick, revert or bisect is in progress; `.git/index.lock` exists; the index has unmerged files; HEAD is detached or the branch has no commits; a commit the resume relies on (the commit that closed the phase before, or a finished turn's) is no longer on the branch; or the working tree is missing. What to do: finish or abort the git operation, delete a stale `.git/index.lock` yourself only when no git process is running (OSA never deletes it), switch back to the build branch, then call `osa_build` again.
 
 Provider names accept `claude`/`codex`/`antigravity`/`opencode`/`copilot` as short aliases. **`providers.modelOverrides`** matters if a
 provider CLI's own default model has gone stale (e.g. `{"codex-cli": "gpt-6-luna"}`): it applies to every OSA call and build turn.
@@ -130,6 +197,7 @@ OSA does **not** require two providers. A run has two *seats*: seat 0 plans, wri
 the second turn, whose work seat 0 then reviews. A seat is a provider **and a model**, so one subscription is enough.
 
 - **Nothing set** (no `providers.pair` in `osa.config.json`): OSA checks which of the five tools are installed and signed in
+  (OpenCode's `auth list` check is tried a second time if it fails once, before its state is reported as undetermined; a clear signed-out answer is not retried)
   and chooses. Two or more: the pair from the most different model families (e.g. Claude + GPT). One: both seats on it, with
   different models (Claude Code: a mid-size model writes, the strongest reviews).
 - **Your own choice**: `providers.pair` (the same provider twice is fine), `providers.seatModels` (a model per seat),
@@ -141,6 +209,40 @@ the second turn, whose work seat 0 then reviews. A seat is a provider **and a mo
   *unverified (a default model on one side)* > *same model*. A model tends to favour its own output, which is why a
   different family or a stronger model is better, and why OSA tells you when it could not arrange one.
 - The same rule picks the **lateral architecture** agent's seat, the research cross-check's reviewer, and the other agents.
+- **Your personal instructions stay out.** OSA does not load your personal memory files (for Claude Code: `~/.claude/CLAUDE.md`, or `CLAUDE.md` in `CLAUDE_CONFIG_DIR`, your `~/.claude/rules`, and its saved auto-memory notes) into the agents it runs, because a personal rule written for chat can derail a headless turn that nobody can answer. The project's own instructions (`CLAUDE.md` and `.claude/rules` in the repository) still load.
+
+### Per-role assignment (`roles`) and the red team
+
+`roles` assigns a provider and a model to each job separately. It is expanded into the lower-level keys above, and wins over them
+(OSA warns if you set both).
+
+```jsonc
+{
+  "roles": {
+    "planner":      { "provider": "claude", "model": "opus" },    // writes the plan and spec
+    "researcher":   { "provider": "claude", "model": "sonnet" },  // needs a provider with web search
+    "crossChecker": { "provider": "claude", "model": "opus" },    // checks the research report against its sources
+    "builder":      { "provider": "codex" },                      // writes the code in every build phase
+    "reviewer":     { "provider": "claude", "model": "sonnet" },  // reviews each phase's diff
+    "lateralArchitecture": { "provider": "codex" },
+    "implication":  { "provider": "claude", "model": "opus" },
+    "redTeam":      { "provider": "claude", "model": "opus" },    // naming it switches the red team on
+    "application":  { "provider": "claude", "model": "opus" }
+  }
+}
+```
+
+Every role is optional; one you leave out behaves as before. Each role may be on any provider: the build runs on the builder's and the
+reviewer's seats, and a planner on a third provider simply plans without taking part in the build. The planner and the reviewer can share
+a provider on different models (`providers.reviewerModel`). `osa_status` / `osa_plan` show every role as `provider (model)` under
+`seats.roles`.
+
+**Red team** (`agents.redTeam`, off by default). After the spec and the implication review it tries to BREAK the spec; material findings become
+`R<n>` acceptance criteria or out-of-scope lines in the spec, and the application check verifies the `R<n>` criteria after the build. Its prompt
+has four layers: a fixed frame, the **role** (customisable), a fixed JSON contract, and the fixed inputs. Customise the role with
+`agents.redTeamPrompt`: `templateFile` (a repo-relative file replacing the built-in role prompt; keep `{{FOCUS_AREAS}}` and
+`{{EXTRA_INSTRUCTIONS}}` in it), `focus` (areas to attack hardest) and `extraInstructions`. The built-in template is
+`DEFAULT_RED_TEAM_TEMPLATE` in `src/agents/red-team.ts`; copy it to start. A missing or oversized template fails before any work starts.
 
 | Tool | Notes |
 |---|---|
@@ -206,6 +308,49 @@ are never trimmed**, and paths, hashes, errors, URLs and test names always survi
   one fact per line, written at the end of each run from its record and read at the next intake. **Secrets are rejected**
   and reported, never stored.
 
+
+## harnessify: follow and inspect runs from the terminal
+
+`harnessify` is a second command name for the same program as `osa` (both point to `dist/cli/main.js`). A goal runs the same one-shot flow; four verbs work on a run that already exists.
+
+```
+harnessify "<what you want built>" [same flags as osa]   # the one-shot flow, unchanged
+harnessify watch <run-id> [--json] [--notify]            # follow the run's events live
+harnessify status <run-id> [--json]                      # one short summary
+harnessify resume <run-id> [--accept-risky]              # carry on a failed or cancelled build
+harnessify cancel <run-id>                               # stop a run started from this terminal
+```
+
+- `watch` prints the existing events, then new ones as they are written (polled every 300 ms). When the run ends it prints one last line: `DONE <run-id> | tests: <...> | typecheck: <...> | review: <...> | folder: <path>` or the same with `FAILED`. Exit codes: 0 completed, 1 failed, cancelled or unknown run, 2 usage error.
+- `--json` prints one JSON object and nothing else. `watch --json` does not stream: it waits for the end, then prints `runId`, `status`, `verification`, `folder` and `eventCount`. An unknown run prints `{"error": "unknown run <id>"}` on stdout and exits 1.
+- A run with no final-state file counts as running. `watch` waits until the file appears or you interrupt it; there is no timeout and no check that the process is still alive.
+- `resume` and `cancel` are reserved verbs; until they ship they print "not available yet" and exit 1.
+- Run ids match `^[A-Za-z0-9_-]{1,100}$`. Anything else is reported as an unknown run.
+- Both `osa` and `harnessify` print a plan summary to **stderr** before the first stage call: the seats, their provider and model, an `opt-in provider:` line for opt-in providers, a `note:` line for providers with a caveat, and, only when kiro-cli is in the plan, a notice that Kiro's pricing page says third-party automation harnesses that route requests outside Kiro's native interfaces are not permitted, so you should confirm Kiro's terms. stdout is unchanged.
+
+**Routing.** A command is a run command when the first word is `watch`, `status`, `resume` or `cancel`, a second word follows that does not start with `-`, and every word after it starts with `-`. Allowed flags: `watch`: `--json`, `--notify`; `status`: `--json`; `resume`: `--accept-risky`; `cancel`: none. An unknown or repeated flag is a usage error (exit 2) and nothing is built, so `harnessify watch abc --yes` never starts a build. `osa status page` is `status` of a run named `page`. A bare verb (`harnessify watch`) or a verb followed by more plain words (`osa status page for my app`) is a goal.
+
+### resume, cancel and notifications
+
+- `harnessify resume <run-id> [--accept-risky]` carries on a failed or cancelled build through the same carry-on as `osa_build`. It refuses (exit 1) a run that is not failed or cancelled, a run whose event log has no `build_started` (a run waiting at the approval gate is approved with `osa_build`, because approving it here would build a spec nobody was shown), and a run with no `plan-request.json`: runs started from the command line have no carry-on yet, so resume covers runs planned through MCP only. `--accept-risky` accepts every risky assumption, as on the goal path; without it resume never accepts any. While a resumed run builds, `watch` in another terminal still sees the earlier `mcp-result.json` until the job writes a new one.
+- `harnessify cancel <run-id>` stops a run that was started from this terminal on this machine. It writes `cancel-request.json`; the running process sees it within about 500 ms and stops its provider process trees. If the run has not ended after a 30 s grace and its process name contains `node`, the process tree is stopped by force (`taskkill /PID <pid> /T /F` on Windows, SIGTERM then SIGKILL after 5 s elsewhere). Runs started through MCP are stopped with `osa_cancel`. `status` and `watch` then report cancelled.
+- `--notify` (on `watch`, or on a goal run of either command) or `"notify": true` in `osa.config.json` sends one desktop notification when the run ends: title `OSA run completed`, `failed` or `cancelled`, body `<run-id> | tests | typecheck | review`. The goal text is never sent. It uses PowerShell on Windows, `osascript` on macOS and `notify-send` on Linux, with an argument array and no shell, and any failure or a 10 s timeout is ignored. A non-boolean `notify` value is treated as false with a warning.
+- New run files in `.osa/runs/<run-id>/`: `cli-run.json` (`{runId, pid, host, startedAt}`, written before a terminal run starts), `cli-result.json` (same shape as `mcp-result.json`, written when it ends, so `watch` ends for terminal runs) and `cancel-request.json`. Status precedence: the final state is `mcp-result.json`, else `cli-result.json` (the later `finished_at` wins when both exist). A completed final state is completed whatever a cancel request says; a cancel request with no final state, or a non-completed one, is cancelled; otherwise failed, cancelled or running as recorded.
+- The start-of-run summary also lists every resolved role (`role <name>: provider ..., model ...`), and the Kiro notice appears when kiro-cli holds any seat or role. The liveness probes and the Kiro model listing that decide the plan run before the summary is printed, so the summary precedes the first stage call, not every provider call.
+
+**Run files read.** Runs root: `<current folder>/.osa/runs/<run-id>/` (not `<cwd>/runs`, which holds only tracked artifacts).
+
+| Logical name | File and field |
+|---|---|
+| event log | `events.jsonl`, one `{schema_version, at, run_id, event, data}` object per line |
+| final state | `mcp-result.json` `{finished_at, report, error, cancelled}`; only the MCP path writes it, so a run started from the command line has none |
+| tests | the last entry of `suite-runs.json` (`passed` / `failed`) |
+| typecheck | no existing record: always `not recorded` |
+| review verdict | `report.review.level` in `mcp-result.json`, verbatim |
+| stage | `report.stage` in `mcp-result.json`, else the latest stage in `progress.json` |
+
+`watch` and `status` only read these files. A missing item is shown as `not recorded`.
+
 ## Logs, exit codes
 
 Every stage logs a stable event to `.osa/runs/<run-id>/events.jsonl` (`assumptions_generated`, `prd_locked`,
@@ -213,6 +358,38 @@ Every stage logs a stable event to `.osa/runs/<run-id>/events.jsonl` (`assumptio
 `trim_skipped`, `implication_done`, `lateral_arch_done`, `application_check`, `index_updated`, `memory_written`, ...).
 New exit codes: `19` stopped at the confirmation after the spec (risky assumptions, unattended without `--accept-risky`), `20` locked PRD changed, `21` intake failed,
 `22` cancelled at the confirmation, `23` a stage's own contract failed (e.g. zero documentation sources), `24` the application check failed.
+
+## Acceptance-criterion IDs and the mapping check
+
+Every acceptance criterion of the locked PRD has a stable ID: `AC<n>` is the n-th item of its acceptance-criteria list. The spec author maps each ID to a phase in an "Acceptance-criteria mapping" section, and `context.md` lists every ID with its phase. OSA checks that mapping deterministically: the spec stage fails if an ID is not mapped to any phase, and after each later phase spec the reviewer writes, the same check runs. A reviewer whose next spec leaves an ID out gets one corrective attempt, and if that does not fix it the run stops with exit code 27 and all work kept. The check reads only IDs, never criterion text, and it does not judge the size of a spec.
+
+## Light and full process
+
+OSA chooses a process for each run. **Full** is today's process: the configured research, the spec, and two executor turns and a reviewer turn per phase. **Light** is used only when the classifier finds positive evidence that the work is small, easy to reverse, and touches no risky area. Light caps research (3 free items, 3 docs targets, 3 sources per target), limits the spec to 2 phases, and gives each phase one executor turn and one independent reviewer turn. The decision and its reasons are shown before approval and saved to `.osa/runs/<id>/process-level.json`.
+
+To override it, use `--level light` or `--level full` (or `level` in the MCP start input). Light for work the classifier flagged (a risk keyword, a risky assumption, or a risky path) needs an acknowledgement: `--accept-light-risk`, or `accept_light_risk` over MCP. The record stores the acknowledgement and the risky paths it covers. In a light run, a change to a risky area, or to a file outside the paths the intake declared, stops the phase with exit code 28 before it is accepted. Carry the build on through `osa_build` (MCP) with `level: "full"`, or with `accept_light_risk: true` to accept exactly those paths and keep the run light; the command line has no carry-on, so a stopped build is carried on through the MCP tool. Runs from before this change have no record and stay full.
+
+At the approval gate, `osa_build` with `level` switches the build's level: research and the spec are not redone, and only the build's slot plan and risk check follow the new level. Light over flagged work still needs `accept_light_risk`. The command-line gate stays a yes or no, so the command line sets the level only with `--level` at the start. A switch to light also warns when the spec declares no paths (the first changed file will stop the light phase) or has more phases than the light limit (all of them still run light).
+
+### Parallel parts
+
+Parallel parts are off by default. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot` and `installCommand`. A parallel build also needs a passed swarm gate record for the exact OSA build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
+
+**Part shape.** A phase spec has exactly the parts the build runs. A light phase has one builder turn and one part, with no Part A / Part B split. A full phase has Part A and Part B. When parallel parts are enabled, every prompt that writes or rewrites a full phase's spec asks for either independent parts, each with exactly one `Files:` line (comma-separated repo-relative paths that do not overlap), or the line `Parts are not independent.`. A missing or invalid declaration never fails the spec: the phase is built one part after another, and the run warns with the reason.
+
+**Second builder turn.** Each part has one builder turn. `build.parallel.secondPass` sets whether it gets a second: `"when-blocked"` (default, only after a first turn that ended "blocked"), `"never"`, or `"always"`.
+
+**Turn counts and break-even (a paper estimate, not a measurement).** Before: 4 builder turns + 1 review in parallel, against 2 + 1 sequential. Now: 2 builder turns in parallel + 1 review. With W one part's builder-turn time, R the review time and O the overhead of worktrees and combining, a parallel phase takes at most 75% of the sequential time when W >= 0.5R + 2O. The speed, token and missed-defect targets are unmeasured.
+
+**Provider slots.** Two different building providers (neither pinned to the reviewer role, for example by `roles.reviewer`) with one slot each run the two parts in parallel, one part per provider. A builder-plus-reviewer `roles` config on two providers has only one building provider, so the swarm engages only if a pool gives the builder's provider at least 2 concurrent slots (`maxConcurrent` >= 2); otherwise the parts build one after the other and the run says why. Parts whose first builder turns need the same provider, with one slot and no pool that gives it more, are built one after another, with a reason.
+
+A phase is also built one part after another, with the reason in a warning, when: the gate is not passed for this build; the run or phase is light; the phase already started building sequentially; the spec says the parts are not independent; a part has no `Files:` line, more than one, or a path OSA refuses (absolute, drive letter, backslash, `..`, glob, repository root); there are fewer than two parts; a part names a manifest, lockfile, `tsconfig*.json` or a path under `runs/` or `.osa/`; the parts' paths overlap; the repository has submodules; the worktree root cannot be used; there are more parts than `maxParts`; there is no test-suite gate; or the run has a token cap.
+
+Once parts are built in parallel, real runs can reach known faults that are not yet fixed (audit findings F4 to F14), such as a part that cannot be resumed or a leftover worktree. The design note `docs/osa/PARALLEL_PARTS.md` records the original design and its decision at that time.
+
+## Measurements
+
+Each run also writes a local timing and test record to `.osa/runs/<run-id>/measurements.json`. It is never committed and holds no prompts, secrets or test output. How to read it and how to compare two versions fairly is in [docs/osa/MEASURING.md](docs/osa/MEASURING.md); changed defaults are listed in [docs/osa/DEFAULT_CHANGES.md](docs/osa/DEFAULT_CHANGES.md).
 
 ## The lower-level commands (unchanged)
 

@@ -20,10 +20,15 @@ import { ExitCode, InternalError } from "../domain/errors.ts";
 import type { RunConfig } from "../domain/run.ts";
 import type { RunDispatchDeps, RunResult } from "./run-loop.ts";
 import { runDispatch } from "./run-loop.ts";
+import type { Scheduler } from "./scheduler.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import { runProcess } from "../util/exec.ts";
 import { driverLogPath, repoRelToAbs } from "../util/paths.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
+import type { TurnResumeStart } from "./turn-resume.ts";
+import type { PhaseSuiteGate } from "./suite-gate-types.ts";
+import type { PhaseSpecCheck } from "./spec-check-types.ts";
+import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import type { DriverDecision, DriverDecisionContext, DriverStepInput } from "./driver-state.ts";
 import { checkDriverStartCoherence, classifyDriverState, decideDriverStep } from "./driver-state.ts";
 
@@ -89,8 +94,30 @@ export interface DriveDispatchDeps {
   readonly preflightFn?: typeof runPreflight;
   /** Test seam only, mirroring the other three's own "defaults to the real thing, so the real call site is byte-identical" pattern -- lets driver-loop.test.ts inject a fake `runDispatch` entirely for D1/D2/D3/D4/D5 fixtures that do not need a real per-phase turn dispatch. */
   readonly runDispatchFn?: typeof runDispatch;
+  /** The per-phase test-suite gate, forwarded unchanged to every phase's `runDispatch`. Absent => no suite runs, as before. */
+  readonly suiteGate?: PhaseSuiteGate;
+  /** The reviewer-time check of the next phase spec, forwarded unchanged to every phase's `runDispatch`. Absent => no check, as before. */
+  readonly specCheck?: PhaseSpecCheck;
+  /** The light-run risky-area check, forwarded unchanged to every phase's `runDispatch`. Absent => no check, as before. */
+  readonly riskCheck?: PhaseRiskCheck;
+  /** The run's dispatch scheduler, forwarded unchanged to every phase's `runDispatch`. Absent => no slot is taken, as before. */
+  readonly scheduler?: Scheduler;
+  /** `providers.fallback`, forwarded unchanged to every phase's `runDispatch` (see `RunDispatchDeps.fallback`). Absent or "off" => no fallback. */
+  readonly fallback?: "off" | "auto";
+  /** `providers.maxRunTokens`, forwarded unchanged to every phase's `runDispatch` (see `RunDispatchDeps.maxRunTokens`). Absent => no cap. */
+  readonly maxRunTokens?: number;
+  /**
+   * Resume only: the level the interrupted phase started under, when the person has since chosen another for the rest of the build. That phase
+   * keeps its own slot plan; every other phase follows `DriveConfig.process_level`. Absent = the resumed phase uses the drive's level.
+   */
+  readonly resumedPhaseProcessLevel?: "light" | "full";
   /** OSA: callbacks around every dispatched phase. Absent => behaviour is byte-identical to before. */
   readonly hooks?: DrivePhaseHooks;
+  /**
+   * Resume only: the turn-level plan of the interrupted phase. Only the phase it names gets it, and that phase reuses the interrupted run id
+   * (`turnResume.phaseRunId`); every other phase gets a fresh run id and no plan, as before.
+   */
+  readonly turnResume?: TurnResumeStart;
 }
 
 /** The result of {@link runDrive}. */
@@ -100,6 +127,10 @@ export interface DriveResult {
   readonly finalStateId: DriverStateId;
   readonly phases: readonly DriverLogEntry[];
   readonly problems: readonly string[];
+  /**
+   * The plain stop reason of the phase whose run stopped with its own (`RunResult.stopReason`, today the token cap). Absent when the stop has none.
+   */
+  readonly stopReason?: string;
   /**
    * Warnings collected from every phase's own `RunResult.warnings`, each prefixed with the phase it
    * came from. Always present, `[]` when there are none. Never affects `ok` or `exitCode`.
@@ -163,9 +194,9 @@ async function appendDriverLog(logPath: string, entry: DriverLogEntry): Promise<
  * `exactOptionalPropertyTypes`, an optional property must be either present-with-its-real-type or
  * entirely absent, the same constraint `run-loop.ts`'s own `buildTurnDeps` helper exists for.
  */
-function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: string, isFinalPhase: boolean): RunConfig {
+export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: string, isFinalPhase: boolean, runIdOverride?: string): RunConfig {
   return {
-    run_id: randomUUID(),
+    run_id: runIdOverride ?? randomUUID(),
     repo_dir: config.repo_dir,
     executor_providers: config.executor_providers,
     reviewer_provider: config.reviewer_provider,
@@ -185,7 +216,19 @@ function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath: strin
     ...(config.executor_prompt_path !== undefined ? { executor_prompt_path: config.executor_prompt_path } : {}),
     ...(config.reviewer_prompt_path !== undefined ? { reviewer_prompt_path: config.reviewer_prompt_path } : {}),
     ...(config.role_pins !== undefined ? { role_pins: config.role_pins } : {}),
+    ...(config.builder_model !== undefined ? { builder_model: config.builder_model } : {}),
+    ...(config.reviewer_model !== undefined ? { reviewer_model: config.reviewer_model } : {}),
+    ...(config.turn_stall_ms !== undefined ? { turn_stall_ms: config.turn_stall_ms } : {}),
+    ...(config.ledger_run_id !== undefined ? { ledger_run_id: config.ledger_run_id } : {}),
+    ...(config.process_level !== undefined ? { process_level: config.process_level } : {}),
+    ...(config.next_phase_single_part !== undefined ? { next_phase_single_part: config.next_phase_single_part } : {}),
+    ...(config.next_phase_files_required !== undefined ? { next_phase_files_required: config.next_phase_files_required } : {}),
   };
+}
+
+function withProcessLevel(config: DriveConfig, level: "light" | "full"): DriveConfig {
+  const { process_level: _previous, ...rest } = config;
+  return level === "light" ? { ...rest, process_level: "light" } : rest;
 }
 
 /**
@@ -255,6 +298,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
   // completed with `nextSpecPresent`, classifying to D2 or D5 -- see the doc comment above.
   let pendingNextSpecCandidatePath = "";
   let pendingRunProblems: readonly string[] = [];
+  let pendingRunStopReason: string | undefined;
   const warnings: string[] = [];
 
   for (;;) {
@@ -290,6 +334,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
         finalStateId: stateId,
         phases: entries,
         problems: decision.kind === "halt" ? [decision.reason] : [],
+        ...(decision.stateId === "D1_RUN_ERRORED" && pendingRunStopReason !== undefined ? { stopReason: pendingRunStopReason } : {}),
         warnings: [...warnings],
         pausedAfterPhase: null,
       };
@@ -299,11 +344,19 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const phase = decision.nextPhase as number;
     const specPath = decision.nextSpecPath as string;
     const isFinalPhase = phase >= config.target_total_phases;
-    const runConfig = buildPhaseRunConfig(config, phase, specPath, isFinalPhase);
+    const turnResume = deps?.turnResume?.phase === phase ? deps.turnResume : undefined;
+    const resumedLevel = turnResume !== undefined ? deps?.resumedPhaseProcessLevel : undefined;
+    const phaseConfig: DriveConfig = resumedLevel === undefined || resumedLevel === config.process_level ? config : withProcessLevel(config, resumedLevel);
+    const runConfig = buildPhaseRunConfig(phaseConfig, phase, specPath, isFinalPhase, turnResume?.phaseRunId);
+    let phaseDeps: DriveDispatchDeps | undefined = deps;
+    if (deps?.turnResume !== undefined) {
+      const { turnResume: _ignored, ...withoutResume } = deps;
+      phaseDeps = turnResume !== undefined ? { ...withoutResume, turnResume } : withoutResume;
+    }
 
     const hookCtx: PhaseHookContext = { phase, specPath, isFinalPhase, runConfig };
     await deps?.hooks?.beforePhase?.(hookCtx);
-    const dispatchResult = await runDispatchFn(runConfig, deps);
+    const dispatchResult = await runDispatchFn(runConfig, phaseDeps);
     await deps?.hooks?.afterPhase?.(hookCtx, dispatchResult);
     for (const w of dispatchResult.warnings) {
       warnings.push(`phase ${String(phase)}: ${w}`);
@@ -315,6 +368,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     if (!dispatchResult.ok) {
       stateInput = { kind: "run_errored" };
       pendingRunProblems = dispatchResult.problems;
+      pendingRunStopReason = dispatchResult.stopReason;
       pendingNextSpecCandidatePath = "";
       continue;
     }
@@ -367,5 +421,6 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     stateInput = { kind: "run_completed", nextSpecPresent, buildCompletePresent };
     pendingNextSpecCandidatePath = nextSpecCandidate;
     pendingRunProblems = [];
+    pendingRunStopReason = undefined;
   }
 }

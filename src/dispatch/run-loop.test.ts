@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { BoundaryViolationError, ExitCode, InternalError, LooprArtifactBypassError, RunCancelledError, TurnTimeoutError } from "../domain/errors.ts";
 import type { FileRef, HaltSignal, HandoffRecord } from "../domain/relay.ts";
@@ -18,10 +18,18 @@ import { runCancelScope, runProcess } from "../util/exec.ts";
 import { acquireRunLock, readRunLock, releaseRunLock } from "../util/lock.ts";
 import { chatLogPath, handoffPath } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
+import { revParse } from "../verify/git.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { checkC5ArtifactAttestation, verifyContinuation } from "../verify/continuity.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
-import { runDispatch } from "./run-loop.ts";
+import type { VerifiedCombineRecord } from "./combine-record.ts";
+import { planTurnSequence } from "./plan.ts";
+import { createScheduler, type ProviderHealth, type Scheduler } from "./scheduler.ts";
+import type { PhaseSpecCheck } from "./spec-check-types.ts";
+import { runDispatch, type RunDispatchDeps } from "./run-loop.ts";
+import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
+import { readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
+import { planTurnResumeFromLedger } from "./turn-resume.ts";
 
 const GIT_TIMEOUT_MS = 120_000;
 const RUN_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
@@ -158,6 +166,7 @@ class RecordingFakeAdapter implements ProviderAdapter {
  * is sufficient for them.
  */
 function draft(overrides: {
+  readonly turnIndex?: number;
   readonly role?: "executor" | "reviewer";
   readonly artifactsRead?: readonly FileRef[];
   readonly artifactsWritten?: readonly FileRef[];
@@ -168,7 +177,7 @@ function draft(overrides: {
     schema_version: 1,
     run_id: RUN_ID,
     phase: 1,
-    turn_index: 0,
+    turn_index: overrides.turnIndex ?? 0,
     role: overrides.role ?? "executor",
     provider: "claude-code",
     model_tier: "high-volume-low-effort",
@@ -967,6 +976,144 @@ test("runDispatch: an adapter-reported failure (e.g. a timeout) on the first tur
   }
 });
 
+const CODEX_OUTAGE = "ERROR codex_models_manager: failed to refresh available models: unexpected status 502 Bad Gateway\nReconnecting... 5/5 (workspace routing discovery failed)";
+
+test("runDispatch: a reviewer turn cut off by a network/provider outage is waited on and run again in place -- the run completes without redoing the executor turns", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+    const sleeps: number[] = [];
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else if (step === 2 || step === 3) {
+        // the reviewer is cut off twice (the second wait is also inside the outage)
+        return { exitCode: 1, signal: null, stdout: "", stderr: CODEX_OUTAGE, durationMs: 1, timedOut: false };
+      } else {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "turn4");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 4, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const result = await runDispatch(config, {
+      adapters,
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      sleepFn: (ms) => {
+        sleeps.push(ms);
+        return Promise.resolve();
+      },
+      networkRetryDelaysMs: [10, 20, 30],
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(call, 5, "two executor turns, then the reviewer three times -- nothing re-run from scratch");
+    assert.deepStrictEqual(sleeps, [10, 20]);
+    assert.deepStrictEqual(
+      result.turns.map((t) => [t.turnIndex, t.archetype, t.status]),
+      [
+        [0, "executor", "completed"],
+        [1, "executor", "completed"],
+        [2, "reviewer", "failed"],
+        [3, "reviewer", "failed"],
+        [4, "reviewer", "completed"],
+      ],
+    );
+    assert.equal(result.warnings.filter((w) => w.includes("could not reach its provider")).length, 2);
+    assert.ok(claude.seenRequests[claude.seenRequests.length - 1]?.prompt.includes("cut off by a network or provider outage"));
+    assert.equal(await readRunLock(dir), null);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch: an outage that outlasts every wait stops the run with the plain 'could not be reached' message after exactly the bounded number of re-runs", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    let calls = 0;
+    const runProcessFn: typeof runProcess = () => {
+      calls += 1;
+      return Promise.resolve({ exitCode: 1, signal: null, stdout: "", stderr: "getaddrinfo ENOTFOUND api.anthropic.com", durationMs: 1, timedOut: false });
+    };
+
+    const result = await runDispatch(config, {
+      adapters,
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      sleepFn: () => Promise.resolve(),
+      networkRetryDelaysMs: [1, 1],
+    });
+
+    assert.equal(calls, 3, "the first attempt plus exactly two re-runs");
+    assert.equal(result.ok, false);
+    assert.ok(result.problems[0]?.includes("could not be reached"));
+    assert.equal(await readRunLock(dir), null);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch: failures that are NOT an outage (a rate limit, a plain error exit) are never re-run by the network retry", async () => {
+  for (const stderr of ["429 Too Many Requests: usage limit reached", "error: unexpected argument --foo"]) {
+    const dir = await freshRepoWithSpec();
+    try {
+      const claude = new RecordingFakeAdapter("claude-code");
+      const codex = new RecordingFakeAdapter("codex-cli");
+      const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+      let calls = 0;
+      const runProcessFn: typeof runProcess = () => {
+        calls += 1;
+        return Promise.resolve({ exitCode: 1, signal: null, stdout: "", stderr, durationMs: 1, timedOut: false });
+      };
+      const result = await runDispatch(baseConfig(dir), {
+        adapters,
+        runProcessFn,
+        preflightFn: fakeHealthyPreflight,
+        sleepFn: () => Promise.reject(new Error("must not wait")),
+        networkRetryDelaysMs: [1, 1],
+      });
+      assert.equal(calls, 1, stderr);
+      assert.equal(result.ok, false);
+    } finally {
+      await cleanup(dir);
+    }
+  }
+});
+
 test("runDispatch: an unexpected throw (BoundaryViolationError from assertNeutralCommits) still releases the lock", async () => {
   // §8 acceptance criterion #12 explicitly requires lock release to be verified for "an
   // unexpected throw", not only for the modelled RunResult-returning exit paths. run-loop.ts's own
@@ -1440,6 +1587,7 @@ test("runDispatch (AC1): role_pins: {A: executor, B: reviewer} produces clean ro
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 1, "executor", "claude-code"),
           draft({
+            turnIndex: 1,
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
           }),
@@ -1450,6 +1598,7 @@ test("runDispatch (AC1): role_pins: {A: executor, B: reviewer} produces clean ro
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 2, "reviewer", "codex-cli"),
           draft({
+            turnIndex: 2,
             role: "reviewer",
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
@@ -1509,6 +1658,7 @@ test("runDispatch (AC3): a role_pins state that collapses the reviewer onto the 
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
           draft({
+            turnIndex: 1,
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
           }),
@@ -1519,6 +1669,7 @@ test("runDispatch (AC3): a role_pins state that collapses the reviewer onto the 
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 2, "reviewer", "codex-cli"),
           draft({
+            turnIndex: 2,
             role: "reviewer",
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
@@ -1574,6 +1725,7 @@ test("runDispatch: RunResult.warnings is [] for a config with no role_pins (pre-
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
           draft({
+            turnIndex: 1,
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
           }),
@@ -1584,6 +1736,7 @@ test("runDispatch: RunResult.warnings is [] for a config with no role_pins (pre-
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 2, "reviewer", "claude-code"),
           draft({
+            turnIndex: 2,
             role: "reviewer",
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
@@ -1604,3 +1757,1281 @@ test("runDispatch: RunResult.warnings is [] for a config with no role_pins (pre-
 
 
 
+
+const PASS_SHA = "a".repeat(40);
+
+function passed(commit: string): SuiteVerdict {
+  return { kind: "passed", testedCommit: commit, reused: false, entryId: "entry-pass", durationMs: 1200 };
+}
+
+function failed(commit: string): SuiteVerdict {
+  return {
+    kind: "not_passed",
+    testedCommit: commit,
+    result: "failed",
+    entryId: "entry-fail",
+    logPath: ".osa/runs/x/suite-output/y.log",
+    baseline: "pre_existing",
+  };
+}
+
+// Hands out the scripted verdicts per gate point, in order; the last one repeats.
+function scriptedGate(answers: { readonly before_review: readonly SuiteVerdict[]; readonly acceptance: readonly SuiteVerdict[] }): {
+  gate: PhaseSuiteGate;
+  points: string[];
+} {
+  const points: string[] = [];
+  const used = { before_review: 0, acceptance: 0 };
+  const gate: PhaseSuiteGate = {
+    verify: async ({ point }) => {
+      points.push(point);
+      const list = answers[point];
+      const verdict = list[Math.min(used[point], list.length - 1)];
+      used[point] += 1;
+      if (verdict === undefined) throw new Error(`no scripted verdict for ${point}`);
+      return verdict;
+    },
+  };
+  return { gate, points };
+}
+
+// Three-slot fake run: executor claude (foo.txt), executor codex (bar.txt), then `third` runs as step 2.
+test("runDispatch with a suite gate: the gate runs before review and at acceptance, and the reviewer is told the result", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "turn2");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const { gate, points } = scriptedGate({ before_review: [passed(PASS_SHA)], acceptance: [passed(PASS_SHA)] });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review", "acceptance"]);
+    assert.deepEqual(result.tests, { state: "passed", commit: PASS_SHA, reason: null });
+    const reviewerPrompt = claude.seenRequests[1]?.prompt ?? "";
+    assert.ok(reviewerPrompt.includes(`OSA ran the project's test command on commit ${PASS_SHA}: passed`), "the reviewer prompt names the tested commit and the result");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch with a suite gate: a failing suite gets exactly one fix turn, then passes and review continues", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else if (step === 2) {
+        await commitFile(dir, "fix.txt", "fixed\n", "fix");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "fix.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "turn3");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 3, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "fix.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const { gate, points } = scriptedGate({
+      before_review: [failed("b".repeat(40)), passed("c".repeat(40))],
+      acceptance: [passed("c".repeat(40))],
+    });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
+
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepEqual(points, ["before_review", "before_review", "acceptance"]);
+    assert.equal(result.turns.length, 4);
+    assert.equal(codex.seenRequests.length, 2, "the fix turn is one more attempt of the last executor slot");
+    const fixPrompt = codex.seenRequests[1]?.prompt ?? "";
+    assert.ok(fixPrompt.includes("FIX NOTICE: OSA ran the project's test command at commit " + "b".repeat(40) + " and it failed."));
+    assert.ok(fixPrompt.includes(".osa/runs/x/suite-output/y.log"));
+    const ledger = await readTurnLedger(dir, RUN_ID);
+    assert.deepEqual(
+      ledger?.entries.filter((entry) => entry.purpose === "fix").map((entry) => entry.turn_index),
+      [2],
+    );
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch with a suite gate: a suite that still fails after the fix turn stops as TESTS_NOT_PASSED with no reviewer turn", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        await commitFile(dir, "fix.txt", "still broken\n", "fix");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "fix.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const { gate } = scriptedGate({ before_review: [failed("b".repeat(40))], acceptance: [failed("b".repeat(40))] });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.equal(result.exitCode, 26);
+    assert.equal(claude.seenRequests.length, 1, "no reviewer turn is dispatched");
+    assert.equal(codex.seenRequests.length, 2, "one fix turn only");
+    assert.ok(result.problems[0]?.includes("did not pass at bbbbbbbbbbbb (failed, pre-existing)"));
+    assert.deepEqual(result.tests, { state: "not_passed", commit: "b".repeat(40), reason: "failed (pre-existing)" });
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch with a suite gate: a failure at acceptance stops as TESTS_NOT_PASSED and gets no fix turn", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "turn2");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const { gate, points } = scriptedGate({ before_review: [passed(PASS_SHA)], acceptance: [failed("d".repeat(40))] });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
+
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review", "acceptance"]);
+    assert.equal(codex.seenRequests.length, 1, "no fix turn at acceptance");
+    assert.equal(result.tests?.state, "not_passed");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch without a suite gate: no suite paragraph reaches the reviewer and the result has no tests field", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "turn2");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight });
+    assert.equal(result.ok, true);
+    assert.equal("tests" in result, false);
+    const reviewerPrompt = claude.seenRequests[1]?.prompt ?? "";
+    assert.equal(reviewerPrompt.includes("OSA ran the project's test command"), false);
+    assert.equal(reviewerPrompt.includes("OSA did not run the project's tests"), false);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch with a suite gate: a failing suite gets no fix turn when the last executor slot already used its continuity retry", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        // Bad attempt: reverts foo.txt entirely, so the continuity check asks for a redo.
+        await commitFile(dir, "foo.txt", "v0\n", "turn1 (bad, reverts turn0)");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else {
+        await commitFiles(dir, { "foo.txt": "v1\n", "bar.txt": "v1\n" }, "turn1 retry (good)");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const { gate, points } = scriptedGate({ before_review: [failed("b".repeat(40))], acceptance: [failed("b".repeat(40))] });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review"]);
+    assert.equal(codex.seenRequests.length, 2, "the original attempt and its continuity retry only; no fix turn");
+    assert.equal(claude.seenRequests.length, 1, "no reviewer turn");
+    const ledger = await readTurnLedger(dir, RUN_ID);
+    assert.equal(ledger?.entries.some((entry) => entry.purpose === "fix"), false);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch with a suite gate: a cancel during the suite run is not a pass, ends the run as a cancelled turn does, keeps the work and releases the lock", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+    const controller = new AbortController();
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async (options) => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else if (step === 1) {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      } else {
+        // The fix turn: a real spawn inside the aborted cancel scope stops at once, as any turn would.
+        return runProcess({ command: process.execPath, args: ["-e", "0"], cwd: options.cwd, timeoutMs: 30_000 });
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const cancelledVerdict: SuiteVerdict = {
+      kind: "not_passed",
+      testedCommit: "c".repeat(40),
+      result: "cancelled",
+      entryId: "entry-cancelled",
+      logPath: null,
+      baseline: "cannot_tell",
+    };
+    const points: string[] = [];
+    const gate: PhaseSuiteGate = {
+      verify: async ({ point }) => {
+        points.push(point);
+        controller.abort();
+        return cancelledVerdict;
+      },
+    };
+
+    const headBefore = await revParse(dir, "HEAD");
+    const settled = await runCancelScope(controller.signal, () =>
+      runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate }).then(
+        (r) => ({ threw: false as const, result: r }),
+        (err: unknown) => ({ threw: true as const, err }),
+      ),
+    );
+
+    if (settled.threw) assert.ok(settled.err instanceof RunCancelledError, "the cancel surfaces as a cancelled turn does");
+    else assert.equal(settled.result.ok, false, "a cancelled suite run is never reported as a success");
+    assert.deepEqual(points, ["before_review"], "the suite was never accepted at any other point");
+    assert.equal(claude.seenRequests.length, 1, "no reviewer turn is dispatched");
+    assert.notEqual(await revParse(dir, "HEAD"), headBefore, "the executors' commits are still there");
+    assert.equal(await readRunLock(dir), null, "the run lock was released");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch with a suite gate: a slot whose continuity retry is already spent in the ledger gets no fix turn", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const adapters: Partial<AdapterRegistry> = { "claude-code": claude, "codex-cli": codex };
+    const artifacts = await looprArtifactRefs(dir);
+    for (const turnIndex of [90, 91]) {
+      await upsertTurnLedgerEntry(dir, RUN_ID, {
+        phase: 1,
+        phase_run_id: RUN_ID,
+        turn_index: turnIndex,
+        slot_index: 1,
+        archetype: "executor",
+        provider: "codex-cli",
+        session: { support: "none", id: null, mode: "none" },
+        state: "completed",
+        head_before: "0".repeat(40),
+        commits: [],
+        handoff_path: `.osa/runs/${RUN_ID}/handoff/1/${String(turnIndex)}-executor-codex-cli.json`,
+        failure_kind: null,
+        started_at: "2026-08-16T10:00:00.000Z",
+        ended_at: "2026-08-16T10:05:00.000Z",
+      });
+    }
+
+    let call = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      const step = call;
+      call += 1;
+      if (step === 0) {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
+        );
+      } else {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
+          }),
+        );
+      }
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const { gate, points } = scriptedGate({ before_review: [failed("b".repeat(40))], acceptance: [] });
+    const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review"]);
+    assert.equal(codex.seenRequests.length, 1, "no fix turn: the slot already spent its continuity retry in the ledger");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+// SW5 combine review (`reviewer_only`, `RunDispatchDeps.combineSeed`). The seed built here is a test double: the cast stands in for `sealCombineSeed`.
+const OK_RAW: RawInvocationResult = { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+
+/** The merge commit HEAD on `dir`, with `base` as its base and `written` as the combined artifacts. */
+async function combineSeedFor(dir: string, base: string, spec: FileRef, written: readonly FileRef[]): Promise<VerifiedCombineRecord> {
+  const merge = (await git(dir, ["rev-parse", "HEAD"])).trim();
+  const record = draft({ role: "executor", artifactsWritten: [...written] });
+  return {
+    ...record,
+    provider: "claude-code",
+    repo: { branch: "main", head_before: base, head_after: merge, commits: [merge] },
+    spec_ref: spec,
+    work_done: "COMBINE-SEED-MARKER",
+  } as VerifiedCombineRecord;
+}
+
+/** The reviewer's turn: a new PHASE_2_SPEC.md (and `extraFile`, when given), then its hand-over record reading `reads` back. */
+async function reviewerWrites(dir: string, artifacts: { babyPrd: FileRef; context: FileRef; spec: FileRef }, reads: readonly FileRef[], turnIndex: number, step: number, extraFile?: string): Promise<void> {
+  if (extraFile !== undefined) await commitFile(dir, extraFile, "extra\n", "reviewer extra");
+  await commitFile(dir, "PHASE_2_SPEC.md", `phase 2 spec ${String(step)}\n`, "reviewer");
+  await writeHandoffRecord(
+    handoffPath(dir, RUN_ID, 1, turnIndex, "reviewer", "claude-code"),
+    draft({
+      role: "reviewer",
+      artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, ...reads],
+      artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: await sha256File(`${dir}/PHASE_2_SPEC.md`) }],
+    }),
+  );
+}
+
+/** The executor fix turn on the codex-cli seat: one new file, read back `reads`. */
+async function fixWrites(dir: string, artifacts: { babyPrd: FileRef; context: FileRef; spec: FileRef }, reads: readonly FileRef[]): Promise<void> {
+  await commitFile(dir, "fix.txt", "fixed\n", "fix");
+  await writeHandoffRecord(
+    handoffPath(dir, RUN_ID, 1, 0, "executor", "codex-cli"),
+    draft({
+      artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, ...reads],
+      artifactsWritten: [{ path: "fix.txt", sha256: await sha256File(`${dir}/fix.txt`) }],
+    }),
+  );
+}
+
+/** Runs one scripted step per provider call, in order. */
+function scriptedSteps(steps: readonly (() => Promise<void>)[]): { runProcessFn: typeof runProcess; calls: () => number } {
+  let call = 0;
+  const runProcessFn: typeof runProcess = async () => {
+    const step = steps[call];
+    call += 1;
+    if (step === undefined) throw new Error(`unexpected provider call ${String(call)}`);
+    await step();
+    return OK_RAW;
+  };
+  return { runProcessFn, calls: () => call };
+}
+
+test("runDispatch reviewer_only: refused without a combine seed, before any turn runs", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    let calls = 0;
+    const runProcessFn: typeof runProcess = async () => {
+      calls += 1;
+      return OK_RAW;
+    };
+    await assert.rejects(runDispatch(baseConfig(dir, { reviewer_only: true }), { adapters: { "claude-code": claude }, runProcessFn, preflightFn: fakeHealthyPreflight }), InternalError);
+    assert.equal(calls, 0);
+    assert.equal(claude.seenRequests.length, 0);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+// Only tsc enforces the brand: the @ts-expect-error below is a compile-time check, and at run time this test only asserts the value it was given.
+test("runDispatch reviewer_only: an unbranded record is refused as the combine seed at compile time (only sealCombineSeed makes one)", () => {
+  const plain = draft({ role: "executor" });
+  // @ts-expect-error a plain HandoffRecord lacks the verified-combine brand, so it cannot be the seed
+  const deps: RunDispatchDeps = { combineSeed: plain };
+  assert.equal(deps.combineSeed, plain);
+});
+
+test("runDispatch reviewer_only: the reviewer is checked against the combine seed, and its prompt carries the seed and the combined-work sentence", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.turns[0]?.continuityVerdict, "CONTINUED");
+    const prompt = claude.seenRequests[0]?.prompt ?? "";
+    assert.ok(prompt.includes("COMBINE-SEED-MARKER"), "the reviewer's prior record is the combine seed");
+    assert.ok(prompt.includes("COMBINED work of several parts"), "the reviewer is told it reviews the combined work");
+    assert.ok(prompt.includes("+COMBINED-LINE"), "the diff under review runs from the seed's base to the merge");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: the seed is the continuity comparison, so a reviewer that does not read the combined artifacts fails it", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([
+      () => reviewerWrites(dir, artifacts, [], 0, 1),
+      () => reviewerWrites(dir, artifacts, [], 1, 2),
+    ]);
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.CONTINUITY_FAILED);
+    assert.equal(claude.seenRequests.length, 2, "the one bounded continuity retry, then the run stops");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: the reviewer prompt has no combined-work sentence and the seed is not used when reviewer_only is absent", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const artifacts = await looprArtifactRefs(dir);
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    const seed = await combineSeedFor(dir, base, artifacts.spec, []);
+    const { runProcessFn } = scriptedSteps([
+      async () => {
+        await commitFile(dir, "foo.txt", "v1\n", "turn0");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
+          draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: await sha256File(`${dir}/foo.txt`) }] }),
+        );
+      },
+      async () => {
+        await commitFile(dir, "bar.txt", "v1\n", "turn1");
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
+          draft({
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: await sha256File(`${dir}/foo.txt`) }],
+            artifactsWritten: [{ path: "bar.txt", sha256: await sha256File(`${dir}/bar.txt`) }],
+          }),
+        );
+      },
+      () => reviewerWrites(dir, artifacts, [{ path: "foo.txt", sha256: "0".repeat(64) }, { path: "bar.txt", sha256: "0".repeat(64) }], 2, 1),
+    ]);
+
+    const result = await runDispatch(baseConfig(dir, { turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, true);
+    const reviewerPrompt = claude.seenRequests[1]?.prompt ?? "";
+    assert.equal(reviewerPrompt.includes("COMBINED work of several parts"), false);
+    assert.equal(reviewerPrompt.includes("COMBINE-SEED-MARKER"), false, "the normal run's reviewer reads its own predecessor, not the seed");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: resuming with a combine seed carries on at the unfinished reviewer turn", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      turnResume: {
+        phase: 1,
+        phaseRunId: RUN_ID,
+        completed: [],
+        unfinished: { slotIndex: 0, lastAttempt: null, reopen: null, cutOffReason: "the run stopped", notReopenedReason: null },
+        nextTurnIndex: 0,
+        // The ledger's value for a reviewer-only run is the merge itself (its first entry starts there); the diff must still start at the record's base.
+        firstSlotHeadBefore: seed.repo.head_after,
+      },
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(claude.seenRequests.length, 1);
+    assert.ok((claude.seenRequests[0]?.prompt ?? "").includes("COMBINE-SEED-MARKER"));
+    assert.ok((claude.seenRequests[0]?.prompt ?? "").includes("+COMBINED-LINE"), "the diff runs from the seed's head_before, not from the ledger's value");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: a failing suite gets one fix turn on the executor seat that wrote the combined work, then the review runs", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const fixRef: FileRef = { path: "fix.txt", sha256: "0".repeat(64) };
+    const { runProcessFn } = scriptedSteps([
+      () => fixWrites(dir, artifacts, [combined]),
+      () => reviewerWrites(dir, artifacts, [combined, fixRef], 1, 1),
+    ]);
+    const points: string[] = [];
+    const gate: PhaseSuiteGate = {
+      verify: async ({ point }) => {
+        points.push(point);
+        const head = (await git(dir, ["rev-parse", "HEAD"])).trim();
+        return points.length === 1 ? failed(seed.repo.head_after) : passed(head);
+      },
+    };
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review", "before_review"]);
+    assert.deepEqual(
+      result.turns.map((t) => [t.archetype, t.provider]),
+      [
+        ["executor", "codex-cli"],
+        ["reviewer", "claude-code"],
+      ],
+    );
+    assert.equal(codex.seenRequests.length, 1);
+    assert.equal(claude.seenRequests.length, 1);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: a suite that still fails after the one fix turn stops with no reviewer turn", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const { runProcessFn } = scriptedSteps([() => fixWrites(dir, artifacts, [combined])]);
+    const { gate, points } = scriptedGate({ before_review: [failed(seed.repo.head_after)], acceptance: [] });
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review", "before_review"]);
+    assert.equal(codex.seenRequests.length, 1);
+    assert.equal(claude.seenRequests.length, 0, "no reviewer turn");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: the suite runs once before review, and acceptance reuses that verdict when the reviewer committed only its next-phase spec", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review"]);
+    assert.deepEqual(result.tests, { state: "passed", commit: seed.repo.head_after, reason: null });
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: a reviewer that changes more than its next-phase spec stops the run at acceptance, without a second suite run", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1, "extra.txt")]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review"]);
+    assert.ok(result.problems.join(" ").includes("extra.txt"));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+// SW5 combined review, review round 2. Each test names the review item it covers.
+
+const UNVERIFIED: SuiteVerdict = { kind: "unverified", reason: "no_command" };
+
+/** A repository with the spec, a base commit, and one combined file on top of it; `seed` is the record of that merge. */
+async function combinedRepo(): Promise<{
+  dir: string;
+  artifacts: { babyPrd: FileRef; context: FileRef; spec: FileRef };
+  combined: FileRef;
+  seed: VerifiedCombineRecord;
+}> {
+  const dir = await freshRepoWithSpec();
+  const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+  await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+  const artifacts = await looprArtifactRefs(dir);
+  const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+  const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+  return { dir, artifacts, combined, seed };
+}
+
+test("runDispatch reviewer_only, item 1: a reviewer cut off and resumed with the seed diffs from the record's head_before to the merge", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const config = baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const cut = await runDispatch(config, {
+      adapters: { "claude-code": claude },
+      runProcessFn: async () => ({ ...OK_RAW, timedOut: true }),
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+    assert.equal(cut.ok, false);
+    const resume = await planTurnResumeFromLedger({ repoDir: dir, osaRunId: RUN_ID, phase: 1, plan: planTurnSequence(config) });
+    if (resume === null || "refused" in resume) throw new Error(`expected a resume plan, got ${JSON.stringify(resume)}`);
+    assert.equal(resume.firstSlotHeadBefore, seed.repo.head_after, "the ledger holds the merge as the reviewer's start");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], resume.nextTurnIndex, 2)]);
+
+    const result = await runDispatch(config, {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      turnResume: resume,
+    });
+
+    assert.equal(result.ok, true);
+    assert.ok((claude.seenRequests.at(-1)?.prompt ?? "").includes("+COMBINED-LINE"), "the resumed reviewer sees the combined change, not an empty diff");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+/**
+ * A reviewer turn that really ran and completed, then the resume plan the ledger gives for it: its one finished slot is a reconciled record, as a
+ * real resume reads it. Returns the plan.
+ */
+async function completedReviewerPlan(dir: string, artifacts: { babyPrd: FileRef; context: FileRef; spec: FileRef }, combined: FileRef, seed: VerifiedCombineRecord) {
+  const config = baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 });
+  const first = await runDispatch(config, {
+    adapters: { "claude-code": new RecordingFakeAdapter("claude-code") },
+    runProcessFn: scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]).runProcessFn,
+    preflightFn: fakeHealthyPreflight,
+    combineSeed: seed,
+  });
+  assert.equal(first.ok, true);
+  const plan = await planTurnResumeFromLedger({ repoDir: dir, osaRunId: RUN_ID, phase: 1, plan: planTurnSequence(config) });
+  if (plan === null || "refused" in plan) throw new Error(`expected a resume plan, got ${JSON.stringify(plan)}`);
+  assert.equal(plan.completed.length, 1, "the reviewer turn is the one finished slot");
+  return plan;
+}
+
+test("runDispatch reviewer_only, item 1: a finished reviewer record that does not continue the seed is refused on resume, and nothing runs", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const plan = await completedReviewerPlan(dir, artifacts, combined, seed);
+    const done = plan.completed[0] as (typeof plan.completed)[number];
+    const claude = new RecordingFakeAdapter("claude-code");
+    await assert.rejects(
+      runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+        adapters: { "claude-code": claude },
+        runProcessFn: async () => OK_RAW,
+        preflightFn: fakeHealthyPreflight,
+        combineSeed: seed,
+        turnResume: {
+          ...plan,
+          completed: [{ ...done, record: { ...done.record, artifacts_read: done.record.artifacts_read.filter((r) => r.path !== combined.path) } }],
+        },
+      }),
+      InternalError,
+    );
+    assert.equal(claude.seenRequests.length, 0);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 1: a finished reviewer record that continues the seed is accepted on resume, with nothing run", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const plan = await completedReviewerPlan(dir, artifacts, combined, seed);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn: async () => OK_RAW,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      turnResume: plan,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(claude.seenRequests.length, 0);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+/** A combined review cut off after its one fix turn, then resumed: the resume must be refused and nothing run. */
+async function cutOffAfterFix(processLevel: "full" | "light"): Promise<void> {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const config = baseConfig(dir, { reviewer_only: true, process_level: processLevel, turn_timeout_ms: 60_000 });
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    let call = 0;
+    const cut = await runDispatch(config, {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn: async () => {
+        call += 1;
+        if (call === 1) {
+          await fixWrites(dir, artifacts, [combined]);
+          return OK_RAW;
+        }
+        return { ...OK_RAW, timedOut: true };
+      },
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: scriptedGate({ before_review: [failed(seed.repo.head_after), passed(seed.repo.head_after)], acceptance: [] }).gate,
+      combineSeed: seed,
+    });
+    assert.equal(cut.ok, false);
+    assert.equal(codex.seenRequests.length, 1, "the one fix turn ran");
+    assert.equal(claude.seenRequests.length, 1, "the reviewer was cut off");
+
+    let calls = 0;
+    const gate = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const again = await runDispatch(config, {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      runProcessFn: async () => {
+        calls += 1;
+        return OK_RAW;
+      },
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate.gate,
+      combineSeed: seed,
+    });
+    assert.equal(again.ok, false);
+    assert.ok(
+      again.problems.join(" ").includes("A combined review that was cut off after its fix turn cannot be resumed; start the review again from the merge commit"),
+      again.problems.join(" "),
+    );
+    assert.equal(calls, 0, "no provider call");
+    assert.deepEqual(gate.points, [], "no suite run");
+    assert.equal(codex.seenRequests.length, 1);
+    assert.equal(claude.seenRequests.length, 1);
+  } finally {
+    await cleanup(dir);
+  }
+}
+
+test("runDispatch reviewer_only, item 2, full mode: a review cut off after its fix turn is refused on resume, and nothing runs", async () => {
+  await cutOffAfterFix("full");
+});
+
+test("runDispatch reviewer_only, item 2, light mode: a review cut off after its fix turn is refused on resume, and nothing runs", async () => {
+  await cutOffAfterFix("light");
+});
+
+test("runDispatch reviewer_only, item 3: a reviewer fallback never lands on a provider that wrote a part (extraWriterProviders)", async () => {
+  const { dir, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const codex = new RecordingFakeAdapter("codex-cli");
+    const real = createScheduler({ limits: { "claude-code": 1, "codex-cli": 1 } });
+    const healthSeen: ProviderHealth[] = [];
+    const scheduler: Scheduler = {
+      ...real,
+      pickBackup: (failed, kind, health) => {
+        healthSeen.push(health);
+        return real.pickBackup(failed, kind, health);
+      },
+    };
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude, "codex-cli": codex },
+      // The reviewer's process fails with a usage limit, which the fallback classifies as rate_limit (failure-kind.ts).
+      runProcessFn: async () => ({ ...OK_RAW, exitCode: 1, stderr: "usage limit reached" }),
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      scheduler,
+      fallback: "auto",
+      extraWriterProviders: ["codex-cli"],
+    });
+    assert.equal(result.ok, false);
+    assert.equal(healthSeen.length, 1, "the reviewer's failure asked for a backup once");
+    assert.equal(healthSeen[0]?.["codex-cli"], "unhealthy", "the provider that wrote a part is excluded from the backups");
+    assert.equal(codex.seenRequests.length, 0, "the reviewer did not move onto the builder's provider");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 3: the reviewer's own-work warning fires when its provider is in extraWriterProviders", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+      extraWriterProviders: ["claude-code"],
+    });
+    assert.equal(result.ok, true);
+    assert.ok(result.warnings.some((w) => w.includes("is reviewing its own prior work")), result.warnings.join(" | "));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 3: no extraWriterProviders means no own-work warning for a reviewer on another provider", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.warnings.some((w) => w.includes("is reviewing its own prior work")), false);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4a: an unverified suite does not skip acceptance: a reviewer that changed src/ is refused by the gate", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([
+      async () => {
+        await mkdir(`${dir}/src`, { recursive: true });
+        await reviewerWrites(dir, artifacts, [combined], 0, 1, "src/x.ts");
+      },
+    ]);
+    const { gate, points } = scriptedGate({ before_review: [UNVERIFIED], acceptance: [failed(seed.repo.head_after)] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review", "acceptance"], "acceptance ran the gate itself");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4a golden: an unverified suite with a spec-only reviewer still gets acceptance from the gate", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const { gate, points } = scriptedGate({ before_review: [UNVERIFIED], acceptance: [passed(seed.repo.head_after)] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review", "acceptance"]);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4b: a reviewer that renames a file into the next-phase spec path is refused, since the old name is a changed path", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([
+      async () => {
+        await git(dir, ["mv", "foo.txt", "PHASE_2_SPEC.md"]);
+        await git(dir, ["commit", "--quiet", "-m", "reviewer rename"]);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 0, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, combined],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: await sha256File(`${dir}/PHASE_2_SPEC.md`) }],
+          }),
+        );
+      },
+    ]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.deepEqual(points, ["before_review"], "no second suite run");
+    assert.ok(result.problems.join(" ").includes("foo.txt"), result.problems.join(" "));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4c: a reviewer that commits a file under runs/ other than its next-phase spec is refused", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([
+      async () => {
+        await mkdir(`${dir}/runs`, { recursive: true });
+        await reviewerWrites(dir, artifacts, [combined], 0, 1, "runs/notes.txt");
+      },
+    ]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(points, ["before_review"]);
+    assert.ok(result.problems.join(" ").includes("runs/notes.txt"), result.problems.join(" "));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only, item 4d: an uncommitted edit left after the reviewer's turn is refused at acceptance", async () => {
+  const { dir, artifacts, combined, seed } = await combinedRepo();
+  try {
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1)]);
+    const specCheck: PhaseSpecCheck = {
+      check: async () => {
+        await writeFile(`${dir}/left-over.txt`, "uncommitted\n", "utf8");
+        return { ok: true };
+      },
+    };
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+      specCheck,
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(points, ["before_review"], "the tests ran on HEAD only; no acceptance run");
+    assert.ok(result.problems.join(" ").includes("left-over.txt"), result.problems.join(" "));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch, item 5c: builder_only and reviewer_only together return a refusal result, not a throw, and run nothing", async () => {
+  const { dir, seed } = await combinedRepo();
+  try {
+    let calls = 0;
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, builder_only: true }), {
+      combineSeed: seed,
+      preflightFn: fakeHealthyPreflight,
+      runProcessFn: async () => {
+        calls += 1;
+        return OK_RAW;
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, ExitCode.USAGE);
+    assert.ok(result.problems.join(" ").includes("reviewer_only and builder_only"), result.problems.join(" "));
+    assert.equal(calls, 0);
+  } finally {
+    await cleanup(dir);
+  }
+});

@@ -6,8 +6,8 @@
 import { neutralizeInstructions, wrapUntrusted } from "./untrusted.ts";
 import { z } from "zod";
 import { IntakeError } from "../domain/errors.ts";
-import { BabyPrdSchema, REQUEST_MAX_CHARS, RESEARCH_MODULES, clampOversizePlanStrings } from "../domain/intake.ts";
-import type { BabyPrd, PlanClamp } from "../domain/intake.ts";
+import { BabyPrdSchema, ProcessAssessmentSchema, REQUEST_MAX_CHARS, RESEARCH_MODULES, clampOversizePlanStrings } from "../domain/intake.ts";
+import type { BabyPrd, PlanClamp, ProcessAssessment } from "../domain/intake.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { applyRiskBackstop } from "./baby-prd.ts";
@@ -54,6 +54,9 @@ export function extractLinks(text: string): string[] {
   return [...new Set(text.match(URL_RE) ?? [])];
 }
 
+const PROCESS_ASSESSMENT_LINE = `  "processAssessment": { "level": "light | full", "smallSize": true | false, "easyToReverse": true | false, "riskyAreas": ["string"], "declaredPaths": ["repo-relative glob of every file the work will touch"], "reason": "one short sentence" },
+`;
+
 const STATED_REQUIREMENTS_LINE = `  "statedRequirements": ["a sentence or clause COPIED WORD FOR WORD from THE PERSON'S PROMPT that states a rule, format, number, name, option, edge case or error behaviour -- never a paraphrase; [] if the prompt states none"],
 `;
 
@@ -80,7 +83,7 @@ const SCHEMA_DESCRIPTION = `{
     "academicQueries": ["search strings for papers; [] if academic literature is not relevant"],
     "priorArtQueries": ["search strings for public repositories with reference implementations; [] if none"]
   },
-${STATED_REQUIREMENTS_LINE}  "assumptions": [{ "text": "string", "risk": "safe | risky" }]
+${STATED_REQUIREMENTS_LINE}${PROCESS_ASSESSMENT_LINE}  "assumptions": [{ "text": "string", "risk": "safe | risky" }]
 }`;
 
 /** Builds the intake prompt. Pure. */
@@ -110,6 +113,9 @@ export function buildIntakePrompt(input: IntakeInput, retryNote: string | null =
     `- Research plan: at most ${String(input.maxItems)} items. This plan is settled NOW; nothing will be asked later, so choose the outline,`,
     "  the time range and the modules yourself. Always list the official-docs targets for every named technology.",
     "- Links in the prompt that you cannot open are NOT to be guessed at: record an assumption saying so.",
+    '- processAssessment: say "light" only when the work is clearly small (a few files), easy to reverse, and touches none of these risky areas:',
+    "  process control, resume, data safety, git history, security or authentication, money, migrations, concurrency, verification itself, or anything",
+    '  hard to undo. When unsure, say "full". List every file the work will touch in declaredPaths.',
     "",
     "JSON shape:",
     schemaDescription(input.quoteStatedRules === true),
@@ -192,16 +198,22 @@ export function parseIntakeReply(text: string): BabyPrd {
  * over-long free-text plan fields clamped to their schema limit before parsing (so an over-long plan is truncated with a visible marker rather than
  * rejected; structural faults still hard-fail).
  */
-export function parseIntakeReplyFull(text: string): { readonly prd: BabyPrd; readonly quotes: readonly string[]; readonly clamps: readonly PlanClamp[] } {
+export function parseIntakeReplyFull(text: string): { readonly prd: BabyPrd; readonly quotes: readonly string[]; readonly clamps: readonly PlanClamp[]; readonly assessment: ProcessAssessment | null } {
   const json = extractJsonObject(text);
   const isObject = typeof json === "object" && json !== null && !Array.isArray(json);
-  const { statedRequirements, ...rest } = (isObject ? json : {}) as Record<string, unknown>;
+  const { statedRequirements, processAssessment, ...rest } = (isObject ? json : {}) as Record<string, unknown>;
   const { value: clamped, clamps } = clampOversizePlanStrings(isObject ? rest : json);
   const result = BabyPrdSchema.safeParse(clamped);
   if (!result.success) {
     throw new IntakeError(`The reply did not match the required shape:\n${z.prettifyError(result.error)}`);
   }
-  return { prd: result.data, quotes: Array.isArray(statedRequirements) ? statedRequirements.filter((q): q is string => typeof q === "string") : [], clamps };
+  return { prd: result.data, quotes: Array.isArray(statedRequirements) ? statedRequirements.filter((q): q is string => typeof q === "string") : [], clamps, assessment: parseProcessAssessment(processAssessment) };
+}
+
+/** The model's process assessment, or null when it is missing, malformed or partial (never a failure of the reply). Pure. */
+export function parseProcessAssessment(raw: unknown): ProcessAssessment | null {
+  const parsed = ProcessAssessmentSchema.safeParse(raw);
+  return parsed.success ? { ...parsed.data, reason: parsed.data.reason.slice(0, 300) } : null;
 }
 
 const squash = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
@@ -235,6 +247,8 @@ export function withStatedRequirements(prd: BabyPrd, quotes: readonly string[]):
 /** The result of {@link runIntake}. */
 export interface IntakeResult {
   readonly prd: BabyPrd;
+  /** Intake's process-size assessment, or null when the reply had none that parses. */
+  readonly processAssessment: ProcessAssessment | null;
   /** Assumptions the model tagged `safe` that the deterministic backstop upgraded to `risky`. */
   readonly upgraded: readonly string[];
 }
@@ -305,7 +319,7 @@ export async function runIntake(input: IntakeInput, deps: IntakeDeps): Promise<I
       continue;
     }
     try {
-      const { prd: parsed, quotes, clamps } = parseIntakeReplyFull(call.outcome.text);
+      const { prd: parsed, quotes, clamps, assessment } = parseIntakeReplyFull(call.outcome.text);
       if (clamps.length > 0) {
         await deps.events.emit("plan_truncated", { count: clamps.length, fields: clamps.map((c) => c.field), clamps });
       }
@@ -329,7 +343,7 @@ export async function runIntake(input: IntakeInput, deps: IntakeDeps): Promise<I
         upgradedByBackstop: upgraded.length,
         provider: deps.provider,
       });
-      return { prd: withDefaulted, upgraded };
+      return { prd: withDefaulted, upgraded, processAssessment: assessment };
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
       retryNote = lastError;

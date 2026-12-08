@@ -8,6 +8,7 @@
 // The tool descriptions tell the calling assistant to show the plan and get an explicit yes; the server additionally refuses a plan whose risky
 // assumptions were not explicitly accepted, and a fingerprint that does not match, so a confirmation cannot be applied to a different plan.
 
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -18,7 +19,13 @@ import { OsaError, UsageError } from "../../domain/errors.ts";
 import { parseBabyPrd } from "../../osa/baby-prd.ts";
 import type { GateIO } from "../../osa/lock.ts";
 import type { OsaCommandOptions, OsaDeps, OsaRunReport } from "../../osa/pipeline.ts";
-import { runOsaCommand } from "../../osa/pipeline.ts";
+import { SAVED_SEATS_UNREADABLE, planRunSeats, runOsaCommand, savedSeatsOf } from "../../osa/pipeline.ts";
+import { describeRoleSeats } from "../../osa/roles.ts";
+import { sameBuildSeats } from "../../osa/seats.ts";
+import type { BuildSeats } from "../../osa/seats.ts";
+import type { OsaConfig } from "../../domain/osa-config.ts";
+import type { Seat } from "../../domain/independence.ts";
+import { readTurnLedger } from "../../dispatch/turn-ledger.ts";
 import { lastFinishedPhase } from "../../osa/build-resume.ts";
 import { readResumeState } from "../../osa/resume-state.ts";
 import type { ResumeState } from "../../osa/resume-state.ts";
@@ -27,7 +34,11 @@ import { sha256File, sha256String } from "../../util/hash.ts";
 import { isReusableSpec } from "../../osa/progress.ts";
 import { NOT_STARTED_FINAL_STATE, classifyErroredBuild } from "../../osa/errored-build.ts";
 import { resolveAssumptions } from "../../osa/assumptions.ts";
+import { readApprovedSpecAssumptions, specOnlyRisky, withSpecApprovalLines, withoutSpecApprovalLines } from "../../osa/spec-risky.ts";
 import { PrdLockRecord, prdLockRecordPath } from "../../osa/lock.ts";
+import { readProcessLevel, switchLevelAtGate } from "../../osa/process-level.ts";
+import type { ProcessLevel } from "../../osa/process-level.ts";
+import { loadOsaConfig } from "../../util/config-file.ts";
 import { buildFreshnessWarning } from "../../verify/build-stamp.ts";
 import { runCancelScope } from "../../util/exec.ts";
 import { osaDir } from "../../util/paths.ts";
@@ -43,6 +54,10 @@ export const PlanInput = z.strictObject({
   files: z.array(z.string().min(1)).max(20).default([]),
   /** Answers to intake's recommended questions, keyed by the question text. */
   answers: z.record(z.string(), z.string()).default({}),
+  /** Process level override: `light` or `full`. Absent = OSA decides from the request. */
+  level: z.enum(["light", "full"]).optional(),
+  /** Acknowledges light for work flagged as risky. Only valid with `level: "light"`. */
+  accept_light_risk: z.boolean().optional(),
 });
 export type PlanInput = z.infer<typeof PlanInput>;
 
@@ -54,7 +69,7 @@ const SeatShape = z.strictObject({ provider: z.string(), model: z.string().nulla
  * stage starts, so this is what the stage really used, not what the config file says now.
  */
 export const ResolvedSeats = z.strictObject({
-  /** Seat 0 then seat 1. Seat 1 writes the build, seat 0 reviews it. */
+  /** Seat 0 then seat 1. Seat 0 plans. Who builds and who reviews is in `build_author` / `build_reviewer` and `roles` (role pins can change it). */
   seats: z.tuple([SeatShape, SeatShape]),
   build_author: SeatShape.nullable(),
   build_reviewer: SeatShape.nullable(),
@@ -64,6 +79,8 @@ export const ResolvedSeats = z.strictObject({
   chosen_automatically: z.boolean(),
   /** The config file that was read, or null when there was none (defaults). */
   config_source: z.string().nullable(),
+  /** Every role (planner, researcher, crossChecker, builder, reviewer, lateralArchitecture, implication, application) as `provider (model)`, or null when switched off. Null object when the run recorded none. */
+  roles: z.record(z.string(), z.string().nullable()).nullable(),
   /** Set when a seat has no model named: it runs on the provider's own default, which may not be the model you expect. */
   model_note: z.string().nullable(),
   notes: z.array(z.string()),
@@ -101,11 +118,28 @@ export const BuildInput = z.strictObject({
   spec_sha256: z.string().regex(/^[0-9a-f]{64}$/),
   /** "lock" = the person approved this spec and the build may start; "cancel" = they did not. */
   decision: z.enum(["lock", "cancel"]),
-  /** Required to be true when the plan lists risky assumptions: only after the person has read and accepted each one. */
+  /** Required to be true when the plan or the spec lists risky assumptions: only after the person has read and accepted each one. */
   accept_risky_assumptions: z.boolean().default(false),
   accepted_assumptions: z.array(z.union([z.number().int().min(1), z.string().min(1)])).default([]),
   assumption_corrections: z.array(z.strictObject({ target: z.union([z.number().int().min(1), z.string().min(1)]), correction: z.string().trim().min(1) })).default([]),
   stop_after_phase: z.number().int().min(1).optional(),
+  /** Reopen this provider session for the unfinished build turn when resuming a run recorded without one. Only used when the build is resumed at a turn; ignored otherwise. */
+  session_id: z.string().trim().min(1).max(200).optional(),
+  /**
+   * Resuming only: the full HEAD commit id the person reviewed, accepting the commits since the cut-off turn started as that turn's own work. Needed only when OSA
+   * refused the resume because it could not show those commits are the turn's (the refusal lists them and gives this id). Never set it without the person's review.
+   */
+  accept_cut_off_head: z.string().trim().regex(/^[0-9a-f]{40,64}$/, "must be the full commit id as git prints it (lower-case hex)").optional(),
+  /**
+   * At the approval gate: "light" or "full" switches the build's level (research and spec are not redone). Carrying on a build stopped at a light run's
+   * risky-area check: "full" keeps the rest of the build full; "light" is refused, because a build under way never switches to light.
+   */
+  level: z.enum(["light", "full"]).optional(),
+  /**
+   * At the gate with level "light": acknowledges light for work flagged as risky. Carrying on a build stopped at a light run's risky-area check: accepts
+   * exactly the paths that stopped it, for the phase that stopped.
+   */
+  accept_light_risk: z.boolean().optional(),
 });
 export type BuildInput = z.input<typeof BuildInput>;
 
@@ -174,8 +208,10 @@ export const StatusOutput = z.strictObject({
   tldr: z.array(z.string()).nullable(),
   /** The spec-gate hash (64 hex), null until the spec is complete. */
   spec_sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
-  /** Risky assumptions from the locked PRD, empty array when not applicable. */
+  /** Risky assumptions to decide, empty array when not applicable: the plan's (the locked PRD) first, then the spec's own (see spec_risky_assumptions). */
   risky_assumptions: z.array(z.string()),
+  /** The part of risky_assumptions that comes from the approved spec, not the plan (the same texts, labelled as from the spec). Absent when not awaiting a decision. */
+  spec_risky_assumptions: z.array(z.string()).optional(),
   /** Defaulted assumptions (from unanswered recommended questions), empty array when not applicable. */
   defaulted_assumptions: z.array(z.string()),
   /** The seats this run resolved (provider and model), null before any stage has started. */
@@ -192,18 +228,24 @@ export const SPEC_TOOL_DESCRIPTION =
   "Step 2 of OSA's one-shot build: start research and spec in the background after the person has seen the plan from osa_plan. Returns immediately; the " +
   "run reaches the post-spec gate and stops there waiting for approval. Follow progress with osa_status. Never call this step without the person's explicit yes. " +
   "Typically takes 15 to 20 minutes. Once the spec is ready, osa_status shows awaiting_confirmation and the deterministic TL;DR; only then call osa_build. " +
-  "Also carries on a run that was lost, or stopped with osa_cancel, before its build began (call it again with the same run_id and plan_sha256; research that " +
+  "Also carries on a run that was lost, or stopped with osa_cancel, before any build turn ran (call it again with the same run_id and plan_sha256; research that " +
   "already finished is kept). osa_status says when a run can be carried on this way.";
 export const BUILD_TOOL_DESCRIPTION =
   "Step 3 of OSA's one-shot build. Only after osa_status shows awaiting_confirmation at stage spec and the person has seen the TL;DR: lock the spec and " +
   "run the build in the background. Pass the spec_sha256 from osa_status; it must match the spec the person was shown. Show the person the TL;DR (risky " +
   "assumptions first) and call this only on their explicit yes. If risky assumptions are present, set accept_risky_assumptions to true only after the " +
   "person has read and accepted each one: never set accept_risky_assumptions yourself. decision \"cancel\" stops the run without building. Also works after the MCP server restarted, when osa_status still shows awaiting_confirmation at stage spec: the run is carried on from its saved spec. And it carries on a build that was interrupted part-way (osa_status says so and gives the spec_sha256): finished phases are kept. It also carries on a build that stopped with an error " +
-  "after at least one phase finished, and one that is paused (osa_status says so and gives the spec_sha256; a run stopped with osa_cancel stays final). " +
+  "after at least one phase finished, and one that is paused (osa_status says so and gives the spec_sha256; a run stopped with osa_cancel stays final once any build turn was started, a phase finished or its turn ledger cannot be read; one cancelled right after approval, before any build turn, is built from its saved spec). " +
+  "The risky list is the plan's risky assumptions, then the spec's own risky ones (numbered after them and labelled from the spec); osa_status lists both, and accept_risky_assumptions covers both. " +
   "Risky assumptions can be decided one at a time instead of all at once: accepted_assumptions lists the ones the person accepted, each by its 1-based number in the " +
   "risky list or by its exact text, and assumption_corrections gives {target, correction} for ones the person corrects (the correction overrides the assumption for the " +
   "whole build and also counts as accepting it); a selector that matches nothing refuses the call and nothing is built. Set these only from what the person said. " +
-  "stop_after_phase=N finishes phase N, with its review and notes, then pauses the build (state paused) until the person approves the next phase by calling osa_build again. Typically " +
+  "stop_after_phase=N finishes phase N, with its review and notes, then pauses the build (state paused) until the person approves the next phase by calling osa_build again. " +
+  "A build that stopped part-way through a phase carries on at the turn that did not finish, reopening that turn's recorded conversation; session_id gives the conversation to reopen " +
+  "for a run recorded without one (claude-code: a UUID, opencode-cli: a ses_ id) and is ignored when the build is not carried on at a turn. If the cut-off turn had already " +
+  "committed and OSA cannot show those commits are its own (a crash, HEAD moved after the stop, an older run), the call is refused with the commits listed and nothing is changed or run; only after the " +
+  "person has reviewed them, call again with accept_cut_off_head set to the HEAD commit id the refusal gives (never set it yourself; a stale or wrong id is refused). " +
+  "When the run is carried on from its gate (lost to a restart, or stopped or declined before its build began), its seats are re-read from osa.config.json, so a different provider or model can be chosen at the gate; a build already under way keeps its seats, and a config change applies to a new run. Typically " +
   "30 to 60 minutes. The result's seats echo the provider and model the build will use. Follow with osa_status.";
 export const CANCEL_TOOL_DESCRIPTION =
   "Stop a run that is working in the background (research, spec or build) right now: the agent processes it started are killed and nothing further is " +
@@ -222,7 +264,7 @@ const runDir = (repoDir: string, runId: string): string => `${osaDir(repoDir)}/r
 const draftPath = (repoDir: string, runId: string): string => `${repoDir}/runs/${runId}/baby-prd.md`;
 
 const PlanRequestFile = z.strictObject({ prompt: z.string(), files: z.array(z.string()), answers: z.record(z.string(), z.string()).default({}), plan_sha256: z.string(), created_at: z.string() });
-const ResultFile = z.strictObject({ finished_at: z.string(), report: z.unknown().nullable(), error: z.string().nullable(), cancelled: z.boolean().default(false) });
+const ResultFile = z.strictObject({ finished_at: z.string(), report: z.unknown().nullable(), error: z.string().nullable(), cancelled: z.boolean().default(false), abandoned: z.boolean().default(false) });
 
 async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
   try {
@@ -256,6 +298,12 @@ function mergeCorrections(earlier: readonly StoredCorrection[], now: readonly St
     else out.push({ assumption: c.assumption, correction: c.correction });
   }
   return out;
+}
+
+/** The `roles` table from a `seats_resolved` event, or null when absent or malformed. */
+function rolesFrom(v: unknown): Record<string, string | null> | null {
+  const r = z.record(z.string(), z.string().nullable()).safeParse(v);
+  return r.success ? r.data : null;
 }
 
 /** The seats the run last resolved, from its own events; null when it has not resolved any (or the file is unreadable). */
@@ -292,18 +340,127 @@ export async function readResolvedSeats(repoDir: string, runId: string): Promise
     const r = SeatShape.safeParse(v);
     return r.success ? r.data : null;
   };
-  const unnamed = seats.flatMap((s, i) => (s.model === null ? [`seat ${String(i)} (${s.provider})`] : []));
-  return {
+  return seatsView({
     seats,
-    build_author: seat(independence?.["author"]),
-    build_reviewer: seat(independence?.["reviewer"]),
-    review_independence: typeof independence?.["level"] === "string" ? independence["level"] : null,
-    chosen_automatically: resolved["auto"] === true,
-    config_source: source,
-    model_note: unnamed.length === 0 ? null : `No model is named for ${unnamed.join(" and ")}, so it runs on that provider's own default model. To pin one, set providers.seatModels in osa.config.json.`,
+    buildAuthor: seat(independence?.["author"]),
+    buildReviewer: seat(independence?.["reviewer"]),
+    reviewIndependence: typeof independence?.["level"] === "string" ? independence["level"] : null,
+    chosenAutomatically: resolved["auto"] === true,
+    configSource: source,
+    roles: rolesFrom(resolved["roles"]),
     notes: Array.isArray(resolved["notes"]) ? resolved["notes"].filter((n): n is string => typeof n === "string") : [],
+  });
+}
+
+/** The seats as osa_status and osa_build show them. Pure. */
+function seatsView(v: {
+  readonly seats: [z.infer<typeof SeatShape>, z.infer<typeof SeatShape>];
+  readonly buildAuthor: z.infer<typeof SeatShape> | null;
+  readonly buildReviewer: z.infer<typeof SeatShape> | null;
+  readonly reviewIndependence: string | null;
+  readonly chosenAutomatically: boolean;
+  readonly configSource: string | null;
+  readonly roles: Record<string, string | null> | null;
+  readonly notes: readonly string[];
+}): ResolvedSeats {
+  const unnamed = v.seats.flatMap((s, i) => (s.model === null ? [`seat ${String(i)} (${s.provider})`] : []));
+  return {
+    seats: v.seats,
+    build_author: v.buildAuthor,
+    build_reviewer: v.buildReviewer,
+    review_independence: v.reviewIndependence,
+    chosen_automatically: v.chosenAutomatically,
+    config_source: v.configSource,
+    roles: v.roles,
+    model_note: unnamed.length === 0 ? null : `No model is named for ${unnamed.join(" and ")}, so it runs on that provider's own default model. To pin one, set providers.seatModels in osa.config.json.`,
+    notes: [...v.notes],
   };
 }
+
+type NowSeats =
+  | { readonly kind: "exact"; readonly seats: ResolvedSeats; readonly build: BuildSeats }
+  | { readonly kind: "pending"; readonly seats: ResolvedSeats; readonly build: BuildSeats; readonly providers: readonly string[] }
+  | { readonly kind: "auto" }
+  | { readonly kind: "invalid"; readonly reason: string };
+
+/** The seats and roles of a saved view, as the comparison reads them. */
+const buildOf = (v: ResolvedSeats): BuildSeats => ({ seats: v.seats, author: v.build_author, reviewer: v.build_reviewer });
+
+/**
+ * The seats a build would use NOW: osa.config.json as a build reads it, planned the way a run plans them, but WITHOUT asking any provider or reading
+ * Kiro's listing (this is a preview). When the config names no pair OSA chooses the providers when the build starts ("auto"). A Kiro seat whose model the
+ * config does not name gets its model from Kiro's listing when the build starts ("pending"): the preview shows the config's explicit seats, and the
+ * comparison treats those models as unknown. A config that cannot be read or planned is "invalid". Never throws.
+ */
+async function nowSeats(repoDir: string, deps: OsaToolDeps): Promise<NowSeats> {
+  try {
+    const pipeline: Partial<OsaDeps> = deps.pipeline ?? {};
+    let config: OsaConfig;
+    let source: string | null = null;
+    if (pipeline.config !== undefined) {
+      config = pipeline.config;
+    } else {
+      const loaded = await loadOsaConfig(repoDir);
+      if (!loaded.pairSet) return { kind: "auto" };
+      config = loaded.config;
+      source = loaded.source;
+    }
+    const choice = await planRunSeats(repoDir, config, true, pipeline, { discover: false });
+    const plan = choice.seatPlan;
+    const review = choice.resolvedRoles?.review ?? plan.review;
+    const named = new Set<string>([...config.providers.seatModels, config.providers.builderModel, config.providers.reviewerModel, ...Object.values(config.providers.modelOverrides ?? {})].filter((m): m is string => typeof m === "string"));
+    const listed = config.providers.models?.["kiro-cli"] === undefined;
+    const fromListing = (s: Seat): boolean => listed && s.provider === "kiro-cli" && !(s.model !== null && named.has(s.model));
+    const cmp = (s: Seat): { provider: string; model: string | null; fromDiscovery: boolean } => ({ provider: s.provider, model: s.model, fromDiscovery: fromListing(s) });
+    const planned = plan.pair.map((provider, i): Seat => ({ provider, model: plan.seatModels[i] ?? null }));
+    const build: BuildSeats = { seats: planned.map(cmp), author: cmp(review.author), reviewer: cmp(review.reviewer) };
+    const pending = listed && config.providers.pair.some((p, i) => p === "kiro-cli" && config.providers.seatModels[i] === null) ? ["kiro-cli"] : [];
+    if (pending.length > 0) {
+      const explicit = seatsView({
+        seats: [
+          { provider: config.providers.pair[0], model: config.providers.seatModels[0] },
+          { provider: config.providers.pair[1], model: config.providers.seatModels[1] },
+        ],
+        buildAuthor: null,
+        buildReviewer: null,
+        reviewIndependence: null,
+        chosenAutomatically: false,
+        configSource: source,
+        roles: null,
+        notes: [],
+      });
+      return { kind: "pending", seats: { ...explicit, model_note: null }, build, providers: pending };
+    }
+    return {
+      kind: "exact",
+      seats: seatsView({
+        seats: [
+          { provider: plan.pair[0], model: plan.seatModels[0] },
+          { provider: plan.pair[1], model: plan.seatModels[1] },
+        ],
+        buildAuthor: { provider: review.author.provider, model: review.author.model },
+        buildReviewer: { provider: review.reviewer.provider, model: review.reviewer.model },
+        reviewIndependence: review.level,
+        chosenAutomatically: plan.auto,
+        configSource: source,
+        roles: choice.resolvedRoles === null ? null : describeRoleSeats(choice.resolvedRoles),
+        notes: plan.notes,
+      }),
+      build,
+    };
+  } catch (err) {
+    return { kind: "invalid", reason: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+const seatLabel = (s: { readonly provider: string; readonly model: string | null }): string => (s.model === null ? s.provider : `${s.provider} (${s.model})`);
+const seatPhrase = (s: ResolvedSeats): string => `${seatLabel(s.build_author ?? s.seats[1])} builds, ${seatLabel(s.build_reviewer ?? s.seats[0])} reviews`;
+const pendingSeatsLine = (providers: readonly string[]): string => `${providers.join(" and ")} models are chosen when the build starts (from Kiro's own listing), so the seats shown are the ones named in osa.config.json.`;
+const autoSeatsLine = (saved: ResolvedSeats | null): string =>
+  `Seats are chosen automatically when the build starts (no providers.pair in osa.config.json); the spec was written with: ${saved === null ? "seats that were not recorded" : seatPhrase(saved)}.`;
+
+/** Refusal of osa_build "lock" for a spec still waiting in this process whose seats the config no longer matches. */
+const SEATS_CHANGED_AT_GATE = 'The seats changed after this spec was written. Call osa_build with decision "cancel" first (the spec is kept), then osa_build with decision "lock" again; the build then uses the seats in osa.config.json.';
 
 // ---- background jobs of THIS server process -------------------------------------------------------------------------------------
 
@@ -329,6 +486,7 @@ interface LateBuildOptions {
   acceptedAssumptions?: readonly string[];
   assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[];
   stopAfterPhase?: number;
+  gateLevel?: { readonly level: ProcessLevel; readonly acceptLightRisk: boolean };
 }
 
 /** The run ids this process is currently building. */
@@ -336,10 +494,19 @@ export function runningJobs(): string[] {
   return [...jobs.values()].map((j) => j.runId);
 }
 
+/** Jobs osa_cancel gave up on (see abandonJob) that have not settled yet: while one is alive it may still write into its run. */
+const abandonedJobs = new Set<Promise<void>>();
+
 /** Forgets every job and pending gate of this process, as if the server had been restarted (tests). The run's files on disk are untouched. */
 export function forgetJobsAsIfRestarted(): void {
   jobs.clear();
   pendingGates.clear();
+  abandonedJobs.clear();
+}
+
+/** Resolves when every job osa_cancel abandoned has settled (tests). */
+export async function waitForAbandonedJobs(): Promise<void> {
+  await Promise.allSettled([...abandonedJobs]);
 }
 
 /** Resolves when every background job of this process has ended (tests; also lets a clean shutdown wait). */
@@ -404,7 +571,18 @@ function ok<T extends object>(value: T): CallToolResult {
 /** Runs intake and returns the plan. Pure of MCP types so a test can call it directly. */
 export async function planOsaRun(input: PlanInput, deps: OsaToolDeps = {}): Promise<PlanOutput> {
   const run = deps.run ?? runOsaCommand;
-  const baseOpts: OsaCommandOptions = { prompt: input.prompt, files: input.files, repoDir: input.repo_dir, yes: false, json: true, build: false, stopAfterPlan: true };
+  if (input.accept_light_risk === true && input.level !== "light") throw new UsageError("accept_light_risk is only valid with level \"light\".");
+  const baseOpts: OsaCommandOptions = {
+    prompt: input.prompt,
+    files: input.files,
+    repoDir: input.repo_dir,
+    yes: false,
+    json: true,
+    build: false,
+    stopAfterPlan: true,
+    ...(input.level !== undefined ? { level: input.level } : {}),
+    ...(input.accept_light_risk === true ? { acceptLightRisk: true, acceptLightRiskBy: "mcp" as const } : {}),
+  };
   const opts = Object.keys(input.answers).length > 0 ? { ...baseOpts, answers: input.answers } : baseOpts;
   const report = await run(
     opts,
@@ -448,8 +626,18 @@ export async function planOsaRun(input: PlanInput, deps: OsaToolDeps = {}): Prom
 
 type PlanRequest = z.infer<typeof PlanRequestFile>;
 
-/** Events that mean a run's build has begun: the repository has moved on from its spec, so the run can no longer be carried on from earlier. */
-const BUILD_BEGUN_EVENTS = ["build_started", "step14_done", "application_check"];
+/**
+ * Events that prove build work happened (a turn ran or a phase finished), with what each one says. `build_started` is not among them: it is written
+ * the instant a build is approved, before any work.
+ */
+const BUILD_WORK_EVENTS: Readonly<Record<string, string>> = {
+  step14_done: "step 14 had finished for a phase",
+  application_check: "an application check had run",
+  build_paused: "the build had paused after a finished phase",
+  build_turn_resumed: "a build turn had been resumed",
+  build_turn_commits_accepted: "commits of a cut-off build turn had been accepted",
+  build_resume_refused: "an earlier attempt to carry a started build on had been refused",
+};
 
 /** The event names a run has recorded, oldest first; empty when there is no log. */
 async function readEventNames(repoDir: string, runId: string): Promise<string[]> {
@@ -471,24 +659,126 @@ async function readEventNames(repoDir: string, runId: string): Promise<string[]>
 }
 
 /**
- * True when a run was stopped with osa_cancel after it had started work (its plan was locked) and before its build began. Such a run is not final:
- * osa_spec on the same run carries it on, keeping the research that finished. A discarded plan (never locked), a spec the person declined at the gate
- * (the run ended with a report, not a cancel) and a run whose build had begun are final.
+ * True when the run's spec was declined at the post-spec gate (osa_build or osa_spec with decision "cancel" while the run was waiting there). The
+ * pipeline then ends with a report, not a cancel (`result.cancelled` stays false), and records `prd_lock_cancelled`.
  */
-function cancelledBeforeBuild(result: z.infer<typeof ResultFile> | null, eventNames: readonly string[]): boolean {
-  return result !== null && result.cancelled && eventNames.includes("prd_locked") && !BUILD_BEGUN_EVENTS.some((e) => eventNames.includes(e));
+function declinedAtGate(result: z.infer<typeof ResultFile>, eventNames: readonly string[]): boolean {
+  return !result.cancelled && eventNames.includes("prd_lock_cancelled");
 }
 
-/** What to do next with a run that osa_cancel stopped before its build began; the exact arguments osa_spec needs. */
-function carryOnAdvice(runId: string, request: PlanRequest): string {
-  return `It can be carried on instead of redone: with the person's go-ahead, call osa_spec again with run_id ${runId} and plan_sha256 ${request.plan_sha256}. Research items that already finished are not repeated; the rest of research and the spec are run again. Or call osa_plan to start from scratch.`;
+/**
+ * Why a run's build is known to have done work, or null when nothing shows any: a phase event (BUILD_WORK_EVENTS), or a build-turn ledger that holds a
+ * turn. A ledger entry is written before a turn is dispatched, so an absent or empty ledger proves no agent ever touched the repository for this run.
+ * Fails closed: a ledger that cannot be read or parsed counts as work.
+ */
+async function buildWorkEvidence(repoDir: string, runId: string, eventNames: readonly string[]): Promise<string | null> {
+  for (const [event, why] of Object.entries(BUILD_WORK_EVENTS)) if (eventNames.includes(event)) return why;
+  try {
+    const ledger = await readTurnLedger(repoDir, runId);
+    if (ledger === null) return null;
+    if (ledger.osa_run_id !== runId) return `its turn ledger belongs to another run (${ledger.osa_run_id}), so it cannot be shown that no build turn was started`;
+    if (ledger.entries.length === 0) return null;
+    return `a build turn had been started (its turn ledger holds ${String(ledger.entries.length)} ${ledger.entries.length === 1 ? "entry" : "entries"})`;
+  } catch (err) {
+    return `its turn ledger could not be read (${err instanceof Error ? err.message : String(err)}), so it cannot be shown that no build turn was started`;
+  }
+}
+
+type StoppedRun = { readonly beforeBuild: true } | { readonly beforeBuild: false; readonly finalBecause: string | null; readonly settling?: true };
+
+const STILL_SHUTTING_DOWN = "the cancelled job is still shutting down; try again in a moment";
+
+/**
+ * Whether a run was stopped after it had started work (its plan was locked) and before any build work, either with osa_cancel or by declining its spec
+ * at the gate. Such a run is not final: osa_spec on the same run carries it on (keeping the research that finished, and reusing a spec that was already
+ * written), and osa_build builds it straight from its saved spec. A discarded plan (never locked) is final. So is a run with build work (see
+ * buildWorkEvidence), and the reason is returned. A run whose build was approved (`build_started`) and then stopped with osa_cancel before any work is
+ * not final; a run that was not stopped with osa_cancel and has `build_started` keeps it. `finalBecause` is null when the run is not a stopped one at all.
+ * A cancel that abandoned its job (osa_cancel timed out, see abandonJob) after the build was approved is final while that job is still alive in this
+ * process, because it may still be about to start build work: `settling` is set, and once the job has settled the evidence rule above applies. An
+ * abandoned cancel before the build was approved keeps being carried on at once (the old job's late finish is ignored, see launchRunJob).
+ */
+async function stoppedRun(repoDir: string, runId: string, result: z.infer<typeof ResultFile> | null, eventNames: readonly string[]): Promise<StoppedRun> {
+  if (result === null || !eventNames.includes("prd_locked") || !(result.cancelled || declinedAtGate(result, eventNames))) return { beforeBuild: false, finalBecause: null };
+  const work = await buildWorkEvidence(repoDir, runId, eventNames);
+  if (work !== null) return { beforeBuild: false, finalBecause: work };
+  if (result.abandoned && abandonedJobs.size > 0 && eventNames.includes("build_started")) return { beforeBuild: false, finalBecause: STILL_SHUTTING_DOWN, settling: true };
+  if (!result.cancelled && eventNames.includes("build_started")) return { beforeBuild: false, finalBecause: "its build had begun and the run did not stop with osa_cancel" };
+  return { beforeBuild: true };
+}
+
+/** What to do next with a run that was stopped or declined before its build began; the exact arguments osa_spec needs. */
+function carryOnAdvice(runId: string, request: PlanRequest, buildDirectly: boolean): string {
+  const base = `It can be carried on instead of redone: with the person's go-ahead, call osa_spec again with run_id ${runId} and plan_sha256 ${request.plan_sha256}. Research items that already finished are not repeated; the rest of research and the spec are run again (a spec that was already written is reused).`;
+  return buildDirectly
+    ? `${base} If its spec was already shown, osa_build with decision "lock" and that spec_sha256 builds it directly. Or call osa_plan to start from scratch.`
+    : `${base} The saved resume state is missing or unreadable, so osa_build cannot carry it on from its saved spec. Or call osa_plan to start from scratch.`;
+}
+
+const NO_RESUME_STATE = "the saved resume state is missing or unreadable, so this run cannot be carried on; start again with osa_plan";
+
+/**
+ * What can be done with a run that was stopped (osa_cancel) or declined at the gate, decided once for osa_status, osa_build and osa_cancel. `spec_only`:
+ * stopped before build work and its spec was never gated, so only osa_spec carries it on. `no_resume_state`: its spec was gated but the saved resume state
+ * is missing or unreadable, so osa_build cannot build it. `buildable`: osa_build builds it from its saved spec.
+ */
+type CarryOn =
+  | { readonly kind: "none" }
+  | { readonly kind: "final"; readonly because: string; readonly settling: boolean }
+  | { readonly kind: "spec_only" }
+  | { readonly kind: "no_resume_state" }
+  | { readonly kind: "buildable"; readonly state: ResumeState; readonly specSha256: string };
+
+async function carryOnVerdict(repoDir: string, runId: string, result: z.infer<typeof ResultFile> | null, eventNames: readonly string[]): Promise<CarryOn> {
+  const stopped = await stoppedRun(repoDir, runId, result, eventNames);
+  if (!stopped.beforeBuild) return stopped.finalBecause === null ? { kind: "none" } : { kind: "final", because: stopped.finalBecause, settling: stopped.settling === true };
+  const record = await readJson(specGateRecordPath(repoDir, runId), SpecGateRecord);
+  if (record === null) return { kind: "spec_only" };
+  const state = await readResumeState(repoDir, runId);
+  return state === null ? { kind: "no_resume_state" } : { kind: "buildable", state, specSha256: record.spec_gate_sha256 };
+}
+
+/** carryOnVerdict for a run that is not alive in this process, reading its result and events from disk. */
+async function cancelledCarryOn(repoDir: string, runId: string): Promise<CarryOn> {
+  if (pendingGates.has(runId) || jobs.has(runId)) return { kind: "none" };
+  const result = await readJson(`${runDir(repoDir, runId)}/mcp-result.json`, ResultFile);
+  return carryOnVerdict(repoDir, runId, result, await readEventNames(repoDir, runId));
+}
+
+/** Calls that are carrying a run on right now in this process, so a second call for the same run is refused instead of racing the first. */
+const carryingOnNow = new Set<string>();
+const ANOTHER_CALL_CARRYING_ON = "Nothing was changed by this call: another call is already carrying this run on. Use osa_status to follow it.";
+
+/**
+ * Moves the result of a stopped run aside as `mcp-result.<kind>.json` (`.<n>.json` from the second on, so an earlier record is never replaced) because
+ * the run is live again. False when the result is already gone: another call took it.
+ */
+async function archiveResult(repoDir: string, runId: string, kind: "cancelled" | "errored" | "paused"): Promise<boolean> {
+  const dir = runDir(repoDir, runId);
+  const claimed = `${dir}/mcp-result.claim-${randomUUID()}.json`;
+  try {
+    await rename(`${dir}/mcp-result.json`, claimed);
+  } catch (err) {
+    if ((err as { code?: unknown }).code === "ENOENT") return false;
+    throw err;
+  }
+  for (let n = 1; ; n++) {
+    const target = `${dir}/mcp-result.${kind}${n === 1 ? "" : `.${String(n)}`}.json`;
+    try {
+      await stat(target);
+    } catch (err) {
+      if ((err as { code?: unknown }).code !== "ENOENT") throw err;
+      await rename(claimed, target);
+      return true;
+    }
+  }
 }
 
 /**
  * Starts the pipeline for a run as a background job of this process and records its result when it ends. With `resume`, the pipeline skips intake,
  * research and spec and carries on from the post-spec gate using the state saved there (see osa/resume-state.ts).
  */
-function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
+function launchRunJob(a: { readonly repoDir: string; readonly runId: string; readonly request: PlanRequest; readonly resume: boolean; readonly resumeBuild?: boolean; readonly acceptedAssumptions?: readonly string[]; readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[]; readonly stopAfterPhase?: number; readonly resumeSessionId?: string; readonly resumeAcceptHead?: string; readonly approvedSpecSha256?: string; readonly level?: "full"; readonly acceptLightRisk?: boolean; readonly late?: LateBuildOptions; readonly gateIo: GateIO; readonly deps: OsaToolDeps }): void {
   const run = a.deps.run ?? runOsaCommand;
   const startedAt = new Date().toISOString();
   const resultPath = `${runDir(a.repoDir, a.runId)}/mcp-result.json`;
@@ -510,10 +800,15 @@ function launchRunJob(a: { readonly repoDir: string; readonly runId: string; rea
         build: true,
         fromDraft: true,
         ...(a.resume ? { fromSpec: true } : {}),
+        ...(a.approvedSpecSha256 !== undefined ? { approvedSpecSha256: a.approvedSpecSha256 } : {}),
         ...(a.resumeBuild === true ? { resumeBuild: true } : {}),
+        ...(a.resumeSessionId !== undefined ? { resumeSessionId: a.resumeSessionId } : {}),
+        ...(a.resumeAcceptHead !== undefined ? { resumeAcceptHead: a.resumeAcceptHead } : {}),
         ...(a.acceptedAssumptions !== undefined ? { acceptedAssumptions: a.acceptedAssumptions } : {}),
         ...(a.assumptionCorrections !== undefined ? { assumptionCorrections: a.assumptionCorrections } : {}),
         ...(a.stopAfterPhase !== undefined ? { stopAfterPhase: a.stopAfterPhase } : {}),
+        ...(a.level !== undefined ? { level: a.level } : {}),
+        ...(a.acceptLightRisk === true ? { acceptLightRisk: true, acceptLightRiskBy: "mcp" as const } : {}),
       };
       const withAnswers = Object.keys(a.request.answers ?? {}).length > 0 ? { ...baseOpts, answers: a.request.answers } : baseOpts;
       // The build decision may arrive after this pipeline is already waiting at the gate (see LateBuildOptions): those three options are read live.
@@ -522,6 +817,7 @@ function launchRunJob(a: { readonly repoDir: string; readonly runId: string; rea
         acceptedAssumptions: { enumerable: true, get: () => late.acceptedAssumptions ?? withAnswers.acceptedAssumptions },
         assumptionCorrections: { enumerable: true, get: () => late.assumptionCorrections ?? withAnswers.assumptionCorrections },
         stopAfterPhase: { enumerable: true, get: () => late.stopAfterPhase ?? withAnswers.stopAfterPhase },
+        gateLevel: { enumerable: true, get: () => late.gateLevel },
       });
       report = await runCancelScope(abort.signal, () =>
         run(
@@ -574,7 +870,7 @@ async function erroredResumableBuild(repoDir: string, runId: string): Promise<{ 
   if (result === null) return null;
   const report = result.report as Partial<OsaRunReport> | null;
   const lastFinished = await lastFinishedPhase(repoDir, runId);
-  const verdict = classifyErroredBuild({ cancelled: result.cancelled, reportOk: report?.ok ?? null, stage: report?.stage ?? null, finalState: report?.build?.final_state ?? null, thrownError: result.report === null && result.error !== null, buildStarted: (await readEventNames(repoDir, runId)).includes("build_started"), lastFinishedPhase: lastFinished });
+  const verdict = classifyErroredBuild({ cancelled: result.cancelled, reportOk: report?.ok ?? null, stage: report?.stage ?? null, finalState: report?.build?.final_state ?? null, thrownError: result.report === null && result.error !== null, buildStarted: (await readEventNames(repoDir, runId)).includes("build_started"), lastFinishedPhase: lastFinished, resumeRefused: (await readEventNames(repoDir, runId)).at(-1) === "build_resume_refused" });
   if (!verdict.resumable) return null;
   const record = await readJson(specGateRecordPath(repoDir, runId), SpecGateRecord);
   if (record === null || (await readResumeState(repoDir, runId)) === null) return null;
@@ -606,10 +902,33 @@ async function savedRunState(repoDir: string, runId: string, buildBegun: boolean
   return state;
 }
 
+/**
+ * The spec's own risky assumptions of a run waiting at the gate, read from its approved spec file (the bytes the spec-gate hashed), checked against the
+ * list the run saved, and the ones the plan's list does not already carry. With no saved state the file alone is read. Unreadable is refused by osa_build
+ * and said by osa_status. Never throws.
+ */
+async function specRiskyForRun(repoDir: string, runId: string, planRisky: readonly string[]): Promise<{ readonly kind: "ok"; readonly specOnly: string[]; readonly specPath: string; readonly safeOrDefaulted: number; readonly sha256: string | null } | { readonly kind: "unreadable"; readonly reason: string }> {
+  const state = await readResumeState(repoDir, runId);
+  const read = await readApprovedSpecAssumptions(repoDir, runId, state?.spec.specAssumptions ?? null);
+  if (read.kind === "unreadable") return read;
+  return { kind: "ok", specOnly: specOnlyRisky(planRisky, read.value.risky), specPath: read.value.specPath, safeOrDefaulted: read.value.safeOrDefaulted, sha256: read.value.sha256 };
+}
+
 // ---- osa_spec -------------------------------------------------------------------------------------------------------------------
 
 /** Starts research and spec as a background job, waiting at the post-spec gate for approval. */
 export async function startOsaSpec(input: SpecInput, deps: OsaToolDeps = {}): Promise<SpecOutput | { readonly refusal: string }> {
+  if (input.decision !== "go") return startOsaSpecUnlocked(input, deps);
+  if (carryingOnNow.has(input.run_id)) return { refusal: ANOTHER_CALL_CARRYING_ON };
+  carryingOnNow.add(input.run_id);
+  try {
+    return await startOsaSpecUnlocked(input, deps);
+  } finally {
+    carryingOnNow.delete(input.run_id);
+  }
+}
+
+async function startOsaSpecUnlocked(input: SpecInput, deps: OsaToolDeps): Promise<SpecOutput | { readonly refusal: string }> {
   const request = await readJson(`${runDir(input.repo_dir, input.run_id)}/plan-request.json`, PlanRequestFile);
   if (request === null) return { refusal: `There is no plan for run ${input.run_id} in ${input.repo_dir}. Call osa_plan first.` };
   if (input.plan_sha256 !== request.plan_sha256) {
@@ -619,8 +938,10 @@ export async function startOsaSpec(input: SpecInput, deps: OsaToolDeps = {}): Pr
     return { refusal: `Run ${input.run_id} is already waiting for a decision or is running. Use osa_status to see it, or osa_plan for a new plan.` };
   }
   const result = await readJson(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, ResultFile);
-  // A run that osa_cancel stopped before its build began is not final: "go" carries it on (see cancelledBeforeBuild).
-  const carryingOn = result !== null && input.decision === "go" && cancelledBeforeBuild(result, await readEventNames(input.repo_dir, input.run_id));
+  // A run that osa_cancel stopped before its build began is not final: "go" carries it on (see stoppedRun).
+  const stopped = result !== null && input.decision === "go" ? await stoppedRun(input.repo_dir, input.run_id, result, await readEventNames(input.repo_dir, input.run_id)) : null;
+  if (stopped !== null && !stopped.beforeBuild && stopped.settling === true) return { refusal: `Run ${input.run_id} was stopped, but ${STILL_SHUTTING_DOWN}. Nothing was started.` };
+  const carryingOn = stopped?.beforeBuild === true;
   if (result !== null && !carryingOn) {
     return { refusal: `Run ${input.run_id} was already decided or is already running. Use osa_status to see it, or osa_plan for a new plan.` };
   }
@@ -635,7 +956,7 @@ export async function startOsaSpec(input: SpecInput, deps: OsaToolDeps = {}): Pr
 
   if (carryingOn) {
     // Keep the record of the cancel beside the run; the run is live again.
-    await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.cancelled.json`);
+    if (!(await archiveResult(input.repo_dir, input.run_id, "cancelled"))) return { refusal: ANOTHER_CALL_CARRYING_ON };
   }
   let specReused = false;
   try {
@@ -662,15 +983,38 @@ export async function startOsaSpec(input: SpecInput, deps: OsaToolDeps = {}): Pr
  * cannot be applied to a spec that changed after it was shown. "lock" lets the pipeline carry on into the build in the same background job.
  */
 export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): Promise<BuildOutput | { readonly refusal: string }> {
+  // A call that approves a run waiting at the gate only releases it. Any other call may carry a stopped run on in a new job: one at a time per run.
+  if (pendingGates.has(input.run_id)) return startOsaBuildUnlocked(input, deps);
+  if (carryingOnNow.has(input.run_id)) return { refusal: ANOTHER_CALL_CARRYING_ON };
+  carryingOnNow.add(input.run_id);
+  try {
+    return await startOsaBuildUnlocked(input, deps);
+  } finally {
+    carryingOnNow.delete(input.run_id);
+  }
+}
+
+async function startOsaBuildUnlocked(input: BuildInput, deps: OsaToolDeps): Promise<BuildOutput | { readonly refusal: string }> {
   const gate = pendingGates.get(input.run_id);
+  if (gate === undefined && input.level === "light") return { refusal: "A build already under way cannot switch to light. Carry it on with level \"full\", or start a new run for light. Nothing was built." };
+  if (gate !== undefined && input.accept_light_risk === true && input.level !== "light") {
+    return { refusal: "accept_light_risk applies only to a switch to light at the approval gate (level \"light\"). Nothing was built." };
+  }
   // No gate in memory: the run may have been lost to a server restart while it waited, with its spec and saved state on disk. It is then carried on
   // from the gate, in a new job, instead of being redone.
-  const resumed = gate === undefined ? await resumableState(input.repo_dir, input.run_id) : null;
+  const lostAtGate = gate === undefined ? await resumableState(input.repo_dir, input.run_id) : null;
+  // Or the run was stopped (osa_cancel) or its spec declined at the gate before the build began: it is built from its saved spec, not redone.
+  const cancelledRun: CarryOn = gate === undefined && lostAtGate === null ? await cancelledCarryOn(input.repo_dir, input.run_id) : { kind: "none" };
+  const afterCancel = cancelledRun.kind === "buildable" ? cancelledRun.state : null;
+  const resumed = lostAtGate ?? afterCancel;
   // Or the build had already begun: it is carried on from the phase after the last one that finished.
   const resumedBuild = gate === undefined && resumed === null ? await resumableBuild(input.repo_dir, input.run_id) : null;
   const erroredBuild = gate === undefined && resumed === null && resumedBuild === null ? await erroredResumableBuild(input.repo_dir, input.run_id) : null;
   const pausedBuild = gate === undefined && resumed === null && resumedBuild === null && erroredBuild === null ? await pausedResumableBuild(input.repo_dir, input.run_id) : null;
   if (gate === undefined && resumed === null && resumedBuild === null && erroredBuild === null && pausedBuild === null) {
+    if (cancelledRun.kind === "final" && cancelledRun.settling) return { refusal: `Run ${input.run_id} was stopped, but ${cancelledRun.because}. Nothing was built.` };
+    if (cancelledRun.kind === "final") return { refusal: `No spec is waiting for a decision for run ${input.run_id}. The run was stopped or its spec declined, but it is now final and cannot be built from its saved spec: ${cancelledRun.because}. Start again with osa_plan.` };
+    if (cancelledRun.kind === "no_resume_state") return { refusal: `Run ${input.run_id} was stopped or its spec declined before its build began, but ${NO_RESUME_STATE}. Nothing was built.` };
     return { refusal: `No spec is waiting for a decision for run ${input.run_id}. Call osa_plan, then osa_spec, and wait until osa_status shows awaiting_confirmation at stage spec. (A run whose build had begun when the MCP server stopped can be carried on only if it has a saved spec and was not stopped with osa_cancel; otherwise start again with osa_plan.)` };
   }
   let recorded: SpecGateRecord;
@@ -691,7 +1035,26 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     } else {
       await writeFile(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, JSON.stringify({ finished_at: new Date().toISOString(), report: null, error: null, cancelled: true }, null, 2) + "\n", "utf8");
     }
-    return { run_id: input.run_id, status: "cancelled", message: "The spec was declined; nothing was built. The research and spec are kept under runs/ for reference.", seats: null };
+    return { run_id: input.run_id, status: "cancelled", message: "The spec was declined; nothing was built. The research and spec are kept under runs/. The run is not final: once it has ended (osa_status), osa_build with decision \"lock\" and the same spec_sha256 builds it from this spec, or osa_spec carries it on (config changes, such as a different reviewer, are re-read).", seats: null };
+  }
+  // A build that had begun keeps the seats and roles it started with, so they must be readable before anything is changed.
+  if (gate === undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) && (await savedSeatsOf(input.repo_dir, input.run_id)) === null) {
+    return { refusal: `${SAVED_SEATS_UNREADABLE} Nothing was changed.` };
+  }
+  // A spec still waiting in this process has its seats fixed by the job that resolved them, so a config change is not applied to it: decline and approve again.
+  if (gate !== undefined) {
+    const now = await nowSeats(input.repo_dir, deps);
+    const fixed = await readResolvedSeats(input.repo_dir, input.run_id);
+    if ((now.kind === "exact" || now.kind === "pending") && fixed !== null && !sameBuildSeats(buildOf(fixed), now.build)) return { refusal: SEATS_CHANGED_AT_GATE };
+  }
+  let gateLevel: { level: ProcessLevel; acceptLightRisk: boolean } | undefined;
+  if (gate !== undefined && input.level !== undefined) {
+    const read = await readProcessLevel(input.repo_dir, input.run_id);
+    if (read.kind !== "ok") return { refusal: `The process level record for run ${input.run_id} is missing or unreadable, so the level cannot be switched. Nothing was built.` };
+    const config = deps.pipeline?.config ?? (await loadOsaConfig(input.repo_dir)).config;
+    const switched = switchLevelAtGate(read.record, { level: input.level, acceptLightRisk: input.accept_light_risk === true, at: new Date().toISOString(), limits: config.process.light });
+    if (!switched.ok) return { refusal: `${switched.message} Nothing was built.` };
+    gateLevel = { level: input.level, acceptLightRisk: input.accept_light_risk === true };
   }
   let risky: string[] = [];
   try {
@@ -699,11 +1062,19 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
   } catch {
     return { refusal: `The plan file for run ${input.run_id} is missing, so its risky assumptions cannot be checked. Nothing was built.` };
   }
-  const resolved = resolveAssumptions(risky, { acceptAll: input.accept_risky_assumptions ?? false, accepted: input.accepted_assumptions ?? [], corrections: input.assumption_corrections ?? [] });
+  // The spec's own risky assumptions are decided at the same gate, after the plan's. A build that had already begun is not asked about them again.
+  const specRisky = gate !== undefined || resumed !== null ? await specRiskyForRun(input.repo_dir, input.run_id, risky) : { kind: "ok" as const, specOnly: [] as string[], specPath: "", safeOrDefaulted: 0, sha256: null };
+  if (specRisky.kind === "unreadable") return { refusal: `The spec's risky assumptions cannot be read, so they cannot be decided: ${specRisky.reason}. Nothing was built.` };
+  const specOnly = specRisky.specOnly;
+  const allRisky = [...risky, ...specOnly];
+  const resolved = resolveAssumptions(allRisky, { acceptAll: input.accept_risky_assumptions ?? false, accepted: input.accepted_assumptions ?? [], corrections: input.assumption_corrections ?? [] });
   // Nothing the person said is silently dropped: a selector that matches nothing (a typo, a stale number), is ambiguous, or a second different correction
   // of one item refuses the lock, whether or not every item is otherwise accepted.
   if (resolved.problems.length > 0) return { refusal: `Some of the assumption decisions cannot be applied:\n${resolved.problems.map((p) => `- ${p}`).join("\n")}\nNothing was built. Fix them and call osa_build again.` };
-  if (risky.length > 0 && !resolved.satisfied) return { refusal: `The plan has risky assumption(s) that remain unaccepted:\n${resolved.unaccepted.map((a) => `- ${a}`).join("\n")}\nShow them, and call osa_build again accepting or correcting each item.` };
+  if (allRisky.length > 0 && !resolved.satisfied) {
+    const listed = resolved.unaccepted.map((a) => `- ${specOnly.includes(a) ? `(from the spec) [risky] ${a}` : a}`);
+    return { refusal: `The plan or the spec has risky assumption(s) that remain unaccepted:\n${listed.join("\n")}\nShow them, and call osa_build again accepting or correcting each item.` };
+  }
   // A correction holds for the whole build, so what an earlier call gave is kept and merged with this call's (a correction of the same assumption replaces
   // the earlier text). It is written only once the call is going ahead, so a refused call leaves nothing behind.
   const corrections = mergeCorrections(await readStoredCorrections(input.repo_dir, input.run_id), resolved.corrections);
@@ -713,6 +1084,7 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     gate.late.acceptedAssumptions = resolved.acceptedTexts;
     gate.late.assumptionCorrections = corrections;
     if (input.stop_after_phase !== undefined) gate.late.stopAfterPhase = input.stop_after_phase;
+    if (gateLevel !== undefined) gate.late.gateLevel = gateLevel;
     gate.resolve(true);
   } else {
     const request = await readJson(`${runDir(input.repo_dir, input.run_id)}/plan-request.json`, PlanRequestFile);
@@ -720,24 +1092,50 @@ export async function startOsaBuild(input: BuildInput, deps: OsaToolDeps = {}): 
     const busy = [...jobs.values()].find((j) => normRepo(j.repoDir) === normRepo(input.repo_dir));
     if (busy !== undefined) return { refusal: `Run ${busy.runId} is still working in this repository (started ${busy.startedAt}). Wait for it to end (osa_status) before starting another.` };
     // The person's yes is this call (spec hash and risky assumptions checked above), so the carried-on run's gate approves at once.
-    if (erroredBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.errored.json`);
-    if (pausedBuild !== null) await rename(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, `${runDir(input.repo_dir, input.run_id)}/mcp-result.paused.json`);
+    const archiveAs = afterCancel !== null ? "cancelled" : erroredBuild !== null ? "errored" : pausedBuild !== null ? "paused" : null;
+    if (archiveAs !== null && !(await archiveResult(input.repo_dir, input.run_id, archiveAs))) return { refusal: ANOTHER_CALL_CARRYING_ON };
     await writeStoredCorrections(input.repo_dir, input.run_id, corrections);
-    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
+    launchRunJob({ repoDir: input.repo_dir, runId: input.run_id, request, resume: true, ...(resumed !== null && specRisky.sha256 !== null ? { approvedSpecSha256: specRisky.sha256 } : {}), resumeBuild: resumedBuild !== null || erroredBuild !== null || pausedBuild !== null, ...(input.session_id !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeSessionId: input.session_id } : {}), ...(input.accept_cut_off_head !== undefined && (resumedBuild !== null || erroredBuild !== null || pausedBuild !== null) ? { resumeAcceptHead: input.accept_cut_off_head } : {}), acceptedAssumptions: resolved.acceptedTexts, assumptionCorrections: corrections, ...(input.stop_after_phase !== undefined ? { stopAfterPhase: input.stop_after_phase } : {}), ...(input.level === "full" ? { level: "full" as const } : {}), ...(input.accept_light_risk === true ? { acceptLightRisk: true } : {}), gateIo: { show: (): void => undefined, confirm: () => Promise.resolve(true) }, deps });
   }
   const finishedBefore = resumedBuild !== null ? await lastFinishedPhase(input.repo_dir, input.run_id) : (erroredBuild?.lastFinished ?? pausedBuild?.lastFinished ?? 0);
-  return {
-    run_id: input.run_id,
-    status: "started",
-    message: gate !== undefined
+  const buildCarriedOn = resumedBuild !== null || erroredBuild !== null || pausedBuild !== null;
+  const sessionNote =
+    input.session_id === undefined
+      ? ""
+      : buildCarriedOn
+        ? " session_id is used only if the build is carried on at an unfinished turn; if it is not, it is ignored and the build's warnings say so."
+        : " session_id was not used: this is not a build carried on at an unfinished turn.";
+  const message =
+    gate !== undefined
       ? "The spec is confirmed and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status."
       : pausedBuild !== null
         ? `The paused build is resumed: phases 1 to ${String(finishedBefore)} had finished and are kept, and it carries on from phase ${String(finishedBefore + 1)}. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
       : resumedBuild !== null || erroredBuild !== null
-        ? `The build is carried on: ${finishedBefore === 0 ? "no phase had finished, so it restarts from phase 1" : `phases 1 to ${String(finishedBefore)} had finished and are kept`}; work left by the interrupted phase is folded back and that phase is redone. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
-        : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.",
-    seats: await readResolvedSeats(input.repo_dir, input.run_id),
-  };
+        ? `The build is carried on: ${finishedBefore === 0 ? "no phase had finished, so it restarts from phase 1" : `phases 1 to ${String(finishedBefore)} had finished and are kept`}; work left by the interrupted phase is folded back and that phase is redone. If the build recorded its turns, it instead carries on at the turn that did not finish and nothing of the interrupted phase is reset. It is running in the background (a phase takes a few minutes, then a final check). Follow it with osa_status.`
+        : afterCancel !== null
+          ? "The spec is confirmed. The run had been stopped or its spec declined before the build began, so it is carried on from its saved spec (the research and spec are not repeated; the cancel record is kept as mcp-result.cancelled.json) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status."
+          : "The spec is confirmed. The server had restarted since the spec was written, so the run is carried on from its saved spec (the research and spec are not repeated) and the build is running in the background (typically 30 to 60 minutes, then a final check). Follow it with osa_status.";
+  const acceptNote = input.accept_cut_off_head === undefined ? "" : buildCarriedOn ? " accept_cut_off_head is used only if OSA refuses to count commits of a cut-off turn without it; if it is not needed, it is ignored and the build's warnings say so." : " accept_cut_off_head was not used: this is not a build carried on at an unfinished turn.";
+  // A build carried on at a turn keeps the seats it started with, and says so when the config now names others. A build carried on from its saved spec
+  // reports the seats the config names now (the job reads the config when it starts), or none when OSA chooses them when the build starts.
+  const saved = await readResolvedSeats(input.repo_dir, input.run_id);
+  let seats = saved;
+  let seatsNote = "";
+  if (buildCarriedOn) {
+    const now = await nowSeats(input.repo_dir, deps);
+    if ((now.kind === "exact" || now.kind === "pending") && saved !== null && !sameBuildSeats(buildOf(saved), now.build)) seatsNote = " Note: this build keeps the seats it started with; the config change applies to a new run.";
+  } else if (gate === undefined) {
+    const now = await nowSeats(input.repo_dir, deps);
+    if (now.kind === "exact") seats = now.seats;
+    else if (now.kind === "pending") {
+      seats = now.seats;
+      seatsNote = ` ${pendingSeatsLine(now.providers)}`;
+    } else if (now.kind === "auto") {
+      seats = null;
+      seatsNote = ` ${autoSeatsLine(saved)}`;
+    }
+  }
+  return { run_id: input.run_id, status: "started", message: message + sessionNote + acceptNote + seatsNote, seats };
 }
 
 // ---- osa_cancel ------------------------------------------------------------------------------------------------------------------
@@ -747,7 +1145,13 @@ const CANCEL_WAIT_MS = 15_000;
 
 /** Records the run as cancelled and takes its job off the table, for a job that did not unwind after osa_cancel. */
 async function abandonJob(job: Job, repoDir: string): Promise<void> {
-  await writeFile(`${runDir(repoDir, job.runId)}/mcp-result.json`, JSON.stringify({ finished_at: new Date().toISOString(), report: null, error: null, cancelled: true }, null, 2) + "\n", "utf8");
+  // Registered before the result is written: a result that says "abandoned" must never be read while the set is still empty.
+  abandonedJobs.add(job.promise);
+  const settled = (): void => {
+    abandonedJobs.delete(job.promise);
+  };
+  void job.promise.then(settled, settled);
+  await writeFile(`${runDir(repoDir, job.runId)}/mcp-result.json`, JSON.stringify({ finished_at: new Date().toISOString(), report: null, error: null, cancelled: true, abandoned: true }, null, 2) + "\n", "utf8");
   jobs.delete(job.runId);
   pendingGates.get(job.runId)?.resolve(false);
   pendingGates.delete(job.runId);
@@ -793,7 +1197,11 @@ export async function cancelOsaRun(input: CancelInput, opts: { readonly waitMs?:
   if (ended) {
     const request = await readJson(`${runDir(input.repo_dir, input.run_id)}/plan-request.json`, PlanRequestFile);
     const result = await readJson(`${runDir(input.repo_dir, input.run_id)}/mcp-result.json`, ResultFile);
-    if (request !== null && cancelledBeforeBuild(result, await readEventNames(input.repo_dir, input.run_id))) carryOn = ` The build had not begun. ${carryOnAdvice(input.run_id, request)}`;
+    const names = await readEventNames(input.repo_dir, input.run_id);
+    const verdict = await carryOnVerdict(input.repo_dir, input.run_id, result, names);
+    if (request !== null && (verdict.kind === "spec_only" || verdict.kind === "no_resume_state" || verdict.kind === "buildable")) {
+      carryOn = ` ${names.includes("build_started") ? "The build was approved but no build turn had started, so nothing was built." : "The build had not begun."} ${carryOnAdvice(input.run_id, request, verdict.kind !== "no_resume_state")}`;
+    }
   }
   return {
     run_id: input.run_id,
@@ -841,10 +1249,30 @@ async function latestRunId(repoDir: string): Promise<string | null> {
 }
 
 /** The state of one run, from its own files plus this process's job table. */
-export async function osaRunStatus(input: StatusInput): Promise<StatusOutput | { readonly refusal: string }> {
+export async function osaRunStatus(input: StatusInput, deps: OsaToolDeps = {}): Promise<StatusOutput | { readonly refusal: string }> {
   const status = await runStatusWithoutSeats(input);
   if ("refusal" in status) return status;
-  return { ...status, seats: await readResolvedSeats(input.repo_dir, status.run_id) };
+  const saved = await readResolvedSeats(input.repo_dir, status.run_id);
+  if (status.state !== "awaiting_confirmation" || status.stage !== "spec") return { ...status, seats: saved };
+  return gateSeatsStatus(input.repo_dir, status, saved, deps);
+}
+
+/**
+ * A run at the post-spec gate shows the seats a build would use NOW. When they differ from the seats the spec was written with, the message says so; when
+ * the config cannot be used, the saved seats are shown and the reason is said.
+ */
+async function gateSeatsStatus(repoDir: string, status: Omit<StatusOutput, "seats">, saved: ResolvedSeats | null, deps: OsaToolDeps): Promise<StatusOutput> {
+  const now = await nowSeats(repoDir, deps);
+  if (now.kind === "auto") return { ...status, message: `${status.message}\n\n${autoSeatsLine(saved)}`, seats: null };
+  if (now.kind === "invalid") return { ...status, message: `${status.message}\n\nThe seats in osa.config.json could not be used (${now.reason}), so the seats shown are the ones the spec was written with.`, seats: saved };
+  const listing = now.kind === "pending" ? `\n\n${pendingSeatsLine(now.providers)}` : "";
+  if (saved === null || sameBuildSeats(buildOf(saved), now.build)) return { ...status, message: `${status.message}${listing}`, seats: now.seats };
+  const held = pendingGates.has(status.run_id) ? ` The run is still waiting in this server process, which fixed its seats when it started: to use the new seats, call osa_build with decision "cancel" (the spec is kept), then osa_build with decision "lock".` : "";
+  const changed =
+    now.kind === "exact"
+      ? `The seats in osa.config.json changed since this spec was written; a build will use: ${seatPhrase(now.seats)} (the spec was written with ${seatPhrase(saved)}).`
+      : `The seats in osa.config.json changed since this spec was written (the spec was written with ${seatPhrase(saved)}).`;
+  return { ...status, message: `${status.message}\n\n${changed}${held}${listing}`, seats: now.seats };
 }
 
 async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOutput, "seats"> | { readonly refusal: string }> {
@@ -904,17 +1332,24 @@ async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOut
         // no prd yet
       }
 
+      // The spec's own risky assumptions join the plan's, the same list osa_build decides on (see specRiskyForRun).
+      const specRisky = await specRiskyForRun(input.repo_dir, runId, risky);
+      const specOnly = specRisky.kind === "ok" ? specRisky.specOnly : [];
+      const shownTldr = specRisky.kind === "ok" ? withSpecApprovalLines(tldr, { planCount: risky.length, specOnly, specPath: specRisky.specPath, safeOrDefaulted: specRisky.safeOrDefaulted }) : withoutSpecApprovalLines(tldr);
+      const unreadable = specRisky.kind === "unreadable" ? `\n\nThe spec's risky assumptions cannot be read (${specRisky.reason}), so osa_build will refuse until that is fixed.` : "";
+
       return {
         run_id: runId,
         state: "awaiting_confirmation",
         stage: "spec",
-        message: (restarted !== null ? "The server was restarted since this spec was written; its research and spec were kept, so approving it carries on without repeating them.\n\n" : "") + tldr.join("\n"),
+        message: (restarted !== null ? "The server was restarted since this spec was written; its research and spec were kept, so approving it carries on without repeating them.\n\n" : "") + shownTldr.join("\n") + unreadable,
         recent_events: recent,
         report: null,
         summary_markdown: null,
-        tldr,
+        tldr: shownTldr,
         spec_sha256: specSha256,
-        risky_assumptions: risky,
+        risky_assumptions: [...risky, ...specOnly],
+        spec_risky_assumptions: specOnly,
         defaulted_assumptions: defaulted,
       };
     } catch {
@@ -931,7 +1366,9 @@ async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOut
       const why = ((result.report as Partial<OsaRunReport> | null)?.problems ?? [])[0] ?? "the build driver stopped before it began";
       return { run_id: runId, state: "stopped", stage: "build", message: `The build did not start: no phase was dispatched, so nothing was built (${why}) Once that is dealt with, it can be carried on from phase 1 with the person's go-ahead by calling osa_build with decision "lock" and the spec_sha256 below.`, recent_events: recent, report: result.report, summary_markdown: null, tldr: null, spec_sha256: erroredBuild.specSha256, risky_assumptions: [], defaulted_assumptions: [] };
     }
-    return { run_id: runId, state: "stopped", stage: "build", message: `${erroredBuild.lastFinished === 0 ? `The build stopped with an error during phase 1 (no phase had finished, ${String(total)} planned)` : `The build stopped with an error after phase ${String(erroredBuild.lastFinished)} of ${String(total)}`}${result.report === null && result.error !== null ? ` (${result.error})` : ""}; it can be carried on with the person's go-ahead by calling osa_build with decision "lock" and the spec_sha256 below. ${erroredBuild.lastFinished === 0 ? "Whatever phase 1 had already committed is folded back and kept, and phase 1 is redone on top of it." : "Finished phases are kept and the errored phase is folded back and redone."}`, recent_events: recent, report: result.report, summary_markdown: null, tldr: null, spec_sha256: erroredBuild.specSha256, risky_assumptions: [], defaulted_assumptions: [] };
+    const refusedReport = result.report as (Partial<OsaRunReport> & { problems?: string[] }) | null;
+    const refusedWhy = (await readEventNames(input.repo_dir, runId)).at(-1) === "build_resume_refused" && refusedReport?.build === null ? `\n\nThe last attempt to carry it on was refused before anything ran:\n${(refusedReport.problems ?? []).join("\n")}\n\n` : "";
+    return { run_id: runId, state: "stopped", stage: "build", message: refusedWhy + `${erroredBuild.lastFinished === 0 ? `The build stopped with an error during phase 1 (no phase had finished, ${String(total)} planned)` : `The build stopped with an error after phase ${String(erroredBuild.lastFinished)} of ${String(total)}`}${result.report === null && result.error !== null ? ` (${result.error})` : ""}; it can be carried on with the person's go-ahead by calling osa_build with decision "lock" and the spec_sha256 below. ${erroredBuild.lastFinished === 0 ? "Whatever phase 1 had already committed is folded back and kept, and phase 1 is redone on top of it. If the build recorded its turns, it instead carries on at the turn that did not finish and nothing of the interrupted phase is reset." : "Finished phases are kept and the errored phase is folded back and redone."}`, recent_events: recent, report: result.report, summary_markdown: null, tldr: null, spec_sha256: erroredBuild.specSha256, risky_assumptions: [], defaulted_assumptions: [] };
   }
   const pausedBuild = await pausedResumableBuild(input.repo_dir, runId);
   if (pausedBuild !== null && result !== null) {
@@ -950,20 +1387,31 @@ async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOut
       }
     }
     const startedWork = events.some((e) => e.event === "prd_locked");
-    const carryOn = request !== null && cancelledBeforeBuild(result, events.map((e) => e.event)) ? ` ${carryOnAdvice(runId, request)}` : "";
-    if (result.cancelled) return { run_id: runId, state: "cancelled", stage: startedWork ? stage : "plan", message: startedWork ? `The run was cancelled during the ${stage} stage. Work already committed stays in the repository; research and spec files are kept under runs/.${carryOn}` : "The plan was discarded; nothing was built.", recent_events: recent, report: null, summary_markdown: null, tldr: null, spec_sha256: null, risky_assumptions: [], defaulted_assumptions: [] };
+    const eventNames = events.map((e) => e.event);
+    const verdict = await carryOnVerdict(input.repo_dir, runId, result, eventNames);
+    const approvedNote = eventNames.includes("build_started") ? " The build was approved but no build turn had started, so nothing was built." : "";
+    const carryOn = request !== null && (verdict.kind === "spec_only" || verdict.kind === "no_resume_state" || verdict.kind === "buildable") ? `${result.cancelled ? approvedNote : ""} ${carryOnAdvice(runId, request, verdict.kind !== "no_resume_state")}` : "";
+    const finalNote = result.cancelled && verdict.kind === "final" ? (verdict.settling ? ` It cannot be continued yet: ${verdict.because}.` : ` It cannot be continued from its saved spec: ${verdict.because}.`) : "";
+    // Only a run osa_build can really build (the same test osa_build applies) is given the spec hash it needs.
+    const buildableSha = verdict.kind === "buildable" ? verdict.specSha256 : null;
+    if (result.cancelled) {
+      const cancelledSha = buildableSha;
+      return { run_id: runId, state: "cancelled", stage: startedWork ? stage : "plan", message: startedWork ? `The run was cancelled during the ${stage} stage. Work already committed stays in the repository; research and spec files are kept under runs/.${carryOn}${finalNote}` : "The plan was discarded; nothing was built.", recent_events: recent, report: null, summary_markdown: null, tldr: null, spec_sha256: cancelledSha, risky_assumptions: [], defaulted_assumptions: [] };
+    }
     if (result.error !== null) return { run_id: runId, state: "stopped", stage, message: `The run stopped with an error: ${result.error}`, recent_events: recent, report: null, summary_markdown: null, tldr: null, spec_sha256: null, risky_assumptions: [], defaulted_assumptions: [] };
     const good = report?.ok === true;
+    // A spec declined at the gate is not final: say so, and give the spec hash osa_build needs to build it from the saved spec.
+    const declinedSha = !good && carryOn !== "" ? buildableSha : null;
     return {
       run_id: runId,
       state: good ? "finished" : "stopped",
       stage: report?.stage ?? stage,
-      message: good ? "The run finished. The report and the plain-language summary are attached." : `The run stopped: ${(report?.problems ?? []).join(" ") || "see the report"}`,
+      message: good ? "The run finished. The report and the plain-language summary are attached." : carryOn !== "" ? `The spec was declined at the gate; nothing was built.${carryOn}` : `The run stopped: ${(report?.problems ?? []).join(" ") || "see the report"}`,
       recent_events: recent,
       report: result.report,
       summary_markdown: summary,
       tldr: null,
-      spec_sha256: null,
+      spec_sha256: declinedSha,
       risky_assumptions: [],
       defaulted_assumptions: [],
     };
@@ -1006,7 +1454,7 @@ async function runStatusWithoutSeats(input: StatusInput): Promise<Omit<StatusOut
       message:
         `The build was interrupted after ${finished === 0 ? "no finished phase" : `phase ${String(finished)} of ${String(buildState.spec.totalPhases)}`} (the MCP server was probably restarted, or the process was killed). It can be carried on instead of redone: ` +
         `with the person's go-ahead, call osa_build with run_id ${runId}, decision "lock" and the spec_sha256 below (accept_risky_assumptions true only if the person accepted the plan's risky assumptions). ` +
-        `The phases already built are kept; work left by the interrupted phase is folded back so the reviewer still sees it, and that phase is redone.`,
+        `The phases already built are kept; work left by the interrupted phase is folded back so the reviewer still sees it, and that phase is redone. If the build recorded its turns, it instead carries on at the turn that did not finish and nothing of the interrupted phase is reset.`,
       recent_events: recent,
       report: null,
       summary_markdown: null,
@@ -1067,7 +1515,7 @@ export function registerOsaTools(server: McpServer, deps: OsaToolDeps = {}): voi
   });
   server.registerTool("osa_status", { description: STATUS_TOOL_DESCRIPTION, inputSchema: StatusInput, outputSchema: StatusOutput }, async (input) => {
     try {
-      const r = await osaRunStatus(input);
+      const r = await osaRunStatus(input, deps);
       return "refusal" in r ? refuse(r.refusal) : ok(r);
     } catch (err) {
       return errorResult(err);

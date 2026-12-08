@@ -75,7 +75,7 @@ test("the run summary's 'Choices made for you' is plain language; the raw engine
   assert.match(plain, /## Choices made for you[\s\S]*- Words are counted by splitting on spaces\.[\s\S]*- A missing file is reported but never stops the other files\./);
   assert.ok(!plain.includes("Output uses plain text."), "the raw spec decision is not in the plain part");
   assert.ok(!plain.includes("Architecture:"), "nor is the raw architecture line");
-  assert.match(md.slice(split), /decision: Output uses plain text\./);
+  assert.match(md.slice(split), /decision: \[safe\] Output uses plain text\./);
   assert.match(md.slice(split), /decision: Architecture: kept the original plan after an independent review/);
 });
 

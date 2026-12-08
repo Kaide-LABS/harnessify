@@ -67,6 +67,8 @@ export const OutlineSchema = z.strictObject({
     docsRequired: z.boolean(),
     academic: z.strictObject({ enabled: z.boolean(), queries: z.array(z.string()) }),
     githubLookup: z.strictObject({ enabled: z.boolean(), queries: z.array(z.string()) }),
+    /** A light run's cap on sources per documentation target; absent for a full run. */
+    maxSourcesPerTarget: z.number().int().min(1).optional(),
   }),
 });
 export type Outline = z.infer<typeof OutlineSchema>;

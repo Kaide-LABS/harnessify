@@ -24,6 +24,7 @@ import type { PreflightSummary } from "../verify/preflight.ts";
 import type { RunResult } from "./run-loop.ts";
 import { driverLogPath } from "../util/paths.ts";
 import { runDrive } from "./driver-loop.ts";
+import type { TurnResumeStart } from "./turn-resume.ts";
 import type { DriverDecisionContext, DriverStepInput } from "./driver-state.ts";
 import { classifyDriverState, decideDriverStep } from "./driver-state.ts";
 
@@ -261,6 +262,32 @@ test("runDrive (baby_prd.md AC5, §8 AC11) walks a real 2-phase fixture build to
     // FM-D8: is_final_phase === phase >= target_total_phases, computed at exactly one call site.
     assert.equal(isFinalByPhase[1], false);
     assert.equal(isFinalByPhase[2], true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("runDrive gives a turn-level resume plan only to the phase it names, which reuses the interrupted run id; the next phase gets a fresh one", async () => {
+  const dir = await freshRepo();
+  try {
+    const phaseRunId = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+    const turnResume: TurnResumeStart = { phase: 2, phaseRunId, completed: [], unfinished: null, nextTurnIndex: 4, firstSlotHeadBefore: "a".repeat(40) };
+    const config = baseDriveConfig(dir, { target_total_phases: 3, starting_phase: 2, starting_spec_path: "PHASE_2_SPEC.md" });
+    const seen: { phase: number; runId: string; resume: TurnResumeStart | undefined }[] = [];
+    const result = await runDrive(config, {
+      turnResume,
+      runDispatchFn: async (runConfig, deps) => {
+        seen.push({ phase: runConfig.phase, runId: runConfig.run_id, resume: deps?.turnResume });
+        await writeFile(`${dir}/${runConfig.phase === 2 ? "PHASE_3_SPEC.md" : "BUILD_COMPLETE.md"}`, "next\n", "utf8");
+        return okResult();
+      },
+    });
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepStrictEqual(seen.map((s) => s.phase), [2, 3]);
+    assert.equal(seen[0]?.runId, phaseRunId);
+    assert.equal(seen[0]?.resume, turnResume);
+    assert.notEqual(seen[1]?.runId, phaseRunId);
+    assert.equal(seen[1]?.resume, undefined, "the next phase is dispatched without the plan");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -709,3 +736,51 @@ test("PHASE_5 pure-core totality: decideDriverStep throws InternalError for the 
 });
 
 
+
+test("runDrive (PHASE_5_SPEC.md, B2) gives every phase of a light drive a light RunConfig and forwards the risk check to each phase", async () => {
+  const dir = await freshRepo();
+  try {
+    const riskCheck = { check: async () => ({ ok: true as const }) };
+    const seen: { phase: number; level: string | undefined; riskCheck: boolean }[] = [];
+    const result = await runDrive(baseDriveConfig(dir, { target_total_phases: 2, process_level: "light" }), {
+      riskCheck,
+      runDispatchFn: async (runConfig, deps) => {
+        seen.push({ phase: runConfig.phase, level: runConfig.process_level, riskCheck: deps?.riskCheck === riskCheck });
+        await writeFile(`${dir}/${runConfig.phase === 1 ? "PHASE_2_SPEC.md" : "BUILD_COMPLETE.md"}`, "next\n", "utf8");
+        return okResult();
+      },
+    });
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepStrictEqual(seen, [
+      { phase: 1, level: "light", riskCheck: true },
+      { phase: 2, level: "light", riskCheck: true },
+    ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("runDrive (PHASE_5_SPEC.md, B2) keeps a resumed light phase light after a carry-on to full, and every later phase runs full", async () => {
+  const dir = await freshRepo();
+  try {
+    const phaseRunId = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+    const turnResume: TurnResumeStart = { phase: 2, phaseRunId, completed: [], unfinished: null, nextTurnIndex: 4, firstSlotHeadBefore: "a".repeat(40) };
+    const seen: { phase: number; level: string | undefined }[] = [];
+    const result = await runDrive(baseDriveConfig(dir, { target_total_phases: 3, starting_phase: 2, starting_spec_path: "PHASE_2_SPEC.md" }), {
+      turnResume,
+      resumedPhaseProcessLevel: "light",
+      runDispatchFn: async (runConfig) => {
+        seen.push({ phase: runConfig.phase, level: runConfig.process_level });
+        await writeFile(`${dir}/${runConfig.phase === 2 ? "PHASE_3_SPEC.md" : "BUILD_COMPLETE.md"}`, "next\n", "utf8");
+        return okResult();
+      },
+    });
+    assert.equal(result.ok, true, result.problems.join("; "));
+    assert.deepStrictEqual(seen, [
+      { phase: 2, level: "light" },
+      { phase: 3, level: undefined },
+    ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

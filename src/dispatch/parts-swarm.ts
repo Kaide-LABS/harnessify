@@ -1,0 +1,309 @@
+// Runs the parts of one phase at the same time (SW5 build plan, step 8): ONE scheduler (the per-provider limits and the queue apply across
+// parts), ONE token cap (checked before every turn of every part by the run loop, against the total) and ONE cancel signal. Each part is one
+// `runPart` (step 4) in its own worktree, with the per-slot limit fallback of its own run and a takeover note that names the part.
+//
+// This file shares those three things and collects what each part ended as. It never combines or merges parts (steps 5 to 7), never starts a
+// second attempt of a whole part, and is not wired into the pipeline (step 10).
+//
+// The cap: the run loop checks it before a turn starts, and again once that turn has its provider slot, because a turn that waited for the slot
+// may find the cap reached by then. A turn that was running when the cap was reached finishes, and is an overshoot when it ends (the turn that
+// crossed the cap included). A turn refused after its slot is released as not run, so it is never counted as started.
+
+import { ExitCode, InternalError, RunCancelledError } from "../domain/errors.ts";
+import type { ProviderId, RunConfig, SecondPass } from "../domain/run.ts";
+import { runCancelScope } from "../util/exec.ts";
+import { MAX_PARTS, type PartLetter, partName } from "./parts-index.ts";
+import { runPart, type PartState } from "./parts-run.ts";
+import { runDispatch, type RunDispatchDeps, type RunResult } from "./run-loop.ts";
+import { createScheduler, type Lease, type ProviderHealth, type Scheduler } from "./scheduler.ts";
+import { readWorktreeRegistry } from "./worktree-registry.ts";
+import type { EventSink } from "../osa/events.ts";
+
+const MIN_PARTS = 2;
+const CANCEL_MESSAGE = "The run was cancelled: the turn was stopped and nothing further was started for this part.";
+const NOT_STARTED_MESSAGE = "The run was cancelled before this part started; nothing was created for it.";
+
+export interface PartsRunPart {
+  readonly letter: PartLetter;
+  /** This part's own phase run id, kept for the part's life (see `runPart`). */
+  readonly phaseRunId: string;
+  /** The files (or folders) the spec declares for this part: passed to the part's builder turns (see `PartRunInput.files`). Absent = not passed. */
+  readonly files?: readonly string[];
+}
+
+export interface PartsRunInput {
+  readonly repoDir: string;
+  readonly osaRunId: string;
+  readonly phase: number;
+  /** The commit every part's worktree starts from. */
+  readonly baseSha: string;
+  /** The phase's RunConfig template, as for `runPart`. */
+  readonly baseConfig: RunConfig;
+  readonly worktreeRoot: string;
+  /** Two to four parts. Reported in this order. */
+  readonly parts: readonly PartsRunPart[];
+  /** `build.parallel.installCommand`, run once per part worktree before its builder (see `runPart`). Absent = no install step. */
+  readonly installCommand?: readonly string[];
+  /** Total time allowed for the install command. Absent = the default. */
+  readonly installTimeoutMs?: number;
+  /** `build.parallel.secondPass`, passed to every part (see `PartRunInput.secondPass`). Absent = "when-blocked". */
+  readonly secondPass?: SecondPass;
+}
+
+export interface PartsRunDeps {
+  /** Concurrent turns allowed per provider, for all parts together. A provider not listed gets 1. */
+  readonly limits: Partial<Record<ProviderId, number>>;
+  /** `providers.maxRunTokens`: one cap over the total of every part's turns. Absent = no cap. */
+  readonly maxRunTokens?: number;
+  /** The run's one cancel signal. Absent = the run cannot be cancelled. */
+  readonly signal?: AbortSignal;
+  /** `providers.fallback`, applied inside each part's run. Absent or "off" = no fallback, as today. */
+  readonly fallback?: "off" | "auto";
+  /** Passed to every part's runDispatch. The suite gate, the scheduler, the cap, the fallback and the part label are set here, not by the caller. */
+  readonly dispatchDeps?: Omit<RunDispatchDeps, "suiteGate" | "scheduler" | "maxRunTokens" | "fallback" | "partLabel">;
+  /** Tests only: passed to every part's worktree creation (see `runPart`). */
+  readonly worktreeHooks?: { readonly afterIntent?: () => Promise<void> };
+  /** Receives each part's install_step event (see `runPart`). Absent = no event. */
+  readonly events?: EventSink;
+}
+
+export interface PartOutcome {
+  readonly letter: PartLetter;
+  readonly name: string;
+  readonly state: PartState;
+  readonly worktreePath: string | null;
+  readonly branch: string | null;
+  readonly runResult: RunResult | null;
+  readonly reason: string | null;
+}
+
+export interface PartsTokenReport {
+  /** The cap the run was given, or null. */
+  readonly cap: number | null;
+  /** Tokens recorded for every part's finished turns. */
+  readonly used: number;
+  readonly capReached: boolean;
+  /** Turns that ended after the cap was reached, the turn that crossed it included. */
+  readonly overshootTurns: number;
+  /** Tokens recorded beyond the cap (0 when there is none). */
+  readonly overshootTokens: number;
+  /** Turns that took a provider slot after the cap was reached and ran. The check after the slot makes this 0; a non-zero value is reported. */
+  readonly startedAfterCap: number;
+}
+
+export interface PartsRunResult {
+  /** One per part, in the order given. A part that failed does not undo another part. */
+  readonly parts: readonly PartOutcome[];
+  /** True when some part is not built. */
+  readonly halted: boolean;
+  /** True when the halt can be resumed: no part failed, so every unfinished part is stopped and can run again. */
+  readonly resumable: boolean;
+  /** Plain reasons for the halt, or null when every part is built. */
+  readonly reason: string | null;
+  readonly tokens: PartsTokenReport;
+}
+
+function checkInput(input: PartsRunInput): void {
+  if (input.parts.length < MIN_PARTS || input.parts.length > MAX_PARTS) {
+    throw new InternalError(`A parts run takes ${String(MIN_PARTS)} to ${String(MAX_PARTS)} parts; got ${String(input.parts.length)}. Nothing was run.`, { phase: input.phase });
+  }
+  if (new Set(input.parts.map((p) => p.letter)).size !== input.parts.length) {
+    throw new InternalError("Each part of a parts run needs its own letter. Nothing was run.", { phase: input.phase });
+  }
+  if (new Set(input.parts.map((p) => p.phaseRunId)).size !== input.parts.length) {
+    throw new InternalError("Each part of a parts run needs its own phase run id. Nothing was run.", { phase: input.phase });
+  }
+  if (input.baseConfig.phase !== input.phase) {
+    throw new InternalError(`The parts run is for phase ${String(input.phase)} but its run config template is for phase ${String(input.baseConfig.phase)}. Nothing was run.`, { phase: input.phase });
+  }
+}
+
+/** Runs each call one after another, in the order given. Used for worktree creation, which reads and writes one registry without a lock. */
+function inOrder(): <T>(fn: () => Promise<T>) => Promise<T> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = tail.then(fn);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+}
+
+interface Counts {
+  used: number;
+  overshootTurns: number;
+  startedAfterCap: number;
+}
+
+/**
+ * The run's one scheduler: the same pool, limits and cap as `inner`, with what the parts need added. A queued turn released by the cancel signal
+ * fails with `RunCancelledError` (the error a cancelled run gives), not the scheduler's own abort error. Every turn's usage is recorded here, and a
+ * recording made once the cap is reached is an overshoot; a lease released with `notRun` (refused after its grant) is not a started turn.
+ */
+function metered(inner: Scheduler, signal: AbortSignal): { readonly scheduler: Scheduler; readonly counts: Counts } {
+  const counts: Counts = { used: 0, overshootTurns: 0, startedAfterCap: 0 };
+  const scheduler: Scheduler = {
+    async acquire(provider: ProviderId, opts?: { signal?: AbortSignal }): Promise<Lease> {
+      let lease: Lease;
+      try {
+        lease = await inner.acquire(provider, opts);
+      } catch (err) {
+        if (signal.aborted) throw new RunCancelledError(CANCEL_MESSAGE);
+        throw err;
+      }
+      const late = inner.capReached();
+      let released = false;
+      return {
+        release: (notRun?: boolean) => {
+          if (released) return;
+          released = true;
+          if (late && notRun !== true) counts.startedAfterCap += 1;
+          lease.release(notRun);
+        },
+      };
+    },
+    runTests<T>(fn: () => Promise<T>, waitMs: number, opts?: { signal?: AbortSignal }): Promise<T> {
+      return inner.runTests(fn, waitMs, opts);
+    },
+    recordUsage(tokens: number): void {
+      inner.recordUsage(tokens);
+      counts.used += tokens;
+      if (inner.capReached()) counts.overshootTurns += 1;
+    },
+    capReached(): boolean {
+      return inner.capReached();
+    },
+    pickBackup(failed: ProviderId, kind: string | null, health: ProviderHealth): ProviderId | null {
+      return inner.pickBackup(failed, kind, health);
+    },
+  };
+  return { scheduler, counts };
+}
+
+/** The worktree the registry records for a part of this run, when one was created and kept. */
+async function worktreeOf(input: PartsRunInput, name: string): Promise<{ readonly path: string; readonly branch: string } | null> {
+  try {
+    const entry = (await readWorktreeRegistry(input.repoDir, input.osaRunId))?.entries.find((e) => e.part === name);
+    return entry !== undefined && (entry.state === "created" || entry.state === "kept") ? { path: entry.path, branch: entry.branch } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A reason as a sentence inside another: without its final full stop. */
+function clause(text: string): string {
+  return text.replace(/\.$/, "");
+}
+
+/**
+ * Runs the parts at the same time and returns what each ended as. Nothing is removed, merged or retried: built worktrees, branches and ledgers
+ * stay where they are. A part whose run ends with a failure is failed; a part stopped by the cap or the cancel signal is stopped and can run again.
+ */
+export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promise<PartsRunResult> {
+  checkInput(input);
+  const signal = deps.signal ?? new AbortController().signal;
+  const inner = createScheduler({ limits: deps.limits, ...(deps.maxRunTokens !== undefined ? { tokenCap: deps.maxRunTokens } : {}), signal });
+  const { scheduler, counts } = metered(inner, signal);
+  const serialize = inOrder();
+
+  const dispatchPart = async (config: RunConfig, name: string, extra: RunDispatchDeps | undefined): Promise<RunResult> => {
+    const partDeps: RunDispatchDeps = {
+      ...(deps.dispatchDeps ?? {}),
+      ...(extra ?? {}),
+      scheduler,
+      ...(deps.maxRunTokens !== undefined ? { maxRunTokens: deps.maxRunTokens } : {}),
+      ...(deps.fallback !== undefined ? { fallback: deps.fallback } : {}),
+      partLabel: { ...(extra?.partLabel ?? {}), name, worktree: config.repo_dir },
+    };
+    try {
+      const result = await runDispatch(config, partDeps);
+      if (!signal.aborted || result.ok) return result;
+      return { ...result, problems: [...result.problems, CANCEL_MESSAGE], stopReason: CANCEL_MESSAGE };
+    } catch (err) {
+      if (!signal.aborted) throw err;
+      return { ok: false, exitCode: ExitCode.RUN_CANCELLED, turns: [], halt: null, problems: [CANCEL_MESSAGE], warnings: [], stopReason: CANCEL_MESSAGE };
+    }
+  };
+
+  const runOne = async (part: PartsRunPart): Promise<PartOutcome> => {
+    const name = partName(input.phase, part.letter);
+    if (signal.aborted) return { letter: part.letter, name, state: "stopped", worktreePath: null, branch: null, runResult: null, reason: NOT_STARTED_MESSAGE };
+    try {
+      const out = await runCancelScope(signal, () =>
+        runPart(
+          {
+            repoDir: input.repoDir,
+            osaRunId: input.osaRunId,
+            phaseRunId: part.phaseRunId,
+            phase: input.phase,
+            letter: part.letter,
+            baseSha: input.baseSha,
+            baseConfig: input.baseConfig,
+            worktreeRoot: input.worktreeRoot,
+            ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
+            ...(input.installTimeoutMs !== undefined ? { installTimeoutMs: input.installTimeoutMs } : {}),
+            ...(part.files !== undefined ? { files: part.files } : {}),
+            ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
+          },
+          {
+            runDispatchFn: (config, extra) => dispatchPart(config, name, extra),
+            serializeWorktrees: serialize,
+            ...(deps.worktreeHooks !== undefined ? { worktreeHooks: deps.worktreeHooks } : {}),
+            ...(deps.events !== undefined ? { events: deps.events } : {}),
+          },
+        ),
+      );
+      const reason = out.reason ?? (out.state === "built" ? null : (out.runResult?.problems.join("; ") ?? null));
+      return { letter: part.letter, name, state: out.state, worktreePath: out.worktreePath, branch: out.branch, runResult: out.runResult, reason };
+    } catch (err) {
+      const made = await worktreeOf(input, name);
+      if (signal.aborted) return { letter: part.letter, name, state: "stopped", worktreePath: made?.path ?? null, branch: made?.branch ?? null, runResult: null, reason: CANCEL_MESSAGE };
+      return { letter: part.letter, name, state: "failed", worktreePath: made?.path ?? null, branch: made?.branch ?? null, runResult: null, reason: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  const parts = await Promise.all(input.parts.map((part) => runOne(part)));
+  const cap = deps.maxRunTokens ?? null;
+  const capReached = inner.capReached();
+  const tokens: PartsTokenReport = {
+    cap,
+    used: counts.used,
+    capReached,
+    overshootTurns: counts.overshootTurns,
+    overshootTokens: cap === null ? 0 : Math.max(0, counts.used - cap),
+    startedAfterCap: counts.startedAfterCap,
+  };
+
+  const halted = parts.some((p) => p.state !== "built");
+  const failed = parts.filter((p) => p.state === "failed");
+  const stopped = parts.filter((p) => p.state === "stopped");
+  const capStopped = cap === null ? [] : stopped.filter((p) => (p.runResult?.stopReason ?? "").includes(`token cap of ${String(cap)} was reached`));
+  const reasons: string[] = [];
+  if (capStopped.length > 0) reasons.push(`The token cap of ${String(cap)} was reached, so the run is halted and can be resumed.`);
+  if (stopped.length > 0 && signal.aborted) {
+    reasons.push(`The run was cancelled and ${String(stopped.length)} part(s) stopped. Everything built so far is kept, so the run can be resumed.`);
+  }
+  for (const part of stopped) {
+    if (capStopped.includes(part)) continue;
+    const own = part.runResult?.stopReason ?? part.reason ?? "the run halted";
+    if (own === CANCEL_MESSAGE || own === NOT_STARTED_MESSAGE) continue;
+    reasons.push(`Part ${part.name} stopped: ${clause(own)}.`);
+  }
+  if (tokens.overshootTokens > 0) {
+    reasons.push(`${String(tokens.overshootTurns)} turn(s) that were already running finished past the cap, by ${String(tokens.overshootTokens)} tokens.`);
+  }
+  if (tokens.startedAfterCap > 0) {
+    reasons.push(`${String(tokens.startedAfterCap)} turn(s) started after the cap was reached (startedAfterCap: ${String(tokens.startedAfterCap)}), which the check before a provider slot should prevent.`);
+  }
+  for (const part of failed) {
+    const where = part.worktreePath !== null ? `Its worktree ${part.worktreePath}${part.branch !== null ? ` (branch ${part.branch})` : ""} is kept` : "No worktree was created for it";
+    reasons.push(`Part ${part.name} failed: ${clause(part.reason ?? "no reason was recorded")}. ${where}; the other parts were not undone and nothing was merged.`);
+  }
+
+  return {
+    parts,
+    halted,
+    resumable: halted && failed.length === 0,
+    reason: reasons.length > 0 ? reasons.join(" ") : null,
+    tokens,
+  };
+}

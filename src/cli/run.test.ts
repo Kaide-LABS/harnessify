@@ -182,12 +182,13 @@ function draft(overrides: {
   readonly role?: "executor" | "reviewer";
   readonly artifactsRead?: readonly FileRef[];
   readonly artifactsWritten?: readonly FileRef[];
+  readonly turnIndex?: number;
 } = {}): HandoffRecord {
   return {
     schema_version: 1,
     run_id: RUN_ID,
     phase: 1,
-    turn_index: 0,
+    turn_index: overrides.turnIndex ?? 0,
     role: overrides.role ?? "executor",
     provider: "claude-code",
     model_tier: "high-volume-low-effort",
@@ -247,6 +248,36 @@ test("runRunCommand throws UsageError (exit 2, not RELAY_SCHEMA_INVALID's exit 4
         return true;
       },
     );
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runRunCommand refuses a config with builder_only or reviewer_only set (UsageError), and dispatches nothing", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = JSON.parse(validConfigJson(dir)) as Record<string, unknown>;
+    let calls = 0;
+    const deps: RunDispatchDeps = {
+      preflightFn: fakeHealthyPreflight,
+      runProcessFn: async () => {
+        calls += 1;
+        return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+      },
+    };
+    for (const flags of [{ builder_only: true }, { reviewer_only: true }, { builder_only: true, reviewer_only: true }]) {
+      const configPath = `${dir}/config.json`;
+      await writeFile(configPath, JSON.stringify({ ...base, ...flags }), "utf8");
+      await assert.rejects(
+        () => runRunCommand({ configPath, json: false }, deps),
+        (err: unknown) => {
+          assert.ok(err instanceof UsageError);
+          assert.match(err.message, /builder_only|reviewer_only/);
+          return true;
+        },
+      );
+    }
+    assert.equal(calls, 0);
   } finally {
     await cleanup(dir);
   }
@@ -561,6 +592,7 @@ test("runRunCommand dispatches a valid config and returns a RunReport whose exit
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
           draft({
+            turnIndex: 1,
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
           }),
@@ -575,6 +607,7 @@ test("runRunCommand dispatches a valid config and returns a RunReport whose exit
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 2, "reviewer", "claude-code"),
           draft({
+            turnIndex: 2,
             role: "reviewer",
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
@@ -654,6 +687,7 @@ test("runRunCommand (AC3) surfaces reviewerReviewedOwnWork as a non-empty RunRep
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
           draft({
+            turnIndex: 1,
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
           }),
@@ -664,6 +698,7 @@ test("runRunCommand (AC3) surfaces reviewerReviewedOwnWork as a non-empty RunRep
         await writeHandoffRecord(
           handoffPath(dir, RUN_ID, 1, 2, "reviewer", "codex-cli"),
           draft({
+            turnIndex: 2,
             role: "reviewer",
             artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
             artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],

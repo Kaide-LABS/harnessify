@@ -59,11 +59,20 @@ const DriveConfigShape = z.strictObject({
   /** The model of each seat, aligned with `executor_providers` (`null` = that provider's default). Absent = both default. */
   seat_models: z.tuple([z.string().min(1).nullable(), z.string().min(1).nullable()]).optional(),
   reviewer_provider: ProviderIdSchema.nullable().default(null),
+  /** The model for every executor turn, whichever seat writes it. Absent = that seat's model (`seat_models`). */
+  builder_model: z.string().min(1).optional(),
+  /** The model for the reviewer turn, whichever seat reviews. Absent = that seat's model (`seat_models`). */
+  reviewer_model: z.string().min(1).optional(),
   /** Same treatment as {@link RunConfig.role_pins} -- threaded unchanged into every phase's own
    * `RunConfig` by `buildPhaseRunConfig` (`src/dispatch/driver-loop.ts` §1.1). Implements
    * PHASE_7_SPEC.md §3.2. */
   role_pins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
-  turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(1_800_000),
+  /** Hard ceiling for one build turn. */
+  turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
+  /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
+  turn_stall_ms: z.number().int().min(1000).max(7_200_000).optional(),
+  /** The OSA run id whose `.osa/runs/<id>/build-turns.json` holds this build's turn ledger; absent = this phase's own `run_id`. */
+  ledger_run_id: z.uuid().optional(),
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   executor_prompt_path: RepoRelPath.optional(),
   reviewer_prompt_path: RepoRelPath.optional(),
@@ -74,6 +83,11 @@ const DriveConfigShape = z.strictObject({
   chat_log_gitignored: z.boolean().default(true),
   /** Pause cleanly after completing this phase (1-based), instead of dispatching the next one; absent means run to completion. The pause is enforced by `runDrive`'s orchestration, not the pure decision core. */
   stop_after_phase: z.number().int().min(1).optional(),
+  /** Threaded into every phase's `RunConfig.process_level` by `buildPhaseRunConfig`; absent means full. */
+  process_level: z.enum(["light", "full"]).optional(),
+  /** Threaded into every phase's `RunConfig` unchanged (see there). Absent = the next phase spec has two parts and needs no `Files:` lines. */
+  next_phase_single_part: z.literal(true).optional(),
+  next_phase_files_required: z.literal(true).optional(),
 });
 
 /**

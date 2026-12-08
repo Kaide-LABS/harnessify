@@ -201,17 +201,29 @@ async function assessAc1(
 /**
  * [DET, DECISION Phase 5] AC2 (clean, non-interactive completion) re-derivation: exactly 3 persisted
  * turns, every one reporting `status === "completed"`. A `"blocked"`/`"halted"` record means the run
- * stopped itself deliberately, distinguished in `detail` from a timeout/hang. Implements
- * PHASE_5_SPEC.md §6.2 step 4.
+ * stopped itself deliberately, distinguished in `detail` from a timeout/hang. The one exception: a first
+ * builder that ended `"blocked"` hands its unfinished items to the second builder, so the run is clean when
+ * the second builder and the reviewer completed. Implements PHASE_5_SPEC.md §6.2 step 4.
  */
 function assessAc2(records: readonly HandoffRecord[]): AcceptanceEvidence["ac2"] {
   const turnStatuses = records.map((r) => ({ turnIndex: r.turn_index, status: r.status }));
   const notCompleted = records.filter((r) => r.status !== "completed");
-  const satisfied = records.length === 3 && notCompleted.length === 0;
+  const [first, second, third] = records;
+  const firstBlockedBuilder =
+    records.length === 3 &&
+    first?.role === "executor" &&
+    first.status === "blocked" &&
+    second?.role === "executor" &&
+    second.status === "completed" &&
+    third?.role === "reviewer" &&
+    third.status === "completed";
+  const satisfied = records.length === 3 && (notCompleted.length === 0 || firstBlockedBuilder);
 
   let detail: string;
   if (records.length !== 3) {
     detail = `AC2 requires exactly 3 persisted turns; found ${String(records.length)}. ${AC2_SCOPE_NOTE}`;
+  } else if (firstBlockedBuilder) {
+    detail = `The first builder ended "blocked" and handed its unfinished items to the second builder, which completed, and the reviewer completed. ${AC2_SCOPE_NOTE}`;
   } else if (notCompleted.length > 0) {
     const names = notCompleted.map((r) => `turn ${String(r.turn_index)}: "${r.status}"`).join(", ");
     detail =

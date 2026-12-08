@@ -19,10 +19,13 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { gitVersion } from "./git.ts";
+import { resolveKiroCliPath } from "./kiro-cli-path.ts";
 
 const CLI_PROBE_TIMEOUT_MS = 15_000;
 /** The second, patient try of a `--version` probe that timed out (see {@link checkProviderCli}). */
 const CLI_VERSION_RETRY_TIMEOUT_MS = 60_000;
+/** The pause before the second try of an `opencode auth list` that said nothing about credentials (see {@link checkOpenCodeAuth}). */
+const OPENCODE_AUTH_RETRY_DELAY_MS = 2_000;
 
 /** Per-provider CLI version acceptance range (min inclusive, max exclusive). §2.3. */
 export const PROVIDER_VERSION_RANGES: Readonly<Record<ProviderId, { min: string; maxExclusive: string }>> = {
@@ -31,6 +34,7 @@ export const PROVIDER_VERSION_RANGES: Readonly<Record<ProviderId, { min: string;
   "antigravity-cli": { min: "1.1.20", maxExclusive: "2.0.0" },
   "opencode-cli": { min: "2.0.0", maxExclusive: "3.0.0" },
   "copilot-cli": { min: "0.0.1", maxExclusive: "1000.0.0" },
+  "kiro-cli": { min: "3.8.0", maxExclusive: "4.0.0" },
 };
 
 /**
@@ -128,7 +132,13 @@ const PROVIDER_COMMAND: Readonly<Record<ProviderId, string>> = {
   "antigravity-cli": "agy",
   "opencode-cli": "opencode",
   "copilot-cli": "copilot",
+  "kiro-cli": "kiro-cli",
 };
+
+/** The program to start for `id`: Kiro's is found from the environment (see resolveKiroCliPath); the others are fixed names. */
+function providerCommand(id: ProviderId): string {
+  return id === "kiro-cli" ? resolveKiroCliPath() : PROVIDER_COMMAND[id];
+}
 
 /**
  * One healthy provider is enough to run: OSA then separates author and reviewer by MODEL (src/domain/independence.ts) instead of by
@@ -351,6 +361,21 @@ export function parseOpenCodeAuthResult(result: RawInvocationResult): AuthProbeR
     : authProbeResult("unauthenticated", "no provider login stored in OpenCode");
 }
 
+/**
+ * Observes OpenCode's credential state with `opencode auth list`. The command once exited 1 and stopped a whole build, then passed a minute later, so an
+ * answer that says nothing about credentials (a non-zero exit, a timeout) is tried once more after a short pause before the state is reported as
+ * undetermined. An answer that is clear on the first try, signed in or signed out, is taken as it is and never retried.
+ * `run` and `retryDelayMs` are injectable for tests.
+ */
+export async function checkOpenCodeAuth(run: typeof runProcess = runProcess, retryDelayMs: number = OPENCODE_AUTH_RETRY_DELAY_MS): Promise<AuthProbeResult> {
+  const probe = async (): Promise<AuthProbeResult> => parseOpenCodeAuthResult(await run({ command: PROVIDER_COMMAND["opencode-cli"], args: ["auth", "list"], cwd: process.cwd(), timeoutMs: CLI_PROBE_TIMEOUT_MS }));
+  const first = await probe();
+  if (first.authState !== "indeterminate") return first;
+  if (retryDelayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, retryDelayMs));
+  const second = await probe();
+  return second.authState !== "indeterminate" ? second : authProbeResult("indeterminate", `${second.detail}, and again on a second try; credential state not observed`);
+}
+
 /** Pure: Copilot CLI's sign-in cannot be observed from outside; a token in the environment is the only conclusive sign. */
 export function interpretCopilotAuthInputs(env: Readonly<Record<string, string | undefined>>): AuthProbeResult {
   const named = ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"].find((k) => (env[k] ?? "") !== "");
@@ -368,7 +393,7 @@ async function observeCopilotAuth(env: Readonly<Record<string, string | undefine
  * `run` is injectable for tests; the signature stays `(id)` for every existing caller.
  */
 export async function checkProviderCli(id: ProviderId, run: typeof runProcess = runProcess): Promise<{ found: boolean; version: string | null }> {
-  const probe = (timeoutMs: number): ReturnType<typeof runProcess> => run({ command: PROVIDER_COMMAND[id], args: ["--version"], cwd: process.cwd(), timeoutMs });
+  const probe = (timeoutMs: number): ReturnType<typeof runProcess> => run({ command: providerCommand(id), args: ["--version"], cwd: process.cwd(), timeoutMs });
   let result = await probe(CLI_PROBE_TIMEOUT_MS);
   if (result.timedOut) result = await probe(CLI_VERSION_RETRY_TIMEOUT_MS);
   return parseProviderCliVersionResult(result);
@@ -400,17 +425,38 @@ export async function checkProviderAuth(id: ProviderId): Promise<AuthProbeResult
     }
     case "antigravity-cli":
       return observeAntigravityHeadlessAuth();
-    case "opencode-cli": {
-      const result = await runProcess({ command: PROVIDER_COMMAND[id], args: ["auth", "list"], cwd: process.cwd(), timeoutMs: CLI_PROBE_TIMEOUT_MS });
-      return parseOpenCodeAuthResult(result);
-    }
+    case "opencode-cli":
+      return checkOpenCodeAuth();
     case "copilot-cli":
       return observeCopilotAuth(process.env);
+    case "kiro-cli": {
+      const result = await runProcess({
+        command: providerCommand(id),
+        args: ["whoami"],
+        cwd: process.cwd(),
+        timeoutMs: CLI_PROBE_TIMEOUT_MS,
+      });
+      return parseKiroWhoamiResult(result);
+    }
     default:
       // Implements PHASE_11_SPEC.md §6.3. Keep a future identity from silently taking
       // another provider's credential path if this exhaustive dispatch is ever widened.
       throw new InternalError(`checkProviderAuth: unsupported provider "${String(id)}"`, { id });
   }
+}
+
+/**
+ * Pure interpretation of `kiro-cli whoami`: it prints "Logged in with ..." when signed in and "Not logged in" when not. Anything else (a timeout,
+ * or a run that gave no answer) says nothing about the login.
+ */
+export function parseKiroWhoamiResult(result: RawInvocationResult): AuthProbeResult {
+  if (result.timedOut) return authProbeResult("indeterminate", "whoami probe timed out; credential state not observed");
+  const text = `${result.stdout}\n${result.stderr}`;
+  // "Logged in with": found in kiro-cli.exe (byte search, Kiro CLI 3.8.0).
+  if (result.exitCode === 0 && /^\s*Logged in with\b/m.test(text)) return authProbeResult("authenticated", "authenticated");
+  // "Not logged in": found in kiro-cli.exe (byte search, Kiro CLI 3.8.0).
+  if (/\bNot logged in\b/i.test(text)) return authProbeResult("unauthenticated", "whoami reported not logged in");
+  return authProbeResult("indeterminate", `whoami exited ${String(result.exitCode)} without a sign-in answer; credential state not observed`);
 }
 
 const NOT_FOUND_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
@@ -419,6 +465,7 @@ const NOT_FOUND_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
   "antigravity-cli": "Antigravity CLI (`agy`) was not found on PATH. Install it yourself; osa never installs or signs in on your behalf.",
   "opencode-cli": "OpenCode (`opencode`) was not found on PATH. Install it yourself; osa never installs or signs in on your behalf.",
   "copilot-cli": "GitHub Copilot CLI (`copilot`) was not found on PATH. Install it yourself; osa never installs or signs in on your behalf.",
+  "kiro-cli": "Kiro CLI (`kiro-cli`) was not found on PATH or in its Windows install folder, and KIRO_CLI_PATH is not set. Install it yourself; osa never installs or signs in on your behalf.",
 };
 
 const AUTH_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
@@ -427,6 +474,7 @@ const AUTH_REMEDIATIONS: Readonly<Record<ProviderId, string>> = {
   "antigravity-cli": "Antigravity CLI is not authenticated via either recognized mode: headless Gemini API key mode (both the modelProvider setting and the GEMINI_API_KEY environment variable) or a cached Google account (subscription) OAuth session (observed from ~/.gemini/oauth_creds.json). Consult `agy --help` and provider documentation; osa only observes credential state.",
   "opencode-cli": "OpenCode has no stored provider login. Run `opencode auth login` yourself to add one (its free built-in models work without a login but are not recognised by osa's model classes); osa only observes credential state and never signs you in.",
   "copilot-cli": "GitHub Copilot CLI has no token in COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN. Sign in with `copilot` (its /login command) or set a fine-grained token with the \"Copilot Requests\" permission; osa only observes credential state and never signs you in.",
+  "kiro-cli": "Kiro CLI is not signed in. Run `kiro-cli --help` yourself to find its own sign-in flow, or set KIRO_API_KEY; osa only observes credential state and never signs you in.",
 };
 
 /**
@@ -442,6 +490,7 @@ const INDETERMINATE_AUTH_REMEDIATIONS: Readonly<Record<ProviderId, (detail: stri
   "antigravity-cli": (detail) => `Antigravity CLI credential state could NOT be determined (${detail}). This is not the same as being signed out; inspect its settings, ~/.gemini/oauth_creds.json, and \`agy --help\` yourself.`,
   "opencode-cli": (detail) => `OpenCode's credential state could NOT be determined (${detail}). This is not the same as being signed out; run \`opencode auth list\` yourself.`,
   "copilot-cli": (detail) => `GitHub Copilot CLI's sign-in state cannot be observed from outside (${detail}). This is not the same as being signed out: if \`copilot\` already works for you, set COPILOT_GITHUB_TOKEN so osa can see it, or run it once and use /login.`,
+  "kiro-cli": (detail) => `Kiro CLI's sign-in state could NOT be determined (${detail}). This is not the same as being signed out; run \`kiro-cli whoami\` yourself.`,
 };
 
 /**

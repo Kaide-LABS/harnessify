@@ -16,6 +16,7 @@ import type { Archetype } from "./roles.ts";
 import type { ModelTier } from "./tiers.ts";
 import type { FileRef, HandoffRecord } from "./relay.ts";
 import type { OsaError } from "./errors.ts";
+import type { TurnSession } from "./session.ts";
 import { isSafeRepoRelPath } from "../util/paths.ts";
 
 /**
@@ -34,7 +35,7 @@ const RepoRelPathLike = z
   .refine(isSafeRepoRelPath, "must be a safe, repo-relative POSIX path (no absolute path, no backslash separators, no upward traversal)");
 
 /** Provider identities OSA can drive. A run uses one or two of them (two seats; they may be the same provider on different models). */
-export const PROVIDER_IDS = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"] as const;
+export const PROVIDER_IDS = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli", "kiro-cli"] as const;
 
 /** A member of {@link PROVIDER_IDS}. */
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -77,6 +78,10 @@ export type RolePin = (typeof ROLE_PINS)[number];
 /** zod schema for {@link RolePin}. */
 export const RolePinSchema = z.enum(ROLE_PINS);
 
+/** Whether a part's second builder slot runs: never, only after a first turn that ended "blocked", or always. */
+export const SecondPass = z.enum(["never", "when-blocked", "always"]);
+export type SecondPass = z.infer<typeof SecondPass>;
+
 /**
  * Operator-supplied run configuration. Phase 1 defines and validates it; Phase 3's dispatch loop
  * is its only consumer.
@@ -89,6 +94,10 @@ const RunConfigShape = z.strictObject({
   /** The model of each seat, aligned with `executor_providers` (`null` = that provider's default). Absent = both default. */
   seat_models: z.tuple([z.string().min(1).nullable(), z.string().min(1).nullable()]).optional(),
   reviewer_provider: ProviderIdSchema.nullable().default(null),
+  /** The model for every executor turn, whichever seat writes it. Absent = that seat's model (`seat_models`). */
+  builder_model: z.string().min(1).optional(),
+  /** The model for the reviewer turn, whichever seat reviews. Absent = that seat's model (`seat_models`). */
+  reviewer_model: z.string().min(1).optional(),
   /**
    * Pins a provider exclusively to the executor role, exclusively to the reviewer role, or leaves it
    * unpinned (absent from this record -- today's default alternation, PRD §6.3). A sparse,
@@ -100,7 +109,31 @@ const RunConfigShape = z.strictObject({
    * Implements PHASE_7_SPEC.md §3.1.
    */
   role_pins: z.partialRecord(ProviderIdSchema, RolePinSchema).optional(),
-  turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(1_800_000),
+  /** `"light"` gives one executor and one reviewer turn (`planTurnSequence`); absent means full, today's three-slot process (PHASE_5_SPEC.md, B2). */
+  process_level: z.enum(["light", "full"]).optional(),
+  /** The NEXT phase has one builder turn, so the reviewer writes its spec as one part. Absent = two parts. */
+  next_phase_single_part: z.literal(true).optional(),
+  /** The NEXT phase may be built in parallel parts, so the reviewer's next spec must declare `Files:` or that the parts are not independent. */
+  next_phase_files_required: z.literal(true).optional(),
+  /**
+   * When `true`, the run plans builder turns only and no reviewer turn, in both full and light mode (`planTurnSequence`). Absent or `false` is
+   * today's plan. The SW5 part runner sets it on every part (`src/dispatch/parts-run.ts`).
+   */
+  builder_only: z.boolean().optional(),
+  /**
+   * The turn plan of ONE part of a phase built in parts: which part it is (0 = A) and whether it gets a second builder turn. Set by the SW5 part
+   * runner only; valid only with `builder_only` and not on a light run (`planTurnSequence`).
+   */
+  part_plan: z.strictObject({ letter_index: z.number().int().min(0).max(3), second_pass: SecondPass }).optional(),
+  /**
+   * When `true`, the run plans the reviewer turn only: the combined review of SW5's parts (`src/dispatch/parts-review.ts`). It needs a combine
+   * record (`RunDispatchDeps.combineSeed`). Absent or `false` is today's plan. Cannot be combined with `builder_only`.
+   */
+  reviewer_only: z.boolean().optional(),
+  /** Hard ceiling for one build turn. */
+  turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
+  /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
+  turn_stall_ms: z.number().int().min(1000).max(7_200_000).optional(),
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   /** Which loopr phase this run dispatches (PHASE_3_SPEC.md §1.3). */
   phase: z.number().int().min(1),
@@ -158,6 +191,8 @@ const RunConfigShape = z.strictObject({
    * Implements PHASE_10_SPEC.md §3.7.
    */
   chat_log_gitignored: z.boolean().default(true),
+  /** The OSA run id whose `.osa/runs/<id>/build-turns.json` holds this build's turn ledger; absent = this phase's own `run_id`. */
+  ledger_run_id: z.uuid().optional(),
 });
 
 /**
@@ -203,6 +238,12 @@ export const RunConfig = RunConfigShape.refine(
 ).refine(
   (c) => c.role_pins === undefined || Object.keys(c.role_pins).every((p) => (c.executor_providers as readonly string[]).includes(p)),
   { message: "role_pins may only name providers listed in executor_providers -- pinning a role to a provider this run does not activate has no effect and would silently mislead (RP6)", path: ["role_pins"] },
+).refine(
+  (c) => !(c.builder_only === true && c.reviewer_only === true),
+  { message: "builder_only and reviewer_only cannot both be true -- a run plans builder turns or the reviewer turn, not both", path: ["reviewer_only"] },
+).refine(
+  (c) => c.part_plan === undefined || (c.builder_only === true && c.process_level !== "light"),
+  { message: "part_plan is valid only on a builder_only run that is not light", path: ["part_plan"] },
 );
 
 /** The inferred type of {@link RunConfig}. */
@@ -261,6 +302,23 @@ export interface TurnRequest {
    * §3.8.
    */
   readonly chatLogGitignored: boolean;
+  /**
+   * Build-turn activity monitoring (stall window and poll interval); `timeoutMs` is then the hard ceiling. Absent = the fixed-timeout path.
+   * A ProviderAdapter must never read this field.
+   */
+  readonly monitor?: TurnMonitor;
+  /**
+   * The provider conversation this turn uses. Present only for providers whose SESSION_SUPPORT kind is caller-chosen. Adapters read it to
+   * build their session argv; an adapter whose support is none ignores it.
+   */
+  readonly session?: TurnSession;
+  /**
+   * Resumed turns only: the commit the turn first started from (the previous turn's `head_after`, or the phase's first `head_before`). The record is
+   * then reconciled from here instead of from the HEAD at spawn, so commits a cut-off attempt already made count as this turn's work (its
+   * `artifacts_read` are hashed here, `commits` run from here). Absent = reconcile from HEAD at spawn, as for every ordinary turn. Set only when
+   * those commits were shown to belong to the turn or a person accepted them (`src/dispatch/cut-off-work.ts`). A ProviderAdapter must never read it.
+   */
+  readonly reconcileFrom?: string;
 }
 
 /** The raw result of spawning a child process, before any provider-specific interpretation. */
@@ -271,6 +329,42 @@ export interface RawInvocationResult {
   readonly stderr: string;
   readonly durationMs: number;
   readonly timedOut: boolean;
+  /** Present only when the activity watchdog stopped the process; `timedOut` is then `true` as well. */
+  readonly stop?: ProcessStop;
+}
+
+/** The kinds of sign of life the build-turn watchdog recognises. */
+export const ACTIVITY_KINDS = ["output", "file_change", "commit", "session_log", "child_process"] as const;
+/** A member of {@link ACTIVITY_KINDS}. */
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+/** One sign of life. `at` is epoch ms (Date.now() clock). */
+export interface ActivityEvent {
+  readonly kind: ActivityKind;
+  readonly at: number;
+  readonly detail: string;
+}
+/** Why and when the activity watchdog stopped a process. */
+export interface ProcessStop {
+  readonly reason: "stall" | "ceiling";
+  /** Epoch ms of the (first) spawn. */
+  readonly startedAt: number;
+  /** Epoch ms the stop was decided. */
+  readonly stoppedAt: number;
+  readonly stallMs: number;
+  readonly ceilingMs: number;
+  /** `null` = no sign of life since spawn. */
+  readonly lastActivity: ActivityEvent | null;
+  /** At most 3 distinct probe error texts. */
+  readonly probeErrors: readonly string[];
+  /** Set when the silence reached the stall window but no stall was declared because the process-table check could not run (so OSA could not tell whether a child was working); only the ceiling then stopped the turn. */
+  readonly stallHeldBack?: true;
+  /** At most 3 remarks from the probes (for example that no provider session log was found); absent when there are none. */
+  readonly notes?: readonly string[];
+}
+/** Build-turn monitoring parameters; the hard ceiling is TurnRequest.timeoutMs. */
+export interface TurnMonitor {
+  readonly stallMs: number;
+  readonly pollMs: number;
 }
 
 /** The result of interpreting a turn: either a valid handoff record, or a modelled failure. */

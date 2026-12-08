@@ -29,6 +29,10 @@ import type { ProviderId, RawInvocationResult, TurnOutcome, TurnRequest } from "
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import type { TextCapabilities, TextCapableAdapter, TextOutcome, TextRequest } from "../ports/text-provider.ts";
 import { buildProviderPreflightReport } from "../verify/preflight.ts";
+import { SESSION_SUPPORT } from "./session-support.ts";
+
+/** Claude Code's text for a `--resume`/`--session-id` it will not use; a failed turn carrying it gets `details.sessionRejected`. */
+const CLAUDE_SESSION_REJECTED = /No conversation found with session ID/i;
 
 /**
  * `claude --effort` accepted values. [VERIFIED-LOCAL] against the installed binary's own
@@ -113,6 +117,10 @@ export class ClaudeCodeAdapter implements ProviderAdapter, TextCapableAdapter {
     if (req.modelOverride !== null) {
       args.push("--model", req.modelOverride);
     }
+    if (req.session !== undefined) {
+      const support = SESSION_SUPPORT["claude-code"];
+      args.push((req.session.mode === "create" ? support.createFlag : support.reopenFlag) as string, req.session.id);
+    }
     return {
       command: "claude",
       args,
@@ -151,6 +159,7 @@ export class ClaudeCodeAdapter implements ProviderAdapter, TextCapableAdapter {
           exitCode: raw.exitCode,
           signal: raw.signal,
           stderrExcerpt: raw.stderr.slice(0, 2000),
+          ...(CLAUDE_SESSION_REJECTED.test(raw.stderr) || CLAUDE_SESSION_REJECTED.test(raw.stdout) ? { sessionRejected: true } : {}),
         }),
       };
     }

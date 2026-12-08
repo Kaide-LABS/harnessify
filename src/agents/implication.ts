@@ -9,6 +9,7 @@ import type { ProviderId } from "../domain/run.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import type { EventSink } from "../osa/events.ts";
 import { extractJsonObject } from "../osa/intake.ts";
+import { oneLine } from "../osa/spec-risky.ts";
 
 export const IMPLICATION_AREAS = ["data", "security", "performance", "maintenance", "cost", "user-impact"] as const;
 export const IMPLICATION_ACTIONS = ["acceptance-criterion", "out-of-scope", "note"] as const;
@@ -97,9 +98,9 @@ export function applyImplications(specMd: string, consequences: readonly Consequ
   const notes = consequences.filter((c) => c.action === "note");
   if (consequences.length === 0) return { specMd, acceptanceAdded: 0, outOfScopeAdded: 0 };
   const L = ["## Implications", "", "Second-order consequences found by an independent review of this spec. This section only adds to the spec; the locked PRD is unchanged.", ""];
-  if (criteria.length > 0) L.push("### Additional acceptance criteria", "", ...criteria.map((c, i) => `S${String(i + 1)}. ${c.text} _(${c.area}: ${c.consequence})_`), "");
-  if (outOfScope.length > 0) L.push("### Explicitly out of scope", "", ...outOfScope.map((c) => `- ${c.text} _(${c.area})_`), "");
-  if (notes.length > 0) L.push("### Noted, no action", "", ...notes.map((c) => `- ${c.text} _(${c.area})_`), "");
+  if (criteria.length > 0) L.push("### Additional acceptance criteria", "", ...criteria.map((c, i) => `S${String(i + 1)}. ${oneLine(c.text)} _(${c.area}: ${oneLine(c.consequence)})_`), "");
+  if (outOfScope.length > 0) L.push("### Explicitly out of scope", "", ...outOfScope.map((c) => `- ${oneLine(c.text)} _(${c.area})_`), "");
+  if (notes.length > 0) L.push("### Noted, no action", "", ...notes.map((c) => `- ${oneLine(c.text)} _(${c.area})_`), "");
   return { specMd: `${specMd.trimEnd()}\n\n${L.join("\n").trimEnd()}\n`, acceptanceAdded: criteria.length, outOfScopeAdded: outOfScope.length };
 }
 

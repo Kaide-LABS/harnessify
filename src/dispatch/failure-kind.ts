@@ -5,9 +5,47 @@
 // not rate limits, and calling them that sends the operator off to wait for something that will never clear.
 
 import type { OsaError } from "../domain/errors.ts";
-import type { ProviderId, RawInvocationResult } from "../domain/run.ts";
+import type { ActivityKind, ProcessStop, ProviderId, RawInvocationResult } from "../domain/run.ts";
 
-export type FailureKind = "timeout" | "cli_missing" | "auth" | "rate_limit" | "malformed_output" | "nonzero_exit";
+export type FailureKind = "timeout" | "stalled" | "ceiling" | "cli_missing" | "auth" | "network" | "rate_limit" | "malformed_output" | "nonzero_exit";
+
+/** `999 ms`, `42s`, `10m 0s`, `2h 0m 0s`: leading zero units are left out. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${String(Math.round(ms))} ms`;
+  if (ms < 60_000) return `${String(Math.round(ms / 1000))}s`;
+  const total = Math.round(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${String(h)}h ${String(m)}m ${String(s)}s` : `${String(m)}m ${String(s)}s`;
+}
+
+/** Plain names of the signs of life, for the stop message. */
+export const ACTIVITY_KIND_LABELS: Readonly<Record<ActivityKind, string>> = {
+  output: "process output",
+  file_change: "file change in the repository",
+  commit: "new commit",
+  session_log: "provider session log growth",
+  child_process: "running child process",
+};
+
+/** The plain message for a turn the activity watchdog stopped: stalled or hit the ceiling, plus the last sign of life and its time. */
+export function describeStop(stop: ProcessStop): string {
+  const last = stop.lastActivity;
+  const clause =
+    last === null
+      ? `Last sign of life: none since the turn started at ${new Date(stop.startedAt).toISOString()}.`
+      : `Last sign of life: ${ACTIVITY_KIND_LABELS[last.kind]} (${last.detail}) at ${new Date(last.at).toISOString()}.`;
+  const lastAt = last?.at ?? stop.startedAt;
+  const head =
+    stop.reason === "stall"
+      ? `The build turn stalled: no sign of life for ${formatDuration(stop.stoppedAt - lastAt)} (stall window ${formatDuration(stop.stallMs)}), so it was stopped. `
+      : `The build turn hit the hard ceiling of ${formatDuration(stop.ceilingMs)} (providers.turnTimeoutMs) and was stopped. `;
+  const held = stop.stallHeldBack === true ? " The check for running processes could not run, so OSA could not tell whether the turn was still working and did not declare a stall; only the hard ceiling stopped it." : "";
+  const errors = stop.probeErrors.length > 0 ? ` Some activity checks could not run: ${stop.probeErrors.join("; ")}.` : "";
+  const notes = stop.notes !== undefined && stop.notes.length > 0 ? ` Notes: ${stop.notes.join("; ")}.` : "";
+  return `${head}${clause}${held}${errors}${notes}`;
+}
 
 export interface Classified {
   readonly kind: FailureKind;
@@ -28,6 +66,22 @@ const AUTH_TEXT = [
   /\bno credentials\b|\bmissing credentials\b|\bnot authenticated\b/i,
   /\bdoes not have access\b/i,
 ];
+// A dropped connection or a provider-side outage (local DNS/Wi-Fi hiccup, 502/503/504 from the provider's gateway). These clear on their own, so
+// the turn loop waits and tries the same turn again instead of ending the run. Only applied to a NON-ZERO exit: an exit-0 reply that merely
+// mentions one of these words is not a network failure. Checked before RATE_TEXT so an outage whose output happens to contain the words "rate
+// limiting" (e.g. echoed from the prompt) is not reported as a rate limit.
+const NETWORK_TEXT = [
+  /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENETDOWN|EPIPE)\b/,
+  /\bgetaddrinfo\b/i,
+  /\bsocket hang up\b/i,
+  /\bfetch failed\b/i,
+  /\bnetwork (?:is )?(?:error|unreachable|down)\b|\bnetwork connection (?:was )?(?:lost|reset)\b|\bno internet\b/i,
+  /\bconnection (?:was )?(?:reset|refused|closed|lost|timed out)\b|\bconnect(?:ion)? timeout\b/i,
+  /\b50[234]\b[^\n]{0,40}\b(?:bad gateway|service unavailable|gateway time-?out)\b|\b(?:bad gateway|service unavailable|gateway time-?out)\b/i,
+  /\bReconnecting\.\.\./,
+  /\bstream (?:disconnected|closed|ended) before\b/i,
+  /\bworkspace routing discovery failed\b|\bFalling back from WebSockets\b/i,
+];
 const RATE_TEXT = [
   /\b429\b[^\n]{0,60}\b(?:too many|rate|limit|requests|quota)\b/i,
   /\btoo many requests\b/i,
@@ -37,10 +91,29 @@ const RATE_TEXT = [
   /\b529\b[^\n]{0,40}\boverloaded\b|\boverloaded(?:_error)?\b/i,
   /\b(?:requests|tokens) per (?:minute|day|hour)\b/i,
   /\bcapacity (?:limit|reached)\b/i,
+  // Kiro CLI: "The model you've selected is temporarily unavailable. Please use '/model' ..." (found in kiro-cli.exe, 3.8.0).
+  /\bmodel you've selected is temporarily unavailable\b/i,
+];
+// Usage-limit MESSAGES from the provider tools ("You've hit your limit", "Weekly limit reached", "usage_limit_reached"). Each needs the
+// limit-message phrasing, so ordinary prose such as "the daily limit was reached" or "add a daily limit" does not match. Checked on stderr
+// always. On stdout only when the process did not exit 0, and only its last LIMIT_STDOUT_TAIL characters, where a provider prints its error:
+// the agent's own work earlier in stdout (code, a quoted spec line) can carry these words. Stdout of a clean run is never checked.
+const LIMIT_STDOUT_TAIL = 600;
+const LIMIT_MESSAGE_TEXT = [
+  /\b(?:hit|reached) your (?:[\w-]+ ){0,2}limit\b/i,
+  /\b(?:usage|daily|weekly|monthly|hourly|session|\d+-hour) limit reached\b/i,
+  /usage_limit_(?:reached|exceeded)\b/i,
+  // Kiro CLI: "The monthly usage limit has been reached" (found in kiro-cli.exe, 3.8.0).
+  /\bmonthly usage limit has been reached\b/i,
 ];
 
-/** Classifies a failed provider process. Pure. `malformed` = the adapter judged an exit-0 reply unusable. */
-export function classifyFailure(raw: RawInvocationResult, opts: { readonly malformed?: boolean } = {}): Classified {
+/**
+ * Classifies a failed provider process. Pure. `malformed` = the adapter judged an exit-0 reply unusable. `failedRun` = the adapter read a
+ * finished run that did not succeed, though the process exited 0: its limit and sign-in words are then read as on a non-zero exit (stderr, and
+ * stdout's last LIMIT_STDOUT_TAIL characters).
+ */
+export function classifyFailure(raw: RawInvocationResult, opts: { readonly malformed?: boolean; readonly failedRun?: boolean } = {}): Classified {
+  if (raw.stop !== undefined) return { kind: raw.stop.reason === "stall" ? "stalled" : "ceiling", plain: describeStop(raw.stop) };
   if (raw.timedOut) return { kind: "timeout", plain: "The AI provider took too long to answer and was stopped." };
   const text = `${raw.stderr}\n${raw.stdout.slice(0, 4000)}`;
   if ((raw.exitCode === null && raw.signal === null) || raw.exitCode === 127 || raw.exitCode === 9009 || (raw.exitCode !== 0 && CLI_MISSING_TEXT.test(raw.stderr))) {
@@ -49,10 +122,15 @@ export function classifyFailure(raw: RawInvocationResult, opts: { readonly malfo
     }
     return { kind: "cli_missing", plain: "The AI tool isn't installed on this computer, or it could not be started." };
   }
-  if (AUTH_TEXT.some((re) => re.test(text))) {
+  const failedRunTail = opts.failedRun === true ? `\n${raw.stdout.slice(-LIMIT_STDOUT_TAIL)}` : "";
+  if (AUTH_TEXT.some((re) => re.test(text + failedRunTail))) {
     return { kind: "auth", plain: "The AI provider isn't signed in on this computer, or its sign-in expired. Sign in with the provider's own app, then run again." };
   }
-  if (RATE_TEXT.some((re) => re.test(text))) {
+  if (raw.exitCode !== 0 && NETWORK_TEXT.some((re) => re.test(text))) {
+    return { kind: "network", plain: "The AI provider could not be reached (a network drop or a provider-side outage). It usually clears within minutes." };
+  }
+  const limitText = raw.exitCode === 0 && opts.failedRun !== true ? raw.stderr : `${raw.stderr}\n${raw.stdout.slice(-LIMIT_STDOUT_TAIL)}`;
+  if (RATE_TEXT.some((re) => re.test(text)) || LIMIT_MESSAGE_TEXT.some((re) => re.test(limitText))) {
     return { kind: "rate_limit", plain: "The AI provider is limiting requests right now (a usage limit, or it is busy). Wait a while, then run again." };
   }
   if (opts.malformed === true || (raw.exitCode === 0 && text.trim() !== "")) {
@@ -67,7 +145,13 @@ export function classifyFailure(raw: RawInvocationResult, opts: { readonly malfo
  * `instanceof` checks are unchanged). The message names the provider.
  */
 export function labelFailure(provider: ProviderId, original: OsaError, raw: RawInvocationResult): OsaError {
-  const c = classifyFailure(raw, { malformed: raw.exitCode === 0 && !raw.timedOut });
+  const failedRun = provider === "kiro-cli" && raw.exitCode === 0 && original.details["status"] !== undefined;
+  const c = classifyFailure(raw, { malformed: raw.exitCode === 0 && !raw.timedOut, failedRun });
   const Ctor = original.constructor as new (message: string, details?: Record<string, unknown>) => OsaError;
-  return new Ctor(`${provider}: ${c.plain}`, { ...original.details, failureKind: c.kind, original: original.message });
+  return new Ctor(`${provider}: ${c.plain}`, {
+    ...original.details,
+    failureKind: c.kind,
+    original: original.message,
+    ...(raw.stop !== undefined ? { stop: raw.stop } : {}),
+  });
 }

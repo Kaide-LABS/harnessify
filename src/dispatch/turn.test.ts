@@ -12,7 +12,7 @@ import { writeHandoffRecord } from "../domain/relay.ts";
 import type { RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
-import { sha256File } from "../util/hash.ts";
+import { sha256File, sha256String } from "../util/hash.ts";
 import { handoffPath } from "../util/paths.ts";
 import { ATTRIBUTION_PATTERNS, checkCommitNeutrality } from "../verify/commits.ts";
 import { changedPaths, commitMessages } from "../verify/git.ts";
@@ -194,6 +194,62 @@ test("runTurn: happy path reconciles and persists the record, overwriting the ag
     assert.equal(result.record?.repo.head_before, artifacts.head);
     assert.notEqual(result.record?.repo.head_after, "2".repeat(40));
     assert.deepStrictEqual(result.record?.spec_ref, req.specRef);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+// SW5 gate bug: in a swarm each part has its own phase run id, and a builder copied the MAIN OSA run id into its own handoff record. OSA's own
+// facts about the turn (run id, phase, turn index, role) are authoritative: the stored record carries the request's values and the difference is a warning.
+test("runTurn: an agent draft with a wrong run_id, phase, turn_index and role is stored with the request's values and each difference is a warning", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const mainRunId = "11111111-2222-4333-8444-555555555555";
+
+    const fakeRunProcess: typeof runProcess = async () => {
+      await commitFile(dir, "foo.txt", "v1\n", "agent's turn");
+      const draft = draftFor(req, { branch: "x", head_before: "1".repeat(40), head_after: "2".repeat(40), commits: ["2".repeat(40)] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] });
+      await writeHandoffRecord(path, { ...draft, run_id: mainRunId, phase: 7, turn_index: 3, role: "reviewer" });
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.equal(result.record?.run_id, req.runId);
+    assert.equal(result.record?.phase, req.phase);
+    assert.equal(result.record?.turn_index, req.turnIndex);
+    assert.equal(result.record?.role, req.archetype);
+    const onDisk = JSON.parse(await readFile(path, "utf8")) as { run_id: string; phase: number; turn_index: number; role: string };
+    assert.deepStrictEqual([onDisk.run_id, onDisk.phase, onDisk.turn_index, onDisk.role], [req.runId, req.phase, req.turnIndex, req.archetype]);
+    for (const field of ["run_id", "phase", "turn_index", "role"]) {
+      assert.ok(result.chatLogWarnings.some((w) => w.includes(field)), `a warning names ${field}: ${JSON.stringify(result.chatLogWarnings)}`);
+    }
+    assert.ok(result.chatLogWarnings.some((w) => w.includes(mainRunId) && w.includes(req.runId)), "the run id warning shows both values");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: a draft whose identity fields are right is stored unchanged and adds no warning", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const fakeRunProcess: typeof runProcess = async () => {
+      await commitFile(dir, "foo.txt", "v1\n", "agent's turn");
+      await writeHandoffRecord(path, draftFor(req, { branch: "x", head_before: "1".repeat(40), head_after: "2".repeat(40), commits: [] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] }));
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.deepStrictEqual(result.chatLogWarnings, []);
+    assert.equal(result.record?.run_id, req.runId);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -819,6 +875,121 @@ test("runTurn: the fallback runs unconditionally -- a turn reporting status bloc
     assert.equal(result.record?.status, "blocked");
     assert.equal(result.record?.repo.commits.length, 1);
     assert.ok((await changedPaths(dir, commit0, result.record?.repo.head_after ?? "")).includes("partial.txt"));
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+// ---- audit turns (a later executor turn that finds nothing left to change) ----
+
+test("runTurn: a LATER executor turn that finds nothing to change and reports completed gets an explicit empty audit-pass commit instead of failing R3", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir, turnIndex: 1 });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const fakeRunProcess: typeof runProcess = async () => {
+      await writeHandoffRecord(path, draftFor(req, { branch: "main", head_before: artifacts.head, head_after: artifacts.head, commits: [] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] }));
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true, "the audit turn is accepted");
+    assert.equal(result.record?.status, "completed");
+    assert.equal(result.record?.repo.commits.length, 1, "exactly the empty marker commit");
+    assert.notEqual((await git(dir, ["rev-parse", "HEAD"])).trim(), artifacts.head);
+    assert.deepEqual(await changedPaths(dir, artifacts.head, "HEAD"), [], "the marker changes no file");
+    const message = (await commitMessages(dir, result.record?.repo.commits ?? []))[0] ?? "";
+    assert.match(message, /found nothing left to change/);
+    assert.match(message, /turn-index: 1/);
+    assert.equal((await checkCommitNeutrality(dir, result.record?.repo.commits ?? [])).clean, true, "the marker carries no AI attribution");
+    assert.match(result.record?.work_done ?? "", /empty audit-pass commit/);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: the audit marker is NOT given to the FIRST executor turn, a reviewer turn, a non-completed turn, or a turn that changed files or committed itself", async () => {
+  // turnIndex 0: still refused (a phase cannot be completed with no work at all) -- also covered by the older idle-turn test.
+  for (const variant of ["reviewer", "blocked"] as const) {
+    const dir = await freshRepo();
+    try {
+      await commitFile(dir, "foo.txt", "v0\n", "initial");
+      const artifacts = await writeLooprArtifacts(dir);
+      const req = baseReq({ repoDir: dir, turnIndex: 2, archetype: variant === "reviewer" ? "reviewer" : "executor" });
+      const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+      const fakeRunProcess: typeof runProcess = async () => {
+        const d = draftFor(req, { branch: "main", head_before: artifacts.head, head_after: artifacts.head, commits: [] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] });
+        await writeHandoffRecord(path, variant === "blocked" ? { ...d, status: "blocked" } : { ...d, role: "reviewer" });
+        return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+      };
+      const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+      assert.equal((await git(dir, ["rev-parse", "HEAD"])).trim(), artifacts.head, `${variant}: no commit was manufactured`);
+      if (variant === "reviewer") assert.equal(result.outcome.ok, false, "a reviewer turn with no commit is still refused");
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  }
+  // a later executor turn that really changed a file: the normal fallback commit, not an empty marker
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir, turnIndex: 1 });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const fakeRunProcess: typeof runProcess = async () => {
+      await writeFile(`${dir}/new.txt`, "real work\n", "utf8");
+      await writeHandoffRecord(path, draftFor(req, { branch: "main", head_before: artifacts.head, head_after: artifacts.head, commits: [] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] }));
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.equal(result.record?.repo.commits.length, 1, "one commit: the fallback capture only");
+    assert.deepEqual(await changedPaths(dir, artifacts.head, "HEAD"), ["new.txt"], "that commit carries the real file, so it is not an empty marker");
+    assert.doesNotMatch(result.record?.work_done ?? "", /audit-pass/);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: reconcileFrom starts the record where the turn first started: commits since then count, artifacts_read is hashed there, and no audit marker is made", async () => {
+  const dir = await freshRepo();
+  try {
+    const artifacts = await writeLooprArtifacts(dir);
+    const started = await commitFile(dir, "foo.txt", "v0\n", "where the turn first started");
+    // The cut-off attempt had already committed an edit to foo.txt, which the previous turn's record would list in artifacts_written.
+    await commitFile(dir, "foo.txt", "v1 by the cut-off attempt\n", "cut-off attempt");
+    const cutOffHead = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    const req = baseReq({ repoDir: dir, turnIndex: 2, reconcileFrom: started });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const fooAtStart = { path: "foo.txt", sha256: sha256String("v0\n") };
+    const fakeRunProcess: typeof runProcess = async () => {
+      await writeHandoffRecord(path, draftFor(req, { branch: "x", head_before: "1".repeat(40), head_after: "2".repeat(40), commits: ["2".repeat(40)] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, fooAtStart] }));
+      return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.equal(result.record?.repo.head_before, started);
+    assert.deepStrictEqual(result.record?.repo.commits, [cutOffHead], "the cut-off attempt's commit is the turn's, and no empty audit commit was added");
+    assert.deepStrictEqual(result.record?.artifacts_read.find((r) => r.path === "foo.txt"), fooAtStart, "hashed as the previous turn left it, not after the cut-off commit");
+    assert.equal((await git(dir, ["rev-parse", "HEAD"])).trim(), cutOffHead);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("runTurn: a reconcileFrom that is not in HEAD's history is refused before any provider is spawned", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const req = baseReq({ repoDir: dir, reconcileFrom: "f".repeat(40) });
+    let spawned = false;
+    const fakeRunProcess: typeof runProcess = () => {
+      spawned = true;
+      return Promise.resolve({ exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false });
+    };
+    await assert.rejects(runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess }), (err: unknown) => err instanceof Error);
+    assert.equal(spawned, false);
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

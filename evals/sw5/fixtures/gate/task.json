@@ -1,0 +1,21 @@
+{
+  "id": "gate",
+  "title": "Two small helpers: slugify and clamp",
+  "prompt": "Add a slugify helper and a clamp helper to this TypeScript project, each with node:test tests. The test command is `node --test`.",
+  "parts": [
+    {
+      "letter": "A",
+      "title": "slugify",
+      "description": "Add `export function slugify(text: string): string` in src/slug.ts. It lower-cases the text, replaces every run of characters that are not a-z or 0-9 with a single '-', and removes leading and trailing '-'. Add src/slug.test.ts with node:test tests for it.",
+      "criterion": "slugify(\"  Hello, World! \") returns \"hello-world\", and slugify(\"--\") returns \"\".",
+      "files": ["src/slug.ts", "src/slug.test.ts"]
+    },
+    {
+      "letter": "B",
+      "title": "clamp",
+      "description": "Add `export function clamp(value: number, min: number, max: number): number` in src/clamp.ts. It returns min when value is below min, max when value is above max, and value otherwise. It throws a RangeError when min is greater than max. Add src/clamp.test.ts with node:test tests for it.",
+      "criterion": "clamp(5, 0, 3) returns 3, clamp(-1, 0, 3) returns 0, and clamp(1, 3, 0) throws a RangeError.",
+      "files": ["src/clamp.ts", "src/clamp.test.ts"]
+    }
+  ]
+}

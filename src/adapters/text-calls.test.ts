@@ -131,3 +131,24 @@ test("makeTextCall refuses a web-search request on a provider without web search
   assert.match(r.outcome.failure?.message ?? "", /no built-in web search/);
   assert.equal(spawned, false);
 });
+
+test("kiro-cli text call: runs in an EMPTY scratch folder (never the repository), with no tools trusted, and the folder is removed afterwards", async () => {
+  const { readdirSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  let seen: { cwd: string; entries: string[]; args: readonly string[] } | null = null;
+  const call = makeTextCall({
+    runProcessFn: (o) => {
+      seen = { cwd: o.cwd, entries: readdirSync(o.cwd), args: o.args };
+      return Promise.resolve(raw({ stdout: [JSON.stringify({ type: "runFinished", data: { status: "success", finalText: "pong", finalTextTruncated: false } })].join("\n") }));
+    },
+  });
+  const r = await call("kiro-cli", req({ cwd: "/repo" }), "unit-test");
+  assert.equal(r.outcome.text, "pong");
+  assert.ok(seen !== null);
+  const spawned = seen as { cwd: string; entries: string[]; args: readonly string[] };
+  assert.notEqual(spawned.cwd, "/repo", "a text call never runs in the repository");
+  assert.ok(spawned.cwd.startsWith(tmpdir()), spawned.cwd);
+  assert.deepEqual(spawned.entries, []);
+  assert.ok(spawned.args.includes("--trust-tools="));
+  assert.equal(existsSync(spawned.cwd), false, "the scratch folder is removed after the call");
+});

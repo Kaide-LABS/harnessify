@@ -6,20 +6,46 @@
 // whole pipeline is testable with fakes and no provider CLI.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, PrdLockViolationError, UsageError } from "../domain/errors.ts";
-import type { BabyPrd } from "../domain/intake.ts";
-import type { OsaConfig } from "../domain/osa-config.ts";
+import type { BabyPrd, ProcessAssessment } from "../domain/intake.ts";
+import { OsaConfig, resolvePool } from "../domain/osa-config.ts";
+import type { SeatChoice } from "../domain/osa-config.ts";
+import { createScheduler } from "../dispatch/scheduler.ts";
+import type { Scheduler } from "../dispatch/scheduler.ts";
+import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, switchLevelAtGate, writeProcessLevel } from "./process-level.ts";
+import type { LevelRequest, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
+import { buildLightRiskCheck, guardedRiskCheck, recordedRiskStop } from "./light-risk-check.ts";
+import type { PhaseRiskCheck } from "../dispatch/risk-check-types.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { makeTextCall } from "../dispatch/text-call.ts";
-import { commitPaths, revParse } from "../verify/git.ts";
+import { commitPaths, commitSummaries, gitVersion, isAncestor, revParse } from "../verify/git.ts";
+import { packageRoot, type BuildStamp } from "../verify/build-stamp.ts";
+import { cpus } from "node:os";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { NO_EXPLICIT_KEYS, applyFeatureFlags, describeFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
-import { repoRelToAbs } from "../util/paths.ts";
+import { agentTestReportPath, combinePath, repoRelToAbs } from "../util/paths.ts";
+import { readTurnLedger } from "../dispatch/turn-ledger.ts";
+import { readPartsIndex } from "../dispatch/parts-index.ts";
+import { runDispatch } from "../dispatch/run-loop.ts";
+import type { RunDispatchDeps, RunResult } from "../dispatch/run-loop.ts";
+import { readHandoffRecord } from "../domain/relay.ts";
+import { repositoryHasSubmodules, resolveWorktreeRoot, type RootResolution } from "../verify/worktree.ts";
+import { GATE_NOT_PASSED, checkParallelGate, runningBuildStamp } from "./parallel-gate.ts";
+import type { ParallelGateCheck } from "./parallel-gate.ts";
+import { PART_LETTERS } from "../dispatch/parts-index.ts";
+import { partTurnPlan } from "../dispatch/parts-run.ts";
+import { decideParallel } from "./parallel-decision.ts";
+import type { ParallelDecision } from "./parallel-decision.ts";
+import { reviewAttemptRunIds, runParallelPhase } from "./parallel-phase.ts";
+import type { TurnResumeStart } from "../dispatch/turn-resume.ts";
+import type { TurnLedgerEntry } from "../dispatch/turn-ledger.ts";
+import { MEASUREMENT_STAGES, MeasurementRecorder, readAgentTestReport } from "./measurements.ts";
+import type { MeasurementDeps, MeasurementEnvironment, MeasurementSeats, MeasurementSessionKind } from "./measurements.ts";
 import { parseBabyPrd, renderBabyPrd } from "./baby-prd.ts";
-import { FileEventSink } from "./events.ts";
+import { FileEventSink, eventsPath } from "./events.ts";
 import type { EventSink } from "./events.ts";
 import { InjectionTracker } from "./untrusted.ts";
 import { runProcess } from "../util/exec.ts";
@@ -31,14 +57,18 @@ import { assertPrdUnchanged, autoLockBabyPrd, exitCodeForLockOutcome, gateIoFrom
 import type { LockIO, LockOutcome, GateIO, GateMode } from "./lock.ts";
 import { makeTerminalGateIO, makeTerminalNudgeIO, NUDGE_TEXT } from "./terminal.ts";
 import type { NudgeIO } from "./terminal.ts";
-import { writeSpecGate, verifyApprovedSpecIntact, verifySpecGate } from "./spec-gate.ts";
+import { changedApprovedSpecFiles, writeSpecGate, verifyApprovedSpecIntact, verifySpecGate } from "./spec-gate.ts";
 import type { SpecGateRecord } from "./spec-gate.ts";
 import { planBuildResume } from "./build-resume.ts";
 import { archiveStaleBuildMarker } from "./stale-marker.ts";
 import { readResumeState, writeResumeState } from "./resume-state.ts";
+import { readApprovedSpecAssumptions, specOnlyRisky, withSpecApprovalLines } from "./spec-risky.ts";
+import type { ApprovedSpecRead } from "./spec-risky.ts";
 import type { ResumeState } from "./resume-state.ts";
 import { buildApprovalTldr } from "./tldr.ts";
-import { runDrive } from "../dispatch/driver-loop.ts";
+import { buildPhaseRunConfig, runDrive } from "../dispatch/driver-loop.ts";
+import type { TurnPlan } from "../dispatch/plan.ts";
+import { planTurnSequence } from "../dispatch/plan.ts";
 import type { DriveDispatchDeps, DrivePhaseHooks } from "../dispatch/driver-loop.ts";
 import { DriveConfig } from "../domain/driver.ts";
 import { trimText } from "../trim/handoff.ts";
@@ -52,11 +82,18 @@ import { applicationNotes, chooseApplicationProvider, runApplicationAgent, write
 import type { ApplicationVerdict, Sandbox } from "../agents/application.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { isTextCapable } from "../ports/text-provider.ts";
-import type { ProviderId } from "../domain/run.ts";
+import { ProviderIdSchema } from "../domain/run.ts";
+import type { ProviderId, RolePin, RunConfig } from "../domain/run.ts";
+import { z } from "zod";
 import type { ResearchStageInput, ResearchStageResult } from "../research/stage.ts";
 import { runArchitectureDecision, runSpecStage, specDirRel } from "./spec.ts";
+import { runSpecSwarmStage } from "./spec-swarm-stage.ts";
+import { phaseShape } from "../dispatch/phase-shape.ts";
+import { buildPhaseSpecCheck } from "./spec-mapping-check.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
+import type { CombineBase } from "./step14.ts";
+import type { TestsMode } from "./step14.ts";
 import { writeRunSummary } from "./summary.ts";
 import { plainChoices } from "./plain-choices.ts";
 import { caveatFor, createCodeSearcher } from "../code-index/searcher.ts";
@@ -68,13 +105,27 @@ import { readMemoryForPrompt } from "../memory/store.ts";
 import { renderIndexContext } from "../code-index/search.ts";
 import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import type { StageNote } from "./summary.ts";
-import { applySeatPlan, healthyProviders, liveProbe, modelFor, planSeats, probeProviders, seatKey } from "./seats.ts";
+import { applySeatPlan, discoverKiroModels, healthyProviders, liveProbe, modelFor, planSeats, plannerSeatOf, probeProviders, sameBuildSeats, seatKey } from "./seats.ts";
+import type { BuildSeats, SeatPlan } from "./seats.ts";
+import { KiroCliAdapter, type KiroListedModel } from "../adapters/kiro-cli.ts";
+import { DEFAULT_ROLE_PROBE, ROLE_NAMES, describeRoleSeats, resolveRoles } from "./roles.ts";
+import type { ResolvedRoles, RoleName } from "./roles.ts";
+import { loadRedTeamTemplate, runRedTeamAgent } from "../agents/red-team.ts";
 import type { ProviderProbe } from "./seats.ts";
-import { describeIndependence } from "../domain/independence.ts";
+import { summarizePlan } from "../cli/harnessify/plan-summary.ts";
+import { describeIndependence, independenceOf } from "../domain/independence.ts";
 import type { Seat } from "../domain/independence.ts";
+import { KIRO_EXCLUDED_MODELS, classifyModel, kiroExcludedWarning } from "../adapters/model-classes.ts";
 import { runPreflight } from "../verify/preflight.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { isReusableSpec, markProgress } from "./progress.ts";
+import { approvePin, checkTestCommandDrift, createPin, describeTestCommand, readPin, resolveTestCommand, writePin } from "./test-command.ts";
+import type { TestCommandPin } from "./test-command.ts";
+import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
+import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
+import { createSuiteGate } from "./suite-gate.ts";
+import type { SuiteGate } from "./suite-gate.ts";
+import type { SuiteRunEntry, SuiteRunStore } from "./test-runner.ts";
 
 /** Flags of `osa "<prompt>"`. */
 export interface OsaCommandOptions {
@@ -111,10 +162,22 @@ export interface OsaCommandOptions {
    */
   readonly fromSpec?: boolean;
   /**
+   * With `fromSpec`: the sha256 of the approved spec file that `osa_build` read and checked before it released the run. The run refuses to build when
+   * the file it reads after the yes is not that file.
+   */
+  readonly approvedSpecSha256?: string;
+  /**
    * With `fromSpec`: the build had already begun when the run was lost. Carry it on from the phase after the last one that finished (see
    * build-resume.ts) instead of from phase 1: the phases already built are kept, and the interrupted phase is folded back and redone.
    */
   readonly resumeBuild?: boolean;
+  /** With `resumeBuild`: a provider session id to reopen for the unfinished build turn (for a run recorded without one). Unused when the build is not carried on at a turn. */
+  readonly resumeSessionId?: string;
+  /**
+   * With `resumeBuild`: the full HEAD commit id a person reviewed and accepts as the unfinished turn's own work, for commits OSA cannot show belong to
+   * it (see `../dispatch/cut-off-work.ts`). Unused, and the warnings say so, when there is nothing to accept.
+   */
+  readonly resumeAcceptHead?: string;
   /**
    * For the post-spec gate: proceed only if zero risky assumptions (default --yes behaviour); with this flag, proceed regardless
    * of risky items and record them in the report/summary. `--accept-risky` without `--yes` is a usage error (exit 2).
@@ -125,10 +188,23 @@ export interface OsaCommandOptions {
   readonly acceptedAssumptions?: readonly string[];
   readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[];
   readonly stopAfterPhase?: number;
+  /** `--level light|full` (MCP `level`): overrides the classifier before research; wins over `process.level`. */
+  readonly level?: ProcessLevel;
+  /** `--accept-light-risk` (MCP `accept_light_risk`): acknowledges light for work flagged as risky. Only meaningful with `level: "light"`. */
+  readonly acceptLightRisk?: boolean;
+  /** Who gave the acknowledgement, recorded with it. Defaults to the command line. */
+  readonly acceptLightRiskBy?: "flag" | "mcp";
+  /** A level chosen at the approval gate (MCP osa_build); applied once the gate approves, before the build reads the level. */
+  readonly gateLevel?: { readonly level: ProcessLevel; readonly acceptLightRisk: boolean };
 }
 
 /** Collaborators; every field defaults to the real thing. */
 export interface OsaDeps {
+  /**
+   * Test seam: the build stamp the parallel-parts gate compares with (default: the running build's `dist/build-stamp.json`, see `runningBuildStamp`).
+   * Null = no stamp, so the gate refuses.
+   */
+  readonly buildStamp?: BuildStamp | null;
   /** Test seam: which providers are usable (default: a real preflight of every provider). Only consulted when the config file sets no `providers.pair`. */
   readonly preflightFn?: () => Promise<Pick<PreflightSummary, "providers">>;
   /**
@@ -136,6 +212,8 @@ export interface OsaDeps {
    * be installed and signed in yet fail every call). Default: a real call; skipped when a fake `textCall` is injected and no probe is.
    */
   readonly probeProvider?: ProviderProbe;
+  /** Test seam: Kiro's model listing (default: `kiro-cli chat --list-models`, run in an empty temporary folder). Only consulted when a seat may use Kiro. */
+  readonly kiroModels?: () => Promise<readonly KiroListedModel[]>;
   readonly textCall?: TextCall;
   readonly io?: LockIO;
   readonly gateIo?: GateIO;
@@ -163,6 +241,14 @@ export interface OsaDeps {
   readonly openCbm?: () => Promise<CodeSearchEngine>;
   /** Test seam: the process runner trim-1 is probed and run with (only ever called when `trim.enabled` is true). */
   readonly trimSpawn?: typeof runProcess;
+  /** Test seam for the measurement record's file access (`src/osa/measurements.ts`); production uses the real file. `flushWaitMs` bounds the final flush. */
+  readonly measurements?: MeasurementDeps & { readonly flushWaitMs?: number };
+  /** Test seam: replaces `runTestSuite` for the baseline run and the per-phase gate. Production runs the approved command itself. */
+  readonly runTestSuiteFn?: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome>;
+  /** Test seam: the run's dispatch scheduler. Default: created once per run from the seat plan and `providers.pool`. */
+  readonly scheduler?: Scheduler;
+  /** Where the start-of-run plan summary is written (default: stderr). Tests capture it. */
+  readonly planOut?: { write(chunk: string): void };
 }
 
 /** Shown to the person when the locked PRD changed mid-build; the raw message (path, hashes) goes under "For engineers" via the run's problems. */
@@ -255,13 +341,27 @@ function lockLabel(outcome: LockOutcome): OsaRunReport["lock"] {
  * invariant (provider failure at intake, PRD tampering) throws a `OsaError`.
  */
 export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {}): Promise<OsaRunReport> {
-  const track: StopTracker = { config: null, events: null, runId: null, prdGenerated: null, prdLocked: null, stage: "research", recorded: false };
+  const track: StopTracker = {
+    config: null,
+    events: null,
+    runId: null,
+    prdGenerated: null,
+    prdLocked: null,
+    stage: "research",
+    recorded: false,
+    measurements: null,
+    warnings: null,
+    flushWaitMs: deps.measurements?.flushWaitMs ?? MEASUREMENT_FLUSH_WAIT_MS,
+  };
   try {
-    return await runOsaCommandInner(opts, deps, track);
+    const report = await runOsaCommandInner(opts, deps, track);
+    await closeMeasurements(track);
+    return report;
   } catch (err) {
     // A run that stops by an exception after the lock (a tampered PRD, a failed research or spec stage) is the most useful thing to remember,
     // so it is captured too -- fail-soft, and the original error is what the caller sees.
     await captureThrownStop(opts.repoDir, track, err).catch(() => undefined);
+    await closeMeasurements(track);
     throw err;
   }
 }
@@ -276,6 +376,230 @@ interface StopTracker {
   stage: "research" | "spec" | "build";
   /** True once the normal end-of-run memory write has been reached (so the wrapper never records the same run twice). */
   recorded: boolean;
+  measurements: MeasurementRecorder | null;
+  /** The run's warnings array, shared with the report, so a warning pushed while flushing still reaches the caller. */
+  warnings: string[] | null;
+  flushWaitMs: number;
+}
+
+const MEASUREMENT_FLUSH_WAIT_MS = 5_000;
+const MEASUREMENT_FLUSH_TIMEOUT_WARNING = "OSA could not finish writing this run's measurement record in time; the build itself was not affected.";
+
+/** Ends every stage still open as stopped, then waits a bounded time for pending measurement writes; a hung write never holds up the run. */
+async function closeMeasurements(track: StopTracker): Promise<void> {
+  const recorder = track.measurements;
+  if (recorder === null) return;
+  try {
+    for (const stage of MEASUREMENT_STAGES) void recorder.endStage(stage, "stopped");
+    // The timer stays referenced while the run waits on it: an unreferenced one lets the process exit mid-run when a hung write is all that is left.
+    // It is cleared as soon as the flush settles, so a finished flush never holds the process for the rest of the bound.
+    let timer: NodeJS.Timeout | undefined;
+    const waited = new Promise<"timed_out">((resolve) => {
+      timer = setTimeout(() => resolve("timed_out"), track.flushWaitMs);
+    });
+    const flushed = recorder.flush().then(() => "flushed" as const);
+    let outcome: "flushed" | "timed_out";
+    try {
+      outcome = await Promise.race([flushed, waited]);
+    } finally {
+      clearTimeout(timer);
+    }
+    const warnings = track.warnings;
+    if (outcome === "timed_out" && warnings !== null && !warnings.some((w) => w.includes("measurement record"))) warnings.push(MEASUREMENT_FLUSH_TIMEOUT_WARNING);
+  } catch {
+    // Measurements are a side channel: they never change the report or the error the caller sees.
+  }
+}
+
+async function reportTestCommandDrift(repoDir: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, warnings: string[], phase: number): Promise<void> {
+  try {
+    for (const drift of await checkTestCommandDrift(repoDir, pin, config, phase)) {
+      warnings.push(`The approved test command or the script it runs changed during the build (${drift.kind}, phase ${String(phase)}); OSA keeps using the approved command.`);
+      await events.emit("test_command_changed", { kind: drift.kind, phase });
+    }
+  } catch {
+    // A drift check never changes the build's control flow.
+  }
+}
+
+async function pinTestCommand(repoDir: string, runId: string, config: OsaConfig, events: EventSink): Promise<TestCommandPin> {
+  const pin = createPin(runId, await resolveTestCommand(repoDir, config), config, new Date());
+  await writePin(repoDir, pin);
+  await events.emit("test_command_pinned", { status: pin.status, source: pin.source });
+  return pin;
+}
+
+/** The pin saved for a run carried on from its gate. Null (with one warning) when the run predates the pin or the pin cannot be read; never re-detected. */
+async function loadSavedTestPin(repoDir: string, runId: string, warnings: string[], unreadable: { value: boolean }): Promise<TestCommandPin | null> {
+  try {
+    const pin = await readPin(repoDir, runId);
+    if (pin !== null) return pin;
+  } catch {
+    unreadable.value = true;
+    warnings.push("The test command saved for this run could not be read, so its tests are unverified; the saved file was left unchanged.");
+    return null;
+  }
+  warnings.push("This run was started by an earlier OSA version and has no saved test command, so its tests are unverified.");
+  return null;
+}
+
+function mirrorSuiteRun(measurements: MeasurementRecorder, entry: SuiteRunEntry): void {
+  void measurements.recordSuiteRun({
+    id: entry.id,
+    kind: entry.kind,
+    phase: entry.phase,
+    phase_run_id: entry.phase_run_id,
+    tested_commit: entry.tested_commit,
+    result: entry.result,
+    duration_ms: entry.duration_ms,
+    started_at: entry.started_at,
+    stale: false,
+  });
+}
+
+/** The per-provider slot limits a run's scheduler is built with: each provider of the resolved pool with its `maxConcurrent`. A config error throws as `resolvePool` does. */
+export function schedulerLimitsFor(config: OsaConfig, plan: SeatChoice): Partial<Record<ProviderId, number>> {
+  const limits: Partial<Record<ProviderId, number>> = {};
+  for (const seat of resolvePool(config, plan)) limits[seat.provider] = seat.maxConcurrent;
+  return limits;
+}
+
+/** The run id the combine record of a phase built in parts carries, or null when the phase has no combine record. */
+async function combineRunIdOf(repoDir: string, osaRunId: string, phase: number): Promise<string | null> {
+  try {
+    return (await readHandoffRecord(combinePath(repoDir, osaRunId, phase))).run_id;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The commit a phase starts from, found in the run's history: the initial phase context commit for phase 1 (the phase starts at it), and the step 14
+ * handoff commit of the phase before for a later phase. Null when the history does not show it.
+ */
+async function phaseStartCommit(repoDir: string, osaRunId: string, phase: number): Promise<string | null> {
+  const subject = phase === 1 ? `chore: initial phase context for OSA run ${osaRunId}` : `chore: step 14 handoff for phase ${String(phase - 1)} of OSA run ${osaRunId}`;
+  const found = await runProcess({ command: "git", args: ["log", "-1", "--format=%H", "--fixed-strings", `--grep=${subject}`, "HEAD"], cwd: repoDir, timeoutMs: 60_000 });
+  const sha = found.stdout.trim();
+  return found.exitCode === 0 && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+
+/**
+ * Whether a phase already started building one part at a time. It counts as started when ANY of these holds: a ledger entry of the phase that is not
+ * part-owned (a part's, or a combined review attempt's, turn is not sequential); its turn-level resume is defined for it; HEAD is past the commit the
+ * phase started from (a run from before the ledger existed shows this in its history). An unreadable ledger or index counts as started, so the phase
+ * stays sequential rather than being guessed at.
+ */
+export async function phaseStartedSequentially(repoDir: string, osaRunId: string, phase: number, turnResume: TurnResumeStart | undefined): Promise<boolean> {
+  try {
+    if (turnResume !== undefined && turnResume.phase === phase) return true;
+    const entries = (await readTurnLedger(repoDir, osaRunId))?.entries ?? [];
+    const owned = new Set((await readPartsIndex(repoDir, osaRunId))?.entries.map((e) => e.phase_run_id) ?? []);
+    const combined = await combineRunIdOf(repoDir, osaRunId, phase);
+    if (combined !== null) owned.add(combined);
+    for (const id of await reviewAttemptRunIds(repoDir, osaRunId, phase)) owned.add(id);
+    if (entries.some((e) => e.phase === phase && e.part === undefined && !owned.has(e.phase_run_id))) return true;
+    const start = await phaseStartCommit(repoDir, osaRunId, phase);
+    const head = await revParse(repoDir, "HEAD");
+    return start !== null && head !== start && (await isAncestor(repoDir, start, head));
+  } catch {
+    return true;
+  }
+}
+
+/** Whether the parts index holds parts of this phase. Throws when the index cannot be read; the caller then treats the phase as built in parts. */
+async function phaseIsInParts(repoDir: string, osaRunId: string, phase: number): Promise<boolean> {
+  return ((await readPartsIndex(repoDir, osaRunId))?.entries ?? []).some((e) => e.phase === phase);
+}
+
+/** One baseline run on the starting commit, once per run. Never stops the build: a result that is not a pass becomes one warning. */
+async function runBaseline(repoDir: string, runId: string, pin: TestCommandPin, config: OsaConfig, events: EventSink, measurements: MeasurementRecorder, warnings: string[], runSuite: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome> = runTestSuite): Promise<void> {
+  if (!pin.approved || pin.argv === null || !pin.baseline_enabled) return;
+  let store: SuiteRunStore | null;
+  try {
+    store = await readSuiteRuns(repoDir, runId);
+  } catch {
+    warnings.push("The test-suite record for this run could not be read, so the baseline test run was skipped.");
+    return;
+  }
+  if (store?.runs.some((r) => r.kind === "baseline") === true) return;
+
+  await reportTestCommandDrift(repoDir, pin, config, events, warnings, 0);
+  void measurements.startStage("baseline");
+  try {
+    const { entry, changedPaths } = await runSuite({ repoDir, osaRunId: runId, pin, kind: "baseline", phase: 0, phaseRunId: null });
+    mirrorSuiteRun(measurements, entry);
+    if (changedPaths > 0) warnings.push(`The test command changed ${String(changedPaths)} file(s) outside .osa/ while it ran; they were left in place.`);
+    await events.emit("test_suite_run", { kind: "baseline", phase: 0, result: entry.result, duration_ms: entry.duration_ms });
+    if (entry.result === "failed") {
+      warnings.push(`The test suite was already failing before the build (baseline at ${(entry.tested_commit ?? "unknown").slice(0, 12)}).`);
+    } else if (entry.result !== "passed") {
+      warnings.push(`OSA could not tell whether tests were failing before the build (${entry.result}).`);
+    }
+    void measurements.endStage("baseline", "ok");
+  } catch {
+    void measurements.endStage("baseline", "stopped");
+    warnings.push("The baseline test run could not be recorded, so the build continues without it.");
+  }
+}
+
+function measurementSessionKind(opts: OsaCommandOptions): MeasurementSessionKind {
+  if (opts.resumeBuild === true) return "resume_build";
+  if (opts.fromSpec === true) return "from_spec";
+  if (opts.fromDraft === true) return "from_draft";
+  return "new";
+}
+
+async function measurementEnvironment(repoDir: string): Promise<MeasurementEnvironment> {
+  const git = await gitVersion(repoDir).catch(() => null);
+  let osaVersion: string | null = null;
+  try {
+    const pkg = JSON.parse(await readFile(`${packageRoot()}/package.json`, "utf8")) as { version?: unknown };
+    osaVersion = typeof pkg.version === "string" ? pkg.version : null;
+  } catch {
+    osaVersion = null;
+  }
+  return { platform: process.platform, arch: process.arch, node_version: process.version, git_version: git, osa_version: osaVersion, cpu_count: cpus().length };
+}
+
+async function openMeasurements(opts: OsaCommandOptions, runId: string, config: OsaConfig, warnings: string[], events: EventSink, mdeps: MeasurementDeps | undefined): Promise<MeasurementRecorder> {
+  const recorder = await MeasurementRecorder.open(opts.repoDir, runId, measurementSessionKind(opts), {
+    ...(mdeps ?? {}),
+    onFailure: (message) => {
+      warnings.push(`OSA could not write this run's measurement record (${message}); the build itself was not affected.`);
+      void events.emit("measurements_write_failed", { reason: message });
+    },
+  });
+  const [executorA, executorB] = config.providers.pair;
+  const seats: MeasurementSeats = {
+    executor_providers: [executorA, executorB],
+    seat_models: [config.providers.seatModels[0] ?? null, config.providers.seatModels[1] ?? null],
+    builder_model: config.providers.builderModel ?? null,
+    reviewer_model: config.providers.reviewerModel ?? null,
+  };
+  void recorder.setEnvironment(await measurementEnvironment(opts.repoDir));
+  void recorder.setSeats(seats);
+  return recorder;
+}
+
+/** Reads the durable ledger into the measurement record. A ledger that cannot be read is simply not measured. */
+async function syncMeasurementTurns(repoDir: string, runId: string, recorder: MeasurementRecorder): Promise<readonly TurnLedgerEntry[]> {
+  try {
+    const entries = (await readTurnLedger(repoDir, runId))?.entries ?? [];
+    void recorder.syncTurns(entries);
+    return entries;
+  } catch {
+    return [];
+  }
+}
+
+async function closePhaseMeasurements(repoDir: string, runId: string, recorder: MeasurementRecorder, phase: number, phaseRunId: string): Promise<void> {
+  const entries = await syncMeasurementTurns(repoDir, runId, recorder);
+  for (const entry of entries.filter((e) => e.phase_run_id === phaseRunId && e.phase === phase)) {
+    const report = await readAgentTestReport(agentTestReportPath(repoDir, phaseRunId, phase, entry.turn_index, entry.archetype, entry.provider));
+    void recorder.recordAgentReport(phase, phaseRunId, entry.turn_index, report);
+  }
+  void recorder.endPhase(phase, phaseRunId);
 }
 
 /** Saves a run's record to the global store and reports it as one event. Fail-soft: a failure becomes `global_memory_failed` with a class, nothing else. */
@@ -315,34 +639,339 @@ async function captureThrownStop(repoDir: string, t: StopTracker, err: unknown):
   await captureGlobally(repoDir, record, t.events);
 }
 
-async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
-  const runId = deps.runId ?? randomUUID();
-  const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS, pairSet: true };
-  // The optional plug-ins (CBM, trim-1, quoted stated rules): config < flag. Each is off unless switched on; nothing of an off feature runs.
-  const baseConfig = applyFeatureFlags(loaded.config, opts.features ?? {});
-  const featureStates = describeFeatures(baseConfig, loaded.explicit, opts.features ?? {});
-  // Who sits where (src/osa/seats.ts): the providers are chosen from what is installed unless the config names a pair, and two seats on
-  // one provider get different models. Nothing here refuses a configuration.
-  let healthy = loaded.pairSet ? [] : healthyProviders(await (deps.preflightFn ?? (() => runPreflight(opts.repoDir)))());
+/**
+ * The process level for this run. A fresh intake classifies, applies the flag, config and acknowledgement rules, and writes the record once;
+ * a run carried on from its draft or gate reads the record back. No record means full (older runs). Throws UsageError to refuse light.
+ */
+async function settleProcessLevel(input: {
+  readonly repoDir: string;
+  readonly runId: string;
+  readonly prd: BabyPrd;
+  readonly assessment: ProcessAssessment | null;
+  readonly config: OsaConfig;
+  readonly events: EventSink;
+  readonly decide: boolean;
+  readonly request: LevelRequest;
+}): Promise<{ readonly record: ProcessLevelRecord | null; readonly carriedFrom: ProcessLevel | null }> {
+  if (!input.decide) {
+    const read = await readProcessLevel(input.repoDir, input.runId);
+    if (read.kind === "unreadable") throw new Error(`${read.path} exists but cannot be read (${read.message}); the run stops rather than guess its process level.`);
+    return read.kind === "ok" ? carryOnProcessLevel(input, read.record) : { record: null, carriedFrom: null };
+  }
+  const classification = classifyProcessLevel({ prd: input.prd, assessment: input.assessment, riskyPaths: input.config.process.riskyPaths, limits: input.config.process.light });
+  const decision = decideProcessLevel(classification, input.request);
+  if (!decision.ok) throw new UsageError(decision.message, { flag: "--accept-light-risk" });
+  const record = buildProcessLevelRecord({
+    runId: input.runId,
+    classification,
+    decision,
+    limits: input.config.process.light,
+    declaredPaths: input.assessment?.declaredPaths ?? [],
+    decidedAt: new Date().toISOString(),
+  });
+  await writeProcessLevel(input.repoDir, record);
+  await input.events.emit("process_level_decided", { level: record.level, classified: record.classified, source: record.source, signals: record.signals.map((s) => s.id) });
+  return { record, carriedFrom: null };
+}
+
+/**
+ * A build carried on from a stop may switch its rest to full, never to light midway. Switching records `source: "gate"` and reports the level the
+ * carried-on phase started under, so that phase keeps its own slot plan.
+ */
+async function carryOnProcessLevel(
+  input: { readonly repoDir: string; readonly events: EventSink; readonly request: LevelRequest },
+  record: ProcessLevelRecord,
+): Promise<{ readonly record: ProcessLevelRecord; readonly carriedFrom: ProcessLevel | null }> {
+  if (input.request.flag === null || input.request.flag === record.level) return { record, carriedFrom: null };
+  if (input.request.flag === "light") {
+    throw new UsageError("A build already under way cannot switch to light. Carry on with --level full, or start a new run for light.", { flag: "--level" });
+  }
+  const updated: ProcessLevelRecord = { ...record, level: "full", source: "gate" };
+  await writeProcessLevel(input.repoDir, updated);
+  await input.events.emit("process_level_decided", { level: updated.level, classified: updated.classified, source: updated.source, signals: updated.signals.map((s) => s.id) });
+  return { record: updated, carriedFrom: record.level };
+}
+
+/** The seats a run uses, planned from a config: the plan, the config with it written in, the roles it gives and the Kiro listing warnings. */
+export interface RunSeatChoice {
+  readonly seatPlan: SeatPlan;
+  readonly config: OsaConfig;
+  readonly resolvedRoles: ResolvedRoles | null;
+  readonly kiroWarnings: readonly string[];
+}
+
+/**
+ * The seats a run would use with `config`, planned the way a run plans them (src/osa/seats.ts). When OSA chooses the providers itself (`pairSet` false)
+ * the installed providers are checked and asked a tiny question first. Pass `pairSet` true to plan without asking any provider. `discover: false` also reads
+ * no Kiro listing (a preview: the seats that depend on the listing are then not known). Writes nothing.
+ */
+export async function planRunSeats(repoDir: string, config: OsaConfig, pairSet: boolean, deps: OsaDeps, options: { readonly discover?: boolean } = {}): Promise<RunSeatChoice> {
+  const discover = options.discover !== false;
+  let healthy = pairSet ? [] : healthyProviders(await (deps.preflightFn ?? (() => runPreflight(repoDir)))());
   let skipped: { provider: ProviderId; reason: string }[] = [];
-  if (!loaded.pairSet && healthy.length > 0) {
-    const probe = deps.probeProvider ?? (deps.textCall === undefined ? liveProbe({ cwd: opts.repoDir, ...(baseConfig.providers.modelOverrides !== undefined ? { modelOverrides: baseConfig.providers.modelOverrides } : {}) }) : null);
+  if (!pairSet && healthy.length > 0 && discover) {
+    const probe = deps.probeProvider ?? (deps.textCall === undefined ? liveProbe({ cwd: repoDir, ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}) }) : null);
     if (probe !== null) {
       const probed = await probeProviders(healthy, probe);
       healthy = probed.live;
       skipped = probed.skipped;
     }
   }
-  const seatPlan = planSeats({ config: baseConfig, pairSet: loaded.pairSet, healthy, skipped });
-  const config = applySeatPlan(baseConfig, seatPlan);
+  // Kiro's models, when a seat may be on Kiro and the config names none: Kiro's own listing, or the built-in list when that fails (src/osa/seats.ts).
+  const kiroSeat = pairSet ? config.providers.pair.includes("kiro-cli") : healthy.includes("kiro-cli");
+  const kiroListing = discover && kiroSeat && config.providers.models?.["kiro-cli"] === undefined ? await discoverKiroModels(deps.kiroModels ?? (() => new KiroCliAdapter().listModels())) : null;
+  const seatPlan = planSeats({ config, pairSet, healthy, skipped, ...(kiroListing !== null ? { discovered: { "kiro-cli": kiroListing.models }, kiroExcluded: kiroListing.kiroExcluded } : {}) });
+  const applied = applySeatPlan(config, seatPlan);
+  // Who does what, as it will really run. Reporting only: a failure here must never stop a run.
+  let resolvedRoles: ResolvedRoles | null = null;
+  try {
+    resolvedRoles = resolveRoles(applied, seatPlan.candidates, { ...DEFAULT_ROLE_PROBE, ...(deps.canExecute !== undefined ? { canExecute: deps.canExecute } : {}) });
+  } catch {
+    resolvedRoles = null;
+  }
+  return { seatPlan, config: applied, resolvedRoles, kiroWarnings: kiroListing?.warnings ?? [] };
+}
+
+/** Refusal of a build that had begun when its saved seats cannot be read: nothing is changed and the run is not carried on. */
+export const SAVED_SEATS_UNREADABLE = "This build's saved seats cannot be read, so it cannot be carried on safely; start a new run.";
+
+const PAIR_ONLY_RECORD_WARNING = "The saved seats of this build give only its pair and models, so its roles are taken from osa.config.json as they are now.";
+
+/** The seats and roles a run recorded last, as its `seats_resolved` event holds them, when every one of them is recorded. */
+export interface SavedSeats {
+  readonly pair: [ProviderId, ProviderId];
+  readonly seatModels: [string | null, string | null];
+  readonly auto: boolean;
+  readonly notes: readonly string[];
+  readonly roles: Readonly<Record<RoleName, Seat | null>>;
+}
+
+/** The pair and models a run recorded last, when the record does not hold every seat and role (it predates `roles`, or lacks a field). */
+export interface SavedPair {
+  readonly pair: [ProviderId, ProviderId];
+  readonly seatModels: [string | null, string | null];
+}
+
+/** What a run recorded last: all of it (`full`), or the pair and models only (`pair`). */
+export type SavedRecord = { readonly kind: "full"; readonly seats: SavedSeats } | { readonly kind: "pair"; readonly saved: SavedPair };
+
+const SavedPairShape = z.object({
+  pair: z.tuple([ProviderIdSchema, ProviderIdSchema]),
+  seatModels: z.tuple([z.string().min(1).nullable(), z.string().min(1).nullable()]),
+});
+const SavedRestShape = z.object({ auto: z.boolean(), notes: z.array(z.string()) });
+const SavedRolesShape = z.record(z.string(), z.string().min(1).nullable());
+
+/** A role as the event writes it: `provider` or `provider (model)` (see describeRoleSeats). Null when it is not that. */
+function seatOfKey(key: string): Seat | null {
+  const m = /^([a-z-]+)(?: \((.+)\))?$/.exec(key);
+  if (m === null) return null;
+  const provider = ProviderIdSchema.safeParse(m[1]);
+  return provider.success ? { provider: provider.data, model: m[2] ?? null } : null;
+}
+
+/**
+ * The seats a run recorded last (its latest `seats_resolved` event), read before the job writes its own. Null when there is no usable seat information: the
+ * events file cannot be read, the run recorded no seats, or the pair or models or a recorded role does not have the shape a run writes. A record that has
+ * the pair and models but not every role or field is `pair`; nothing else is planned from it.
+ */
+export async function savedSeatsOf(repoDir: string, runId: string): Promise<SavedRecord | null> {
+  let lines: string[];
+  try {
+    lines = (await readFile(eventsPath(repoDir, runId), "utf8")).split("\n");
+  } catch {
+    return null;
+  }
+  let data: unknown = undefined;
+  let recorded = false;
+  for (const l of lines) {
+    try {
+      const e = JSON.parse(l) as { event?: unknown; data?: unknown };
+      if (e.event === "seats_resolved") {
+        data = e.data;
+        recorded = true;
+      }
+    } catch {
+      // a damaged line is skipped
+    }
+  }
+  if (!recorded) return null;
+  const pair = SavedPairShape.safeParse(data);
+  if (!pair.success) return null;
+  const rolesRaw = (data as { roles?: unknown }).roles;
+  const checkedRoles = rolesRaw === undefined ? { success: true as const, data: {} as Record<string, string | null> } : SavedRolesShape.safeParse(rolesRaw);
+  if (!checkedRoles.success) return null;
+  const roles: Partial<Record<RoleName, Seat | null>> = {};
+  for (const name of ROLE_NAMES) {
+    const key = checkedRoles.data[name];
+    if (key === undefined) continue;
+    const seat = key === null ? null : seatOfKey(key);
+    if (key !== null && seat === null) return null;
+    roles[name] = seat;
+  }
+  const rest = SavedRestShape.safeParse(data);
+  const allRoles = ROLE_NAMES.every((name) => roles[name] !== undefined);
+  if (rest.success && allRoles && roles.builder != null && roles.reviewer != null) {
+    return { kind: "full", seats: { pair: pair.data.pair, seatModels: pair.data.seatModels, auto: rest.data.auto, notes: rest.data.notes, roles: roles as Record<RoleName, Seat | null> } };
+  }
+  return { kind: "pair", saved: pair.data };
+}
+
+const PIN_CHOICES: readonly (RolePin | undefined)[] = [undefined, "executor", "reviewer"];
+const sameSeat = (a: Seat, b: Seat): boolean => a.provider === b.provider && a.model === b.model;
+
+/**
+ * The role pins, and the builder model if one is needed, under which the turn planner gives the saved builder (the turn that writes the diff under
+ * review) and reviewer; null when none does. The planner's own function decides, so the build's turns are reproduced by the code that planned them.
+ */
+function pinsGiving(saved: SavedSeats, builder: Seat, reviewer: Seat): { readonly pins: Partial<Record<ProviderId, RolePin>>; readonly builderModel: string | undefined } | null {
+  const [p0, p1] = saved.pair;
+  const options: readonly (RolePin | undefined)[] = p0 === p1 ? [undefined] : PIN_CHOICES;
+  // builder_model applies to BOTH executor turns, so it is set only when the seats alone do not give the saved builder's model.
+  const builderModels: readonly (string | undefined)[] = builder.model !== null ? [undefined, builder.model] : [undefined];
+  for (const a of options) {
+    for (const b of options) {
+      for (const builderModel of builderModels) {
+        const pins: Partial<Record<ProviderId, RolePin>> = {};
+        if (a !== undefined) pins[p0] = a;
+        if (b !== undefined) pins[p1] = b;
+        const roleModels = { ...(builderModel !== undefined ? { builder_model: builderModel } : {}), ...(reviewer.model !== null ? { reviewer_model: reviewer.model } : {}) };
+        let turns: readonly TurnPlan[];
+        try {
+          turns = planTurnSequence({ executor_providers: saved.pair, seat_models: saved.seatModels, reviewer_provider: null, role_pins: pins, ...roleModels });
+        } catch {
+          continue;
+        }
+        const author = turns[1];
+        const turnReviewer = turns[2];
+        if (author === undefined || turnReviewer === undefined) continue;
+        if (sameSeat({ provider: author.provider, model: author.model ?? null }, builder) && sameSeat({ provider: turnReviewer.provider, model: turnReviewer.model ?? null }, reviewer)) return { pins, builderModel };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * The seats of a build that had begun, as it was started: the pair, the models and every role, from its saved `seats_resolved`. Nothing is planned again
+ * (no provider is asked, no listing is read). The config supplies only what is not a seat or a role. The build's turns are set up to give the saved
+ * builder and reviewer, and the planner and application roles are checked against the config; a config that cannot give them is refused.
+ */
+function pinnedSeatChoice(config: OsaConfig, saved: SavedSeats, deps: OsaDeps): RunSeatChoice {
+  const { roles } = saved;
+  const builder = roles.builder;
+  const reviewer = roles.reviewer;
+  if (builder === null || reviewer === null) throw new UsageError(SAVED_SEATS_UNREADABLE);
+  const reproduced = pinsGiving(saved, builder, reviewer);
+  if (reproduced === null) throw new UsageError("This build's saved seats cannot be carried on safely: osa.config.json can no longer give its builder and reviewer, so start a new run.");
+  const { pins } = reproduced;
+  const pairSeats = saved.pair.map((provider, i) => ({ provider, model: saved.seatModels[i] ?? null }));
+  const overrides = pinnedOverrides([...pairSeats, ...ROLE_NAMES.map((n) => roles[n]).filter((s): s is Seat => s !== null)]);
+  const { rolePins: _rolePins, builderModel: _builderModel, reviewerModel: _reviewerModel, planner: _planner, modelOverrides: _overrides, ...rest } = config.providers;
+  const { applicationModel: _applicationModel, ...restAgents } = config.agents;
+  const pinned: OsaConfig = {
+    ...config,
+    providers: {
+      ...rest,
+      pair: saved.pair,
+      seatModels: saved.seatModels,
+      ...(Object.keys(pins).length > 0 ? { rolePins: pins } : {}),
+      ...(reproduced.builderModel !== undefined ? { builderModel: reproduced.builderModel } : {}),
+      ...(reviewer.model !== null ? { reviewerModel: reviewer.model } : {}),
+      ...(roles.planner !== null ? { planner: { provider: roles.planner.provider, ...(roles.planner.model !== null ? { model: roles.planner.model } : {}) } } : {}),
+      ...(overrides !== undefined ? { modelOverrides: overrides } : {}),
+    },
+    agents: { ...restAgents, ...(roles.application?.model ? { applicationModel: roles.application.model } : {}) },
+  };
+  const candidates = saved.pair.map((provider, i) => ({ provider, model: saved.seatModels[i] ?? null }));
+  let derived: ResolvedRoles | null = null;
+  try {
+    derived = resolveRoles(pinned, candidates, { ...DEFAULT_ROLE_PROBE, ...(deps.canExecute !== undefined ? { canExecute: deps.canExecute } : {}) });
+  } catch {
+    derived = null;
+  }
+  for (const name of ["planner", "application"] as const) {
+    const savedSeat = roles[name];
+    const now = derived?.seats[name] ?? null;
+    if (savedSeat !== null && now !== null && !sameSeat(now, savedSeat)) {
+      throw new UsageError(`This build's saved seats cannot be carried on safely: osa.config.json now gives its ${name} as ${seatKey(now)}, but the build started with ${seatKey(savedSeat)}. Start a new run.`);
+    }
+  }
+  const flagged = candidates.flatMap((s) => (s.provider === "kiro-cli" && s.model !== null && KIRO_EXCLUDED_MODELS.includes(s.model) ? [s.model] : []));
+  const review = { author: builder, reviewer, level: independenceOf(builder, reviewer, classifyModel) };
+  const seatPlan: SeatPlan = { pair: saved.pair, seatModels: saved.seatModels, candidates, review, auto: saved.auto, notes: saved.notes, warnings: [...new Set(flagged)].map((model) => kiroExcludedWarning(model)) };
+  return { seatPlan, config: pinned, resolvedRoles: { seats: roles, review }, kiroWarnings: [] };
+}
+
+/** Per-provider model overrides that give the same model to every seat and role that uses that provider; a provider with any other model gets none. */
+function pinnedOverrides(seats: readonly Seat[]): Partial<Record<ProviderId, string>> | undefined {
+  const out: Partial<Record<ProviderId, string>> = {};
+  for (const provider of new Set(seats.map((s) => s.provider))) {
+    const models = new Set(seats.filter((s) => s.provider === provider).map((s) => s.model));
+    const [only] = [...models];
+    if (models.size === 1 && only !== null && only !== undefined) out[provider] = only;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The two seats and the build's author and reviewer, as the comparison of seats reads them. */
+function buildSeatsOf(pair: readonly ProviderId[], seatModels: readonly (string | null)[], author: Seat | null, reviewer: Seat | null): BuildSeats {
+  const comparable = (s: Seat | null): { provider: string; model: string | null } | null => (s === null ? null : { provider: s.provider, model: s.model });
+  return { seats: pair.map((provider, i) => ({ provider, model: seatModels[i] ?? null })), author: comparable(author), reviewer: comparable(reviewer) };
+}
+
+/** A build's roles as the `seats_resolved` event's `previous` and `now` record them. */
+function seatsRecord(pair: readonly ProviderId[], seatModels: readonly (string | null)[], author: Seat | null, reviewer: Seat | null) {
+  return { pair, seatModels, roles: { builder: author === null ? null : seatKey(author), reviewer: reviewer === null ? null : seatKey(reviewer) } };
+}
+
+/** The pair, models and the roles a saved record gives (no roles when the record does not hold them). */
+function savedViewOf(saved: SavedRecord | null): { readonly pair: [ProviderId, ProviderId]; readonly seatModels: [string | null, string | null]; readonly author: Seat | null; readonly reviewer: Seat | null } | null {
+  if (saved === null) return null;
+  if (saved.kind === "full") return { pair: saved.seats.pair, seatModels: saved.seats.seatModels, author: saved.seats.roles.builder, reviewer: saved.seats.roles.reviewer };
+  return { pair: saved.saved.pair, seatModels: saved.saved.seatModels, author: null, reviewer: null };
+}
+
+/** A build whose record gives only its pair and models: those are pinned, and everything else is planned from the config as a new run plans it. */
+function pairPinnedSeatChoice(repoDir: string, config: OsaConfig, saved: SavedPair, deps: OsaDeps): Promise<RunSeatChoice> {
+  return planRunSeats(repoDir, { ...config, providers: { ...config.providers, pair: saved.pair, seatModels: saved.seatModels } }, true, deps);
+}
+
+async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track: StopTracker): Promise<OsaRunReport> {
+  const runId = deps.runId ?? randomUUID();
+  const loaded = deps.config === undefined ? await loadOsaConfig(opts.repoDir) : { config: deps.config, source: null, warnings: [] as string[], explicit: NO_EXPLICIT_KEYS, pairSet: true };
+  // The optional plug-ins (CBM, trim-1, quoted stated rules): config < flag. Each is off unless switched on; nothing of an off feature runs.
+  const baseConfig = applyFeatureFlags(loaded.config, opts.features ?? {});
+  const featureStates = describeFeatures(baseConfig, loaded.explicit, opts.features ?? {});
+  // Who sits where (src/osa/seats.ts, planRunSeats). A build carried on at a turn keeps the seats and roles it started with (recorded in events.jsonl). A
+  // carry-on from osa_build refuses a build whose seats cannot be read at all (src/mcp/tools/osa.ts); here a record with no seats is planned as a new run.
+  const saved = opts.resumeBuild === true ? await savedSeatsOf(opts.repoDir, runId) : null;
+  const choice =
+    saved === null ? await planRunSeats(opts.repoDir, baseConfig, loaded.pairSet, deps) : saved.kind === "full" ? pinnedSeatChoice(baseConfig, saved.seats, deps) : await pairPinnedSeatChoice(opts.repoDir, baseConfig, saved.saved, deps);
+
+  const seatPlan: SeatPlan = choice.seatPlan;
+  const config = choice.config;
+  // One dispatch scheduler per run: every provider attempt takes a slot of its provider, and the test runs share one queue.
+  const limits = schedulerLimitsFor(config, seatPlan);
+  const scheduler = deps.scheduler ?? createScheduler({ limits, ...(config.providers.maxRunTokens !== undefined ? { tokenCap: config.providers.maxRunTokens } : {}) });
   const seatCandidates = seatPlan.candidates;
+  const resolvedRoles = choice.resolvedRoles;
+  const buildReview = resolvedRoles?.review ?? seatPlan.review;
   // Every stage logs through a tracker so planted-instruction evidence (`injection_flagged`) reaches the cross-check and the summary.
   const events: EventSink = new InjectionTracker(deps.events ?? new FileEventSink(opts.repoDir, runId));
   track.events = events;
   track.runId = runId;
   track.config = config;
-  const warnings: string[] = [...loaded.warnings];
+  const warnings: string[] = [...loaded.warnings, ...choice.kiroWarnings, ...seatPlan.warnings, ...(saved?.kind === "pair" ? [PAIR_ONLY_RECORD_WARNING] : [])];
+  // SW5: the parallel-parts gate is read once per run, here, and its answer is carried through every phase (never re-read). A refusal is named once,
+  // here, when it applies to the whole run; a phase refused for its own reason is named by the phase check, and only if nothing was named yet.
+  const parallelGate: ParallelGateCheck | null = config.build.parallel.enabled ? await checkParallelGate(undefined, deps.buildStamp !== undefined ? deps.buildStamp : runningBuildStamp()) : null;
+  const parallelStartup = parallelGate !== null && !parallelGate.allowed ? parallelGate.reason : null;
+  if (parallelStartup !== null) warnings.push(sequentialBuildWarning(parallelStartup));
+  track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
+  const measurements = await openMeasurements(opts, runId, config, warnings, events, deps.measurements);
+  track.measurements = measurements;
 
   if (!opts.yes && !interactive) {
     throw new UsageError(
@@ -350,8 +979,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         "unattended run (it locks automatically only when there are no risky assumptions).",
     );
   }
+  let startingCommit: string;
   try {
-    await revParse(opts.repoDir, "HEAD");
+    startingCommit = await revParse(opts.repoDir, "HEAD");
   } catch {
     throw new UsageError(
       `"${opts.repoDir}" is not a git repository with at least one commit. osa builds inside git (it verifies every ` +
@@ -359,13 +989,30 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       { repoDir: opts.repoDir },
     );
   }
+  void measurements.setStartingCommit(startingCommit);
 
   await events.emit("run_started", { prompt_chars: opts.prompt.length, files: opts.files.length, unattended: opts.yes });
   await events.emit("config_loaded", { source: loaded.source, warnings: loaded.warnings });
-  await events.emit("seats_resolved", { pair: seatPlan.pair, seatModels: seatPlan.seatModels, auto: seatPlan.auto, notes: seatPlan.notes });
-  await events.emit("review_independence", { role: "build", author: seatPlan.review.author, reviewer: seatPlan.review.reviewer, level: seatPlan.review.level });
-  const reviewText = describeIndependence(seatPlan.review.level, seatPlan.review.author, seatPlan.review.reviewer);
-  if (seatPlan.review.level === "same-model" || seatPlan.review.level === "unverified" || seatPlan.auto) warnings.push(...seatPlan.notes);
+  // A build carried on from its gate that now has other seats or roles (the config changed since the spec was written) says so, with both sets.
+  const before = savedViewOf(saved ?? (opts.fromSpec === true ? await savedSeatsOf(opts.repoDir, runId) : null));
+  const reseated = before !== null && !sameBuildSeats(buildSeatsOf(before.pair, before.seatModels, before.author, before.reviewer), buildSeatsOf(seatPlan.pair, seatPlan.seatModels, buildReview.author, buildReview.reviewer));
+  await events.emit("seats_resolved", {
+    pair: seatPlan.pair,
+    seatModels: seatPlan.seatModels,
+    auto: seatPlan.auto,
+    notes: seatPlan.notes,
+    ...(resolvedRoles !== null ? { roles: describeRoleSeats(resolvedRoles) } : {}),
+    ...(reseated && before !== null ? { reseated: true, previous: seatsRecord(before.pair, before.seatModels, before.author, before.reviewer), now: seatsRecord(seatPlan.pair, seatPlan.seatModels, buildReview.author, buildReview.reviewer) } : {}),
+  });
+  // Start-of-run summary of the seats (stderr only), before the first stage call. No prompt, no waiting.
+  const planOut = deps.planOut ?? process.stderr;
+  const planRoles = resolvedRoles === null ? undefined : Object.entries(resolvedRoles.seats).flatMap(([name, s]) => (s === null ? [] : [{ seat: name, provider: s.provider, model: s.model }]));
+  for (const line of summarizePlan(seatPlan.pair.map((provider, i) => ({ seat: String(i), provider, model: seatPlan.seatModels[i] ?? null })), planRoles)) planOut.write(line + "\n");
+  await events.emit("review_independence", { role: "build", author: buildReview.author, reviewer: buildReview.reviewer, level: buildReview.level });
+  // The red team's role prompt is read NOW, so a missing or oversized custom template fails in seconds, not after the research stage.
+  const redTeamTemplate = config.agents.redTeam ? await loadRedTeamTemplate(opts.repoDir, config.agents.redTeamPrompt) : null;
+  const reviewText = describeIndependence(buildReview.level, buildReview.author, buildReview.reviewer);
+  if (buildReview.level === "same-model" || buildReview.level === "unverified" || seatPlan.auto) warnings.push(...seatPlan.notes);
   for (const f of featureStates) await events.emit("feature_state", { feature: f.id, state: f.enabled ? "enabled" : "disabled", value: f.value, source: f.source });
 
   // Token accounting (Suite 7a): every text exchange and every provider process is recorded by category, per phase and per run.
@@ -380,17 +1027,20 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // ---- intake (or, when continuing a confirmed plan, the draft the person was shown) ----
   const prdPath = babyPrdRelPath(runId);
   const prdAbs = repoRelToAbs(opts.repoDir, prdPath);
+  void measurements.startStage("intake");
   let prd: BabyPrd;
+  let assessment = null as ProcessAssessment | null;
   if (opts.fromDraft === true) {
     prd = parseBabyPrd(await readFile(prdAbs, "utf8"));
   } else {
-    const intakeWith = async (answers: Readonly<Record<string, string>> | undefined): Promise<BabyPrd> =>
-      (
-        await runIntake(
-          { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems, quoteStatedRules: config.intake.quoteStatedRules, ...(answers !== undefined && Object.keys(answers).length > 0 ? { answers } : {}) },
-          { textCall, provider: config.providers.pair[0], model: modelFor(config, config.providers.pair[0], 0), cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
-        )
-      ).prd;
+    const intakeWith = async (answers: Readonly<Record<string, string>> | undefined): Promise<BabyPrd> => {
+      const intake = await runIntake(
+        { prompt: opts.prompt, files, memory, maxItems: config.research.maxItems, quoteStatedRules: config.intake.quoteStatedRules, ...(answers !== undefined && Object.keys(answers).length > 0 ? { answers } : {}) },
+        { textCall, provider: plannerSeatOf(config).provider, model: plannerSeatOf(config).model, cwd: opts.repoDir, timeoutMs: config.providers.textTimeoutMs, events },
+      );
+      assessment = intake.processAssessment;
+      return intake.prd;
+    };
     prd = await intakeWith(opts.answers);
     // The nudge (S-11): for a broad request in a real terminal, offer the recommended questions. Never blocking: Enter accepts the suggested answer, and
     // when nothing was answered the plan stands (the suggestions stay as `defaulted` assumptions). Answered questions cost one more intake call.
@@ -408,6 +1058,21 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     await writeFile(prdAbs, renderBabyPrd(prd), "utf8");
   }
   track.prdGenerated = prd;
+  void measurements.endStage("intake", "ok");
+  const settled = await settleProcessLevel({
+    repoDir: opts.repoDir,
+    runId,
+    prd,
+    assessment,
+    config,
+    events,
+    decide: opts.fromDraft !== true,
+    request: { flag: opts.level ?? null, config: config.process.level, acceptLightRisk: opts.acceptLightRisk === true, acknowledgedBy: opts.acceptLightRiskBy ?? "flag" },
+  });
+  let processRecord = settled.record;
+  const carriedFrom = settled.carriedFrom;
+  let processLevel: ProcessLevel = processRecord?.level ?? "full";
+  if (processRecord !== null) void measurements.setProcessLevel({ level: processRecord.level, classified: processRecord.classified, source: processRecord.source });
   if (opts.stopAfterPlan === true) {
     return {
       schema_version: 1,
@@ -426,7 +1091,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       tldr: null,
       build: null,
       agents: null,
-      review: { author: seatKey(seatPlan.review.author), reviewer: seatKey(seatPlan.review.reviewer), level: seatPlan.review.level, text: reviewText },
+      review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
       summary_path: null,
       warnings,
       problems: [],
@@ -476,7 +1141,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
   // ---- research, spec and the agents between them -- or, for a run carried on from its gate, what was saved there ----
   const agentTimeout = config.providers.textTimeoutMs;
-  const planner = config.providers.pair[0];
+  const planner = plannerSeatOf(config).provider;
   const stoppedAtSpec = (problems: readonly string[]): OsaRunReport => ({
     schema_version: 1,
     generated_at: new Date().toISOString(),
@@ -495,13 +1160,22 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     build: null,
     paused_after_phase: null,
     agents: null,
-    review: { author: seatKey(seatPlan.review.author), reviewer: seatKey(seatPlan.review.reviewer), level: seatPlan.review.level, text: reviewText },
+    review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
     summary_path: null,
     warnings,
     problems,
   });
   let carried: Pick<ResumeState, "spec" | "research" | "architecture" | "implications" | "tldr">;
   let specGateRecord: SpecGateRecord;
+  // The spec's assumptions, read from the approved spec file (see spec-risky.ts), and the list the run saved them with: a rewrite keeps that list.
+  let specRiskyRead: ApprovedSpecRead = { kind: "unreadable", reason: "the spec has not been written" };
+  let approvedSaved: readonly string[] = [];
+  const planRiskyTexts = outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text);
+  const specOnlyOf = (read: ApprovedSpecRead): string[] => (read.kind === "ok" ? specOnlyRisky(planRiskyTexts, read.value.risky) : []);
+  // A build that had already begun is not asked again about the spec's risky assumptions.
+  const resumedBuildRun = opts.resumeBuild === true;
+  let testPin: TestCommandPin | null = null;
+  const savedPinUnreadable = { value: false };
   const reusable = opts.fromSpec === true ? null : await isReusableSpec(opts.repoDir, runId, outcome.record.sha256);
   if (opts.fromSpec === true || reusable?.reusable === true) {
     const saved = await readResumeState(opts.repoDir, runId);
@@ -515,6 +1189,14 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       return stoppedAtSpec([err instanceof Error ? err.message : String(err)]);
     }
     carried = { spec: saved.spec, research: saved.research, architecture: saved.architecture, implications: saved.implications, tldr: saved.tldr };
+    // The build reads the spec at the path the saved state names, which the spec-gate hashes do not cover: it must be the file the approval recorded.
+    const recordedSpec = specGateRecord.spec_files.filter((f) => f.path === `runs/${runId}/spec/PHASE_1_SPEC.md`);
+    if (recordedSpec.length !== 1 || recordedSpec[0]?.path !== saved.spec.specPath) {
+      return stoppedAtSpec([`The spec path saved for this run (${saved.spec.specPath}) is not the path the spec-gate record approved, so nothing was built.`]);
+    }
+    specRiskyRead = await readApprovedSpecAssumptions(opts.repoDir, runId, saved.spec.specAssumptions);
+    approvedSaved = saved.spec.specAssumptions;
+    testPin = await loadSavedTestPin(opts.repoDir, runId, warnings, savedPinUnreadable);
     track.stage = "spec";
     warnings.push("This run was carried on from its saved spec: intake, research and spec were not repeated.");
     await events.emit("run_resumed", { spec_gate_sha256: specGateRecord.spec_gate_sha256 });
@@ -522,43 +1204,74 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   } else {
     // ---- research (unattended from here on; the locked PRD is re-verified between every stage) ----
     await assertPrdUnchanged(opts.repoDir, runId, "before research", events, pinned);
+    void measurements.startStage("research");
+    const lightResearch = processLevel === "light" ? capLightResearch(outcome.prd, config.process.light) : null;
+    warnings.push(...(lightResearch?.warnings ?? []));
     const research: ResearchStageResult = await runResearchStage({
       repoDir: opts.repoDir,
       runId,
-      prd: outcome.prd,
+      prd: lightResearch?.prd ?? outcome.prd,
       config,
       textCall,
       events,
+      scheduler,
+      ...(processLevel === "light" ? { maxSourcesPerTarget: config.process.light.maxSourcesPerTarget } : {}),
       ...(deps.research ?? {}),
     });
     warnings.push(...research.warnings);
+    void measurements.endStage("research", "ok");
     await assertPrdUnchanged(opts.repoDir, runId, "after research", events, pinned);
     try { await markProgress(opts.repoDir, runId, "research", new Date().toISOString()); await events.emit("progress_marked", { stage: "research" }); } catch (err) { warnings.push(`Could not persist research progress: ${err instanceof Error ? err.message : String(err)}`); }
 
     // ---- spec (research output -> spec input is a trimmed handoff; the PRD itself is passed verbatim) ----
     track.stage = "spec";
+    void measurements.startStage("spec");
     const prdMarkdown = await readFile(prdAbs, "utf8");
     const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
+    const shape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled });
     const spec: SpecStageResult = await runSpecStage({
+      shape,
       repoDir: opts.repoDir,
       runId,
       prdMarkdown,
+      acceptanceCriteria: outcome.prd.acceptanceCriteria,
       reportMarkdown: reportForSpec,
       docs: research.docs,
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       ...(memory !== null ? { extraSections: [{ title: "Project memory (earlier runs on this project)", body: memory }] } : {}),
+      ...(processLevel === "light" ? { maxPhases: config.process.light.maxPhases } : {}),
       config,
       textCall,
       events,
     });
     let architecture: { chosen: string; why: string; provider: string } | null = null;
     let implications: { acceptanceAdded: number; outOfScopeAdded: number } | null = null;
+    let swarmNotesDir: string | null = null;
+    let specAssumptions: readonly string[] = spec.specAssumptions;
+    if (spec.untagged.length > 0) warnings.push(`The spec's assumptions had no risk tag after one retry, so each was tagged [risky]: ${spec.untagged.map((u) => `"${u}"`).join(", ")}.`);
     // ---- agents between spec and build (each config-gated; a failure of an ADVISORY agent is warned, never silent) ----
     const specAbs = repoRelToAbs(opts.repoDir, spec.specPath);
     const contextAbs = repoRelToAbs(opts.repoDir, spec.contextPath);
-    const plannerSeat: Seat = { provider: planner, model: modelFor(config, planner, 0) };
+    const plannerSeat: Seat = plannerSeatOf(config);
 
-    if (config.agents.lateralArchitecture) {
+    // SW4: with a provider pool, and not on a light run, the critics run at once and one final writer merges them; the three one-at-a-time reviews below then do not run.
+    // With the run's token cap already reached, the swarm does not start and the one-at-a-time reviews run as they do without a pool.
+    const swarmWanted = config.providers.pool !== undefined && processLevel !== "light";
+    const swarmOn = swarmWanted && !scheduler.capReached();
+    if (swarmWanted && !swarmOn) {
+      await events.emit("spec_swarm_skipped", { reason: "token cap reached" });
+      warnings.push("The spec swarm was skipped: the run's token cap was already reached before the reviewers started, so the reviews ran one at a time.");
+    }
+    if (swarmOn) {
+      const swarm = await runSpecSwarmStage({ repoDir: opts.repoDir, runId, config, prdMarkdown, acceptanceCriteria: outcome.prd.acceptanceCriteria, researchDigest: reportForSpec, docs: research.docs, spec, shape, redTeamTemplate, scheduler, textCall, events });
+      warnings.push(...swarm.warnings);
+      architecture = swarm.architecture;
+      implications = swarm.implications;
+      swarmNotesDir = swarm.notesDir;
+      specAssumptions = swarm.assumptions;
+    }
+
+    if (config.agents.lateralArchitecture && !swarmOn) {
       const choice = chooseLateralProvider(config.agents, plannerSeat, seatCandidates);
       if (choice.warning !== null) warnings.push(choice.warning);
       const lateral = await runLateralArchitectureAgent({
@@ -574,6 +1287,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       });
       if (lateral.report !== null) {
         const decision = await runArchitectureDecision({
+          shape,
           repoDir: opts.repoDir,
           runId,
           prdMarkdown,
@@ -582,19 +1296,24 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           alternativesText: renderAlternatives(lateral.report),
           alternativeNames: lateral.report.alternatives.map((a) => a.name),
           docs: research.docs,
+          acceptanceCriteria: outcome.prd.acceptanceCriteria,
+          totalPhases: spec.totalPhases,
           config,
           textCall,
           events,
           specPath: spec.specPath,
           contextPath: spec.contextPath,
+          specAssumptions,
         });
         architecture = { chosen: decision.chosen, why: decision.why, provider: seatKey({ provider: choice.provider, model: choice.model }) };
+        specAssumptions = decision.assumptions;
+        if (decision.untagged.length > 0) warnings.push(`The architecture review's revised spec added assumption(s) with no risk tag after one retry, so each was tagged [risky]: ${decision.untagged.map((u) => `"${u}"`).join(", ")}.`);
       } else {
         warnings.push(`The independent architecture review (${choice.provider}) could not be completed (${lateral.failure ?? "unknown reason"}); ${planner}'s plan was not challenged.`);
       }
     }
 
-    if (config.agents.implication) {
+    if (config.agents.implication && !swarmOn) {
       const provider = config.agents.implicationProvider ?? config.providers.pair[1];
       const implication = await runImplicationAgent({
         prdMarkdown,
@@ -605,7 +1324,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         events,
         cwd: opts.repoDir,
         timeoutMs: agentTimeout,
-        modelOverride: modelFor(config, provider, 1),
+        modelOverride: config.agents.implicationModel ?? modelFor(config, provider, 1),
       });
       if (implication.ok) {
         await writeFile(specAbs, implication.specMarkdown, "utf8");
@@ -615,12 +1334,46 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       }
     }
 
-    await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId}`, [specDirRel(runId)]);
+    if (config.agents.redTeam && redTeamTemplate !== null && !swarmOn) {
+      const provider = config.agents.redTeamProvider ?? config.providers.pair[1];
+      const redTeam = await runRedTeamAgent({
+        prdMarkdown,
+        contextMarkdown: await readFile(contextAbs, "utf8"),
+        specMarkdown: await readFile(specAbs, "utf8"),
+        template: redTeamTemplate,
+        focus: config.agents.redTeamPrompt.focus,
+        extraInstructions: config.agents.redTeamPrompt.extraInstructions,
+        customTemplate: config.agents.redTeamPrompt.templateFile !== undefined,
+        provider,
+        textCall,
+        events,
+        cwd: opts.repoDir,
+        timeoutMs: agentTimeout,
+        modelOverride: config.agents.redTeamModel ?? modelFor(config, provider, 1),
+      });
+      if (redTeam.ok) {
+        await writeFile(specAbs, redTeam.specMarkdown, "utf8");
+      } else {
+        warnings.push(`The red-team review (${provider}) could not be completed (${redTeam.failure ?? "unknown reason"}); the spec was built without it.`);
+      }
+    }
+
+    await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId}`, [specDirRel(runId), ...(swarmNotesDir !== null ? [swarmNotesDir] : [])]);
     await assertPrdUnchanged(opts.repoDir, runId, "after spec", events, pinned);
     try { await markProgress(opts.repoDir, runId, "spec", new Date().toISOString()); await events.emit("progress_marked", { stage: "spec" }); } catch (err) { warnings.push(`Could not persist spec progress: ${err instanceof Error ? err.message : String(err)}`); }
 
     // Write spec-gate.json after the spec is finalized (not committed, per AC 15).
     specGateRecord = await writeSpecGate(opts.repoDir, runId, outcome.record.sha256);
+    approvedSaved = specAssumptions;
+    specRiskyRead = await readApprovedSpecAssumptions(opts.repoDir, runId, specAssumptions);
+    void measurements.endStage("spec", "ok");
+    try {
+      void measurements.recordSpecSize(1, (await stat(repoRelToAbs(opts.repoDir, spec.specPath))).size);
+    } catch {
+      // A size that cannot be read is simply not measured; the build goes on.
+    }
+    const pin = await pinTestCommand(opts.repoDir, runId, config, events);
+    testPin = pin;
 
     const researchSummary: NonNullable<OsaRunReport["research"]> = {
       skipped: research.skipped,
@@ -634,19 +1387,21 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       spec_path: spec.specPath,
       context_path: spec.contextPath,
       total_phases: spec.totalPhases,
-      assumptions: spec.specAssumptions.length,
+      assumptions: specAssumptions.length,
     };
 
     // Build the deterministic approval TL;DR from existing artifacts.
     const tldrResult = buildApprovalTldr({
       prd: outcome.prd,
-      specAssumptions: spec.specAssumptions,
+      specAssumptions,
       totalPhases: spec.totalPhases,
       risky: outcome.prd.assumptions.filter((a) => a.risk === "risky"),
       defaulted: outcome.prd.assumptions.filter((a) => a.risk === "defaulted"),
       researchSkipped: research.skipped,
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
+      testCommandLines: describeTestCommand(pin),
+      processLevelLines: [...processLevelTldrLines(processRecord), ...(parallelStartup !== null ? [sequentialBuildWarning(parallelStartup)] : [])],
     });
 
     if ("stop" in tldrResult) {
@@ -669,7 +1424,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         tldr: null,
         build: null,
         agents: { architecture, implications, application: null },
-        review: { author: seatKey(seatPlan.review.author), reviewer: seatKey(seatPlan.review.reviewer), level: seatPlan.review.level, text: reviewText },
+        review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
         summary_path: null,
         warnings,
         problems: [tldrResult.stop],
@@ -679,7 +1434,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     const tldrLines = tldrResult.lines;
 
     carried = {
-      spec: { specPath: spec.specPath, contextPath: spec.contextPath, totalPhases: spec.totalPhases, specAssumptions: [...spec.specAssumptions] },
+      spec: { specPath: spec.specPath, contextPath: spec.contextPath, totalPhases: spec.totalPhases, specAssumptions: [...specAssumptions] },
       research: {
         ...researchSummary,
         degradedCheck: research.crosscheck?.degraded ?? false,
@@ -691,7 +1446,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       tldr: [...tldrLines],
     };
     // Saved now, at the gate, so a server restart while the person decides does not cost the research and spec (see resume-state.ts).
-    await writeResumeState(opts.repoDir, { schema_version: 1, run_id: runId, ...carried, created_at: new Date().toISOString() });
+    await writeResumeState(opts.repoDir, {
+      schema_version: 1,
+      run_id: runId,
+      ...carried,
+      ...(processRecord !== null ? { process_level: { level: processRecord.level, classified: processRecord.classified, source: processRecord.source } } : {}),
+      created_at: new Date().toISOString(),
+    });
   }
   try { await markProgress(opts.repoDir, runId, "agents", new Date().toISOString()); await events.emit("progress_marked", { stage: "agents" }); } catch (err) { warnings.push(`Could not persist agents progress: ${err instanceof Error ? err.message : String(err)}`); }
   const { architecture, implications } = carried;
@@ -713,7 +1474,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   };
 
   const base = {
-    review: { author: seatKey(seatPlan.review.author), reviewer: seatKey(seatPlan.review.reviewer), level: seatPlan.review.level, text: reviewText },
+    review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
     schema_version: 1 as const,
     run_id: runId,
     lock: "locked" as const,
@@ -757,6 +1518,12 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     if (config.memory.global.capture) await captureGlobally(opts.repoDir, record, events);
   };
 
+  // The approval lines: the TL;DR, then the spec's risky items and the count of its safe and defaulted ones (the same lines osa_status shows).
+  if (specRiskyRead.kind === "unreadable") warnings.push(`The spec's risky assumptions cannot be read (${specRiskyRead.reason}), so the carried-on build shows none.`);
+  const specShown = specOnlyOf(specRiskyRead);
+  const specApproval = specRiskyRead.kind === "ok" ? specRiskyRead.value : null;
+  const gateLines = specApproval === null ? tldrLines : withSpecApprovalLines(tldrLines, { planCount: planRiskyTexts.length, specOnly: specShown, specPath: specApproval.specPath, safeOrDefaulted: specApproval.safeOrDefaulted });
+
   // stopAfterSpec returns early with the spec-gate written but no gate/build.
   if (opts.stopAfterSpec === true) {
     await recordMemory({ outcome: "finished", stoppedBecause: null, application: null });
@@ -767,7 +1534,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       exit_code: ExitCode.OK,
       stage: "spec",
       spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
-      tldr: tldrLines,
+      tldr: gateLines,
       build: null,
       agents: { architecture, implications, application: null },
       summary_path: null,
@@ -785,7 +1552,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       exit_code: ExitCode.OK,
       stage: "spec",
       spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
-      tldr: tldrLines,
+      tldr: gateLines,
       build: null,
       agents: { architecture, implications, application: null },
       summary_path: null,
@@ -800,24 +1567,77 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ? { kind: "unattended", acceptRisky: opts.acceptRisky ?? false }
     : { kind: "interactive" };
 
+  // The spec's risky assumptions must be readable from the approved spec file: a build is never approved from a list that cannot be read. A build that had
+  // already begun is carried on without a new decision, so a list that cannot be read there is only noted.
+  if (specRiskyRead.kind === "unreadable" && !resumedBuildRun) {
+    const message = `The spec's risky assumptions cannot be read, so the build cannot be approved: ${specRiskyRead.reason}. Nothing was built.`;
+    await recordMemory({ outcome: "stopped", stoppedBecause: "Build not approved: the spec's risky assumptions cannot be read.", application: null });
+    return {
+      ...base,
+      generated_at: new Date().toISOString(),
+      ok: false,
+      exit_code: ExitCode.PRD_LOCK_REFUSED,
+      stage: "spec",
+      spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
+      tldr: tldrLines,
+      build: null,
+      agents: { architecture, implications, application: null },
+      summary_path: null,
+      warnings,
+      problems: [message],
+    };
+  }
   // Prepare the gate IO (real terminal, or test fake injected via deps).
   // A caller that supplies only the older lock IO (tests, scripted runs): its "lock" choice is the approval, "cancel" the refusal.
   const gateIo: GateIO = deps.gateIo ?? (deps.io !== undefined ? gateIoFromLockIo(deps.io) : makeTerminalGateIO());
 
-  // Show the TL;DR to the person first.
-  gateIo.show(tldrLines.join("\n"));
+  // The approval holds only for the spec as shown: it is checked again after the yes, and again just before the build starts.
+  const approvalChanged = async (): Promise<string | null> => {
+    if (resumedBuildRun || specRiskyRead.kind !== "ok") return null;
+    const shown = specRiskyRead.value;
+    const again = await readApprovedSpecAssumptions(opts.repoDir, runId, approvedSaved);
+    const changed = await changedApprovedSpecFiles(opts.repoDir, specGateRecord);
+    const listNow = again.kind === "ok" ? again.value.risky : [];
+    const verifiedDiffers = opts.approvedSpecSha256 !== undefined && shown.sha256 !== opts.approvedSpecSha256;
+    if (!verifiedDiffers && again.kind === "ok" && again.value.sha256 === shown.sha256 && changed.length === 0 && listNow.length === shown.risky.length && listNow.every((t, k) => t === shown.risky[k])) return null;
+    const now = verifiedDiffers
+      ? "The spec file the build read is not the one osa_build checked."
+      : again.kind === "ok" ? `Its risky assumptions now are:\n${listNow.map((t) => `- ${t}`).join("\n") || "- none"}` : `It cannot be read now: ${again.reason}.`;
+    return `The spec changed after it was shown, so nothing was built. ${now} Show the person this list and approve again.`;
+  };
+  const stoppedBeforeBuild = async (message: string): Promise<OsaRunReport> => {
+    await recordMemory({ outcome: "stopped", stoppedBecause: "Build not approved: the spec changed after it was shown.", application: null });
+    return {
+      ...base,
+      generated_at: new Date().toISOString(),
+      ok: false,
+      exit_code: ExitCode.PRD_LOCK_REFUSED,
+      stage: "spec",
+      spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
+      tldr: gateLines,
+      build: null,
+      agents: { architecture, implications, application: null },
+      summary_path: null,
+      warnings,
+      problems: [message],
+    };
+  };
+  void measurements.startStage("gate");
+  gateIo.show(gateLines.join("\n"));
 
-  // Run the gate (confirms in interactive mode, or decides unattended).
+  // Run the gate (confirms in interactive mode, or decides unattended). A carried-on build is not asked about the spec's items again.
   const gateOutcome = await runGate({
     repoDir: opts.repoDir,
     runId,
     artifactPath: prdPath,
     risky: outcome.prd.assumptions.filter((a) => a.risk === "risky"),
+    specRisky: resumedBuildRun ? [] : specShown,
     io: gateIo,
     events,
     mode: gateMode,
   });
 
+  void measurements.endStage("gate", gateOutcome.kind === "locked" ? "ok" : "stopped");
   if (gateOutcome.kind === "refused") {
     await recordMemory({ outcome: "stopped", stoppedBecause: "Build not approved: risky assumptions need a human decision.", application: null });
     return {
@@ -827,7 +1647,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       exit_code: exitCodeForGateOutcome(gateOutcome),
       stage: "spec",
       spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
-      tldr: tldrLines,
+      tldr: gateLines,
       build: null,
       agents: { architecture, implications, application: null },
       summary_path: null,
@@ -846,7 +1666,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       exit_code: exitCodeForGateOutcome(gateOutcome),
       stage: "spec",
       spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
-      tldr: tldrLines,
+      tldr: gateLines,
       build: null,
       agents: { architecture, implications, application: null },
       summary_path: null,
@@ -855,8 +1675,48 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     };
   }
 
+  const changedAfterYes = await approvalChanged();
+  if (changedAfterYes !== null) return stoppedBeforeBuild(changedAfterYes);
+
+  // A level chosen at the gate applies to the build only: research and spec are not redone, and the slot plan and risk check read the new level.
+  if (opts.gateLevel !== undefined && processRecord !== null && opts.gateLevel.level !== processRecord.level) {
+    const switched = switchLevelAtGate(processRecord, { level: opts.gateLevel.level, acceptLightRisk: opts.gateLevel.acceptLightRisk, at: new Date().toISOString(), limits: config.process.light });
+    if (!switched.ok) throw new UsageError(switched.message, { flag: "--level" });
+    await writeProcessLevel(opts.repoDir, switched.record);
+    await events.emit("process_level_decided", { level: switched.record.level, classified: switched.record.classified, source: switched.record.source, signals: switched.record.signals.map((s) => s.id) });
+    processRecord = switched.record;
+    processLevel = switched.record.level;
+    void measurements.setProcessLevel({ level: switched.record.level, classified: switched.record.classified, source: switched.record.source });
+    const specPhases = carried.spec.totalPhases;
+    if (switched.record.level === "light" && specPhases > config.process.light.maxPhases) {
+      warnings.push(`The spec has ${String(specPhases)} phases, more than the light limit of ${String(config.process.light.maxPhases)} (process.light.maxPhases). The spec is not redone, so all ${String(specPhases)} phases run light.`);
+    }
+  }
+  if (processLevel === "light" && (processRecord?.declared_paths ?? []).length === 0) warnings.push(LIGHT_NO_PATHS_WARNING);
+
+  // The person approved the spec, and with it the test command shown in the TL;DR. Nothing executes it before this point.
+  if (testPin !== null && testPin.argv !== null && !testPin.approved) {
+    testPin = await approvePin(opts.repoDir, testPin, new Date());
+    await events.emit("test_command_approved", { status: testPin.status });
+  }
+  const runSuite = deps.runTestSuiteFn ?? runTestSuite;
+  if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, (suiteInput) => scheduler.runTests(() => runSuite(suiteInput), config.tests.queueWaitMs));
+
+  // One test-suite run per code state for every phase, gated before the review. A run with no saved test command (an earlier OSA version, or a pin that
+  // cannot be read) gets no gate and keeps its original process; a pin of `none` or `unknown` gets a gate that only reports the tests as unverified.
+  const suiteGate: SuiteGate | null =
+    testPin === null
+      ? null
+      : createSuiteGate({ repoDir: opts.repoDir, osaRunId: runId, pin: testPin, measurements: { recordSuiteRun: async (entry) => measurements.recordSuiteRun(entry) }, events, ...(deps.runTestSuiteFn !== undefined ? { runTestSuiteFn: deps.runTestSuiteFn } : {}), testQueue: { runTests: scheduler.runTests }, testQueueWaitMs: config.tests.queueWaitMs });
+  if (suiteGate !== null) void measurements.setPerPhaseFullSuite(true);
+  const testsMode: TestsMode = suiteGate !== null ? "gate" : savedPinUnreadable.value ? "unreadable" : "legacy";
+  const testLines: { phase: number; line: string }[] = [];
+
   // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
+  const changedAtBuild = await approvalChanged();
+  if (changedAtBuild !== null) return stoppedBeforeBuild(changedAtBuild);
   await events.emit("build_started", {});
+  void measurements.startStage("build");
   if (opts.acceptedAssumptions !== undefined) await events.emit("assumption_accepted", { count: opts.acceptedAssumptions.length, assumptions: [...opts.acceptedAssumptions] });
   if (opts.assumptionCorrections !== undefined) for (const c of opts.assumptionCorrections) await events.emit("assumption_corrected", { assumption: c.assumption, correction: c.correction });
   track.stage = "build";
@@ -890,7 +1750,66 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     }
   };
   // A build carried on after an interruption keeps the context the finished phases already handed on; only a new build starts it.
-  const buildResume = opts.resumeBuild === true ? await planBuildResume({ repoDir: opts.repoDir, runId, specPath: carried.spec.specPath, totalPhases: carried.spec.totalPhases }) : null;
+  // The settings every phase of the drive shares; the slot plan for a turn-level resume is built from exactly these.
+  // The next phase spec the reviewer writes describes a phase built at the level of the rest of the build (not of a resumed phase).
+  const nextShape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled });
+  const sharedDriveSettings = {
+    ...(nextShape.parts === 1 ? { next_phase_single_part: true as const } : {}),
+    ...(nextShape.requireFiles ? { next_phase_files_required: true as const } : {}),
+    repo_dir: opts.repoDir,
+    baby_prd_path: prdPath,
+    context_path: carried.spec.contextPath,
+    target_total_phases: carried.spec.totalPhases,
+    executor_providers: config.providers.pair,
+    seat_models: config.providers.seatModels,
+    turn_timeout_ms: config.providers.turnTimeoutMs,
+    turn_stall_ms: config.providers.turnStallMs,
+    ledger_run_id: runId,
+    executor_prompt_path: ctxRel,
+    reviewer_prompt_path: ctxRel,
+    ...(config.providers.rolePins !== undefined ? { role_pins: config.providers.rolePins } : {}),
+    ...(config.providers.builderModel !== undefined ? { builder_model: config.providers.builderModel } : {}),
+    ...(config.providers.reviewerModel !== undefined ? { reviewer_model: config.providers.reviewerModel } : {}),
+    ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
+    ...(opts.stopAfterPhase !== undefined ? { stop_after_phase: opts.stopAfterPhase } : {}),
+    ...(processLevel === "light" ? { process_level: "light" as const } : {}),
+  };
+  const slotPlan = (): readonly TurnPlan[] =>
+    planTurnSequence(
+      buildPhaseRunConfig(
+        DriveConfig.parse({
+          ...sharedDriveSettings,
+          ...(carriedFrom === "light" ? { process_level: "light" as const } : {}),
+          driver_run_id: randomUUID(),
+          starting_phase: 1,
+          starting_spec_path: carried.spec.specPath,
+        }),
+        1,
+        carried.spec.specPath,
+        false,
+      ),
+    );
+  const buildResume =
+    opts.resumeBuild === true
+      ? await planBuildResume({
+          repoDir: opts.repoDir,
+          runId,
+          specPath: carried.spec.specPath,
+          totalPhases: carried.spec.totalPhases,
+          plan: slotPlan(),
+          ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}),
+          ...(opts.resumeSessionId !== undefined ? { sessionId: opts.resumeSessionId } : {}),
+          ...(opts.resumeAcceptHead !== undefined ? { acceptCutOffHead: opts.resumeAcceptHead } : {}),
+          ...(config.build.parallel.enabled ? { partsAllowed: true } : {}),
+        })
+      : null;
+  let turnResume = buildResume?.kind === "drive" ? buildResume.turnResume : undefined;
+  if (opts.resumeSessionId !== undefined && buildResume !== null && buildResume.kind !== "refused" && (turnResume === undefined || turnResume.unfinished === null)) {
+    warnings.push("The session id you gave was not used: the build was not carried on at an unfinished turn, so there was no conversation to reopen.");
+  }
+  if (opts.resumeAcceptHead !== undefined && buildResume !== null && buildResume.kind !== "refused" && turnResume?.cutOff?.acceptedByPerson !== true) {
+    warnings.push("The commit id you accepted was not used: the build had no commits of an unfinished turn that OSA could not show were that turn's own.");
+  }
   if (buildResume === null) {
     try {
       const firstQuery = `${outcome.prd.tldr.join(" ")} ${await readFile(specAbs, "utf8")}`;
@@ -902,6 +1821,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     }
   } else if (buildResume.kind === "refused") {
     await searcher.close();
+    // Recorded so the run stays resumable: the person can fix what the refusal names, or accept the commits it lists, and call osa_build again.
+    await events.emit("build_resume_refused", { reason: buildResume.reason });
     return {
       ...base,
       generated_at: new Date().toISOString(),
@@ -925,7 +1846,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         const existing = await readFile(repoRelToAbs(opts.repoDir, ctxRel), "utf8");
         if (!existing.includes(carriedCorrections.trim())) {
           await writeFile(repoRelToAbs(opts.repoDir, ctxRel), existing.trimEnd() + carriedCorrections, "utf8");
-          await commitPaths(opts.repoDir, `chore: assumption corrections added to the phase context for OSA run ${runId}`, [step14DirRel(runId)]);
+          const headBefore = await revParse(opts.repoDir, "HEAD");
+          const headAfter = await commitPaths(opts.repoDir, `chore: assumption corrections added to the phase context for OSA run ${runId}`, [step14DirRel(runId)]);
+          // OSA's own commit moved HEAD after the resume was planned; the plan follows it so the counted commits still end at HEAD.
+          const planned = turnResume?.cutOff;
+          if (turnResume !== undefined && planned !== undefined && planned.head === headBefore && headAfter !== headBefore) {
+            turnResume = { ...turnResume, cutOff: { ...planned, head: headAfter, commits: [...planned.commits, headAfter] } };
+          }
         }
       } catch (err) {
         warnings.push(`The assumption corrections could not be added to the phase context (${err instanceof Error ? err.message : String(err)}); the builder may not see them.`);
@@ -940,20 +1867,56 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         text = "";
       }
       const summary = text.replace(/^# Stage[^\n]*\n+/, "").trim();
+      const keptTestsLine = text.match(/^Tests: .+$/m)?.[0];
+      if (keptTestsLine !== undefined) testLines.push({ phase: p, line: keptTestsLine });
       stageNotes.push({ phase: p, ok: true, summary: summary === "" ? "(this phase finished before the build was interrupted; its note was not kept)" : summary });
       oneLiners.push(`phase ${String(p)}: ${firstBullet(summary)}`);
       phaseRecords.push({ phase: p, ok: true, retriedTurns: 0, problems: [] });
     }
-    warnings.push(
-      buildResume.kind === "finished"
-        ? `The build was carried on after it had finished all ${String(carried.spec.totalPhases)} phases: only the final check and the summary were still to do.`
-        : `The build was carried on from phase ${String(buildResume.startingPhase)}: phases 1 to ${String(buildResume.lastFinishedPhase)} were already finished and kept.${buildResume.foldedCommits > 0 ? ` ${String(buildResume.foldedCommits)} commit(s) from the interrupted attempt were folded back into the working tree so the reviewer still sees that work.` : ""}`,
-    );
+    if (turnResume !== undefined) {
+      const k = buildResume.lastFinishedPhase;
+      const kept = `phases 1 to ${String(k)} and ${String(turnResume.completed.length)} finished turn(s) of phase ${String(k + 1)} were kept, and nothing was reset.`;
+      const unfinished = turnResume.unfinished;
+      if (unfinished === null) {
+        warnings.push(`The build was carried on after every turn of phase ${String(k + 1)} had finished: ${kept}`);
+      } else {
+        const reopened = unfinished.reopen !== null;
+        const cutOff = turnResume.cutOff;
+        const counted =
+          cutOff === undefined
+            ? ""
+            : cutOff.acceptedByPerson
+              ? ` ${String(cutOff.commits.length)} commit(s) since the turn first started are counted as its work.`
+              : ` ${String(cutOff.commits.length)} commit(s) since the turn first started are counted as its work: OSA's record of where each attempt stopped shows they are the turn's own.`;
+        if (cutOff?.acceptedByPerson === true) {
+          const accepted = await commitSummaries(opts.repoDir, cutOff.unproven);
+          const list = accepted.map((c) => `${c.id} ${c.subject}`).join("; ");
+          warnings.push(
+            `A person accepted ${String(accepted.length)} commit(s) as the work of the cut-off turn ${String(unfinished.slotIndex + 1)} of phase ${String(k + 1)}, because OSA could not show they were its own (${cutOff.why ?? "unproven"}): ${list}. ` +
+              `They were accepted by naming HEAD ${cutOff.unproven.at(-1) ?? cutOff.head}; the turn's record, checks and reviewer diff start at ${cutOff.base}.`,
+          );
+          await events.emit("build_turn_commits_accepted", { phase: k + 1, slot_index: unfinished.slotIndex, accepted_by: "person", head: cutOff.unproven.at(-1) ?? cutOff.head, base: cutOff.base, commits: [...cutOff.unproven], why: cutOff.why });
+        }
+        const reason = reopened ? unfinished.cutOffReason : (unfinished.notReopenedReason ?? "the turn had not started");
+        warnings.push(
+          `The build was carried on at turn ${String(unfinished.slotIndex + 1)} of phase ${String(k + 1)}: ${kept}${counted} ` +
+            (reopened ? "The unfinished turn reopened its earlier conversation." : `The unfinished turn ran in a new session: ${reason}.`),
+        );
+        await events.emit("build_turn_resumed", { phase: k + 1, slot_index: unfinished.slotIndex, reopened, reason });
+      }
+    } else {
+      warnings.push(
+        buildResume.kind === "finished"
+          ? `The build was carried on after it had finished all ${String(carried.spec.totalPhases)} phases: only the final check and the summary were still to do.`
+          : `The build was carried on from phase ${String(buildResume.startingPhase)}: phases 1 to ${String(buildResume.lastFinishedPhase)} were already finished and kept.${buildResume.foldedCommits > 0 ? ` ${String(buildResume.foldedCommits)} commit(s) from the interrupted attempt were folded back into the working tree so the reviewer still sees that work.` : ""}`,
+      );
+    }
   }
 
   // A finished build's completion marker, already committed, would stop the driver before phase 1: before the first phase is dispatched (a new build, or one
   // carried on with no phase finished) it is moved aside and kept in docs/previous-builds. Once any phase has finished, a marker is not a leftover.
-  if (buildResume === null || (buildResume.kind === "drive" && buildResume.lastFinishedPhase === 0)) {
+  // A turn-level resume already started this phase (the marker was dealt with then), and a marker its cut-off turn wrote must not be moved.
+  if (buildResume === null || (buildResume.kind === "drive" && buildResume.lastFinishedPhase === 0 && turnResume === undefined)) {
     try {
       const marker = await archiveStaleBuildMarker({ repoDir: opts.repoDir, markerRel: "BUILD_COMPLETE.md", runId });
       if (marker.kind === "archived") {
@@ -966,67 +1929,191 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   }
 
   const driveConfig = DriveConfig.parse({
-    repo_dir: opts.repoDir,
+    ...sharedDriveSettings,
     driver_run_id: randomUUID(),
     starting_phase: buildResume?.kind === "drive" ? buildResume.startingPhase : 1,
     starting_spec_path: buildResume?.kind === "drive" ? buildResume.startingSpecPath : carried.spec.specPath,
-    baby_prd_path: prdPath,
-    context_path: carried.spec.contextPath,
-    target_total_phases: carried.spec.totalPhases,
-    executor_providers: config.providers.pair,
-    seat_models: config.providers.seatModels,
-    turn_timeout_ms: config.providers.turnTimeoutMs,
-    executor_prompt_path: ctxRel,
-    reviewer_prompt_path: ctxRel,
-    ...(config.providers.rolePins !== undefined ? { role_pins: config.providers.rolePins } : {}),
-    ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
-    ...(opts.stopAfterPhase !== undefined ? { stop_after_phase: opts.stopAfterPhase } : {}),
   });
 
   const hooks: DrivePhaseHooks = {
     beforePhase: async (ctx) => {
       acct.setPhase(ctx.phase);
+      void measurements.startPhase(ctx.phase, ctx.runConfig.run_id, turnResume?.phase === ctx.phase);
       await assertPrdUnchanged(opts.repoDir, runId, `before phase ${String(ctx.phase)}`, events, pinned);
     },
     afterPhase: async (ctx, result) => {
-      // A tampered PRD is a hard failure -- but step 14 still reports the phase first, so the person is told.
-      let violation: unknown = null;
+      void measurements.phaseDispatchEnded(ctx.phase, ctx.runConfig.run_id, result.ok, result.exitCode);
       try {
-        await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events, pinned);
-      } catch (err) {
-        violation = err;
+        // A tampered PRD is a hard failure -- but step 14 still reports the phase first, so the person is told.
+        let violation: unknown = null;
+        try {
+          await assertPrdUnchanged(opts.repoDir, runId, `after phase ${String(ctx.phase)}`, events, pinned);
+        } catch (err) {
+          violation = err;
+        }
+        if (testPin !== null) await reportTestCommandDrift(opts.repoDir, testPin, config, events, warnings, ctx.phase);
+        // A phase built in parts that STOPPED is not finished: step 14 would commit a handoff and move HEAD past the base its parts were made from (or past
+        // the merge), which blocks the carry-on. Nothing is lost: the handoff is for the next phase, and this phase is carried on first.
+        if (!result.ok && stoppedInParts.has(ctx.phase)) {
+          const why = result.stopReason ?? (result.problems.length > 0 ? result.problems.join(" ") : "it did not finish");
+          stageNotes.push({ phase: ctx.phase, ok: false, summary: `Phase ${String(ctx.phase)} was built in parts and stopped: ${why} Its hand-over note was not written, because the phase is not finished; a build carried on from here picks the phase up again.` });
+          phaseRecords.push({ phase: ctx.phase, ok: false, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
+          await acct.emit(events, ctx.phase);
+          acct.setPhase(null);
+          if (violation !== null) throw violation;
+          return;
+        }
+        let nextSpecText = "";
+        try {
+          nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
+        } catch {
+          // final phase, or the reviewer wrote no next spec: query by the PRD alone
+        }
+        const indexContext = await indexContextFor(`${outcome.prd.tldr.join(" ")} ${nextSpecText}`);
+        const combined = combinedPhases.get(ctx.phase);
+        const s14 = await runStep14({
+          indexContext,
+          repoDir: opts.repoDir,
+          runId,
+          phaseRunId: combined?.runId ?? ctx.runConfig.run_id,
+          ...(combined !== undefined ? { combine: combined.base } : {}),
+          phase: ctx.phase,
+          isFinalPhase: ctx.isFinalPhase,
+          result,
+          prd: outcome.prd,
+          config,
+          textCall,
+          events,
+          trim: trimDeps,
+          earlier: oneLiners,
+          ...(opts.assumptionCorrections !== undefined ? { assumptionCorrections: opts.assumptionCorrections } : {}),
+          ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
+          testsMode,
+        });
+        if (s14.testsLine !== null) testLines.push({ phase: ctx.phase, line: s14.testsLine });
+        stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
+        phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
+        oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
+        await acct.emit(events, ctx.phase);
+        acct.setPhase(null);
+        if (violation !== null) throw violation;
+      } finally {
+        await closePhaseMeasurements(opts.repoDir, runId, measurements, ctx.phase, ctx.runConfig.run_id);
       }
-      let nextSpecText = "";
-      try {
-        nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
-      } catch {
-        // final phase, or the reviewer wrote no next spec: query by the PRD alone
-      }
-      const indexContext = await indexContextFor(`${outcome.prd.tldr.join(" ")} ${nextSpecText}`);
-      const s14 = await runStep14({
-        indexContext,
-        repoDir: opts.repoDir,
-        runId,
-        phaseRunId: ctx.runConfig.run_id,
-        phase: ctx.phase,
-        isFinalPhase: ctx.isFinalPhase,
-        result,
-        prd: outcome.prd,
-        config,
-        textCall,
-        events,
-        trim: trimDeps,
-        earlier: oneLiners,
-        ...(opts.assumptionCorrections !== undefined ? { assumptionCorrections: opts.assumptionCorrections } : {}),
-        ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
-      });
-      stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
-      phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
-      oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
-      await acct.emit(events, ctx.phase);
-      acct.setPhase(null);
-      if (violation !== null) throw violation;
     },
+  };
+
+  const specCheck = await buildPhaseSpecCheck({
+    repoDir: opts.repoDir,
+    specPath: carried.spec.specPath,
+    contextPath: carried.spec.contextPath,
+    criteriaCount: outcome.prd.acceptanceCriteria.length,
+    totalPhases: carried.spec.totalPhases,
+    onSpecSize: (phase, bytes) => void measurements.recordSpecSize(phase, bytes),
+  });
+  if (specCheck === null) {
+    warnings.push("This run's context has no acceptance-criteria mapping (it started before OSA checked it), so later phase specs are not checked.");
+  }
+
+  const carriedOn = opts.resumeBuild === true;
+  const recordedStop = carriedOn ? await recordedRiskStop(opts.repoDir, runId) : null;
+  if (carriedOn && opts.acceptLightRisk === true && recordedStop === null) {
+    warnings.push("accept_light_risk was not used: no risky-area stop is recorded for this run, so nothing was acknowledged.");
+  }
+  // A check runs for every light phase; a carried-on build's resumed light phase is checked even when the rest of the build is full.
+  const riskInner =
+    (processLevel === "light" || carriedFrom === "light") && processRecord !== null
+      ? buildLightRiskCheck({ repoDir: opts.repoDir, riskyPaths: config.process.riskyPaths, declaredPaths: processRecord.declared_paths ?? [], acknowledgedPaths: new Set() })
+      : null;
+  const riskCheck: PhaseRiskCheck | null =
+    riskInner === null
+      ? null
+      : guardedRiskCheck({
+          inner: riskInner,
+          repoDir: opts.repoDir,
+          runId,
+          stop: recordedStop,
+          accept: carriedOn && opts.acceptLightRisk === true,
+          skipStopPhase: carriedFrom === "light",
+          by: opts.acceptLightRiskBy ?? "flag",
+        });
+
+  // SW5 (step 10): with build.parallel.enabled, every phase is decided before it is dispatched. A phase the rules allow is built in parts; any other
+  // phase runs exactly as before, and one warning gives the reason. With the setting off none of this is installed.
+  const parallelEnabled = config.build.parallel.enabled;
+  const combinedPhases = new Map<number, { readonly base: CombineBase; readonly runId: string }>();
+  // The phases of this run decided to be built in parts, or already built so, that STOPPED: step 14 does not run for them (see afterPhase).
+  const stoppedInParts = new Set<number>();
+  const stopInParts = (phase: number, reason: string): RunResult => {
+    stoppedInParts.add(phase);
+    return { ok: false, exitCode: ExitCode.RUN_HALTED, turns: [], halt: null, problems: [reason], warnings: [], stopReason: reason };
+  };
+  // One warning per run for a refusal: the startup refusal already named it, otherwise the first refused phase does.
+  let parallelReasonWarned = parallelStartup !== null;
+  const sequentialDispatch = deps.drive?.runDispatchFn ?? runDispatch;
+  const gateForPhases: ParallelGateCheck = parallelGate ?? { allowed: false, reason: GATE_NOT_PASSED };
+  const worktreeRootOf = (record: boolean): Promise<RootResolution> =>
+    resolveWorktreeRoot({ repoDir: opts.repoDir, runId, ...(config.build.parallel.worktreeRoot !== undefined ? { configuredRoot: config.build.parallel.worktreeRoot } : {}), record }).catch((err: unknown) => ({
+      ok: false as const,
+      reason: err instanceof Error ? err.message : String(err),
+    }));
+  const dispatchPhase = async (runConfig: RunConfig, phaseDeps?: RunDispatchDeps): Promise<RunResult> => {
+    const phase = runConfig.phase;
+    const inParts = await phaseIsInParts(opts.repoDir, runId, phase).catch(() => true);
+    const root = await worktreeRootOf(false);
+    const decision: ParallelDecision = decideParallel({
+      phase,
+      setting: parallelEnabled,
+      maxParts: config.build.parallel.maxParts,
+      gate: gateForPhases,
+      light: processLevel === "light" || carriedFrom === "light",
+      startedSequentially: inParts ? false : await phaseStartedSequentially(opts.repoDir, runId, phase, phaseDeps?.turnResume),
+      partProviders: PART_LETTERS.map((letter) => partTurnPlan(runConfig, letter, config.build.parallel.secondPass)[0]?.provider as ProviderId),
+      limits,
+      specMd: await readFile(repoRelToAbs(opts.repoDir, runConfig.spec_path), "utf8").catch(() => ""),
+      submodules: await repositoryHasSubmodules(opts.repoDir).catch(() => true),
+      worktreeRoot: root.ok ? { ok: true } : { ok: false, reason: root.reason },
+      suiteGate: suiteGate !== null,
+      tokenCap: config.providers.maxRunTokens !== undefined,
+    });
+    await events.emit("parallel_decided", { phase, parallel: decision.parallel, reason: decision.parallel ? null : decision.reason });
+    if (!decision.parallel) {
+      if (inParts) return stopInParts(phase, `Phase ${String(phase)} was built in parts, so it cannot go on one part at a time: ${decision.reason}`);
+      if (!parallelReasonWarned) {
+        parallelReasonWarned = true;
+        warnings.push(`Parallel parts were not used for phase ${String(phase)}: ${decision.reason}`);
+      }
+      return sequentialDispatch(runConfig, phaseDeps);
+    }
+    // A decision to build in parts already checked the worktree root and the suite gate: this can only stop a phase that is in parts, never send it
+    // one part at a time.
+    const recorded = await worktreeRootOf(true);
+    if (!recorded.ok || suiteGate === null) {
+      return stopInParts(phase, `Phase ${String(phase)} cannot be built in parts: the worktree root or the test-suite gate is not available, so the build stops with every part kept.`);
+    }
+    for (const w of recorded.warnings) if (!warnings.includes(w)) warnings.push(w);
+    const base: RunDispatchDeps = phaseDeps ?? {};
+    const { suiteGate: _suite, scheduler: _sched, maxRunTokens: _cap, fallback: _fallback, partLabel: _label, turnResume: _resume, combineSeed: _seed, extraWriterProviders: _writers, specCheck: _spec, riskCheck: _risk, ...partDeps } = base;
+    const { suiteGate: _reviewSuite, combineSeed: _reviewSeed, extraWriterProviders: _reviewWriters, turnResume: _reviewResume, ...reviewDeps } = base;
+    const built = await runParallelPhase(
+      {
+        repoDir: opts.repoDir,
+        osaRunId: runId,
+        runConfig,
+        parts: decision.parts,
+        worktreeRoot: recorded.root,
+        limits,
+        fallback: config.providers.fallback,
+        secondPass: config.build.parallel.secondPass,
+        ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
+        partDeps,
+        review: { suiteGate, dispatchDeps: reviewDeps },
+        events,
+      },
+      { onCombined: (combine, combineRunId) => combinedPhases.set(phase, { base: combine, runId: combineRunId }) },
+    );
+    if (!built.ok) stoppedInParts.add(phase);
+    return built;
   };
 
   let driven: Awaited<ReturnType<typeof runDrive>>;
@@ -1034,12 +2121,28 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     driven =
       buildResume?.kind === "finished"
         ? { ok: true, exitCode: ExitCode.OK, finalStateId: "D3_BUILD_COMPLETE_PRESENT", phases: [], problems: [], warnings: [], pausedAfterPhase: null }
-        : await runDrive(driveConfig, { ...(deps.drive ?? {}), runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct), hooks });
+        : await runDrive(driveConfig, {
+            ...(deps.drive ?? {}),
+            ...(parallelEnabled ? { runDispatchFn: dispatchPhase } : {}),
+            ...(suiteGate !== null ? { suiteGate } : {}),
+            ...(specCheck !== null ? { specCheck } : {}),
+            ...(riskCheck !== null ? { riskCheck } : {}),
+            scheduler,
+            fallback: config.providers.fallback,
+            ...(config.providers.maxRunTokens !== undefined ? { maxRunTokens: config.providers.maxRunTokens } : {}),
+            ...(carriedFrom === "light" ? { resumedPhaseProcessLevel: "light" as const } : {}),
+            runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
+            hooks,
+            ...(turnResume !== undefined ? { turnResume } : {}),
+          });
   } finally {
     // The semantic index (when index.engine is "cbm") holds a child process; it never outlives the build.
     await searcher.close();
+    await syncMeasurementTurns(opts.repoDir, runId, measurements);
   }
   warnings.push(...driven.warnings);
+  if (suiteGate !== null) warnings.push(...suiteGate.warnings);
+  void measurements.endStage("build", driven.ok ? "ok" : "stopped");
 
   // ---- application check: only a build that finished can be exercised; unmet criteria FAIL the run ----
   let application: ApplicationVerdict | null = null;
@@ -1049,6 +2152,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   if (driven.ok && driven.pausedAfterPhase === null && config.agents.application) {
     const canExecute = deps.canExecute ?? defaultCanExecute;
     const provider = chooseApplicationProvider(config.agents, config.providers.pair, canExecute);
+    void measurements.startStage("application");
     application = await runApplicationAgent({
       repoDir: opts.repoDir,
       prd: outcome.prd,
@@ -1060,11 +2164,12 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       textCall,
       events,
       timeoutMs: agentTimeout,
-      modelOverride: modelFor(config, provider, 1),
+      modelOverride: config.agents.applicationModel ?? modelFor(config, provider, 1),
       ...(deps.sandboxFactory !== undefined ? { sandboxFactory: deps.sandboxFactory } : {}),
     });
     const appDir = await writeApplicationReport(opts.repoDir, runId, application);
     await commitPaths(opts.repoDir, `chore: application check for OSA run ${runId}`, [appDir]);
+    void measurements.endStage("application", "ok");
   } else if (driven.ok && driven.pausedAfterPhase === null) {
     warnings.push("The application check is switched off (agents.application is false): nobody ran the finished project against the acceptance criteria.");
   }
@@ -1076,13 +2181,14 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...carried.spec.specAssumptions,
     ...(architecture !== null ? [`Architecture: ${architecture.chosen === "planned" ? "kept the original plan" : `switched to "${architecture.chosen}"`} after an independent review -- ${architecture.why}`] : []),
   ];
+  void measurements.startStage("summary");
   const plain = await plainChoices({
     decisions: rawDecisions,
     textCall,
     provider: planner,
     cwd: opts.repoDir,
     timeoutMs: agentTimeout,
-    modelOverride: modelFor(config, planner, 0),
+    modelOverride: plannerSeatOf(config).model,
   });
 
   await acct.emit(events, null);
@@ -1090,23 +2196,29 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const summaryPath = await writeRunSummary(opts.repoDir, runId, {
     prd: outcome.prd,
     outcome: driven.ok && driven.pausedAfterPhase === null && !applicationFailed ? "finished" : "stopped",
-    stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
+    stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode, driven.stopReason) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
     stages: stageNotes,
+    testLines,
+    ...(testsMode === "legacy" ? { testsLegacy: true } : {}),
     lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
+    lockedSpecRiskyAssumptions: specShown,
     ...(opts.acceptRisky === true ? { lockedDefaultedAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "defaulted").map((a) => a.text) } : {}),
     specDecisions: plain.rewritten ? plain.bullets : [`${String(rawDecisions.length)} technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.`],
     research: { ...researchSummary, degradedCheck: carried.research.degradedCheck },
     warnings,
     technicalDetail: [...driven.problems, ...rawDecisions.map((d) => `decision: ${d}`), `tokens (estimated): ${String(tb.total)} total -- ${TOKEN_CATEGORIES.map((c) => `${c} ${String(Math.round(tb.shares[c] * 100))}%`).join(", ")}`],
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
-  });
-  await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId}`, [summaryPath]);
+  }, stoppedInParts.size > 0 ? ".osa/runs" : "runs");
+  // A build that stopped with a phase built in parts keeps its summary under .osa/ and commits nothing: a commit would move HEAD past the base or the merge
+  // the carry-on looks for, and a loose file would count as work left behind. The carry-on writes and commits the summary in the usual place when it ends.
+  if (stoppedInParts.size === 0) await commitPaths(opts.repoDir, `chore: run summary for OSA run ${runId}`, [summaryPath]);
+  void measurements.endStage("summary", "ok");
   await assertPrdUnchanged(opts.repoDir, runId, "end of run", events, pinned);
 
   // A deliberate pause is not an outcome: recording it as "stopped" would put a planned stop into the project and global memory as a failure.
   if (driven.pausedAfterPhase === null) await recordMemory({
     outcome: driven.ok && !applicationFailed ? "finished" : "stopped",
-    stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode) : applicationFailed ? "The finished project did not pass the final check." : null,
+    stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode, driven.stopReason) : applicationFailed ? "The finished project did not pass the final check." : null,
     application,
   });
 
@@ -1120,7 +2232,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     spec_gate: { spec_gate_sha256: specGateRecord.spec_gate_sha256, prd_sha256: specGateRecord.prd_sha256 },
     acceptedAssumptions: opts.acceptedAssumptions ?? [],
     assumptionCorrections: opts.assumptionCorrections ?? [],
-    tldr: tldrLines,
+    tldr: gateLines,
     build: { ok: driven.ok, exit_code: driven.exitCode, phases_run: new Set(driven.phases.map((p) => p.dispatched_run_id).filter((id): id is string => id !== null)).size, final_state: driven.finalStateId },
     paused_after_phase: driven.pausedAfterPhase,
     agents: {
@@ -1144,10 +2256,25 @@ export function firstBullet(summary: string): string {
 }
 
 /**
- * A plain-language reason for a stopped build, chosen by what KIND of failure it was (the exit code), never by pasting
- * the raw error: paths, JSON fragments and stack text belong in the summary's "For engineers" section. Pure.
+ * The one line that says parallel parts are not used, and why. Given with `build.parallel.enabled` only when parallel parts are refused: never when they
+ * are allowed for the run, so no line claims a feature is unavailable when it is in use.
  */
-export function plainStop(_problems: readonly string[], exitCode: number): string {
+export function sequentialBuildWarning(reason: string): string {
+  return `Parallel parts are not used in this build, so it runs one phase at a time: ${reason}.`;
+}
+
+/** The line for a build whose parallel-parts gate has not been passed (the common refusal, and the one the existing tests name). */
+export const SEQUENTIAL_BUILD_WARNING = sequentialBuildWarning(GATE_NOT_PASSED);
+
+const LIGHT_NO_PATHS_WARNING = "This light build declares no paths, so the first phase that changes any file will stop for the person at the risky-area check.";
+
+/**
+ * A plain-language reason for a stopped build, chosen by what KIND of failure it was (the exit code), never by pasting
+ * the raw error: paths, JSON fragments and stack text belong in the summary's "For engineers" section. A stop that carries its own
+ * `stopReason` (the token cap) is shown as that reason instead. Pure.
+ */
+export function plainStop(_problems: readonly string[], exitCode: number, stopReason?: string): string {
+  if (stopReason !== undefined) return stopReason;
   switch (exitCode) {
     case ExitCode.PREFLIGHT_FAILED:
       return "One of the AI tools needed for the build was not ready (missing, out of date, or not signed in), so nothing could be built.";
@@ -1155,6 +2282,12 @@ export function plainStop(_problems: readonly string[], exitCode: number): strin
       return "One AI tool's hand-over note to the next could not be read, so the build was stopped rather than carry on from a possibly wrong state.";
     case ExitCode.ISOLATION_LEAK:
       return "One AI tool passed along its private reasoning instead of just its results, which the build forbids, so it was stopped.";
+    case ExitCode.TESTS_NOT_PASSED:
+      return "The project's tests did not pass for a finished stage, even after one fix attempt, so the build stopped with its tests unverified. All work is kept and the build can be carried on.";
+    case ExitCode.LIGHT_RISK_STOP:
+      return "This build runs light, and a file changed in a risky area or outside the paths its intake declared, so the stage was not accepted and the build stopped. All work is kept. Carry the build on from osa_build with level full, or with accept_light_risk to accept those paths.";
+    case ExitCode.AC_MAPPING_INCOMPLETE:
+      return "The next stage's plan did not cover every acceptance criterion, even after one corrective attempt, so the build stopped. All work is kept and the build can be carried on once the plan is fixed.";
     case ExitCode.CONTINUITY_FAILED:
       return "The second AI tool could not confirm that the first one's work had been carried on correctly, even after a second try.";
     case ExitCode.BOUNDARY_VIOLATION:

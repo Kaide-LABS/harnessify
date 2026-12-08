@@ -47,6 +47,12 @@ export interface TextCapabilities {
    * directory (Codex CLI). Absent = assume the weaker `read-only-files`.
    */
   readonly webContainment?: "no-file-access" | "read-only-files";
+  /**
+   * Every text call of this provider runs in a fresh EMPTY scratch folder, not the caller's folder, whether or not it asks for web search. For a
+   * CLI that would otherwise load the project's own instruction files and MCP servers from the folder it starts in (Kiro CLI). Absent = only a
+   * web-enabled call is isolated.
+   */
+  readonly emptyWorkingDirectory?: boolean;
 }
 
 /** An adapter that can also serve text calls. All three shipped adapters implement it. */

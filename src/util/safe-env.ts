@@ -17,6 +17,19 @@ export function withoutOsaSecrets(env: Readonly<Record<string, string>>): Record
   return out;
 }
 
+/**
+ * The environment of a project's test command: {@link withoutOsaSecrets}, and also every provider's own credential. The test process is not a
+ * provider, so it gets no provider key, while other project variables pass through unchanged. Pure.
+ */
+export function testCommandEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(withoutOsaSecrets(env))) {
+    if (CREDENTIAL_LOOKING.test(k) && PROVIDER_OWN.test(k)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 /** {@link withoutOsaSecrets} plus every credential-looking variable that is not a provider's own. Pure. */
 export function withoutCredentials(env: Readonly<Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};

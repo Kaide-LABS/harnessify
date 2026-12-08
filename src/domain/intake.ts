@@ -80,6 +80,20 @@ export const BabyPrdSchema = z.strictObject({
 });
 export type BabyPrd = z.infer<typeof BabyPrdSchema>;
 
+/**
+ * Intake's own view of process size (B2). Model text: it can only add evidence to the classifier and never selects light by itself. It is
+ * stored only in the process-level decision record, never in the baby PRD.
+ */
+export const ProcessAssessmentSchema = z.strictObject({
+  level: z.enum(["light", "full"]),
+  smallSize: z.boolean(),
+  easyToReverse: z.boolean(),
+  riskyAreas: z.array(z.string().max(200)).max(20),
+  declaredPaths: z.array(z.string().min(1).max(300)).max(60),
+  reason: z.string().max(2000),
+});
+export type ProcessAssessment = z.infer<typeof ProcessAssessmentSchema>;
+
 /** True iff the PRD carries at least one `risky` assumption. */
 export function hasRiskyAssumption(prd: Pick<BabyPrd, "assumptions">): boolean {
   return prd.assumptions.some((a) => a.risk === "risky");

@@ -7,16 +7,16 @@ import type { OsaEventName } from "../osa/events.ts";
 
 /** Static description of one agent. */
 export interface AgentSpec {
-  readonly name: "implication" | "lateral-architecture" | "application";
+  readonly name: "implication" | "red-team" | "lateral-architecture" | "application";
   readonly description: string;
   /** What the agent reads. */
   readonly inputs: readonly string[];
   /** What it produces. */
   readonly outputs: readonly string[];
   /** The `osa.config.json` key that gates it (`agents.<key>`), default true. */
-  readonly configGate: "implication" | "lateralArchitecture" | "application";
+  readonly configGate: "implication" | "redTeam" | "lateralArchitecture" | "application";
   /** The `osa.config.json` key that assigns its provider (`agents.<key>`). */
-  readonly providerKey: "implicationProvider" | "lateralArchitectureProvider" | "applicationProvider";
+  readonly providerKey: "implicationProvider" | "redTeamProvider" | "lateralArchitectureProvider" | "applicationProvider";
   /** Where it runs when the provider key is not set. */
   readonly defaultProvider: string;
   readonly event: OsaEventName;
@@ -49,6 +49,18 @@ export const AGENT_SPECS: readonly AgentSpec[] = [
     defaultProvider: "the other provider of providers.pair (an independent read of the spec)",
     event: "implication_done",
     runsAfter: "the spec, before build",
+    failureIsFatal: false,
+  },
+  {
+    name: "red-team",
+    description: "Tries to BREAK the spec before it is built (constraint violations, abuse, failure under reality, testability gaps, unchecked provenance) and turns material findings into R<n> acceptance criteria or explicit out-of-scope lines. Its role prompt is a template you can replace and extend.",
+    inputs: ["locked baby PRD", "context.md", "PHASE_1_SPEC.md (with the implications already added)", "the template prompt, agents.redTeamPrompt.focus and .extraInstructions"],
+    outputs: ["a 'Red-team findings' section appended to PHASE_1_SPEC.md (never the locked PRD)"],
+    configGate: "redTeam",
+    providerKey: "redTeamProvider",
+    defaultProvider: "the other provider of providers.pair (off by default; naming roles.redTeam switches it on)",
+    event: "red_team_done",
+    runsAfter: "the implication review, before build",
     failureIsFatal: false,
   },
   {

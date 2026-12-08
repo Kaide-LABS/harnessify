@@ -15,7 +15,9 @@ export interface RewriteSeat {
   readonly timeoutMs: number;
 }
 
-/** The cheapest known model of `provider`: the lowest KNOWN band (never an unrecognised model), or `null` when none is known. Pure. */
+/**
+ * The cheapest known model of `provider`: the lowest KNOWN band (never an unrecognised model), or `null` when none is known. Pure.
+ */
 export function cheapestModel(provider: ProviderId, configured: readonly string[] | undefined): string | null {
   const models = configured ?? knownModels(provider);
   const known = models.filter((model) => classifyModel({ provider, model }).band !== "unknown");

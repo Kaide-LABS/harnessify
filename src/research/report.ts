@@ -24,6 +24,29 @@ function cleanProjectLabel(project: string): string | null {
   return /^[\p{L}\p{N}._ -]{1,60}$/u.test(s) ? s : null;
 }
 
+/** Longest rendered "## Prior art" section, in characters; anything beyond it is left out with a line saying how much. */
+export const PRIOR_ART_SECTION_MAX = 8000;
+
+/** Room kept free under the cap for the "left out" line. */
+const LEFT_OUT_RESERVE = 200;
+
+/** Keeps whole lines of a section within `max` characters, then says how much was left out. Pure. */
+function capSection(sectionLines: readonly string[], max: number): string[] {
+  const whole = sectionLines.join("\n");
+  if (whole.length <= max) return [...sectionLines];
+  const kept: string[] = [];
+  let used = 0;
+  for (const line of sectionLines) {
+    if (used + line.length + 1 > max - LEFT_OUT_RESERVE) break;
+    kept.push(line);
+    used += line.length + 1;
+  }
+  const keptText = kept.join("\n");
+  const leftChars = whole.length - keptText.length;
+  const leftLines = sectionLines.length - kept.length;
+  return [...kept, "", `_Prior-art section cut at ${String(max)} characters: ${String(leftChars)} characters (${String(leftLines)} lines) were left out._`];
+}
+
 /** Inputs of {@link compileReport}. */
 export interface ReportInput {
   readonly outline: Outline;
@@ -97,16 +120,17 @@ export function compileReport(input: ReportInput): string {
   }
   if (academic !== null && academic.notes.length > 0) lines.push("", ...academic.notes.map((n) => `_${n}_`));
 
-  lines.push("", "## Prior art");
+  const priorLines: string[] = ["", "## Prior art"];
   if (priorArt === null) {
-    lines.push("", "_Prior-art lookup was disabled (research.githubLookup is false)._");
+    priorLines.push("", "_Prior-art lookup was disabled (research.githubLookup is false)._");
   } else if (priorArt.repos.length === 0) {
-    lines.push("", "_No public repositories matched._");
+    priorLines.push("", "_No public repositories matched._");
   } else {
-    lines.push("", ...priorArt.repos.map((r) => `- [${r.fullName}](${r.url}) -- ${String(r.stars)} stars, ${r.language ?? "unknown language"}, licence ${r.license ?? "unknown"}. ${r.description}`));
-    if (priorArt.summary !== null) lines.push("", "**Patterns worth reusing**", "", priorArt.summary);
+    priorLines.push("", ...priorArt.repos.map((r) => `- [${r.fullName}](${r.url}) -- ${String(r.stars)} stars, ${r.language ?? "unknown language"}, licence ${r.license ?? "unknown"}. ${r.description}`));
+    if (priorArt.summary !== null) priorLines.push("", "**Patterns worth reusing**", "", priorArt.summary);
   }
-  if (priorArt !== null && priorArt.notes.length > 0) lines.push("", ...priorArt.notes.map((n) => `_${n}_`));
+  if (priorArt !== null && priorArt.notes.length > 0) priorLines.push("", ...priorArt.notes.map((n) => `_${n}_`));
+  lines.push(...capSection(priorLines, PRIOR_ART_SECTION_MAX));
 
   lines.push("", "## Open uncertainties");
   lines.push("", ...(uncertainRows.length === 0 ? ["_None recorded._"] : uncertainRows));

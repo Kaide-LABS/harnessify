@@ -1,0 +1,191 @@
+// The declared file sets of a phase's parts, and whether they may be built at once (SW5 build plan, step 2).
+//
+// Each `## Part X` section of a spec carries one `Files:` line listing the repo-relative paths that part may write, comma or semicolon separated.
+// The reading is refused, and the phase is then built one part after another, when a part has no such line or two, an empty one, a path OSA
+// cannot read (absolute, a drive letter, a backslash, a `..` segment, a glob, or the repo root), a part letter is missing, repeated or beyond D.
+// Two parts overlap when they name the same file, or one names a folder containing the other's file. Comparison ignores case on every platform,
+// which can only add overlaps. A manifest or lockfile named by any part forces sequential building, and so does a tsconfig*.json or any path under
+// runs/ or .osa/. A Windows short name (`SLUG~1.TS`), a segment ending in a dot or a space, and a name that differs only in Unicode normal form
+// are refused or compared after NFC normalisation. A spec that says "Parts are not independent." on its own line is sequential whatever it declares.
+//
+// The merge of the parts (SW5 build plan, step 5) must read the changes with `git diff --no-renames`, since a rename shows only the new name and
+// hides the deleted path. It must also check on disk that no declared folder is a symlink to another (a link `lib` -> `src` is not a textual overlap).
+
+import { isSafeRepoRelPath } from "../util/paths.ts";
+import { PART_LETTERS, type PartLetter } from "./parts-index.ts";
+import { NOT_INDEPENDENT_LINE } from "./phase-shape.ts";
+
+export interface PartDeclaration {
+  readonly letter: PartLetter;
+  /** Normalised repo-relative paths: no `./`, no trailing slash. A folder is a path that other paths may sit under. */
+  readonly files: readonly string[];
+}
+
+export type DeclaredFilesReading = { readonly ok: true; readonly parts: readonly PartDeclaration[] } | { readonly ok: false; readonly reason: string };
+
+export type PartSplitPlan = { readonly parallel: true; readonly parts: readonly PartDeclaration[] } | { readonly parallel: false; readonly reason: string };
+
+/** Manifests and lockfiles, compared by file name in any folder. A part that names one of these cannot be built beside another. */
+export const SHARED_FILE_NAMES: readonly string[] = [
+  "package.json",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "bun.lock",
+  "bun.lockb",
+  "cargo.toml",
+  "cargo.lock",
+  "go.mod",
+  "go.sum",
+  "pyproject.toml",
+  "poetry.lock",
+  "pipfile",
+  "pipfile.lock",
+  "requirements.txt",
+  "gemfile",
+  "gemfile.lock",
+  "composer.json",
+  "composer.lock",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "settings.gradle",
+  "settings.gradle.kts",
+  "gradle.lockfile",
+  "packages.lock.json",
+  "mix.exs",
+  "mix.lock",
+  "package.swift",
+  "package.resolved",
+  "podfile.lock",
+];
+
+const PART_HEADING = /^(#{1,6})\s*Part\s+([A-Za-z])\b/i;
+const HEADING = /^(#{1,6})\s/;
+const FILES_LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?Files(?:\*\*)?\s*:(?:\*\*)?(.*)$/i;
+const GLOB_CHARS = /[*?[\]{}]/;
+/** A Windows 8.3 short name such as `SLUG~1.TS`: a ~ followed by a digit. */
+const SHORT_NAME = /~\d/;
+const TRAILING_DOT_OR_SPACE = /[. ]$/;
+const SHARED_FOLDER_NAMES: readonly string[] = ["runs", ".osa"];
+const SHARED_CONFIG_NAME = /^tsconfig.*\.json$/;
+
+/** The normalised form of one declared path, or null when OSA cannot read it as a repo-relative path. Pure. */
+export function normaliseDeclaredPath(raw: string): string | null {
+  const trimmed = raw.trim().replace(/^`+|`+$/g, "").trim();
+  if (trimmed === "" || GLOB_CHARS.test(trimmed) || !isSafeRepoRelPath(trimmed)) return null;
+  const segments = trimmed.split("/").filter((s) => s !== "" && s !== ".");
+  if (segments.length === 0) return null;
+  if (segments.some((s) => SHORT_NAME.test(s) || TRAILING_DOT_OR_SPACE.test(s))) return null;
+  return segments.join("/").normalize("NFC");
+}
+
+function refuse(reason: string): { readonly ok: false; readonly reason: string } {
+  return { ok: false, reason };
+}
+
+function sectionBody(lines: readonly string[], start: number, level: number): string[] {
+  const body: string[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const heading = HEADING.exec(line);
+    if (heading !== null && (heading[1] ?? "").length <= level) break;
+    body.push(line);
+  }
+  return body;
+}
+
+/** Reads the declared file set of every part in a spec. Refuses the whole reading on any part it cannot read. Pure. */
+export function parseDeclaredFiles(specMd: string): DeclaredFilesReading {
+  const lines = specMd.split(/\r?\n/);
+  const seen = new Map<PartLetter, readonly string[]>();
+  for (let i = 0; i < lines.length; i++) {
+    const heading = PART_HEADING.exec(lines[i] ?? "");
+    if (heading === null) continue;
+    const letter = (heading[2] ?? "").toUpperCase();
+    if (!(PART_LETTERS as readonly string[]).includes(letter)) return refuse(`Part ${letter} is beyond Part D: a phase has at most ${String(PART_LETTERS.length)} parts.`);
+    const part = letter as PartLetter;
+    if (seen.has(part)) return refuse(`Part ${part} appears twice in the spec.`);
+    const files = sectionFiles(sectionBody(lines, i, (heading[1] ?? "").length), part);
+    if (!files.ok) return files;
+    seen.set(part, files.files);
+  }
+  const letters = [...seen.keys()].sort();
+  if (letters.length === 0) return refuse("The spec has no '## Part X' sections.");
+  if (letters.some((letter, i) => letter !== PART_LETTERS[i])) return refuse(`The parts must be lettered in order from A with no gaps; found ${letters.join(", ")}.`);
+  return { ok: true, parts: letters.map((letter) => ({ letter, files: seen.get(letter) ?? [] })) };
+}
+
+function sectionFiles(body: readonly string[], part: PartLetter): { ok: true; files: string[] } | { ok: false; reason: string } {
+  const values = body.map((line) => FILES_LINE.exec(line)?.[1]).filter((v): v is string => v !== undefined);
+  if (values.length === 0) return refuse(`Part ${part} has no 'Files:' line, so its files are not declared.`);
+  if (values.length > 1) return refuse(`Part ${part} has ${String(values.length)} 'Files:' lines; it needs exactly one.`);
+  const tokens = (values[0] ?? "").split(/[,;]/).map((t) => t.trim()).filter((t) => t !== "");
+  if (tokens.length === 0) return refuse(`Part ${part}'s 'Files:' line lists no files.`);
+  const files: string[] = [];
+  for (const token of tokens) {
+    const normalised = normaliseDeclaredPath(token);
+    if (normalised === null) return refuse(`Part ${part} declares a path OSA cannot read: "${token}".`);
+    files.push(normalised);
+  }
+  return { ok: true, files };
+}
+
+/** True when two declared paths name the same file, or one is a folder containing the other. An unreadable path overlaps everything. Pure. */
+export function pathsOverlap(a: string, b: string): boolean {
+  const x = normaliseDeclaredPath(a)?.toLowerCase();
+  const y = normaliseDeclaredPath(b)?.toLowerCase();
+  if (x === undefined || y === undefined) return true;
+  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+}
+
+/**
+ * True for a manifest, lockfile or tsconfig by its file name, in any folder, and for any path under a `runs` or `.osa` folder. An unreadable path
+ * counts as shared. Pure.
+ */
+export function isSharedFile(path: string): boolean {
+  const normalised = normaliseDeclaredPath(path);
+  if (normalised === null) return true;
+  const segments = normalised.toLowerCase().split("/");
+  const name = segments[segments.length - 1] ?? "";
+  if (SHARED_FILE_NAMES.includes(name) || SHARED_CONFIG_NAME.test(name)) return true;
+  return segments.some((s) => SHARED_FOLDER_NAMES.includes(s));
+}
+
+/** True for the not-independent statement on its own line, also when wrapped in emphasis or written as a list item. */
+function saysNotIndependent(line: string): boolean {
+  return line.replace(/[*_]/g, "").trim().replace(/^[-+]\s+/, "") === NOT_INDEPENDENT_LINE;
+}
+
+/**
+ * Decides whether a spec's parts may be built at once. Any refusal, overlap or shared file gives a sequential plan with the reason.
+ * It never gives a parallel plan that a later check would have to undo. Pure.
+ */
+export function planPartSplit(specMd: string): PartSplitPlan {
+  if (specMd.split(/\r?\n/).some(saysNotIndependent)) {
+    return { parallel: false, reason: "The spec says the parts are not independent, so they are built one after another." };
+  }
+  const reading = parseDeclaredFiles(specMd);
+  if (!reading.ok) return { parallel: false, reason: reading.reason };
+  const { parts } = reading;
+  if (parts.length < 2) return { parallel: false, reason: "The spec has fewer than two parts, so there is nothing to build at once." };
+  for (const part of parts) {
+    const shared = part.files.find(isSharedFile);
+    if (shared !== undefined) return { parallel: false, reason: `Part ${part.letter} names a shared file (${shared}), so the parts are built one after another.` };
+  }
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 1; j < parts.length; j++) {
+      const first = parts[i];
+      const second = parts[j];
+      if (first === undefined || second === undefined) continue;
+      for (const a of first.files) {
+        for (const b of second.files) {
+          if (pathsOverlap(a, b)) return { parallel: false, reason: `Parts ${first.letter} and ${second.letter} overlap on ${a} and ${b}, so the parts are built one after another.` };
+        }
+      }
+    }
+  }
+  return { parallel: true, parts };
+}

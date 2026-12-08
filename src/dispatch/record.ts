@@ -38,6 +38,7 @@
 
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
+import { mapOrdered } from "../util/ordered-map.ts";
 import type { FileRef, HandoffRecord } from "../domain/relay.ts";
 import { HandoffRecord as HandoffRecordSchema } from "../domain/relay.ts";
 import { RelaySchemaError } from "../domain/errors.ts";
@@ -63,6 +64,9 @@ export async function captureGroundTruthBefore(repoDir: string): Promise<{ headB
   return { headBefore, branch };
 }
 
+/** How many of a record's file references are checked at once (each is a git process start). */
+const REF_READS_IN_PARALLEL = 6;
+
 function isEnoentError(err: unknown): boolean {
   return err instanceof Error && "code" in err && (err as NodeJS.ErrnoException).code === "ENOENT";
 }
@@ -79,8 +83,8 @@ function isEnoentError(err: unknown): boolean {
  * finally left behind.
  */
 async function reconcileWrittenFileRefs(repoDir: string, headAfter: string, refs: readonly FileRef[]): Promise<readonly FileRef[]> {
-  const out: FileRef[] = [];
-  for (const ref of refs) {
+  // Each ref costs a git process start, and they are independent: a few at once, results (and the first failure) in the order of `refs`.
+  const settled = await mapOrdered(refs, REF_READS_IN_PARALLEL, async (ref): Promise<FileRef | null> => {
     const absPath = repoRelToAbs(repoDir, ref.path);
     let sha256: string;
     let diskText: string;
@@ -89,7 +93,7 @@ async function reconcileWrittenFileRefs(repoDir: string, headAfter: string, refs
       diskText = await readFile(absPath, "utf8");
     } catch (err) {
       if (isEnoentError(err)) {
-        continue;
+        return null;
       }
       throw err;
     }
@@ -99,9 +103,9 @@ async function reconcileWrittenFileRefs(repoDir: string, headAfter: string, refs
     // any other difference (a genuine uncommitted edit) keeps the disk hash exactly as before.
     const stored = await blobContentAt(repoDir, headAfter, ref.path);
     if (stored !== null && stored !== diskText && stored.replace(/\r\n/g, "\n") === diskText.replace(/\r\n/g, "\n")) sha256 = sha256String(stored);
-    out.push({ path: ref.path, sha256 });
-  }
-  return out;
+    return { path: ref.path, sha256 };
+  });
+  return settled.filter((r): r is FileRef => r !== null);
 }
 
 /**
@@ -146,15 +150,40 @@ async function reconcileReadFileRefs(
   headBefore: string,
   refs: readonly FileRef[],
 ): Promise<readonly FileRef[]> {
-  const out: FileRef[] = [];
-  for (const ref of refs) {
+  const settled = await mapOrdered(refs, REF_READS_IN_PARALLEL, async (ref): Promise<FileRef | null> => {
     const content = await blobContentAt(repoDir, headBefore, ref.path);
-    if (content === null) {
-      continue;
-    }
-    out.push({ path: ref.path, sha256: sha256String(content) });
-  }
-  return out;
+    return content === null ? null : { path: ref.path, sha256: sha256String(content) };
+  });
+  return settled.filter((r): r is FileRef => r !== null);
+}
+
+/** The facts about a turn that OSA itself knows for certain (the request it built), as opposed to what the agent wrote about itself. */
+export interface TurnIdentity {
+  readonly runId: string;
+  readonly phase: number;
+  readonly turnIndex: number;
+  readonly role: HandoffRecord["role"];
+}
+
+/**
+ * [DET] Sets a draft's `run_id`, `phase`, `turn_index` and `role` to the values of the turn request, and reports each field where the agent wrote
+ * something else. These four are facts OSA built the turn from: the agent copies them from the handoff path, and a real swarm run showed it can copy
+ * them wrong (a part's phase run id differs from the main OSA run id that fills its context, and a builder wrote the main one into half its records).
+ * Never refuses: a wrong value is replaced, and each replacement is returned as a warning so the wrong draft stays visible. The combine step still
+ * refuses a part record that is not its own; this makes sure the record it reads carries the turn's real identity. A draft with all four right is
+ * returned as is. Pure.
+ */
+export function groundTurnIdentity(draft: HandoffRecord, identity: TurnIdentity): { readonly record: HandoffRecord; readonly warnings: readonly string[] } {
+  const warnings: string[] = [];
+  const check = (field: string, written: string | number, actual: string | number): void => {
+    if (written !== actual) warnings.push(`The turn's hand-over record said ${field} ${JSON.stringify(written)}; OSA recorded ${JSON.stringify(actual)}, the value of the turn itself.`);
+  };
+  check("run_id", draft.run_id, identity.runId);
+  check("phase", draft.phase, identity.phase);
+  check("turn_index", draft.turn_index, identity.turnIndex);
+  check("role", draft.role, identity.role);
+  if (warnings.length === 0) return { record: draft, warnings };
+  return { record: { ...draft, run_id: identity.runId, phase: identity.phase, turn_index: identity.turnIndex, role: identity.role }, warnings };
 }
 
 /**

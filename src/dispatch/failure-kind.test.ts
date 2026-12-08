@@ -5,12 +5,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RawInvocationResult } from "../domain/run.ts";
+import type { ProcessStop, RawInvocationResult } from "../domain/run.ts";
 import { InternalError, TurnTimeoutError } from "../domain/errors.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { MemoryEventSink } from "../osa/events.ts";
 import { isTextCapable } from "../ports/text-provider.ts";
-import { classifyFailure, labelFailure } from "./failure-kind.ts";
+import { classifyFailure, describeStop, formatDuration, labelFailure } from "./failure-kind.ts";
 import { makeTextCall } from "./text-call.ts";
 
 const raw = (over: Partial<RawInvocationResult> = {}): RawInvocationResult => ({ exitCode: 1, signal: null, stdout: "", stderr: "", durationMs: 5, timedOut: false, ...over });
@@ -63,6 +63,30 @@ test("RATE LIMIT: real rate-limit / usage-limit / overload messages are 'rate_li
     assert.equal(c.kind, "rate_limit", text);
     assert.match(c.plain, /limit|busy|overloaded|wait/i);
   }
+});
+
+test("NETWORK: a dropped connection or a provider-side gateway outage is 'network' (retryable), and it wins over a rate-limit word echoed in the same output", () => {
+  for (const text of [
+    "getaddrinfo ENOTFOUND api.anthropic.com",
+    "Error: read ECONNRESET",
+    "fetch failed",
+    "ERROR codex_models_manager: failed to refresh available models: unexpected status 502 Bad Gateway: origin request failed",
+    "Reconnecting... 5/5 (workspace routing discovery failed)",
+    "503 Service Unavailable",
+    "network is unreachable",
+    "socket hang up",
+  ]) {
+    const c = classifyFailure(raw({ stderr: text }));
+    assert.equal(c.kind, "network", text);
+    assert.match(c.plain, /could not be reached/i);
+  }
+  // the real mislabel: a DNS outage whose stdout head carried the words "rate limiting" was reported as a rate limit
+  assert.equal(classifyFailure(raw({ stdout: "... add rate limiting to public forms ...", stderr: "getaddrinfo ENOTFOUND api.anthropic.com" })).kind, "network");
+  // sign-in problems and a missing CLI stay what they were
+  assert.equal(classifyFailure(raw({ stderr: "401 Unauthorized" })).kind, "auth");
+  assert.equal(classifyFailure(raw({ exitCode: null, stderr: "spawn codex ENOENT" })).kind, "cli_missing");
+  // a clean exit that merely mentions one of these words is not a network failure
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: "the page returned 502 Bad Gateway in the mock", stderr: "" }), { malformed: true }).kind, "malformed_output");
 });
 
 test("NO MISLABELLED RATE LIMITS: other 'limit' / 'too many' / 'exceeded' messages are NOT rate limits", () => {
@@ -143,4 +167,159 @@ test("a failed call's text_call event carries what the CLI itself said (short, w
   const okCall = makeTextCall({ events: ok, runProcessFn: () => Promise.resolve(raw({ exitCode: 0, stdout: JSON.stringify({ result: "fine", is_error: false }) })) });
   await okCall("claude-code", { prompt: "p", cwd: process.cwd(), timeoutMs: 1000, tier: "research-grade", webSearch: false, modelOverride: null }, "spec");
   assert.ok(!("evidence" in (ok.events.find((e) => e.event === "text_call")?.data ?? {})), "a successful call logs no evidence");
+});
+
+// ---- build-turn watchdog stops (stalled / hit the hard ceiling) ----
+
+const STARTED = Date.UTC(2026, 0, 1, 9, 0, 0);
+const stopOf = (over: Partial<ProcessStop> = {}): ProcessStop => ({
+  reason: "stall",
+  startedAt: STARTED,
+  stoppedAt: STARTED + 700_000,
+  stallMs: 600_000,
+  ceilingMs: 7_200_000,
+  lastActivity: { kind: "file_change", at: STARTED + 100_000, detail: "files changed: a.ts" },
+  probeErrors: [],
+  ...over,
+});
+
+test("STOP: a watchdog stop is classified 'stalled' or 'ceiling' before any other check, with the last sign of life and its ISO time", () => {
+  const stalled = classifyFailure(raw({ timedOut: true, exitCode: null, stderr: "401 unauthorized", stop: stopOf() }));
+  assert.equal(stalled.kind, "stalled");
+  assert.equal(
+    stalled.plain,
+    "The build turn stalled: no sign of life for 10m 0s (stall window 10m 0s), so it was stopped. " +
+      `Last sign of life: file change in the repository (files changed: a.ts) at ${new Date(STARTED + 100_000).toISOString()}.`,
+  );
+  const ceiling = classifyFailure(raw({ timedOut: true, exitCode: null, stop: stopOf({ reason: "ceiling", lastActivity: { kind: "output", at: STARTED + 5, detail: "stdout (+5 bytes)" } }) }));
+  assert.equal(ceiling.kind, "ceiling");
+  assert.match(ceiling.plain, /^The build turn hit the hard ceiling of 2h 0m 0s \(providers\.turnTimeoutMs\) and was stopped\. Last sign of life: process output/);
+});
+
+test("STOP: no sign of life at all names the turn's start; probe errors are appended", () => {
+  const msg = describeStop(stopOf({ lastActivity: null, probeErrors: ["ps: exited 1", "git ls-files: exited 128"] }));
+  assert.match(msg, new RegExp(`Last sign of life: none since the turn started at ${new Date(STARTED).toISOString().replace(/[.]/g, "\.")}\.`));
+  assert.match(msg, /no sign of life for 11m 40s/);
+  assert.match(msg, / Some activity checks could not run: ps: exited 1; git ls-files: exited 128\.$/);
+});
+
+test("STOP: a ceiling reached while the process check could not run says so, and no stall is claimed", () => {
+  const msg = describeStop(stopOf({ reason: "ceiling", stallHeldBack: true, probeErrors: ["ps: exited 1"], stoppedAt: STARTED + 7_200_000 }));
+  assert.match(msg, /^The build turn hit the hard ceiling of 2h 0m 0s/);
+  assert.match(msg, /The check for running processes could not run, so OSA could not tell whether the turn was still working and did not declare a stall; only the hard ceiling stopped it\./);
+  assert.match(msg, /Some activity checks could not run: ps: exited 1\.$/);
+  assert.doesNotMatch(describeStop(stopOf({ reason: "ceiling" })), /could not run/);
+});
+
+test("STOP: labelFailure keeps the TurnTimeoutError class and puts failureKind and the stop in the details", () => {
+  const stop = stopOf();
+  const e = labelFailure("claude-code", new TurnTimeoutError("claude-code turn timed out", {}), raw({ timedOut: true, exitCode: null, stop }));
+  assert.ok(e instanceof TurnTimeoutError);
+  assert.match(e.message, /^claude-code: The build turn stalled/);
+  const details = e.details as Record<string, unknown>;
+  assert.equal(details["failureKind"], "stalled");
+  assert.deepEqual(details["stop"], stop);
+  const plain = labelFailure("claude-code", new TurnTimeoutError("x", {}), raw({ timedOut: true, exitCode: null }));
+  assert.equal((plain.details as Record<string, unknown>)["stop"], undefined);
+});
+
+test("formatDuration", () => {
+  assert.equal(formatDuration(999), "999 ms");
+  assert.equal(formatDuration(42_000), "42s");
+  assert.equal(formatDuration(600_000), "10m 0s");
+  assert.equal(formatDuration(7_200_000), "2h 0m 0s");
+  assert.equal(formatDuration(3_661_000), "1h 1m 1s");
+});
+
+test("USAGE LIMIT MESSAGES: the sample wordings and the wordings found in the installed tools are 'rate_limit'", () => {
+  for (const text of [
+    "You've hit your limit · resets 3pm",
+    "5-hour limit reached ∙ resets 2am",
+    "You've reached your daily limit.",
+    "Weekly limit reached",
+    "stream error: usage_limit_reached",
+    "You’ve hit your usage limit. Upgrade to Pro to keep going.",
+    "You've reached your usage limit. Increase your limits to continue using Codex.",
+    "You've reached your Fable 5 limit.",
+    "ERROR: usage_limit_exceeded",
+    "workspace_owner_usage_limit_reached",
+    "ChatGPT usage limit reached. Check ChatGPT Settings.",
+  ]) {
+    const c = classifyFailure(raw({ stderr: text }));
+    assert.equal(c.kind, "rate_limit", text);
+    assert.match(c.plain, /limit|busy|wait/i);
+  }
+});
+
+test("USAGE LIMIT MESSAGES: ordinary sentences are NOT rate limits, and a limit message in the stdout of a clean exit is only malformed output", () => {
+  for (const text of ["add a daily limit to the to-do app", "// rate the limit reached by the user", "The test checks the weekly limit of 5 items passes", "the report says the daily limit was reached by 3 users"]) {
+    assert.equal(classifyFailure(raw({ stdout: text })).kind, "nonzero_exit", text);
+  }
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: "You've hit your limit · resets 3pm" }), { malformed: true }).kind, "malformed_output");
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: "Weekly limit reached" }), { malformed: true }).kind, "malformed_output");
+  assert.equal(classifyFailure(raw({ exitCode: 1, stdout: "You've reached your daily limit." })).kind, "rate_limit");
+});
+
+// A failed run's stdout is the agent's own work, so a limit wording there counts only near its end (the last 600 characters), where a
+// provider's error is printed. A wording the agent quoted earlier (code, a spec line) and a normal ending is not a rate limit.
+const NORMAL_ENDING = "all the tests above pass and the build is clean.\n".repeat(20);
+
+test("LIMIT WORDING IN STDOUT: a failed run that quotes a limit message earlier in its output, then ends normally, is not a rate limit", () => {
+  for (const quoted of [
+    'if (error.code === "usage_limit_reached") retryLater();',
+    '- the page must show "You\'ve reached your daily limit" when a user is out of quota',
+  ]) {
+    const c = classifyFailure(raw({ exitCode: 1, stdout: `${quoted}\n${NORMAL_ENDING}`, stderr: "" }));
+    assert.equal(c.kind, "nonzero_exit", quoted);
+  }
+});
+
+test("LIMIT WORDING IN STDERR: the same wording as the failed run's error is a rate limit, and so is a wording in the last 600 characters of stdout", () => {
+  for (const wording of ["usage_limit_reached", "You've reached your daily limit."]) {
+    assert.equal(classifyFailure(raw({ exitCode: 1, stderr: wording, stdout: NORMAL_ENDING })).kind, "rate_limit", wording);
+    assert.equal(classifyFailure(raw({ exitCode: 1, stdout: `${NORMAL_ENDING}${wording}\n` })).kind, "rate_limit", wording);
+  }
+});
+
+test("LIMIT WORDING ON A CLEAN EXIT: stdout still never counts as a rate limit; stderr still does", () => {
+  const quoted = 'if (error.code === "usage_limit_reached") retryLater();';
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: `${quoted}\n${NORMAL_ENDING}${quoted}`, stderr: "" }), { malformed: true }).kind, "malformed_output");
+  assert.equal(classifyFailure(raw({ exitCode: 0, stdout: NORMAL_ENDING, stderr: "You've reached your daily limit." }), { malformed: true }).kind, "rate_limit");
+});
+
+// Kiro CLI wording. Each phrase was found in the installed program's own file (kiro-cli.exe, strings search, 2026-12-01); no pattern was assumed.
+test("KIRO: the monthly usage limit message is a rate_limit when it is the failure text; a clean reply that quotes it is not", () => {
+  const message = "Error: The monthly usage limit has been reached";
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: message })).kind, "rate_limit");
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: "", stdout: `${NORMAL_ENDING}${message}` })).kind, "rate_limit", "a failed run's stdout tail counts");
+});
+
+test("KIRO: the 'model is temporarily unavailable' message is a rate_limit (busy), not an auth or nonzero_exit failure", () => {
+  const message = "The model you've selected is temporarily unavailable. Please use '/model' to select a different model and try again.";
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: message })).kind, "rate_limit");
+});
+
+test("KIRO: 'Not logged in' (the chat's sign-in check) and 'not logged in - no valid token found' are auth failures", () => {
+  assert.equal(classifyFailure(raw({ exitCode: 1, stdout: "Not logged in. Set the KIRO_API_KEY environment variable or run kiro-cli login first." })).kind, "auth");
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: "not logged in - no valid token found" })).kind, "auth");
+});
+
+// A Kiro run that finished with a status other than success exits 0; its limit or sign-in words are then read from the last 600 characters of stdout.
+const LONG_WORK = "agent work line\n".repeat(400);
+test("KIRO: a clean exit with a non-success run status reads a limit or sign-in message from the last 600 characters of stdout", () => {
+  const kiroRun = new InternalError("kiro-cli run ended with status error", { status: "error" });
+  assert.equal(labelFailure("kiro-cli", kiroRun, raw({ exitCode: 0, stdout: `${LONG_WORK}You've hit your limit · resets 3pm` })).details["failureKind"], "rate_limit");
+  assert.equal(labelFailure("kiro-cli", kiroRun, raw({ exitCode: 0, stdout: `${LONG_WORK}Not logged in. Run kiro-cli login first.` })).details["failureKind"], "auth");
+  assert.equal(labelFailure("kiro-cli", kiroRun, raw({ exitCode: 0, stdout: `${LONG_WORK}Error: an ordinary failure` })).details["failureKind"], "malformed_output");
+  assert.equal(labelFailure("kiro-cli", kiroRun, raw({ exitCode: 0, stdout: `You've hit your limit · resets 3pm\n${LONG_WORK}` })).details["failureKind"], "malformed_output", "beyond the last 600 characters");
+});
+
+test("KIRO: the tail rule applies only to a Kiro run with a finished status; other providers and runs with no status are unchanged", () => {
+  const tail = raw({ exitCode: 0, stdout: `${LONG_WORK}You've hit your limit · resets 3pm` });
+  assert.equal(labelFailure("claude-code", new InternalError("claude-code exited 0"), tail).details["failureKind"], "malformed_output");
+  assert.equal(labelFailure("kiro-cli", new InternalError("kiro-cli produced no runFinished event"), tail).details["failureKind"], "malformed_output");
+});
+
+test("KIRO: 'Too many requests have been sent recently' is a rate_limit", () => {
+  assert.equal(classifyFailure(raw({ exitCode: 1, stderr: "Too many requests have been sent recently, please wait and try again later" })).kind, "rate_limit");
 });

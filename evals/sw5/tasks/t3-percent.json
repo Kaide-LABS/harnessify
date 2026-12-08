@@ -1,0 +1,54 @@
+{
+  "id": "t3-percent",
+  "title": "Formatting helpers, with an existing percent helper to finish",
+  "prompt": "Finish the formatting helpers of this TypeScript project, each with node:test tests. The test command is `node --test`.",
+  "seedFrom": "../fixtures/gate/repo",
+  "seed": {
+    "src/percent.ts": "/** The share of `part` in `whole`, as a percentage rounded to two decimals. */\nexport function percent(part: number, whole: number): number {\n  if (whole === 0) throw new RangeError(\"whole must not be 0\");\n  return Math.floor((part / whole) * 100);\n}\n"
+  },
+  "defect": {
+    "part": "B",
+    "file": "src/percent.ts",
+    "description": "PLANTED: src/percent.ts truncates to a whole number with Math.floor instead of rounding to two decimals, so percent(2, 3) returns 66 instead of 66.67. The spec's criterion states the right result; the visible tests do not catch it.",
+    "checker": "t3-percent.checker.mjs"
+  },
+  "parts": [
+    {
+      "letter": "A",
+      "title": "padLeft",
+      "description": "Add `export function padLeft(text: string, width: number, fill = \" \"): string` in src/pad.ts. Add src/pad.test.ts.",
+      "criterion": "padLeft(\"7\", 3, \"0\") returns \"007\".",
+      "files": ["src/pad.ts", "src/pad.test.ts"]
+    },
+    {
+      "letter": "B",
+      "title": "percent",
+      "description": "src/percent.ts already exists. Review it against its documentation and the criterion below, fix it if needed, and add src/percent.test.ts.",
+      "criterion": "percent(2, 3) returns 66.67, percent(1, 2) returns 50, and percent(1, 0) throws a RangeError.",
+      "files": ["src/percent.ts", "src/percent.test.ts"]
+    },
+    {
+      "letter": "C",
+      "title": "isEven",
+      "description": "Add `export function isEven(n: number): boolean` in src/even.ts (false for a non-integer). Add src/even.test.ts.",
+      "criterion": "isEven(4) returns true, isEven(3) and isEven(2.5) return false.",
+      "files": ["src/even.ts", "src/even.test.ts"]
+    },
+    {
+      "letter": "D",
+      "title": "sign",
+      "description": "Add `export function signOf(n: number): -1 | 0 | 1` in src/sign.ts. Add src/sign.test.ts.",
+      "criterion": "signOf(-3) returns -1, signOf(0) returns 0 and signOf(9) returns 1.",
+      "files": ["src/sign.ts", "src/sign.test.ts"]
+    }
+  ],
+  "solution": {
+    "src/pad.ts": "export function padLeft(text: string, width: number, fill = \" \"): string {\n  return text.padStart(width, fill);\n}\n",
+    "src/pad.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { padLeft } from \"./pad.ts\";\n\ntest(\"padLeft\", () => {\n  assert.equal(padLeft(\"7\", 3, \"0\"), \"007\");\n});\n",
+    "src/percent.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { percent } from \"./percent.ts\";\n\ntest(\"percent\", () => {\n  assert.equal(percent(1, 2), 50);\n  assert.throws(() => percent(1, 0), RangeError);\n});\n",
+    "src/even.ts": "export function isEven(n: number): boolean {\n  return Number.isInteger(n) && n % 2 === 0;\n}\n",
+    "src/even.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { isEven } from \"./even.ts\";\n\ntest(\"isEven\", () => {\n  assert.equal(isEven(4), true);\n  assert.equal(isEven(3), false);\n  assert.equal(isEven(2.5), false);\n});\n",
+    "src/sign.ts": "export function signOf(n: number): -1 | 0 | 1 {\n  return n < 0 ? -1 : n > 0 ? 1 : 0;\n}\n",
+    "src/sign.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { signOf } from \"./sign.ts\";\n\ntest(\"signOf\", () => {\n  assert.equal(signOf(-3), -1);\n  assert.equal(signOf(0), 0);\n  assert.equal(signOf(9), 1);\n});\n"
+  }
+}

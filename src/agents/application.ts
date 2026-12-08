@@ -29,13 +29,13 @@ export interface Criterion {
   readonly source: "prd" | "spec";
 }
 
-/** The PRD's numbered criteria plus the spec's additional `S<n>.` criteria. Pure. */
+/** The PRD's numbered criteria plus the spec's additional `S<n>.` (implication) and `R<n>.` (red team) criteria. Pure. */
 export function collectCriteria(prd: BabyPrd, specMarkdown: string): Criterion[] {
   const fromPrd = prd.acceptanceCriteria.map((text, i): Criterion => ({ id: `AC${String(i + 1)}`, text, source: "prd" }));
   const fromSpec: Criterion[] = [];
   for (const line of specMarkdown.split(/\r?\n/)) {
-    const m = line.match(/^S(\d+)\.\s+(.+?)\s*(?:_\(.*\)_)?\s*$/);
-    if (m?.[1] !== undefined && m[2] !== undefined) fromSpec.push({ id: `S${m[1]}`, text: m[2], source: "spec" });
+    const m = line.match(/^([SR])(\d+)\.\s+(.+?)\s*(?:_\(.*\)_)?\s*$/);
+    if (m?.[1] !== undefined && m[2] !== undefined && m[3] !== undefined) fromSpec.push({ id: `${m[1]}${m[2]}`, text: m[3], source: "spec" });
   }
   return [...fromPrd, ...fromSpec];
 }

@@ -62,3 +62,18 @@ test("OsaConfig: providers.pair may name one provider twice (two seats on differ
   assert.equal(OsaConfig.safeParse({ providers: { seatModels: ["x"] } }).success, false);
   assert.equal(OsaConfig.safeParse({ providers: { models: { "claude-code": [] } } }).success, false);
 });
+
+test("OsaConfig: agents.implicationModel and agents.applicationModel are optional, default to unset, and validate", () => {
+  const d = defaultOsaConfig();
+  assert.equal(d.agents.implicationModel, undefined);
+  assert.equal(d.agents.applicationModel, undefined);
+  const c = OsaConfig.parse({ agents: { implicationProvider: "claude", implicationModel: "opus", applicationProvider: "claude", applicationModel: "opus" } });
+  assert.equal(c.agents.implicationModel, "opus");
+  assert.equal(c.agents.applicationModel, "opus");
+  assert.equal(OsaConfig.safeParse({ agents: { implicationModel: "" } }).success, false, "an empty model name is rejected");
+});
+
+test("the Kiro CLI provider is reached by its id or the short aliases kiro and kiro-cli", () => {
+  assert.deepEqual(OsaConfig.parse({ providers: { pair: ["kiro", "claude"] } }).providers.pair, ["kiro-cli", "claude-code"]);
+  assert.deepEqual(OsaConfig.parse({ providers: { pair: ["kiro-cli", "claude-code"] } }).providers.pair, ["kiro-cli", "claude-code"]);
+});

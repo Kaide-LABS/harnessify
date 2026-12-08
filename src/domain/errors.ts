@@ -40,6 +40,12 @@ export const ExitCode = {
   PRD_LOCK_VIOLATION: 20,
   /** Intake could not produce a valid TL;DR + baby PRD (provider failure or unparseable output) (OSA WS2). */
   INTAKE_FAILED: 21,
+  /** A phase's test command did not pass for the commit being reviewed or accepted, after at most one fix turn (PHASE_3_SPEC.md, B1b). */
+  TESTS_NOT_PASSED: 26,
+  /** A phase's acceptance criteria are not all mapped to a phase in the next phase spec, after the one corrective reviewer attempt (PHASE_4_SPEC.md, B3). */
+  AC_MAPPING_INCOMPLETE: 27,
+  /** A light run changed a file in a risky area, or outside the paths its intake declared, so the phase is not accepted until the person carries on (PHASE_5_SPEC.md, B2). */
+  LIGHT_RISK_STOP: 28,
   /** The operator chose Cancel at the lock; nothing was dispatched (OSA WS2). Not a fault. */
   LOCK_CANCELLED: 22,
   /** A pipeline stage's own precondition failed (e.g. a spec with zero documentation sources) (OSA WS3). */
@@ -74,6 +80,15 @@ export abstract class OsaError extends Error {
 export class InternalError extends OsaError {
   readonly exitCode = ExitCode.INTERNAL;
   readonly code = "INTERNAL";
+}
+
+/**
+ * The build-turn ledger (`.osa/runs/<id>/build-turns.json`) could not be read or written: it exists but does not parse, or a durable
+ * write failed. Same exit code as {@link InternalError}: a turn must never run unrecorded, so the attempt stops instead of spawning.
+ */
+export class LedgerError extends OsaError {
+  readonly exitCode = ExitCode.INTERNAL;
+  readonly code = "LEDGER";
 }
 
 /** Unknown command, unknown flag, or mutually exclusive flags passed together (PHASE_1_SPEC.md §4.1). */

@@ -16,6 +16,10 @@ import type { ProviderId, RawInvocationResult, TurnOutcome, TurnRequest } from "
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
 import type { TextCapabilities, TextCapableAdapter, TextOutcome, TextRequest } from "../ports/text-provider.ts";
 import { buildProviderPreflightReport } from "../verify/preflight.ts";
+import { SESSION_SUPPORT } from "./session-support.ts";
+
+/** OpenCode's text for a `--session` it will not use; a failed turn carrying it gets `details.sessionRejected`. */
+const OPENCODE_SESSION_REJECTED = /session not found/i;
 
 /** OpenCode has no effort flag of its own (a model variant is chosen with `#variant` in the model name); one neutral value. */
 export const OPENCODE_EFFORT_VALUES = ["default"] as const;
@@ -51,6 +55,13 @@ interface Parsed {
   readonly answer: string | null;
   readonly errorMessage: string | null;
   readonly finished: boolean;
+  /**
+   * The stream's last event was a `text` message. The installed OpenCode (v2.1.1, re-checked 2026-11-16) never sends the closing
+   * `step_finish` (reason "stop"): a plain reply streams `step_start > text` and a tool turn `step_start > tool_use >
+   * step_finish:tool-calls > text`, then the process exits 0. A stream that ends on text, with exit 0 and no error event, is a complete reply;
+   * one that ends on a tool call or a `tool-calls` step_finish was cut off mid-work.
+   */
+  readonly endedOnText: boolean;
 }
 
 /** Reads OpenCode's JSON event stream. Pure. */
@@ -59,11 +70,13 @@ export function parseOpenCodeEvents(stdout: string): Parsed {
   const order: string[] = [];
   let errorMessage: string | null = null;
   let finished = false;
+  let lastType: string | null = null;
   for (const line of stdout.split("\n")) {
     if (line.trim() === "") continue;
     const ev = parseEvent(line);
     if (ev === null) continue;
     const type = ev["type"];
+    if (typeof type === "string") lastType = type;
     const part = isRecord(ev["part"]) ? ev["part"] : null;
     if (type === "text" && part !== null && typeof part["text"] === "string") {
       const id = typeof part["messageID"] === "string" ? part["messageID"] : "m";
@@ -81,7 +94,7 @@ export function parseOpenCodeEvents(stdout: string): Parsed {
   }
   const last = order.at(-1);
   const answer = last === undefined ? null : (byMessage.get(last) as string[]).join("").trim();
-  return { answer: answer === "" ? null : answer, errorMessage, finished };
+  return { answer: answer === "" ? null : answer, errorMessage, finished, endedOnText: lastType === "text" && answer !== null && answer !== "" };
 }
 
 /** Provider adapter for OpenCode's headless `run`. */
@@ -102,15 +115,18 @@ export class OpenCodeCliAdapter implements ProviderAdapter, TextCapableAdapter {
   buildInvocation(req: TurnRequest): Invocation {
     const args = ["run", "--standalone", "--format", "json", "--auto"];
     if (req.modelOverride !== null) args.push("--model", req.modelOverride);
+    // The same flag creates a missing session and continues an existing one (v2.1.1 help). Never `--fork` or `--continue`.
+    if (req.session !== undefined) args.push(SESSION_SUPPORT["opencode-cli"].createFlag as string, req.session.id);
     return { command: "opencode", args, env: {}, cwd: req.repoDir, stdin: req.prompt };
   }
 
   interpretResult(raw: RawInvocationResult): TurnOutcome {
     if (raw.timedOut) return { ok: false, record: null, failure: new TurnTimeoutError("opencode-cli turn timed out", { exitCode: raw.exitCode, signal: raw.signal }) };
     const parsed = parseOpenCodeEvents(raw.stdout);
-    if (parsed.errorMessage !== null) return { ok: false, record: null, failure: new InternalError(`opencode-cli: ${parsed.errorMessage}`, { exitCode: raw.exitCode }) };
-    if (raw.exitCode !== 0) return { ok: false, record: null, failure: new InternalError(`opencode-cli exited ${String(raw.exitCode)}`, { exitCode: raw.exitCode, signal: raw.signal, stderrExcerpt: raw.stderr.slice(0, 2000) }) };
-    if (!parsed.finished) return { ok: false, record: null, failure: new InternalError("opencode-cli produced no finished step", { stdoutExcerpt: raw.stdout.slice(0, 2000) }) };
+    const rejected = (parsed.errorMessage !== null && OPENCODE_SESSION_REJECTED.test(parsed.errorMessage)) || OPENCODE_SESSION_REJECTED.test(raw.stderr) ? { sessionRejected: true } : {};
+    if (parsed.errorMessage !== null) return { ok: false, record: null, failure: new InternalError(`opencode-cli: ${parsed.errorMessage}`, { exitCode: raw.exitCode, ...rejected }) };
+    if (raw.exitCode !== 0) return { ok: false, record: null, failure: new InternalError(`opencode-cli exited ${String(raw.exitCode)}`, { exitCode: raw.exitCode, signal: raw.signal, stderrExcerpt: raw.stderr.slice(0, 2000), ...rejected }) };
+    if (!parsed.finished && !parsed.endedOnText) return { ok: false, record: null, failure: new InternalError("opencode-cli produced no finished step", { stdoutExcerpt: raw.stdout.slice(0, 2000) }) };
     return { ok: true, record: null, failure: null };
   }
 

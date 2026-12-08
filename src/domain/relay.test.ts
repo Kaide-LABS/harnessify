@@ -335,3 +335,38 @@ test("a DRAFT with a malformed self-reported artifact hash still parses (the har
   assert.throws(() => parseHandoffRecord(rec), RelaySchemaError, "a persisted record is never repaired");
   assert.throws(() => parseHandoffRecord(validRecord({ artifacts_read: [{ path: "", sha256: "bad" }] }), { draft: true }), RelaySchemaError, "an empty path is still a schema error");
 });
+
+test("a DRAFT with a malformed git id in repo still parses (the harness recomputes repo from git); a PERSISTED record with one is still refused; a MISSING field is still refused (found by a live Windows build: a 41-character head_before stopped a finished Phase 1)", () => {
+  const bad41 = "b0cc68367de78f950a7dc5fcf0c1f2501953c296" + "b";
+  const draft = parseHandoffRecord(validRecord({ repo: { branch: "main", head_before: bad41, head_after: bad41, commits: [] } }), { draft: true });
+  assert.equal(draft.repo.head_before, "0".repeat(40), "the unusable id became a placeholder");
+  assert.equal(draft.repo.head_after, "0".repeat(40));
+  assert.equal(draft.repo.branch, "main", "the rest of repo is untouched");
+  assert.throws(() => parseHandoffRecord(validRecord({ repo: { branch: "main", head_before: bad41, head_after: OID_B, commits: [OID_B] } })), RelaySchemaError, "a persisted record is never repaired");
+  // valid ids are left exactly as written; only malformed commit entries are dropped
+  const mixed = parseHandoffRecord(validRecord({ repo: { branch: "main", head_before: OID_A, head_after: OID_B, commits: [OID_B, "nothex", bad41, OID_A] } }), { draft: true });
+  assert.equal(mixed.repo.head_before, OID_A);
+  assert.equal(mixed.repo.head_after, OID_B);
+  assert.deepEqual(mixed.repo.commits, [OID_B, OID_A]);
+  // sha-256-length git ids are valid and untouched
+  const sha256Oid = "e".repeat(64);
+  assert.equal(parseHandoffRecord(validRecord({ repo: { branch: "main", head_before: sha256Oid, head_after: OID_B, commits: [] } }), { draft: true }).repo.head_before, sha256Oid);
+  // missing / non-string values and a missing repo are the agent ignoring its instructions: still refused
+  assert.throws(() => parseHandoffRecord(validRecord({ repo: { branch: "main", head_after: OID_B, commits: [] } }), { draft: true }), RelaySchemaError);
+  assert.throws(() => parseHandoffRecord(validRecord({ repo: { branch: "main", head_before: 7, head_after: OID_B, commits: [] } }), { draft: true }), RelaySchemaError);
+  const noRepo = validRecord();
+  delete noRepo["repo"];
+  assert.throws(() => parseHandoffRecord(noRepo, { draft: true }), RelaySchemaError);
+});
+
+test("a DRAFT with a malformed spec_ref.sha256 still parses (the harness replaces spec_ref with ground truth); a PERSISTED record with one is still refused; a MISSING sha256 is still refused (found by a live build: a 63-character spec_ref.sha256 stopped a finished Phase 5 turn)", () => {
+  const sha63 = "a".repeat(63);
+  const draft = parseHandoffRecord(validRecord({ spec_ref: { path: "PHASE_1_SPEC.md", sha256: sha63 } }), { draft: true });
+  assert.equal(draft.spec_ref.sha256, "0".repeat(64), "the unusable hash became a placeholder");
+  assert.equal(draft.spec_ref.path, "PHASE_1_SPEC.md", "the path is untouched");
+  assert.throws(() => parseHandoffRecord(validRecord({ spec_ref: { path: "PHASE_1_SPEC.md", sha256: sha63 } })), RelaySchemaError, "a persisted record is never repaired");
+  assert.equal(parseHandoffRecord(validRecord(), { draft: true }).spec_ref.sha256, SHA_C, "a valid hash is left exactly as written");
+  assert.throws(() => parseHandoffRecord(validRecord({ spec_ref: { path: "PHASE_1_SPEC.md" } }), { draft: true }), RelaySchemaError, "a missing hash is still refused");
+  assert.throws(() => parseHandoffRecord(validRecord({ spec_ref: { path: "PHASE_1_SPEC.md", sha256: 7 } }), { draft: true }), RelaySchemaError, "a non-string hash is still refused");
+  assert.throws(() => parseHandoffRecord(validRecord({ spec_ref: { sha256: sha63 } }), { draft: true }), RelaySchemaError, "a spec_ref with no path is still refused");
+});

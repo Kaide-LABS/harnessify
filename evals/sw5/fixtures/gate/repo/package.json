@@ -1,0 +1,10 @@
+{
+  "name": "sw5-gate-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SW5 gate fixture: a tiny TypeScript project with no dependencies. Node runs the .ts files directly.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

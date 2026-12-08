@@ -5,7 +5,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ExitCode, LockHeldError, UsageError } from "../domain/errors.ts";
@@ -20,6 +20,8 @@ import type { PreflightSummary, ToolCheck } from "../verify/preflight.ts";
 import { MIN_HEALTHY_PROVIDERS, experimentalProviderWarnings, runPreflight } from "../verify/preflight.ts";
 import type { ProviderProbe } from "../osa/seats.ts";
 import { projectDependencyWarnings } from "../verify/project-deps.ts";
+import { KiroCliAdapter, type KiroListedModel } from "../adapters/kiro-cli.ts";
+import { kiroRunWarnings } from "../dispatch/provider-isolation.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { applyFeatureFlags, describeFeatures } from "../features/features.ts";
@@ -51,7 +53,7 @@ const FeatureStateSchema = z.strictObject({
   name: z.string(),
   value: z.string(),
   enabled: z.boolean(),
-  source: z.enum(["flag", "config", "default"]),
+  source: z.enum(["flag", "config", "user-config", "default"]),
   setting: z.string(),
   flags: z.string(),
   note: z.string(),
@@ -289,10 +291,42 @@ export function assertDoctorFolder(repoRoot: string): void {
   if (!isFolder) throw new UsageError(`doctor: "${repoRoot}" is not a folder, so there is nothing to check. Name an existing project folder.`, { repoDir: repoRoot });
 }
 
+/** The models `kiro-cli chat --list-models` offers, Kiro's Excluded Models flagged; null when the listing cannot be read. Never throws. */
+async function listKiroModels(): Promise<readonly KiroListedModel[] | null> {
+  try {
+    return await new KiroCliAdapter().listModels();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Kiro CLI, only when it is installed: the project folder's MCP servers and the personal ~/.kiro files (both run-level warnings), and the models
+ * it offers. A model Kiro marks as an Excluded Model is listed with a warning: the AWS output indemnity may not cover it. The mark is information
+ * only; OSA may still choose the model automatically. Nothing about Kiro is read otherwise, and the home folder is not read unless Kiro is installed.
+ */
+async function kiroWarnings(reports: readonly PreflightReport[], repoRoot: string, deps: { readonly homeDir?: string; readonly kiroModels?: () => Promise<readonly KiroListedModel[] | null> }): Promise<string[]> {
+  if (!reports.some((r) => r.provider === "kiro-cli" && r.cliFound)) return [];
+  const models = await (deps.kiroModels ?? listKiroModels)();
+  const run = await kiroRunWarnings(["kiro-cli"], repoRoot, deps.homeDir ?? homedir());
+  if (models === null) return run;
+  const names = models.map((m) => (m.kiroExcluded ? `${m.id} (Excluded Model)` : m.id));
+  const excluded = models.filter((m) => m.kiroExcluded).map((m) => `kiro-cli: Kiro marks ${m.id} as an Excluded Model, so the AWS output indemnity may not cover it. OSA may still choose it automatically, and it runs when you name it in osa.config.json.`);
+  return [...run, `kiro-cli models: ${names.join(", ")}.`, ...excluded];
+}
+
 export async function runDoctor(
   repoRoot: string,
   opts: DoctorOptions,
-  deps: { readonly buildCheck?: () => BuildFreshness; readonly preflightFn?: (repoDir: string) => Promise<PreflightSummary>; readonly liveProbe?: ProviderProbe } = {},
+  deps: {
+    readonly buildCheck?: () => BuildFreshness;
+    readonly preflightFn?: (repoDir: string) => Promise<PreflightSummary>;
+    readonly liveProbe?: ProviderProbe;
+    /** The folder the personal ~/.kiro files are read from (tests point it at a temporary folder). */
+    readonly homeDir?: string;
+    /** Lists the Kiro models (tests inject a list; the real one runs `kiro-cli chat --list-models`). */
+    readonly kiroModels?: () => Promise<readonly KiroListedModel[] | null>;
+  } = {},
 ): Promise<{ report: DoctorReport; exitCode: number }> {
   const generatedAt = new Date().toISOString();
   const problems: string[] = [];
@@ -354,6 +388,7 @@ export async function runDoctor(
 
   warnings.push(...providerWarnings);
   warnings.push(...experimentalProviderWarnings(providerReports));
+  if (runProviders) warnings.push(...(await kiroWarnings(providerReports, repoRoot, deps)));
   const featureInfo = await featureReport(repoRoot, opts.features ?? {});
   warnings.push(...featureInfo.warnings);
   if (opts.only === "all") warnings.push(...projectDependencyWarnings(repoRoot));

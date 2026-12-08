@@ -1,0 +1,468 @@
+// The test command through the real pipeline: detection and the pin, the approval gate, the baseline run, drift during the build, legacy runs,
+// the starting commit, the ignored `.osa/` path and the bounded measurement flush. Fake provider turns and fake test commands only.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { ClaudeCodeAdapter } from "../adapters/claude-code.ts";
+import { runDispatch } from "../dispatch/run-loop.ts";
+import type { RunDispatchDeps } from "../dispatch/run-loop.ts";
+import { InternalError } from "../domain/errors.ts";
+import { OsaConfig } from "../domain/osa-config.ts";
+import type { FileRef, HandoffRecord } from "../domain/relay.ts";
+import { writeHandoffRecord } from "../domain/relay.ts";
+import type { ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../domain/run.ts";
+import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
+import { MinIntervalLimiter } from "../research/net/http.ts";
+import { NoopTrimmer } from "../trim/trimmer.ts";
+import { runProcess } from "../util/exec.ts";
+import { sha256File, sha256String } from "../util/hash.ts";
+import { handoffPath, measurementsPath, testCommandPath } from "../util/paths.ts";
+import { blobContentAt } from "../verify/git.ts";
+import type { PreflightSummary } from "../verify/preflight.ts";
+import { MeasurementRecord } from "./measurements.ts";
+import { MemoryEventSink } from "./events.ts";
+import type { GateIO } from "./lock.ts";
+import type { OsaCommandOptions, OsaDeps } from "./pipeline.ts";
+import { runOsaCommand } from "./pipeline.ts";
+import { readPin } from "./test-command.ts";
+import { readSuiteRuns } from "./test-runner.ts";
+import { loadScale } from "../dispatch/fake-provider-kit.test.ts";
+import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
+
+const ALL_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
+const RUN_ID = "dededede-dede-4ded-8ded-dededededede";
+const ONE_PHASE = FAKE_SPEC_REPLY.replace("=== TOTAL_PHASES ===\n2\n", "=== TOTAL_PHASES ===\n1\n");
+const E2E_TEST_MS = 240_000;
+const GIT_ENV = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const SUITE_LINE = "**Test command:**";
+const FULL_SHA = /^[0-9a-f]{40}$/;
+
+function git(repo: string, ...args: string[]): string {
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...GIT_ENV } }).trim();
+}
+
+function configWith(tests: Record<string, unknown> = {}): OsaConfig {
+  return OsaConfig.parse({
+    providers: { pair: ["codex-cli", "claude-code"] },
+    agents: { application: false },
+    memory: { global: { capture: false, reuse: { enabled: false } } },
+    tests,
+  });
+}
+
+function healthyPreflight(): Promise<PreflightSummary> {
+  return Promise.resolve({
+    node: { found: true, version: "24.15.0", inRange: true },
+    git: { found: true, version: "2.54.0", inRange: true },
+    providers: ALL_PROVIDERS.map((provider) => ({ provider, cliFound: true, version: "1.0.0", versionInRange: true, authenticated: true, authState: "authenticated" as const, problems: [] })),
+    ok: true,
+    problems: [],
+  });
+}
+
+class RecordingAdapter implements ProviderAdapter {
+  readonly id: ProviderId;
+  private readonly real: ProviderAdapter | null;
+  private readonly log: TurnRequest[];
+  constructor(id: ProviderId, real: ProviderAdapter | null, log: TurnRequest[]) {
+    this.id = id;
+    this.real = real;
+    this.log = log;
+  }
+  preflight(): Promise<PreflightReport> {
+    return Promise.resolve({ provider: this.id, cliFound: true, version: "1.0.0", versionInRange: true, authenticated: true, authState: "authenticated", problems: [] });
+  }
+  resolveEffort(): string {
+    return "low";
+  }
+  buildInvocation(req: TurnRequest): Invocation {
+    this.log.push(req);
+    return this.real !== null ? this.real.buildInvocation(req) : { command: "fake-cli", args: [], env: {}, cwd: req.repoDir, stdin: req.prompt };
+  }
+  interpretResult(raw: RawInvocationResult): TurnOutcome {
+    if (raw.exitCode !== 0) return { ok: false, record: null, failure: new InternalError(raw.stderr || "fake-cli failed") };
+    return { ok: true, record: null, failure: null };
+  }
+}
+
+/** Fake provider turns that commit files and write hand-over records. `beforeExecutor` lets a test change the project during the build. */
+class FakeWorld {
+  readonly log: TurnRequest[] = [];
+  readonly aRefs = new Map<number, FileRef>();
+  readonly bRefs = new Map<number, FileRef>();
+  repo = "";
+  beforeExecutor: ((repo: string) => Promise<void>) | null = null;
+  private ids = 0;
+
+  readonly sessionIdFn = (format: "uuid" | "opencode"): string => {
+    this.ids += 1;
+    const d = String(this.ids).padStart(2, "0");
+    return format === "uuid" ? `00000000-0000-4000-8000-0000000000${d}` : `ses_${"a".repeat(24)}${d}`;
+  };
+
+  private async commitFile(rel: string, content: string, message: string): Promise<void> {
+    await mkdir(dirname(`${this.repo}/${rel}`), { recursive: true });
+    await writeFile(`${this.repo}/${rel}`, content, "utf8");
+    git(this.repo, "add", "--", rel);
+    git(this.repo, "commit", "-q", "-m", message);
+  }
+
+  private async baseRefs(req: TurnRequest): Promise<FileRef[]> {
+    const head = git(this.repo, "rev-parse", "HEAD");
+    const refs: FileRef[] = [];
+    for (const path of [req.babyPrdPath, req.contextPath, req.specRef.path]) {
+      refs.push({ path, sha256: sha256String((await blobContentAt(this.repo, head, path)) ?? "") });
+    }
+    return refs;
+  }
+
+  private async record(req: TurnRequest, read: readonly FileRef[], written: readonly FileRef[]): Promise<void> {
+    const rec: HandoffRecord = {
+      schema_version: 1,
+      run_id: req.runId,
+      phase: req.phase,
+      turn_index: req.turnIndex,
+      role: req.archetype as "executor" | "reviewer",
+      provider: req.provider,
+      model_tier: "high-volume-low-effort",
+      started_at: "2026-08-16T10:00:00Z",
+      completed_at: "2026-08-16T10:05:00Z",
+      repo: { branch: "placeholder", head_before: "0".repeat(40), head_after: "1".repeat(40), commits: ["1".repeat(40)] },
+      spec_ref: { path: "PLACEHOLDER.md", sha256: "0".repeat(64) },
+      artifacts_read: [...read],
+      artifacts_written: [...written],
+      status: "completed",
+      work_done: "did work",
+      next_steps: [],
+      open_questions: [],
+      halt: null,
+    };
+    await writeHandoffRecord(handoffPath(this.repo, req.runId, req.phase, req.turnIndex, req.archetype, req.provider), rec);
+  }
+
+  readonly runProcessFn: typeof runProcess = async () => {
+    const req = this.log.at(-1) as TurnRequest;
+    const ok: RawInvocationResult = { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
+    const p = String(req.phase);
+    const base = await this.baseRefs(req);
+    if (req.archetype === "reviewer") {
+      await this.commitFile(req.expectedArtifactPath as string, "# next\n", `turn ${String(req.turnIndex)}`);
+      const next = { path: req.expectedArtifactPath as string, sha256: await sha256File(`${this.repo}/${req.expectedArtifactPath as string}`) };
+      await this.record(req, [...base, this.bRefs.get(req.phase) as FileRef], [next]);
+      return ok;
+    }
+    if (req.provider === "codex-cli") {
+      if (this.beforeExecutor !== null) await this.beforeExecutor(this.repo);
+      await this.commitFile(`a-p${p}.txt`, "a\n", `turn ${String(req.turnIndex)}`);
+      const aRef = { path: `a-p${p}.txt`, sha256: await sha256File(`${this.repo}/a-p${p}.txt`) };
+      this.aRefs.set(req.phase, aRef);
+      await this.record(req, base, [aRef]);
+      return ok;
+    }
+    await this.commitFile(`b-p${p}.txt`, `b ${String(req.turnIndex)}\n`, `turn ${String(req.turnIndex)}`);
+    const bRef = { path: `b-p${p}.txt`, sha256: await sha256File(`${this.repo}/b-p${p}.txt`) };
+    this.bRefs.set(req.phase, bRef);
+    const aRef = this.aRefs.get(req.phase) ?? { path: `a-p${p}.txt`, sha256: await sha256File(`${this.repo}/a-p${p}.txt`) };
+    await this.record(req, [...base, aRef], [bRef]);
+    return ok;
+  };
+
+  readonly dispatchFn = (rc: RunConfig, d?: RunDispatchDeps) =>
+    runDispatch(rc, {
+      ...(d ?? {}),
+      adapters: { "codex-cli": new RecordingAdapter("codex-cli", null, this.log), "claude-code": new RecordingAdapter("claude-code", new ClaudeCodeAdapter(), this.log) },
+      preflightFn: healthyPreflight,
+      sessionIdFn: this.sessionIdFn,
+      monitorOverride: { stallMs: 1_500, pollMs: 100, ceilingMs: 20_000 },
+    });
+
+  deps(config: OsaConfig, extra: Partial<OsaDeps> = {}): OsaDeps {
+    return {
+      events: new MemoryEventSink(RUN_ID),
+      interactive: true,
+      runId: RUN_ID,
+      config,
+      textCall: fakeModel({ spec: ONE_PHASE }).call,
+      research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
+      trimmer: { trimmer: new NoopTrimmer("noop in tests"), note: null },
+      drive: { runDispatchFn: this.dispatchFn as never, runProcessFn: this.runProcessFn },
+      ...extra,
+    };
+  }
+}
+
+function gate(confirm: boolean, shown: string[]): GateIO {
+  return { show: (text) => void shown.push(text), confirm: () => Promise.resolve(confirm) };
+}
+
+function opts(repoDir: string, extra: Partial<OsaCommandOptions> = {}): OsaCommandOptions {
+  return { prompt: "make a word counter", files: [], repoDir, yes: true, json: false, ...extra };
+}
+
+/** A fake test command: appends one line to the marker file on each run, then exits with the given code. */
+async function fakeSuite(exitCode: number): Promise<{ argv: string[]; marker: string; dir: string }> {
+  const dir = await mkdtemp(join(tmpdir(), "osa-suite-"));
+  const script = join(dir, "suite.cjs");
+  const marker = join(dir, "runs.txt");
+  await writeFile(script, 'require("node:fs").appendFileSync(process.argv[2], "run\\n");\nprocess.exit(Number(process.argv[3] ?? "0"));\n', "utf8");
+  return { argv: [process.execPath, script, marker, String(exitCode)], marker, dir };
+}
+
+/** A fake test command that fails on its first run (the baseline) and passes on every later one. */
+async function fakeSuiteFailingFirst(): Promise<{ argv: string[]; marker: string; dir: string }> {
+  const dir = await mkdtemp(join(tmpdir(), "osa-suite-"));
+  const script = join(dir, "suite.cjs");
+  const marker = join(dir, "runs.txt");
+  await writeFile(
+    script,
+    ['const fs = require("node:fs");', "const first = !fs.existsSync(process.argv[2]);", 'fs.appendFileSync(process.argv[2], "run\\n");', "process.exit(first ? 1 : 0);", ""].join("\n"),
+    "utf8",
+  );
+  return { argv: [process.execPath, script, marker], marker, dir };
+}
+
+async function markerLines(marker: string): Promise<number> {
+  return existsSync(marker) ? (await readFile(marker, "utf8")).split("\n").filter((l) => l !== "").length : 0;
+}
+
+async function commitAll(repo: string, message: string): Promise<void> {
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", message);
+}
+
+async function writePackageJson(repo: string, scripts: Record<string, string>): Promise<void> {
+  await writeFile(join(repo, "package.json"), JSON.stringify({ name: "fixture", version: "1.0.0", scripts }, null, 2), "utf8");
+  await commitAll(repo, "add package.json");
+}
+
+test("an unapproved pin is shown in the TL;DR and nothing executes it", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const report = await runOsaCommand(opts(repo, { stopAfterSpec: true }), world.deps(configWith({ command: suite.argv })));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.ok(report.tldr?.some((line) => line.includes(SUITE_LINE)), "the TL;DR names the test command");
+  assert.equal(await markerLines(suite.marker), 0);
+  assert.equal((await readPin(repo, RUN_ID))?.approved, false);
+  assert.equal(await readSuiteRuns(repo, RUN_ID), null);
+});
+
+test("a cancelled approval leaves the pin unapproved and runs no test command", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const shown: string[] = [];
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv }), { gateIo: gate(false, shown) }));
+  assert.equal(report.lock, "locked");
+  assert.equal(report.ok, false);
+  assert.ok(shown.some((text) => text.includes(SUITE_LINE)));
+  assert.equal(await markerLines(suite.marker), 0);
+  assert.equal((await readPin(repo, RUN_ID))?.approved, false);
+});
+
+test("an unattended run that refuses risky assumptions leaves the test command unapproved and unrun", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const textCall = fakeModel({ spec: ONE_PHASE, prd: samplePrd({ risky: true }) }).call;
+  const report = await runOsaCommand(opts(repo, { yes: true }), world.deps(configWith({ command: suite.argv }), { textCall, gateIo: gate(true, []) }));
+  assert.equal(report.ok, false);
+  assert.equal(await markerLines(suite.marker), 0);
+  assert.equal((await readPin(repo, RUN_ID))?.approved, false);
+});
+
+test("a saved test command file that cannot be read is left unchanged, never executed, with one warning", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const first = await runOsaCommand(opts(repo, { stopAfterSpec: true }), world.deps(configWith({ command: suite.argv })));
+  assert.equal(first.ok, true, first.problems.join("; "));
+  await writeFile(testCommandPath(repo, RUN_ID), "{not json", "utf8");
+
+  const second = await runOsaCommand(opts(repo, { yes: false, fromDraft: true, fromSpec: true }), world.deps(configWith({ command: suite.argv }), { gateIo: gate(true, []) }));
+  assert.equal(second.ok, true, second.problems.join("; "));
+  assert.equal(await readFile(testCommandPath(repo, RUN_ID), "utf8"), "{not json");
+  assert.equal(await markerLines(suite.marker), 0);
+  assert.equal(second.warnings.filter((w) => w.includes("could not be read")).length, 1);
+});
+
+test("an approved run executes the test command once as the baseline and mirrors it into the measurement record", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const events = new MemoryEventSink(RUN_ID);
+  const head = git(repo, "rev-parse", "HEAD");
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv }), { events, gateIo: gate(true, []) }));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.equal(await markerLines(suite.marker), 3, "the baseline, and the final phase twice (its reviewer writes BUILD_COMPLETE.md at the root)");
+
+  const pin = await readPin(repo, RUN_ID);
+  assert.equal(pin?.approved, true);
+  assert.equal(pin?.status, "configured");
+
+  const store = await readSuiteRuns(repo, RUN_ID);
+  assert.deepEqual(store?.runs.map((r) => r.kind), ["baseline", "phase", "phase"]);
+  const baseline = store?.runs[0];
+  assert.equal(baseline?.kind, "baseline");
+  assert.equal(baseline?.result, "passed");
+  assert.match(baseline?.tested_commit ?? "", FULL_SHA);
+
+  const record = MeasurementRecord.parse(JSON.parse(await readFile(measurementsPath(repo, RUN_ID), "utf8")));
+  assert.equal(record.osa_suite_runs.length, 3);
+  assert.equal(record.osa_suite_runs[0]?.tested_commit, baseline?.tested_commit);
+  assert.equal(record.osa_suite_runs[0]?.stale, false);
+  assert.ok(record.stages.some((s) => s.stage === "baseline" && s.ended_at !== null));
+  assert.equal(record.starting_commit, head);
+  assert.ok(events.names().includes("test_command_approved"));
+  assert.ok(events.names().includes("test_suite_run"));
+  assert.equal(report.warnings.filter((w) => w.includes("already failing") || w.includes("could not tell")).length, 0);
+});
+
+test("a baseline that fails is reported as already failing once, and the build still completes", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuiteFailingFirst();
+  const world = new FakeWorld();
+  world.repo = repo;
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv }), { gateIo: gate(true, []) }));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.equal(report.warnings.filter((w) => w.includes("already failing before the build")).length, 1);
+  assert.equal((await readSuiteRuns(repo, RUN_ID))?.runs[0]?.result, "failed");
+});
+
+test("with the baseline switched off, no baseline is stored and the command runs only for the phase", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv, baseline: false }), { gateIo: gate(true, []) }));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.equal(await markerLines(suite.marker), 2, "the phase run, and a second one because the final phase's reviewer wrote BUILD_COMPLETE.md at the root");
+  assert.deepEqual((await readSuiteRuns(repo, RUN_ID))?.runs.map((r) => r.kind), ["phase", "phase"]);
+});
+
+test("a test command changed during the build is reported once and the approved command keeps running", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  await writePackageJson(repo, { test: "node --version" });
+  const world = new FakeWorld();
+  world.repo = repo;
+  world.beforeExecutor = async (dir) => {
+    await writeFile(join(dir, "package.json"), JSON.stringify({ name: "fixture", version: "1.0.0", scripts: { test: "node --version " } }, null, 2), "utf8");
+    await commitAll(dir, "change the test script");
+  };
+  const events = new MemoryEventSink(RUN_ID);
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({}), { events, gateIo: gate(true, []) }));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.equal(events.events.filter((e) => e.event === "test_command_changed").length, 1);
+  assert.equal(report.warnings.filter((w) => w.includes("changed during the build")).length, 1);
+  const pin = await readPin(repo, RUN_ID);
+  assert.deepEqual(pin?.drift.map((d) => ({ kind: d.kind, phase: d.phase })), [{ kind: "script_changed", phase: 1 }]);
+  assert.deepEqual(pin?.argv, ["npm", "test"]);
+});
+
+test("a repository with no test markers is recorded as none, with nothing executed", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const world = new FakeWorld();
+  world.repo = repo;
+  const report = await runOsaCommand(opts(repo, { stopAfterSpec: true }), world.deps(configWith({})));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.ok(report.tldr?.some((line) => line.includes("none found")));
+  assert.equal((await readPin(repo, RUN_ID))?.status, "none");
+  assert.equal(await readSuiteRuns(repo, RUN_ID), null);
+});
+
+test("a repository with both a package.json test script and go.mod is recorded as unknown", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  await writePackageJson(repo, { test: "node --version" });
+  await writeFile(join(repo, "go.mod"), "module fixture\n", "utf8");
+  const world = new FakeWorld();
+  world.repo = repo;
+  const report = await runOsaCommand(opts(repo, { stopAfterSpec: true }), world.deps(configWith({})));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  const pin = await readPin(repo, RUN_ID);
+  assert.equal(pin?.status, "unknown");
+  assert.equal(pin?.argv, null);
+  assert.ok(report.tldr?.some((line) => line.includes("could not be determined")));
+});
+
+test("a run saved before the pin existed carries on under its old process: nothing executes and no pin is created", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const first = await runOsaCommand(opts(repo, { stopAfterSpec: true }), world.deps(configWith({ command: suite.argv })));
+  assert.equal(first.ok, true, first.problems.join("; "));
+  await unlink(testCommandPath(repo, RUN_ID));
+
+  const shown: string[] = [];
+  const second = await runOsaCommand(opts(repo, { yes: false, fromDraft: true, fromSpec: true }), world.deps(configWith({ command: suite.argv }), { gateIo: gate(true, shown) }));
+  assert.equal(second.ok, true, second.problems.join("; "));
+  assert.equal(second.stage, "done");
+  assert.equal(await markerLines(suite.marker), 0);
+  assert.equal(existsSync(testCommandPath(repo, RUN_ID)), false);
+  assert.ok(second.warnings.some((w) => w.includes("earlier OSA version")));
+});
+
+test("the measurement record's starting commit is the HEAD read before the run", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const world = new FakeWorld();
+  world.repo = repo;
+  const head = git(repo, "rev-parse", "HEAD");
+  const report = await runOsaCommand(opts(repo, { yes: true }), world.deps(configWith({})));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  const record = MeasurementRecord.parse(JSON.parse(await readFile(measurementsPath(repo, RUN_ID), "utf8")));
+  assert.equal(record.starting_commit, head);
+});
+
+test("a default build (project memory on) commits no path under .osa/ in any commit", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const world = new FakeWorld();
+  world.repo = repo;
+  const report = await runOsaCommand(opts(repo), world.deps(configWith({})));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.ok(existsSync(join(repo, ".osa", "memory", "decisions.md")), "project memory was written, so the check below is not vacuous");
+  const touched = git(repo, "log", "--all", "--format=", "--name-only").split("\n").filter((p) => p === ".osa" || p.startsWith(".osa/"));
+  assert.deepEqual(touched, [], "commits that touch a path under .osa/");
+  assert.equal(git(repo, "ls-files", "--", ".osa"), "", "tracked .osa paths");
+});
+
+test("no .osa path is committed by a fake-provider build with project memory off", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const world = new FakeWorld();
+  world.repo = repo;
+  const config = OsaConfig.parse({
+    providers: { pair: ["codex-cli", "claude-code"] },
+    agents: { application: false },
+    memory: { enabled: false, global: { capture: false, reuse: { enabled: false } } },
+  });
+  const report = await runOsaCommand(opts(repo), world.deps(config));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  const tracked = git(repo, "ls-files");
+  assert.equal(tracked.split("\n").filter((p) => p.startsWith(".osa")).join(" | "), "", "tracked .osa paths");
+});
+
+test("a measurement flush that never settles returns the run ok, with exactly one measurement warning", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const world = new FakeWorld();
+  world.repo = repo;
+  const k = await loadScale();
+  const report = await runOsaCommand(opts(repo), world.deps(configWith({}), { measurements: { write: () => new Promise<void>(() => undefined), flushWaitMs: 300 } }));
+  const returnedAt = Date.now();
+  assert.equal(report.ok, true, report.problems.join("; "));
+  // The report is built just before the flush wait starts, so the gap is how long the hung write held the end of the run.
+  const heldMs = returnedAt - Date.parse(report.generated_at);
+  assert.ok(heldMs >= 200, `the run waited for the flush bound (${String(heldMs)} ms)`);
+  assert.ok(heldMs < 300 + 5_000 * k, `the run was held for ${String(heldMs)} ms, more than the flush bound plus the margin`);
+  assert.equal(report.stage, "done");
+  assert.equal(report.warnings.filter((w) => w.includes("measurement record")).length, 1);
+  assert.match(report.warnings.find((w) => w.includes("measurement record")) ?? "", /in time/);
+});
