@@ -532,3 +532,33 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **Justification**: a build that is merged, passing and accepted should not be lost to a record file.
 - **Cost**: at most one extra executor turn per phase, only when a part's record is unreadable at combine time.
 - **Opt-out**: leave `build.parallel` off (the default); nothing here applies to a sequential build.
+
+## Failure output and carrying on from the terminal
+
+### 1. The terminal says how a run ended, and a failed run says what to do next
+
+- **Previous behaviour**: every run that did not finish was printed as `STOPPED (locked, run <id>)`, whatever happened, and an unattended (`--yes`) run printed its plan under the heading `Ready to build?` although nobody was asked. The exit code and the first problem were not named. A build whose tests were unverified was printed as `OK`.
+- **New behaviour**: the last output names one of five end states. `FINISHED OK`; `FINISHED, TESTS NOT VERIFIED` (the suite record shows anything but a pass: not run, inconclusive, flaky or missing; the line says to treat the build as untested); `STOPPED AT THE APPROVAL GATE, nothing was built` (exit 19); `CANCELLED` (exit 22 or 25, with the carry-on command for a build); `FAILED while building` / `at the final check` / `at the <stage> stage`, which prints the exit code, `First problem:` (the first line of the first problem) and `Next:` (`harnessify resume <run-id>` when a build can be carried on, otherwise what to do). `Ready to build?` is now printed only when someone is asked at the gate; an unattended run's plan is headed `Plan (approved automatically by --yes, nothing is asked)`. The JSON report and every exit code are unchanged.
+- **Justification**: a failed build must not read as a lock that stopped, and an untested build must not read as a pass.
+- **Opt-out**: none for the text; `--json` prints the report as before.
+
+### 2. `status` and the run summary agree about the tests
+
+- **Previous behaviour**: `status` and `watch` took the last entry of `suite-runs.json`, baseline included, and showed only `passed`, `failed` or `not recorded`, so a baseline pass (or an earlier phase's pass) could show `tests: passed` while the summary said the tests were unverified.
+- **New behaviour**: only phase entries count (the latest of each phase), and the worst wins: `failed` (failed or timed out), `flaky`, `unverified` (no command, could not start, cancelled, or a baseline only) and only then `passed`. `not recorded` is kept for a run with no suite record. `watch --json` and `status` carry the new words.
+- **Justification**: one reading of the suite record for every surface; only a pass for the phases that ran is shown as a pass.
+- **Opt-out**: none.
+
+### 3. The summary says "auto-accepted" for items a flag accepted
+
+- **Previous behaviour**: risky items accepted by `--yes --accept-risky` were listed as `(you confirmed this risky one)` and defaulted ones as `(you accepted this as-is)`.
+- **New behaviour**: when `--yes` was used they are listed as `(auto-accepted by --yes --accept-risky; nobody confirmed this risky one)` and `(auto-accepted as-is by --yes --accept-risky)`. A person's own confirmation keeps the old wording.
+- **Justification**: the summary must not say a person confirmed what no one saw.
+- **Opt-out**: none.
+
+### 4. `harnessify resume <run-id>` works for a run started from the terminal
+
+- **Previous behaviour**: only a run planned by the MCP tool `osa_plan` had a plan record (`.osa/runs/<id>/plan-request.json`), so `resume` answered "no carry-on for that run yet" for every terminal run.
+- **New behaviour**: the terminal command writes the record when its plan is saved. For a terminal run from before this change, `resume` makes the record from the run's own files, and says so, only when the event log shows a Harnessify run, the plan file is present, parses and still matches the hash locked for the run, and the spec record and saved resume state are present and readable; otherwise it refuses, changing nothing, and names what is missing. The record made this way has `backfilled: true` and an empty prompt (the prompt was never saved). The carry-on itself is the existing one, unchanged: spec hashes, turn ledger, hash attestation, continuity checks and commit-neutrality all still run, and the run must not be running or finished.
+- **Justification**: a failed terminal build could not be rescued from the command line.
+- **Opt-out**: none. The record is a small file under `.osa/`.

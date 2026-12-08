@@ -4,7 +4,7 @@
 // cli-result.json (same shape, written by the foreground wrapper in main.ts); when both parse, the later finished_at wins.
 // FOREGROUND_RECORD = cli-run.json {runId, pid, host, startedAt}; CANCEL_REQUEST = cancel-request.json {runId, requestedAt}.
 // Status: a completed final state wins; else a cancel request for this run gives cancelled; else the final state's status, or running.
-// VERIFICATION.tests = result of the last entry in suite-runs.json ("passed" / "failed"); typecheck has no existing record.
+// VERIFICATION.tests = the latest phase entries of suite-runs.json, worst wins (passed / failed / flaky / unverified; see testsState); typecheck has no existing record.
 // VERIFICATION.reviewVerdict = report.review.level from mcp-result.json, verbatim.
 // stage = report.stage from mcp-result.json, else the latest stage in progress.json.
 
@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { isValidRunId } from "./route.ts";
 
 export type RunStatus = "running" | "completed" | "failed" | "cancelled";
-export type CheckState = "passed" | "failed" | "not recorded";
+export type CheckState = "passed" | "failed" | "flaky" | "unverified" | "not recorded";
 
 export interface VerificationView {
   tests: CheckState;
@@ -75,11 +75,30 @@ function statusFromFinal(final: Record<string, unknown> | null): RunStatus {
   return report !== null && report["ok"] === true ? "completed" : "failed";
 }
 
-function testsState(suite: Record<string, unknown> | null): CheckState {
+/**
+ * The suite result the run summary agrees with: only a full-suite run of a phase counts (a baseline run says nothing about the built code), the latest entry
+ * of each phase wins, and the worst phase decides. Only `passed` is a pass: a re-run that rescued failed tests is `flaky`, and a run that never produced a
+ * verdict (no command, could not start, cancelled) is `unverified`. A run with only a baseline is `unverified`, not `passed`.
+ */
+export function testsState(suite: Record<string, unknown> | null): CheckState {
   const runs = suite?.["runs"];
   if (!Array.isArray(runs) || runs.length === 0) return "not recorded";
-  const result = asObject(runs[runs.length - 1])?.["result"];
-  return result === "passed" ? "passed" : result === "failed" ? "failed" : "not recorded";
+  const latest = new Map<number, string>();
+  let sawBaseline = false;
+  for (const r of runs) {
+    const o = asObject(r);
+    if (o === null) continue;
+    if (o["kind"] === "baseline") {
+      sawBaseline = true;
+      continue;
+    }
+    latest.set(typeof o["phase"] === "number" ? o["phase"] : -1, typeof o["result"] === "string" ? o["result"] : "");
+  }
+  if (latest.size === 0) return sawBaseline ? "unverified" : "not recorded";
+  const results = [...latest.values()];
+  if (results.some((r) => r === "failed" || r === "timed_out")) return "failed";
+  if (results.some((r) => r === "flaky")) return "flaky";
+  return results.every((r) => r === "passed") ? "passed" : "unverified";
 }
 
 function stageFromProgress(progress: Record<string, unknown> | null): string | null {
@@ -200,4 +219,9 @@ export async function readRunSnapshot(runsDir: string, runId: string): Promise<R
       reviewVerdict: typeof verdict === "string" && verdict !== "" ? verdict : NOT_RECORDED,
     },
   };
+}
+
+/** The tests state of a run from its suite record, read the way `status` reads it. `repoDir/.osa/runs/<id>/suite-runs.json`. */
+export async function readTestsState(runFolderPath: string): Promise<CheckState> {
+  return testsState(await readJsonObject(join(runFolderPath, SUITE_RUNS)));
 }

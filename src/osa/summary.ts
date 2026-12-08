@@ -25,6 +25,8 @@ export interface RunSummaryInput {
   readonly lockedRiskyAssumptions: readonly string[];
   /** The spec's own risky assumptions the person accepted (see spec-risky.ts), listed after the plan's. */
   readonly lockedSpecRiskyAssumptions?: readonly string[];
+  /** Set when the plan was approved by a flag, not by the person (`--yes`, with `--accept-risky` for risky ones): the summary says "auto-accepted" and names it. */
+  readonly autoAcceptedBy?: string;
   /** Defaulted assumptions (when --yes --accept-risky is used). */
   readonly lockedDefaultedAssumptions?: readonly string[];
   readonly specDecisions: readonly string[];
@@ -79,11 +81,12 @@ export function renderRunSummary(i: RunSummaryInput): string {
       t.cap === null ? "- No token limit is set for this run (providers.maxRunTokens is not configured)." : `- The token limit set for this run is ${String(t.cap)} tokens (providers.maxRunTokens).`,
     );
   }
+  const auto = i.autoAcceptedBy ?? null;
   L.push("", "## Choices made for you");
   const choices = [
-    ...i.lockedRiskyAssumptions.map((a) => `- (you confirmed this risky one) ${a}`),
-    ...(i.lockedSpecRiskyAssumptions ?? []).map((a) => `- (you confirmed this risky one, from the spec) ${a}`),
-    ...(i.lockedDefaultedAssumptions ?? []).map((a) => `- (you accepted this as-is) ${a}`),
+    ...i.lockedRiskyAssumptions.map((a) => `- (${auto === null ? "you confirmed this risky one" : `auto-accepted by ${auto}; nobody confirmed this risky one`}) ${a}`),
+    ...(i.lockedSpecRiskyAssumptions ?? []).map((a) => `- (${auto === null ? "you confirmed this risky one, from the spec" : `auto-accepted by ${auto}; nobody confirmed this risky one, from the spec`}) ${a}`),
+    ...(i.lockedDefaultedAssumptions ?? []).map((a) => `- (${auto === null ? "you accepted this as-is" : `auto-accepted as-is by ${auto}`}) ${a}`),
     ...i.specDecisions.map((d) => `- ${d}`)
   ];
   L.push(...(choices.length === 0 ? ["- None beyond what was in the plan you locked."] : choices));

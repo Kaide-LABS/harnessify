@@ -10,6 +10,8 @@ import { CANCEL_REQUEST, CLI_FINAL_STATE, FOREGROUND_RECORD, finalStatusOf, read
 import { notifyMessageFor, sendNotification } from "./notify.ts";
 import type { NotifyMessage } from "./notify.ts";
 import { recordRunLocation } from "./run-index.ts";
+import type { OsaToolDeps } from "../../mcp/tools/osa.ts";
+import { backfillPlanRequest } from "../../osa/plan-request.ts";
 
 export interface CancelRequest { runId: string; requestedAt: string }
 export interface ForegroundRecord { runId: string; pid: number; host: string; startedAt: string }
@@ -326,21 +328,23 @@ export async function defaultCancel(runId: string, pid: number, deps: CancelDeps
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Carries on an MCP-planned run through the existing osa_build carry-on (imported, unchanged), in this process. */
-export async function defaultResume(repoDir: string, runsDir: string, runId: string, opts: { acceptRisky: boolean }, err: Writer): Promise<number> {
-  const noCarryOn = `error: run ${runId} was not planned through osa_plan, and the command line has no carry-on for that run yet.\n`;
+/**
+ * Carries on a run through the existing osa_build carry-on (imported, unchanged), in this process. A run started from the terminal has its plan record
+ * from the pipeline; one from before that gets it made here from its own files, or is refused with what is missing. The carry-on's own checks all still run.
+ */
+export async function defaultResume(repoDir: string, runsDir: string, runId: string, opts: { acceptRisky: boolean }, err: Writer, toolDeps: OsaToolDeps = {}): Promise<number> {
   if (!UUID_RE.test(runId)) {
-    err.write(noCarryOn);
+    err.write(`error: ${runId} is not a run id the carry-on can use.\n`);
     return 1;
   }
-  try {
-    await readFile(join(runFolder(runsDir, runId), "plan-request.json"), "utf8");
-  } catch {
-    err.write(noCarryOn);
+  const filled = await backfillPlanRequest(repoDir, runId);
+  if (!filled.ok) {
+    err.write(filled.message + "\n");
     return 1;
   }
+  if (filled.wrote) err.write(`Run ${runId} was started from the terminal before its plan record was kept; the record was made from the run's own files (the original prompt was not saved).\n`);
   const mcp = await import("../../mcp/tools/osa.ts");
-  const st = await mcp.osaRunStatus({ repo_dir: repoDir, run_id: runId });
+  const st = await mcp.osaRunStatus({ repo_dir: repoDir, run_id: runId }, toolDeps);
   if ("refusal" in st) {
     err.write(st.refusal + "\n");
     return 1;
@@ -350,7 +354,7 @@ export async function defaultResume(repoDir: string, runsDir: string, runId: str
     err.write(`error: run ${runId} has no spec to carry on from.\n`);
     return 1;
   }
-  const out = await mcp.startOsaBuild({ repo_dir: repoDir, run_id: runId, spec_sha256: sha, decision: "lock", accept_risky_assumptions: opts.acceptRisky });
+  const out = await mcp.startOsaBuild({ repo_dir: repoDir, run_id: runId, spec_sha256: sha, decision: "lock", accept_risky_assumptions: opts.acceptRisky }, toolDeps);
   if ("refusal" in out) {
     err.write(out.refusal + "\n");
     return 1;

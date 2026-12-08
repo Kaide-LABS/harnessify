@@ -29,6 +29,7 @@ import { readTurnLedger } from "../../dispatch/turn-ledger.ts";
 import { lastFinishedPhase } from "../../osa/build-resume.ts";
 import { readResumeState } from "../../osa/resume-state.ts";
 import type { ResumeState } from "../../osa/resume-state.ts";
+import { PlanRequestFile } from "../../osa/plan-request.ts";
 import { SpecGateRecord, buildSpecManifest, changedApprovedSpecFiles, specGateRecordPath } from "../../osa/spec-gate.ts";
 import { sha256File, sha256String } from "../../util/hash.ts";
 import { isReusableSpec } from "../../osa/progress.ts";
@@ -269,7 +270,6 @@ export const STATUS_TOOL_DESCRIPTION =
 const runDir = (repoDir: string, runId: string): string => `${osaDir(repoDir)}/runs/${runId}`;
 const draftPath = (repoDir: string, runId: string): string => `${repoDir}/runs/${runId}/baby-prd.md`;
 
-const PlanRequestFile = z.strictObject({ prompt: z.string(), files: z.array(z.string()), answers: z.record(z.string(), z.string()).default({}), plan_sha256: z.string(), created_at: z.string() });
 const ResultFile = z.strictObject({ finished_at: z.string(), report: z.unknown().nullable(), error: z.string().nullable(), cancelled: z.boolean().default(false), abandoned: z.boolean().default(false) });
 
 async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {

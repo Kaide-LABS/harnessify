@@ -372,7 +372,7 @@ harnessify cancel <run-id>                               # stop a run started fr
 |---|---|
 | event log | `events.jsonl`, one `{schema_version, at, run_id, event, data}` object per line |
 | final state | `mcp-result.json` `{finished_at, report, error, cancelled}`; only the MCP path writes it, so a run started from the command line has none |
-| tests | the last entry of `suite-runs.json` (`passed` / `failed`) |
+| tests | the latest phase entries of `suite-runs.json` (a baseline run does not count), worst first: `failed`, `flaky`, `unverified`, `passed`; `not recorded` when there is no record. Only `passed` is a pass. |
 | typecheck | no existing record: always `not recorded` |
 | review verdict | `report.review.level` in `mcp-result.json`, verbatim |
 | stage | `report.stage` in `mcp-result.json`, else the latest stage in `progress.json` |
@@ -384,8 +384,41 @@ harnessify cancel <run-id>                               # stop a run started fr
 Every stage logs a stable event to `.osa/runs/<run-id>/events.jsonl` (`assumptions_generated`, `prd_locked`,
 `research_item_done`, `research_validated`, `research_crosscheck`, `academic_query`, `github_lookup`, `trim_applied`,
 `trim_skipped`, `implication_done`, `lateral_arch_done`, `application_check`, `index_updated`, `memory_written`, ...).
-New exit codes: `19` stopped at the confirmation after the spec (risky assumptions, unattended without `--accept-risky`), `20` locked PRD changed, `21` intake failed,
-`22` cancelled at the confirmation, `23` a stage's own contract failed (e.g. zero documentation sources), `24` the application check failed.
+Exit codes (`ExitCode` in `src/domain/errors.ts`):
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Finished OK. |
+| `1` | Internal error: something unexpected failed. |
+| `2` | Usage error: a wrong option or argument. |
+| `3` | Preflight failed: a provider CLI or the environment is not usable. |
+| `4` | An agent's hand-over record did not match its schema, or a turn ended without writing one. |
+| `5` | Isolation leak: a transcript-shaped key was found in an agent's hand-over payload. |
+| `6` | The continuity check did not say the work continued, or a git check failed. |
+| `7` | A boundary rule was broken (an agent touched what it must not). |
+| `8` | Another run holds the lock on this repository. |
+| `9` | Tier welding: a concrete model name appeared outside the adapters. |
+| `10` | An agent turn timed out. |
+| `11` | The build halted: a turn failed, a phase was not accepted, or an agent stopped it on purpose. See the problem line, then `harnessify resume <run-id>`. |
+| `12` | An agent did not read the plan it was given or did not produce the next one. |
+| `13` | Acceptance incomplete: the acceptance criteria were not all met. |
+| `14` | After a phase, neither a next spec nor `BUILD_COMPLETE.md` existed. |
+| `15` | After a phase, both a next spec and `BUILD_COMPLETE.md` existed. |
+| `16` | The configured maximum number of phases was reached before `BUILD_COMPLETE.md`. |
+| `17` | `BUILD_COMPLETE.md` already existed, so nothing was started. |
+| `18` | The `claude` CLI was found but setting up Harnessify's server failed. |
+| `19` | Stopped at the approval gate: risky assumptions, unattended without `--accept-risky`. Nothing was built. |
+| `20` | The locked PRD changed after it was locked. |
+| `21` | Intake could not produce a valid plan. |
+| `22` | Cancelled at the confirmation; nothing was dispatched. Not a fault. |
+| `23` | A stage's own contract failed (for example zero documentation sources). |
+| `24` | The final application check found unmet or unverifiable requirements. |
+| `25` | The run was cancelled while running; child processes were stopped. |
+| `26` | A phase's tests did not pass (`TESTS_NOT_PASSED`); work is kept. |
+| `27` | A phase's acceptance criteria are not all mapped in the next spec. |
+| `28` | A light run changed a risky area or a file outside its declared paths. |
+
+A failed run prints its end state, the exit code, the first problem line and the next command (usually `harnessify resume <run-id>`, which works for runs started from the terminal). A finished run whose tests were not run or were inconclusive prints `FINISHED, TESTS NOT VERIFIED`, never a pass.
 
 ## Acceptance-criterion IDs and the mapping check
 
