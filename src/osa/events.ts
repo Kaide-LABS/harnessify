@@ -82,6 +82,7 @@ export const OSA_EVENT_NAMES = [
   "install_step",
   "parallel_decided",
   "parts_started",
+  "part_retried",
   "parts_finished",
   "combine_done",
   "combine_stopped",

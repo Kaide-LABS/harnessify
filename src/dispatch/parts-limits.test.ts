@@ -599,7 +599,7 @@ test("abort while a turn runs and another waits in the queue: the running proces
   }
 });
 
-test("one part fails with an ordinary error while the other is still running its turn: the failed part is not retried, the other finishes both its turns, nothing is merged", { timeout: 120_000 }, async () => {
+test("one part fails with an ordinary error while the other is still running its turn: the failed part is retried once and fails again, the other finishes both its turns, nothing is merged", { timeout: 120_000 }, async () => {
   const { repoDir, baseSha, rootDir } = await makeRepo();
   try {
     const bStarted = barrier(1, 60_000);
@@ -619,7 +619,7 @@ test("one part fails with an ordinary error while the other is still running its
     const out = await runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: OPEN_LIMITS }));
     assert.deepEqual(out.parts.map((p) => p.state), ["failed", "built"]);
     assert.equal(h.log.filter((c) => c.part === "p1-b").length, 2, "B's first turn overlapped A's failure, and B finished both its turns");
-    assert.equal(h.log.filter((c) => c.part === "p1-a").length, 1, "the failed part was not started a second time");
+    assert.equal(h.log.filter((c) => c.part === "p1-a").length, 2, "the failed part was run again once, and never a third time");
     assert.equal(out.halted, true);
     assert.equal(out.resumable, false);
     assert.match(out.reason ?? "", /Part p1-a failed/);

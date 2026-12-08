@@ -24,7 +24,7 @@ export const PART_STATES = ["pending", "running", "built", "stopped", "failed"] 
 export type PartState = (typeof PART_STATES)[number];
 
 /**
- * The state changes a part may make. A part is recorded pending, runs, and ends built or failed (both final). A stopped part runs again, and
+ * The state changes a part may make. A part is recorded pending, runs, and ends built or failed (final, bar the one automatic retry above). A stopped part runs again, and
  * may still fail. Any other change is refused, and so is a part whose phase run id changes. Keeping a state is always allowed.
  */
 export const PART_STATE_CHANGES: Readonly<Record<PartState, readonly PartState[]>> = {
@@ -32,7 +32,8 @@ export const PART_STATE_CHANGES: Readonly<Record<PartState, readonly PartState[]
   running: ["built", "stopped", "failed"],
   stopped: ["running", "failed"],
   built: [],
-  failed: [],
+  // A failed part is final, except that the swarm's one automatic retry re-opens it as stopped (`runParts`); it never runs straight from failed.
+  failed: ["stopped"],
 };
 
 function nameFor(phase: number, letter: string): string {
