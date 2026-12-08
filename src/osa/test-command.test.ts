@@ -42,7 +42,7 @@ const DEFAULT_CONFIG = OsaConfig.parse({});
 
 test("config: {} and a config without a tests section parse with the defaults", () => {
   const config = OsaConfig.parse({});
-  assert.deepEqual(config.tests, { timeoutMs: 1_800_000, baseline: true, detect: true, queueWaitMs: 1_800_000 });
+  assert.deepEqual(config.tests, { timeoutMs: 1_800_000, baseline: true, detect: true, queueWaitMs: 1_800_000, runner: "local", remote: { remote: "origin", branchPrefix: "osa-ci/", waitMs: 3_600_000, pollSeconds: 20 } });
   const legacy = OsaConfig.parse({ research: { enabled: true }, providers: { pair: ["claude-code", "codex-cli"] } });
   assert.equal(legacy.tests.timeoutMs, 1_800_000);
 });

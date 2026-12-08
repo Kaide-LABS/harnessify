@@ -32,6 +32,7 @@ import { runOsaCommand } from "./pipeline.ts";
 import { readPin } from "./test-command.ts";
 import { readSuiteRuns } from "./test-runner.ts";
 import { loadScale } from "../dispatch/fake-provider-kit.test.ts";
+import { fakeGh, remoteBranches, repoWithRemote } from "./remote-suite-kit.test.ts";
 import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
 
 const ALL_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex-cli", "antigravity-cli", "opencode-cli", "copilot-cli"];
@@ -465,4 +466,39 @@ test("a measurement flush that never settles returns the run ok, with exactly on
   assert.equal(report.stage, "done");
   assert.equal(report.warnings.filter((w) => w.includes("measurement record")).length, 1);
   assert.match(report.warnings.find((w) => w.includes("measurement record")) ?? "", /in time/);
+});
+
+test("tests.runner github-actions: the plan says so, the baseline and every phase run remotely, nothing runs locally and no branch is left", { timeout: E2E_TEST_MS }, async (t) => {
+  const { repo, bare } = await repoWithRemote(t);
+  const gh = await fakeGh(t, bare);
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const shown: string[] = [];
+  const config = configWith({ command: suite.argv, runner: "github-actions", remote: { branchPrefix: "osa-ci/" } });
+  const report = await runOsaCommand(
+    opts(repo, { yes: false }),
+    world.deps(config, { gateIo: gate(true, shown), remoteSuite: { ghCommand: gh.command, env: gh.env, pollMs: 40, noRunGraceMs: 2_000 } }),
+  );
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.ok(shown.some((text) => text.includes("Tests will run on GitHub Actions") && text.includes("osa-ci/<run id>-p<phase>") && text.includes("`origin`")), "the plan-approval text names the remote run");
+  assert.equal(await markerLines(suite.marker), 0, "the pinned command never ran on this machine");
+  const store = await readSuiteRuns(repo, RUN_ID);
+  assert.ok((store?.runs.length ?? 0) >= 2);
+  assert.ok(store?.runs.every((r) => r.result === "passed" && (r.note ?? "").startsWith("GitHub Actions")));
+  assert.deepEqual(store?.runs[0]?.kind, "baseline");
+  assert.deepEqual(remoteBranches(bare).filter((b) => b.startsWith("osa-ci/")), []);
+  assert.ok((await gh.calls()).some((c) => c[1] === "list"));
+});
+
+test("tests.runner local (the default): the plan has no GitHub Actions line and the command runs here", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const shown: string[] = [];
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv }), { gateIo: gate(true, shown) }));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.ok(!shown.some((text) => text.includes("GitHub Actions")));
+  assert.ok((await markerLines(suite.marker)) >= 1);
 });

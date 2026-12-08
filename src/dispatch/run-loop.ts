@@ -171,6 +171,7 @@ function notPassedProblem(phase: number, verdict: Extract<SuiteVerdict, { kind: 
   const detail = fresh !== undefined && fresh !== null && fresh.length > 0 ? `; new failing test(s): ${fresh.slice(0, 5).join(", ")}${fresh.length > 5 ? ` and ${String(fresh.length - 5)} more` : ""}` : "";
   return (
     `Phase ${String(phase)}: the test command did not pass at ${sha} (${verdict.result}, ${BASELINE_WORDS[verdict.baseline]}${detail}). ` +
+    (verdict.note !== undefined && verdict.note !== null && verdict.note !== "" ? `${verdict.note} ` : "") +
     (reviewed ? "The reviewer still reviewed the work and was told the tests did not pass; its verdict is recorded. " : "") +
     "The run stopped as unverified; all work is kept and it can be carried on."
   );
