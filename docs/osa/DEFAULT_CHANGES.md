@@ -446,3 +446,12 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **New behaviour**: `origin` is removed from the copy, as it is for the pre-mortem's.
 - **Justification**: an agent with a shell in the copy cannot push to the real remote. The real repository is not protected from the shell otherwise; the pre-mortem only detects a change to it.
 - **Opt-out**: none.
+
+## Test suite on GitHub Actions (opt-in)
+
+### `tests.runner`: run the per-phase suite on GitHub Actions instead of this machine
+
+- **Previous behaviour**: the baseline run, every per-phase run and the re-run of failed tests always ran the approved test command on the machine running Harnessify.
+- **New behaviour**: a new setting `tests.runner` is `"local"` by default, which is exactly the previous behaviour. Set it to `"github-actions"` and the commit at HEAD is pushed to a new temporary branch `<tests.remote.branchPrefix><run id>-p<phase>` (default `osa-ci/`) on the remote `tests.remote.remote` (default `origin`), the repository's own workflow runs the tests there, the result is read with the `gh` CLI, and the branch is deleted again, also on timeout and cancel. Nothing is pushed to any existing branch and nothing is forced. The baseline run works the same way. A failed phase run is run once more as a whole on a fresh branch name (a remote run cannot be narrowed to the failed tests); a pass on that second run is `flaky`, never a pass, and the re-run is capped at one. If the remote run cannot be read (gh missing or not logged in, remote missing, uncommitted changes, push refused, no workflow triggered, timeout) the tests are reported as unverified with a plain reason, and Harnessify never runs them locally instead. The plan-approval text gains a line saying tests will run on GitHub Actions by pushing branch `<prefix>…` to `<remote>`, and `harnessify doctor` reports whether gh is found and signed in and whether the remote exists. New keys under `tests.remote`: `remote` (default `"origin"`), `branchPrefix` (default `"osa-ci/"`), `workflow` (optional workflow file name), `waitMs` (default 3,600,000, at most 14,400,000) and `pollSeconds` (default 20). `suite-runs.json` entries gain an optional `note`. See `docs/osa/REMOTE_TESTS.md`.
+- **Justification**: a busy laptop can hand the slow test suite to CI. It is opt-in because it sends the code under test to a remote, which is an outward-facing action.
+- **Opt-out**: nothing to opt out of by default; remove `tests.runner` or set it to `"local"`.
