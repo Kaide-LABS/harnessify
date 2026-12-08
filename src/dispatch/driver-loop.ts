@@ -104,6 +104,10 @@ export interface DriveDispatchDeps {
   readonly startMarkerIsOwn?: boolean;
   /** The test scope a phase builds with (`build.testScope`, kept per phase across a resume). Absent = `DriveConfig.test_scope`. */
   readonly testScopeFor?: (phase: number) => Promise<TestScope>;
+  /** `build.reviewDuringSuite` for a phase, kept per phase across a resume. Absent = `DriveConfig.review_during_suite`. */
+  readonly reviewDuringSuiteFor?: (phase: number) => Promise<boolean>;
+  /** Told when a phase's review and suite run together, and when a stale suite result is run again. Forwarded to `runDispatch`. */
+  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
   readonly adapters?: Readonly<Partial<AdapterRegistry>>;
   readonly runProcessFn?: typeof runProcess;
   readonly preflightFn?: typeof runPreflight;
@@ -239,6 +243,7 @@ export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath
     ...(config.next_phase_single_part !== undefined ? { next_phase_single_part: config.next_phase_single_part } : {}),
     ...(config.next_phase_files_required !== undefined ? { next_phase_files_required: config.next_phase_files_required } : {}),
     ...(config.test_scope !== undefined ? { test_scope: config.test_scope } : {}),
+    ...(config.review_during_suite === true ? { review_during_suite: true } : {}),
   };
 }
 
@@ -366,7 +371,9 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const phaseConfig: DriveConfig = resumedLevel === undefined || resumedLevel === config.process_level ? config : withProcessLevel(config, resumedLevel);
     // The scope a phase starts with is recorded, and a resumed phase reads its own back (see `resolvePhaseTestScope`).
     const phaseScope = deps?.testScopeFor !== undefined ? await deps.testScopeFor(phase) : undefined;
-    const runConfig = buildPhaseRunConfig(phaseScope === undefined ? phaseConfig : { ...phaseConfig, test_scope: phaseScope }, phase, specPath, isFinalPhase, turnResume?.phaseRunId);
+    const phaseParallel = deps?.reviewDuringSuiteFor !== undefined ? await deps.reviewDuringSuiteFor(phase) : undefined;
+    const scoped = phaseScope === undefined ? phaseConfig : { ...phaseConfig, test_scope: phaseScope };
+    const runConfig = buildPhaseRunConfig(phaseParallel === undefined ? scoped : { ...scoped, review_during_suite: phaseParallel }, phase, specPath, isFinalPhase, turnResume?.phaseRunId);
     let phaseDeps: DriveDispatchDeps | undefined = deps;
     if (deps?.turnResume !== undefined) {
       const { turnResume: _ignored, ...withoutResume } = deps;

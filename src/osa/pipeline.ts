@@ -94,6 +94,7 @@ import { phaseShape } from "../dispatch/phase-shape.ts";
 import { buildPhaseSpecCheck } from "./spec-mapping-check.ts";
 import type { SpecStageResult } from "./spec.ts";
 import { resolvePhaseTestScope } from "./test-scope.ts";
+import { resolvePhaseReviewDuringSuite } from "./review-during-suite.ts";
 import type { TestScope } from "../domain/run.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import type { CombineBase } from "./step14.ts";
@@ -1804,6 +1805,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const ctxRel = executorContextRel(runId);
   // `build.testScope`, kept per phase: a phase that already started keeps the value it started with, even when the setting has changed since.
   const testScopeFor = (phase: number): Promise<TestScope> => resolvePhaseTestScope(opts.repoDir, runId, phase, config.build.testScope, turnResume?.phase === phase);
+  // `build.reviewDuringSuite`, kept per phase in the same way.
+  const reviewDuringSuiteFor = (phase: number): Promise<boolean> => resolvePhaseReviewDuringSuite(opts.repoDir, runId, phase, config.build.reviewDuringSuite, turnResume?.phase === phase);
   await mkdir(repoRelToAbs(opts.repoDir, step14DirRel(runId)), { recursive: true });
   // The semantic code index (WS7): refresh it and hand the build agents a ranked "where to look first" list.
   const searcher = createCodeSearcher({ repoDir: opts.repoDir, index: config.index, events, rewriteSeat: rewriteSeatFor(config), textCall, ...(deps.openCbm !== undefined ? { openCbm: deps.openCbm } : {}) });
@@ -2268,6 +2271,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
             hooks,
             ...(turnResume !== undefined ? { turnResume } : {}),
             testScopeFor,
+            reviewDuringSuiteFor,
+            onReviewDuringSuite: (event, data) => events.emit(event, data),
             ...(turnResume !== undefined && turnResume.unfinished === null ? { startMarkerIsOwn: true } : {}),
           });
   } finally {

@@ -121,6 +121,8 @@ const RunConfigShape = z.strictObject({
   next_phase_files_required: z.literal(true).optional(),
   /** `build.testScope` as this phase started with it. Absent = "full": the builder and fix prompts are worded as before. */
   test_scope: TestScope.optional(),
+  /** `build.reviewDuringSuite` as this phase started with it: the suite gate and the reviewer turn run at the same time. Absent or false = one after the other, as before. */
+  review_during_suite: z.boolean().optional(),
   /**
    * When `true`, the run plans builder turns only and no reviewer turn, in both full and light mode (`planTurnSequence`). Absent or `false` is
    * today's plan. The SW5 part runner sets it on every part (`src/dispatch/parts-run.ts`).

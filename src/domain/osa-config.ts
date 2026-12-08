@@ -416,6 +416,12 @@ const BuildConfig = z.strictObject({
    * runs the whole suite once at the end of the phase through the suite gate; "full" lets them run the whole suite as before. A phase keeps the value it started with.
    */
   testScope: TestScope.default("touched"),
+  /**
+   * Off by default. When true, a phase's full test suite and its reviewer turn run at the same time on the same code state, instead of one after the
+   * other: the reviewer is told the suite is running and that Harnessify applies its result. A suite that failed still sends the phase to a fix turn and
+   * the phase is not accepted; a reviewer that commits changes makes the suite run again on the new HEAD before acceptance. A phase keeps the value it started with.
+   */
+  reviewDuringSuite: z.boolean().default(false),
 });
 
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */
