@@ -181,7 +181,7 @@ test("decision 8: when Codex runs the pre-mortem, the global AGENTS.md warning i
   process.env["CODEX_HOME"] = home;
   try {
     const { stage } = stageFor(await repo(), EMPTY, { provider: "codex-cli" });
-    assert.ok(stage.warnings().some((w) => w.includes(join(home, "AGENTS.md")) && /Codex will load a global instruction file/.test(w)), stage.warnings().join("; "));
+    assert.ok(stage.warnings().some((w) => w.includes(`${home}/AGENTS.md`) && /Codex will load a global instruction file/.test(w)), stage.warnings().join("; "));
     const { stage: claude } = stageFor(await repo(), EMPTY, { provider: "claude-code" });
     assert.ok(!claude.warnings().some((w) => /Codex/.test(w)), "no Codex warning for another provider");
   } finally {
