@@ -1,6 +1,7 @@
 // The per-phase test-suite gate: decides, for the commit at HEAD, whether a passing result already exists for the same code state, and otherwise
 // runs the pinned command once and records the attempt. The run loop only sees the `PhaseSuiteGate` interface; this module is its implementation.
 
+import { pinForPhaseRun } from "./test-limit.ts";
 import { readSuiteRuns, runTestSuite, SuiteRunStoreError, type RunTestSuiteInput, type SuiteRunEntry, type TestSuiteOutcome } from "./test-runner.ts";
 import type { TestCommandPin } from "./test-command.ts";
 import type { EventSink } from "./events.ts";
@@ -175,11 +176,11 @@ export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
         }
       }
 
-      const runPhase = (): Promise<TestSuiteOutcome> =>
+      const runPhase = async (): Promise<TestSuiteOutcome> =>
         runFn({
           repoDir,
           osaRunId,
-          pin,
+          pin: await pinForPhaseRun(repoDir, osaRunId, pin),
           kind: "phase",
           phase: gateInput.phase,
           phaseRunId: gateInput.phaseRunId,

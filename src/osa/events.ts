@@ -73,6 +73,7 @@ export const OSA_EVENT_NAMES = [
   "test_command_pinned",
   "test_command_approved",
   "test_command_changed",
+  "test_limit_changed",
   "test_suite_run",
   "process_level_decided",
   "spec_swarm_started",

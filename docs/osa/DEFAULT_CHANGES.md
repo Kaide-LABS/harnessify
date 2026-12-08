@@ -468,3 +468,14 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **Justification**: a busy laptop can hand the slow test suite to CI. It is opt-in because it sends the code under test to a remote, which is an outward-facing action.
 - **Opt-out**: nothing to opt out of by default; remove `tests.runner` or set it to `"local"`.
 
+
+## Test-suite time limit scales with the baseline
+
+### `tests.timeoutMs` is an explicit override; without it the phase limit follows the measured baseline
+
+- **Previous behaviour**: `tests.timeoutMs` defaulted to a flat 1 800 000 ms (30 minutes) for the baseline and every phase run, and was pinned in `.osa/runs/<id>/test-command.json` as `timeout_ms`. A suite that needed longer (Harnessify's own took about 28 minutes on a laptop) timed out in both the baseline and the phase, and the phase ended "not passed / cannot tell".
+- **New behaviour**: `tests.timeoutMs` has no schema default any more. When you set it, it is used as is for every run, exactly as before. When you do not, the baseline run keeps the flat 30 minutes (it is what measures) and each PHASE run is limited to `max(30 minutes, 2 x the baseline's measured duration)`, capped at 14 400 000 ms. A baseline that did not run, timed out, was cancelled or could not start has no usable duration, so the flat default applies and the run's warnings say so. The pin records where the limit came from in a new optional `timeout_source` (`config` or `default`); pins saved earlier load unchanged (their value counts as set by you unless it equals the 30-minute default). The approval text says which rule applies, and adds a warning line ("the limit may be too short", with how to raise it) when the last known suite duration is at least 60% of the limit in force. The last known duration is this run's own baseline, else the newest baseline in another run's `suite-runs.json` of the same project (project memory holds facts, not timings).
+- **Carry-on**: the limit is pinned at approval, but on carry-on/resume `tests.timeoutMs` is read again. If it differs from the pinned limit (edited, added or removed) the new value is used, `timeout_ms` and `timeout_source` are rewritten, and one `test_limit_changed` event (`old_ms`, `new_ms`) and one warning are recorded. If nothing changed nothing is recorded or printed.
+- **A limit edit is not a command change**: drift detection compares only the pinned argv, `command_sha256` and the `package.json` script hash, so a limit edit never produces `test_command_changed`, and approval (`approved`, `approved_at`) is never reset; the person is not asked again. A time limit cannot make Harnessify run anything different, so it is not security-relevant.
+- **Justification**: a flat limit is wrong for big repositories; twice the measured time leaves room for a loaded machine without allowing a hang to run forever (the 240-minute cap).
+- **Opt-out**: set `tests.timeoutMs` explicitly to keep a flat limit.

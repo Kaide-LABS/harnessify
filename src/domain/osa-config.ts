@@ -368,11 +368,19 @@ const RemoteTestsConfig = z.strictObject({
   pollSeconds: z.number().int().min(1).max(600).default(20),
 });
 
+/** The flat default limit of one test-suite run, the bounds of `tests.timeoutMs`. */
+export const DEFAULT_TEST_TIMEOUT_MS = 1_800_000;
+export const MIN_TEST_TIMEOUT_MS = 10_000;
+export const MAX_TEST_TIMEOUT_MS = 14_400_000;
+
 const TestsConfig = z.strictObject({
   /** The project's test command as an argv: element 0 is the program, the rest are arguments. No shell parsing. Absent = detect it. */
   command: z.array(z.string().min(1)).min(1).optional(),
-  /** Total run time allowed for one test-suite run. No stall window applies to the test process. */
-  timeoutMs: z.number().int().min(10_000).max(14_400_000).default(1_800_000),
+  /**
+   * Total run time allowed for one test-suite run. No stall window applies to the test process. Absent = the default limit (30 minutes) for the
+   * baseline run, and for the phase runs max(30 minutes, 2 x the measured baseline duration), capped at the maximum. Set = used as is, every run.
+   */
+  timeoutMs: z.number().int().min(MIN_TEST_TIMEOUT_MS).max(MAX_TEST_TIMEOUT_MS).optional(),
   /** After approval, run the suite once on the starting commit to tell pre-existing failures from new ones. */
   baseline: z.boolean().default(true),
   /** Detect the command from project files when `command` is absent. When false and no command is set, tests are reported as unverified. */
