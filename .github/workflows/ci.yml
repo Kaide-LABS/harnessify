@@ -13,12 +13,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The suite (about 3,000 tests) is split by test FILE with node --test --test-shard=<index>/<total>.
+  # Windows is the slow runner, so it gets the most shards. Typecheck and `doctor --boundary` are
+  # deterministic per OS/Node, so they run once (on shard 1) rather than on every shard.
   check:
+    name: check (${{ matrix.os }}, ${{ matrix.node }}, ${{ matrix.shard }}/${{ matrix.shards }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: ['22', '24']
+        shard: [1, 2, 3, 4]
+        include:
+          # shards = how many pieces this OS is split into; concurrency = test files run at once,
+          # set to the runner's vCPU count (4 on ubuntu and windows, 3 on macOS).
+          - { os: ubuntu-latest, shards: 1, concurrency: 4 }
+          - { os: windows-latest, shards: 4, concurrency: 4 }
+          - { os: macos-latest, shards: 2, concurrency: 3 }
+        exclude:
+          - { os: ubuntu-latest, shard: 2 }
+          - { os: ubuntu-latest, shard: 3 }
+          - { os: ubuntu-latest, shard: 4 }
+          - { os: macos-latest, shard: 3 }
+          - { os: macos-latest, shard: 4 }
     runs-on: ${{ matrix.os }}
     env:
       # A clean runner has no git identity; tests that commit or merge in temporary repositories need one.
@@ -32,6 +49,26 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      # One test runs the compiled dist/cli/main.js, so the project must be built first.
+      # One test runs the compiled dist/cli/main.js, so every shard must build first.
       - run: npm run build
-      - run: npm run check
+      - name: Typecheck
+        if: matrix.shard == 1
+        run: npm run typecheck
+      - name: Test (shard ${{ matrix.shard }}/${{ matrix.shards }})
+        # Same file globs as `npm run test`; node expands them itself, so this is shell-independent.
+        run: node --test --test-shard=${{ matrix.shard }}/${{ matrix.shards }} --test-concurrency=${{ matrix.concurrency }} "src/**/*.test.ts" "bench/**/*.test.ts"
+      - name: Boundary doctor
+        if: matrix.shard == 1
+        run: node src/cli/main.ts doctor --boundary
+
+  # One status to watch (and to require in branch protection) instead of one per shard.
+  ci-ok:
+    name: ci-ok
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every check shard succeeded
+        run: |
+          echo "check result: ${{ needs.check.result }}"
+          test "${{ needs.check.result }}" = "success"
