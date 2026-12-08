@@ -15,7 +15,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { z } from "zod";
 import { ExitCode, RunCancelledError } from "../domain/errors.ts";
 import { readHandoffRecord, type HandoffRecord } from "../domain/relay.ts";
@@ -23,6 +23,7 @@ import type { ProviderId, RunConfig, SecondPass } from "../domain/run.ts";
 import type { EventSink } from "./events.ts";
 import type { PhaseSuiteGate } from "../dispatch/suite-gate-types.ts";
 import { abortMerge, checkParts, combineParts, mergeInProgress, type CombineDeps, type CombinePart } from "../dispatch/parts-combine.ts";
+import { repairPartRecord, missingFieldOf, type RepairPartRecordInput, type RepairPartRecordResult } from "../dispatch/part-record-repair.ts";
 import { commitCombine, copyPartRecords, neutralCommitProblem, restoreCombineSidecar, sealCombineSeed, writeCombineRecord, type CombineRecordPart } from "../dispatch/combine-record.ts";
 import type { PartDeclaration } from "../dispatch/part-split.ts";
 import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
@@ -33,7 +34,7 @@ import type { RunDispatchDeps, RunResult, TurnAttemptSummary } from "../dispatch
 import { readTurnLedger, writeDurably } from "../dispatch/turn-ledger.ts";
 import { readWorktreeRegistry, type WorktreeEntry } from "../dispatch/worktree-registry.ts";
 import { currentRunCancelled, currentRunSignal, runProcess } from "../util/exec.ts";
-import { combinePath, combineReviewPath } from "../util/paths.ts";
+import { combinePath, combineReviewPath, partCopyDir } from "../util/paths.ts";
 import { isAncestor, revParse } from "../verify/git.ts";
 import { step14DirRel, type CombineBase } from "./step14.ts";
 
@@ -77,6 +78,8 @@ export interface ParallelPhaseDeps {
   readonly combineDeps?: CombineDeps;
   /** Tests only: runs once the merge is ready and before it is committed. A cancel here leaves the merge in progress, which is then aborted. */
   readonly beforeCommit?: () => void | Promise<void>;
+  /** Tests only: replaces the combine-time second ask for a part's unreadable record. */
+  readonly repairPartRecordFn?: (input: RepairPartRecordInput, deps: ParallelPhaseInput["partDeps"]) => Promise<RepairPartRecordResult>;
   /** Tests only: runs once the merge is committed and before its combine record is written. */
   readonly afterCommit?: () => void | Promise<void>;
   /** Tests only: runs once the combine record is sealed and before the review attempt is started. */
@@ -473,7 +476,29 @@ async function combineAndRecord(input: ParallelPhaseInput, built: PartsRunResult
     const copied = await copyPartRecords({ repoDir, osaRunId: input.osaRunId, phase, parts });
     if (!copied.ok) return { stop: `The part records could not be copied: ${copied.reason} The merge ${mergeSha} is kept.` };
 
-    const written = await writeCombineRecord({ repoDir, osaRunId: input.osaRunId, runId: input.runConfig.run_id, phase, turnIndex: 0, baseSha, mergeSha, parts });
+    const write = () => writeCombineRecord({ repoDir, osaRunId: input.osaRunId, runId: input.runConfig.run_id, phase, turnIndex: 0, baseSha, mergeSha, parts });
+    let written = await write();
+    if (!written.ok && written.unreadable !== undefined) {
+      // Safety net: a part's record that fails the hand-over schema is asked for ONCE more from that part's executor, in its kept worktree. The
+      // executor writes the missing field itself; a second failure stops the phase with both reasons.
+      const bad = written.unreadable;
+      const first = written.reason;
+      const declared = input.parts.find((p) => p.letter === bad.letter);
+      const worktreePath = parts.find((p) => p.letter === bad.letter)?.worktreePath ?? "";
+      const phaseRunId = parts.find((p) => p.letter === bad.letter)?.phaseRunId ?? "";
+      const repair = await (deps.repairPartRecordFn ?? repairPartRecord)(
+        { worktreePath, phaseRunId, osaRunId: input.osaRunId, config: input.runConfig, phase, files: declared?.files ?? [], unreadable: bad },
+        input.partDeps,
+      );
+      if (!repair.ok) return { stop: `The combine record could not be written: ${first} A second ask for it failed: ${repair.reason}. The merge ${mergeSha} is kept.` };
+      await input.events.emit("part_record_repaired", { phase, part: bad.letter, file: bad.name, field: missingFieldOf(bad.problem) });
+      // The copy of the unreadable record that was made above is ours: it is replaced by the repaired file, never the part's own files.
+      await rm(`${partCopyDir(repoDir, input.osaRunId, partName(phase, bad.letter), phase)}/${bad.name}`, { force: true });
+      const recopied = await copyPartRecords({ repoDir, osaRunId: input.osaRunId, phase, parts });
+      if (!recopied.ok) return { stop: `The part records could not be copied: ${recopied.reason} The merge ${mergeSha} is kept.` };
+      written = await write();
+      if (!written.ok) return { stop: `The combine record could not be written: ${first} After a second ask: ${written.reason} The merge ${mergeSha} is kept.` };
+    }
     if (!written.ok) return { stop: `The combine record could not be written: ${written.reason} The merge ${mergeSha} is kept.` };
     return { record: written.record };
   } catch (err) {

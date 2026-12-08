@@ -89,6 +89,7 @@ export const OSA_EVENT_NAMES = [
   "part_retried",
   "parts_finished",
   "combine_done",
+  "part_record_repaired",
   "combine_stopped",
   "combined_review_done",
 ] as const;

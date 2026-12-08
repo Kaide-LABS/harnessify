@@ -522,3 +522,13 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **Justification**: the benchmark's two sequential fallbacks were fixable declaration mistakes.
 - **Cost**: one more spec call, only with `build.parallel` on and a refused declaration.
 - **Opt-out**: leave `build.parallel` off (the default); prompts and behaviour are then unchanged apart from item 1.
+
+## Part records at combine time
+
+### A part's hand-over record that cannot be read when the parts are combined is asked for once more
+
+- **Previous behaviour**: when the parts were combined, every record file in a part's hand-over folder was read again with the full hand-over schema, and any file that failed (for example one missing the required `halt` key) stopped the phase with exit code 11 and "The combine record could not be written: Part B's record ... could not be read", even though the parts were built, merged and tested. This included a file left behind by a turn that had already been asked again and repaired under a later turn number.
+- **New behaviour**: (1) a record file that fails the schema is ignored when a later turn of the same part has a valid record, because the later turn replaced it. (2) A record that fails the schema with no later valid record of the part is not fatal at once: that part's executor is asked once, in the part's kept worktree, through the same turn mechanism as the in-turn repair, with the same note, the validator's message naming the field, and the shape of `halt` from the documented example. The executor writes the value itself; Harnessify fills nothing in. The record it writes is checked by the same schema as at turn time, the copy kept under `.osa/runs/<run>/parts/` is replaced, a `part_record_repaired` event gives the part, the file and the field, and the combine record is written again. If the record is still unreadable, or the second ask changes the part's commits or fails, the phase stops with the same problem line as before plus the second failure. No shared-file, overlap or independence rule is changed. The sequential path is unchanged.
+- **Justification**: a build that is merged, passing and accepted should not be lost to a record file.
+- **Cost**: at most one extra executor turn per phase, only when a part's record is unreadable at combine time.
+- **Opt-out**: leave `build.parallel` off (the default); nothing here applies to a sequential build.

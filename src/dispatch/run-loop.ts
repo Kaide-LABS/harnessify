@@ -318,7 +318,7 @@ function buildMissingHandoffNote(): string {
  * The notice for the one bounded repair re-ask after a turn wrote a hand-over record that failed validation. It names the exact problem
  * (the validator's own message, so the field is spelled out) and says to rewrite the record, not to redo the work.
  */
-function buildInvalidHandoffNote(problem: string): string {
+export function buildInvalidHandoffNote(problem: string): string {
   return [
     "RETRY NOTICE: your prior attempt wrote a hand-over record that OSA could not accept, so the turn was not finished. The work itself is kept.",
     `The record was rejected with: ${problem.trim()}`,

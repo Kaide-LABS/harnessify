@@ -24,7 +24,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { BoundaryViolationError } from "../domain/errors.ts";
+import { BoundaryViolationError, RelaySchemaError } from "../domain/errors.ts";
 import { HandoffRecord, readHandoffRecord, writeHandoffRecord, type FileRef } from "../domain/relay.ts";
 import { runProcess } from "../util/exec.ts";
 import { sha256Bytes, sha256File } from "../util/hash.ts";
@@ -78,7 +78,18 @@ export interface WriteCombineRecordInput {
 
 export type WriteCombineRecordResult =
   | { readonly ok: true; readonly path: string; readonly record: HandoffRecord; readonly warnings: readonly string[] }
-  | { readonly ok: false; readonly reason: string };
+  | { readonly ok: false; readonly reason: string; readonly unreadable?: UnreadablePartRecord };
+
+/** A part's record file that exists but does not pass the hand-over schema, with no later valid record of the part to replace it. */
+export interface UnreadablePartRecord {
+  readonly letter: PartLetter;
+  /** The file name inside the part's handoff folder, for example `000-executor-kiro-cli.json`. */
+  readonly name: string;
+  /** The absolute path of the file in the part's worktree. */
+  readonly path: string;
+  /** The validator's own message, naming the field. */
+  readonly problem: string;
+}
 
 export interface CombineVerifyInput {
   readonly repoDir: string;
@@ -293,11 +304,17 @@ interface OwnRecords {
   readonly records: readonly HandoffRecord[];
 }
 
+/** The turn number a record file name starts with (`000-executor-x.json` is 0), or null. */
+function fileTurn(name: string): number | null {
+  const m = /^(\d+)-/.exec(name);
+  return m === null ? null : Number(m[1]);
+}
+
 /**
  * The part's own builder records, read from its worktree. A record counts only when its hand-over commit is in the part's history at its tip: a
  * turn that was discarded (rewound) keeps its file, but its commit is no longer in the history, so it attests nothing that the merge contains.
  */
-async function ownRecords(repoDir: string, part: CombineRecordPart, phase: number, tip: string): Promise<OwnRecords | { readonly reason: string }> {
+async function ownRecords(repoDir: string, part: CombineRecordPart, phase: number, tip: string): Promise<OwnRecords | { readonly reason: string; readonly unreadable?: UnreadablePartRecord }> {
   const dir = dirname(handoffPath(part.worktreePath, part.phaseRunId, phase, 0, "executor", "x"));
   let names: string[];
   try {
@@ -307,12 +324,25 @@ async function ownRecords(repoDir: string, part: CombineRecordPart, phase: numbe
     throw err;
   }
   const records: HandoffRecord[] = [];
+  const bad: { readonly name: string; readonly err: unknown }[] = [];
+  const goodTurns: number[] = [];
   for (const name of names) {
     try {
       records.push(await readHandoffRecord(`${dir}/${name}`));
+      const turn = fileTurn(name);
+      if (turn !== null) goodTurns.push(turn);
     } catch (err) {
-      return { reason: `Part ${part.letter}'s record ${name} could not be read: ${errorLine(err)}.` };
+      if (!(err instanceof RelaySchemaError)) return { reason: `Part ${part.letter}'s record ${name} could not be read: ${errorLine(err)}.` };
+      bad.push({ name, err });
     }
+  }
+  // A file that failed validation in the part's own turn is left behind when that turn was asked again and its repair was written under a later turn
+  // number. It is one the part has replaced, so it attests nothing; one with no later valid record after it is still a refusal.
+  for (const { name, err } of bad) {
+    const turn = fileTurn(name);
+    if (turn !== null && goodTurns.some((g) => g > turn)) continue;
+    // The reason keeps its first line, as before; the re-ask gets the validator's whole message, which names the field on its second line.
+    return { reason: `Part ${part.letter}'s record ${name} could not be read: ${errorLine(err)}.`, unreadable: { letter: part.letter, name, path: `${dir}/${name}`, problem: err instanceof Error ? err.message : String(err) } };
   }
   const own: HandoffRecord[] = [];
   for (const record of records) {
@@ -477,7 +507,7 @@ export async function writeCombineRecord(input: WriteCombineRecordInput): Promis
       continue;
     }
     const own = await ownRecords(repoDir, part, phase, tip);
-    if (!("records" in own)) return refuse(`${own.reason} No combine record was written.`);
+    if (!("records" in own)) return { ...refuse(`${own.reason} No combine record was written.`), ...(own.unreadable !== undefined ? { unreadable: own.unreadable } : {}) };
     try {
       built.push({ part, tip, changes: await changesBetween(repoDir, baseSha, tip), records: own.records });
     } catch (err) {

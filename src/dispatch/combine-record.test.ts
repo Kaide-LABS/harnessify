@@ -1272,3 +1272,41 @@ test("one record per part verifies, and so does a part whose blocked first turn 
     }
   }
 });
+
+/** Rewrites a part's builder record at `turn` without its `halt` key, as an agent that ignored the schema would leave it. */
+async function breakRecord(part: Part, turn: number): Promise<string> {
+  const path = handoffPath(part.worktreePath, part.phaseRunId, PHASE, turn, "executor", "claude-code");
+  const raw = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+  delete raw["halt"];
+  await writeFile(path, `${JSON.stringify(raw, null, 2)}\n`, "utf8");
+  return path;
+}
+
+test("a part's record without halt is refused with the same line as before, and names the file so it can be asked for again", async () => {
+  const { main, a, b, commit } = await combinedMain();
+  try {
+    const path = await breakRecord(b, 0);
+    const out = await writeCombineRecord({ repoDir: main.repoDir, osaRunId: OSA_RUN, runId: RUN, phase: PHASE, turnIndex: 2, baseSha: main.baseSha, mergeSha: commit, parts: [a, b] });
+    assert.equal(out.ok, false);
+    if (out.ok) return;
+    assert.match(out.reason, /Part B's record 000-executor-claude-code\.json could not be read: .*expected object, received undefined/);
+    assert.deepEqual({ letter: out.unreadable?.letter, name: out.unreadable?.name, path: out.unreadable?.path }, { letter: "B", name: "000-executor-claude-code.json", path });
+    assert.match(out.unreadable?.problem ?? "", /halt/);
+  } finally {
+    await cleanup(main.repoDir, main.rootDir);
+  }
+});
+
+test("a record left invalid by a turn that was asked again is skipped when a later turn's record of the part is valid", async () => {
+  const { main, a, b, commit } = await combinedMain();
+  try {
+    const stale = await breakRecord(b, 0);
+    // The repair of that turn is written under the next turn number, as the run loop does; the stale file stays behind.
+    await attest(b, 1, main.baseSha, refsOf(B_FILES));
+    assert.equal(existsSync(stale), true);
+    const out = await writeCombineRecord({ repoDir: main.repoDir, osaRunId: OSA_RUN, runId: RUN, phase: PHASE, turnIndex: 2, baseSha: main.baseSha, mergeSha: commit, parts: [a, b] });
+    assert.equal(out.ok, true, out.ok ? "" : out.reason);
+  } finally {
+    await cleanup(main.repoDir, main.rootDir);
+  }
+});

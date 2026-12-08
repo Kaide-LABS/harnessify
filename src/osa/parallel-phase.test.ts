@@ -153,6 +153,7 @@ interface Fakes {
   readonly partsCalls: { readonly ids: readonly string[]; readonly installCommand: readonly string[] | undefined; readonly files: readonly (readonly string[] | undefined)[] }[];
   readonly reviewCalls: { readonly runId: string; readonly mergeSha: string; readonly writers: readonly string[] }[];
   readonly combined: { headBefore: string; headAfter: string; runId: string }[];
+  readonly asked: { letter: string; name: string; problem: string }[];
 }
 
 interface Scenario {
@@ -164,6 +165,10 @@ interface Scenario {
   /** Resume: the parts were built by an earlier run, so the fake reports them built without building them again. */
   readonly alreadyBuilt?: boolean;
   readonly installCommand?: readonly string[];
+  /** Part B's record is left without its `halt` key, as an agent that ignored the schema leaves it. */
+  readonly breakRecordB?: boolean;
+  /** What the combine-time second ask does: write the field ("fixes"), or leave the record as it was ("leaves"). Default: it is not expected to be asked. */
+  readonly secondAsk?: "fixes" | "leaves";
 }
 
 function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fakes, ids: Map<PartLetter, string>): { input: ParallelPhaseInput; deps: ParallelPhaseDeps } {
@@ -195,10 +200,26 @@ function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fak
           continue;
         }
         if (scenario.alreadyBuilt !== true) await buildPart(h, part.letter, part.phaseRunId, { ...(scenario.undeclaredInB !== undefined ? { undeclaredInB: scenario.undeclaredInB } : {}) });
+        if (scenario.breakRecordB === true && part.letter === "B") {
+          const path = handoffPath(dir.path, part.phaseRunId, 1, 0, "executor", "codex-cli");
+          const raw = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+          delete raw["halt"];
+          await writeFile(path, JSON.stringify(raw, null, 2), "utf8");
+        }
         outcomes.push(builtResult(part.letter, partName(1, part.letter), dir.path, dir.branch));
       }
       const halted = outcomes.find((o) => o.state !== "built");
       return partsRun(outcomes, halted === undefined ? null : `Part ${halted.name} ${halted.state}: ${halted.reason ?? ""}`);
+    },
+    repairPartRecordFn: async (ask) => {
+      fakes.asked.push({ letter: ask.unreadable.letter, name: ask.unreadable.name, problem: ask.unreadable.problem });
+      if (scenario.secondAsk === "fixes") {
+        const raw = JSON.parse(await readFile(ask.unreadable.path, "utf8")) as Record<string, unknown>;
+        raw["halt"] = null;
+        await writeFile(ask.unreadable.path, JSON.stringify(raw, null, 2), "utf8");
+        return { ok: true, provider: "codex-cli" };
+      }
+      return { ok: false, reason: "the second ask of the codex-cli executor for the record failed: it wrote no halt" };
     },
     runCombinedReviewFn: async (review) => {
       fakes.reviewCalls.push({ runId: review.config.run_id, mergeSha: review.mergeSha, writers: review.extraWriterProviders });
@@ -213,7 +234,7 @@ function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fak
 }
 
 function fakes(): Fakes {
-  return { partsCalls: [], reviewCalls: [], combined: [] };
+  return { partsCalls: [], reviewCalls: [], combined: [], asked: [] };
 }
 
 test("a two-part phase: both parts are built, combined into the main repository, committed, recorded and sealed, reviewed, and step 14's base is the record", async (t) => {
@@ -1047,4 +1068,47 @@ test("a refused resume names every affected part, each with its own cause, and s
   assert.equal(reason.match(/Nothing was changed./g)?.length, 1);
   assert.match(reason, /Nothing was changed.$/);
   assert.equal(f.partsCalls.length, 0, "no part was started");
+});
+
+test("a part's record that is unreadable at combine time gets one second ask naming the field, then the phase combines", async (t) => {
+  const h = await harness(t);
+  const sink = new MemoryEventSink(OSA_RUN);
+  const f = fakes();
+  const { input: phaseInput, deps } = input(h, sink, { breakRecordB: true, secondAsk: "fixes" }, f, new Map());
+  const result = await runParallelPhase(phaseInput, deps);
+  assert.equal(result.ok, true, result.problems.join("; "));
+  assert.equal(f.asked.length, 1, "asked once");
+  assert.equal(f.asked[0]?.letter, "B");
+  assert.equal(f.asked[0]?.name, "000-executor-codex-cli.json");
+  assert.match(f.asked[0]?.problem ?? "", /at halt/);
+  assert.deepEqual(sink.names(), ["parts_started", "parts_finished", "part_record_repaired", "combine_done", "combined_review_done"]);
+  assert.deepEqual(sink.events[2]?.data, { phase: 1, part: "B", file: "000-executor-codex-cli.json", field: "halt" });
+  assert.equal(existsSync(combinePath(h.repo, OSA_RUN, 1)), true);
+  const copied = JSON.parse(await readFile(join(h.repo, ".osa", "runs", OSA_RUN, "parts", partName(1, "B"), "handoff", "1", "000-executor-codex-cli.json"), "utf8")) as { halt: unknown };
+  assert.equal(copied.halt, null, "the kept copy of the part's record is the repaired one");
+});
+
+test("a part's record that stays invalid after the second ask ends the phase with both reasons, and keeps the merge", async (t) => {
+  const h = await harness(t);
+  const sink = new MemoryEventSink(OSA_RUN);
+  const f = fakes();
+  const { input: phaseInput, deps } = input(h, sink, { breakRecordB: true, secondAsk: "leaves" }, f, new Map());
+  const result = await runParallelPhase(phaseInput, deps);
+  assert.equal(result.ok, false);
+  const problem = result.problems.join("\n");
+  assert.match(problem, /The combine record could not be written: Part B's record 000-executor-codex-cli\.json could not be read: .*expected object, received undefined/);
+  assert.match(problem, /A second ask for it failed: the second ask of the codex-cli executor for the record failed: it wrote no halt/);
+  assert.match(problem, /The merge [0-9a-f]{40} is kept\./);
+  assert.equal(f.asked.length, 1, "asked once, never twice");
+  assert.equal(f.reviewCalls.length, 0);
+  assert.equal(sink.names().includes("part_record_repaired"), false);
+  assert.equal(existsSync(combinePath(h.repo, OSA_RUN, 1)), false);
+});
+
+test("a record that is valid is never asked for again", async (t) => {
+  const h = await harness(t);
+  const f = fakes();
+  const { input: phaseInput, deps } = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
+  assert.equal((await runParallelPhase(phaseInput, deps)).ok, true);
+  assert.equal(f.asked.length, 0);
 });
