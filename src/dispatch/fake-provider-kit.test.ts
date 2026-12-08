@@ -1,7 +1,7 @@
 // Shared helpers for the build-turn monitoring tests: fake provider CLIs written as Node ESM scripts at test time, plus a throwaway git
 // repo. No test() calls live here; the `.test.ts` suffix only keeps the boundary scan from treating these generators as product code.
 
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { runProcess } from "../util/exec.ts";
 import type { RunProcessOptions } from "../util/exec.ts";
@@ -36,28 +36,68 @@ export function writeFilesEvery(repo: string, everyMs: number, totalMs: number):
 }
 
 /** Appends a line to `file` every `everyMs` for `totalMs`, printing nothing; then exits 0. */
-export function appendEvery(file: string, everyMs: number, totalMs: number): string {
+export function appendEvery(file: string, everyMs: number, totalMs: number, ticks?: string): string {
   return [
     sleepFn,
+    tickFn(ticks),
     `import { appendFileSync, mkdirSync } from "node:fs";`,
     `import { dirname } from "node:path";`,
     `mkdirSync(dirname(${JSON.stringify(file)}), { recursive: true });`,
     `const end = Date.now() + ${String(totalMs)};`,
-    `while (Date.now() < end) { appendFileSync(${JSON.stringify(file)}, "{\\"event\\":1}\\n"); await sleep(${String(everyMs)}); }`,
+    `tick();`,
+    `while (Date.now() < end) { appendFileSync(${JSON.stringify(file)}, "{\\"event\\":1}\\n"); tick(); await sleep(${String(everyMs)}); }`,
     "",
   ].join("\n");
 }
 
 /** Makes an empty commit in `repo` every `everyMs` for `totalMs`, printing nothing; then exits 0. */
-export function commitEvery(repo: string, everyMs: number, totalMs: number): string {
+export function commitEvery(repo: string, everyMs: number, totalMs: number, ticks?: string): string {
   return [
     sleepFn,
+    tickFn(ticks),
     `import { execFileSync } from "node:child_process";`,
     `const end = Date.now() + ${String(totalMs)};`,
     `let i = 0;`,
-    `while (Date.now() < end) { execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "fake " + String(i)], { cwd: ${JSON.stringify(repo)}, stdio: "ignore" }); i += 1; await sleep(${String(everyMs)}); }`,
+    `tick();`,
+    `while (Date.now() < end) { execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "fake " + String(i)], { cwd: ${JSON.stringify(repo)}, stdio: "ignore" }); tick(); i += 1; await sleep(${String(everyMs)}); }`,
     "",
   ].join("\n");
+}
+
+/** Source of `tick()`: records the time of a sign of life in `ticks` (a no-op without one), so a test can tell how long its own fake was silent. */
+function tickFn(ticks: string | undefined): string {
+  return ticks === undefined ? "const tick = () => {};" : `import { appendFileSync as __tickAppend } from "node:fs";\nconst tick = () => __tickAppend(${JSON.stringify(ticks)}, String(Date.now()) + "\\n");`;
+}
+
+/** The longest silence of a fake that wrote `ticks`: from `startedAt` to its first sign of life, and between two of them. */
+export async function longestSilenceMs(ticks: string, startedAt: number): Promise<number> {
+  const times = (await readFile(ticks, "utf8").catch(() => "")).split("\n").filter((l) => l !== "").map(Number);
+  let longest = 0;
+  let prev = startedAt;
+  for (const t of times) {
+    longest = Math.max(longest, t - prev);
+    prev = t;
+  }
+  return longest;
+}
+
+/** Thrown by a test body when its own fake was silent for as long as the stall window, so the window, not the code under test, decided the outcome. */
+export class WindowTooShort extends Error {}
+
+/**
+ * Runs `body(k)` with the factor `k0`, and again with a doubled factor (up to 16, three tries) only if it threw {@link WindowTooShort}: the
+ * windows were chosen from one measurement taken before the test, and a loaded machine can be slower later than it was then. Any other failure,
+ * and a failure with the window held, is the test's and is thrown at once. The stretch is bounded by `maxK`, which the test's time limit allows for.
+ */
+export async function withStretchRetries(k0: number, body: (k: number) => Promise<void>, maxK = 16): Promise<void> {
+  for (let k = k0; ; k = Math.min(maxK, k * 2)) {
+    try {
+      await body(k);
+      return;
+    } catch (err) {
+      if (!(err instanceof WindowTooShort) || k >= maxK) throw err;
+    }
+  }
 }
 
 /** Spawns a silent `node -e` child that lives `childMs`, waits for it, then exits 0. Prints nothing itself. */
