@@ -110,29 +110,51 @@ export async function readTurnLedger(repoDir: string, osaRunId: string): Promise
 }
 
 const RENAME_RETRY_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
-const RENAME_ATTEMPTS = 5;
-const RENAME_RETRY_DELAY_MS = 50;
+// A bounded backoff: 25, 50, 100, 200, 400 ms, then 500 ms a try, about 10 s in all (see RENAME_BUDGET_MS). The first version waited 5 x 50 ms, and
+// a Windows process that kept build-turns.json open for a little over 200 ms (an indexer, an antivirus scan, a reader in another process) made a
+// ledger write, and so the build turn, fail.
+const RENAME_ATTEMPTS = 24;
+const RENAME_FIRST_DELAY_MS = 25;
+const RENAME_MAX_DELAY_MS = 500;
+
+/** The time a rename that keeps being refused is retried for, in ms: the sum of the delays between its attempts. */
+export const RENAME_BUDGET_MS = Array.from({ length: RENAME_ATTEMPTS - 1 }, (_, i) => renameDelayMs(i + 1)).reduce((a, b) => a + b, 0);
+
+function renameDelayMs(failures: number): number {
+  return Math.min(RENAME_MAX_DELAY_MS, RENAME_FIRST_DELAY_MS * 2 ** (failures - 1));
+}
 
 function errCode(err: unknown): string | undefined {
   const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
   return typeof code === "string" ? code : undefined;
 }
 
-/** Windows can refuse a rename for a moment while another process (an indexer, an antivirus scan) holds the target open. */
-async function renameWithRetry(from: string, to: string): Promise<void> {
+/** What `renameWithRetry` and `writeDurably` use of the outside world; a test replaces them to simulate another process holding the file. */
+export interface RenameDeps {
+  readonly rename?: (from: string, to: string) => Promise<void>;
+  readonly sleep?: (ms: number) => Promise<void>;
+  /** Whether a refused rename is retried at all. Default: on Windows only. */
+  readonly retry?: boolean;
+}
+
+/** Windows can refuse a rename while another process (an indexer, an antivirus scan, a reader) holds the target open; retried with a bounded backoff. */
+export async function renameWithRetry(from: string, to: string, deps: RenameDeps = {}): Promise<void> {
+  const doRename = deps.rename ?? rename;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const retry = deps.retry ?? process.platform === "win32";
   for (let attempt = 1; ; attempt += 1) {
     try {
-      await rename(from, to);
+      await doRename(from, to);
       return;
     } catch (err) {
-      if (process.platform !== "win32" || attempt >= RENAME_ATTEMPTS || !RENAME_RETRY_CODES.has(errCode(err) ?? "")) throw err;
-      await new Promise((r) => setTimeout(r, RENAME_RETRY_DELAY_MS));
+      if (!retry || attempt >= RENAME_ATTEMPTS || !RENAME_RETRY_CODES.has(errCode(err) ?? "")) throw err;
+      await sleep(renameDelayMs(attempt));
     }
   }
 }
 
 /** Writes `content` to `path` through a temp file, fsync and rename, so a crash leaves the old file or the new one, never half of one. */
-export async function writeDurably(path: string, content: string): Promise<void> {
+export async function writeDurably(path: string, content: string, deps: RenameDeps = {}): Promise<void> {
   const dir = dirname(path);
   await mkdir(dir, { recursive: true });
   const tmp = `${path}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;
@@ -144,7 +166,7 @@ export async function writeDurably(path: string, content: string): Promise<void>
     } finally {
       await fh.close();
     }
-    await renameWithRetry(tmp, path);
+    await renameWithRetry(tmp, path, deps);
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => undefined);
     throw err;

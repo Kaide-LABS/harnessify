@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LedgerError } from "../domain/errors.ts";
 import { buildTurnsPath } from "../util/paths.ts";
 import type { TurnLedgerEntry } from "./turn-ledger.ts";
-import { BuildTurnLedger, readTurnLedger, upsertTurnLedgerEntry } from "./turn-ledger.ts";
+import { BuildTurnLedger, readTurnLedger, RENAME_BUDGET_MS, renameWithRetry, upsertTurnLedgerEntry, writeDurably } from "./turn-ledger.ts";
 
 const OSA_RUN = "6f1c2d3e-4a5b-4c6d-8e7f-901a2b3c4d5e";
 const PHASE_RUN = "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d";
@@ -136,4 +136,68 @@ test("head_after and reconcile_from are optional: an entry without them still lo
     assert.deepEqual((await readTurnLedger(dir, OSA_RUN))?.entries, [closed]);
     await assert.rejects(upsertTurnLedgerEntry(dir, OSA_RUN, entry({ head_after: "not-a-commit" })), (err: unknown) => err instanceof LedgerError);
   });
+});
+
+// RR1: on Windows another process can hold build-turns.json open for a while, and the rename onto it is refused until it lets go.
+// The lock is simulated by a rename that fails with EPERM until a virtual clock (advanced only by the injected sleep) passes `heldMs`.
+function lockedRename(heldMs: number): { rename: (from: string, to: string) => Promise<void>; sleep: (ms: number) => Promise<void>; tries: () => number; waited: () => number } {
+  let now = 0;
+  let tries = 0;
+  return {
+    rename: async (from, to) => {
+      tries += 1;
+      if (now < heldMs) throw Object.assign(new Error(`EPERM: operation not permitted, rename '${from}' -> '${to}'`), { code: "EPERM" });
+      await rename(from, to);
+    },
+    sleep: (ms) => {
+      now += ms;
+      return Promise.resolve();
+    },
+    tries: () => tries,
+    waited: () => now,
+  };
+}
+
+test("RR1: a ledger write survives another process holding the file for several seconds, and retries within a bounded budget", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "osa-writedurably-"));
+  try {
+    const path = join(dir, "build-turns.json");
+    await writeFile(path, "old\n", "utf8");
+    const lock = lockedRename(3_000);
+    await writeDurably(path, "new\n", { ...lock, retry: true });
+    assert.equal(await readFile(path, "utf8"), "new\n", "the new content landed once the lock was let go");
+    assert.ok(lock.tries() > 5, `more than the old five tries (${String(lock.tries())})`);
+    assert.ok(lock.waited() >= 3_000 && lock.waited() < 4_000, `it waited only as long as it had to (${String(lock.waited())} ms)`);
+    assert.deepEqual((await readdir(dir)).sort(), ["build-turns.json"], "no temp file is left behind");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("RR1: a lock that is never let go fails the write after the whole budget, with the old file intact and no temp file left", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "osa-writedurably-"));
+  try {
+    const path = join(dir, "build-turns.json");
+    await writeFile(path, "old\n", "utf8");
+    const lock = lockedRename(Number.POSITIVE_INFINITY);
+    await assert.rejects(writeDurably(path, "new\n", { ...lock, retry: true }), /EPERM/);
+    assert.equal(await readFile(path, "utf8"), "old\n");
+    assert.deepEqual((await readdir(dir)).sort(), ["build-turns.json"]);
+    assert.equal(lock.waited(), RENAME_BUDGET_MS);
+    assert.ok(RENAME_BUDGET_MS >= 5_000 && RENAME_BUDGET_MS <= 15_000, `a budget of seconds, not forever (${String(RENAME_BUDGET_MS)} ms)`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("RR1: an error that is not a lock (ENOENT, or any error off Windows) is thrown at once, not retried", async () => {
+  const calls = { n: 0 };
+  const failWith = (code: string) => () => {
+    calls.n += 1;
+    return Promise.reject(Object.assign(new Error(code), { code }));
+  };
+  const noSleep = () => Promise.reject(new Error("must not sleep"));
+  await assert.rejects(renameWithRetry("a", "b", { rename: failWith("ENOENT"), sleep: noSleep, retry: true }), /ENOENT/);
+  await assert.rejects(renameWithRetry("a", "b", { rename: failWith("EPERM"), sleep: noSleep, retry: false }), /EPERM/);
+  assert.equal(calls.n, 2);
 });
