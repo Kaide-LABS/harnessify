@@ -214,7 +214,7 @@ function lightPrd(): BabyPrd {
 
 const TIME_KEY = /(^ms|_ms|Ms|_at|At|duration|elapsed)$/;
 /** Counts that follow the length of a temporary path, or how many pieces a timed indexer reached, so they differ between machines and between two runs. */
-const MACHINE_COUNT_KEY = /^(total|handoffs|file_exploration|model_output|research_input|spec_prd|tool_output|chunks)$/;
+const MACHINE_COUNT_KEY = /^(total|handoffs|file_exploration|model_output|research_input|spec_prd|tool_output|chunks|added|changed|removed|unchanged|files)$/;
 /**
  * A run of code-index hits as they are listed in a prompt or in the approval text ("- `path:1-9` (symbol) score 0.42" and its indented snippet).
  * Which hits come back, how many, and in what order depends on how far the timed indexer got, so the whole list is one label.

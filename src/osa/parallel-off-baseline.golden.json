@@ -5,7 +5,7 @@
         "event": "run_started",
         "data": {
           "prompt_chars": 19,
-          "files": 0,
+          "files": "<n>",
           "unattended": false
         }
       },
@@ -366,11 +366,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 20,
-          "changed": 0,
-          "removed": 0,
-          "unchanged": 0,
-          "files": 20,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": true,
           "ms": "<time>"
@@ -416,11 +416,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 7,
-          "changed": 2,
-          "removed": 0,
-          "unchanged": 18,
-          "files": 27,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": false,
           "ms": "<time>"
@@ -522,11 +522,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 6,
-          "changed": 6,
-          "removed": 0,
-          "unchanged": 21,
-          "files": 33,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": false,
           "ms": "<time>"
@@ -919,7 +919,7 @@
         "event": "run_started",
         "data": {
           "prompt_chars": 19,
-          "files": 0,
+          "files": "<n>",
           "unattended": false
         }
       },
@@ -1278,11 +1278,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 20,
-          "changed": 0,
-          "removed": 0,
-          "unchanged": 0,
-          "files": 20,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": true,
           "ms": "<time>"
@@ -1328,11 +1328,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 9,
-          "changed": 2,
-          "removed": 0,
-          "unchanged": 18,
-          "files": 29,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": false,
           "ms": "<time>"
@@ -1443,11 +1443,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 8,
-          "changed": 5,
-          "removed": 0,
-          "unchanged": 24,
-          "files": 37,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": false,
           "ms": "<time>"
@@ -1894,7 +1894,7 @@
         "event": "run_started",
         "data": {
           "prompt_chars": 19,
-          "files": 0,
+          "files": "<n>",
           "unattended": false
         }
       },
@@ -2253,11 +2253,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 20,
-          "changed": 0,
-          "removed": 0,
-          "unchanged": 0,
-          "files": 20,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": true,
           "ms": "<time>"
@@ -2294,11 +2294,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 2,
-          "changed": 1,
-          "removed": 0,
-          "unchanged": 19,
-          "files": 22,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": false,
           "ms": "<time>"
@@ -2555,7 +2555,7 @@
         "event": "run_started",
         "data": {
           "prompt_chars": 19,
-          "files": 0,
+          "files": "<n>",
           "unattended": false
         }
       },
@@ -2914,11 +2914,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 20,
-          "changed": 0,
-          "removed": 0,
-          "unchanged": 0,
-          "files": 20,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": true,
           "ms": "<time>"
@@ -2955,11 +2955,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 2,
-          "changed": 1,
-          "removed": 0,
-          "unchanged": 19,
-          "files": 22,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": false,
           "ms": "<time>"
@@ -3095,7 +3095,7 @@
         "event": "run_started",
         "data": {
           "prompt_chars": 19,
-          "files": 0,
+          "files": "<n>",
           "unattended": false
         }
       },
@@ -3234,11 +3234,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 15,
-          "changed": 6,
-          "removed": 0,
-          "unchanged": 16,
-          "files": 37,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": false,
           "ms": "<time>"
@@ -3349,11 +3349,11 @@
       {
         "event": "index_updated",
         "data": {
-          "added": 6,
-          "changed": 7,
-          "removed": 0,
-          "unchanged": 30,
-          "files": 43,
+          "added": "<n>",
+          "changed": "<n>",
+          "removed": "<n>",
+          "unchanged": "<n>",
+          "files": "<n>",
           "chunks": "<n>",
           "rebuiltAll": false,
           "ms": "<time>"

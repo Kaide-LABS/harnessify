@@ -414,6 +414,9 @@ function spawnOnce(
       stderrState = appendChunk(stderrChunks, chunk, stderrState, maxOutputBytes, "stderr");
     });
 
+    // A child that exits before it reads its input (a failing binary) makes the write fail with EPIPE; that arrives as an 'error' event and would
+    // crash the whole process if nobody listens. The exit code already says what happened.
+    child.stdin?.on("error", () => undefined);
     // [DET, FM7] never inherit the parent TTY on stdin.
     if (typeof o.stdin === "string") {
       child.stdin?.end(o.stdin, "utf8");
@@ -716,6 +719,9 @@ function spawnMonitored(
       recordActivity({ kind: "output", at: now(), detail: `stderr (+${String(chunk.length)} bytes)` });
     });
 
+    // A child that exits before it reads its input (a failing binary) makes the write fail with EPIPE; that arrives as an 'error' event and would
+    // crash the whole process if nobody listens. The exit code already says what happened.
+    child.stdin?.on("error", () => undefined);
     if (typeof o.stdin === "string") {
       child.stdin?.end(o.stdin, "utf8");
     } else {
@@ -1018,6 +1024,7 @@ export function startLongLived(o: LongLivedOptions): Promise<LongLived> {
         exited,
         stop: async () => {
           if (child === undefined || ended) return;
+          child.stdin?.on("error", () => undefined);
           child.stdin?.end();
           const grace = o.stopGraceMs ?? 3000;
           const timer = setTimeout(() => child.kill("SIGKILL"), grace);

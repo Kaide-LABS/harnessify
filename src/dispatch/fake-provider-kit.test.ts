@@ -135,8 +135,12 @@ export async function measureBoot(o: { readonly git?: boolean } = {}): Promise<{
   // A `git commit` (what a fake that runs git does) costs several times a `git --version`.
   const slowest = Math.max(bootMs, 4 * gitMs);
   // 250 ms per factor for a node start; for git the weighted figure counts against 400 ms, so an idle machine (about 70 ms a git start) stays at 1.
-  return { k: Math.max(1, Math.min(5, Math.max(Math.ceil(bootMs / 250), Math.ceil((4 * gitMs) / 400)))), bootMs: slowest };
+  // One timing cannot see a pause that comes later: a hosted Windows runner measures fast here and then takes a second for a `git commit` in the
+  // test's loop. The factor therefore never drops below PLATFORM_FLOOR there.
+  return { k: Math.max(PLATFORM_FLOOR, Math.min(5, Math.max(Math.ceil(bootMs / 250), Math.ceil((4 * gitMs) / 400)))), bootMs: slowest };
 }
+
+const PLATFORM_FLOOR = process.platform === "win32" ? 3 : 1;
 
 /**
  * {@link loadScale} for a test whose fake commits in a loop: also times one real empty commit in `repo` (a repository like the test's own, with the same
