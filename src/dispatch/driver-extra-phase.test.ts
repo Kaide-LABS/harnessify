@@ -138,3 +138,27 @@ test("a final planned phase whose tests do not pass gets no pre-mortem fix phase
   assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
   assert.deepEqual(runs.map((rc) => rc.phase), [1], "the fix phase was never dispatched");
 });
+
+test("the test scope the drive is given per phase reaches each phase's run config, and a drive without one leaves it absent", async () => {
+  const dir = await mkdtemp(`${tmpdir()}/driver-extra-phase-`);
+  const runs: RunConfig[] = [];
+  const cfg = config(dir);
+  const asked: number[] = [];
+  const result = await runDrive(cfg, {
+    runDispatchFn: fakeDispatch(dir, runs) as never,
+    hooks: { afterPhase: addFixPhaseHook(dir, cfg.starting_spec_path) },
+    // Phase 1 started as "full" and keeps it; the fix phase that follows takes the current setting.
+    testScopeFor: (phase) => {
+      asked.push(phase);
+      return Promise.resolve(phase === 1 ? "full" : "touched");
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(runs.map((rc) => rc.test_scope), ["full", "touched"]);
+  assert.deepEqual(asked, [1, 2]);
+
+  const plainDir = await mkdtemp(`${tmpdir()}/driver-extra-phase-`);
+  const plainRuns: RunConfig[] = [];
+  await runDrive(config(plainDir), { runDispatchFn: fakeDispatch(plainDir, plainRuns) as never });
+  assert.equal(plainRuns[0]?.test_scope, undefined);
+});

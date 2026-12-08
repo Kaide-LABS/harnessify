@@ -176,7 +176,7 @@ function notPassedProblem(phase: number, verdict: Extract<SuiteVerdict, { kind: 
   );
 }
 
-function buildFixNote(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>, testScope?: TestScope): string {
+export function buildFixNote(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>, testScope?: TestScope): string {
   const sha = verdict.testedCommit ?? "(unknown commit)";
   const log = verdict.logPath ?? "(no output log was written)";
   return (
