@@ -30,10 +30,19 @@ function keepForCleanup(dir: string): void {
   });
 }
 
-/** Copies a directory tree into an existing directory, leaving out `.git/hooks` (git runs without it; the sample hooks are only extra files to copy). */
+/**
+ * Copies a directory tree into an existing directory, leaving out `.git/hooks` (git runs without it; the sample hooks are only extra files to copy)
+ * and git's lock files. A lock file (`.git/objects/maintenance.lock`, `gc.pid`) belongs to a git process that is running right now, and one that is
+ * listed and then gone before it is copied made the copy fail with ENOENT (git starts a background maintenance after a commit and the template's
+ * last commit can still have one running); a copy of a lock would be a stale lock in a repository nobody is working in.
+ */
 async function copyTree(from: string, to: string): Promise<void> {
   const hooks = `${sep}.git${sep}hooks`;
-  await cp(from, to, { recursive: true, filter: (src) => !src.endsWith(hooks) && !src.includes(`${hooks}${sep}`) });
+  const inGit = `${sep}.git${sep}`;
+  await cp(from, to, {
+    recursive: true,
+    filter: (src) => !src.endsWith(hooks) && !src.includes(`${hooks}${sep}`) && !(src.includes(inGit) && (src.endsWith(".lock") || src.endsWith(`${sep}gc.pid`))),
+  });
 }
 
 /**
@@ -99,7 +108,7 @@ async function git(dir: string, args: readonly string[]): Promise<void> {
 /** `git init` in `dir` and the local identity (what `git config user.email`, `user.name` and `commit.gpgsign false` write, in one go). */
 export async function initConfiguredRepo(dir: string, seed: RepoSeed): Promise<void> {
   await git(dir, ["init", "-q"]);
-  await appendFile(join(dir, ".git", "config"), `[user]\n\temail = ${seed.email}\n\tname = ${seed.name}\n[commit]\n\tgpgsign = false\n`, "utf8");
+  await appendFile(join(dir, ".git", "config"), `[user]\n\temail = ${seed.email}\n\tname = ${seed.name}\n[commit]\n\tgpgsign = false\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n`, "utf8");
   if (seed.readme !== undefined) {
     await writeFile(join(dir, "README.md"), seed.readme, "utf8");
     await git(dir, ["add", "-A"]);

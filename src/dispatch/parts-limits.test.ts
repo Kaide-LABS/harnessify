@@ -464,19 +464,24 @@ test("the token cap is one total for the parts: each part stays under it while t
 test("four parts on one provider with a limit of one: the first turn crosses the cap, the three turns that were waiting start nothing, and the result reports the true overshoot", { timeout: 120_000 }, async () => {
   const { repoDir, baseSha, rootDir } = await makeRepo();
   try {
+    // Which of the four parts gets the one slot first is not fixed: the parts start together and race for it, so the crossing turn is whichever one starts first.
+    let crosser: string | undefined;
     const h = harness((part) => RUN_IDS[part] ?? RUN_A, async (ctx, ok) => {
-      if (ctx.part !== "p1-a") return ok(sized(ctx.prompt, TURN_TOKENS));
+      crosser ??= ctx.part;
+      if (ctx.part !== crosser) return ok(sized(ctx.prompt, TURN_TOKENS));
       // The crossing turn ends only once the other three turns have written their entries, so each of them is waiting for the one slot.
+      const others = PARTS4.map((p) => `p1-${p.letter.toLowerCase()}`).filter((name) => name !== crosser);
       await until(async () => {
-        for (const letter of ["b", "c", "d"]) {
-          if (((await readTurnLedger(join(rootDir, "worktrees", `p1-${letter}`), OSA_RUN).catch(() => null))?.entries ?? []).length === 0) return false;
+        for (const name of others) {
+          if (((await readTurnLedger(join(rootDir, "worktrees", name), OSA_RUN).catch(() => null))?.entries ?? []).length === 0) return false;
         }
         return true;
       }, "the other three parts' first turns to be waiting for the slot", 100);
       return ok(sized(ctx.prompt, 2 * PART_CAP));
     });
     const out = await runParts(swarmInput(repoDir, baseSha, rootDir, { parts: PARTS4, baseConfig: ONE_SEAT }), swarmDeps(h, { limits: PAIR_LIMITS, maxRunTokens: PART_CAP }));
-    assert.deepEqual(h.log.map((c) => c.part), ["p1-a"], "only the first turn ran; the three waiting turns started nothing");
+    assert.ok(crosser !== undefined, "a part ran first");
+    assert.deepEqual(h.log.map((c) => c.part), [crosser], "only the first turn ran; the three waiting turns started nothing");
     assert.deepEqual(out.parts.map((p) => p.state), ["stopped", "stopped", "stopped", "stopped"]);
     for (const part of out.parts) assert.match(part.runResult?.stopReason ?? "", /token cap of 10000/);
     assert.equal(out.tokens.startedAfterCap, 0);
@@ -484,9 +489,9 @@ test("four parts on one provider with a limit of one: the first turn crosses the
     assert.ok(out.tokens.overshootTokens > 0);
     assert.equal(out.tokens.overshootTokens, out.tokens.used - PART_CAP);
     assert.match(out.reason ?? "", /finished past the cap, by \d+ tokens/);
-    for (const letter of ["b", "c", "d"]) {
-      const entries = (await readTurnLedger(join(rootDir, "worktrees", `p1-${letter}`), OSA_RUN))?.entries ?? [];
-      assert.deepEqual(entries.map((e) => [e.state, e.failure_kind]), [["stopped", "token_cap"]], `part ${letter}'s refused turn is stopped, not failed or completed`);
+    for (const part of PARTS4.map((p) => `p1-${p.letter.toLowerCase()}`).filter((name) => name !== crosser)) {
+      const entries = (await readTurnLedger(join(rootDir, "worktrees", part), OSA_RUN))?.entries ?? [];
+      assert.deepEqual(entries.map((e) => [e.state, e.failure_kind]), [["stopped", "token_cap"]], `part ${part}'s refused turn is stopped, not failed or completed`);
     }
   } finally {
     await cleanup(repoDir, rootDir);
@@ -599,7 +604,7 @@ test("abort while a turn runs and another waits in the queue: the running proces
   }
 });
 
-test("one part fails with an ordinary error while the other is still running its turn: the failed part is not retried, the other finishes both its turns, nothing is merged", { timeout: 120_000 }, async () => {
+test("one part fails with an ordinary error while the other is still running its turn: the failed part is retried once and fails again, the other finishes both its turns, nothing is merged", { timeout: 120_000 }, async () => {
   const { repoDir, baseSha, rootDir } = await makeRepo();
   try {
     const bStarted = barrier(1, 60_000);
@@ -619,7 +624,7 @@ test("one part fails with an ordinary error while the other is still running its
     const out = await runParts(swarmInput(repoDir, baseSha, rootDir), swarmDeps(h, { limits: OPEN_LIMITS }));
     assert.deepEqual(out.parts.map((p) => p.state), ["failed", "built"]);
     assert.equal(h.log.filter((c) => c.part === "p1-b").length, 2, "B's first turn overlapped A's failure, and B finished both its turns");
-    assert.equal(h.log.filter((c) => c.part === "p1-a").length, 1, "the failed part was not started a second time");
+    assert.equal(h.log.filter((c) => c.part === "p1-a").length, 2, "the failed part was run again once, and never a third time");
     assert.equal(out.halted, true);
     assert.equal(out.resumable, false);
     assert.match(out.reason ?? "", /Part p1-a failed/);

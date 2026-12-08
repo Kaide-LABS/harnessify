@@ -13,7 +13,7 @@ import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/prov
 import { runProcess } from "../util/exec.ts";
 import { repoTemplate } from "../util/repo-template.test.ts";
 import { encodeClaudeProjectDir } from "./activity.ts";
-import { appendEvery, commitEvery, commitScale, initRepo, loadScale, measureBoot, measureLoad, printEvery, silentAfterHello, silentChild, STRETCHED_TEST_MS, writeFilesEvery, writeScript } from "./fake-provider-kit.test.ts";
+import { appendEvery, commitEvery, commitScale, initRepo, loadScale, longestSilenceMs, measureBoot, measureLoad, printEvery, silentAfterHello, silentChild, STRETCHED_TEST_MS, WindowTooShort, withStretchRetries, writeFilesEvery, writeScript } from "./fake-provider-kit.test.ts";
 import { defaultActivityProbes } from "./activity.ts";
 import type { ActivityProbeInput } from "./activity.ts";
 import { runTurn } from "./turn.ts";
@@ -157,13 +157,19 @@ test("AC3 (runTurn): a provider whose only activity is a growing session log is 
 
 test("AC4 (runTurn): a provider that only makes commits is not stalled, and its commits stay in git log", { timeout: STRETCHED_TEST_MS }, async () => {
   await withRepo(async (root, repo) => {
-    const k = await commitScale(repo);
-    const before = (await git(repo, ["rev-parse", "HEAD"])).trim();
-    const script = await writeScript(root, "commits.mjs", commitEvery(repo, 200, 1500 * k));
-    const result = await runTurn(req(repo, 15_000, 400 * k), { adapter: new FakeCliAdapter(script), activityProbesFn: withoutProcessTree });
-    assert.ok(failureOf(result) instanceof MissingHandoffError);
-    const count = Number((await git(repo, ["rev-list", "--count", `${before}..HEAD`])).trim());
-    assert.ok(count >= 2, `the fake's commits are still there (${String(count)})`);
+    const k0 = await commitScale(repo);
+    await withStretchRetries(k0, async (k) => {
+      const before = (await git(repo, ["rev-parse", "HEAD"])).trim();
+      const ticks = join(root, `ticks-${String(k)}`);
+      const script = await writeScript(root, `commits-${String(k)}.mjs`, commitEvery(repo, 200, 1500 * k, ticks));
+      const t0 = Date.now();
+      const result = await runTurn(req(repo, 15_000, 400 * k), { adapter: new FakeCliAdapter(script), activityProbesFn: withoutProcessTree });
+      // If the fake's own commits were as far apart as the stall window, the machine was slower than measured: try again with a longer window.
+      if (!(result.outcome.failure instanceof MissingHandoffError) && (await longestSilenceMs(ticks, t0)) >= 400 * k) throw new WindowTooShort(`the fake's commits were as far apart as the stall window at k=${String(k)}`);
+      assert.ok(failureOf(result) instanceof MissingHandoffError);
+      const count = Number((await git(repo, ["rev-list", "--count", `${before}..HEAD`])).trim());
+      assert.ok(count >= 2, `the fake's commits are still there (${String(count)})`);
+    });
   });
 });
 

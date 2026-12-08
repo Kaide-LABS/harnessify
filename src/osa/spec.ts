@@ -16,6 +16,7 @@ import type { TextCall } from "../ports/text-provider.ts";
 import type { DocsReport } from "../research/docs.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import type { EventSink } from "./events.ts";
+import { fixableDeclarationProblem } from "../dispatch/part-split.ts";
 import { DEFAULT_PHASE_SHAPE, FILES_DECLARATION_RULES, NOT_INDEPENDENT_LINE, type PhaseShape } from "../dispatch/phase-shape.ts";
 import { UNTRUSTED_RULES, findSpecDirectives, safeExcerpt, wrapUntrusted } from "./untrusted.ts";
 import { SPEC_ASSUMPTIONS_HEADING, SPEC_TAG_RULES, assumptionsHeadingProblem, mergeAssumptionLists, oneLine, renderAssumptionsSection, splitAssumption, standardAssumption, stripAssumptionsSections, tagUntagged } from "./spec-risky.ts";
@@ -321,6 +322,38 @@ export async function validateSpecReply(text: string, input: Pick<SpecStageInput
 }
 
 /**
+ * With parallel parts on, a spec whose declaration was refused for a reason the author can fix (see `fixableDeclarationProblem`) is sent back ONCE with the
+ * exact reason, like the shape retry of a light run; the corrected reply replaces the draft only if it passes every check the draft passed. When the
+ * re-ask fails in any way the draft stands and the build simply stays sequential: a refused declaration never fails the stage.
+ */
+async function reaskDeclaration(input: SpecStageInput, draft: ParsedSpecReply): Promise<ParsedSpecReply> {
+  if (input.shape?.requireFiles !== true) return draft;
+  const problem = fixableDeclarationProblem(draft.specMd);
+  if (problem === null) return draft;
+  await input.events.emit("spec_declaration_reasked", { problem });
+  const call = await input.textCall(
+    plannerSeatOf(input.config).provider,
+    {
+      prompt: `${buildSpecPrompt(input)}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\nThe parts cannot be built at the same time: ${problem}\nFix only the parts' 'Files:' declaration (or its reason), keep everything else as it was, and reply again with all four sections exactly as specified.`,
+      cwd: input.repoDir,
+      timeoutMs: input.config.providers.textTimeoutMs,
+      tier: "research-grade",
+      webSearch: false,
+      modelOverride: plannerSeatOf(input.config).model,
+    },
+    "spec",
+  );
+  if (!call.outcome.ok || call.outcome.text === null) return draft;
+  try {
+    const second = await validateSpecReply(call.outcome.text, input);
+    const untagged = [...second.assumptions, ...stripAssumptionsSections(second.specMd).items].filter((a) => splitAssumption(a).tag === null);
+    return untagged.length > 0 ? draft : second;
+  } catch {
+    return draft;
+  }
+}
+
+/**
  * Runs the stage: one author call (one retry on a malformed reply), then deterministic fix-ups and checks,
  * then writes `context.md` and `PHASE_1_SPEC.md` under `runs/<id>/spec/`. Throws {@link StageError} loudly.
  */
@@ -364,6 +397,7 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
     }
   }
   if (parsed === null) throw new StageError(`The spec could not be written: ${lastError}`);
+  parsed = await reaskDeclaration(input, parsed);
   // The list is the reply's SPEC_ASSUMPTIONS, plus any items the author wrote under its own Spec assumptions heading in the body (as the architecture rewrite does).
   const tagged = tagUntagged(parsed.assumptions);
   const inBody = tagUntagged(stripAssumptionsSections(parsed.specMd).items);

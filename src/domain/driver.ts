@@ -90,6 +90,8 @@ const DriveConfigShape = z.strictObject({
   next_phase_files_required: z.literal(true).optional(),
   /** Threaded into every phase's `RunConfig.test_scope` by `buildPhaseRunConfig`; absent means "full". */
   test_scope: TestScope.optional(),
+  /** Threaded into every phase's `RunConfig.review_during_suite` by `buildPhaseRunConfig`; absent means false. */
+  review_during_suite: z.boolean().optional(),
 });
 
 /**

@@ -21,12 +21,15 @@ import {
   fakeEnv,
   initRepo,
   loadScale,
+  longestSilenceMs,
   measureLoad,
   noChildProcesses,
   printEvery,
   silentAfterHello,
   silentChild,
   STRETCHED_TEST_MS,
+  WindowTooShort,
+  withStretchRetries,
   writeFilesEvery,
   writeScript,
 } from "../dispatch/fake-provider-kit.test.ts";
@@ -95,28 +98,39 @@ test("AC2: a provider that only keeps changing repo files is not stopped before 
 });
 
 test("AC3: a growing session log keeps a silent provider alive; without the probe it stalls", { timeout: STRETCHED_TEST_MS }, async () => {
-  const k = await loadScale();
+  const k0 = await loadScale();
   await withTmp(async (dir) => {
-    const file = join(dir, "logs", "session.jsonl");
-    const script = await writeScript(dir, "append.mjs", appendEvery(file, 100, 1500 * k));
-    const r = await monitored(script, dir, [sessionLogProbe(() => [{ type: "file", path: file }])], 10_000 * k, k);
-    assert.equal(r.exitCode, 0, `stderr: ${r.stderr}; stop: ${JSON.stringify(r.stop)}`);
-    assert.equal(r.stop, undefined);
-    const control = await monitored(script, dir, [], 10_000 * k, k);
-    assert.equal(control.stop?.reason, "stall");
+    await withStretchRetries(k0, async (k) => {
+      const file = join(dir, "logs", `session-${String(k)}.jsonl`);
+      const ticks = join(dir, `ticks-${String(k)}`);
+      const script = await writeScript(dir, `append-${String(k)}.mjs`, appendEvery(file, 100, 1500 * k, ticks));
+      const t0 = Date.now();
+      const r = await monitored(script, dir, [sessionLogProbe(() => [{ type: "file", path: file }])], 10_000 * k, k);
+      // The window was chosen before the test; if the fake itself was silent for as long as the window, the machine was slower than measured.
+      if (r.stop !== undefined && (await longestSilenceMs(ticks, t0)) >= STALL_MS * k) throw new WindowTooShort(`the fake was silent for as long as the stall window at k=${String(k)}`);
+      assert.equal(r.exitCode, 0, `stderr: ${r.stderr}; stop: ${JSON.stringify(r.stop)}`);
+      assert.equal(r.stop, undefined);
+      const control = await monitored(script, dir, [], 10_000 * k, k);
+      assert.equal(control.stop?.reason, "stall");
+    });
   });
 });
 
 test("AC4: new commits keep a silent provider alive; without the probe it stalls", { timeout: STRETCHED_TEST_MS }, async () => {
   await withTmp(async (dir) => {
     const repo = await newRepo(dir);
-    const k = await commitScale(repo);
-    const script = await writeScript(dir, "commits.mjs", commitEvery(repo, 200, 1500 * k));
-    const r = await monitored(script, repo, [commitProbe(repo)], 10_000 * k, k);
-    assert.equal(r.exitCode, 0, `stderr: ${r.stderr}; stop: ${JSON.stringify(r.stop)}`);
-    assert.equal(r.stop, undefined);
-    const control = await monitored(script, repo, [], 10_000 * k, k);
-    assert.equal(control.stop?.reason, "stall");
+    const k0 = await commitScale(repo);
+    await withStretchRetries(k0, async (k) => {
+      const ticks = join(dir, `ticks-${String(k)}`);
+      const script = await writeScript(dir, `commits-${String(k)}.mjs`, commitEvery(repo, 200, 1500 * k, ticks));
+      const t0 = Date.now();
+      const r = await monitored(script, repo, [commitProbe(repo)], 10_000 * k, k);
+      if (r.stop !== undefined && (await longestSilenceMs(ticks, t0)) >= STALL_MS * k) throw new WindowTooShort(`the fake's commits were as far apart as the stall window at k=${String(k)}`);
+      assert.equal(r.exitCode, 0, `stderr: ${r.stderr}; stop: ${JSON.stringify(r.stop)}`);
+      assert.equal(r.stop, undefined);
+      const control = await monitored(script, repo, [], 10_000 * k, k);
+      assert.equal(control.stop?.reason, "stall");
+    });
   });
 });
 

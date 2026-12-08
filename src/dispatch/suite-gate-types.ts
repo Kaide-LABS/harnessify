@@ -46,4 +46,6 @@ export interface SuiteGateInput {
 
 export interface PhaseSuiteGate {
   verify(input: SuiteGateInput): Promise<SuiteVerdict>;
+  /** True when two commits hold the same code (see `sameCodeState` in `src/osa/suite-gate.ts`). Used by `build.reviewDuringSuite` to tell whether a suite result still applies after the review. Absent: only equal commits count. */
+  sameCodeState?(a: string, b: string): Promise<boolean>;
 }

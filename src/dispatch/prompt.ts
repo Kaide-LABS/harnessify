@@ -64,7 +64,8 @@ function handoffRecordFieldSpecLines(role: "executor" | "reviewer", partRunId?: 
     "- work_done: a single non-empty string.",
     "- next_steps, open_questions: arrays of strings, each array possibly empty.",
     "- halt: null, or an object with code (an UPPER_SNAKE_CASE identifier string) and message (a " +
-      'non-empty string). It must be non-null exactly when status is "halted", and null otherwise.',
+      'non-empty string). It must be non-null exactly when status is "halted", and null otherwise. The key is REQUIRED in every record: ' +
+      'leaving it out is an error. Write `"halt": null` for "completed" or "blocked", and `"halt": {"code": "SPEC_UNCLEAR", "message": "why you stopped"}` for "halted".',
   ];
 }
 
@@ -800,7 +801,9 @@ export type SuiteReview =
       readonly newFailures: readonly string[] | null;
       readonly rerunNote: string | null;
     }
-  | { readonly kind: "unverified"; readonly reason: string };
+  | { readonly kind: "unverified"; readonly reason: string }
+  /** `build.reviewDuringSuite`: the full suite is running on this same code state while the reviewer works, so there is no result to tell yet. */
+  | { readonly kind: "running_in_parallel" };
 
 const MAX_NAMED_TESTS = 20;
 
@@ -815,7 +818,14 @@ export const REVIEWER_SCOPED_TESTS_NOTE =
 export const REVIEWER_SCOPED_TESTS_NO_SUITE_NOTE =
   "The builders were told to run only the tests that cover the files they changed, not the whole suite, and OSA has no full-suite result for this phase: treat the tests as only partly verified.";
 
+/** Told to the reviewer when the suite runs at the same time as the review (`build.reviewDuringSuite`). */
+export const REVIEWER_SUITE_IN_PARALLEL_NOTE =
+  "The full test suite is running in parallel on this exact code state, and Harnessify will apply its result. Do not run the whole suite yourself: review the code, run the scoped tests that cover it, and check the acceptance criteria.";
+export const REVIEWER_SCOPED_TESTS_PARALLEL_NOTE =
+  "The builders were told to run only the tests that cover the files they changed, not the whole suite. The full-suite run described above is the real check of the tests, and Harnessify applies its result: do not rely on a builder's own test report.";
+
 export function suiteReviewParagraph(review: SuiteReview): string {
+  if (review.kind === "running_in_parallel") return REVIEWER_SUITE_IN_PARALLEL_NOTE;
   if (review.kind === "passed") {
     const took = review.durationMs === null ? "" : ` (${(review.durationMs / 1000).toFixed(1)} s)`;
     return `OSA ran the project's test command on commit ${review.commit}: passed${took}.`;
@@ -859,7 +869,7 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
   if (params.suiteResult !== undefined) {
     parts.push(suiteReviewParagraph(params.suiteResult));
   }
-  if (params.testScope === "touched") parts.push(params.suiteResult !== undefined ? REVIEWER_SCOPED_TESTS_NOTE : REVIEWER_SCOPED_TESTS_NO_SUITE_NOTE);
+  if (params.testScope === "touched") parts.push(params.suiteResult?.kind === "running_in_parallel" ? REVIEWER_SCOPED_TESTS_PARALLEL_NOTE : params.suiteResult !== undefined ? REVIEWER_SCOPED_TESTS_NOTE : REVIEWER_SCOPED_TESTS_NO_SUITE_NOTE);
   if (params.retryNote !== null) {
     parts.push(params.retryNote);
   }

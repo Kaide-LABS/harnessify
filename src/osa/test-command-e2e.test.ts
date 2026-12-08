@@ -21,7 +21,7 @@ import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { runProcess } from "../util/exec.ts";
 import { sha256File, sha256String } from "../util/hash.ts";
-import { handoffPath, measurementsPath, testCommandPath } from "../util/paths.ts";
+import { handoffPath, measurementsPath, suiteRunsPath, testCommandPath } from "../util/paths.ts";
 import { blobContentAt } from "../verify/git.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { MeasurementRecord } from "./measurements.ts";
@@ -30,7 +30,7 @@ import type { GateIO } from "./lock.ts";
 import type { OsaCommandOptions, OsaDeps } from "./pipeline.ts";
 import { runOsaCommand } from "./pipeline.ts";
 import { readPin } from "./test-command.ts";
-import { readSuiteRuns } from "./test-runner.ts";
+import { appendEntry, readSuiteRuns, runTestSuite, type RunTestSuiteInput, type SuiteRunEntry, type TestSuiteOutcome } from "./test-runner.ts";
 import { loadScale } from "../dispatch/fake-provider-kit.test.ts";
 import { fakeGh, remoteBranches, repoWithRemote } from "./remote-suite-kit.test.ts";
 import { FAKE_SPEC_REPLY, fakeModel, researchFetch, samplePrd, tempGitRepo } from "./fixtures.test.ts";
@@ -502,3 +502,109 @@ test("tests.runner local (the default): the plan has no GitHub Actions line and 
   assert.ok(!shown.some((text) => text.includes("GitHub Actions")));
   assert.ok((await markerLines(suite.marker)) >= 1);
 });
+
+function priorBaseline(durationMs: number): SuiteRunEntry {
+  return {
+    id: "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1",
+    kind: "baseline",
+    phase: 0,
+    phase_run_id: null,
+    tested_commit: "c".repeat(40),
+    result: "passed",
+    exit_code: 0,
+    duration_ms: durationMs,
+    started_at: "2026-01-01T00:00:00.000Z",
+    ended_at: "2026-01-01T00:30:00.000Z",
+    command_sha256: null,
+    output_log: null,
+  };
+}
+
+test("the plan warns when the last known suite duration is at least 60% of the limit, and not below", { timeout: E2E_TEST_MS }, async () => {
+  const slow = await tempGitRepo();
+  await appendEntry(slow, "abababab-abab-4bab-8bab-abababababab", priorBaseline(19 * 60_000));
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = slow;
+  const report = await runOsaCommand(opts(slow, { stopAfterSpec: true }), world.deps(configWith({ command: suite.argv })));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.ok(report.tldr?.some((line) => line.includes("limit may be too short") && line.includes("tests.timeoutMs")), (report.tldr ?? []).join("\n"));
+
+  const quick = await tempGitRepo();
+  await appendEntry(quick, "abababab-abab-4bab-8bab-abababababab", priorBaseline(17 * 60_000));
+  const world2 = new FakeWorld();
+  world2.repo = quick;
+  const report2 = await runOsaCommand(opts(quick, { stopAfterSpec: true }), world2.deps(configWith({ command: suite.argv })));
+  assert.equal(report2.ok, true, report2.problems.join("; "));
+  assert.ok(!(report2.tldr ?? []).some((line) => line.includes("too short")));
+});
+
+test("carry-on re-reads an edited tests.timeoutMs: one test_limit_changed event, the pin keeps its command, and the approval gate is unchanged", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const first = await runOsaCommand(opts(repo, { stopAfterSpec: true }), world.deps(configWith({ command: suite.argv, timeoutMs: 600_000 })));
+  assert.equal(first.ok, true, first.problems.join("; "));
+  const before = await readPin(repo, RUN_ID);
+  assert.equal(before?.timeout_ms, 600_000);
+
+  const events = new MemoryEventSink(RUN_ID);
+  const second = await runOsaCommand(opts(repo, { yes: false, fromDraft: true, fromSpec: true }), world.deps(configWith({ command: suite.argv, timeoutMs: 1_200_000 }), { events, gateIo: gate(true, []) }));
+  assert.equal(second.ok, true, second.problems.join("; "));
+  const changed = events.events.filter((e) => e.event === "test_limit_changed");
+  assert.equal(changed.length, 1);
+  assert.equal(events.events.filter((e) => e.event === "test_command_changed").length, 0);
+  assert.ok(second.warnings.some((w) => w.includes("time limit was changed")));
+  const after = await readPin(repo, RUN_ID);
+  assert.equal(after?.timeout_ms, 1_200_000);
+  assert.equal(after?.command_sha256, before?.command_sha256);
+  assert.deepEqual(after?.argv, before?.argv);
+  assert.deepEqual(after?.drift, []);
+  assert.equal(after?.approved, true);
+});
+
+test("carry-on with an unchanged limit prints and records nothing about it", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const first = await runOsaCommand(opts(repo, { stopAfterSpec: true }), world.deps(configWith({ command: suite.argv })));
+  assert.equal(first.ok, true, first.problems.join("; "));
+  const events = new MemoryEventSink(RUN_ID);
+  const second = await runOsaCommand(opts(repo, { yes: false, fromDraft: true, fromSpec: true }), world.deps(configWith({ command: suite.argv }), { events, gateIo: gate(true, []) }));
+  assert.equal(second.ok, true, second.problems.join("; "));
+  assert.equal(events.events.filter((e) => e.event === "test_limit_changed").length, 0);
+  assert.ok(!second.warnings.some((w) => w.includes("time limit was changed")));
+});
+
+test("a default limit with a measured baseline scales the phase runs: the baseline keeps the flat default", { timeout: E2E_TEST_MS }, async () => {
+  const repo = await tempGitRepo();
+  const suite = await fakeSuite(0);
+  const world = new FakeWorld();
+  world.repo = repo;
+  const seen: { kind: string; timeoutMs: number }[] = [];
+  const runTestSuiteFn = async (input: RunTestSuiteInput): Promise<TestSuiteOutcome> => {
+    seen.push({ kind: input.kind, timeoutMs: input.pin.timeout_ms });
+    const outcome = await runTestSuite(input);
+    if (input.kind !== "baseline") return outcome;
+    // Pretend the baseline took 40 minutes.
+    const entry = { ...outcome.entry, duration_ms: 40 * 60_000 };
+    await rewriteLastEntry(repo, entry);
+    return { ...outcome, entry };
+  };
+  const report = await runOsaCommand(opts(repo, { yes: false }), world.deps(configWith({ command: suite.argv }), { gateIo: gate(true, []), runTestSuiteFn }));
+  assert.equal(report.ok, true, report.problems.join("; "));
+  assert.equal(seen[0]?.kind, "baseline");
+  assert.equal(seen[0]?.timeoutMs, 1_800_000);
+  const phase = seen.filter((s) => s.kind === "phase");
+  assert.ok(phase.length > 0 && phase.every((s) => s.timeoutMs === 80 * 60_000), JSON.stringify(seen));
+  assert.ok(report.warnings.some((w) => w.includes("twice the baseline")), report.warnings.join("\n"));
+});
+
+async function rewriteLastEntry(repo: string, entry: SuiteRunEntry): Promise<void> {
+  const store = await readSuiteRuns(repo, RUN_ID);
+  if (store === null) return;
+  const runs = store.runs.map((r) => (r.id === entry.id ? entry : r));
+  await writeFile(suiteRunsPath(repo, RUN_ID), `${JSON.stringify({ ...store, runs }, null, 2)}\n`, "utf8");
+}

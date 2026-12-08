@@ -42,9 +42,9 @@ const DEFAULT_CONFIG = OsaConfig.parse({});
 
 test("config: {} and a config without a tests section parse with the defaults", () => {
   const config = OsaConfig.parse({});
-  assert.deepEqual(config.tests, { timeoutMs: 1_800_000, baseline: true, detect: true, queueWaitMs: 1_800_000, runner: "local", remote: { remote: "origin", branchPrefix: "osa-ci/", waitMs: 3_600_000, pollSeconds: 20 } });
+  assert.deepEqual(config.tests, { baseline: true, detect: true, queueWaitMs: 1_800_000, runner: "local", remote: { remote: "origin", branchPrefix: "osa-ci/", waitMs: 3_600_000, pollSeconds: 20 } });
   const legacy = OsaConfig.parse({ research: { enabled: true }, providers: { pair: ["claude-code", "codex-cli"] } });
-  assert.equal(legacy.tests.timeoutMs, 1_800_000);
+  assert.equal(legacy.tests.timeoutMs, undefined);
 });
 
 test("config: an empty argv and an empty element are rejected; a valid argv is kept", () => {
@@ -189,7 +189,7 @@ test("describe: the TL;DR lines for detected, none, unknown and non-npm sources"
   const dir = await repoWith(t, { "package.json": pkg("node a.js") });
   const detected = createPin(RUN_ID, await resolveTestCommand(dir, DEFAULT_CONFIG), DEFAULT_CONFIG, NOW);
   assert.deepEqual(describeTestCommand(detected), [
-    "**Test command:** `npm test` (detected from package.json scripts.test). After you approve, Harnessify runs it once now as a baseline and limits each run to 30 minutes.",
+    "**Test command:** `npm test` (detected from package.json scripts.test). After you approve, Harnessify runs it once now as a baseline and limits the baseline run to 30 minutes and each phase run to the larger of that and twice the baseline's measured time (at most 240 minutes; set tests.timeoutMs to use one flat limit instead).",
   ]);
   const goPin = createPin(RUN_ID, { status: "detected", argv: ["go", "test", "./..."], source: "go", script: null }, DEFAULT_CONFIG, NOW);
   assert.equal(describeTestCommand(goPin).length, 2);

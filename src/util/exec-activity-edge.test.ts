@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +19,22 @@ import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import { fakeEnv, grandchildForever, loadScale, silentAfterHello, STRETCHED_TEST_MS, writeScript } from "../dispatch/fake-provider-kit.test.ts";
 
 const POLL_MS = 50;
+
+/**
+ * Whether `pid` is a process that can still run. `kill(pid, 0)` also succeeds for a zombie (killed, but not yet collected by its parent), and
+ * a killed process whose parent is gone is collected only by init: in a container whose PID 1 does not reap orphans (the cloud sandbox) it stays
+ * a zombie for ever, so S4 would report a provider that was killed as alive. A zombie cannot run, so on Linux its state `Z` counts as dead.
+ */
+function isRunning(pid: number): boolean {
+  if (!isPidAlive(pid)) return false;
+  if (process.platform !== "linux") return true;
+  try {
+    const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
+  } catch {
+    return false;
+  }
+}
 
 async function withTmp<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "osa-activity-edge-"));
@@ -303,9 +320,9 @@ test("S4: SIGTERM to OSA while a monitored provider runs kills the provider's wh
       osa.kill("SIGTERM");
       await exited;
       const stillAlive = async (): Promise<number[]> => {
-        const alive = [pids?.provider, pids?.grandchild].filter((p): p is number => p !== undefined && isPidAlive(p));
+        const alive = [pids?.provider, pids?.grandchild].filter((p): p is number => p !== undefined && isRunning(p));
         if (alive.length > 0) await new Promise((r) => setTimeout(r, 300));
-        return [pids?.provider, pids?.grandchild].filter((p): p is number => p !== undefined && isPidAlive(p));
+        return [pids?.provider, pids?.grandchild].filter((p): p is number => p !== undefined && isRunning(p));
       };
       assert.deepStrictEqual(await stillAlive(), [], "neither the provider nor its grandchild survives OSA's SIGTERM");
     } finally {

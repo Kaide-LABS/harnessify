@@ -468,3 +468,57 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **Justification**: a busy laptop can hand the slow test suite to CI. It is opt-in because it sends the code under test to a remote, which is an outward-facing action.
 - **Opt-out**: nothing to opt out of by default; remove `tests.runner` or set it to `"local"`.
 
+
+## Review and test suite at the same time (opt-in)
+
+### `build.reviewDuringSuite`: run a phase's full suite beside its reviewer turn
+
+- **Previous behaviour**: each phase ran its builder turns, then the full test suite (the suite gate), then the reviewer turn, one after the other. The reviewer was told the suite verdict.
+- **New behaviour**: a new setting `build.reviewDuringSuite` is `false` by default, which is exactly the previous behaviour: the same order, the same prompts byte for byte, no new file. Set it to `true` and, once the builder turns of a phase have finished, the suite gate and the reviewer turn start together and Harnessify waits for both.
+  - The reviewer cannot be told a verdict that does not exist yet. Its prompt says that the full suite is running in parallel on this exact code state, that Harnessify will apply its result, and that it should not run the whole suite itself but review the code, the scoped tests and the acceptance criteria. The rest of the prompt is unchanged.
+  - Suite passed and review ok: the phase carries on as before.
+  - Suite failed, timed out or did not start: the one bounded fix turn runs after the review (the same fix turn and note as before), the suite is checked again, and the phase is **not accepted in that run**, because the reviewer read the code as it was before the fix. The reviewer's verdict is kept and named in the stop message, all work is kept, and the build can be carried on, as for any phase whose suite did not pass.
+  - The reviewer committed a change to the code (anything outside `runs/`): the suite result no longer applies to the new HEAD. Harnessify never accepts a phase on a result for other code. It writes a `review_during_suite_rerun` event and a warning, and the suite gate runs the suite again on the new HEAD at acceptance. A reviewer that only writes the next phase spec (under `runs/`) changes nothing and does not cost a second run.
+  - Cancelling the build stops both. If the reviewer's turn ends early (a failed turn, a stop), the suite is stopped and waited for before Harnessify returns; a continuity retry of the reviewer stops the suite and starts it again on the restored code.
+  - `tests.runner: "github-actions"` works the same way: the remote suite runs while the reviewer works.
+  - A combined review of parallel parts (`build.parallel`) is not changed: it keeps running the suite first.
+- **A phase keeps the value it started with**: the value is recorded per phase in `.osa/runs/<run-id>/review-during-suite.json` when a phase starts with it on (nothing is written when it is off), and a resumed phase reads its own value back. A phase interrupted while both ran is resumed at its reviewer turn with the suite started again beside it; a pass already recorded for the same code state is reused, as always. Turning the setting on or off between the interruption and the resume changes nothing for that phase; the next phase takes the current setting.
+- **Justification**: the suite and the review do not depend on each other in time, so run in sequence the shorter of the two is wasted in every phase. Run together, a phase takes about the longer of the two. It is opt-in because the reviewer no longer sees the verdict before it reviews, a failed suite is found at the end of the review instead of before it (the fix turn comes after the review, so a failing phase costs a review it would not have needed to spend before), and the suite runs while the reviewer may be editing files in the same working tree.
+- **Seeing the overlap**: in `.osa/runs/<id>/measurements.json`, the phase's reviewer entry in `turns` (`started_at`, `ended_at`) and its `kind: "phase"` entry in `osa_suite_runs` (`started_at`, `duration_ms`) overlap in time. The stage and phase wall times are plain spans and are correct as before (the phase's `wall_ms` is shorter than the sum of its turns and its suite run); a suite run on a changed HEAD after the review is a second `osa_suite_runs` entry, and the first one is marked `stale: true`. No decision code reads the measurement record.
+- **Opt-out**: nothing to opt out of by default; remove `build.reviewDuringSuite` or set it to `false`.
+
+## Test-suite time limit scales with the baseline
+
+### `tests.timeoutMs` is an explicit override; without it the phase limit follows the measured baseline
+
+- **Previous behaviour**: `tests.timeoutMs` defaulted to a flat 1 800 000 ms (30 minutes) for the baseline and every phase run, and was pinned in `.osa/runs/<id>/test-command.json` as `timeout_ms`. A suite that needed longer (Harnessify's own took about 28 minutes on a laptop) timed out in both the baseline and the phase, and the phase ended "not passed / cannot tell".
+- **New behaviour**: `tests.timeoutMs` has no schema default any more. When you set it, it is used as is for every run, exactly as before. When you do not, the baseline run keeps the flat 30 minutes (it is what measures) and each PHASE run is limited to `max(30 minutes, 2 x the baseline's measured duration)`, capped at 14 400 000 ms. A baseline that did not run, timed out, was cancelled or could not start has no usable duration, so the flat default applies and the run's warnings say so. The pin records where the limit came from in a new optional `timeout_source` (`config` or `default`); pins saved earlier load unchanged (their value counts as set by you unless it equals the 30-minute default). The approval text says which rule applies, and adds a warning line ("the limit may be too short", with how to raise it) when the last known suite duration is at least 60% of the limit in force. The last known duration is this run's own baseline, else the newest baseline in another run's `suite-runs.json` of the same project (project memory holds facts, not timings).
+- **Carry-on**: the limit is pinned at approval, but on carry-on/resume `tests.timeoutMs` is read again. If it differs from the pinned limit (edited, added or removed) the new value is used, `timeout_ms` and `timeout_source` are rewritten, and one `test_limit_changed` event (`old_ms`, `new_ms`) and one warning are recorded. If nothing changed nothing is recorded or printed.
+- **A limit edit is not a command change**: drift detection compares only the pinned argv, `command_sha256` and the `package.json` script hash, so a limit edit never produces `test_command_changed`, and approval (`approved`, `approved_at`) is never reset; the person is not asked again. A time limit cannot make Harnessify run anything different, so it is not security-relevant.
+- **Justification**: a flat limit is wrong for big repositories; twice the measured time leaves room for a loaded machine without allowing a hang to run forever (the 240-minute cap).
+- **Opt-out**: set `tests.timeoutMs` explicitly to keep a flat limit.
+
+## Swarm reliability
+
+### 1. A hand-over record that fails validation gets one repair re-ask, for every build
+
+- **Previous behaviour**: a turn that ended without its hand-over record got one automatic re-run; a record that was written but did not validate (for example the required `halt` key missing, seen with Kiro CLI as `Invalid input: expected object, received undefined -> at halt`) stopped the phase at once.
+- **New behaviour**: the same single re-run now also covers an invalid record. The retry notice carries the validator's own message, tells the agent to rewrite the record with every required field (it names `"halt": null`) and not to redo the work, and re-opens the agent's own session when the provider can (a provider that refuses the session gets the same ask in a new one). The schema is not loosened: a missing `halt` is still an error. The hand-over instructions now say that `halt` is required in every record and show both forms (`"halt": null`, and `"halt": {"code": "SPEC_UNCLEAR", "message": "..."}`), which changes the text of every builder and reviewer prompt, so the recorded prompt baselines were re-recorded for that wording only.
+- **Justification**: it fixes the cause for sequential builds as well, at the cost of one more provider call only when the record was invalid.
+- **Opt-out**: none.
+
+### 2. A failed part is run again once
+
+- **Previous behaviour**: when one part of a parallel phase failed, the phase stopped with nothing combined.
+- **New behaviour**: a part that failed because its hand-over record was missing or invalid, its provider failed, or it timed out is run once more in its kept worktree, resuming from its own turn record (the `part_retried` event gives the part and the reason). The other part keeps its result. The phase fails only if the retry fails too, and says both reasons. A part that failed on tests, acceptance, the continuity or boundary checks, or never got a worktree is not retried, nothing is retried after the token cap was reached or the run was cancelled, and a part is never run more than twice. The retry's turns count toward the run's token cap like any other turn.
+- **Justification**: one flaky provider turn should not throw away a phase's other half.
+- **Cost**: at most one extra builder run for a failed part.
+- **Opt-out**: leave `build.parallel` off (the default).
+
+### 3. The spec author is told more about parts and files, and is asked once more when the declaration is refused
+
+- **Previous behaviour**: with `build.parallel` on, a spec that listed an unchanged `package.json`, repeated a `Files:` line or said `Parts are not independent.` without need built one part after the other.
+- **New behaviour**: the spec prompt now says: list only the files the part will create or change; never name a manifest, lockfile, `tsconfig*.json`, `runs/` or `.osa/`; leave out files that exist and need no change; use `Parts are not independent.` only when one part truly needs the other's code or both change the same file, with a `Reason:` line under it. A refused declaration (a missing, empty, repeated or unreadable `Files:` line, an overlap, a shared file, or the not-independent line with no reason) is sent back to the author once with the exact reason, as `spec_declaration_reasked`; if the second reply is also refused or unusable the first stands and the phase is built sequentially. A not-independent line that has a reason is respected. The refusal rules themselves are unchanged.
+- **Justification**: the benchmark's two sequential fallbacks were fixable declaration mistakes.
+- **Cost**: one more spec call, only with `build.parallel` on and a refused declaration.
+- **Opt-out**: leave `build.parallel` off (the default); prompts and behaviour are then unchanged apart from item 1.
