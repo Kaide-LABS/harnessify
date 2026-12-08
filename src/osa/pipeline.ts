@@ -130,7 +130,7 @@ import type { TestCommandPin } from "./test-command.ts";
 import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
 import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
 import { createSuiteGate } from "./suite-gate.ts";
-import { describeRemoteTests, selectSuiteRunner } from "./remote-suite.ts";
+import { describeRemoteTests, selectSuiteRunner, type RemoteSuiteOptions } from "./remote-suite.ts";
 import type { SuiteGate } from "./suite-gate.ts";
 import type { SuiteRunEntry, SuiteRunStore } from "./test-runner.ts";
 
@@ -252,6 +252,8 @@ export interface OsaDeps {
   readonly measurements?: MeasurementDeps & { readonly flushWaitMs?: number };
   /** Test seam: replaces `runTestSuite` for the baseline run and the per-phase gate. Production runs the approved command itself. */
   readonly runTestSuiteFn?: (input: RunTestSuiteInput) => Promise<TestSuiteOutcome>;
+  /** Test seam for `tests.runner: "github-actions"`: which `gh` program to run and how fast to poll. Production leaves it unset. */
+  readonly remoteSuite?: Omit<RemoteSuiteOptions, "remote" | "onWarning">;
   /** Test seam: the run's dispatch scheduler. Default: created once per run from the seat plan and `providers.pool`. */
   readonly scheduler?: Scheduler;
   /** Where the start-of-run plan summary is written (default: stderr). Tests capture it. */
@@ -1773,7 +1775,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     testPin = await approvePin(opts.repoDir, testPin, new Date());
     await events.emit("test_command_approved", { status: testPin.status });
   }
-  const runSuite = deps.runTestSuiteFn ?? selectSuiteRunner(config.tests, { onWarning: (message) => void warnings.push(message) });
+  const runSuite = deps.runTestSuiteFn ?? selectSuiteRunner(config.tests, { onWarning: (message) => void warnings.push(message), ...(deps.remoteSuite !== undefined ? { overrides: deps.remoteSuite } : {}) });
   if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, (suiteInput) => scheduler.runTests(() => runSuite(suiteInput), config.tests.queueWaitMs));
 
   // One test-suite run per code state for every phase, gated before the review. A run with no saved test command (an earlier OSA version, or a pin that

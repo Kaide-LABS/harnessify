@@ -456,9 +456,12 @@ export function createRemoteSuiteRunner(options: RemoteSuiteOptions): (input: Ru
 }
 
 /** The runner the configuration selects: the GitHub Actions runner, or `runTestSuite` for "local". The remote runner never delegates to the local one. */
-export function selectSuiteRunner(tests: OsaConfig["tests"], hooks: { readonly onWarning?: (message: string) => void } = {}): (input: RunTestSuiteInput) => Promise<TestSuiteOutcome> {
+export function selectSuiteRunner(
+  tests: OsaConfig["tests"],
+  hooks: { readonly onWarning?: (message: string) => void; /** Test seam: the `gh` program, poll interval and so on. */ readonly overrides?: Omit<RemoteSuiteOptions, "remote" | "onWarning"> } = {},
+): (input: RunTestSuiteInput) => Promise<TestSuiteOutcome> {
   if (tests.runner !== "github-actions") return runTestSuite;
-  return createRemoteSuiteRunner({ remote: tests.remote, ...(hooks.onWarning !== undefined ? { onWarning: hooks.onWarning } : {}) });
+  return createRemoteSuiteRunner({ ...(hooks.overrides ?? {}), remote: tests.remote, ...(hooks.onWarning !== undefined ? { onWarning: hooks.onWarning } : {}) });
 }
 
 /** What the doctor reports for `tests.runner: "github-actions"`. */
