@@ -52,7 +52,7 @@ import { homedir } from "node:os";
 import { kiroRunWarnings } from "./provider-isolation.ts";
 import { OSA_DIR_NAME, agentTestReportPath, buildTurnsPath, handoffPath, repoRelToAbs, toRepoRelPosix } from "../util/paths.ts";
 import { sha256File } from "../util/hash.ts";
-import { cancellableSleep, outsideCancelScope, runProcess } from "../util/exec.ts";
+import { cancellableSleep, currentRunSignal, outsideCancelScope, runCancelScope, runProcess } from "../util/exec.ts";
 import { ensureChatLogGitignore } from "./chat-log.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { VerifiedCombineRecord } from "./combine-record.ts";
@@ -165,14 +165,14 @@ function notPassedTests(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>):
   return { state: "not_passed", commit: verdict.testedCommit, reason: `${verdict.result} (${BASELINE_WORDS[verdict.baseline]}${detail})` };
 }
 
-function notPassedProblem(phase: number, verdict: Extract<SuiteVerdict, { kind: "not_passed" }>, reviewed = false): string {
+function notPassedProblem(phase: number, verdict: Extract<SuiteVerdict, { kind: "not_passed" }>, reviewed: boolean | "parallel" = false): string {
   const sha = verdict.testedCommit === null ? "an unknown commit" : verdict.testedCommit.slice(0, 12);
   const fresh = verdict.newFailures;
   const detail = fresh !== undefined && fresh !== null && fresh.length > 0 ? `; new failing test(s): ${fresh.slice(0, 5).join(", ")}${fresh.length > 5 ? ` and ${String(fresh.length - 5)} more` : ""}` : "";
   return (
     `Phase ${String(phase)}: the test command did not pass at ${sha} (${verdict.result}, ${BASELINE_WORDS[verdict.baseline]}${detail}). ` +
     (verdict.note !== undefined && verdict.note !== null && verdict.note !== "" ? `${verdict.note} ` : "") +
-    (reviewed ? "The reviewer still reviewed the work and was told the tests did not pass; its verdict is recorded. " : "") +
+    (reviewed === "parallel" ? "The reviewer reviewed the work while the tests ran; its verdict is recorded. " : reviewed ? "The reviewer still reviewed the work and was told the tests did not pass; its verdict is recorded. " : "") +
     "The run stopped as unverified; all work is kept and it can be carried on."
   );
 }
@@ -228,6 +228,11 @@ export interface RunDispatchDeps {
    * The phase's test-suite gate (`src/osa/suite-gate.ts`). Absent means no suite runs and the prompts and results are exactly as before.
    */
   readonly suiteGate?: PhaseSuiteGate;
+  /**
+   * Told when a phase with `review_during_suite` starts its suite and review together, and when the suite result no longer applies after the
+   * review and the suite runs again. Absent = nothing is reported.
+   */
+  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
   /**
    * Checks the next phase spec against the locked acceptance criteria once the reviewer's record is CONTINUED. Absent means no check, as before.
    */
@@ -936,12 +941,16 @@ export async function runDispatch(config: RunConfig, deps?: RunDispatchDeps): Pr
     throw err;
   }
 
+  const parallel: ParallelSuiteHolder = { current: null };
   try {
-    return await runTurnLoop(config, deps, inactiveOverrideWarnings);
+    return await runTurnLoop(config, deps, inactiveOverrideWarnings, parallel);
   } catch (err) {
     if (err instanceof TokenCapStop) return err.result;
     throw err;
   } finally {
+    // A suite still running beside a review that ended early (a failed turn, a cancel) is stopped and waited for, so nothing outlives the run lock.
+    await parallel.current?.stop();
+    parallel.current = null;
     await releaseRunLock(config.repo_dir, config.run_id);
   }
 }
@@ -967,10 +976,41 @@ async function readRoleTaskInstructions(config: RunConfig): Promise<{ executor: 
   return { executor, reviewer };
 }
 
+/** The suite gate started beside a review (`build.reviewDuringSuite`): its result once it ends, and a way to stop it and wait for it. */
+interface ParallelSuite {
+  readonly settled: Promise<{ readonly ok: true; readonly verdict: SuiteVerdict } | { readonly ok: false; readonly error: unknown }>;
+  stop(): Promise<void>;
+}
+interface ParallelSuiteHolder {
+  current: ParallelSuite | null;
+}
+
+/** Starts `verify` in a cancel scope of its own that follows the run's: stopping it never stops the run, and cancelling the run stops it. */
+function startParallelSuite(verify: () => Promise<SuiteVerdict>): ParallelSuite {
+  const own = new AbortController();
+  const parent = currentRunSignal();
+  const follow = (): void => own.abort();
+  if (parent?.aborted === true) own.abort();
+  else parent?.addEventListener("abort", follow, { once: true });
+  const settled = runCancelScope(own.signal, verify).then(
+    (verdict) => ({ ok: true as const, verdict }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+  void settled.finally(() => parent?.removeEventListener("abort", follow));
+  return {
+    settled,
+    stop: async () => {
+      own.abort();
+      await settled;
+    },
+  };
+}
+
 async function runTurnLoop(
   config: RunConfig,
   deps: RunDispatchDeps | undefined,
   initialWarnings: readonly string[],
+  parallel: ParallelSuiteHolder,
 ): Promise<RunResult> {
   const adapters = deps?.adapters ?? ADAPTER_REGISTRY;
   const runProcessFn = deps?.runProcessFn;
@@ -1009,7 +1049,7 @@ async function runTurnLoop(
     exitCode: ExitCode.TESTS_NOT_PASSED,
     turns,
     halt: null,
-    problems: [notPassedProblem(config.phase, verdict, reviewerSuiteReview?.kind === "failed")],
+    problems: [notPassedProblem(config.phase, verdict, reviewerSuiteReview?.kind === "running_in_parallel" ? "parallel" : reviewerSuiteReview?.kind === "failed")],
     warnings: [...warnings],
     tests: notPassedTests(verdict),
   });
@@ -1323,6 +1363,136 @@ async function runTurnLoop(
   // The resumed slot's snapshot is kept until that slot has passed its checks; a run that stops inside the slot leaves it for a person.
   let openSnapshot: ResumeSnapshot | null = null;
 
+  /**
+   * A suite that did not pass: the one bounded fix turn (when one is allowed), then the suite again. Returns the result that ends the run, or what is
+   * left to decide: the verdict after the fix, and the failure the reviewer is told about when no fix could be made. `fixRan` is true when a fix turn ran.
+   * The same code serves a failed suite before the review and, with `build.reviewDuringSuite`, after it.
+   */
+  const fixAfterNotPassed = async (first: Extract<SuiteVerdict, { kind: "not_passed" }>, slotIndex: number): Promise<RunResult | { verdict: SuiteVerdict; carriedFailure: Extract<SuiteVerdict, { kind: "not_passed" }> | null; fixRan: boolean }> => {
+    let verdict: SuiteVerdict = first;
+    let carriedFailure: Extract<SuiteVerdict, { kind: "not_passed" }> | null = null;
+    let fixRan = false;
+    {
+      const lastExecutor = lastExecutorBefore(plan, slotIndex);
+      // A combined review's plan has no executor slot: its one fix turn goes to the seat that wrote the combined work (`combinedFixSeat`).
+      const fixSeat = combineSeed !== null ? combinedFixSeat(config) : lastExecutor === -1 ? null : { slot: plan[lastExecutor] as TurnPlan, index: lastExecutor };
+      const fixAllowed = (combineSeed !== null || (lastExecutor !== -1 && !continuityRetried.has(lastExecutor))) && !(await fixTurnRan(config));
+      if (fixSeat === null || !fixAllowed) {
+        if (!reviewableFailure(verdict)) return notPassedResult(verdict);
+        carriedFailure = verdict;
+      }
+      else {
+      const fixIndex = attemptCounter;
+      attemptCounter += 1;
+      const fixed = await dispatchWithFallback(
+        { index: fixIndex, slotIndex: fixSeat.index, slot: fixSeat.slot, prev: prevRecord, note: buildFixNote(verdict, config.test_scope), purpose: "fix" },
+        "fix",
+      );
+      const fix = fixed.attempt;
+      const fixTurnIndex = fixed.turnIndex;
+      const fixSlot = fixed.slot;
+      warnings.push(...fix.result.chatLogWarnings);
+      if (!fix.result.outcome.ok) {
+        turns.push(nonCompleteSummary(fixTurnIndex, fixSlot, "failed", false));
+        return {
+          ok: false,
+          exitCode: exitCodeFor(fix.result.outcome.failure),
+          turns,
+          halt: null,
+          problems: [fix.result.outcome.failure?.message ?? "turn failed with no further detail"],
+          warnings: [...warnings],
+        };
+      }
+      const fixRecord = fix.result.record as HandoffRecord;
+      if (fixRecord.status !== "completed") {
+        turns.push(nonCompleteSummary(fixTurnIndex, fixSlot, fixRecord.status, false));
+        return {
+          ok: false,
+          exitCode: ExitCode.RUN_HALTED,
+          turns,
+          halt: fixRecord.halt,
+          problems: [fixRecord.halt?.message ?? `turn reported status "${fixRecord.status}"`],
+          warnings: [...warnings],
+        };
+      }
+      const fixVerdict = await verifyContinuation(config.repo_dir, prevRecord as HandoffRecord, fixRecord);
+      turns.push({
+        turnIndex: fixTurnIndex,
+        archetype: fixSlot.archetype,
+        provider: fixSlot.provider,
+        status: "completed",
+        continuityVerdict: fixVerdict.verdict,
+        retried: false,
+      });
+      if (fixVerdict.verdict !== "CONTINUED") {
+        return {
+          ok: false,
+          exitCode: ExitCode.CONTINUITY_FAILED,
+          turns,
+          halt: null,
+          problems: [
+            `continuity check failed after the test fix turn for ${fixSlot.archetype}/${fixSlot.provider}: verdict ` +
+              `${fixVerdict.verdict} (failed: ${fixVerdict.failedCheckIds.join(", ") || "none"}).`,
+          ],
+          warnings: [...warnings],
+        };
+      }
+      fixRan = true;
+      prevRecord = fixRecord;
+      verdict = await (gate as PhaseSuiteGate).verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
+      if (verdict.kind === "not_passed") {
+        if (!reviewableFailure(verdict)) return notPassedResult(verdict);
+        carriedFailure = verdict;
+      }
+      }
+    }
+    return { verdict, carriedFailure, fixRan };
+  };
+
+  /**
+   * `build.reviewDuringSuite`, once the review has ended: waits for the suite that ran beside it and applies its verdict. Null means carry on to the
+   * phase's normal end (where the acceptance gate reuses a pass for the same code state, or runs the suite again for any other). A suite result is
+   * never applied to code it did not test: when the review changed the code, the suite runs again on the new HEAD at acceptance, and an event says so.
+   */
+  const applyParallelSuite = async (): Promise<RunResult | null> => {
+    const running = parallel.current;
+    if (running === null || gate === undefined) return null;
+    const outcome = await running.settled;
+    parallel.current = null;
+    if (!outcome.ok) throw outcome.error;
+    const verdict = outcome.verdict;
+    if (verdict.kind === "passed" || verdict.kind === "flaky") {
+      const head = await revParse(config.repo_dir, "HEAD");
+      const same = verdict.testedCommit === head || (gate.sameCodeState !== undefined && (await gate.sameCodeState(verdict.testedCommit, head)));
+      if (!same) {
+        const note = `The reviewer changed the code while the tests ran on ${verdict.testedCommit}, so that result does not apply to ${head}; the tests run again on the new commit before the phase is accepted.`;
+        warnings.push(note);
+        await deps?.onReviewDuringSuite?.("review_during_suite_rerun", { phase: config.phase, tested_commit: verdict.testedCommit, head });
+      }
+      return null;
+    }
+    if (verdict.kind === "unverified") return null;
+    // The suite did not pass: the same bounded fix turn as before the review, then the suite again. The phase is not accepted in this run either way,
+    // because the reviewer read the code as it was before the fix. Its notes are kept; all work is kept and the phase can be carried on.
+    const fixed = await fixAfterNotPassed(verdict, plan.length - 1);
+    if ("exitCode" in fixed) return fixed;
+    const after = fixed.verdict;
+    if (after.kind === "not_passed") return notPassedResult(after);
+    return {
+      ok: false,
+      exitCode: ExitCode.TESTS_NOT_PASSED,
+      turns,
+      halt: null,
+      problems: [
+        `Phase ${String(config.phase)}: the tests failed while the reviewer was reviewing (${verdict.result}${verdict.testedCommit !== null ? ` at ${verdict.testedCommit.slice(0, 12)}` : ""}). ` +
+          `${fixed.fixRan ? "The fix turn ran, and the tests now pass on the fixed code, but the reviewer read the code before the fix, so the phase was not accepted in this run. " : ""}` +
+          "The reviewer's verdict is recorded. All work is kept and the phase can be carried on.",
+      ],
+      warnings: [...warnings],
+      tests: notPassedTests(verdict),
+    };
+  };
+
   for (const [slotIndex, plannedSlot] of plan.entries()) {
     let slot: TurnPlan = plannedSlot;
     if (openSnapshot !== null) {
@@ -1341,82 +1511,24 @@ async function runTurnLoop(
     let adapter = adapters[slot.provider] ?? ADAPTER_REGISTRY[slot.provider];
 
     let suiteReview: SuiteReview | null = null;
-    if (gate !== undefined && slot.archetype === "reviewer") {
+    const reviewTogether = gate !== undefined && slot.archetype === "reviewer" && config.review_during_suite === true && combineSeed === null;
+    if (reviewTogether) {
+      // `build.reviewDuringSuite`: the suite starts now, on the code the reviewer is about to read, and runs beside the review. Its verdict is applied
+      // once the review has ended (`applyParallelSuite`). The reviewer is told the suite is running, not a result.
+      suiteReview = { kind: "running_in_parallel" };
+      reviewerSuiteReview = suiteReview;
+      const startedAtHead = await revParse(config.repo_dir, "HEAD");
+      await deps?.onReviewDuringSuite?.("review_during_suite_started", { phase: config.phase, head: startedAtHead });
+      parallel.current = startParallelSuite(() => (gate as PhaseSuiteGate).verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" }));
+    } else if (gate !== undefined && slot.archetype === "reviewer") {
       let verdict: SuiteVerdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
       // SS1: a failed or timed-out suite is still reviewed. The reviewer is told which tests failed; the phase then ends as not passed.
       let carriedFailure: Extract<SuiteVerdict, { kind: "not_passed" }> | null = null;
       if (verdict.kind === "not_passed") {
-        const lastExecutor = lastExecutorBefore(plan, slotIndex);
-        // A combined review's plan has no executor slot: its one fix turn goes to the seat that wrote the combined work (`combinedFixSeat`).
-        const fixSeat = combineSeed !== null ? combinedFixSeat(config) : lastExecutor === -1 ? null : { slot: plan[lastExecutor] as TurnPlan, index: lastExecutor };
-        const fixAllowed = (combineSeed !== null || (lastExecutor !== -1 && !continuityRetried.has(lastExecutor))) && !(await fixTurnRan(config));
-        if (fixSeat === null || !fixAllowed) {
-          if (!reviewableFailure(verdict)) return notPassedResult(verdict);
-          carriedFailure = verdict;
-        }
-        else {
-        const fixIndex = attemptCounter;
-        attemptCounter += 1;
-        const fixed = await dispatchWithFallback(
-          { index: fixIndex, slotIndex: fixSeat.index, slot: fixSeat.slot, prev: prevRecord, note: buildFixNote(verdict, config.test_scope), purpose: "fix" },
-          "fix",
-        );
-        const fix = fixed.attempt;
-        const fixTurnIndex = fixed.turnIndex;
-        const fixSlot = fixed.slot;
-        warnings.push(...fix.result.chatLogWarnings);
-        if (!fix.result.outcome.ok) {
-          turns.push(nonCompleteSummary(fixTurnIndex, fixSlot, "failed", false));
-          return {
-            ok: false,
-            exitCode: exitCodeFor(fix.result.outcome.failure),
-            turns,
-            halt: null,
-            problems: [fix.result.outcome.failure?.message ?? "turn failed with no further detail"],
-            warnings: [...warnings],
-          };
-        }
-        const fixRecord = fix.result.record as HandoffRecord;
-        if (fixRecord.status !== "completed") {
-          turns.push(nonCompleteSummary(fixTurnIndex, fixSlot, fixRecord.status, false));
-          return {
-            ok: false,
-            exitCode: ExitCode.RUN_HALTED,
-            turns,
-            halt: fixRecord.halt,
-            problems: [fixRecord.halt?.message ?? `turn reported status "${fixRecord.status}"`],
-            warnings: [...warnings],
-          };
-        }
-        const fixVerdict = await verifyContinuation(config.repo_dir, prevRecord as HandoffRecord, fixRecord);
-        turns.push({
-          turnIndex: fixTurnIndex,
-          archetype: fixSlot.archetype,
-          provider: fixSlot.provider,
-          status: "completed",
-          continuityVerdict: fixVerdict.verdict,
-          retried: false,
-        });
-        if (fixVerdict.verdict !== "CONTINUED") {
-          return {
-            ok: false,
-            exitCode: ExitCode.CONTINUITY_FAILED,
-            turns,
-            halt: null,
-            problems: [
-              `continuity check failed after the test fix turn for ${fixSlot.archetype}/${fixSlot.provider}: verdict ` +
-                `${fixVerdict.verdict} (failed: ${fixVerdict.failedCheckIds.join(", ") || "none"}).`,
-            ],
-            warnings: [...warnings],
-          };
-        }
-        prevRecord = fixRecord;
-        verdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
-        if (verdict.kind === "not_passed") {
-          if (!reviewableFailure(verdict)) return notPassedResult(verdict);
-          carriedFailure = verdict;
-        }
-        }
+        const fixed = await fixAfterNotPassed(verdict, slotIndex);
+        if ("exitCode" in fixed) return fixed;
+        verdict = fixed.verdict;
+        carriedFailure = fixed.carriedFailure;
       }
       suiteReview = carriedFailure !== null ? failedSuiteReview(carriedFailure) : suiteReviewFor(verdict as GateVerdictOtherThanFailure);
       reviewerSuiteReview = suiteReview;
@@ -1653,6 +1765,8 @@ async function runTurnLoop(
         retried: retriedForMissingHandoff,
       });
       prevRecord = record;
+      const parallelStop = await applyParallelSuite();
+      if (parallelStop !== null) return parallelStop;
       continue;
     }
 
@@ -1710,6 +1824,11 @@ async function runTurnLoop(
     refuseIfCapReached(attemptCounter);
     continuityRetried.add(slotIndex);
     await resetHard(config.repo_dir, resumeBaseline ?? prevRecord.repo.head_after);
+    if (parallel.current !== null && gate !== undefined) {
+      // The reset changes the files the suite was testing: stop it, and start it again on the restored code beside the retry.
+      await parallel.current.stop();
+      parallel.current = startParallelSuite(() => gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" }));
+    }
     if (resumeSnapshot !== null) {
       await restoreResumeSnapshot(config.repo_dir, resumeSnapshot);
     }
@@ -1777,6 +1896,8 @@ async function runTurnLoop(
       retried: true,
     });
     prevRecord = retryRecord;
+    const parallelStopAfterRetry = await applyParallelSuite();
+    if (parallelStopAfterRetry !== null) return parallelStopAfterRetry;
   }
   if (openSnapshot !== null) {
     await discardResumeSnapshot(openSnapshot);

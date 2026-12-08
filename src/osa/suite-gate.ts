@@ -136,6 +136,7 @@ export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
 
   return {
     warnings,
+    sameCodeState: (a: string, b: string) => sameCodeState(repoDir, a, b),
     async verify(gateInput: SuiteGateInput): Promise<SuiteVerdict> {
       let store: Awaited<ReturnType<typeof readSuiteRuns>>;
       try {
