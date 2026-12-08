@@ -84,6 +84,20 @@ const ProcessConfig = z.strictObject({
   light: LightLimitsSchema.prefault({}),
 });
 
+/**
+ * How a light run treats risk (`level.lightRisk`). `warn` (default): a light run proceeds, the plan shows the risk reasons at the single confirmation,
+ * and approving the plan accepts them; only the hard list refuses. `refuse`: any flagged risk refuses light unless it is acknowledged (the earlier behaviour).
+ */
+export const LIGHT_RISK_MODES = ["warn", "refuse"] as const;
+const LevelConfig = z.strictObject({
+  lightRisk: z.enum(LIGHT_RISK_MODES).default("warn"),
+  /** Extra path globs that always refuse light (added to the built-in secrets, CI/release and migration paths). */
+  hardPaths: z.array(z.string().min(1).max(300)).max(100).default([]),
+  /** Extra phrases in the request that always refuse light (added to the built-in destructive-git and data-migration phrases). */
+  hardKeywords: z.array(z.string().min(1).max(100)).max(100).default([]),
+});
+export type LevelConfig = z.infer<typeof LevelConfig>;
+
 const IntakeConfig = z.strictObject({
   /** Auto-lock (unattended / `--yes`) only when there are zero `risky` assumptions. */
   autoLockWhenNoRisky: z.boolean().default(true),
@@ -370,6 +384,7 @@ export const OsaConfig = z
     providers: ProvidersConfig.prefault({}),
     tests: TestsConfig.prefault({}),
     process: ProcessConfig.prefault({}),
+    level: LevelConfig.prefault({}),
     build: BuildConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),

@@ -55,7 +55,9 @@ One-shot:
                                             --yes --accept-risky approves all of them, the plan's and the spec's, and records it.
                                             --spec-only stops after research and the spec (no build).
                                             --level light|full overrides the process level OSA decides from the request;
-                                            --accept-light-risk (with --level light) acknowledges light for work flagged as risky.
+                                            --accept-light-risk (with --level light) accepts the risk for work that light was refused for
+                                            (the hard list: secrets, destructive git or data migrations, CI or release config; or any flagged risk with level.lightRisk "refuse").
+                                            By default a light run warns and proceeds; the plan shows the risk reasons and approving it accepts them.
 
 Code index:
   osa index [--repo-dir <path>] [--json]    Build or refresh the local semantic code index (.osa/index, git-ignored).

@@ -83,7 +83,7 @@ const SCHEMA_DESCRIPTION = `{
     "academicQueries": ["search strings for papers; [] if academic literature is not relevant"],
     "priorArtQueries": ["search strings for public repositories with reference implementations; [] if none"]
   },
-${STATED_REQUIREMENTS_LINE}${PROCESS_ASSESSMENT_LINE}  "assumptions": [{ "text": "string", "risk": "safe | risky" }]
+${STATED_REQUIREMENTS_LINE}${PROCESS_ASSESSMENT_LINE}  "assumptions": [{ "text": "string", "risk": "safe | risky", "riskyArea": true | false }]
 }`;
 
 /** Builds the intake prompt. Pure. */
@@ -104,6 +104,9 @@ export function buildIntakePrompt(input: IntakeInput, retryNote: string | null =
     '  "safe"  = reversible, low-impact, a conventional default;',
     '  "risky" = would change scope, architecture, data handling, cost, or security if wrong.',
     "- When unsure whether something is safe or risky, tag it risky.",
+    '- "riskyArea" is a separate flag from "risk": "risky" means the person should look at the assumption; "riskyArea": true means acting on it touches',
+    "  secrets or credentials, authentication, a database migration, CI or release configuration, destructive git operations, or data that cannot be",
+    "  recovered. Set it true only for those; most assumptions, risky ones included, are false.",
     "- The TL;DR is for a non-engineer: no jargon, 3 to 5 lines.",
     "- Acceptance criteria must be falsifiable (answerable yes/no by running or inspecting the result); avoid vague words like 'fast' or 'nice'.",
     "  Do NOT write numbers or bullets at the start of any list item: numbering is added for you.",

@@ -29,6 +29,11 @@ export type RecommendedQuestion = z.infer<typeof RecommendedQuestionSchema>;
 export const AssumptionSchema = z.strictObject({
   text: NonEmpty.max(500),
   risk: z.enum(ASSUMPTION_RISKS),
+  /**
+   * True when acting on this assumption touches a risky AREA (secrets, auth, migrations, CI/release, destructive git, data safety). Separate from
+   * `risk`, which only says the person should look at it: the light-run risk check reads this flag, never `risk`. Absent = not an area.
+   */
+  riskyArea: z.boolean().optional(),
 });
 export type Assumption = z.infer<typeof AssumptionSchema>;
 

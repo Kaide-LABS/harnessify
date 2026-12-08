@@ -106,6 +106,12 @@ export const PlanOutput = z.strictObject({
   safe_assumptions: z.array(z.string()),
   warnings: z.array(z.string()),
   next_step: z.string(),
+  /**
+   * Present when the plan was made with level light and the risk check had something to say. `refused: true` means light was not started (the hard list, or
+   * level.lightRisk "refuse"): the plan is kept and ONE confirmation continues it, either osa_build with level "light" and accept_light_risk true (accept the
+   * risk) or osa_build as usual (full). `refused: false` means light was kept and the reasons are shown here so approving the plan accepts them.
+   */
+  light_risk: z.strictObject({ refused: z.boolean(), hard: z.boolean(), message: z.string(), reasons: z.array(z.string()) }).optional(),
   /** The seats the planning stage resolved. They are resolved again when osa_spec starts, so editing osa.config.json before osa_spec still takes effect. */
   seats: ResolvedSeats.nullable(),
 });
@@ -589,6 +595,12 @@ export async function planOsaRun(input: PlanInput, deps: OsaToolDeps = {}): Prom
     { interactive: true, io: { ...NO_TERMINAL, choose: () => Promise.resolve("cancel" as const) }, ...(deps.pipeline ?? {}) },
   );
   if (!report.ok) throw new UsageError(report.problems.join(" ") || "OSA could not make a plan.");
+  const lightRead = await readProcessLevel(input.repo_dir, report.run_id);
+  const lightRisk = report.light_risk !== undefined
+    ? { refused: true, hard: report.light_risk.hard, message: report.light_risk.message, reasons: [...report.light_risk.reasons] }
+    : lightRead.kind === "ok" && lightRead.record.level === "light" && (lightRead.record.risk_notes ?? []).length > 0
+      ? { refused: false, hard: false, message: "Light run kept. Approving this plan accepts the risk shown.", reasons: [...(lightRead.record.risk_notes ?? [])] }
+      : undefined;
   const markdown = await readFile(draftPath(input.repo_dir, report.run_id), "utf8");
   const prd = parseBabyPrd(markdown);
   const sha = sha256String(markdown);
@@ -619,7 +631,8 @@ export async function planOsaRun(input: PlanInput, deps: OsaToolDeps = {}): Prom
     safe_assumptions: safe,
     // First, so it is seen: every flow starts with osa_plan, and a stale build means the fixes in the source are not what is running.
     warnings: [...(staleBuild === null ? [] : [staleBuild]), ...report.warnings],
-    next_step: nextStep,
+    next_step: lightRisk?.refused === true ? `${lightRisk.message} Show this to the person; one confirmation continues the same plan: osa_build with level "light" and accept_light_risk true, or osa_build as usual for the full process. ${nextStep}` : nextStep,
+    ...(lightRisk !== undefined ? { light_risk: lightRisk } : {}),
     seats: await readResolvedSeats(input.repo_dir, report.run_id),
   };
 }
@@ -1052,7 +1065,7 @@ async function startOsaBuildUnlocked(input: BuildInput, deps: OsaToolDeps): Prom
     const read = await readProcessLevel(input.repo_dir, input.run_id);
     if (read.kind !== "ok") return { refusal: `The process level record for run ${input.run_id} is missing or unreadable, so the level cannot be switched. Nothing was built.` };
     const config = deps.pipeline?.config ?? (await loadOsaConfig(input.repo_dir)).config;
-    const switched = switchLevelAtGate(read.record, { level: input.level, acceptLightRisk: input.accept_light_risk === true, at: new Date().toISOString(), limits: config.process.light });
+    const switched = switchLevelAtGate(read.record, { level: input.level, acceptLightRisk: input.accept_light_risk === true, at: new Date().toISOString(), limits: config.process.light, lightRisk: config.level.lightRisk });
     if (!switched.ok) return { refusal: `${switched.message} Nothing was built.` };
     gateLevel = { level: input.level, acceptLightRisk: input.accept_light_risk === true };
   }

@@ -14,8 +14,9 @@ import { OsaConfig, resolvePool } from "../domain/osa-config.ts";
 import type { SeatChoice } from "../domain/osa-config.ts";
 import { createScheduler } from "../dispatch/scheduler.ts";
 import type { Scheduler } from "../dispatch/scheduler.ts";
+import { testEvidenceFor } from "./test-evidence.ts";
 import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, switchLevelAtGate, writeProcessLevel } from "./process-level.ts";
-import type { LevelRequest, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
+import type { LevelRequest, LevelDecision, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
 import { buildLightRiskCheck, guardedRiskCheck, recordedRiskStop } from "./light-risk-check.ts";
 import type { PhaseRiskCheck } from "../dispatch/risk-check-types.ts";
 import type { TextCall } from "../ports/text-provider.ts";
@@ -295,6 +296,11 @@ export interface OsaRunReport {
   } | null;
   /** Who wrote and who reviewed, and how independent the review was (the person can act on a weak one). */
   readonly review?: { readonly author: string; readonly reviewer: string; readonly level: string; readonly text: string };
+  /**
+   * Set when light was asked for and refused (the hard list, or `level.lightRisk: "refuse"`). The plan is kept; confirming once with the acknowledgement
+   * (`--accept-light-risk`, or `accept_light_risk` with level light at the approval gate) continues it as light, or it continues as full.
+   */
+  readonly light_risk?: { readonly refused: true; readonly hard: boolean; readonly message: string; readonly reasons: readonly string[] };
   /** Repo-relative path of the plain-language run summary, or `null`. */
   readonly summary_path: string | null;
   readonly warnings: readonly string[];
@@ -639,6 +645,14 @@ async function captureThrownStop(repoDir: string, t: StopTracker, err: unknown):
   await captureGlobally(repoDir, record, t.events);
 }
 
+/** Why light was refused, kept with the finished plan (see {@link settleProcessLevel}). */
+export interface LightRefusal {
+  readonly message: string;
+  /** True for the hard list (or `level.lightRisk: "refuse"`): it needs the explicit acknowledgement. */
+  readonly hard: boolean;
+  readonly riskNotes: readonly string[];
+}
+
 /**
  * The process level for this run. A fresh intake classifies, applies the flag, config and acknowledgement rules, and writes the record once;
  * a run carried on from its draft or gate reads the record back. No record means full (older runs). Throws UsageError to refuse light.
@@ -652,26 +666,39 @@ async function settleProcessLevel(input: {
   readonly events: EventSink;
   readonly decide: boolean;
   readonly request: LevelRequest;
-}): Promise<{ readonly record: ProcessLevelRecord | null; readonly carriedFrom: ProcessLevel | null }> {
+}): Promise<{ readonly record: ProcessLevelRecord | null; readonly carriedFrom: ProcessLevel | null; readonly refusal?: LightRefusal }> {
   if (!input.decide) {
     const read = await readProcessLevel(input.repoDir, input.runId);
     if (read.kind === "unreadable") throw new Error(`${read.path} exists but cannot be read (${read.message}); the run stops rather than guess its process level.`);
     return read.kind === "ok" ? carryOnProcessLevel(input, read.record) : { record: null, carriedFrom: null };
   }
-  const classification = classifyProcessLevel({ prd: input.prd, assessment: input.assessment, riskyPaths: input.config.process.riskyPaths, limits: input.config.process.light });
-  const decision = decideProcessLevel(classification, input.request);
-  if (!decision.ok) throw new UsageError(decision.message, { flag: "--accept-light-risk" });
+  const declaredPaths = input.assessment?.declaredPaths ?? [];
+  const classification = classifyProcessLevel({
+    prd: input.prd,
+    assessment: input.assessment,
+    riskyPaths: input.config.process.riskyPaths,
+    limits: input.config.process.light,
+    hardPaths: input.config.level.hardPaths,
+    hardKeywords: input.config.level.hardKeywords,
+    testEvidence: await testEvidenceFor(input.repoDir, declaredPaths),
+  });
+  const decision = decideProcessLevel(classification, { ...input.request, lightRisk: input.config.level.lightRisk });
+  // A refusal never throws the finished plan away: the record is written as full with the refusal, and the caller returns the plan with the risk note
+  // so that one confirmation (switching to light with the acknowledgement) continues it.
+  const refusal: LightRefusal | undefined = decision.ok ? undefined : { message: decision.message, hard: decision.hard, riskNotes: decision.riskNotes };
+  const effective: Extract<LevelDecision, { ok: true }> = decision.ok ? decision : { ok: true, level: "full", source: "classifier", acknowledgement: null, riskNotes: [] };
   const record = buildProcessLevelRecord({
     runId: input.runId,
     classification,
-    decision,
+    decision: effective,
     limits: input.config.process.light,
-    declaredPaths: input.assessment?.declaredPaths ?? [],
+    declaredPaths,
     decidedAt: new Date().toISOString(),
+    ...(refusal !== undefined ? { refusal } : {}),
   });
   await writeProcessLevel(input.repoDir, record);
   await input.events.emit("process_level_decided", { level: record.level, classified: record.classified, source: record.source, signals: record.signals.map((s) => s.id) });
-  return { record, carriedFrom: null };
+  return { record, carriedFrom: null, ...(refusal !== undefined ? { refusal } : {}) };
 }
 
 /**
@@ -1071,6 +1098,46 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   });
   let processRecord = settled.record;
   const carriedFrom = settled.carriedFrom;
+  // Light was asked for and refused. The plan is kept. In a terminal the person is asked once; otherwise the run stops here with the plan and the note.
+  let refusal = settled.refusal;
+  if (refusal !== undefined && opts.stopAfterPlan !== true && !opts.yes) {
+    const confirm = deps.nudgeIo ?? (deps.interactive === undefined && deps.io === undefined && deps.gateIo === undefined && interactive ? makeTerminalNudgeIO() : undefined);
+    if (confirm !== undefined) {
+      confirm.show(`${refusal.message}\n${refusal.riskNotes.map((n) => `  - ${n}`).join("\n")}`);
+      const answer = (await confirm.ask("Continue as a light run and accept this risk? (y/N)", "n")).trim().toLowerCase();
+      if (answer === "y" || answer === "yes") {
+        const accepted = await settleProcessLevel({ repoDir: opts.repoDir, runId, prd, assessment, config, events, decide: true, request: { flag: "light", config: config.process.level, acceptLightRisk: true, acknowledgedBy: "plan" } });
+        processRecord = accepted.record;
+        refusal = undefined;
+      }
+    }
+  }
+  if (refusal !== undefined && opts.stopAfterPlan !== true) {
+    // One-shot run without a confirmation: stop with the plan and the exact way to continue (nothing was thrown away).
+    const lightRisk = { refused: true as const, hard: refusal.hard, message: refusal.message, reasons: refusal.riskNotes };
+    return {
+      schema_version: 1,
+      generated_at: new Date().toISOString(),
+      run_id: runId,
+      ok: false,
+      exit_code: ExitCode.USAGE,
+      stage: "intake",
+      lock: "not-reached",
+      prd_path: prdPath,
+      prd_sha256: null,
+      assumptions: counts(prd),
+      research: null,
+      spec: null,
+      spec_gate: null,
+      tldr: prd.tldr,
+      build: null,
+      agents: null,
+      light_risk: lightRisk,
+      summary_path: null,
+      warnings,
+      problems: [`${refusal.message} The plan is saved at ${prdPath}; run again with --level light --accept-light-risk to continue it as light, or without --level for the full process.`],
+    };
+  }
   let processLevel: ProcessLevel = processRecord?.level ?? "full";
   if (processRecord !== null) void measurements.setProcessLevel({ level: processRecord.level, classified: processRecord.classified, source: processRecord.source });
   if (opts.stopAfterPlan === true) {
@@ -1092,8 +1159,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       build: null,
       agents: null,
       review: { author: seatKey(buildReview.author), reviewer: seatKey(buildReview.reviewer), level: buildReview.level, text: reviewText },
+      ...(refusal !== undefined ? { light_risk: { refused: true as const, hard: refusal.hard, message: refusal.message, reasons: refusal.riskNotes } } : {}),
       summary_path: null,
-      warnings,
+      warnings: refusal !== undefined ? [...warnings, refusal.message] : warnings,
       problems: [],
     };
   }
@@ -1680,7 +1748,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
   // A level chosen at the gate applies to the build only: research and spec are not redone, and the slot plan and risk check read the new level.
   if (opts.gateLevel !== undefined && processRecord !== null && opts.gateLevel.level !== processRecord.level) {
-    const switched = switchLevelAtGate(processRecord, { level: opts.gateLevel.level, acceptLightRisk: opts.gateLevel.acceptLightRisk, at: new Date().toISOString(), limits: config.process.light });
+    const switched = switchLevelAtGate(processRecord, { level: opts.gateLevel.level, acceptLightRisk: opts.gateLevel.acceptLightRisk, at: new Date().toISOString(), limits: config.process.light, lightRisk: config.level.lightRisk });
     if (!switched.ok) throw new UsageError(switched.message, { flag: "--level" });
     await writeProcessLevel(opts.repoDir, switched.record);
     await events.emit("process_level_decided", { level: switched.record.level, classified: switched.record.classified, source: switched.record.source, signals: switched.record.signals.map((s) => s.id) });
