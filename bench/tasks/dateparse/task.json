@@ -1,0 +1,10 @@
+{
+  "id": "dateparse",
+  "title": "Date parser",
+  "goal": "Build a small dependency-free ES-module library (Node 22, node:test, no build step, no Date object) with two independent modules that do not import each other. Part A: src/parse-date.js exports parseDate(text), which accepts YYYY-MM-DD or 'D Mon YYYY' (English month names, full or three-letter, any letter case) and returns { year, month, day } with month 1 to 12, or null when the text is not one of those forms or is not a real calendar date (leap years are respected, so 2024-02-29 is valid and 2023-02-29 is not). Its tests go in test/parse-date.test.js. Part B: src/format-date.js exports formatDate({ year, month, day }, style), where style 'iso' gives 2024-03-05 and style 'long' gives 5 March 2024; any other style throws a TypeError. Its tests go in test/format-date.test.js.",
+  "parts": [
+    { "name": "A", "files": ["src/parse-date.js", "test/parse-date.test.js"] },
+    { "name": "B", "files": ["src/format-date.js", "test/format-date.test.js"] }
+  ],
+  "estimate": { "sequentialTokens": 160000 }
+}
