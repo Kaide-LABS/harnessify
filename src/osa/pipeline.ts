@@ -93,6 +93,8 @@ import { runSpecSwarmStage } from "./spec-swarm-stage.ts";
 import { phaseShape } from "../dispatch/phase-shape.ts";
 import { buildPhaseSpecCheck } from "./spec-mapping-check.ts";
 import type { SpecStageResult } from "./spec.ts";
+import { resolvePhaseTestScope } from "./test-scope.ts";
+import type { TestScope } from "../domain/run.ts";
 import { assumptionCorrectionBlock, executorContextRel, initialExecutorContext, runStep14, step14DirRel } from "./step14.ts";
 import type { CombineBase } from "./step14.ts";
 import type { TestsMode } from "./step14.ts";
@@ -1797,6 +1799,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const stageNotes: StageNote[] = [];
   const oneLiners: string[] = [];
   const ctxRel = executorContextRel(runId);
+  // `build.testScope`, kept per phase: a phase that already started keeps the value it started with, even when the setting has changed since.
+  const testScopeFor = (phase: number): Promise<TestScope> => resolvePhaseTestScope(opts.repoDir, runId, phase, config.build.testScope, turnResume?.phase === phase);
   await mkdir(repoRelToAbs(opts.repoDir, step14DirRel(runId)), { recursive: true });
   // The semantic code index (WS7): refresh it and hand the build agents a ranked "where to look first" list.
   const searcher = createCodeSearcher({ repoDir: opts.repoDir, index: config.index, events, rewriteSeat: rewriteSeatFor(config), textCall, ...(deps.openCbm !== undefined ? { openCbm: deps.openCbm } : {}) });
@@ -1920,6 +1924,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           scheduler,
           usageTotal: () => acct.breakdown(null).total,
           testQueueWaitMs: config.tests.queueWaitMs,
+          testScopeFor,
           ...(suiteGate !== null ? { suiteOutcome: premortemSuite } : {}),
           ...(deps.sandboxFactory !== undefined ? { sandboxFactory: deps.sandboxFactory } : {}),
           ...premortemPrior,
@@ -1927,7 +1932,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   if (buildResume === null) {
     try {
       const firstQuery = `${outcome.prd.tldr.join(" ")} ${await readFile(specAbs, "utf8")}`;
-      await writeFile(repoRelToAbs(opts.repoDir, ctxRel), initialExecutorContext(await indexContextFor(firstQuery)) + assumptionCorrectionBlock(opts.assumptionCorrections), "utf8");
+      await writeFile(repoRelToAbs(opts.repoDir, ctxRel), initialExecutorContext(await indexContextFor(firstQuery), await testScopeFor(1)) + assumptionCorrectionBlock(opts.assumptionCorrections), "utf8");
       await commitPaths(opts.repoDir, `chore: initial phase context for OSA run ${runId}`, [step14DirRel(runId)]);
     } catch (err) {
       await searcher.close();
@@ -2259,6 +2264,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
             runProcessFn: accountedRunProcess(deps.drive?.runProcessFn ?? runProcess, acct),
             hooks,
             ...(turnResume !== undefined ? { turnResume } : {}),
+            testScopeFor,
             ...(turnResume !== undefined && turnResume.unfinished === null ? { startMarkerIsOwn: true } : {}),
           });
   } finally {

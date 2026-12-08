@@ -10,7 +10,7 @@ import { RELAY_SCHEMA_VERSION } from "../domain/relay.ts";
 import { getRole } from "../domain/roles.ts";
 import { PROVIDER_IDS } from "../domain/run.ts";
 import { MODEL_TIERS } from "../domain/tiers.ts";
-import type { SecondPass } from "../domain/run.ts";
+import type { SecondPass, TestScope } from "../domain/run.ts";
 import { forPartWorktree, forSoleBuilder } from "./turn-rules-lines.ts";
 import { DEFAULT_PHASE_SHAPE, nextPhasePartLines, type PhaseShape } from "./phase-shape.ts";
 
@@ -169,6 +169,8 @@ export interface ProtocolInstructionParams {
   readonly builder?: BuilderAssignment;
   /** Where this turn may write its optional self-report of test runs (`src/osa/measurements.ts`); the paragraph is omitted when absent. */
   readonly testReportAbsPath?: string;
+  /** `build.testScope` for this phase. "touched" words a builder's test instructions as "only the tests for the files you changed"; absent or "full" keeps the earlier wording. */
+  readonly testScope?: TestScope;
   /**
    * This turn's own run id. Written into the run_id line only for a builder in a part's worktree (`builder.part` set): there it differs from the main
    * OSA run id that fills the builder's context, and a real run had builders copy the wrong one. Every other prompt keeps the generic wording.
@@ -274,7 +276,7 @@ function carriedOverParagraph(b: BuilderAssignment | undefined): string | null {
 }
 
 /** What "completed" means to a builder, the check it makes before it writes its record, and when it may report "blocked" or "halted". */
-function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
+function builderCompletionParagraph(b: BuilderAssignment | undefined, testScope?: TestScope): string {
   let completed: string;
   if (b === undefined) {
     completed =
@@ -325,7 +327,7 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined): string {
   return [
     completed,
     ...(handedOn !== null ? [`For you, status: "completed" also means that the items the first builder left unfinished are finished and committed.`] : []),
-    `Before you write the hand-over record, check ${mine} item by item against the spec, and run the tests and checks it names for it. Keep ` +
+    `Before you write the hand-over record, check ${mine} item by item against the spec, and run the tests and checks it names for it${testScope === "touched" ? " (only the tests that cover the files you changed, never the whole suite)" : ""}. Keep ` +
       `working on anything still undone: do not stop while an item of ${mine} is open and you can still do it. Report status: "blocked" or ` +
       `status: "halted" (with a populated halt object) only when you cannot do an item of ${mine}, and then name that item and say why in ` +
       `work_done. Never report status: "completed" while any item of ${mine} is undone or while your own checks fail.`,
@@ -351,6 +353,17 @@ function builderDecisionParagraph(): string {
       "and say so in work_done.",
   ].join(" ");
 }
+
+/** The test instruction every turn has had (and a builder still has with `build.testScope: "full"`). */
+const DEFAULT_TEST_SENTENCE =
+  "Run the tests relevant to the files you changed, and the tests of code that depends on those files where you " +
+  "can tell. OSA runs the project's full test suite itself before the review, so do not run it " +
+  "repeatedly.";
+
+/** A builder's or fix turn's test instruction with `build.testScope: "touched"`. */
+export const TOUCHED_TEST_SENTENCE =
+  "Run only the test files that cover the files you changed (new or edited tests first), and never the whole test suite: " +
+  "Harnessify runs the full suite once, after the phase. In your hand-over record, say which tests you ran and the result.";
 
 function testReportParagraph(path: string): string {
   return (
@@ -452,10 +465,9 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "headless: nobody can message you after you stop and no background job can wake you, so never start a " +
       "command in the background and then end your turn to wait for it. If a command may take longer than " +
       "about two minutes (a long build, a large set of tests), run a narrower one instead, or run it in the " +
-      "foreground with an explicit timeout, and write the record from what you have actually seen. Run the " +
-      "tests relevant to the files you changed, and the tests of code that depends on those files where you " +
-      "can tell. OSA runs the project's full test suite itself before the review, so do not run it " +
-      "repeatedly. A turn that ends with only a note that it is waiting for something, and no record, is refused.",
+      "foreground with an explicit timeout, and write the record from what you have actually seen. " +
+      (isBuilder && p.testScope === "touched" ? TOUCHED_TEST_SENTENCE : DEFAULT_TEST_SENTENCE) +
+      " A turn that ends with only a note that it is waiting for something, and no record, is refused.",
     "",
     "You must commit your work to git before your turn ends. Stage and commit every file you " +
       "created or modified this turn (git add, then git commit), so that at least one new commit " +
@@ -496,7 +508,7 @@ export function buildProtocolInstructions(p: ProtocolInstructionParams): string 
       "enforced mechanically before your record is even parsed.",
     "",
     isBuilder
-      ? `${builderCompletionParagraph(p.builder)}\n\n${builderDecisionParagraph()}`
+      ? `${builderCompletionParagraph(p.builder, p.testScope)}\n\n${builderDecisionParagraph()}`
       : 'If you cannot complete the phase, report status: "blocked" or status: "halted" (with a ' +
           'populated halt object) honestly. Never report status: "completed" when the phase is not ' +
           "actually done.",
@@ -607,6 +619,8 @@ export interface BuildExecutorPromptParams {
    */
   readonly builder?: BuilderAssignment;
   readonly testReportAbsPath?: string;
+  /** `build.testScope` for this phase; see {@link ProtocolInstructionParams.testScope}. */
+  readonly testScope?: TestScope;
   /** This turn's run id; named in the run_id line only for a builder in a part's worktree (see {@link ProtocolInstructionParams.runId}). */
   readonly runId?: string;
 }
@@ -636,6 +650,7 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
       contextRepoRelPath: params.contextRepoRelPath,
       builder: params.builder ?? { position: params.priorRecord === null ? "first" : "second", partSplit: true },
       ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
+      ...(params.testScope !== undefined ? { testScope: params.testScope } : {}),
       ...(params.runId !== undefined ? { runId: params.runId } : {}),
     }),
   );
@@ -720,6 +735,8 @@ export interface BuildReviewerPromptParams {
    */
   readonly roleTaskInstructions?: string | null;
   readonly testReportAbsPath?: string;
+  /** `build.testScope` for this phase. "touched": the reviewer is told the builders ran only scoped tests. Absent or "full": no note. */
+  readonly testScope?: TestScope;
   /** OSA's own test-suite result for this phase, built by {@link suiteReviewParagraph}; omitted when no gate is in use. */
   readonly suiteResult?: SuiteReview;
   /** True for the combined review of SW5's parts (`reviewer_only`): the diff is the combined work of several parts. Absent or false is the default prompt. */
@@ -792,6 +809,12 @@ function namedTests(names: readonly string[]): string {
   return `${shown.join(", ")}${names.length > MAX_NAMED_TESTS ? ` and ${String(names.length - MAX_NAMED_TESTS)} more` : ""}`;
 }
 
+/** Told to the reviewer when builders were asked to run only the tests for the files they changed (`build.testScope: "touched"`). */
+export const REVIEWER_SCOPED_TESTS_NOTE =
+  "The builders were told to run only the tests that cover the files they changed, not the whole suite. The full-suite result above, run once after the phase, is therefore the real check of the tests: do not rely on a builder's own test report.";
+export const REVIEWER_SCOPED_TESTS_NO_SUITE_NOTE =
+  "The builders were told to run only the tests that cover the files they changed, not the whole suite, and OSA has no full-suite result for this phase: treat the tests as only partly verified.";
+
 export function suiteReviewParagraph(review: SuiteReview): string {
   if (review.kind === "passed") {
     const took = review.durationMs === null ? "" : ` (${(review.durationMs / 1000).toFixed(1)} s)`;
@@ -836,6 +859,7 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
   if (params.suiteResult !== undefined) {
     parts.push(suiteReviewParagraph(params.suiteResult));
   }
+  if (params.testScope === "touched") parts.push(params.suiteResult !== undefined ? REVIEWER_SCOPED_TESTS_NOTE : REVIEWER_SCOPED_TESTS_NO_SUITE_NOTE);
   if (params.retryNote !== null) {
     parts.push(params.retryNote);
   }

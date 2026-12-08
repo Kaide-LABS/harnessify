@@ -66,6 +66,8 @@ export interface PremortemStageInput {
    * The project's test-suite outcome for `ctx.phase` at the committed HEAD, from the run's suite gate (`suiteGate.verify`). Present only when the run has
    * a suite gate: a finding is then closed only when this says "passed". Absent: the project's own `test` script is run in a fresh copy of HEAD, as in the source.
    */
+  /** The test scope a phase builds with (`build.testScope`, kept per phase); absent = "full". Used to word the fix phase's spec. */
+  readonly testScopeFor?: (phase: number) => Promise<"touched" | "full">;
   readonly suiteOutcome?: (ctx: PhaseHookContext) => Promise<SuiteOutcome>;
 }
 
@@ -95,7 +97,7 @@ export function createPremortemStage(i: PremortemStageInput): PremortemStage {
     const specAbs = repoRelToAbs(i.repoDir, specPath);
     const specBefore = await readFile(specAbs, "utf8").catch(() => null);
     await mkdir(dirname(specAbs), { recursive: true });
-    await writeFile(specAbs, buildFixPhaseSpec(fixPhase, findings), "utf8");
+    await writeFile(specAbs, buildFixPhaseSpec(fixPhase, findings, i.testScopeFor !== undefined ? await i.testScopeFor(fixPhase) : "full"), "utf8");
     const markerAbs = repoRelToAbs(i.repoDir, i.buildCompletePath);
     const marker = await readFile(markerAbs, "utf8").catch(() => null);
     await rm(markerAbs, { force: true });

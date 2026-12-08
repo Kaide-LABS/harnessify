@@ -22,7 +22,7 @@
 import type { AdapterRegistry, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import type { FileRef, HaltSignal, HandoffRecord } from "../domain/relay.ts";
-import type { ProviderId, RunConfig, TurnRequest } from "../domain/run.ts";
+import type { ProviderId, RunConfig, TestScope, TurnRequest } from "../domain/run.ts";
 import { ExitCode, InternalError, LockHeldError, MissingHandoffError, exitCodeFor } from "../domain/errors.ts";
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
@@ -176,12 +176,15 @@ function notPassedProblem(phase: number, verdict: Extract<SuiteVerdict, { kind: 
   );
 }
 
-function buildFixNote(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): string {
+function buildFixNote(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>, testScope?: TestScope): string {
   const sha = verdict.testedCommit ?? "(unknown commit)";
   const log = verdict.logPath ?? "(no output log was written)";
   return (
     `FIX NOTICE: OSA ran the project's test command at commit ${sha} and it ${verdict.result}. ` +
-    `The last 16 KiB of its output is in ${log}. Fix the cause, run the relevant tests, and commit. ` +
+    `The last 16 KiB of its output is in ${log}. ` +
+    (testScope === "touched"
+      ? "Fix the cause, run only the test files that cover the files you change (never the whole suite: Harnessify runs the full suite again after your fix), and commit. "
+      : "Fix the cause, run the relevant tests, and commit. ") +
     "Do not change the test command or package.json scripts.test."
   );
 }
@@ -389,6 +392,8 @@ interface BuildPromptInput {
   /** Where this turn may write its optional self-report of test runs (`src/osa/measurements.ts`). */
   readonly testReportAbsPath: string;
   readonly suiteResult: SuiteReview | null;
+  /** `build.testScope` of this phase (`RunConfig.test_scope`); absent = "full". */
+  readonly testScope?: TestScope;
   /** True for a combined review (`reviewer_only`): the reviewer is told the diff is the combined work of several parts. */
   readonly combinedWork: boolean;
   /** The turn's own run id, named in a part's builder prompt only. */
@@ -412,6 +417,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
       roleTaskInstructions: input.roleTaskInstructions,
       builder: input.builder,
       testReportAbsPath: input.testReportAbsPath,
+      ...(input.testScope !== undefined ? { testScope: input.testScope } : {}),
       runId: input.runId,
     });
   }
@@ -429,6 +435,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     retryNote: input.retryNote,
     roleTaskInstructions: input.roleTaskInstructions,
     testReportAbsPath: input.testReportAbsPath,
+    ...(input.testScope !== undefined ? { testScope: input.testScope } : {}),
     ...(input.suiteResult !== null ? { suiteResult: input.suiteResult } : {}),
     ...(input.combinedWork ? { combinedWork: true } : {}),
     assignment: input.assignment,
@@ -678,6 +685,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     },
     testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
     suiteResult: input.suiteResult,
+    ...(config.test_scope !== undefined ? { testScope: config.test_scope } : {}),
     combinedWork: config.reviewer_only === true,
     runId: config.run_id,
     assignment: { sole, partSplit: input.specPartSplit },
@@ -1349,7 +1357,7 @@ async function runTurnLoop(
         const fixIndex = attemptCounter;
         attemptCounter += 1;
         const fixed = await dispatchWithFallback(
-          { index: fixIndex, slotIndex: fixSeat.index, slot: fixSeat.slot, prev: prevRecord, note: buildFixNote(verdict), purpose: "fix" },
+          { index: fixIndex, slotIndex: fixSeat.index, slot: fixSeat.slot, prev: prevRecord, note: buildFixNote(verdict, config.test_scope), purpose: "fix" },
           "fix",
         );
         const fix = fixed.attempt;

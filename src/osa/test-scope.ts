@@ -26,11 +26,13 @@ async function readRecord(repoDir: string, runId: string): Promise<TestScopeReco
   }
 }
 
-/** The scope phase `phase` keeps: the recorded one, else `configured` (which is then recorded). A record that cannot be written does not stop the build. */
-export async function resolvePhaseTestScope(repoDir: string, runId: string, phase: number, configured: TestScope): Promise<TestScope> {
+/** The scope phase `phase` keeps: the recorded one, else `configured` (which is then recorded; `inFlightWithoutRecord` makes it "full"). A record that cannot be written does not stop the build. */
+export async function resolvePhaseTestScope(repoDir: string, runId: string, phase: number, configured: TestScope, inFlightWithoutRecord = false): Promise<TestScope> {
   const record = await readRecord(repoDir, runId);
   const recorded = record?.phases[String(phase)];
   if (recorded !== undefined) return recorded;
+  // A phase already under way when this record was introduced (a resume with no record) started with the earlier wording: "full".
+  if (inFlightWithoutRecord) configured = "full";
   try {
     const path = testScopePath(repoDir, runId);
     await mkdir(dirname(path), { recursive: true });

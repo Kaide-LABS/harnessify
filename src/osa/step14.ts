@@ -492,8 +492,14 @@ export const TESTING_RULE = [
   "Run the tests relevant to the files you change, and the tests of code that depends on those files where you can tell. OSA runs the project's full test suite itself once per code state before the review and gives the reviewer the result, so do not run the full suite repeatedly.",
 ].join("\n");
 
+/** The testing rule with `build.testScope: "touched"`: only the tests that cover the changed files, because Harnessify runs the full suite once after the phase. */
+export const TOUCHED_TESTING_RULE = [
+  "## Testing",
+  "Run only the test files that cover the files you change (new or edited tests first), and never the whole test suite. Harnessify runs the project's full test suite itself once after the phase, before the review, and gives the reviewer the result. Say which tests you ran, and the result, in your hand-over record.",
+].join("\n");
+
 /** The initial executor-context file (before any phase has run). Pure. */
-export function initialExecutorContext(indexContext = ""): string {
-  const base = `No earlier phase has run yet; this is the first phase. The locked PRD, the context file and the phase spec are your whole brief.\n\n${TURN_RULES}\n\n${TESTING_RULE}\n`;
+export function initialExecutorContext(indexContext = "", testScope: "touched" | "full" = "full"): string {
+  const base = `No earlier phase has run yet; this is the first phase. The locked PRD, the context file and the phase spec are your whole brief.\n\n${TURN_RULES}\n\n${testScope === "touched" ? TOUCHED_TESTING_RULE : TESTING_RULE}\n`;
   return indexContext.trim() === "" ? base : `${base}\n${indexContext.trimEnd()}\n`;
 }

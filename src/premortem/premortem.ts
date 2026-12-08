@@ -443,7 +443,7 @@ export function premortemContextBlock(open: readonly Finding[]): string {
   ].join("\n");
 }
 
-export function buildFixPhaseSpec(phase: number, open: readonly Finding[]): string {
+export function buildFixPhaseSpec(phase: number, open: readonly Finding[], testScope: "touched" | "full" = "full"): string {
   return [
     `# PHASE_${String(phase)}_SPEC.md: pre-mortem fix phase`,
     "",
@@ -457,7 +457,9 @@ export function buildFixPhaseSpec(phase: number, open: readonly Finding[]): stri
     "Fix the cause of every finding below in the code. Run each repro command and make sure it no longer shows the failure. Commit the fixes.",
     "",
     "## Part B (second agent)",
-    "Add each finding's regression test (or an equivalent test) to the project's test suite, run the whole suite, and fix anything Part A missed. Commit the tests.",
+    testScope === "touched"
+      ? "Add each finding's regression test (or an equivalent test) to the project's test suite, run only the test files that cover the files you changed (not the whole suite: Harnessify runs the full suite once after the phase), and fix anything Part A missed. Commit the tests."
+      : "Add each finding's regression test (or an equivalent test) to the project's test suite, run the whole suite, and fix anything Part A missed. Commit the tests.",
     "",
     "## Findings",
     UNTRUSTED_RULES,
