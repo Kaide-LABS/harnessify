@@ -1,7 +1,7 @@
 // Runs the benchmark: for each task and repeat, the sequential build and then the swarm build (interleaved so machine load spreads over both),
 // reads each run's record, evaluates the result, and returns the rows.
 
-import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderId } from "../../src/domain/run.ts";
@@ -29,6 +29,24 @@ export interface BenchOptions {
   readonly onProgress?: (line: string) => void;
 }
 
+/** The real cause of a failed real-mode run: the error recorded in the run folder's cli-result.json, or null when there is none to read. */
+export async function cliResultError(repoDir: string): Promise<string | null> {
+  try {
+    const runsDir = join(repoDir, ".osa", "runs");
+    for (const id of (await readdir(runsDir)).sort().reverse()) {
+      try {
+        const rec = JSON.parse(await readFile(join(runsDir, id, "cli-result.json"), "utf8")) as { error?: unknown };
+        if (typeof rec.error === "string" && rec.error.trim() !== "") return rec.error.trim().split("\n")[0]?.slice(0, 300) ?? null;
+      } catch {
+        continue;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 async function oneRun(o: BenchOptions, task: TaskDef, variant: Variant, repeat: number): Promise<RunRow> {
   let repoDir = "";
   let error: string | null = null;
@@ -40,7 +58,10 @@ async function oneRun(o: BenchOptions, task: TaskDef, variant: Variant, repeat: 
       if (o.providers === null) throw new Error("real mode needs two providers");
       const r = await realBuild(task, variant, o.providers, o.timeoutMs, o.layers);
       repoDir = r.repoDir;
-      if (r.exitCode !== 0) error = `osa exited ${String(r.exitCode)}${r.stderr.trim() === "" ? "" : `: ${r.stderr.trim().split("\n").pop() ?? ""}`}`;
+      if (r.exitCode !== 0) {
+        const cause = (await cliResultError(r.repoDir)) ?? (r.stderr.trim() === "" ? null : (r.stderr.trim().split("\n").pop() ?? null));
+        error = `osa exited ${String(r.exitCode)}${cause === null ? "" : `: ${cause}`}`;
+      }
     }
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);

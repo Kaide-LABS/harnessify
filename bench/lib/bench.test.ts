@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NOT_OBSERVABLE, MeasurementRecord } from "../../src/osa/measurements.ts";
@@ -12,7 +12,7 @@ import { parseChecks, parseTapCounts, runAcceptance } from "./evaluate.ts";
 import { fakeBuild, fakeTimes, seeded } from "./fake.ts";
 import { measureRecord, partSpans, partsOverlapped, spansOverlap, tokensFromEvents } from "./measure.ts";
 import { estimateSpend, parseProviders, realCommand, realConfig, renderEstimate } from "./real.ts";
-import { buildReport, runBench } from "./runner.ts";
+import { buildReport, cliResultError, runBench } from "./runner.ts";
 import { extraDefects, renderTable, toTableRows } from "./table.ts";
 import { BENCH_DIR, loadAllTasks, smallestTask } from "./tasks.ts";
 import type { RunRow, TaskDef, Variant } from "./types.ts";
@@ -326,4 +326,19 @@ test("real mode leaves research and the pre-mortem off by default (the swarm is 
   assert.equal(full.research.enabled, true);
   assert.equal(full.premortem.mode, "on");
   assert.deepEqual({ ...realConfig("sequential", providers), build: dflt.build }, { ...dflt, build: dflt.build }, "the two variants still differ only in build.parallel.enabled");
+});
+
+test("a failed real run reports the error recorded in cli-result.json, and null when there is none", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "osa-bench-cause-"));
+  try {
+    assert.equal(await cliResultError(dir), null, "no .osa folder");
+    const run = join(dir, ".osa", "runs", "11111111-1111-4111-8111-111111111111");
+    await mkdir(run, { recursive: true });
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: null, error: null, cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), null, "a record with no error");
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: null, error: "Invalid input: expected object, received undefined at halt\nmore", cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), "Invalid input: expected object, received undefined at halt", "first line of the recorded error");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 });
