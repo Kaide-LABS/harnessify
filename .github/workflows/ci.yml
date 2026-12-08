@@ -2,7 +2,15 @@ name: CI
 
 on:
   push:
+    # Branches only (no tags), and not the archived history/* branches: every push runs six jobs.
+    branches-ignore:
+      - 'history/**'
   pull_request:
+
+# A newer push to the same branch makes the older run pointless: cancel it.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:

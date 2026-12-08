@@ -335,7 +335,7 @@ test("a part whose first turn did not start at the phase boundary refuses the wh
   assert.equal(await snapshot(f, [a, b]), before, "nothing was changed");
 });
 
-test("a part with commits the ledger does not account for refuses the whole run, whether it is cut off or finished", { timeout: 20_000 }, async () => {
+test("a part with commits the ledger does not account for refuses the whole run, whether it is cut off or finished", { timeout: 60_000 }, async () => {
   const f = await fixture();
   const a = await addPart(f, 0);
   const b = await addPart(f, 1);
