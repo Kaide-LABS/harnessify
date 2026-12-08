@@ -1,17 +1,37 @@
-# OSA -- One-Shot Anything
+# Harnessify (the `osa` command)
 
 > **Harnessify** (formerly OSA, One-Shot Anything). Lineage: LOOPR (July 2026) → multi-loopr (August 2026) → OSA (October 2026) → Harnessify.
 > The full history is in this repository. Licensed under Apache-2.0; versions before 2026-12-07 were MIT. The `osa` command and `osa.config.json` still work under the old name.
 
-Give OSA **one prompt**. It turns it into a plain-language plan, asks you to confirm **once**, and then runs to
-completion on its own: it researches, writes a spec, builds with one AI model writing and a different one
-reviewing, tests the result like a user would, and hands you a summary you can read without being an engineer. It runs
-entirely on your machine with the AI tools you already have signed in (Claude Code, Codex CLI, Antigravity CLI,
-OpenCode, GitHub Copilot CLI), **one is enough**, and it uses no paid API of its own.
+**What it is.** Give it **one prompt**. It turns that into a plain-language plan and asks you to confirm **once**. After that it runs on its own: it researches, writes a
+spec, builds with one AI model writing and a different one reviewing, runs your project's tests, checks the result like a user would, and hands you a summary you can read
+without being an engineer. It runs on your machine with the AI tools you already have signed in (Claude Code, Codex CLI, Antigravity CLI, OpenCode, GitHub Copilot CLI);
+**one is enough**, and it uses no paid API of its own.
 
 ```
 osa "Build a command line tool that counts the words in text files and prints a total"
 ```
+
+**The build swarm (optional, off by default).** Normally each phase is built one part after another. With the swarm on, a full phase whose spec splits into two independent
+parts is built by two builders **at the same time**, each in its own git worktree, then combined and reviewed once. It is off unless you turn it on, and it needs two things:
+
+1. set `"build": { "parallel": { "enabled": true } }` in `osa.config.json` (one project) or in `~/.osa/config.json` (every project);
+2. a passed **swarm gate record** for the exact build of OSA you run: `node evals/sw5/gate.ts --real --yes-spend --install-gate` (this spends real provider tokens; `evals/sw5/README.md`).
+
+Without the record, or when a spec's parts are not independent, the build stays sequential and the run's warnings say why. The other settings (`maxParts`, `secondPass`,
+`worktreeRoot`, `installCommand`) and what is and is not measured are under [Parallel parts](#parallel-parts). Its speed and cost benefits are not yet measured with real providers.
+
+**Where the docs are.**
+
+| You want | Read |
+|---|---|
+| Install, flags, configuration, MCP tools | the rest of this README |
+| What changed in behaviour, and how to opt out | [`docs/osa/DEFAULT_CHANGES.md`](docs/osa/DEFAULT_CHANGES.md) |
+| What exists today and what does not | [`docs/osa/CURRENT_STATE.md`](docs/osa/CURRENT_STATE.md) |
+| How parallel parts work and were decided | [`docs/osa/PARALLEL_PARTS.md`](docs/osa/PARALLEL_PARTS.md), [`evals/sw5/README.md`](evals/sw5/README.md) |
+| Run measurements, the review-independence rules, memory | [`docs/osa/MEASURING.md`](docs/osa/MEASURING.md), [`docs/osa/INDEPENDENCE.md`](docs/osa/INDEPENDENCE.md), [`docs/osa/MEMORY.md`](docs/osa/MEMORY.md) |
+| One provider's setup | [`ANTIGRAVITY.md`](docs/osa/ANTIGRAVITY.md), [`COPILOT.md`](docs/osa/COPILOT.md), [`OPENCODE.md`](docs/osa/OPENCODE.md) in `docs/osa/` |
+| Contributing | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
 ## Quick start
 
@@ -107,7 +127,8 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "cbm": { "binaryPath": "", "workDir": "", "indexMode": "full" } },
   "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
   "providers": { "independence": "auto", "turnTimeoutMs": 7200000, "turnStallMs": 600000, "textTimeoutMs": 900000 },
-  "tests":     { "detect": true, "baseline": true, "timeoutMs": 1800000 }
+  "tests":     { "detect": true, "baseline": true, "timeoutMs": 1800000 },
+  "level":     { "lightRisk": "warn", "hardPaths": [], "hardKeywords": [] }   // "warn" | "refuse"; see "Light and full process"
   // optional: "providers.pair", "providers.seatModels", "providers.models", "providers.rolePins", "providers.modelOverrides",
   //           "agents.implicationProvider", "agents.applicationProvider"  (see "Providers, models and review independence")
   //           "tests.command": ["npm", "test"]  (an argv array; no shell text)
@@ -367,9 +388,11 @@ Every acceptance criterion of the locked PRD has a stable ID: `AC<n>` is the n-t
 
 OSA chooses a process for each run. **Full** is today's process: the configured research, the spec, and two executor turns and a reviewer turn per phase. **Light** is used only when the classifier finds positive evidence that the work is small, easy to reverse, and touches no risky area. Light caps research (3 free items, 3 docs targets, 3 sources per target), limits the spec to 2 phases, and gives each phase one executor turn and one independent reviewer turn. The decision and its reasons are shown before approval and saved to `.osa/runs/<id>/process-level.json`.
 
-To override it, use `--level light` or `--level full` (or `level` in the MCP start input). Light for work the classifier flagged (a risk keyword, a risky assumption, or a risky path) needs an acknowledgement: `--accept-light-risk`, or `accept_light_risk` over MCP. The record stores the acknowledgement and the risky paths it covers. In a light run, a change to a risky area, or to a file outside the paths the intake declared, stops the phase with exit code 28 before it is accepted. Carry the build on through `osa_build` (MCP) with `level: "full"`, or with `accept_light_risk: true` to accept exactly those paths and keep the run light; the command line has no carry-on, so a stopped build is carried on through the MCP tool. Runs from before this change have no record and stay full.
+To override it, use `--level light` or `--level full` (or `level` in the MCP start input).
 
-At the approval gate, `osa_build` with `level` switches the build's level: research and the spec are not redone, and only the build's slot plan and risk check follow the new level. Light over flagged work still needs `accept_light_risk`. The command-line gate stays a yes or no, so the command line sets the level only with `--level` at the start. A switch to light also warns when the spec declares no paths (the first changed file will stop the light phase) or has more phases than the light limit (all of them still run light).
+**Risk on a light run.** By default (`level.lightRisk: "warn"`) a light run **continues**. Risk is scored from evidence: declared paths against the risky-area map, the size of the change, whether tests exist for the touched area, the intake's own risky areas and any plan assumption flagged as touching a risky area (`[risky area]`). A risk keyword in the PRD only adds a little weight and can never decide alone. The plan shows the reasons at the one confirmation, and approving the plan accepts them (recorded in `process-level.json` as accepted by the plan). The plain `[risky]` tag means "look at this assumption"; it no longer counts as a light-run risk. Light is **refused** only for a short hard list: secrets or credentials paths, destructive git operations or data migrations, and CI or release configuration (`level.hardPaths` and `level.hardKeywords` add to it). A refusal never throws the plan away: the plan is returned with the risk note, and one confirmation continues it, either `--accept-light-risk` with `--level light` (CLI; in a terminal OSA asks once instead), or `accept_light_risk: true` with `level: "light"` on `osa_build` (MCP), or just continue as full. With `level.lightRisk: "refuse"` (in `osa.config.json` or the user config) every flagged risk is refused this way, as before. In a light run, a change to a risky area, or to a file outside the paths the intake declared, still stops the phase with exit code 28 before it is accepted. Carry the build on through `osa_build` (MCP) with `level: "full"`, or with `accept_light_risk: true` to accept exactly those paths and keep the run light; the command line has no carry-on, so a stopped build is carried on through the MCP tool. Runs from before this change have no record and stay full.
+
+At the approval gate, `osa_build` with `level` switches the build's level: research and the spec are not redone, and only the build's slot plan and risk check follow the new level. Light over work on the hard list still needs `accept_light_risk` (and, with `level.lightRisk: "refuse"`, so does any flagged risk). The command-line gate stays a yes or no, so the command line sets the level only with `--level` at the start. A switch to light also warns when the spec declares no paths (the first changed file will stop the light phase) or has more phases than the light limit (all of them still run light).
 
 ### Parallel parts
 

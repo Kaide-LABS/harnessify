@@ -160,11 +160,79 @@ export function renderHandoffText(f: PhaseFacts): string {
   return L.join("\n") + "\n";
 }
 
+/**
+ * What OSA itself recorded about one stage, as plain facts. They are handed to the model that writes the stage note and checked against the note it
+ * writes: a note that contradicts a recorded fact is replaced by the deterministic one (SS4).
+ */
+export interface RecordedFacts {
+  /** OSA ran the project's full test suite for this stage and has a result (a pass, a flaky run, or a failure), as opposed to never running it. */
+  readonly fullSuiteRan: boolean;
+  /** The failing tests were also failing in the baseline run, so "already failing" is a true thing to say. */
+  readonly failingBeforeBuild: boolean;
+  /** A reviewer turn ran and completed for this stage. */
+  readonly reviewRan: boolean;
+  /** The run's configured token cap (`providers.maxRunTokens`), or null when none is set. */
+  readonly tokenCap: number | null;
+  readonly testsLine: string | null;
+  readonly reviewLine: string;
+}
+
+/** The deterministic "Review:" line of a stage note, from the turn ledger of the run only. Pure. */
+export function reviewLine(result: RunResult): string {
+  const ran = result.turns.some((t) => t.archetype === "reviewer" && t.status === "completed");
+  if (!ran) return "Review: the reviewer did not run for this stage, so nothing was reviewed.";
+  const tests = result.tests;
+  return tests !== undefined && tests.state === "not_passed" ? "Review: a different AI reviewed this stage and was told the tests did not pass." : "Review: a different AI reviewed this stage.";
+}
+
+/** The facts OSA recorded for a stage. Pure. */
+export function recordedFactsFor(result: RunResult, testsText: string | null, tokenCap: number | null): RecordedFacts {
+  const tests = result.tests;
+  return {
+    fullSuiteRan: tests !== undefined && tests.state !== "unverified",
+    failingBeforeBuild: tests?.state === "not_passed" && /\(pre-existing/.test(tests.reason ?? ""),
+    reviewRan: result.turns.some((t) => t.archetype === "reviewer" && t.status === "completed"),
+    tokenCap,
+    testsLine: testsText,
+    reviewLine: reviewLine(result),
+  };
+}
+
+function tokenNumber(raw: string, unit: string | undefined): number {
+  const n = Number(raw.replace(/,/g, ""));
+  const u = (unit ?? "").toLowerCase();
+  return u === "k" ? n * 1_000 : u === "m" ? n * 1_000_000 : n;
+}
+
+/**
+ * The first recorded fact a stage note contradicts, in plain words, or null. Looks for four claims the tests, review and token facts decide: "the full set
+ * of tests was not run", "the tests were already failing", "the review found no (serious) problems", and a token limit or percentage that is not the
+ * configured one. Pure.
+ */
+export function contradictsRecordedFacts(text: string, facts: RecordedFacts): string | null {
+  const flat = text.replace(/\s+/g, " ");
+  if (facts.fullSuiteRan && /\b(?:full|whole|entire|complete)\s+(?:set\s+of\s+)?(?:tests?|test\s+suite|test\s+run|suite)\b[^.]*\b(?:not|never|wasn't|weren't|hasn't|haven't)\b[^.]*\b(?:run|ran|executed|checked)\b/i.test(flat)) {
+    return "it says the full set of tests was not run, but OSA ran it";
+  }
+  if (!facts.failingBeforeBuild && /\balready\s+(?:been\s+)?(?:failing|failed|broken)\b|\b(?:were|was|had\s+been|have\s+been)\s+(?:failing|failed|broken)\s+(?:before|beforehand|already)\b/i.test(flat) && /\btests?\b/i.test(flat)) {
+    return "it says tests were already failing, but they were not recorded as failing before the build";
+  }
+  if (!facts.reviewRan && /\b(?:review(?:er|ers|ed)?|agents?['\u2019]?\s+review)\b[^.]*\b(?:found\s+no|no\s+(?:serious\s+)?(?:problems?|issues?|defects?)|nothing\s+serious)\b/i.test(flat)) {
+    return "it says the review found no serious problems, but the reviewer did not run";
+  }
+  for (const m of flat.matchAll(/\btokens?\s+(?:ceiling|limit|cap|budget)\b[^.\d]{0,40}(\d[\d,.]*)\s*(%|k|m)?/gi)) {
+    const unit = m[2];
+    if (unit === "%" || facts.tokenCap === null || tokenNumber(m[1] ?? "0", unit) !== facts.tokenCap) return "it quotes a token limit that is not the configured one";
+  }
+  if (/\b\d+(?:\.\d+)?\s*%\s*(?:of\s+)?(?:the\s+)?(?:token|tokens)\b|\b115\s*%\s*token/i.test(flat)) return "it quotes a token percentage that no run setting defines";
+  return null;
+}
+
 /** The three headings a plain-language summary must have. */
 export const SUMMARY_HEADINGS = ["What was built", "What was decided", "What is uncertain"] as const;
 
 /** Builds the layman-summary prompt. Pure. */
-export function buildSummaryPrompt(f: PhaseFacts, prdTldr: readonly string[]): string {
+export function buildSummaryPrompt(f: PhaseFacts, prdTldr: readonly string[], recorded?: RecordedFacts): string {
   return [
     NO_QUESTIONS,
     "Write a short note for a NON-ENGINEER about one stage of a software build. They will read only this.",
@@ -174,6 +242,17 @@ export function buildSummaryPrompt(f: PhaseFacts, prdTldr: readonly string[]): s
     "- What was decided: choices that were made on the person's behalf, and why in one phrase.",
     "- What is uncertain: anything unfinished, failed, risky or that needs their attention. If the stage did not complete, say so first and plainly.",
     "Be honest: do not claim anything the facts below do not support.",
+    ...(recorded === undefined
+      ? []
+      : [
+          "",
+          "=== RECORDED BY OSA (authoritative; never contradict these) ===",
+          ...(recorded.testsLine === null ? [] : [`- ${recorded.testsLine}`]),
+          `- ${recorded.fullSuiteRan ? "OSA ran the project's full test suite for this stage and has its result." : "OSA has no full test-suite result for this stage."}`,
+          `- ${recorded.reviewLine}`,
+          `- ${recorded.tokenCap === null ? "No token limit is configured for this run." : `The configured token limit for this run is ${String(recorded.tokenCap)} tokens.`}`,
+          "- Do not say tests were already failing unless the Tests line says pre-existing. Do not say the review found nothing serious unless a review ran and its notes say so. Do not quote a token limit or percentage other than the one above.",
+        ]),
     "",
     "The project, in brief:",
     ...prdTldr.map((l) => `- ${l}`),
@@ -211,7 +290,7 @@ function plainOr(text: string, fallback: string): string {
 }
 
 /** The deterministic fallback summary (used when the model call fails or ignores the format). Never carries raw technical text. Pure. */
-export function deterministicSummary(f: PhaseFacts): string {
+export function deterministicSummary(f: PhaseFacts, recorded?: RecordedFacts): string {
   const work = f.work.map((w) => plainOr(w.workDone, "")).filter((w) => w !== "");
   const built = work.length > 0 ? work.map((w) => `- ${w}`) : f.work.length > 0 ? ["- The agents did not record what they built in this stage in plain terms."] : ["- The agents did not record what they built in this stage."];
   const decided = f.commitSubjects.length > 0 ? [`- ${String(f.commitSubjects.length)} change(s) were saved to the project's history.`] : ["- No changes were saved to the project's history in this stage."];
@@ -225,6 +304,10 @@ export function deterministicSummary(f: PhaseFacts): string {
   if (technical > 0) uncertain.push(`- ${String(technical)} technical problem(s) were recorded; the detail is under "For engineers" at the end of the summary.`);
   for (const q of f.openQuestions) uncertain.push(looksTechnical(q) ? '- An open question was recorded (see "For engineers").' : `- Open question: ${q}`);
   for (const w of f.warnings) if (!looksTechnical(w)) uncertain.push(`- Note: ${w}`);
+  if (recorded !== undefined) {
+    if (recorded.testsLine !== null && !/^Tests: passed/.test(recorded.testsLine)) uncertain.push(`- ${recorded.testsLine.replace(/ at [0-9a-f]{12}\b/, "")}`);
+    if (!recorded.reviewRan) uncertain.push("- The reviewer did not run for this stage, so nobody reviewed it.");
+  }
   if (uncertain.length === 0) uncertain.push("- Nothing was flagged as uncertain.");
   return ["## What was built", ...built, "", "## What was decided", ...decided, "", "## What is uncertain", ...uncertain, ""].join("\n");
 }
@@ -261,6 +344,8 @@ export interface Step14Input {
    * "legacy": the run has no saved test command. Absent: no "Tests:" line is written.
    */
   readonly testsMode?: TestsMode;
+  /** The run's configured token cap (`providers.maxRunTokens`), told to the note's writer and checked against what it writes. */
+  readonly tokenCap?: number | null;
   /** For a phase built in parts: its base and merge from the combine record. Absent for a sequential phase, which reads its base from its records. */
   readonly combine?: CombineBase;
   /** Tests only: replaces {@link mergeInProgressProblem}, the check a combined phase makes before it commits. */
@@ -276,6 +361,8 @@ export interface Step14Result {
   readonly summary: string;
   /** The deterministic "Tests:" line written into the phase note; null when no mode was given. */
   readonly testsLine: string | null;
+  /** The deterministic "Review:" line written beside the "Tests:" line; null when no tests mode was given. */
+  readonly reviewLine: string | null;
   readonly trimApplied: boolean;
 }
 
@@ -325,10 +412,12 @@ export async function runStep14(input: Step14Input): Promise<Step14Result> {
   // (2) plain-language summary -- model first, deterministic if it cannot be had
   let summary = "";
   let source: Step14Result["summarySource"] = "deterministic";
+  const testsText = input.testsMode === undefined ? null : testsLine(input.result.tests, input.testsMode);
+  const recorded = recordedFactsFor(input.result, testsText, input.tokenCap ?? input.config.providers.maxRunTokens ?? null);
   const call = await input.textCall(
     plannerSeatOf(input.config).provider,
     {
-      prompt: buildSummaryPrompt(facts, input.prd.tldr),
+      prompt: buildSummaryPrompt(facts, input.prd.tldr, recorded),
       cwd: input.repoDir,
       timeoutMs: input.config.providers.textTimeoutMs,
       tier: "high-volume-low-effort",
@@ -338,17 +427,17 @@ export async function runStep14(input: Step14Input): Promise<Step14Result> {
     `step14-summary-${String(input.phase)}`,
   );
   // A model-written note is only used if it has the headings AND carries no raw technical text (the model is fed the raw facts).
-  if (call.outcome.ok && call.outcome.text !== null && hasSummaryHeadings(call.outcome.text) && !looksTechnical(call.outcome.text)) {
+  // ... and only if it does not contradict what OSA recorded (tests run, review run, baseline, token limit); otherwise the deterministic note is used.
+  if (call.outcome.ok && call.outcome.text !== null && hasSummaryHeadings(call.outcome.text) && !looksTechnical(call.outcome.text) && contradictsRecordedFacts(call.outcome.text, recorded) === null) {
     summary = `${call.outcome.text.trim()}\n`;
     source = "model";
   } else {
-    summary = deterministicSummary(facts);
+    summary = deterministicSummary(facts, recorded);
   }
   const summaryPath = `${dir}/phase-${String(input.phase)}-summary.md`;
-  const testsText = input.testsMode === undefined ? null : testsLine(input.result.tests, input.testsMode);
   await writeFile(
     repoRelToAbs(input.repoDir, summaryPath),
-    `# Stage ${String(input.phase)}${input.isFinalPhase ? " (final)" : ""}\n\n${summary}${testsText !== null ? `\n${testsText}\n` : ""}`,
+    `# Stage ${String(input.phase)}${input.isFinalPhase ? " (final)" : ""}\n\n${summary}${testsText !== null ? `\n${testsText}\n` : ""}${testsText !== null ? `${recorded.reviewLine}\n` : ""}`,
     "utf8",
   );
 
@@ -369,7 +458,7 @@ export async function runStep14(input: Step14Input): Promise<Step14Result> {
     handoffPath,
     summaryPath,
   });
-  return { handoffPath, summaryPath, executorContextPath, summarySource: source, summary, testsLine: testsText, trimApplied };
+  return { handoffPath, summaryPath, executorContextPath, summarySource: source, summary, testsLine: testsText, reviewLine: testsText !== null ? recorded.reviewLine : null, trimApplied };
 }
 
 /**

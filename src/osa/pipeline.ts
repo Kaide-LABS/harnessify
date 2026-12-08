@@ -15,6 +15,7 @@ import type { SeatChoice } from "../domain/osa-config.ts";
 import { createScheduler } from "../dispatch/scheduler.ts";
 import type { Scheduler } from "../dispatch/scheduler.ts";
 import { testEvidenceFor } from "./test-evidence.ts";
+import { recordSessionTokens } from "./token-totals.ts";
 import { buildProcessLevelRecord, capLightResearch, classifyProcessLevel, decideProcessLevel, processLevelTldrLines, readProcessLevel, switchLevelAtGate, writeProcessLevel } from "./process-level.ts";
 import type { LevelRequest, LevelDecision, ProcessLevel, ProcessLevelRecord } from "./process-level.ts";
 import { buildLightRiskCheck, guardedRiskCheck, recordedRiskStop } from "./light-risk-check.ts";
@@ -1779,6 +1780,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   if (suiteGate !== null) void measurements.setPerPhaseFullSuite(true);
   const testsMode: TestsMode = suiteGate !== null ? "gate" : savedPinUnreadable.value ? "unreadable" : "legacy";
   const testLines: { phase: number; line: string }[] = [];
+  const reviewLines: { phase: number; line: string }[] = [];
 
   // ---- build: the existing cross-provider driver, with PRD-integrity and step-14 hooks around every phase ----
   const changedAtBuild = await approvalChanged();
@@ -1937,6 +1939,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       const summary = text.replace(/^# Stage[^\n]*\n+/, "").trim();
       const keptTestsLine = text.match(/^Tests: .+$/m)?.[0];
       if (keptTestsLine !== undefined) testLines.push({ phase: p, line: keptTestsLine });
+      const keptReviewLine = text.match(/^Review: .+$/m)?.[0];
+      if (keptReviewLine !== undefined) reviewLines.push({ phase: p, line: keptReviewLine });
       stageNotes.push({ phase: p, ok: true, summary: summary === "" ? "(this phase finished before the build was interrupted; its note was not kept)" : summary });
       oneLiners.push(`phase ${String(p)}: ${firstBullet(summary)}`);
       phaseRecords.push({ phase: p, ok: true, retriedTurns: 0, problems: [] });
@@ -2059,6 +2063,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           testsMode,
         });
         if (s14.testsLine !== null) testLines.push({ phase: ctx.phase, line: s14.testsLine });
+        if (s14.reviewLine !== null) reviewLines.push({ phase: ctx.phase, line: s14.reviewLine });
         stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
         phaseRecords.push({ phase: ctx.phase, ok: result.ok, retriedTurns: result.turns.filter((t) => t.retried).length, problems: [...result.problems] });
         oneLiners.push(`phase ${String(ctx.phase)}: ${firstBullet(s14.summary)}`);
@@ -2261,12 +2266,16 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
   await acct.emit(events, null);
   const tb = acct.breakdown(null);
+  // The accountant only knows this session; a carried-on build adds to the earlier sessions' totals instead of replacing them.
+  const runTokens = await recordSessionTokens(opts.repoDir, runId, randomUUID(), tb.categories);
   const summaryPath = await writeRunSummary(opts.repoDir, runId, {
     prd: outcome.prd,
     outcome: driven.ok && driven.pausedAfterPhase === null && !applicationFailed ? "finished" : "stopped",
     stoppedBecause: driven.pausedAfterPhase !== null ? `The build paused after phase ${String(driven.pausedAfterPhase)}.` : !driven.ok ? plainStop(driven.problems, driven.exitCode, driven.stopReason) : applicationFailed ? "The finished project did not pass the final check against the requirements." : null,
     stages: stageNotes,
     testLines,
+    reviewLines,
+    tokens: { total: runTokens.total, sessions: runTokens.sessions, thisSession: runTokens.thisSession, cap: config.providers.maxRunTokens ?? null },
     ...(testsMode === "legacy" ? { testsLegacy: true } : {}),
     lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
     lockedSpecRiskyAssumptions: specShown,
@@ -2274,7 +2283,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     specDecisions: plain.rewritten ? plain.bullets : [`${String(rawDecisions.length)} technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.`],
     research: { ...researchSummary, degradedCheck: carried.research.degradedCheck },
     warnings,
-    technicalDetail: [...driven.problems, ...rawDecisions.map((d) => `decision: ${d}`), `tokens (estimated): ${String(tb.total)} total -- ${TOKEN_CATEGORIES.map((c) => `${c} ${String(Math.round(tb.shares[c] * 100))}%`).join(", ")}`],
+    technicalDetail: [...driven.problems, ...rawDecisions.map((d) => `decision: ${d}`), `tokens (estimated): ${String(runTokens.total)} total over ${String(runTokens.sessions)} session(s) (this session ${String(runTokens.thisSession)}) -- ${TOKEN_CATEGORIES.map((c) => `${c} ${String(Math.round(runTokens.shares[c] * 100))}%`).join(", ")}`],
     ...(application !== null ? { applicationNotes: applicationNotes(application) } : {}),
   }, stoppedInParts.size > 0 ? ".osa/runs" : "runs");
   // A build that stopped with a phase built in parts keeps its summary under .osa/ and commits nothing: a commit would move HEAD past the base or the merge

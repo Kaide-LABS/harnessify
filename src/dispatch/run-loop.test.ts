@@ -1979,7 +1979,7 @@ test("runDispatch with a suite gate: a suite that still fails after the fix turn
       return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
     };
 
-    const failing: SuiteVerdict = { ...failed("b".repeat(40)), failedTests: ["parses empty input", "counts words"], newFailures: ["counts words"], rerunNote: "Only the failed tests were run again and they failed again." };
+    const failing: SuiteVerdict = { ...(failed("b".repeat(40)) as Extract<SuiteVerdict, { kind: "not_passed" }>), failedTests: ["parses empty input", "counts words"], newFailures: ["counts words"], rerunNote: "Only the failed tests were run again and they failed again." };
     const { gate, points } = scriptedGate({ before_review: [failing], acceptance: [failing] });
     const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
 
