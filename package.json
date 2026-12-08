@@ -41,8 +41,8 @@
     "NOTICE"
   ],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test --test-concurrency=4 \"src/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json && tsc -p bench/tsconfig.json",
+    "test": "node --test --test-concurrency=4 \"src/**/*.test.ts\" \"bench/**/*.test.ts\"",
     "check": "npm run typecheck && npm run test && node src/cli/main.ts doctor --boundary",
     "build": "tsc -p tsconfig.build.json && node scripts/stamp-build.mjs",
     "prepublishOnly": "npm run build"

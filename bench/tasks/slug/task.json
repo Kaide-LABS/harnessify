@@ -1,0 +1,10 @@
+{
+  "id": "slug",
+  "title": "Slug function",
+  "goal": "Build a small dependency-free ES-module library (Node 22, node:test, no build step) with two independent modules that do not import each other. Part A: src/transliterate.js exports transliterate(text), which removes accents (Crème brûlée becomes Creme brulee) and maps ß to ss, æ to ae and ø to o, leaving other characters unchanged. Its tests go in test/transliterate.test.js. Part B: src/slugify.js exports slugify(text, options), which lowercases, replaces every run of characters other than a-z and 0-9 with one hyphen, trims hyphens from both ends, and, when options.maxLength is a number, cuts the result to at most that many characters without leaving a trailing hyphen; an empty input gives an empty string. Its tests go in test/slugify.test.js.",
+  "parts": [
+    { "name": "A", "files": ["src/transliterate.js", "test/transliterate.test.js"] },
+    { "name": "B", "files": ["src/slugify.js", "test/slugify.test.js"] }
+  ],
+  "estimate": { "sequentialTokens": 120000 }
+}

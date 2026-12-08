@@ -1,0 +1,10 @@
+{
+  "id": "csv2json",
+  "title": "CSV to JSON converter",
+  "goal": "Build a small dependency-free ES-module library (Node 22, node:test, no build step) with two independent modules that do not import each other. Part A: src/parse-csv.js exports parseCsv(text), which returns an array of rows (arrays of strings); fields may be quoted with double quotes, a doubled quote inside a quoted field is one quote, quoted fields may contain commas and line breaks, both LF and CRLF end a row, and a final empty line adds no row. Its tests go in test/parse-csv.test.js. Part B: src/to-objects.js exports toObjects(rows), which takes an array of rows, uses the first row as the header, and returns an array of objects; a row shorter than the header gets an empty string for the missing fields; no rows gives []. Its tests go in test/to-objects.test.js.",
+  "parts": [
+    { "name": "A", "files": ["src/parse-csv.js", "test/parse-csv.test.js"] },
+    { "name": "B", "files": ["src/to-objects.js", "test/to-objects.test.js"] }
+  ],
+  "estimate": { "sequentialTokens": 150000 }
+}

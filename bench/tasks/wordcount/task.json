@@ -1,0 +1,10 @@
+{
+  "id": "wordcount",
+  "title": "Word counter",
+  "goal": "Build a small dependency-free ES-module library (Node 22, node:test, no build step) with two independent modules that do not import each other. Part A: src/tokenize.js exports tokenize(text), which returns the words of a string as lowercase strings in order; a word is a run of letters, digits or apostrophes (Unicode letters allowed), with leading and trailing apostrophes removed; an empty or punctuation-only string gives []. Its tests go in test/tokenize.test.js. Part B: src/count.js exports countWords(words), which takes an array of strings and returns an array of [word, count] pairs sorted by count descending, ties broken alphabetically; an empty array gives []. Its tests go in test/count.test.js.",
+  "parts": [
+    { "name": "A", "files": ["src/tokenize.js", "test/tokenize.test.js"] },
+    { "name": "B", "files": ["src/count.js", "test/count.test.js"] }
+  ],
+  "estimate": { "sequentialTokens": 100000 }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "bench-wordcount",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}
