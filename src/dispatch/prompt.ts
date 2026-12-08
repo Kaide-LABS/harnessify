@@ -64,7 +64,8 @@ function handoffRecordFieldSpecLines(role: "executor" | "reviewer", partRunId?: 
     "- work_done: a single non-empty string.",
     "- next_steps, open_questions: arrays of strings, each array possibly empty.",
     "- halt: null, or an object with code (an UPPER_SNAKE_CASE identifier string) and message (a " +
-      'non-empty string). It must be non-null exactly when status is "halted", and null otherwise.',
+      'non-empty string). It must be non-null exactly when status is "halted", and null otherwise. The key is REQUIRED in every record: ' +
+      'leaving it out is an error. Write `"halt": null` for "completed" or "blocked", and `"halt": {"code": "SPEC_UNCLEAR", "message": "why you stopped"}` for "halted".',
   ];
 }
 
