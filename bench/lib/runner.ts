@@ -12,6 +12,7 @@ import { fakeBuild } from "./fake.ts";
 import type { FakeProfile } from "./fake.ts";
 import { collectRun } from "./measure.ts";
 import { realBuild } from "./real.ts";
+import type { BenchLayers } from "./real.ts";
 import { renderTable } from "./table.ts";
 import type { RunRow, TaskDef, Variant } from "./types.ts";
 
@@ -23,6 +24,8 @@ export interface BenchOptions {
   readonly fakeProfile: FakeProfile;
   readonly providers: readonly [ProviderId, ProviderId] | null;
   readonly timeoutMs: number;
+  /** Real mode only: stages around the build that stay on. Default: none (build layer only). */
+  readonly layers?: BenchLayers;
   readonly onProgress?: (line: string) => void;
 }
 
@@ -35,7 +38,7 @@ async function oneRun(o: BenchOptions, task: TaskDef, variant: Variant, repeat: 
       await fakeBuild({ task, variant, repeat, profile: o.fakeProfile, seed: o.seed, repoDir });
     } else {
       if (o.providers === null) throw new Error("real mode needs two providers");
-      const r = await realBuild(task, variant, o.providers, o.timeoutMs);
+      const r = await realBuild(task, variant, o.providers, o.timeoutMs, o.layers);
       repoDir = r.repoDir;
       if (r.exitCode !== 0) error = `osa exited ${String(r.exitCode)}${r.stderr.trim() === "" ? "" : `: ${r.stderr.trim().split("\n").pop() ?? ""}`}`;
     }

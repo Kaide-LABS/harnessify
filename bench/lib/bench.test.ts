@@ -316,3 +316,14 @@ test("overlap of build parts is read from the part hand-over records, not only t
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+test("real mode leaves research and the pre-mortem off by default (the swarm is a build-layer feature), and each can be switched on", () => {
+  const providers = ["claude-code", "kiro-cli"] as const;
+  const dflt = realConfig("swarm", providers);
+  assert.equal(dflt.research.enabled, false);
+  assert.equal(dflt.premortem.mode, "off");
+  const full = realConfig("swarm", providers, { research: true, premortem: true });
+  assert.equal(full.research.enabled, true);
+  assert.equal(full.premortem.mode, "on");
+  assert.deepEqual({ ...realConfig("sequential", providers), build: dflt.build }, { ...dflt, build: dflt.build }, "the two variants still differ only in build.parallel.enabled");
+});
