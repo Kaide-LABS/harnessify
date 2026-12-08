@@ -56,6 +56,7 @@ import { cancellableSleep, outsideCancelScope, runProcess } from "../util/exec.t
 import { ensureChatLogGitignore } from "./chat-log.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { VerifiedCombineRecord } from "./combine-record.ts";
+import type { VerifiedPartRecord } from "./part-seed.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
@@ -265,6 +266,17 @@ export interface RunDispatchDeps {
    * exactly as before.
    */
   readonly partLabel?: PartLabel;
+  /**
+   * `build.parallel.overlapReview`: this run is the early review of ONE part, a reviewer-only run (`RunConfig.reviewer_only`) in the part's worktree. `seed`
+   * is the part's last builder record (`sealPartSeed`), the reviewer's `prev` record, and `base` is the commit the part started from, where the reviewer's
+   * diff starts. The reviewer is told it reads this part only, changes no file, and writes no next-phase spec. Absent = no change. Not with `combineSeed`.
+   */
+  readonly partReview?: { readonly seed: VerifiedPartRecord; readonly base: string; readonly letter: string };
+  /**
+   * `build.parallel.overlapReview`, combined review only: a paragraph added to the reviewer's prompt that says which parts were already reviewed early
+   * and what the combined review must still cover. Absent = the prompt is as before.
+   */
+  readonly combinedReviewNote?: string;
 }
 
 /**
@@ -391,6 +403,10 @@ interface BuildPromptInput {
   readonly suiteResult: SuiteReview | null;
   /** True for a combined review (`reviewer_only`): the reviewer is told the diff is the combined work of several parts. */
   readonly combinedWork: boolean;
+  /** `build.parallel.overlapReview`: the letter of the part this early review reads. Absent = not an early review. */
+  readonly partReviewLetter?: string;
+  /** `build.parallel.overlapReview`: what the combined review is told about the parts already reviewed. Absent = nothing. */
+  readonly combinedReviewNote?: string;
   /** The turn's own run id, named in a part's builder prompt only. */
   readonly runId: string;
   /** How the phase was assigned, for the reviewer; unused for an executor slot. */
@@ -431,6 +447,8 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     testReportAbsPath: input.testReportAbsPath,
     ...(input.suiteResult !== null ? { suiteResult: input.suiteResult } : {}),
     ...(input.combinedWork ? { combinedWork: true } : {}),
+    ...(input.partReviewLetter !== undefined ? { partReviewLetter: input.partReviewLetter } : {}),
+    ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     assignment: input.assignment,
     nextPhaseShape: input.nextPhaseShape,
   });
@@ -484,6 +502,10 @@ interface DispatchOneAttemptInput {
    * was reached while the turn waited; the slot is then released as not run and the entry is written `stopped`. Absent = no check.
    */
   readonly refuseAfterAcquire?: () => void;
+  /** `build.parallel.overlapReview`: this attempt is the early review of the part with this letter (see `RunDispatchDeps.partReview`). */
+  readonly partReviewLetter?: string;
+  /** `build.parallel.overlapReview`: the paragraph the combined review is told about the parts already reviewed (see `RunDispatchDeps.combinedReviewNote`). */
+  readonly combinedReviewNote?: string;
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
@@ -678,7 +700,9 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     },
     testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
     suiteResult: input.suiteResult,
-    combinedWork: config.reviewer_only === true,
+    combinedWork: config.reviewer_only === true && input.partReviewLetter === undefined,
+    ...(input.partReviewLetter !== undefined ? { partReviewLetter: input.partReviewLetter } : {}),
+    ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     runId: config.run_id,
     assignment: { sole, partSplit: input.specPartSplit },
     nextPhaseShape: { parts: config.next_phase_single_part === true ? 1 : 2, requireFiles: config.next_phase_files_required === true },
@@ -699,7 +723,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     monitor: { stallMs: limits.stallMs, pollMs: limits.pollMs },
     babyPrdPath: config.baby_prd_path,
     contextPath: config.context_path,
-    expectedArtifactPath: slot.archetype === "reviewer" ? input.nextArtifactPath : null,
+    // An early review of one part writes no next-phase spec: the combined review does.
+    expectedArtifactPath: slot.archetype === "reviewer" && input.partReviewLetter === undefined ? input.nextArtifactPath : null,
     // [DET] PHASE_10_SPEC.md §6.2: `chat_log_id ?? run_id` under `run`; a `drive` unconditionally
     // sets `chat_log_id` to its own `driver_run_id` so a whole multi-phase drive lands in one file.
     chatLogId: config.chat_log_id ?? config.run_id,
@@ -892,7 +917,7 @@ export async function runDispatch(config: RunConfig, deps?: RunDispatchDeps): Pr
     if (config.builder_only === true) {
       return { ok: false, exitCode: ExitCode.USAGE, turns: [], halt: null, problems: ["A run cannot be reviewer_only and builder_only at once. Nothing was run."], warnings: [] };
     }
-    if (deps?.combineSeed === undefined) {
+    if (deps?.combineSeed === undefined && deps?.partReview === undefined) {
       throw new InternalError(
         `Phase ${String(config.phase)} is a combined review (reviewer_only), but it has no verified combine record to review against. Nothing was run.`,
         { phase: config.phase, runId: config.run_id },
@@ -978,9 +1003,10 @@ async function runTurnLoop(
   warnings.push(...(await kiroRunWarnings(plan.map((t) => t.provider), config.repo_dir, homedir())));
   let attemptCounter = 0;
   // A combined review starts from its combine record: the reviewer's prev record, and the base its diff starts from. Null for every other run.
-  const combineSeed: VerifiedCombineRecord | null = config.reviewer_only === true ? (deps?.combineSeed ?? null) : null;
+  // An early review of one part (`build.parallel.overlapReview`) starts the same way, from the part's last builder record, with the diff from the part's base.
+  const combineSeed: VerifiedCombineRecord | VerifiedPartRecord | null = config.reviewer_only === true ? (deps?.combineSeed ?? deps?.partReview?.seed ?? null) : null;
   let prevRecord: HandoffRecord | null = combineSeed;
-  let firstTurnHeadBefore: string | null = combineSeed?.repo.head_before ?? null;
+  let firstTurnHeadBefore: string | null = deps?.combineSeed === undefined && deps?.partReview !== undefined && combineSeed !== null ? deps.partReview.base : (combineSeed?.repo.head_before ?? null);
   const gate = deps?.suiteGate;
   const tokenCap = deps?.maxRunTokens;
   const scheduler = deps?.scheduler;
@@ -1452,6 +1478,8 @@ async function runTurnLoop(
         ...(tokenCap !== undefined ? { tokenWarnings: warnings, refuseAfterAcquire: () => refuseIfCapReached(index) } : {}),
         ...(deps?.partLabel !== undefined ? { partName: deps.partLabel.name } : {}),
         ...(builderPart !== undefined ? { part: builderPart } : {}),
+        ...(deps?.partReview !== undefined ? { partReviewLetter: deps.partReview.letter } : {}),
+        ...(deps?.combinedReviewNote !== undefined && combineSeed !== null ? { combinedReviewNote: deps.combinedReviewNote } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
