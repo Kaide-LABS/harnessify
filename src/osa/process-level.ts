@@ -98,11 +98,38 @@ export const BUILT_IN_RISKY_PATHS = [
   "src/domain/osa-config.ts",
 ] as const;
 
+/**
+ * The short hard list: light is refused for these even in `warn` mode (unless acknowledged with `--accept-light-risk`). Secrets and credentials
+ * paths, data-migration paths, and CI or release configuration. `level.hardPaths` can only add to it.
+ */
+export const HARD_PATHS: Readonly<Record<"secrets" | "migration" | "ci", readonly string[]>> = {
+  secrets: ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/id_rsa*", "**/secret*/**", "**/secrets*", "**/credential*/**", "**/credentials*"],
+  migration: ["**/migrations/**", "**/migration/**", "**/*.sql"],
+  ci: [".github/**", ".gitlab-ci.yml", ".circleci/**", "azure-pipelines.yml", "Jenkinsfile", "**/release*.yml", "**/release*.yaml"],
+};
+
+/** Phrases in the request that name a destructive git operation or a data migration. `level.hardKeywords` can only add to them. */
+export const HARD_KEYWORDS = ["force push", "rewrite history", "rewrite git history", "git reset --hard", "drop table", "data migration", "migrate the database", "migrate existing data"] as const;
+
+/** The score at which evidence of risk makes the classifier choose full. Keywords alone can never reach it (see {@link KEYWORD_WEIGHT_CAP}). */
+export const LIGHT_RISK_THRESHOLD = 3;
+/** What each kind of evidence adds to the score. A declared path in a risky area is the strongest; keywords only add weight. */
+export const RISK_WEIGHTS = { riskyPath: 3, escapesRepo: 5, assessmentAreas: 2, areaAssumption: 2, sizeLarge: 1, sizeVeryLarge: 2, noTests: 1, keyword: 0.5 } as const;
+export const KEYWORD_WEIGHT_CAP = 1.5;
+/** Declared-path counts above which the size of the change adds to the score. */
+export const SIZE_LARGE_PATHS = 5;
+export const SIZE_VERY_LARGE_PATHS = 12;
+
 /** A request that asks for the full or risky process in so many words. */
 const FULL_PROCESS_REQUEST = /\b(full process|full level|risky process|heavy process)\b/i;
 
 /** Signals whose presence makes light for this work "flagged": light then needs an acknowledgement. */
-const FLAGGED_SIGNAL_IDS = new Set(["risky_assumption", "risk_keyword", "risky_path", "path_escapes_repo", "assessment_risky_areas"]);
+const FLAGGED_SIGNAL_IDS = new Set(["risky_assumption", "risk_keyword", "risky_path", "path_escapes_repo", "assessment_risky_areas", "risk_score", "hard_secrets", "hard_migration", "hard_ci", "hard_destructive"]);
+
+/** True for the signal ids of the hard list. */
+export function isHardSignal(id: string): boolean {
+  return id.startsWith("hard_");
+}
 
 export const ProcessSignalSchema = z.strictObject({
   id: z.string().min(1),
@@ -118,6 +145,11 @@ export interface ClassifyInput {
   readonly limits: LightLimits;
   /** Path matching case: default is case-insensitive on Windows only. */
   readonly caseInsensitive?: boolean;
+  /** Extra hard-list path globs and phrases (`level.hardPaths`, `level.hardKeywords`). */
+  readonly hardPaths?: readonly string[];
+  readonly hardKeywords?: readonly string[];
+  /** Whether tests exist for the area the declared paths touch: all of it, some of it, none, or not known (nothing is added to the score when not known). */
+  readonly testEvidence?: "all" | "some" | "none" | "unknown";
 }
 
 export interface Classification {
@@ -125,6 +157,9 @@ export interface Classification {
   /** The reasons: the failing checks when full, the evidence when light. */
   readonly reasons: readonly string[];
   readonly signals: readonly ProcessSignal[];
+  /** The evidence score, and each piece of evidence in plain words (the "risk reasons" shown at the confirmation). Empty when there is none. */
+  readonly riskScore?: number;
+  readonly riskFactors?: readonly string[];
 }
 
 function escapeRegExp(text: string): string {
@@ -177,7 +212,18 @@ export function riskyKeywordsIn(text: string): string[] {
   return KEYWORD_RES.filter((k) => k.re.test(text)).map((k) => k.kw);
 }
 
-/** Decides light or full from the PRD, intake's assessment and the risky path list. Pure: no I/O, no model call. */
+/** The hard-list phrases that appear in `text`. Pure. */
+function hardKeywordsIn(text: string, extra: readonly string[]): string[] {
+  return [...HARD_KEYWORDS, ...extra].filter((kw) => new RegExp(`(?<![a-z0-9])${escapeRegExp(kw)}(?![a-z0-9])`, "i").test(text));
+}
+
+/**
+ * Decides light or full from the PRD, intake's assessment and the risky path list. Pure: no I/O, no model call.
+ *
+ * Risk is scored from evidence (declared paths against the risky-area map, the size of the change, whether tests exist for the touched area, intake's
+ * own risky areas, and assumptions flagged as touching a risky area); keyword hits only add a little weight and can never reach the threshold alone.
+ * Items on the hard list always choose full.
+ */
 export function classifyProcessLevel(input: ClassifyInput): Classification {
   const { prd, assessment: a, limits } = input;
   const caseInsensitive = input.caseInsensitive ?? process.platform === "win32";
@@ -189,6 +235,8 @@ export function classifyProcessLevel(input: ClassifyInput): Classification {
   const prove = (id: string, detail: string): void => {
     evidence.push({ id, points: "light", detail });
   };
+  // Risk evidence: [signal id, plain reason, weight]. Turned into failing signals only when the score reaches the threshold.
+  const risk: { id: string; detail: string; weight: number }[] = [];
 
   if (a === null) {
     fail("no_assessment", "no intake assessment");
@@ -197,41 +245,70 @@ export function classifyProcessLevel(input: ClassifyInput): Classification {
     else prove("assessment_small_reversible", "the intake assessment shows a small change that is easy to reverse");
     if (!a.smallSize) fail("assessment_not_small", "the intake assessment did not show a small change");
     if (!a.easyToReverse) fail("assessment_not_reversible", "the intake assessment did not show that the change is easy to reverse");
-    if (a.riskyAreas.length > 0) fail("assessment_risky_areas", "the intake assessment names a risky area");
+    if (a.riskyAreas.length > 0) risk.push({ id: "assessment_risky_areas", detail: "the intake assessment names a risky area", weight: RISK_WEIGHTS.assessmentAreas });
     if (a.declaredPaths.length === 0) fail("assessment_no_paths", "the intake assessment declares no files");
   }
 
-  if (prd.assumptions.some((x) => x.risk === "risky")) fail("risky_assumption", "the PRD has a risky assumption");
+  // Only an assumption flagged as touching a risky area counts; the plain `risky` tag means "look at this", not "this touches a risky area".
+  if (prd.assumptions.some((x) => x.riskyArea === true)) risk.push({ id: "risky_assumption", detail: "an assumption in the plan touches a risky area", weight: RISK_WEIGHTS.areaAssumption });
   if (prd.scope !== "narrow") fail("scope_broad", "the request is broad");
   else prove("narrow_request", `the request is narrow: ${String(prd.acceptanceCriteria.length)} acceptance criteria, ${String(prd.inScope.length)} in-scope lines`);
   if (prd.acceptanceCriteria.length > limits.maxCriteria) fail("too_many_criteria", `more than ${String(limits.maxCriteria)} acceptance criteria`);
   if (prd.inScope.length > limits.maxInScope) fail("too_many_in_scope", `more than ${String(limits.maxInScope)} in-scope lines`);
 
-  const keywords = riskyKeywordsIn([...prd.tldr, ...prd.inScope, ...prd.acceptanceCriteria, ...prd.constraints].join("\n"));
-  if (keywords.length > 0) fail("risk_keyword", `a risky-area keyword appears in the PRD ("${keywords[0] as string}")`);
+  const prdText = [...prd.tldr, ...prd.inScope, ...prd.acceptanceCriteria, ...prd.constraints].join("\n");
+  const keywords = riskyKeywordsIn(prdText);
+  if (keywords.length > 0) {
+    risk.push({ id: "risk_keyword", detail: `a risky-area keyword appears in the PRD ("${keywords[0] as string}")`, weight: Math.min(KEYWORD_WEIGHT_CAP, keywords.length * RISK_WEIGHTS.keyword) });
+  }
   if (prd.constraints.some((c) => FULL_PROCESS_REQUEST.test(c))) fail("constraint_full_process", "a constraint asks for the full or risky process");
+
+  const hardKeywords = hardKeywordsIn(prdText, input.hardKeywords ?? []);
+  if (hardKeywords.length > 0) fail("hard_destructive", `the request names a destructive or data-migrating operation ("${hardKeywords[0] as string}")`);
 
   if (a !== null) {
     const patterns = [...BUILT_IN_RISKY_PATHS, ...input.riskyPaths];
+    const extraHard = input.hardPaths ?? [];
     let outside = 0;
+    let riskyPaths = 0;
     for (const path of a.declaredPaths) {
       if (escapesRepo(path)) {
-        fail("path_escapes_repo", "a declared path leaves the repository");
+        risk.push({ id: "path_escapes_repo", detail: "a declared path leaves the repository", weight: RISK_WEIGHTS.escapesRepo });
+        continue;
+      }
+      const hard = matchRiskyPath(path, HARD_PATHS.secrets, caseInsensitive) !== null ? "hard_secrets"
+        : matchRiskyPath(path, HARD_PATHS.migration, caseInsensitive) !== null ? "hard_migration"
+        : matchRiskyPath(path, HARD_PATHS.ci, caseInsensitive) !== null ? "hard_ci"
+        : matchRiskyPath(path, extraHard, caseInsensitive) !== null ? "hard_secrets"
+        : null;
+      if (hard !== null) {
+        fail(hard, hard === "hard_secrets" ? "a declared path holds secrets or credentials (or is on the configured hard list)" : hard === "hard_migration" ? "a declared path is a data migration" : "a declared path is CI or release configuration");
       } else if (matchRiskyPath(path, patterns, caseInsensitive) !== null) {
-        fail("risky_path", "a declared path is in a risky area");
+        riskyPaths += 1;
       } else {
         outside += 1;
       }
     }
+    if (riskyPaths > 0) risk.push({ id: "risky_path", detail: riskyPaths === 1 ? "a declared path is in a risky area" : `${String(riskyPaths)} declared paths are in risky areas`, weight: RISK_WEIGHTS.riskyPath });
+    if (a.declaredPaths.length > SIZE_VERY_LARGE_PATHS) risk.push({ id: "size", detail: `the change touches ${String(a.declaredPaths.length)} declared paths`, weight: RISK_WEIGHTS.sizeVeryLarge });
+    else if (a.declaredPaths.length > SIZE_LARGE_PATHS) risk.push({ id: "size", detail: `the change touches ${String(a.declaredPaths.length)} declared paths`, weight: RISK_WEIGHTS.sizeLarge });
+    if (input.testEvidence === "none" && a.declaredPaths.length > 0) risk.push({ id: "no_tests", detail: "no tests were found for the area the change touches", weight: RISK_WEIGHTS.noTests });
     if (a.declaredPaths.length > 0 && outside === a.declaredPaths.length) {
       prove("paths_outside_risk", `${String(outside)} declared file path(s), none in a risky area`);
     }
   }
 
+  const score = risk.reduce((sum, r) => sum + r.weight, 0);
+  if (score >= LIGHT_RISK_THRESHOLD) {
+    // The evidence is strong enough to choose full: each piece becomes a failing signal (keyed by its own id, so an acknowledgement names what it accepts).
+    for (const r of risk) fail(r.id, r.detail);
+    fail("risk_score", `the risk evidence adds up to ${String(score)} (threshold ${String(LIGHT_RISK_THRESHOLD)})`);
+  }
+
   const level: ProcessLevel = failed.length === 0 ? "light" : "full";
   const signals = level === "light" ? evidence : failed;
   const reasons = [...new Set(signals.map((s) => s.detail))];
-  return { level, reasons, signals };
+  return { level, reasons, signals, riskScore: score, riskFactors: [...new Set(risk.map((r) => r.detail))] };
 }
 
 /** A request for a level from the flag, config and the caller, with the acknowledgement that caller can give. */
@@ -241,35 +318,62 @@ export interface LevelRequest {
   /** `process.level` from the config. */
   readonly config: "auto" | ProcessLevel;
   readonly acceptLightRisk: boolean;
-  readonly acknowledgedBy: "flag" | "mcp";
+  /** `plan`: the person approved the plan that showed the risk reasons (the default in `warn` mode and for the single confirmation). */
+  readonly acknowledgedBy: "flag" | "mcp" | "plan";
+  /** `level.lightRisk`. Absent = `warn`. */
+  readonly lightRisk?: "warn" | "refuse";
 }
 
 export type LevelDecision =
-  | { readonly ok: true; readonly level: ProcessLevel; readonly source: "classifier" | "config" | "flag"; readonly acknowledgement: { readonly by: "flag" | "mcp"; readonly signals: readonly string[] } | null }
-  | { readonly ok: false; readonly message: string; readonly flagged: readonly string[] };
+  | {
+      readonly ok: true;
+      readonly level: ProcessLevel;
+      readonly source: "classifier" | "config" | "flag";
+      readonly acknowledgement: { readonly by: "flag" | "mcp" | "plan"; readonly signals: readonly string[] } | null;
+      /** Risk reasons the person is shown at the confirmation (light chosen over, or despite, evidence of risk). Empty when there are none. */
+      readonly riskNotes: readonly string[];
+    }
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly flagged: readonly string[];
+      /** True when the refusal is from the hard list (or `level.lightRisk: "refuse"`), the plan is kept, and one confirmation continues it. */
+      readonly hard: boolean;
+      readonly riskNotes: readonly string[];
+    };
 
 /**
- * Picks the level in force. Light over a classified full that carries a flagged signal needs an acknowledgement, otherwise the decision is
- * refused (before research, with nothing recorded as light). Full needs nothing. Pure.
+ * Picks the level in force. With `level.lightRisk: "warn"` (default) light over a classified full proceeds with the risk reasons attached, and approving the
+ * plan accepts them; only the hard list is refused. With `"refuse"`, any flagged signal refuses light unless acknowledged. A refusal carries what a
+ * caller needs to keep the plan and ask once. Full needs nothing. Pure.
  */
 export function decideProcessLevel(classification: Classification, request: LevelRequest): LevelDecision {
   const requested = request.flag ?? (request.config === "auto" ? null : request.config);
   const source = request.flag !== null ? "flag" : requested !== null ? "config" : "classifier";
   const level: ProcessLevel = requested ?? classification.level;
+  const notes = [...new Set([...(classification.riskFactors ?? [])])];
   if (level !== "light" || classification.level === "light") {
-    return { ok: true, level, source, acknowledgement: null };
+    return { ok: true, level, source, acknowledgement: null, riskNotes: level === "light" ? notes : [] };
   }
   const flaggedSignals = classification.signals.filter((s) => s.points === "full" && FLAGGED_SIGNAL_IDS.has(s.id));
-  if (flaggedSignals.length === 0) return { ok: true, level, source, acknowledgement: null };
+  if (flaggedSignals.length === 0) return { ok: true, level, source, acknowledgement: null, riskNotes: notes };
   const flagged = flaggedSignals.map((s) => s.id);
-  if (!request.acceptLightRisk) {
+  const reasons = [...new Set(flaggedSignals.map((s) => s.detail))];
+  const mode = request.lightRisk ?? "warn";
+  const hardSignals = flaggedSignals.filter((s) => isHardSignal(s.id));
+  const refused = mode === "refuse" || hardSignals.length > 0;
+  if (refused && !request.acceptLightRisk) {
+    const which = mode === "refuse" && hardSignals.length === 0 ? "flagged as risky" : "on the hard list (secrets or credentials, destructive git or data migrations, CI or release configuration)";
     return {
       ok: false,
       flagged,
-      message: `Light is refused for this work because it is flagged as risky: ${[...new Set(flaggedSignals.map((s) => s.detail))].join("; ")}. Choose full, or acknowledge the risk with --accept-light-risk (with --level light).`,
+      hard: true,
+      riskNotes: reasons,
+      message: `Light is refused for this work because it is ${which}: ${reasons.join("; ")}. The plan is kept. Continue it as full, or confirm once to accept the risk (--accept-light-risk with --level light).`,
     };
   }
-  return { ok: true, level, source, acknowledgement: { by: request.acknowledgedBy, signals: flagged } };
+  // Warn mode, or an explicit acknowledgement: light proceeds. An explicit flag is recorded as such; approving the plan accepts a warning.
+  return { ok: true, level, source, acknowledgement: { by: request.acceptLightRisk ? request.acknowledgedBy : "plan", signals: flagged }, riskNotes: reasons };
 }
 
 /** The decision record: `.osa/runs/<run-id>/process-level.json`. */
@@ -281,7 +385,11 @@ export const ProcessLevelRecord = z.strictObject({
   source: z.enum(["classifier", "config", "flag", "gate"]),
   reasons: z.array(z.string()),
   signals: z.array(ProcessSignalSchema),
-  acknowledgement: z.strictObject({ at: z.string().min(1), by: z.enum(["flag", "gate", "mcp"]), signals: z.array(z.string()) }).nullable(),
+  acknowledgement: z.strictObject({ at: z.string().min(1), by: z.enum(["flag", "gate", "mcp", "plan"]), signals: z.array(z.string()) }).nullable(),
+  /** The risk reasons shown at the plan confirmation (the evidence behind a light run over flagged work). Optional: absent on older records. */
+  risk_notes: z.array(z.string()).optional(),
+  /** Set when light was asked for and refused: the plan is kept, the level is full, and one confirmation (the acknowledgement) continues it as light. */
+  light_refused: z.strictObject({ message: z.string().min(1), hard: z.boolean() }).optional(),
   limits: LightLimitsSchema.nullable(),
   /**
    * The intake's declared paths, the files a light build may touch. Optional: absent on records written before the risky-area check (Phase 5),
@@ -305,8 +413,10 @@ export function buildProcessLevelRecord(input: {
   readonly limits: LightLimits;
   readonly declaredPaths?: readonly string[];
   readonly decidedAt: string;
+  /** Light was asked for and refused: the record is full and keeps the refusal, so a later confirmation can switch it to light. */
+  readonly refusal?: { readonly message: string; readonly hard: boolean; readonly riskNotes: readonly string[] };
 }): ProcessLevelRecord {
-  const { runId, classification, decision, limits, declaredPaths, decidedAt } = input;
+  const { runId, classification, decision, limits, declaredPaths, decidedAt, refusal } = input;
   const light = decision.level === "light";
   return {
     schema_version: 1,
@@ -319,6 +429,8 @@ export function buildProcessLevelRecord(input: {
     acknowledgement: decision.acknowledgement === null ? null : { at: decidedAt, by: decision.acknowledgement.by, signals: [...decision.acknowledgement.signals] },
     limits: light ? { ...limits } : null,
     ...(declaredPaths !== undefined ? { declared_paths: [...declaredPaths] } : {}),
+    ...(decision.riskNotes.length > 0 ? { risk_notes: [...decision.riskNotes] } : refusal !== undefined ? { risk_notes: [...refusal.riskNotes] } : {}),
+    ...(refusal !== undefined ? { light_refused: { message: refusal.message, hard: refusal.hard } } : {}),
     decided_at: decidedAt,
   };
 }
@@ -329,14 +441,18 @@ export function buildProcessLevelRecord(input: {
  */
 export function switchLevelAtGate(
   record: ProcessLevelRecord,
-  request: { readonly level: ProcessLevel; readonly acceptLightRisk: boolean; readonly at: string; readonly limits: LightLimits },
+  request: { readonly level: ProcessLevel; readonly acceptLightRisk: boolean; readonly at: string; readonly limits: LightLimits; readonly lightRisk?: "warn" | "refuse" },
 ): { readonly ok: true; readonly record: ProcessLevelRecord } | { readonly ok: false; readonly message: string } {
-  if (request.level === "full") return { ok: true, record: { ...record, level: "full", source: "gate", limits: null } };
-  const classification: Classification = { level: record.classified, reasons: record.reasons, signals: record.signals };
-  const decision = decideProcessLevel(classification, { flag: "light", config: "auto", acceptLightRisk: request.acceptLightRisk, acknowledgedBy: "mcp" });
+  if (request.level === "full") {
+    const { light_refused: _refused, ...kept } = record;
+    return { ok: true, record: { ...kept, level: "full", source: "gate", limits: null } };
+  }
+  const classification: Classification = { level: record.classified, reasons: record.reasons, signals: record.signals, riskFactors: record.risk_notes ?? [] };
+  const decision = decideProcessLevel(classification, { flag: "light", config: "auto", acceptLightRisk: request.acceptLightRisk, acknowledgedBy: "mcp", ...(request.lightRisk !== undefined ? { lightRisk: request.lightRisk } : {}) });
   if (!decision.ok) return { ok: false, message: decision.message };
   const acknowledgement = decision.acknowledgement === null ? null : { at: request.at, by: decision.acknowledgement.by, signals: [...decision.acknowledgement.signals] };
-  return { ok: true, record: { ...record, level: "light", source: "gate", limits: { ...request.limits }, acknowledgement } };
+  const { light_refused: _refused, ...kept } = record;
+  return { ok: true, record: { ...kept, level: "light", source: "gate", limits: { ...request.limits }, acknowledgement, ...(decision.riskNotes.length > 0 ? { risk_notes: [...decision.riskNotes] } : {}) } };
 }
 
 export function processLevelPath(repoDir: string, runId: string): string {
@@ -388,12 +504,22 @@ const SOURCE_TEXT: Record<ProcessLevelRecord["source"], string> = {
 
 /** The lines shown to the person: the level and source, up to five reasons, and the acknowledgement when one was given. Pure. */
 export function describeProcessLevel(record: ProcessLevelRecord): { readonly summary: string; readonly reasons: readonly string[]; readonly acknowledgement: string | null } {
-  const acknowledgement = record.acknowledgement === null ? null : `light for flagged work, acknowledged and recorded (${record.acknowledgement.by}; ${record.acknowledgement.signals.join(", ")})`;
+  const acknowledgement = record.acknowledgement === null ? null : record.acknowledgement.by === "plan" ? `light for flagged work; approving the plan accepts the risk (${record.acknowledgement.signals.join(", ")})` : `light for flagged work, acknowledged and recorded (${record.acknowledgement.by}; ${record.acknowledgement.signals.join(", ")})`;
   return {
     summary: `${record.level} (${SOURCE_TEXT[record.source]})`,
     reasons: record.reasons.slice(0, 5),
     acknowledgement,
   };
+}
+
+/** The risk reasons shown at the single confirmation, and what approving does. Empty when there are none. Pure. */
+export function riskNoteLines(record: ProcessLevelRecord): string[] {
+  const notes = record.risk_notes ?? [];
+  if (record.light_refused !== undefined) {
+    return [`**Light was not started:** ${record.light_refused.message}`, ...notes.map((n) => `  - ${n}`)];
+  }
+  if (record.level !== "light" || notes.length === 0) return [];
+  return ["**Risk to confirm (a light run, so approving this plan accepts it):**", ...notes.map((n) => `  - ${n}`)];
 }
 
 /** The approval TL;DR lines for the process level. A run with no record is shown as full. Pure. */
@@ -404,6 +530,7 @@ export function processLevelTldrLines(record: ProcessLevelRecord | null): string
     `**Process level:** ${described.summary}`,
     ...described.reasons.map((reason) => `  - ${reason}`),
     ...(described.acknowledgement !== null ? [`**Acknowledgement:** ${described.acknowledgement}`] : []),
+    ...riskNoteLines(record),
   ];
 }
 

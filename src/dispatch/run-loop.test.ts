@@ -1927,7 +1927,7 @@ test("runDispatch with a suite gate: a failing suite gets exactly one fix turn, 
   }
 });
 
-test("runDispatch with a suite gate: a suite that still fails after the fix turn stops as TESTS_NOT_PASSED with no reviewer turn", async () => {
+test("runDispatch with a suite gate: a suite that still fails after the fix turn is still reviewed (SS1), and the phase ends as TESTS_NOT_PASSED", async () => {
   const dir = await freshRepoWithSpec();
   try {
     const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
@@ -1955,6 +1955,17 @@ test("runDispatch with a suite gate: a suite that still fails after the fix turn
             artifactsWritten: [{ path: "bar.txt", sha256: "a".repeat(64) }],
           }),
         );
+      } else if (step === 3) {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "reviewer");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 3, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "fix.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
       } else {
         await commitFile(dir, "fix.txt", "still broken\n", "fix");
         await writeHandoffRecord(
@@ -1968,16 +1979,25 @@ test("runDispatch with a suite gate: a suite that still fails after the fix turn
       return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
     };
 
-    const { gate } = scriptedGate({ before_review: [failed("b".repeat(40))], acceptance: [failed("b".repeat(40))] });
+    const failing: SuiteVerdict = { ...(failed("b".repeat(40)) as Extract<SuiteVerdict, { kind: "not_passed" }>), failedTests: ["parses empty input", "counts words"], newFailures: ["counts words"], rerunNote: "Only the failed tests were run again and they failed again." };
+    const { gate, points } = scriptedGate({ before_review: [failing], acceptance: [failing] });
     const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
 
     assert.equal(result.ok, false);
     assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
     assert.equal(result.exitCode, 26);
-    assert.equal(claude.seenRequests.length, 1, "no reviewer turn is dispatched");
+    assert.equal(claude.seenRequests.length, 2, "the reviewer turn is dispatched after the fix turn, with the failure told to it");
     assert.equal(codex.seenRequests.length, 2, "one fix turn only");
-    assert.ok(result.problems[0]?.includes("did not pass at bbbbbbbbbbbb (failed, pre-existing)"));
-    assert.deepEqual(result.tests, { state: "not_passed", commit: "b".repeat(40), reason: "failed (pre-existing)" });
+    const reviewerPrompt = claude.seenRequests[1]?.prompt ?? "";
+    assert.match(reviewerPrompt, /it did NOT pass, even after one fix attempt/);
+    assert.match(reviewerPrompt, /Failing tests \(2\): "parses empty input", "counts words"/);
+    assert.match(reviewerPrompt, /Not failing in the baseline run \(new\): "counts words"/);
+    assert.match(reviewerPrompt, /treat the tests as NOT verified/);
+    assert.deepEqual(points, ["before_review", "before_review", "acceptance"]);
+    assert.equal(result.turns.some((t) => t.archetype === "reviewer" && t.status === "completed"), true, "the review is recorded");
+    assert.ok(result.problems[0]?.includes("did not pass at bbbbbbbbbbbb (failed, pre-existing; new failing test(s): counts words)"));
+    assert.ok(result.problems[0]?.includes("The reviewer still reviewed the work"));
+    assert.deepEqual(result.tests, { state: "not_passed", commit: "b".repeat(40), reason: "failed (pre-existing; new: counts words)" });
   } finally {
     await cleanup(dir);
   }
@@ -2092,7 +2112,7 @@ test("runDispatch without a suite gate: no suite paragraph reaches the reviewer 
   }
 });
 
-test("runDispatch with a suite gate: a failing suite gets no fix turn when the last executor slot already used its continuity retry", async () => {
+test("runDispatch with a suite gate: a failing suite gets no fix turn when the last executor slot already used its continuity retry, and is still reviewed", async () => {
   const dir = await freshRepoWithSpec();
   try {
     const config = baseConfig(dir);
@@ -2118,6 +2138,17 @@ test("runDispatch with a suite gate: a failing suite gets no fix turn when the l
           handoffPath(dir, RUN_ID, 1, 1, "executor", "codex-cli"),
           draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "foo.txt", sha256: "a".repeat(64) }] }),
         );
+      } else if (step === 3) {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "reviewer");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 3, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
       } else {
         await commitFiles(dir, { "foo.txt": "v1\n", "bar.txt": "v1\n" }, "turn1 retry (good)");
         await writeHandoffRecord(
@@ -2136,9 +2167,10 @@ test("runDispatch with a suite gate: a failing suite gets no fix turn when the l
 
     assert.equal(result.ok, false);
     assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
-    assert.deepEqual(points, ["before_review"]);
+    assert.deepEqual(points, ["before_review", "acceptance"]);
     assert.equal(codex.seenRequests.length, 2, "the original attempt and its continuity retry only; no fix turn");
-    assert.equal(claude.seenRequests.length, 1, "no reviewer turn");
+    assert.equal(claude.seenRequests.length, 2, "the reviewer turn still runs and is told the suite failed");
+    assert.match(claude.seenRequests[1]?.prompt ?? "", /it did NOT pass/);
     const ledger = await readTurnLedger(dir, RUN_ID);
     assert.equal(ledger?.entries.some((entry) => entry.purpose === "fix"), false);
   } finally {
@@ -2218,7 +2250,7 @@ test("runDispatch with a suite gate: a cancel during the suite run is not a pass
   }
 });
 
-test("runDispatch with a suite gate: a slot whose continuity retry is already spent in the ledger gets no fix turn", async () => {
+test("runDispatch with a suite gate: a slot whose continuity retry is already spent in the ledger gets no fix turn and is still reviewed", async () => {
   const dir = await freshRepoWithSpec();
   try {
     const config = baseConfig(dir, { turn_timeout_ms: 60_000 });
@@ -2255,6 +2287,17 @@ test("runDispatch with a suite gate: a slot whose continuity retry is already sp
           handoffPath(dir, RUN_ID, 1, 0, "executor", "claude-code"),
           draft({ artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec], artifactsWritten: [{ path: "foo.txt", sha256: "a".repeat(64) }] }),
         );
+      } else if (step === 2) {
+        await commitFile(dir, "PHASE_2_SPEC.md", "phase 2 spec content\n", "reviewer");
+        const nextSpecSha256 = await sha256File(`${dir}/PHASE_2_SPEC.md`);
+        await writeHandoffRecord(
+          handoffPath(dir, RUN_ID, 1, 2, "reviewer", "claude-code"),
+          draft({
+            role: "reviewer",
+            artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec, { path: "bar.txt", sha256: "a".repeat(64) }],
+            artifactsWritten: [{ path: "PHASE_2_SPEC.md", sha256: nextSpecSha256 }],
+          }),
+        );
       } else {
         await commitFile(dir, "bar.txt", "v1\n", "turn1");
         await writeHandoffRecord(
@@ -2268,13 +2311,14 @@ test("runDispatch with a suite gate: a slot whose continuity retry is already sp
       return { exitCode: 0, signal: null, stdout: "", stderr: "", durationMs: 1, timedOut: false };
     };
 
-    const { gate, points } = scriptedGate({ before_review: [failed("b".repeat(40))], acceptance: [] });
+    const { gate, points } = scriptedGate({ before_review: [failed("b".repeat(40))], acceptance: [failed("b".repeat(40))] });
     const result = await runDispatch(config, { adapters, runProcessFn, preflightFn: fakeHealthyPreflight, suiteGate: gate });
 
     assert.equal(result.ok, false);
     assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
-    assert.deepEqual(points, ["before_review"]);
+    assert.deepEqual(points, ["before_review", "acceptance"]);
     assert.equal(codex.seenRequests.length, 1, "no fix turn: the slot already spent its continuity retry in the ledger");
+    assert.equal(claude.seenRequests.length, 2, "the reviewer turn ran");
   } finally {
     await cleanup(dir);
   }
@@ -2547,7 +2591,7 @@ test("runDispatch reviewer_only: a failing suite gets one fix turn on the execut
   }
 });
 
-test("runDispatch reviewer_only: a suite that still fails after the one fix turn stops with no reviewer turn", async () => {
+test("runDispatch reviewer_only: a suite that still fails after the one fix turn is still reviewed, then stops as not passed", async () => {
   const dir = await freshRepoWithSpec();
   try {
     const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
@@ -2557,8 +2601,9 @@ test("runDispatch reviewer_only: a suite that still fails after the one fix turn
     const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
     const claude = new RecordingFakeAdapter("claude-code");
     const codex = new RecordingFakeAdapter("codex-cli");
-    const { runProcessFn } = scriptedSteps([() => fixWrites(dir, artifacts, [combined])]);
-    const { gate, points } = scriptedGate({ before_review: [failed(seed.repo.head_after)], acceptance: [] });
+    const fixRef: FileRef = { path: "fix.txt", sha256: "0".repeat(64) };
+    const { runProcessFn } = scriptedSteps([() => fixWrites(dir, artifacts, [combined]), () => reviewerWrites(dir, artifacts, [combined, fixRef], 1, 1)]);
+    const { gate, points } = scriptedGate({ before_review: [failed(seed.repo.head_after)], acceptance: [failed(seed.repo.head_after)] });
 
     const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
       adapters: { "claude-code": claude, "codex-cli": codex },
@@ -2570,9 +2615,10 @@ test("runDispatch reviewer_only: a suite that still fails after the one fix turn
 
     assert.equal(result.ok, false);
     assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
-    assert.deepEqual(points, ["before_review", "before_review"]);
+    assert.deepEqual(points, ["before_review", "before_review", "acceptance"]);
     assert.equal(codex.seenRequests.length, 1);
-    assert.equal(claude.seenRequests.length, 0, "no reviewer turn");
+    assert.equal(claude.seenRequests.length, 1, "the combined review still ran and was told the suite failed");
+    assert.match(claude.seenRequests[0]?.prompt ?? "", /it did NOT pass/);
   } finally {
     await cleanup(dir);
   }

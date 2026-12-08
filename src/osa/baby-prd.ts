@@ -75,7 +75,7 @@ export function renderBabyPrd(prd: BabyPrd): string {
     ...(plan.priorArtQueries.length === 0 ? [`  - ${NONE}`] : plan.priorArtQueries.map((d) => `  - ${oneLine(d)}`)),
     "",
     "## Assumptions",
-    ...(prd.assumptions.length === 0 ? [`- ${NONE}`] : [...risky, ...defaulted, ...safe].map((a) => `- [${a.risk}] ${oneLine(a.text)}`)),
+    ...(prd.assumptions.length === 0 ? [`- ${NONE}`] : [...risky, ...defaulted, ...safe].map((a) => `- [${a.risk}${a.riskyArea === true ? " area" : ""}] ${oneLine(a.text)}`)),
     "",
     "## Recommended questions",
     ...(prd.recommendedQuestions.length === 0
@@ -198,13 +198,13 @@ export function parseBabyPrd(markdown: string): BabyPrd {
   const body = sectionsAt((top.get("Baby PRD") ?? []).join("\n"), "### ");
   const assumptions: Assumption[] = [];
   for (const item of listItems(top.get("Assumptions") ?? [])) {
-    const m = item.match(/^\[(risky|safe|defaulted)\]\s+(.*\S)$/i);
-    if (m?.[1] === undefined || m[2] === undefined) {
+    const m = item.match(/^\[(risky|safe|defaulted)( area)?\]\s+(.*\S)$/i);
+    if (m?.[1] === undefined || m[3] === undefined) {
       throw new IntakeError(`Assumption must start with [risky], [safe] or [defaulted]: "${item}"`);
     }
     const riskTag = m[1].toLowerCase();
     const risk = riskTag === "risky" ? "risky" : riskTag === "defaulted" ? "defaulted" : "safe";
-    assumptions.push({ risk, text: m[2] });
+    assumptions.push({ risk, text: m[3], ...(m[2] !== undefined ? { riskyArea: true } : {}) });
   }
   const recommendedQuestions: RecommendedQuestion[] = [];
   for (const item of listItems(top.get("Recommended questions") ?? [])) {
@@ -262,7 +262,7 @@ export function applyRiskBackstop(prd: BabyPrd): BackstopResult {
   const assumptions = prd.assumptions.map((a): Assumption => {
     if (a.risk === "safe" && RISK_SIGNALS.test(a.text)) {
       upgraded.push(a.text);
-      return { text: a.text, risk: "risky" };
+      return { ...a, risk: "risky" };
     }
     return a;
   });

@@ -26,7 +26,7 @@ export type MeasurementStage = (typeof MEASUREMENT_STAGES)[number];
 /** The `FailureKind` values from `src/dispatch/failure-kind.ts`. A ledger failure kind outside this list is stored as null. */
 export const KNOWN_FAILURE_KINDS = ["timeout", "stalled", "ceiling", "cli_missing", "auth", "network", "rate_limit", "malformed_output", "nonzero_exit"] as const;
 
-const RESULTS_THAT_NEED_A_COMMIT = ["passed", "failed", "timed_out", "cancelled"] as const;
+const RESULTS_THAT_NEED_A_COMMIT = ["passed", "flaky", "failed", "timed_out", "cancelled"] as const;
 const REPORT_SCOPES = ["targeted", "full", "unknown"] as const;
 const REPORT_RESULTS = ["passed", "failed", "unknown"] as const;
 

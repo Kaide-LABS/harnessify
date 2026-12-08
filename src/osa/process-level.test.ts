@@ -17,6 +17,9 @@ import { FAKE_SPEC_REPLY, samplePrd, scriptedTextCall, tempGitRepo } from "./fix
 import { parseIntakeReplyFull } from "./intake.ts";
 import {
   BUILT_IN_RISKY_PATHS,
+  KEYWORD_WEIGHT_CAP,
+  LIGHT_RISK_THRESHOLD,
+  RISK_WEIGHTS,
   buildProcessLevelRecord,
   capLightResearch,
   classifyProcessLevel,
@@ -27,6 +30,7 @@ import {
   processLevelPath,
   processLevelTldrLines,
   readProcessLevel,
+  switchLevelAtGate,
   writeProcessLevel,
 } from "./process-level.ts";
 import { runSpecStage } from "./spec.ts";
@@ -69,16 +73,14 @@ test("a prompt with no risk keywords and no assessment is full, and the absence 
 
 test("each single failing condition gives full with a reason that names it", () => {
   const cases: { label: string; id: string; prd?: Partial<BabyPrd>; assessment?: Partial<ProcessAssessment>; limits?: Partial<LightLimits> }[] = [
-    { label: "a risky assumption", id: "risky_assumption", prd: { assumptions: [{ text: "Keeps state between runs", risk: "risky" }] } },
     { label: "a broad scope", id: "scope_broad", prd: { scope: "broad" } },
     { label: "too many acceptance criteria", id: "too_many_criteria", limits: { maxCriteria: 1 } },
     { label: "too many in-scope lines", id: "too_many_in_scope", limits: { maxInScope: 1 } },
-    { label: "the keyword migration", id: "risk_keyword", prd: { acceptanceCriteria: ["Adds a migration for the new column."] } },
-    { label: "a declared path under migrations/", id: "risky_path", assessment: { declaredPaths: ["migrations/001.sql"] } },
+    { label: "a declared path under migrations/ (hard list)", id: "hard_migration", assessment: { declaredPaths: ["migrations/001.sql"] } },
+    { label: "a declared path in a risky area", id: "risky_path", assessment: { declaredPaths: ["src/osa/pipeline.ts"] } },
     { label: "a path with ..", id: "path_escapes_repo", assessment: { declaredPaths: ["src/../../outside.ts"] } },
     { label: "an assessment that says full", id: "assessment_full", assessment: { level: "full" } },
     { label: "an assessment light but not easy to reverse", id: "assessment_not_reversible", assessment: { easyToReverse: false } },
-    { label: "an assessment naming a risky area", id: "assessment_risky_areas", assessment: { riskyAreas: ["data"] } },
   ];
   for (const c of cases) {
     const result = classifyProcessLevel({
@@ -93,10 +95,64 @@ test("each single failing condition gives full with a reason that names it", () 
   }
 });
 
-test("assessment light and a PRD keyword present is disagreement and gives full", () => {
-  const c = classifyProcessLevel({ prd: prd({ inScope: ["Stores the login token in a file"] }), assessment: LIGHT, riskyPaths: [], limits: LIMITS });
-  assert.equal(c.level, "full");
-  assert.ok(signalIds(c).includes("risk_keyword"));
+test("a risk keyword alone only adds weight: the request stays light and the keyword is listed as a reason (MM2)", () => {
+  const c = classifyProcessLevel({ prd: prd({ inScope: ["Stores the login token in a file", "Resumes after a restart"] }), assessment: LIGHT, riskyPaths: [], limits: LIMITS });
+  assert.equal(c.level, "light");
+  assert.ok((c.riskScore ?? 0) > 0 && (c.riskScore ?? 0) < LIGHT_RISK_THRESHOLD);
+  assert.ok(c.riskFactors?.some((f) => /risky-area keyword/.test(f)));
+  const many = classifyProcessLevel({ prd: prd({ inScope: ["login password secret resume delete migration lock"] }), assessment: LIGHT, riskyPaths: [], limits: LIMITS });
+  assert.equal(many.level, "light", "however many keywords, they are capped below the threshold");
+  assert.ok((many.riskScore ?? 0) <= KEYWORD_WEIGHT_CAP);
+});
+
+test("the plain [risky] tag no longer counts; only an assumption flagged as touching a risky area adds weight (MM6)", () => {
+  const attention = classifyProcessLevel({ prd: prd({ assumptions: [{ text: "Keeps state between runs", risk: "risky" }] }), assessment: LIGHT, riskyPaths: [], limits: LIMITS });
+  assert.equal(attention.level, "light");
+  assert.equal(attention.riskScore, 0);
+  const area = classifyProcessLevel({ prd: prd({ assumptions: [{ text: "Writes the API key to a file", risk: "risky", riskyArea: true }] }), assessment: LIGHT, riskyPaths: [], limits: LIMITS });
+  assert.equal(area.level, "light", "one area flag alone is below the threshold");
+  assert.ok(area.riskFactors?.includes("an assumption in the plan touches a risky area"));
+});
+
+test("evidence adds up: a risky declared path, or an area assumption with the intake's own risky area, chooses full (MM2)", () => {
+  const path = classifyProcessLevel({ prd: prd(), assessment: { ...LIGHT, declaredPaths: ["src/osa/pipeline.ts"] }, riskyPaths: [], limits: LIMITS });
+  assert.equal(path.level, "full");
+  assert.ok(signalIds(path).includes("risky_path") && signalIds(path).includes("risk_score"));
+  const combined = classifyProcessLevel({
+    prd: prd({ assumptions: [{ text: "Touches a credential store", risk: "risky", riskyArea: true }] }),
+    assessment: { ...LIGHT, riskyAreas: ["credentials"] },
+    riskyPaths: [],
+    limits: LIMITS,
+  });
+  assert.equal(combined.level, "full");
+  assert.ok(signalIds(combined).includes("risky_assumption") && signalIds(combined).includes("assessment_risky_areas"));
+});
+
+test("size of the change and missing tests add to the score; known tests add nothing", () => {
+  const many = Array.from({ length: 7 }, (_, i) => `src/part${String(i)}.ts`);
+  const big = classifyProcessLevel({ prd: prd(), assessment: { ...LIGHT, declaredPaths: many }, riskyPaths: [], limits: LIMITS, testEvidence: "none" });
+  assert.equal(big.riskScore, RISK_WEIGHTS.sizeLarge + RISK_WEIGHTS.noTests);
+  assert.equal(big.level, "light");
+  const withTests = classifyProcessLevel({ prd: prd(), assessment: { ...LIGHT, declaredPaths: many }, riskyPaths: [], limits: LIMITS, testEvidence: "all" });
+  assert.equal(withTests.riskScore, RISK_WEIGHTS.sizeLarge);
+  const unknown = classifyProcessLevel({ prd: prd(), assessment: LIGHT, riskyPaths: [], limits: LIMITS, testEvidence: "unknown" });
+  assert.equal(unknown.riskScore, 0);
+  const huge = classifyProcessLevel({ prd: prd(), assessment: { ...LIGHT, declaredPaths: Array.from({ length: 13 }, (_, i) => `docs/p${String(i)}.md`) }, riskyPaths: [], limits: LIMITS, testEvidence: "none" });
+  assert.equal(huge.level, "full", "a very large change with no tests reaches the threshold");
+});
+
+test("the hard list always chooses full: secrets paths, CI/release config, migrations, destructive git phrases, and the configured extras (MM1)", () => {
+  const hardIds = (assessment: Partial<ProcessAssessment>, prdOver: Partial<BabyPrd> = {}, extra: { hardPaths?: string[]; hardKeywords?: string[] } = {}): string[] =>
+    classifyProcessLevel({ prd: prd(prdOver), assessment: { ...LIGHT, ...assessment }, riskyPaths: [], limits: LIMITS, ...extra }).signals.map((s) => s.id).filter((id) => id.startsWith("hard_"));
+  assert.deepEqual(hardIds({ declaredPaths: ["config/.env.production"] }), ["hard_secrets"]);
+  assert.deepEqual(hardIds({ declaredPaths: ["keys/server.pem"] }), ["hard_secrets"]);
+  assert.deepEqual(hardIds({ declaredPaths: [".github/workflows/ci.yml"] }), ["hard_ci"]);
+  assert.deepEqual(hardIds({ declaredPaths: ["db/migrations/001.sql"] }), ["hard_migration"]);
+  assert.deepEqual(hardIds({}, { inScope: ["Force push the branch after the rewrite"] }), ["hard_destructive"]);
+  assert.deepEqual(hardIds({}, { inScope: ["Run a data migration of old rows"] }), ["hard_destructive"]);
+  assert.deepEqual(hardIds({ declaredPaths: ["infra/vault.ts"] }, {}, { hardPaths: ["infra/**"] }), ["hard_secrets"]);
+  assert.deepEqual(hardIds({}, { inScope: ["Purge the cache directory"] }, { hardKeywords: ["purge the cache"] }), ["hard_destructive"]);
+  assert.deepEqual(hardIds({ declaredPaths: ["src/word-count.ts"] }), []);
 });
 
 test("the config's extra risky paths can only add risk", () => {
@@ -125,24 +181,87 @@ test("escapesRepo catches ..", () => {
   assert.equal(escapesRepo("src/x.ts"), false);
 });
 
-test("a light decision over a flagged full needs an acknowledgement, and the refusal names the signal", () => {
-  const flagged = classifyProcessLevel({ prd: prd({ assumptions: [{ text: "x", risk: "risky" }] }), assessment: LIGHT, riskyPaths: [], limits: LIMITS });
-  const refused = decideProcessLevel(flagged, { flag: "light", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" });
+/** A classification that is full because of a risky declared path (the evidence case), and one because of the hard list. */
+const RISKY_PATH_FULL = classifyProcessLevel({ prd: prd(), assessment: { ...LIGHT, declaredPaths: ["src/osa/pipeline.ts"] }, riskyPaths: [], limits: LIMITS });
+const HARD_FULL = classifyProcessLevel({ prd: prd(), assessment: { ...LIGHT, declaredPaths: [".github/workflows/ci.yml"] }, riskyPaths: [], limits: LIMITS });
+
+test('level.lightRisk "refuse": a light decision over a flagged full needs an acknowledgement, and the refusal names the signals (today\'s behaviour)', () => {
+  const refused = decideProcessLevel(RISKY_PATH_FULL, { flag: "light", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag", lightRisk: "refuse" });
   assert.equal(refused.ok, false);
   if (!refused.ok) {
     assert.match(refused.message, /flagged as risky/);
-    assert.deepEqual(refused.flagged, ["risky_assumption"]);
+    assert.ok(refused.flagged.includes("risky_path"));
+    assert.ok(refused.riskNotes.length > 0, "the refusal carries the reasons so the plan can be shown with them");
   }
-  const acknowledged = decideProcessLevel(flagged, { flag: "light", config: "auto", acceptLightRisk: true, acknowledgedBy: "mcp" });
-  assert.deepEqual(acknowledged, { ok: true, level: "light", source: "flag", acknowledgement: { by: "mcp", signals: ["risky_assumption"] } });
+  const acknowledged = decideProcessLevel(RISKY_PATH_FULL, { flag: "light", config: "auto", acceptLightRisk: true, acknowledgedBy: "mcp", lightRisk: "refuse" });
+  assert.equal(acknowledged.ok, true);
+  if (acknowledged.ok) assert.deepEqual(acknowledged.acknowledgement?.by, "mcp");
+});
+
+test("the default (warn): light over flagged work proceeds with the reasons, and approving the plan accepts the risk (MM1)", () => {
+  const decided = decideProcessLevel(RISKY_PATH_FULL, { flag: "light", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" });
+  assert.equal(decided.ok, true);
+  if (!decided.ok) return;
+  assert.equal(decided.level, "light");
+  assert.equal(decided.acknowledgement?.by, "plan");
+  assert.ok(decided.acknowledgement?.signals.includes("risky_path"));
+  assert.ok(decided.riskNotes.some((n) => /risky area/.test(n)));
+});
+
+test("the hard list is refused in warn mode too, and --accept-light-risk still lets it through (MM1)", () => {
+  const refused = decideProcessLevel(HARD_FULL, { flag: "light", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" });
+  assert.equal(refused.ok, false);
+  if (!refused.ok) {
+    assert.equal(refused.hard, true);
+    assert.match(refused.message, /hard list/);
+    assert.ok(refused.flagged.includes("hard_ci"));
+  }
+  const accepted = decideProcessLevel(HARD_FULL, { flag: "light", config: "auto", acceptLightRisk: true, acknowledgedBy: "flag" });
+  assert.equal(accepted.ok, true);
+  if (accepted.ok) assert.equal(accepted.acknowledgement?.by, "flag");
 });
 
 test("light over a full that was full only for missing evidence needs no acknowledgement; full needs none either", () => {
   const noEvidence = classifyProcessLevel({ prd: prd(), assessment: null, riskyPaths: [], limits: LIMITS });
-  assert.deepEqual(decideProcessLevel(noEvidence, { flag: "light", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" }), { ok: true, level: "light", source: "flag", acknowledgement: null });
+  assert.deepEqual(decideProcessLevel(noEvidence, { flag: "light", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" }), { ok: true, level: "light", source: "flag", acknowledgement: null, riskNotes: [] });
   const light = classifyProcessLevel({ prd: prd(), assessment: LIGHT, riskyPaths: [], limits: LIMITS });
-  assert.deepEqual(decideProcessLevel(light, { flag: "full", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" }), { ok: true, level: "full", source: "flag", acknowledgement: null });
-  assert.deepEqual(decideProcessLevel(light, { flag: null, config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" }), { ok: true, level: "light", source: "classifier", acknowledgement: null });
+  assert.deepEqual(decideProcessLevel(light, { flag: "full", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" }), { ok: true, level: "full", source: "flag", acknowledgement: null, riskNotes: [] });
+  assert.deepEqual(decideProcessLevel(light, { flag: null, config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" }), { ok: true, level: "light", source: "classifier", acknowledgement: null, riskNotes: [] });
+});
+
+test("a refused decision is recorded as full with the refusal, and switching that record to light needs the one acknowledgement (MM5)", () => {
+  const refused = decideProcessLevel(HARD_FULL, { flag: "light", config: "auto", acceptLightRisk: false, acknowledgedBy: "flag" });
+  assert.equal(refused.ok, false);
+  if (refused.ok) return;
+  const record = buildProcessLevelRecord({
+    runId: "66666666-6666-4666-8666-666666666666",
+    classification: HARD_FULL,
+    decision: { ok: true, level: "full", source: "classifier", acknowledgement: null, riskNotes: [] },
+    limits: LIMITS,
+    decidedAt: "2026-01-01T00:00:00.000Z",
+    refusal: { message: refused.message, hard: refused.hard, riskNotes: refused.riskNotes },
+  });
+  assert.equal(record.level, "full");
+  assert.equal(record.light_refused?.hard, true);
+  const lines = processLevelTldrLines(record);
+  assert.ok(lines.some((l) => l.startsWith("**Light was not started:**")), "the plan shows why light was not started");
+  const without = switchLevelAtGate(record, { level: "light", acceptLightRisk: false, at: "2026-01-02T00:00:00.000Z", limits: LIMITS });
+  assert.equal(without.ok, false);
+  const withAck = switchLevelAtGate(record, { level: "light", acceptLightRisk: true, at: "2026-01-02T00:00:00.000Z", limits: LIMITS });
+  assert.equal(withAck.ok, true);
+  if (withAck.ok) {
+    assert.equal(withAck.record.level, "light");
+    assert.equal(withAck.record.light_refused, undefined, "the refusal is cleared once it is confirmed");
+  }
+  const toFull = switchLevelAtGate(record, { level: "full", acceptLightRisk: false, at: "2026-01-02T00:00:00.000Z", limits: LIMITS });
+  assert.ok(toFull.ok && toFull.record.light_refused === undefined);
+});
+
+test("the config key level.lightRisk defaults to warn, accepts refuse, and rejects anything else", () => {
+  assert.equal(OsaConfig.parse({}).level.lightRisk, "warn");
+  assert.equal(OsaConfig.parse({ level: { lightRisk: "refuse" } }).level.lightRisk, "refuse");
+  assert.deepEqual(OsaConfig.parse({}).level.hardPaths, []);
+  assert.throws(() => OsaConfig.parse({ level: { lightRisk: "guard" } }));
 });
 
 test("a missing decision record reads as absent (full); an unreadable one is never overwritten", async () => {
@@ -173,7 +292,7 @@ test("a missing decision record reads as absent (full); an unreadable one is nev
 });
 
 test("the approval lines show the level, source and up to five reasons, plus the acknowledgement when given", () => {
-  const classification = classifyProcessLevel({ prd: prd({ assumptions: [{ text: "x", risk: "risky" }] }), assessment: LIGHT, riskyPaths: [], limits: LIMITS });
+  const classification = RISKY_PATH_FULL;
   const decision = decideProcessLevel(classification, { flag: "light", config: "auto", acceptLightRisk: true, acknowledgedBy: "flag" });
   assert.equal(decision.ok, true);
   if (!decision.ok) return;

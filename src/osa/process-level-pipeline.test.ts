@@ -76,28 +76,99 @@ test("a request that earns light is decided as light, with its evidence recorded
   assert.ok(events.events.some((e) => e.event === "process_level_decided"));
 });
 
-test("--level light over a flagged full is refused before research, and nothing is recorded as light", async () => {
+const HARD_ASSESSMENT: ProcessAssessment = { ...LIGHT, declaredPaths: [".github/workflows/ci.yml"] };
+const RISKY_ASSESSMENT: ProcessAssessment = { ...LIGHT, declaredPaths: ["src/osa/pipeline.ts"] };
+
+async function readRecord(repoDir: string): Promise<{ level: string; classified: string; source: string; acknowledgement: { by: string; signals: string[] } | null; risk_notes?: string[]; light_refused?: { message: string; hard: boolean } }> {
+  return JSON.parse(await readFile(processLevelPath(repoDir, RUN_ID), "utf8")) as Awaited<ReturnType<typeof readRecord>>;
+}
+
+test("a [risky]-tagged assumption alone no longer stops a light run: it only needs the person's attention (MM6)", async () => {
   const repoDir = await tempGitRepo();
   const events = new MemoryEventSink(RUN_ID);
   const model = fakeModel({ prd: lightReply({ assumptions: [{ text: "Keeps a lock file", risk: "risky" }] }) });
-  await assert.rejects(run(repoDir, { level: "light" }, model, events), (e: unknown) => e instanceof UsageError && /flagged as risky/.test(e.message));
-  assert.equal(await exists(processLevelPath(repoDir, RUN_ID)), false, "no decision record");
+  const report = await run(repoDir, { level: "light" }, model, events);
+  assert.equal(report.ok, true);
+  const record = await readRecord(repoDir);
+  assert.equal(record.level, "light");
+  assert.equal(record.classified, "light");
+  assert.equal(record.acknowledgement, null);
+});
+
+test("warn (default): --level light over risky declared paths continues, shows the reasons at the confirmation, and approving accepts the risk (MM1)", async () => {
+  const repoDir = await tempGitRepo();
+  const events = new MemoryEventSink(RUN_ID);
+  const model = fakeModel({ prd: lightReply({}, RISKY_ASSESSMENT) });
+  const report = await run(repoDir, { level: "light" }, model, events);
+  assert.equal(report.ok, true);
+  assert.equal(report.light_risk, undefined, "nothing was refused");
+  const record = await readRecord(repoDir);
+  assert.equal(record.level, "light");
+  assert.equal(record.classified, "full", "the classification itself is unchanged");
+  assert.equal(record.acknowledgement?.by, "plan");
+  assert.ok(record.risk_notes?.some((n) => /risky area/.test(n)));
+  assert.ok(report.tldr?.some((l) => l.startsWith("**Risk to confirm")), "the single confirmation shows the reasons");
+});
+
+test("level.lightRisk refuse keeps the earlier behaviour, but the finished plan is kept and returned, not thrown away (MM4, MM5)", async () => {
+  const repoDir = await tempGitRepo();
+  const events = new MemoryEventSink(RUN_ID);
+  const model = fakeModel({ prd: lightReply({}, RISKY_ASSESSMENT) });
+  const refuseDeps = { ...deps(events, model), config: { ...defaultOsaConfig(), level: { ...defaultOsaConfig().level, lightRisk: "refuse" as const } } };
+  const report = await runOsaCommand({ prompt: "make me a word counter", files: [], repoDir, yes: true, json: false, build: false, stopAfterSpec: true, level: "light" }, refuseDeps);
+  assert.equal(report.ok, false);
+  assert.equal(report.light_risk?.refused, true);
+  assert.match(report.problems.join(" "), /flagged as risky/);
+  assert.match(report.problems.join(" "), /--accept-light-risk/);
+  assert.ok(report.prd_path !== null && (await exists(join(repoDir, report.prd_path))), "the plan file is kept");
+  const record = await readRecord(repoDir);
+  assert.equal(record.level, "full", "nothing is recorded as light");
+  assert.ok(record.light_refused !== undefined);
   assert.equal(model.log.filter((l) => l.purpose.startsWith("research:")).length, 0, "no research call was made");
 });
 
-test("--level light with the acknowledgement stores it and the signals it covers", async () => {
+test("the hard list is refused with the plan kept; in plan-only mode the plan comes back ok with the risk note (MM1, MM5)", async () => {
   const repoDir = await tempGitRepo();
   const events = new MemoryEventSink(RUN_ID);
-  const model = fakeModel({ prd: lightReply({ assumptions: [{ text: "Keeps a lock file", risk: "risky" }] }) });
+  const model = fakeModel({ prd: lightReply({}, HARD_ASSESSMENT) });
+  const report = await run(repoDir, { level: "light", stopAfterPlan: true }, model, events);
+  assert.equal(report.ok, true, "the plan is returned, not an error");
+  assert.equal(report.light_risk?.refused, true);
+  assert.equal(report.light_risk?.hard, true);
+  assert.ok(report.light_risk?.reasons.some((r) => /CI or release/.test(r)));
+  assert.ok(report.warnings.some((w) => /hard list/.test(w)));
+  const record = await readRecord(repoDir);
+  assert.equal(record.level, "full");
+  assert.equal(record.light_refused?.hard, true);
+});
+
+test("the hard list with --accept-light-risk continues as light and records the acknowledgement by flag (the flag still works)", async () => {
+  const repoDir = await tempGitRepo();
+  const events = new MemoryEventSink(RUN_ID);
+  const model = fakeModel({ prd: lightReply({}, HARD_ASSESSMENT) });
   const report = await run(repoDir, { level: "light", acceptLightRisk: true, acceptLightRiskBy: "flag" }, model, events);
   assert.equal(report.ok, true);
-  const record = JSON.parse(await readFile(processLevelPath(repoDir, RUN_ID), "utf8")) as { level: string; classified: string; source: string; acknowledgement: { by: string; signals: string[] } | null };
+  const record = await readRecord(repoDir);
   assert.equal(record.level, "light");
-  assert.equal(record.classified, "full", "the classification itself is unchanged");
+  assert.equal(record.classified, "full");
   assert.equal(record.source, "flag");
   assert.equal(record.acknowledgement?.by, "flag");
-  assert.ok(record.acknowledgement?.signals.includes("risky_assumption"));
+  assert.ok(record.acknowledgement?.signals.includes("hard_ci"));
   assert.ok(report.tldr?.some((l) => l.startsWith("**Acknowledgement:**")));
+});
+
+test("an interactive person is asked once; yes continues the same plan as light (MM5, CLI)", async () => {
+  const repoDir = await tempGitRepo();
+  const events = new MemoryEventSink(RUN_ID);
+  const model = fakeModel({ prd: lightReply({}, HARD_ASSESSMENT) });
+  const asked: string[] = [];
+  const nudgeIo = { show: () => undefined, ask: (q: string) => { asked.push(q); return Promise.resolve("y"); } };
+  const report = await runOsaCommand({ prompt: "make me a word counter", files: [], repoDir, yes: false, json: false, build: false, stopAfterSpec: true, level: "light" }, { ...deps(events, model), interactive: true, nudgeIo });
+  assert.equal(asked.length, 1, "one confirmation");
+  assert.equal(report.light_risk, undefined);
+  const record = await readRecord(repoDir);
+  assert.equal(record.level, "light");
+  assert.equal(record.acknowledgement?.by, "plan");
 });
 
 test("--level full over a light classification needs nothing and is recorded with its source", async () => {

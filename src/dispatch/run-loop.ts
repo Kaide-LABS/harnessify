@@ -112,7 +112,7 @@ export interface RunResult {
 
 /** The test-suite outcome of the phase as the run ended. `commit` is the commit the outcome belongs to. */
 export interface RunTests {
-  readonly state: "passed" | "unverified" | "not_passed";
+  readonly state: "passed" | "flaky" | "unverified" | "not_passed";
   readonly commit: string | null;
   readonly reason: string | null;
 }
@@ -125,26 +125,53 @@ export const UNVERIFIED_SENTENCES: Record<"no_command" | "unknown_command" | "no
   queue_timeout: "The tests were not run: another test run held the shared test queue too long.",
 };
 
-const BASELINE_WORDS = { pre_existing: "pre-existing", new: "new", cannot_tell: "cannot tell" } as const;
+const BASELINE_WORDS = { pre_existing: "pre-existing", new: "new", cannot_compare: "could not compare", cannot_tell: "cannot tell" } as const;
 
-function suiteReviewFor(verdict: Exclude<SuiteVerdict, { kind: "not_passed" }>): SuiteReview {
+type GateVerdictOtherThanFailure = Exclude<SuiteVerdict, { kind: "not_passed" }>;
+
+function suiteReviewFor(verdict: GateVerdictOtherThanFailure): SuiteReview {
   if (verdict.kind === "passed") return { kind: "passed", commit: verdict.testedCommit, durationMs: verdict.durationMs };
+  if (verdict.kind === "flaky") return { kind: "flaky", commit: verdict.testedCommit, flakyTests: verdict.flakyTests };
   return { kind: "unverified", reason: UNVERIFIED_SENTENCES[verdict.reason] };
 }
 
-function testsFor(verdict: Exclude<SuiteVerdict, { kind: "not_passed" }>): RunTests {
+/** What the reviewer is told about a suite that did not pass (SS1): which tests, how they compare with the baseline, and what the re-run did. */
+function failedSuiteReview(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): SuiteReview {
+  return {
+    kind: "failed",
+    commit: verdict.testedCommit,
+    result: verdict.result === "timed_out" ? "timed_out" : "failed",
+    failedTests: verdict.failedTests ?? null,
+    baseline: BASELINE_WORDS[verdict.baseline],
+    newFailures: verdict.newFailures ?? null,
+    rerunNote: verdict.rerunNote ?? null,
+  };
+}
+
+/** A failed or timed-out suite still goes to the reviewer; a cancelled one or one that never started does not (there is nothing to tell the reviewer). */
+function reviewableFailure(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): boolean {
+  return verdict.result === "failed" || verdict.result === "timed_out";
+}
+
+function testsFor(verdict: GateVerdictOtherThanFailure): RunTests {
   if (verdict.kind === "passed") return { state: "passed", commit: verdict.testedCommit, reason: null };
+  if (verdict.kind === "flaky") return { state: "flaky", commit: verdict.testedCommit, reason: `flaky: ${verdict.flakyTests.join(", ") || "tests not named"}` };
   return { state: "unverified", commit: null, reason: UNVERIFIED_SENTENCES[verdict.reason] };
 }
 
 function notPassedTests(verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunTests {
-  return { state: "not_passed", commit: verdict.testedCommit, reason: `${verdict.result} (${BASELINE_WORDS[verdict.baseline]})` };
+  const fresh = verdict.newFailures;
+  const detail = fresh !== undefined && fresh !== null && fresh.length > 0 ? `; new: ${fresh.slice(0, 5).join(", ")}${fresh.length > 5 ? ` and ${String(fresh.length - 5)} more` : ""}` : "";
+  return { state: "not_passed", commit: verdict.testedCommit, reason: `${verdict.result} (${BASELINE_WORDS[verdict.baseline]}${detail})` };
 }
 
-function notPassedProblem(phase: number, verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): string {
+function notPassedProblem(phase: number, verdict: Extract<SuiteVerdict, { kind: "not_passed" }>, reviewed = false): string {
   const sha = verdict.testedCommit === null ? "an unknown commit" : verdict.testedCommit.slice(0, 12);
+  const fresh = verdict.newFailures;
+  const detail = fresh !== undefined && fresh !== null && fresh.length > 0 ? `; new failing test(s): ${fresh.slice(0, 5).join(", ")}${fresh.length > 5 ? ` and ${String(fresh.length - 5)} more` : ""}` : "";
   return (
-    `Phase ${String(phase)}: the test command did not pass at ${sha} (${verdict.result}, ${BASELINE_WORDS[verdict.baseline]}). ` +
+    `Phase ${String(phase)}: the test command did not pass at ${sha} (${verdict.result}, ${BASELINE_WORDS[verdict.baseline]}${detail}). ` +
+    (reviewed ? "The reviewer still reviewed the work and was told the tests did not pass; its verdict is recorded. " : "") +
     "The run stopped as unverified; all work is kept and it can be carried on."
   );
 }
@@ -966,14 +993,14 @@ async function runTurnLoop(
   };
   const continuityRetried = await continuityRetriesSpent(config);
   let reviewerSuiteReview: SuiteReview | null = null;
-  let reviewedVerdict: Exclude<SuiteVerdict, { kind: "not_passed" }> | null = null;
+  let reviewedVerdict: GateVerdictOtherThanFailure | null = null;
 
   const notPassedResult = (verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunResult => ({
     ok: false,
     exitCode: ExitCode.TESTS_NOT_PASSED,
     turns,
     halt: null,
-    problems: [notPassedProblem(config.phase, verdict)],
+    problems: [notPassedProblem(config.phase, verdict, reviewerSuiteReview?.kind === "failed")],
     warnings: [...warnings],
     tests: notPassedTests(verdict),
   });
@@ -986,7 +1013,7 @@ async function runTurnLoop(
     // nothing but its own next-phase spec: the tests ran on the code the reviewer reviewed. Any other verdict, or any other change, goes to the
     // acceptance gate exactly as the sequential path does.
     const reviewed = combineSeed !== null ? reviewedVerdict : null;
-    if (reviewed !== null && reviewed.kind === "passed") {
+    if (reviewed !== null && (reviewed.kind === "passed" || reviewed.kind === "flaky")) {
       // The tests ran on HEAD, so an uncommitted edit was never tested (the sequential turn commits its leftovers before the gate; here nothing does).
       const leftovers = await workingTreeChanges(config.repo_dir, [OSA_DIR_NAME]);
       if (leftovers.hasAny) {
@@ -1307,12 +1334,18 @@ async function runTurnLoop(
     let suiteReview: SuiteReview | null = null;
     if (gate !== undefined && slot.archetype === "reviewer") {
       let verdict: SuiteVerdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
+      // SS1: a failed or timed-out suite is still reviewed. The reviewer is told which tests failed; the phase then ends as not passed.
+      let carriedFailure: Extract<SuiteVerdict, { kind: "not_passed" }> | null = null;
       if (verdict.kind === "not_passed") {
         const lastExecutor = lastExecutorBefore(plan, slotIndex);
         // A combined review's plan has no executor slot: its one fix turn goes to the seat that wrote the combined work (`combinedFixSeat`).
         const fixSeat = combineSeed !== null ? combinedFixSeat(config) : lastExecutor === -1 ? null : { slot: plan[lastExecutor] as TurnPlan, index: lastExecutor };
         const fixAllowed = (combineSeed !== null || (lastExecutor !== -1 && !continuityRetried.has(lastExecutor))) && !(await fixTurnRan(config));
-        if (fixSeat === null || !fixAllowed) return notPassedResult(verdict);
+        if (fixSeat === null || !fixAllowed) {
+          if (!reviewableFailure(verdict)) return notPassedResult(verdict);
+          carriedFailure = verdict;
+        }
+        else {
         const fixIndex = attemptCounter;
         attemptCounter += 1;
         const fixed = await dispatchWithFallback(
@@ -1370,11 +1403,15 @@ async function runTurnLoop(
         }
         prevRecord = fixRecord;
         verdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });
-        if (verdict.kind === "not_passed") return notPassedResult(verdict);
+        if (verdict.kind === "not_passed") {
+          if (!reviewableFailure(verdict)) return notPassedResult(verdict);
+          carriedFailure = verdict;
+        }
+        }
       }
-      suiteReview = suiteReviewFor(verdict);
+      suiteReview = carriedFailure !== null ? failedSuiteReview(carriedFailure) : suiteReviewFor(verdict as GateVerdictOtherThanFailure);
       reviewerSuiteReview = suiteReview;
-      reviewedVerdict = verdict;
+      reviewedVerdict = carriedFailure !== null ? null : (verdict as GateVerdictOtherThanFailure);
     }
 
     let diff: string | null = null;

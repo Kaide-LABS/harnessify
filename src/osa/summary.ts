@@ -35,6 +35,10 @@ export interface RunSummaryInput {
   readonly applicationNotes?: readonly string[];
   /** One deterministic "Tests:" line per stage (OSA's own result, never model text). Absent for callers that do not report tests. */
   readonly testLines?: readonly { readonly phase: number; readonly line: string }[];
+  /** One deterministic "Review:" line per stage (from the turn ledger: did a reviewer run). Absent for callers that do not report reviews. */
+  readonly reviewLines?: readonly { readonly phase: number; readonly line: string }[];
+  /** The run's token estimate summed over every session of the run, and the configured cap (`providers.maxRunTokens`, null when none is set). */
+  readonly tokens?: { readonly total: number; readonly sessions: number; readonly thisSession: number; readonly cap: number | null };
   /** True for a run that started before OSA ran test commands: the summary says so plainly and never reports a pass. */
   readonly testsLegacy?: boolean;
   /** Raw technical problems (paths, error text). Rendered ONLY in a clearly labelled section at the very end. */
@@ -62,6 +66,19 @@ export function renderRunSummary(i: RunSummaryInput): string {
     if (i.testsLegacy === true) L.push("- Tests unverified: this run started before OSA ran test commands.");
     for (const t of i.testLines ?? []) L.push(`- Stage ${String(t.phase)}: ${t.line.replace(/^Tests: /, "")}`);
   }
+  if (i.reviewLines !== undefined && i.reviewLines.length > 0) {
+    L.push("", "## Review");
+    for (const r of i.reviewLines) L.push(`- Stage ${String(r.phase)}: ${r.line.replace(/^Review: /, "")}`);
+  }
+  if (i.tokens !== undefined) {
+    const t = i.tokens;
+    L.push(
+      "",
+      "## Cost",
+      `- About ${String(t.total)} tokens were used in total (an estimate)${t.sessions > 1 ? `, added up over ${String(t.sessions)} sessions of this run; this session alone used about ${String(t.thisSession)}` : ""}.`,
+      t.cap === null ? "- No token limit is set for this run (providers.maxRunTokens is not configured)." : `- The token limit set for this run is ${String(t.cap)} tokens (providers.maxRunTokens).`,
+    );
+  }
   L.push("", "## Choices made for you");
   const choices = [
     ...i.lockedRiskyAssumptions.map((a) => `- (you confirmed this risky one) ${a}`),
@@ -87,7 +104,12 @@ export function renderRunSummary(i: RunSummaryInput): string {
           : "- The research was NOT independently checked (that check was switched off).",
       );
     }
-    L.push("- Every build stage was written by one AI and reviewed by a different one, and every change was recorded in git.");
+    const reviewed = i.reviewLines === undefined ? null : i.reviewLines.filter((r) => !/did not run/.test(r.line)).length;
+    L.push(
+      reviewed === null || (reviewed === i.reviewLines?.length && reviewed > 0)
+        ? "- Every build stage was written by one AI and reviewed by a different one, and every change was recorded in git."
+        : `- A different AI reviewed ${String(reviewed)} of ${String(i.reviewLines?.length ?? 0)} build stage(s); the others were not reviewed. Every change was recorded in git.`,
+    );
   }
   if (i.applicationNotes !== undefined && i.applicationNotes.length > 0) L.push("", "## Does it actually work?", ...i.applicationNotes.map((n) => `- ${n}`));
   L.push("", "## What to look at", ...(i.warnings.length === 0 ? ["- Nothing was flagged."] : i.warnings.map((w) => `- ${w}`)));
