@@ -3,7 +3,7 @@
 // is a loud error rather than a silently ignored setting. Pure: no I/O (see src/util/config-file.ts).
 
 import { z } from "zod";
-import { ProviderIdSchema, RolePinSchema, SecondPass } from "./run.ts";
+import { ProviderIdSchema, RolePinSchema, SecondPass, TestScope } from "./run.ts";
 import type { ProviderId, RolePin } from "./run.ts";
 import { UsageError } from "./errors.ts";
 
@@ -382,6 +382,11 @@ const BuildParallelConfig = z.strictObject({
 
 const BuildConfig = z.strictObject({
   parallel: BuildParallelConfig.prefault({}),
+  /**
+   * Which tests the builder and fix agents run during a phase: "touched" (default) only the tests that cover the files they changed, because Harnessify
+   * runs the whole suite once at the end of the phase through the suite gate; "full" lets them run the whole suite as before. A phase keeps the value it started with.
+   */
+  testScope: TestScope.default("touched"),
 });
 
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */

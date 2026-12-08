@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import type { AdapterRegistry } from "../ports/provider-adapter.ts";
 import type { DriveConfig, DriverLogEntry, DriverStateId } from "../domain/driver.ts";
 import { ExitCode, InternalError } from "../domain/errors.ts";
-import type { RunConfig } from "../domain/run.ts";
+import type { RunConfig, TestScope } from "../domain/run.ts";
 import type { RunDispatchDeps, RunResult } from "./run-loop.ts";
 import { runDispatch } from "./run-loop.ts";
 import type { Scheduler } from "./scheduler.ts";
@@ -102,6 +102,8 @@ export interface DriveDispatchDeps {
    * the marker at the start is that phase's own, not a leftover, so the start check does not refuse it. Absent = the marker refuses, as before.
    */
   readonly startMarkerIsOwn?: boolean;
+  /** The test scope a phase builds with (`build.testScope`, kept per phase across a resume). Absent = `DriveConfig.test_scope`. */
+  readonly testScopeFor?: (phase: number) => Promise<TestScope>;
   readonly adapters?: Readonly<Partial<AdapterRegistry>>;
   readonly runProcessFn?: typeof runProcess;
   readonly preflightFn?: typeof runPreflight;
@@ -236,6 +238,7 @@ export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath
     ...(config.process_level !== undefined ? { process_level: config.process_level } : {}),
     ...(config.next_phase_single_part !== undefined ? { next_phase_single_part: config.next_phase_single_part } : {}),
     ...(config.next_phase_files_required !== undefined ? { next_phase_files_required: config.next_phase_files_required } : {}),
+    ...(config.test_scope !== undefined ? { test_scope: config.test_scope } : {}),
   };
 }
 
@@ -361,7 +364,9 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const turnResume = deps?.turnResume?.phase === phase ? deps.turnResume : undefined;
     const resumedLevel = turnResume !== undefined ? deps?.resumedPhaseProcessLevel : undefined;
     const phaseConfig: DriveConfig = resumedLevel === undefined || resumedLevel === config.process_level ? config : withProcessLevel(config, resumedLevel);
-    const runConfig = buildPhaseRunConfig(phaseConfig, phase, specPath, isFinalPhase, turnResume?.phaseRunId);
+    // The scope a phase starts with is recorded, and a resumed phase reads its own back (see `resolvePhaseTestScope`).
+    const phaseScope = deps?.testScopeFor !== undefined ? await deps.testScopeFor(phase) : undefined;
+    const runConfig = buildPhaseRunConfig(phaseScope === undefined ? phaseConfig : { ...phaseConfig, test_scope: phaseScope }, phase, specPath, isFinalPhase, turnResume?.phaseRunId);
     let phaseDeps: DriveDispatchDeps | undefined = deps;
     if (deps?.turnResume !== undefined) {
       const { turnResume: _ignored, ...withoutResume } = deps;

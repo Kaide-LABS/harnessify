@@ -14,7 +14,7 @@
 // leaf module that neither `relay.ts` nor `run.ts` imports from, so no cycle risk exists here.
 
 import { z } from "zod";
-import { ProviderIdSchema, RolePinSchema } from "./run.ts";
+import { ProviderIdSchema, RolePinSchema, TestScope } from "./run.ts";
 import { IsoUtc, RepoRelPath } from "./relay.ts";
 
 /**
@@ -88,6 +88,8 @@ const DriveConfigShape = z.strictObject({
   /** Threaded into every phase's `RunConfig` unchanged (see there). Absent = the next phase spec has two parts and needs no `Files:` lines. */
   next_phase_single_part: z.literal(true).optional(),
   next_phase_files_required: z.literal(true).optional(),
+  /** Threaded into every phase's `RunConfig.test_scope` by `buildPhaseRunConfig`; absent means "full". */
+  test_scope: TestScope.optional(),
 });
 
 /**

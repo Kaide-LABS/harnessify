@@ -82,6 +82,10 @@ export const RolePinSchema = z.enum(ROLE_PINS);
 export const SecondPass = z.enum(["never", "when-blocked", "always"]);
 export type SecondPass = z.infer<typeof SecondPass>;
 
+/** Which tests a builder or fix turn runs: "touched" (only the tests that cover the files it changed) or "full" (the whole suite, as before). */
+export const TestScope = z.enum(["touched", "full"]);
+export type TestScope = z.infer<typeof TestScope>;
+
 /**
  * Operator-supplied run configuration. Phase 1 defines and validates it; Phase 3's dispatch loop
  * is its only consumer.
@@ -115,6 +119,8 @@ const RunConfigShape = z.strictObject({
   next_phase_single_part: z.literal(true).optional(),
   /** The NEXT phase may be built in parallel parts, so the reviewer's next spec must declare `Files:` or that the parts are not independent. */
   next_phase_files_required: z.literal(true).optional(),
+  /** `build.testScope` as this phase started with it. Absent = "full": the builder and fix prompts are worded as before. */
+  test_scope: TestScope.optional(),
   /**
    * When `true`, the run plans builder turns only and no reviewer turn, in both full and light mode (`planTurnSequence`). Absent or `false` is
    * today's plan. The SW5 part runner sets it on every part (`src/dispatch/parts-run.ts`).
