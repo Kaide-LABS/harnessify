@@ -446,3 +446,15 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **New behaviour**: `origin` is removed from the copy, as it is for the pre-mortem's.
 - **Justification**: an agent with a shell in the copy cannot push to the real remote. The real repository is not protected from the shell otherwise; the pre-mortem only detects a change to it.
 - **Opt-out**: none.
+
+## Builders and fix turns run only the tests for the files they changed (`build.testScope`)
+
+### Builder and fix agents no longer run the whole suite during a phase
+
+- **Previous behaviour**: the builder, fix and context-file prompts told agents to run the tests relevant to the files they change and the tests of code that depends on them, and the completion rule told them to run "the tests and checks" the spec names. Agents often ran the whole suite (about 1,400 tests in this repository) several times per step, which loads the machine and slows the phase. The pre-mortem fix phase's Part B told its agent to run the whole suite.
+- **New behaviour**: `build.testScope` is `"touched"` by default. The builder turns (first, second, light, and each part's), the fix turn after a failing suite, the executor context file and the pre-mortem fix phase tell the agent to run only the test files that cover the files it changed (new or edited tests first), never the whole suite, to say which tests it ran and the result in its hand-over record, and that Harnessify runs the full suite once after the phase. The reviewer is told (after the suite result) that the builders ran only scoped tests, so the suite result at the end of the phase is the real check of the tests.
+- **What does not change**: the phase suite gate (`src/osa/suite-gate.ts`, `src/osa/test-runner.ts`) is untouched. It still runs once per phase on the phase's final commit, its verdict still goes to the reviewer, a failed suite is still fixed once and still reviewed, and a passing result is reused exactly as before. Nothing outside the test instructions is reworded.
+- **A phase keeps the value it started with**: the value is recorded per phase in `.osa/runs/<run-id>/test-scope.json` when the phase starts, and a resume reads it back, so changing the setting between an interruption and the resume does not change a phase already under way. A phase that was under way before this record existed is resumed as `"full"`. The next phase takes the current setting.
+- **Justification**: the full suite is the gate's job, and it runs once. Scoped runs make a builder turn cheaper and faster on the machine; the estimate of a third or more off phase time is not yet measured.
+- **Risk**: a change that breaks code outside the tests an agent ran is found at the end of the phase, not during the turn, and goes to the single fix turn; a phase with no suite gate (no test command found) has no full-suite check at all, and the reviewer is told so.
+- **Opt-out**: `"build": { "testScope": "full" }` in `osa.config.json` or `~/.osa/config.json` keeps the earlier prompts word for word.

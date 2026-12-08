@@ -399,6 +399,10 @@ To override it, use `--level light` or `--level full` (or `level` in the MCP sta
 
 At the approval gate, `osa_build` with `level` switches the build's level: research and the spec are not redone, and only the build's slot plan and risk check follow the new level. Light over work on the hard list still needs `accept_light_risk` (and, with `level.lightRisk: "refuse"`, so does any flagged risk). The command-line gate stays a yes or no, so the command line sets the level only with `--level` at the start. A switch to light also warns when the spec declares no paths (the first changed file will stop the light phase) or has more phases than the light limit (all of them still run light).
 
+### Test scope during a build
+
+`build.testScope` is `"touched"` by default: the builder and fix agents run only the test files that cover the files they changed, and Harnessify runs the project's full test suite once at the end of each phase (the suite gate), giving the reviewer the result. Set `"build": { "testScope": "full" }` to let agents run the whole suite as before. A phase keeps the value it started with when a build is resumed. See `docs/osa/DEFAULT_CHANGES.md`.
+
 ### Parallel parts
 
 Parallel parts are off by default. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot` and `installCommand`. A parallel build also needs a passed swarm gate record for the exact Harnessify build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
