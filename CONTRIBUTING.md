@@ -1,4 +1,4 @@
-# Contributing to OSA
+# Contributing to Harnessify
 
 ## Building and testing locally
 

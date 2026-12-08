@@ -189,7 +189,7 @@ test("describe: the TL;DR lines for detected, none, unknown and non-npm sources"
   const dir = await repoWith(t, { "package.json": pkg("node a.js") });
   const detected = createPin(RUN_ID, await resolveTestCommand(dir, DEFAULT_CONFIG), DEFAULT_CONFIG, NOW);
   assert.deepEqual(describeTestCommand(detected), [
-    "**Test command:** `npm test` (detected from package.json scripts.test). After you approve, OSA runs it once now as a baseline and limits each run to 30 minutes.",
+    "**Test command:** `npm test` (detected from package.json scripts.test). After you approve, Harnessify runs it once now as a baseline and limits each run to 30 minutes.",
   ]);
   const goPin = createPin(RUN_ID, { status: "detected", argv: ["go", "test", "./..."], source: "go", script: null }, DEFAULT_CONFIG, NOW);
   assert.equal(describeTestCommand(goPin).length, 2);
@@ -212,7 +212,7 @@ test("writePin: an unwritable run directory gives a plain message and writes not
 
   await assert.rejects(writePin(dir, pin), (err: unknown) => {
     assert.ok(err instanceof Error);
-    assert.equal(err.message, `OSA could not save the test command for this run (.osa/runs/${RUN_ID}/test-command.json); nothing was built.`);
+    assert.equal(err.message, `Harnessify could not save the test command for this run (.osa/runs/${RUN_ID}/test-command.json); nothing was built.`);
     return true;
   });
   assert.equal(await readFile(join(dir, ".osa", "runs", RUN_ID), "utf8"), "in the way");

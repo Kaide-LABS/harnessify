@@ -1,6 +1,6 @@
 # Changed defaults
 
-Every change to OSA's default behaviour is listed here, newest phase last. Each entry gives the change, the previous behaviour, the new behaviour, the justification, and how to opt out (or "none").
+Every change to Harnessify's default behaviour is listed here, newest phase last. Each entry gives the change, the previous behaviour, the new behaviour, the justification, and how to opt out (or "none").
 
 ## Phase 1: measurement
 
@@ -14,8 +14,8 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 ### 2. Build-turn prompts include an optional test self-report paragraph
 
 - **Previous behaviour**: build-turn prompts did not mention test reporting.
-- **New behaviour**: each executor and reviewer prompt has one more paragraph, inviting the agent to write an optional JSON self-report of the tests it ran, at a path OSA gives it. Agents that ran no tests are told not to write the file. The paragraph does not change what agents must do.
-- **Justification**: lets agents' own test runs be counted and labelled separately from OSA's results. OSA never treats a self-report as proof that tests passed.
+- **New behaviour**: each executor and reviewer prompt has one more paragraph, inviting the agent to write an optional JSON self-report of the tests it ran, at a path Harnessify gives it. Agents that ran no tests are told not to write the file. The paragraph does not change what agents must do.
+- **Justification**: lets agents' own test runs be counted and labelled separately from Harnessify's results. Harnessify never treats a self-report as proof that tests passed.
 - **Opt-out**: none.
 
 ### 3. No existing configuration default changed in Phase 1
@@ -30,22 +30,22 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 ### 1. The approval TL;DR shows the test command
 
 - **Previous behaviour**: the approval summary said nothing about tests.
-- **New behaviour**: the summary has one `**Test command:**` line naming the command, where it came from, and the total time limit. A repository with no command, or one OSA cannot determine, says so, and says its tests are unverified.
+- **New behaviour**: the summary has one `**Test command:**` line naming the command, where it came from, and the total time limit. A repository with no command, or one Harnessify cannot determine, says so, and says its tests are unverified.
 - **Justification**: the person approves what will run, and sees when no tests will be checked.
 - **Opt-out**: none.
 
 ### 2. After approval, the test command makes one baseline run
 
-- **Previous behaviour**: OSA never ran the project's tests.
-- **New behaviour**: once the person approves the spec, the detected or configured command runs once on the starting commit, before the first phase. A result other than a pass is recorded in `.osa/runs/<id>/suite-runs.json`, and one warning says whether tests were already failing before the build, or that OSA cannot tell. The build never stops because of the baseline.
+- **Previous behaviour**: Harnessify never ran the project's tests.
+- **New behaviour**: once the person approves the spec, the detected or configured command runs once on the starting commit, before the first phase. A result other than a pass is recorded in `.osa/runs/<id>/suite-runs.json`, and one warning says whether tests were already failing before the build, or that Harnessify cannot tell. The build never stops because of the baseline.
 - **Justification**: separates failures that already existed from failures the build introduced, so neither is blamed on the build nor hidden.
 - **Opt-out**: `tests.baseline: false`.
 
 ### 3. The test command is detected from project files
 
 - **Previous behaviour**: no test command existed.
-- **New behaviour**: when `tests.command` is not set, OSA reads the project's `package.json` `scripts.test` (npm, pnpm or yarn by lockfile), or the pytest, go or cargo markers. Two or more ecosystems give `unknown`. Detection never reads model text.
-- **Justification**: OSA needs a command to run, and the project already declares it.
+- **New behaviour**: when `tests.command` is not set, Harnessify reads the project's `package.json` `scripts.test` (npm, pnpm or yarn by lockfile), or the pytest, go or cargo markers. Two or more ecosystems give `unknown`. Detection never reads model text.
+- **Justification**: Harnessify needs a command to run, and the project already declares it.
 - **Opt-out**: `tests.detect: false`, or set `tests.command` to an argv array.
 
 ### 4. Each test run has a 30 minute limit and no stall window
@@ -55,11 +55,11 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 - **Justification**: a silent test suite is normal; the total limit protects against a hang.
 - **Opt-out**: set `tests.timeoutMs` (10 000 to 14 400 000 ms).
 
-### 5. The test command's environment drops OSA secrets and provider credentials
+### 5. The test command's environment drops Harnessify secrets and provider credentials
 
 - **Previous behaviour**: not applicable.
-- **New behaviour**: the test process does not receive OSA's secrets or any provider credential variable. Other project variables pass through unchanged.
-- **Justification**: a project's tests run code the person wrote; they do not need OSA's or the providers' keys.
+- **New behaviour**: the test process does not receive Harnessify's secrets or any provider credential variable. Other project variables pass through unchanged.
+- **Justification**: a project's tests run code the person wrote; they do not need Harnessify's or the providers' keys.
 - **Opt-out**: none.
 
 ### 6. New warnings and events
@@ -76,7 +76,7 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 - **Justification**: "same starting commit" is needed for the comparison in `docs/osa/MEASURING.md`.
 - **Opt-out**: none.
 
-### 8. Runs started by an older OSA have no pin and keep their old process
+### 8. Runs started by an older Harnessify have no pin and keep their old process
 
 - **Previous behaviour**: as before.
 - **New behaviour**: a run with no saved test command (or an unreadable one) is carried on without pinning, approving, the baseline, or drift checks. Its tests are reported as unverified.
@@ -85,11 +85,11 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 
 ## Phase 3: one test run per code state, before each review
 
-### 1. OSA runs the approved test command before each review and accepts a phase only on a pass
+### 1. Harnessify runs the approved test command before each review and accepts a phase only on a pass
 
-- **Previous behaviour**: OSA never ran the project's tests after the baseline. A phase was accepted on the reviewer's verdict alone.
-- **New behaviour**: after a phase's executor turns and before its reviewer turn, OSA runs the approved test command itself, once per code state. A result belongs to the commit it was run on: any later code change (a fix turn, a continuity retry, a reviewer's change, a resume) makes it stale and the suite runs again. A commit that changes only files under `runs/` is not a code change, so step 14 and a reviewer who writes only the next spec never cause a second run. A final-phase reviewer who writes `BUILD_COMPLETE.md` at the repository root does, so that phase runs the suite twice. After the reviewer's turn the phase is accepted only if a pass exists for the code state being accepted. Every attempt is kept in `.osa/runs/<id>/suite-runs.json` and mirrored into `measurements.json`.
-- **Justification**: tests an agent says it ran are not evidence. Running them once per code state, by OSA, is the cheapest way to make acceptance rest on a real result.
+- **Previous behaviour**: Harnessify never ran the project's tests after the baseline. A phase was accepted on the reviewer's verdict alone.
+- **New behaviour**: after a phase's executor turns and before its reviewer turn, Harnessify runs the approved test command itself, once per code state. A result belongs to the commit it was run on: any later code change (a fix turn, a continuity retry, a reviewer's change, a resume) makes it stale and the suite runs again. A commit that changes only files under `runs/` is not a code change, so step 14 and a reviewer who writes only the next spec never cause a second run. A final-phase reviewer who writes `BUILD_COMPLETE.md` at the repository root does, so that phase runs the suite twice. After the reviewer's turn the phase is accepted only if a pass exists for the code state being accepted. Every attempt is kept in `.osa/runs/<id>/suite-runs.json` and mirrored into `measurements.json`.
+- **Justification**: tests an agent says it ran are not evidence. Running them once per code state, by Harnessify, is the cheapest way to make acceptance rest on a real result.
 - **Opt-out**: none for runs with an approved command. `tests.detect: false` without `tests.command` turns tests off; the phases then report their tests as unverified.
 
 ### 2. A failing suite gets at most one fix turn, then the run stops as unverified
@@ -101,29 +101,29 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 
 ### 3. The reviewer prompt includes the suite result
 
-- **Previous behaviour**: the reviewer prompt said nothing about OSA's own test run.
-- **New behaviour**: when a gate is in use, the reviewer prompt has one paragraph: "OSA ran the project's test command on commit <full sha>: passed (<duration>)", or says the tests are unverified and why. The paragraph never carries the command, its output or model text. A failing suite never reaches the reviewer.
+- **Previous behaviour**: the reviewer prompt said nothing about Harnessify's own test run.
+- **New behaviour**: when a gate is in use, the reviewer prompt has one paragraph: "Harnessify ran the project's test command on commit <full sha>: passed (<duration>)", or says the tests are unverified and why. The paragraph never carries the command, its output or model text. A failing suite never reaches the reviewer.
 - **Justification**: the reviewer can rely on the result and knows exactly which commit it describes.
 - **Opt-out**: none.
 
 ### 4. Phase notes and the summary carry a "Tests:" line
 
 - **Previous behaviour**: no test result appeared in either.
-- **New behaviour**: each phase note ends with one deterministic line: "Tests: passed at <sha12>.", "Tests: unverified (<reason>).", or "Tests: did not pass at <sha12> (<result> (<pre-existing, new or cannot tell>))." The run summary has a "Tests" section with one line per stage. A run with no command, an unknown command, or no saved command says its tests are unverified and never says they passed. A run that started before OSA ran test commands says so.
+- **New behaviour**: each phase note ends with one deterministic line: "Tests: passed at <sha12>.", "Tests: unverified (<reason>).", or "Tests: did not pass at <sha12> (<result> (<pre-existing, new or cannot tell>))." The run summary has a "Tests" section with one line per stage. A run with no command, an unknown command, or no saved command says its tests are unverified and never says they passed. A run that started before Harnessify ran test commands says so.
 - **Justification**: the person sees at a glance what was and was not checked.
 - **Opt-out**: none.
 
 ### 5. Agents are told to run targeted tests
 
 - **Previous behaviour**: the protocol instructions suggested a narrower command only for commands that would take over two minutes.
-- **New behaviour**: the spec-author prompt, the protocol instructions and the first executor context tell agents to run the tests relevant to the files they change, and the tests of code that depends on them where that can be determined, and not to run the whole suite repeatedly: OSA runs it once per code state. The two-minute foreground rule stays.
-- **Justification**: repeated full runs by agents cost the most time and are replaced by OSA's single run.
+- **New behaviour**: the spec-author prompt, the protocol instructions and the first executor context tell agents to run the tests relevant to the files they change, and the tests of code that depends on them where that can be determined, and not to run the whole suite repeatedly: Harnessify runs it once per code state. The two-minute foreground rule stays.
+- **Justification**: repeated full runs by agents cost the most time and are replaced by Harnessify's single run.
 - **Opt-out**: none.
 
 ### 6. `suite-output/.gitignore` is written
 
 - **Previous behaviour**: not applicable (suite output was written only by the Phase 2 baseline).
-- **New behaviour**: before the first test log of a run is written, `.osa/runs/<id>/suite-output/.gitignore` is created with `*` when it is absent, so an agent's `git add -A` cannot commit test output. A file OSA did not write is never overwritten or deleted. This does not keep the rest of `.osa/` out of history, which is a separate decision.
+- **New behaviour**: before the first test log of a run is written, `.osa/runs/<id>/suite-output/.gitignore` is created with `*` when it is absent, so an agent's `git add -A` cannot commit test output. A file Harnessify did not write is never overwritten or deleted. This does not keep the rest of `.osa/` out of history, which is a separate decision.
 - **Justification**: test output may hold anything the project prints.
 - **Opt-out**: none.
 
@@ -137,7 +137,7 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 ### 8. New exit code, event data and a plain write failure
 
 - **Previous behaviour**: the exit codes ended at 25. A failure to save the test command at spec time surfaced as the raw file error.
-- **New behaviour**: exit code 26 is `TESTS_NOT_PASSED`. `test_suite_run` events with `kind: "phase"` are appended. `measurements.json` has `osa_process.per_phase_full_suite: true` when a gate is in use. A test command that changed files outside `.osa/` gives one warning per run with a count and no names. Saving the pin still stops the run when it fails, now with "OSA could not save the test command for this run (<path>); nothing was built."
+- **New behaviour**: exit code 26 is `TESTS_NOT_PASSED`. `test_suite_run` events with `kind: "phase"` are appended. `measurements.json` has `osa_process.per_phase_full_suite: true` when a gate is in use. A test command that changed files outside `.osa/` gives one warning per run with a count and no names. Saving the pin still stops the run when it fails, now with "Harnessify could not save the test command for this run (<path>); nothing was built."
 - **Justification**: make the new states visible without leaking content.
 - **Opt-out**: none.
 
@@ -153,14 +153,14 @@ Every change to OSA's default behaviour is listed here, newest phase last. Each 
 ### 2. The spec stage fails when an acceptance criterion is not mapped to a phase
 
 - **Previous behaviour**: nothing checked that every locked criterion appeared in a phase spec.
-- **New behaviour**: after the spec stage writes its files, OSA checks that every `AC<n>` of the locked PRD is mapped to some phase, and that `context.md` lists every criterion at least once. A failure uses the spec stage's existing single retry, with the unmapped IDs named and no criterion text. A second failure stops the spec stage, as spec failures do today. The check is deterministic and reads only IDs.
+- **New behaviour**: after the spec stage writes its files, Harnessify checks that every `AC<n>` of the locked PRD is mapped to some phase, and that `context.md` lists every criterion at least once. A failure uses the spec stage's existing single retry, with the unmapped IDs named and no criterion text. A second failure stops the spec stage, as spec failures do today. The check is deterministic and reads only IDs.
 - **Justification**: a criterion that no phase builds is lost silently today. The check makes that a visible stop.
 - **Opt-out**: none.
 
 ### 3. The next phase spec is checked when the reviewer writes it, with one corrective reviewer attempt
 
 - **Previous behaviour**: the reviewer's next phase spec was checked only for existing structure (it exists, it is declared, it passes the continuity checks).
-- **New behaviour**: for a non-final phase, once the reviewer's record is `CONTINUED` and before the test-suite acceptance run, OSA checks the next spec against the locked criteria. If criteria are unmapped, the reviewer gets one corrective attempt (same slot, provider and diff, `purpose: "spec_fix"` in the ledger) with a note naming the IDs. The attempt's record is checked for continuity against the reviewer's accepted record and must declare the next spec. The check then runs again. If it still fails, or the reviewer slot has already used its continuity retry (counted from the ledger), the run stops with exit code 27 (`AC_MAPPING_INCOMPLETE`): all commits and uncommitted work are kept, and carrying the run on re-runs the check without granting another corrective attempt. The final phase has no next spec, so it is not checked.
+- **New behaviour**: for a non-final phase, once the reviewer's record is `CONTINUED` and before the test-suite acceptance run, Harnessify checks the next spec against the locked criteria. If criteria are unmapped, the reviewer gets one corrective attempt (same slot, provider and diff, `purpose: "spec_fix"` in the ledger) with a note naming the IDs. The attempt's record is checked for continuity against the reviewer's accepted record and must declare the next spec. The check then runs again. If it still fails, or the reviewer slot has already used its continuity retry (counted from the ledger), the run stops with exit code 27 (`AC_MAPPING_INCOMPLETE`): all commits and uncommitted work are kept, and carrying the run on re-runs the check without granting another corrective attempt. The final phase has no next spec, so it is not checked.
 - **Justification**: the same unmapped criterion is cheapest to fix while the reviewer that wrote the spec still has its context.
 - **Opt-out**: none for runs that have a mapping section. A run without one is in entry 5.
 
@@ -192,7 +192,7 @@ Also in Phase 4: the ledger's `purpose` field may be `"spec_fix"` (exit codes en
 ### 1. Every run is full unless the classifier earns light
 
 - **Previous behaviour**: every run used the full process: research at its configured limits, the spec, and three build turns per phase (two executors and a reviewer).
-- **New behaviour**: after intake, OSA classifies the run as `light` or `full` (`src/osa/process-level.ts`). Light is chosen only when every check passes: the intake assessment says light, small and easy to reverse with declared paths; the PRD has no risky assumption, a narrow scope and few criteria and in-scope lines; no risk keyword appears in the TL;DR, in-scope lines, criteria or constraints; and no declared path is risky or outside the repository. Any failed check is full, with its reason shown. The default is `process.level: "auto"`, which gives full unless those checks pass. The decision is written once to `.osa/runs/<id>/process-level.json` and shown before approval.
+- **New behaviour**: after intake, Harnessify classifies the run as `light` or `full` (`src/osa/process-level.ts`). Light is chosen only when every check passes: the intake assessment says light, small and easy to reverse with declared paths; the PRD has no risky assumption, a narrow scope and few criteria and in-scope lines; no risk keyword appears in the TL;DR, in-scope lines, criteria or constraints; and no declared path is risky or outside the repository. Any failed check is full, with its reason shown. The default is `process.level: "auto"`, which gives full unless those checks pass. The decision is written once to `.osa/runs/<id>/process-level.json` and shown before approval.
 - **Justification**: small, low-risk work can finish with less process, and the classifier can only make a run lighter when there is positive evidence. Uncertainty, disagreement and missing evidence all give full.
 - **Opt-out**: `process.level: "full"` in config or `--level full` on the command line (or `level: "full"` in MCP). A run with no decision record, including every run from before this change, is full.
 
@@ -244,7 +244,7 @@ Also in Phase 5: the run's process level is recorded in `measurements.json` (`pr
 
 ### 2. Part worktree registry and default root
 
-- **Previous behaviour**: OSA created no worktrees.
+- **Previous behaviour**: Harnessify created no worktrees.
 - **New behaviour**: `.osa/runs/<run-id>/worktrees.json` records every part worktree before it exists (`intended`, then `created`, then `removing`, then `removed` or `kept`). The default root is `<temp>/osa-wt/<first 8 hex of the run id>`, checked against the main tree (outside it, and not containing it) and recorded before first use. Removal never deletes recursively through a junction or symlink. Nothing is created unless parallel parts ship.
 - **Justification**: AC32 and the PRD's "no worktree left behind silently" need the record before the worktree exists, and junction-safe removal needs its own test.
 - **Opt-out**: not applicable in this version; no worktree is created by any build.
@@ -348,9 +348,9 @@ No default changed in this phase other than the entries below. The sequential bu
 
 ### 7. Tracked links are left to `git worktree remove` (carry-over 6)
 
-- **Previous behaviour**: removal unlinked every symbolic link in a part worktree, including links git tracks, so git then refused the removal and the worktree was kept with a change OSA had made.
+- **Previous behaviour**: removal unlinked every symbolic link in a part worktree, including links git tracks, so git then refused the removal and the worktree was kept with a change Harnessify had made.
 - **New behaviour**: removal reads the tracked set once with `git ls-files -z` in the worktree. A tracked link is not touched, and `git worktree remove` removes it. Untracked links and junctions are still removed one by one, never recursively. If `git ls-files` fails, the entry is kept with the reason and no link is removed.
-- **Justification**: OSA must not change a part's work before git is asked about it.
+- **Justification**: Harnessify must not change a part's work before git is asked about it.
 - **Opt-out**: not applicable.
 
 ### 8. Legacy runs are tested end to end (AC34)
@@ -405,7 +405,7 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 ### Failed tests are run once more alone; a pass is "flaky", never a pass
 
 - **Previous behaviour**: one failure of the suite was the verdict.
-- **New behaviour**: for a failed (not timed-out) phase run, OSA reads the failing test names from the output and runs only those once more, with the test runner's name filter, when the pinned command is the repository's own `node --test`, or `npm test` over a `node --test` script. A pass on the re-run is recorded as the distinct result `flaky` in `suite-runs.json` (and the measurement record), the build carries on, and one warning names the flaky tests. Where the failed tests cannot be selected (another test command, names that cannot be read, a file that did not load), the re-run is skipped and the record says why. The baseline run is never re-run. `suite-runs.json` entries gain optional `failed_tests`, `flaky_tests` and `rerun`; the measurement schema accepts the result `flaky`.
+- **New behaviour**: for a failed (not timed-out) phase run, Harnessify reads the failing test names from the output and runs only those once more, with the test runner's name filter, when the pinned command is the repository's own `node --test`, or `npm test` over a `node --test` script. A pass on the re-run is recorded as the distinct result `flaky` in `suite-runs.json` (and the measurement record), the build carries on, and one warning names the flaky tests. Where the failed tests cannot be selected (another test command, names that cannot be read, a file that did not load), the re-run is skipped and the record says why. The baseline run is never re-run. `suite-runs.json` entries gain optional `failed_tests`, `flaky_tests` and `rerun`; the measurement schema accepts the result `flaky`.
 - **Justification**: separates a flake from a real failure without hiding it.
 - **Opt-out**: none for the re-run; a test command that is not `node --test` is never re-run.
 
@@ -419,8 +419,8 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 ### The run summary is built from recorded facts
 
 - **Previous behaviour**: the plain-language stage notes were written by a model that was not told the test result or whether a review ran, so a note could say the full test set was not run when it was, that tests "were already failing" when they were new, that the review found no problems when no reviewer ran, or quote a token limit that no setting defines; the token total shown was only the last session's.
-- **New behaviour**: the writer is given OSA's recorded facts (the Tests line, whether the full suite ran, the Review line from the turn ledger, the configured `providers.maxRunTokens`), and a note that contradicts them is replaced by the deterministic note. Each stage note ends with a `Tests:` and a `Review:` line; `summary.md` gains a Review section, a Cost section (the total over all sessions of the run, kept in `.osa/runs/<id>/token-totals.json`, and the configured cap or that none is set), and no longer says every stage was reviewed when one was not. The 1.15 (115%) figure seen in such notes is the token bar of the swarm comparison (`evals/sw5/compare.ts`), not a run limit.
-- **Justification**: the summary is what a non-engineer reads, so it must say only what OSA recorded.
+- **New behaviour**: the writer is given Harnessify's recorded facts (the Tests line, whether the full suite ran, the Review line from the turn ledger, the configured `providers.maxRunTokens`), and a note that contradicts them is replaced by the deterministic note. Each stage note ends with a `Tests:` and a `Review:` line; `summary.md` gains a Review section, a Cost section (the total over all sessions of the run, kept in `.osa/runs/<id>/token-totals.json`, and the configured cap or that none is set), and no longer says every stage was reviewed when one was not. The 1.15 (115%) figure seen in such notes is the token bar of the swarm comparison (`evals/sw5/compare.ts`), not a run limit.
+- **Justification**: the summary is what a non-engineer reads, so it must say only what Harnessify recorded.
 - **Opt-out**: none.
 
 ### Light runs warn instead of refusing (`level.lightRisk`)

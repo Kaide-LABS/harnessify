@@ -26,7 +26,7 @@ export const DEFAULT_EXPORT_FILE = "osa-memory-export.json";
 async function runShow(opts: { readonly repoDir: string; readonly json: boolean }): Promise<{ text: string; exitCode: number }> {
   const facts = await readFacts(opts.repoDir);
   if (opts.json) return { text: `${JSON.stringify({ facts }, null, 2)}\n`, exitCode: ExitCode.OK };
-  if (facts.length === 0) return { text: `No project memory yet (${MEMORY_DIR_REL}). It is written at the end of each osa run.\n`, exitCode: ExitCode.OK };
+  if (facts.length === 0) return { text: `No project memory yet (${MEMORY_DIR_REL}). It is written at the end of each harnessify run.\n`, exitCode: ExitCode.OK };
   const lines: string[] = [];
   for (const c of MEMORY_CATEGORIES) {
     const mine = facts.filter((f) => f.category === c);
@@ -49,14 +49,14 @@ export async function runMemoryCommand(opts: MemoryCommandOptions): Promise<{ te
     if (opts.sub === "import") {
       const r = dash.importExport(await readFile(opts.file, "utf8"), opts.project !== null ? { project: opts.project } : {});
       if (opts.json) return { text: `${JSON.stringify(r, null, 2)}\n`, exitCode: ExitCode.OK };
-      const refused = r.refused === 0 ? "" : ` ${String(r.refused)} were refused by the same checks as \`osa memory save\` (a secret, an instruction, hidden text or a bad label) and were not stored.`;
+      const refused = r.refused === 0 ? "" : ` ${String(r.refused)} were refused by the same checks as \`harnessify memory save\` (a secret, an instruction, hidden text or a bad label) and were not stored.`;
       return { text: `Imported ${String(r.total)} fact(s): ${String(r.saved)} new, ${String(r.deduped)} already present.${refused}\n`, exitCode: ExitCode.OK };
     }
     const data = dash.readDashboardData(opts.project !== null ? { project: opts.project, ...(opts.sub === "export" ? { limit: 1_000_000 } : {}) } : opts.sub === "export" ? { limit: 1_000_000 } : {});
     const target = resolve(opts.out ?? (opts.sub === "dashboard" ? DEFAULT_DASHBOARD_FILE : DEFAULT_EXPORT_FILE));
     await writeFile(target, opts.sub === "dashboard" ? dash.renderDashboard(data) : `${JSON.stringify(dash.buildExport(data), null, 2)}\n`, "utf8");
     if (opts.json) return { text: `${JSON.stringify({ file: target, facts: data.facts.length, total: data.total, projects: data.projects.length }, null, 2)}\n`, exitCode: ExitCode.OK };
-    const where = opts.sub === "dashboard" ? `Open it in a browser: ${pathToFileURL(target).href}` : "Move it to another machine and run `osa memory import <file>` there.";
+    const where = opts.sub === "dashboard" ? `Open it in a browser: ${pathToFileURL(target).href}` : "Move it to another machine and run `harnessify memory import <file>` there.";
     return { text: `Wrote ${opts.sub === "dashboard" ? "the memory dashboard" : "the export"} (${String(data.facts.length)} fact(s), ${String(data.projects.length)} project(s)) to ${target}\n${where}\n`, exitCode: ExitCode.OK };
   }
 

@@ -1,6 +1,6 @@
 > Archived development report. Commit hashes and branch names in it refer to a private history that is not part of this repository.
 
-# OSA test-hardening report
+# Harnessify (formerly OSA) test-hardening report
 
 Branch `osa/test-hardening`, cut from `osa/ws8-memory` @ `2ac3f97`. **Nothing merged, nothing pushed.** Written for the person who decides whether to merge: plain facts first, evidence under each suite.
 

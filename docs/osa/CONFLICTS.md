@@ -1,4 +1,4 @@
-# OSA -- Directive vs. Code Conflicts and Judgement Calls
+# Harnessify (formerly OSA) -- Directive vs. Code Conflicts and Judgement Calls
 
 Per Ground Rule 0: on *facts* the code wins; each conflict records the reading chosen (closest to the
 directive's intent). Per the run instructions, judgement calls are recorded here as assumptions and the

@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { CBM_VERSION, CbmDownloadError, cbmAssetFor, downloadVerified } from "../../research/net/cbm-download.ts";
 import type { CbmAsset, DownloadDeps } from "../../research/net/cbm-download.ts";
+import { resolveConfigFile } from "../../util/config-file.ts";
 import { runProcess } from "../../util/exec.ts";
 import { CbmSession, cbmEnvironment } from "./session.ts";
 import type { CbmPaths } from "./session.ts";
@@ -97,7 +98,7 @@ export function hardeningAdvice(platform: string, dir: string, env: Readonly<Rec
     "codebase-memory-mcp refuses to start when its folder, or one above it, lets another account write to it (a fresh folder under C:" + BS + " inherits write access for every signed-in user).";
   if (platform === "win32") {
     const args = icaclsHardenArgs(dir, env).map((a, i) => (i === 0 || a.startsWith("/") ? a : `"${a}"`));
-    return `${why} Run  osa cbm install --harden  to restrict ${dir} to your account, SYSTEM and Administrators, or do it yourself:  icacls "${icaclsHardenArgs(dir, env)[0] as string}" ${args.slice(1).join(" ")}`;
+    return `${why} Run  harnessify cbm install --harden  to restrict ${dir} to your account, SYSTEM and Administrators, or do it yourself:  icacls "${icaclsHardenArgs(dir, env)[0] as string}" ${args.slice(1).join(" ")}`;
   }
   return `${why} Make ${dir} writable by you only (chmod -R go-w "${dir}"), and check that no folder above it is writable by other users, or choose another folder with --dir.`;
 }
@@ -177,9 +178,9 @@ export async function installCbm(o: InstallOptions = {}): Promise<InstallReport>
   return { ok: true, version: CBM_VERSION, dir, binaryPath: binary, workDir, alreadyInstalled, steps, problems: [], config: { index: { engine: "cbm", cbm: { binaryPath: binary as string, workDir } } } };
 }
 
-/** Merges the engine settings into `<repoDir>/osa.config.json` (creating it), keeping everything else. Refuses an unreadable file. */
+/** Merges the engine settings into `the project config file (`harnessify.config.json` if present, else `osa.config.json`, created when neither exists), keeping everything else. Refuses an unreadable file. */
 export async function writeCbmConfig(repoDir: string, config: NonNullable<InstallReport["config"]>): Promise<string> {
-  const path = `${repoDir}/osa.config.json`;
+  const path = (await resolveConfigFile(repoDir)).path;
   let current: Record<string, unknown> = {};
   try {
     const text = await readFile(path, "utf8");

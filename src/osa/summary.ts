@@ -48,7 +48,7 @@ export interface RunSummaryInput {
 /** Renders the summary. Pure. */
 export function renderRunSummary(i: RunSummaryInput): string {
   const L: string[] = [
-    `# ${i.outcome === "finished" ? "What OSA built" : "What OSA got done before it stopped"}`,
+    `# ${i.outcome === "finished" ? "What Harnessify built" : "What Harnessify got done before it stopped"}`,
     "",
     "## In short",
     ...i.prd.tldr.map((l) => `- ${l}`),
@@ -63,7 +63,7 @@ export function renderRunSummary(i: RunSummaryInput): string {
   }
   if (i.testsLegacy === true || (i.testLines !== undefined && i.testLines.length > 0)) {
     L.push("", "## Tests");
-    if (i.testsLegacy === true) L.push("- Tests unverified: this run started before OSA ran test commands.");
+    if (i.testsLegacy === true) L.push("- Tests unverified: this run started before Harnessify ran test commands.");
     for (const t of i.testLines ?? []) L.push(`- Stage ${String(t.phase)}: ${t.line.replace(/^Tests: /, "")}`);
   }
   if (i.reviewLines !== undefined && i.reviewLines.length > 0) {

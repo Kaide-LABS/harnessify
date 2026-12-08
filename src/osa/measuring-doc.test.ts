@@ -103,14 +103,14 @@ test("each defect measure in MEASURING.md names its source, and every artifact o
   }
 });
 
-test("measure 5 is stated as not yet defined and names what it will read; measure 6 is counted by a person and OSA writes nothing for it", async () => {
+test("measure 5 is stated as not yet defined and names what it will read; measure 6 is counted by a person and Harnessify writes nothing for it", async () => {
   const items = defectItems(await text("docs/osa/MEASURING.md"));
   const five = items.get(5) ?? "";
   assert.ok(five.toLowerCase().includes("not yet defined"), "measure 5 says it is not yet defined");
   assert.ok(five.includes("`starting_commit`"), "measure 5 names the git history it will read");
   const six = items.get(6) ?? "";
   assert.ok(six.includes("a person"), "measure 6 is counted by a person");
-  assert.ok(six.includes("OSA writes nothing"), "measure 6 says OSA writes no file or field for it");
+  assert.ok(six.includes("Harnessify writes nothing"), "measure 6 says Harnessify writes no file or field for it");
 });
 
 test("docs/osa/DEFAULT_CHANGES.md lists the Phase 1 changes with a justification for each", async () => {

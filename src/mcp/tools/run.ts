@@ -16,7 +16,7 @@ import { writeTempConfigFile } from "../temp-config.ts";
 
 /** Tool description surfaced in `tools/list`, per PHASE_8_SPEC.md §4.4. */
 export const RUN_TOOL_DESCRIPTION =
-  "Dispatch one loopr phase's turn sequence. Equivalent to `osa run --config <path> --json`; " +
+  "Dispatch one loopr phase's turn sequence. Equivalent to `harnessify run --config <path> --json`; " +
   "the config is the tool's own input, not a file the caller must construct on disk. Providers may be " +
   "pinned to a fixed role via the config's role_pins field.";
 

@@ -179,13 +179,13 @@ export function renderDashboard(data: DashboardData): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>OSA memory</title>
+<title>Harnessify memory</title>
 <style>${PAGE_STYLE}</style>
 </head>
 <body>
 <main>
-<h1>OSA memory</h1>
-<p class="sub">What OSA remembers across your projects. This page is a snapshot from ${generated}; it reads nothing and sends nothing.</p>
+<h1>Harnessify memory</h1>
+<p class="sub">What Harnessify remembers across your projects. This page is a snapshot from ${generated}; it reads nothing and sends nothing.</p>
 <table>
 <thead><tr><th>Project</th><th>Facts</th><th>Last change</th></tr></thead>
 <tbody id="projects"></tbody>
@@ -198,7 +198,7 @@ export function renderDashboard(data: DashboardData): string {
 <div id="count"></div>
 <ul id="list"></ul>
 <button id="more" hidden>Show more</button>
-<p class="hint">This is a copy. To remove something, run <code>osa memory forget --project &lt;name&gt;</code> (or <code>--all --yes</code>) and write a new page with <code>osa memory dashboard</code>. To move your memory to another machine, use <code>osa memory export</code> and <code>osa memory import</code>.</p>
+<p class="hint">This is a copy. To remove something, run <code>harnessify memory forget --project &lt;name&gt;</code> (or <code>--all --yes</code>) and write a new page with <code>harnessify memory dashboard</code>. To move your memory to another machine, use <code>harnessify memory export</code> and <code>harnessify memory import</code>.</p>
 </main>
 <script type="application/json" id="osa-data">${jsonForScript({ projects: data.projects, facts: data.facts, total: data.total })}</script>
 <script>${PAGE_SCRIPT}</script>
@@ -258,7 +258,7 @@ export function importExport(fileText: string, opts: { readonly dbPath?: string;
     throw new UsageError("memory import: the file is not valid JSON.");
   }
   const parsed = ExportFile.safeParse(raw);
-  if (!parsed.success) throw new UsageError("memory import: the file is not an OSA memory export (expected format osa-memory-export, version 1).");
+  if (!parsed.success) throw new UsageError("memory import: the file is not an Harnessify memory export (expected format osa-memory-export, version 1).");
   let saved = 0;
   let deduped = 0;
   let refused = 0;

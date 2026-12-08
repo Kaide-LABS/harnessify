@@ -53,7 +53,7 @@ still emits only `low`/`high`, which remain valid).
 | Regression test using the **verbatim captured 1.3.3 stream** (`AGY_1_3_3_STDOUT`) | passes; it fails on the old code |
 | Flat 1.1.x shape still accepted; non-SUCCESS (`WAITING`, `ERROR`) still failures; SUCCESS + non-zero exit still a failure | unit tests pass |
 | **Live**, real binary, after the fix: text call -> `{"ok":true,"text":"OK\n"}` | verified 2026-10-17; reproducible with `AGY_LIVE=1 node --test src/adapters/antigravity-cli.test.ts` |
-| `osa doctor --providers` / MCP `doctor` for `agy` 1.3.3 | healthy: in range, authenticated (subscription OAuth) |
+| `harnessify doctor --providers` / MCP `doctor` for `agy` 1.3.3 | healthy: in range, authenticated (subscription OAuth) |
 
 ## 5. NOT verified here: a real build turn (manual smoke test required)
 
@@ -72,7 +72,7 @@ AGY_LIVE_TURN=1 node --test src/adapters/antigravity-cli.test.ts
 It runs a real turn through the adapter, then asserts `hello.txt` exists with the right content, a commit
 `add hello` exists, and `interpretResult` reports success. If it fails, the test output and
 `.osa/chat-log/*.jsonl` (verbatim stdout/stderr) are the first things to read. Then confirm a whole
-cross-provider phase with `osa doctor --providers` followed by an `osa` run whose `providers.pair` includes
+cross-provider phase with `harnessify doctor --providers` followed by an `osa` run whose `providers.pair` includes
 `"antigravity"` (see `osa.config.json` -> `providers`).
 
 ## 6. Web search

@@ -40,12 +40,15 @@ import { runCancelScope } from "../util/exec.ts";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 
-const USAGE_TEXT = `Usage: osa <command> [options]
+import { PRODUCT_TAGLINE } from "../domain/brand.ts";
 
-OSA -- One-Shot Anything.
+const USAGE_TEXT = `Usage: harnessify <command> [options]
+
+Harnessify -- ${PRODUCT_TAGLINE}.
+\`osa\` still works: it is the same command, so existing scripts and MCP registrations keep working.
 
 One-shot:
-  osa "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes [--accept-risky]] [--spec-only] [--json]
+  harnessify "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes [--accept-risky]] [--spec-only] [--json]
                                             Turn one prompt into a TL;DR + baby PRD with tagged
                                             assumptions (a broad prompt gets up to 3 optional questions
                                             with suggested answers), lock it automatically, research and
@@ -54,60 +57,60 @@ One-shot:
                                             spec's own assumptions (else exit 19, which lists them);
                                             --yes --accept-risky approves all of them, the plan's and the spec's, and records it.
                                             --spec-only stops after research and the spec (no build).
-                                            --level light|full overrides the process level OSA decides from the request;
+                                            --level light|full overrides the process level Harnessify decides from the request;
                                             --accept-light-risk (with --level light) accepts the risk for work that light was refused for
                                             (the hard list: secrets, destructive git or data migrations, CI or release config; or any flagged risk with level.lightRisk "refuse").
                                             By default a light run warns and proceeds; the plan shows the risk reasons and approving it accepts them.
 
 Code index:
-  osa index [--repo-dir <path>] [--json]    Build or refresh the local semantic code index (.osa/index, git-ignored).
-  osa search "<query>" [-k <n>] [--repo-dir <path>] [--no-refresh] [--json]
+  harnessify index [--repo-dir <path>] [--json]  Build or refresh the local semantic code index (.osa/index, git-ignored).
+  harnessify search "<query>" [-k <n>] [--repo-dir <path>] [--no-refresh] [--json]
                                             Find where something lives: ranked paths + line ranges + snippets.
 
 Project memory:
-  osa memory [--repo-dir <path>] [--json]   Show what OSA remembers about this project (.osa/memory).
+  harnessify memory [--repo-dir <path>] [--json]  Show what Harnessify remembers about this project (.osa/memory).
 
 Global memory (one store at ~/.osa/memory.db, shared across projects; override with OSA_MEMORY_DB):
-  osa memory search <query> [--project p] [--limit n] [--json]   Find stored facts, ranked (FTS5 bm25).
-  osa memory save <text> [--project p] [--kind fact|decision|note] [--json]
+  harnessify memory search <query> [--project p] [--limit n] [--json]  Find stored facts, ranked (FTS5 bm25).
+  harnessify memory save <text> [--project p] [--kind fact|decision|note] [--json]
                                             Store a fact; secret-shaped spans are redacted and reported.
-  osa memory forget --project p | --all [--yes] [--json]         Purge a project or everything (--all needs --yes).
-  osa memory dashboard [--out file.html] [--project p]            Write ONE self-contained page to browse and search what OSA remembers.
-  osa memory export [--out file.json] [--project p]               Write the facts as JSON, to move them to another machine.
-  osa memory import <file.json> [--project p]                     Read an export back, through the same checks as \`memory save\`.
+  harnessify memory forget --project p | --all [--yes] [--json]   Purge a project or everything (--all needs --yes).
+  harnessify memory dashboard [--out file.html] [--project p]      Write ONE self-contained page to browse and search what Harnessify remembers.
+  harnessify memory export [--out file.json] [--project p]         Write the facts as JSON, to move them to another machine.
+  harnessify memory import <file.json> [--project p]               Read an export back, through the same checks as \`memory save\`.
 
 Optional plug-ins (each has one switch; OFF means none of its code runs):
-  osa cbm install [--dir <path>] [--harden] [--write-config]   Download, verify and test the pinned codebase-memory-mcp (opt-in code search);
-  osa cbm status [--repo-dir <path>] [--json]        check it is installed, the right version, and can start
-  osa features [--repo-dir <path>] [--json] List the switches -- CBM code index, trim-1, quoted stated rules --
+  harnessify cbm install [--dir <path>] [--harden] [--write-config]  Download, verify and test the pinned codebase-memory-mcp (opt-in code search);
+  harnessify cbm status [--repo-dir <path>] [--json]  check it is installed, the right version, and can start
+  harnessify features [--repo-dir <path>] [--json] List the switches -- CBM code index, trim-1, quoted stated rules --
                                             with their state and where each was set (flag, config or default).
   Flags for one command (they win over osa.config.json): --index-engine lexical|cbm|hybrid, --trim / --no-trim,
-  --quote-stated-rules / --no-quote-stated-rules. Accepted by: osa "<prompt>", search, doctor, features.
+  --quote-stated-rules / --no-quote-stated-rules. Accepted by: harnessify "<prompt>", search, doctor, features.
 
 Commands:
-  osa --version | -v                        Print the version and exit.
-  osa --help | -h                           Print this usage text and exit.
-  osa doctor [--repo-dir <path>] [--json]   Full health check: toolchain, all provider identities,
+  harnessify --version | -v                  Print the version and exit.
+  harnessify --help | -h                     Print this usage text and exit.
+  harnessify doctor [--repo-dir <path>] [--json]  Full health check: toolchain, all provider identities,
                                             boundary scan, and a lock smoke test. Checks the current
                                             folder unless --repo-dir names another project.
-  osa doctor --boundary [--json]            Boundary scan only (fast, no provider probes).
-  osa doctor --providers [--json]           Provider preflight only.
-  osa doctor --live [--providers] [--json]  Also make ONE tiny real call to each usable provider, to
+  harnessify doctor --boundary [--json]      Boundary scan only (fast, no provider probes).
+  harnessify doctor --providers [--json]     Provider preflight only.
+  harnessify doctor --live [--providers] [--json]  Also make ONE tiny real call to each usable provider, to
                                             catch an expired sign-in (a saved login file alone can't).
-  osa run --config <path> [--json]          Dispatch one loopr phase's turn sequence. Providers may
+  harnessify run --config <path> [--json]    Dispatch one loopr phase's turn sequence. Providers may
                                             be pinned to a fixed role via the config's role_pins.
-  osa evidence --repo-dir <path> --run-id <uuid> [--final-phase] [--json]
+  harnessify evidence --repo-dir <path> --run-id <uuid> [--final-phase] [--json]
                                             Re-derive AC1/AC2/AC3 evidence for a completed run
                                             from its persisted handoff records.
-  osa drive --config <path> [--json]        Dispatch a target build's own phases sequentially, one
+  harnessify drive --config <path> [--json]  Dispatch a target build's own phases sequentially, one
                                             runDispatch() call per phase, halting on the first
                                             ambiguous or incoherent filesystem read.
-  osa mcp                                   Start a local, stdio-only Model Context Protocol server
+  harnessify mcp                             Start a local, stdio-only Model Context Protocol server
                                             exposing osa_plan / osa_spec / osa_build / osa_status (one-shot
                                             flow) and run/drive/doctor/evidence/code_search/memory.
-  osa setup [--json]                        Register osa's own MCP server into your Claude Code
+  harnessify setup [--json]                  Register Harnessify's own MCP server into your Claude Code
                                             configuration, at user scope.
-  osa mcp-config                            Print the MCP server entry (JSON, plus the Claude Code
+  harnessify mcp-config                      Print the MCP server entry (JSON, plus the Claude Code
                                             command) to paste into any other MCP client.
 `;
 
@@ -124,10 +127,10 @@ export function renderMcpConfig(entryPath: string): string {
     "",
     JSON.stringify(entry, null, 2),
     "",
-    "For Claude Code, `osa setup` does this for you; the equivalent command is:",
+    "For Claude Code, `harnessify setup` does this for you; the equivalent command is:",
     `  claude mcp add --scope user --transport stdio osa -- node ${quoted} mcp`,
     "",
-    "Then ask your assistant to build something with OSA (it will show you a plan and ask before anything is built).",
+    "Then ask your assistant to build something with Harnessify (it will show you a plan and ask before anything is built).",
     "",
   ].join("\n");
 }
@@ -536,7 +539,7 @@ function parseMemoryArgs(rest: readonly string[]): Command {
       else throw new UsageError(`memory ${sub}: unexpected argument "${arg}".`, { arg });
     }
     if (sub === "import") {
-      if (file === null) throw new UsageError("memory import requires the export file: osa memory import <file> [--project <name>]", { argv: rest });
+      if (file === null) throw new UsageError("memory import requires the export file: harnessify memory import <file> [--project <name>]", { argv: rest });
       return { kind: "memory", sub: "import", file, project, json };
     }
     return { kind: "memory", sub, out, project, json };
@@ -587,14 +590,14 @@ function parseSearchArgs(rest: readonly string[]): Command {
     else words.push(arg);
   }
   const query = words.join(" ").trim();
-  if (query === "") throw new UsageError('search requires a query: osa search "where is the session token verified"', { argv: rest });
+  if (query === "") throw new UsageError('search requires a query: harnessify search "where is the session token verified"', { argv: rest });
   return { kind: "search", repoDir: resolve(repoDir), query, k, json, refresh, ...(Object.keys(features).length > 0 ? { features } : {}) };
 }
 
 /** Parses `cbm install [--dir <path>] [--force] [--write-config] [--repo-dir <path>] [--json]` and `cbm status [--repo-dir <path>] [--json]`. */
 function parseCbmArgs(rest: readonly string[]): Command {
   const action = rest[0];
-  if (action !== "install" && action !== "status") throw new UsageError("Usage: osa cbm install [--dir <path>] [--force] [--harden] [--write-config] [--repo-dir <path>] [--json]  |  osa cbm status [--repo-dir <path>] [--json]", { action: action ?? null });
+  if (action !== "install" && action !== "status") throw new UsageError("Usage: harnessify cbm install [--dir <path>] [--force] [--harden] [--write-config] [--repo-dir <path>] [--json]  |  harnessify cbm status [--repo-dir <path>] [--json]", { action: action ?? null });
   let repoDir = process.cwd();
   let dir: string | null = null;
   let force = false;
@@ -726,7 +729,7 @@ function renderAuthState(report: DoctorReport["providers"][number]): string {
  */
 export function renderHumanReport(report: DoctorReport): string {
   const lines: string[] = [];
-  lines.push(`osa doctor -- ${report.ok ? "OK" : "PROBLEMS FOUND"} (generated ${report.generated_at})`);
+  lines.push(`harnessify doctor -- ${report.ok ? "OK" : "PROBLEMS FOUND"} (generated ${report.generated_at})`);
   lines.push("");
   lines.push(
     `Node.js: ${report.toolchain.node.found ? (report.toolchain.node.version ?? "unknown") : "not found"} ` +
@@ -770,7 +773,7 @@ export function renderHumanReport(report: DoctorReport): string {
 export function renderRunHumanReport(report: RunReport): string {
   const lines: string[] = [];
   lines.push(
-    `osa run -- ${report.ok ? "OK" : "FAILED"} (phase ${String(report.phase)}, generated ${report.generated_at})`,
+    `harnessify run -- ${report.ok ? "OK" : "FAILED"} (phase ${String(report.phase)}, generated ${report.generated_at})`,
   );
   lines.push("");
   for (const t of report.turns) {
@@ -802,7 +805,7 @@ export function renderRunHumanReport(report: RunReport): string {
 function renderEvidenceHumanReport(report: EvidenceReport): string {
   const lines: string[] = [];
   lines.push(
-    `osa evidence -- ${report.ok ? "OK" : "ACCEPTANCE INCOMPLETE"} (run ${report.run_id}, ` +
+    `harnessify evidence -- ${report.ok ? "OK" : "ACCEPTANCE INCOMPLETE"} (run ${report.run_id}, ` +
       `${String(report.turns_found)} turn(s) found, generated ${report.generated_at})`,
   );
   lines.push("");
@@ -827,7 +830,7 @@ function renderEvidenceHumanReport(report: EvidenceReport): string {
 function renderDriveHumanReport(report: DriveReport): string {
   const lines: string[] = [];
   lines.push(
-    `osa drive -- ${report.ok ? "OK" : "FAILED"} (driver run ${report.driver_run_id}, generated ${report.generated_at})`,
+    `harnessify drive -- ${report.ok ? "OK" : "FAILED"} (driver run ${report.driver_run_id}, generated ${report.generated_at})`,
   );
   lines.push("");
   for (const p of report.phases) {

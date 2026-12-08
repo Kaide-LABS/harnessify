@@ -433,7 +433,7 @@ async function gatedRun(gateRecord: ParallelGate | null, gateText: string | null
 for (const [label, gateRecord, gateText, reason] of [
   ["the gate record is absent", null, null, "the parallel-parts gate has not been passed"],
   ["the gate record is invalid", null, "{ not json", "the parallel-parts gate record is not valid (it is not valid JSON)"],
-  ["the gate was passed by another OSA build", passedGate({ osa_build_hash: "d".repeat(64) }), null, "the parallel-parts gate was passed by a different OSA build"],
+  ["the gate was passed by another OSA build", passedGate({ osa_build_hash: "d".repeat(64) }), null, "the parallel-parts gate was passed by a different Harnessify build"],
   ["the gate passed fewer than three runs", passedGate({ runs_passed: 2, runs_total: 2 }), null, "the parallel-parts gate recorded 2 run(s); at least 3 are needed"],
   ["the gate did not check a resume", passedGate({ resume_checked: false }), null, "the parallel-parts gate did not check resuming a stopped part"],
 ] as const) {

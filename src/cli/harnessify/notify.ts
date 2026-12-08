@@ -46,7 +46,7 @@ export function realNotifier(): (m: NotifyMessage) => Promise<void> {
 export function notifyMessageFor(s: RunSnapshot): NotifyMessage {
   const word = s.status === "completed" ? "completed" : s.status === "cancelled" ? "cancelled" : "failed";
   const v = s.verification;
-  return { title: `OSA run ${word}`, body: `${s.runId} | tests: ${v.tests} | typecheck: ${v.typecheck} | review: ${v.reviewVerdict}` };
+  return { title: `Harnessify run ${word}`, body: `${s.runId} | tests: ${v.tests} | typecheck: ${v.typecheck} | review: ${v.reviewVerdict}` };
 }
 
 /** Best effort: sends once, never throws, never waits longer than the timeout. */

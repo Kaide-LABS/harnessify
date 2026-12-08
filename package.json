@@ -1,7 +1,7 @@
 {
-  "name": "@kaide-labs/osa",
+  "name": "@kaide-labs/harnessify",
   "version": "0.5.0",
-  "description": "OSA -- One-Shot Anything: a local, headless harness that takes one prompt, locks a baby PRD, and runs a build with an independent reviewer across Claude Code, Codex CLI and Antigravity CLI, driven by CLI or as a local MCP server.",
+  "description": "Harnessify: a local, headless harness that takes one prompt, locks a baby PRD, and runs a build with an independent reviewer across Claude Code, Codex CLI and Antigravity CLI, driven by CLI or as a local MCP server. The `osa` command still works.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://github.com/Kaide-LABS/harnessify#readme",

@@ -33,7 +33,7 @@ export async function runIndexCommand(opts: IndexCommandOptions): Promise<{ text
   const result = await updateIndex({ repoDir: opts.repoDir });
   const text = opts.json
     ? `${JSON.stringify(result, null, 2)}\n`
-    : `osa index -- ${String(result.files)} file(s), ${String(result.chunks)} chunk(s) ` +
+    : `harnessify index -- ${String(result.files)} file(s), ${String(result.chunks)} chunk(s) ` +
       `(${result.rebuiltAll ? "full build" : `${String(result.added)} added, ${String(result.changed)} changed, ${String(result.removed)} removed, ${String(result.unchanged)} unchanged`}) in ${String(result.ms)} ms\n`;
   return { text, exitCode: ExitCode.OK, result };
 }

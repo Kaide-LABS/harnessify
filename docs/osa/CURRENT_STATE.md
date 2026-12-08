@@ -1,4 +1,4 @@
-# OSA -- Current State (pre-change baseline)
+# Harnessify (formerly OSA) -- Current State (pre-change baseline)
 
 Written before any code change, per `OSA_DIRECTIVE.md` Ground Rule 0. Facts here come from reading the
 code at commit `456600c` (branch `main`) and from running the toolchain on this machine. Where the

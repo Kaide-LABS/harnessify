@@ -107,7 +107,7 @@ function outcomeLabel(outcome: SetupOutcome): string {
 export function renderSetupHumanReport(report: SetupReport): string {
   const lines: string[] = [];
   lines.push(
-    `osa setup -- ${report.ok ? "OK" : "PROBLEMS FOUND"} (${report.scope} scope, generated ${report.generated_at})`,
+    `harnessify setup -- ${report.ok ? "OK" : "PROBLEMS FOUND"} (${report.scope} scope, generated ${report.generated_at})`,
   );
   lines.push("");
   lines.push(`claude CLI: ${report.agent_cli.found ? (report.agent_cli.version ?? "unknown") : "not found"}`);
@@ -191,7 +191,7 @@ async function attemptServer(
       command: launch.command,
       args: [...launch.args],
       detail: `claude mcp add exited ${String(addRaw.exitCode)} (signal ${String(addRaw.signal)}): ${addRaw.stderr.slice(0, 2000)}`,
-      remediation: "Check the error above and re-run `osa setup` once it is resolved.",
+      remediation: "Check the error above and re-run `harnessify setup` once it is resolved.",
     };
   }
   if (add === "indeterminate") {
@@ -204,7 +204,7 @@ async function attemptServer(
       command: launch.command,
       args: [...launch.args],
       detail: "`claude mcp add` did not produce a conclusive answer (timed out); registration state unknown",
-      remediation: "Re-run `osa setup` and check `claude mcp get " + def.id + "` directly.",
+      remediation: "Re-run `harnessify setup` and check `claude mcp get " + def.id + "` directly.",
     };
   }
 
@@ -223,7 +223,7 @@ async function attemptServer(
       outcome === "registered"
         ? "registered and confirmed present in the agent's configuration"
         : "`claude mcp add` reported success, but the post-add `claude mcp get` did not confirm it",
-    remediation: outcome === "registered" ? null : "Re-run `osa setup`, or run `claude mcp get " + def.id + "` yourself to inspect the entry.",
+    remediation: outcome === "registered" ? null : "Re-run `harnessify setup`, or run `claude mcp get " + def.id + "` yourself to inspect the entry.",
   };
 }
 
@@ -250,7 +250,7 @@ export async function runSetupCommand(
       command: null,
       args: null,
       detail: "the claude CLI was not found on PATH; nothing was attempted",
-      remediation: "Install the Claude Code CLI and sign in yourself; osa never installs or signs in on your behalf. Then re-run `osa setup`.",
+      remediation: "Install the Claude Code CLI and sign in yourself; Harnessify never installs or signs in on your behalf. Then re-run `harnessify setup`.",
     }));
     const exitCode = computeSetupExitCode({ agentCliFound: false, selfOutcome: "skipped-no-agent-cli" });
     const report: SetupReport = {
@@ -261,7 +261,7 @@ export async function runSetupCommand(
       scope: "user",
       agent_cli: { found: false, version: null },
       servers,
-      problems: ["The claude CLI was not found on PATH. Install it and sign in yourself; osa never installs or signs in on your behalf."],
+      problems: ["The claude CLI was not found on PATH. Install it and sign in yourself; Harnessify never installs or signs in on your behalf."],
       notes: [],
     };
     return { report, exitCode };
@@ -284,7 +284,7 @@ export async function runSetupCommand(
         command: null,
         args: null,
         detail: `unexpected error while attempting registration: ${err instanceof Error ? err.message : String(err)}`,
-        remediation: "Re-run `osa setup`.",
+        remediation: "Re-run `harnessify setup`.",
       });
     }
     // The loop never breaks, never returns early -- one server's failure never prevents the

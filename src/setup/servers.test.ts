@@ -68,7 +68,7 @@ test("resolveServerLaunch rejects a non-absolute, quote-containing, or backslash
   for (const bad of ["relative/main.js", '/abs/with"quote.js', "C:\\dir\\"]) {
     const r = resolveServerLaunch(SETUP_SERVERS[0]!, factsWith({}), bad);
     assert.equal(r.kind, "unavailable", bad);
-    if (r.kind === "unavailable") assert.match(r.remediation, /osa setup/);
+    if (r.kind === "unavailable") assert.match(r.remediation, /harnessify setup/);
   }
 });
 

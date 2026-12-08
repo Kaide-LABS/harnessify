@@ -33,7 +33,7 @@ export type DoctorToolInput = z.infer<typeof DoctorToolInput>;
 /** Tool description surfaced in `tools/list`, per PHASE_8_SPEC.md §4.4. */
 export const DOCTOR_TOOL_DESCRIPTION =
   "Full health check (or, with only set, boundary scan or provider preflight alone): toolchain, both " +
-  "providers, the boundary scan, and a lock smoke test. Equivalent to `osa doctor --json`. A provider's sign-in is " +
+  "providers, the boundary scan, and a lock smoke test. Equivalent to `harnessify doctor --json`. A provider's sign-in is " +
   "judged from a saved file unless live is true, which makes one tiny real call to each usable provider and so catches an expired login.";
 
 /**

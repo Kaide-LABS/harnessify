@@ -211,7 +211,7 @@ export async function writePin(repoDir: string, pin: TestCommandPin): Promise<vo
   } catch {
     // Still a hard error: a run with no saved test command would be silently unverified.
     const rel = toRepoRelPosix(repoDir, path);
-    throw new InternalError(`OSA could not save the test command for this run (${rel}); nothing was built.`, { path: rel });
+    throw new InternalError(`Harnessify could not save the test command for this run (${rel}); nothing was built.`, { path: rel });
   }
 }
 
@@ -294,7 +294,7 @@ export function describeTestCommand(pin: TestCommandPin): string[] {
   const shown = (pin.argv ?? []).join(" ");
   const label = pin.source === null ? "" : ` (${SOURCE_LABEL[pin.source]})`;
   const limit = `limits each run to ${formatLimit(pin.timeout_ms)}`;
-  const tail = pin.baseline_enabled ? `. After you approve, OSA runs it once now as a baseline and ${limit}.` : `. OSA ${limit}.`;
+  const tail = pin.baseline_enabled ? `. After you approve, Harnessify runs it once now as a baseline and ${limit}.` : `. Harnessify ${limit}.`;
   const lines = [`**Test command:** \`${shown}\`${label}${tail}`];
   if (pin.source === "pytest" || pin.source === "go" || pin.source === "cargo") {
     lines.push("Changes to this ecosystem's test configuration are not monitored.");

@@ -4,7 +4,7 @@
 so this adapter was written from GitHub's documentation (docs.github.com, *Copilot CLI programmatic reference*, read 2026-10-23) and its
 tests pin the invocation shape, not the CLI's behaviour. Treat it as a starting point until the smoke test below passes.
 
-Invocation OSA builds:
+Invocation Harnessify builds:
 
 ```
 copilot -p "Carry out the task given on standard input. Reply with the result only." -s --no-ask-user [--allow-all-tools | --deny-tool=shell --deny-tool=write --deny-tool=url] [--model=<model>]      (prompt on stdin)
@@ -15,7 +15,7 @@ Documented: `-p` runs one prompt and exits; `-s/--silent` prints only the answer
 (a fine-grained token with the "Copilot Requests" permission).
 
 **Assumed, not documented:** that standard input is delivered to the agent when `-p` carries a short instruction (the docs mention piped input
-for non-interactive use, community examples pipe command output with `-p`, but there is no statement of the contract). OSA never puts a prompt on
+for non-interactive use, community examples pipe command output with `-p`, but there is no statement of the contract). Harnessify never puts a prompt on
 argv (Windows limits a command line to about 32 000 characters), so if this assumption is wrong every Copilot call returns an answer to the
 one-line instruction only. Also assumed: the spelling and repetition of `--deny-tool`.
 
@@ -27,4 +27,4 @@ echo "The secret word is PINEAPPLE." | copilot -p "What is the secret word? Answ
 
 It must print `PINEAPPLE`. If it does not, the stdin assumption is wrong; the adapter then needs `--attachment=<file>` (documented for
 non-interactive use) with the prompt written to a file by the caller, which a pure invocation builder cannot do today. Sign-in cannot be observed
-from outside, so `osa doctor` reports Copilot as healthy only when one of the token variables is set.
+from outside, so `harnessify doctor` reports Copilot as healthy only when one of the token variables is set.

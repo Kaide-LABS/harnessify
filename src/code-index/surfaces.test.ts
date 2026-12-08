@@ -78,7 +78,7 @@ test("osa index / osa search: parsing, output and exit codes", async () => {
 
   const repoDir = await repoWithCode();
   const built = await runIndexCommand({ repoDir, json: false });
-  assert.match(built.text, /^osa index -- \d+ file\(s\), \d+ chunk\(s\) \(full build\)/);
+  assert.match(built.text, /^harnessify index -- \d+ file\(s\), \d+ chunk\(s\) \(full build\)/);
   const again = await runIndexCommand({ repoDir, json: false });
   assert.match(again.text, /0 added, 0 changed, 0 removed, \d+ unchanged/);
   const found = await runSearchCommand({ repoDir, query: "verify the session token", k: 3, json: false, refresh: true });

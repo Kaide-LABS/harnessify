@@ -16,11 +16,11 @@ export interface CbmCommandResult {
 }
 
 export function renderInstallReport(r: InstallReport, wroteConfig: string | null): string {
-  const lines = [`osa cbm install -- ${r.ok ? (r.alreadyInstalled ? "ALREADY INSTALLED" : "OK") : "FAILED"} (codebase-memory-mcp ${r.version})`, "", ...r.steps.map((s) => `  - ${s}`)];
+  const lines = [`harnessify cbm install -- ${r.ok ? (r.alreadyInstalled ? "ALREADY INSTALLED" : "OK") : "FAILED"} (codebase-memory-mcp ${r.version})`, "", ...r.steps.map((s) => `  - ${s}`)];
   if (r.problems.length > 0) lines.push("", "Problems:", ...r.problems.map((p) => `  - ${p}`));
   if (r.config !== null) {
     lines.push("");
-    if (wroteConfig !== null) lines.push(`Wrote the settings below into ${wroteConfig}. Search with: osa search "your question" --repo-dir <project>`);
+    if (wroteConfig !== null) lines.push(`Wrote the settings below into ${wroteConfig}. Search with: harnessify search "your question" --repo-dir <project>`);
     else lines.push("To use it, add this to osa.config.json (or run again with --write-config):");
     lines.push("", JSON.stringify(r.config, null, 2));
   }
@@ -52,13 +52,13 @@ export async function runCbmCommand(o: CbmCommandOptions, deps: { readonly insta
   const out: { engine: string; binaryPath: string; workDir: string; installed: boolean; version: string | null; pinned: string; starts: boolean; problems: string[] } = {
     engine: loaded.config.index.engine, binaryPath, workDir, installed: false, version: null, pinned: CBM_VERSION, starts: false, problems: [],
   };
-  if (binaryPath === "" || workDir === "") out.problems.push("index.cbm.binaryPath and index.cbm.workDir are not set. Run `osa cbm install --write-config`.");
-  else if (!(await exists(binaryPath))) out.problems.push(`No program at ${binaryPath}. Run \`osa cbm install\`.`);
+  if (binaryPath === "" || workDir === "") out.problems.push("index.cbm.binaryPath and index.cbm.workDir are not set. Run `harnessify cbm install --write-config`.");
+  else if (!(await exists(binaryPath))) out.problems.push(`No program at ${binaryPath}. Run \`harnessify cbm install\`.`);
   else {
     out.installed = true;
     out.version = await binaryVersion(binaryPath, { binaryPath, workDir });
     if (out.version === null) out.problems.push("The program did not answer --version.");
-    else if (!out.version.includes(CBM_VERSION)) out.problems.push(`The installed version (${out.version}) is not the one OSA was evaluated against (${CBM_VERSION}).`);
+    else if (!out.version.includes(CBM_VERSION)) out.problems.push(`The installed version (${out.version}) is not the one Harnessify was evaluated against (${CBM_VERSION}).`);
     try {
       const s = await CbmSession.open({ binaryPath, workDir }, { handshakeMs: 60_000 });
       await s.close();
@@ -71,6 +71,6 @@ export async function runCbmCommand(o: CbmCommandOptions, deps: { readonly insta
   const ok = out.installed && out.starts && out.problems.every((p) => p.startsWith("index.engine"));
   const text = o.json
     ? `${JSON.stringify(out, null, 2)}\n`
-    : [`osa cbm status -- ${ok ? "READY" : "NOT READY"}`, `  engine: ${out.engine}`, `  program: ${binaryPath === "" ? "(not set)" : binaryPath}${out.version !== null ? ` -- ${out.version}` : ""}`, `  starts: ${out.starts ? "yes" : "no"}`, ...out.problems.map((p) => `  ! ${p}`)].join("\n") + "\n";
+    : [`harnessify cbm status -- ${ok ? "READY" : "NOT READY"}`, `  engine: ${out.engine}`, `  program: ${binaryPath === "" ? "(not set)" : binaryPath}${out.version !== null ? ` -- ${out.version}` : ""}`, `  starts: ${out.starts ? "yes" : "no"}`, ...out.problems.map((p) => `  ! ${p}`)].join("\n") + "\n";
   return { text, exitCode: ok ? ExitCode.OK : ExitCode.PREFLIGHT_FAILED };
 }

@@ -199,7 +199,7 @@ async function applyLiveChecks(reports: readonly PreflightReport[], probe: Provi
 function unverifiedLoginWarnings(reports: readonly PreflightReport[]): string[] {
   return reports
     .filter((r) => (r.provider === "antigravity-cli" || r.provider === "copilot-cli") && r.cliFound && r.authenticated)
-    .map((r) => `${r.provider}: the sign-in is judged from a saved login file or key, not checked with a real call, so an expired login still shows as authenticated. Run \`osa doctor --live\` to confirm it works.`);
+    .map((r) => `${r.provider}: the sign-in is judged from a saved login file or key, not checked with a real call, so an expired login still shows as authenticated. Run \`harnessify doctor --live\` to confirm it works.`);
 }
 
 /**
@@ -311,7 +311,7 @@ async function kiroWarnings(reports: readonly PreflightReport[], repoRoot: strin
   const run = await kiroRunWarnings(["kiro-cli"], repoRoot, deps.homeDir ?? homedir());
   if (models === null) return run;
   const names = models.map((m) => (m.kiroExcluded ? `${m.id} (Excluded Model)` : m.id));
-  const excluded = models.filter((m) => m.kiroExcluded).map((m) => `kiro-cli: Kiro marks ${m.id} as an Excluded Model, so the AWS output indemnity may not cover it. OSA may still choose it automatically, and it runs when you name it in osa.config.json.`);
+  const excluded = models.filter((m) => m.kiroExcluded).map((m) => `kiro-cli: Kiro marks ${m.id} as an Excluded Model, so the AWS output indemnity may not cover it. Harnessify may still choose it automatically, and it runs when you name it in osa.config.json.`);
   return [...run, `kiro-cli models: ${names.join(", ")}.`, ...excluded];
 }
 

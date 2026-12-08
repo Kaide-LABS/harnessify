@@ -48,7 +48,7 @@ test("-v is an alias for --version", async () => {
 test("--help prints usage to stdout only and exits 0", async () => {
   const { exitCode, stdout, stderr } = await runMain(["--help"]);
   assert.equal(exitCode, 0);
-  assert.match(stdout, /^Usage: osa/);
+  assert.match(stdout, /^Usage: harnessify/);
   assert.equal(stderr, "");
 });
 
@@ -91,13 +91,13 @@ test("renderRunHumanReport omits the 'Warnings:' block entirely when report.warn
 test("no arguments at all behaves like --help", async () => {
   const { exitCode, stdout } = await runMain([]);
   assert.equal(exitCode, 0);
-  assert.match(stdout, /^Usage: osa/);
+  assert.match(stdout, /^Usage: harnessify/);
 });
 
 test("-h is an alias for --help", async () => {
   const { exitCode, stdout } = await runMain(["-h"]);
   assert.equal(exitCode, 0);
-  assert.match(stdout, /^Usage: osa/);
+  assert.match(stdout, /^Usage: harnessify/);
 });
 
 test("an unknown command prints to stderr only and exits 2", async () => {
@@ -232,11 +232,11 @@ test("doctor's human-readable output distinguishes an indeterminate probe from a
 
 test("doctor (no flags) runs the full report and exits per §4.3 precedence", async () => {
   const { exitCode, stdout } = await runMain(["doctor"]);
-  assert.match(stdout, /^osa doctor --/);
+  assert.match(stdout, /^harnessify doctor --/);
   // The boundary scan of this repository is clean and the lock is acquirable, so the only thing that can fail the report is the preflight: no
   // usable provider (or a toolchain out of range). Exit 0 and an "OK" header go together; whether this machine has a provider is not the test's business.
   assert.ok(exitCode === 0 || exitCode === 3, `unexpected exit code ${String(exitCode)}`);
-  assert.equal(exitCode === 0, /^osa doctor -- OK/.test(stdout));
+  assert.equal(exitCode === 0, /^harnessify doctor -- OK/.test(stdout));
 });
 
 // PHASE_8_SPEC.md §1.2 -- `mcp` subcommand parsing and usage-text additions.
@@ -256,7 +256,7 @@ test("any flag passed to mcp is a usage error (exit 2)", async () => {
 
 test("USAGE_TEXT contains an osa mcp line", async () => {
   const { stdout } = await runMain(["--help"]);
-  assert.match(stdout, /osa mcp\s+Start a local, stdio-only Model Context Protocol server/);
+  assert.match(stdout, /harnessify mcp\s+Start a local, stdio-only Model Context Protocol server/);
 });
 
 // PHASE_9_SPEC.md §7 FM-I3 reviewer check (c): "parseSetupArgs rejects --scope as an unknown flag
@@ -277,16 +277,16 @@ test("any unrecognized flag passed to setup is a usage error (exit 2)", async ()
 
 test("USAGE_TEXT contains an osa setup line", async () => {
   const { stdout } = await runMain(["--help"]);
-  assert.match(stdout, /osa setup \[--json\]\s+Register osa's own MCP server/);
+  assert.match(stdout, /harnessify setup \[--json\]\s+Register Harnessify's own MCP server/);
 });
 
 test("mcp-config prints a paste-ready MCP entry for the installation it runs from, and takes no flags", async () => {
-  const text = renderMcpConfig("/home/me/lib/node_modules/@kaide-labs/osa/dist/cli/main.js");
+  const text = renderMcpConfig("/home/me/lib/node_modules/@kaide-labs/harnessify/dist/cli/main.js");
   const json = text.slice(text.indexOf("{"), text.indexOf("\n}\n") + 2);
   const parsed = JSON.parse(json) as { mcpServers: { osa: { command: string; args: string[] } } };
   assert.equal(parsed.mcpServers.osa.command, "node");
   assert.deepEqual(parsed.mcpServers.osa.args.slice(1), ["mcp"]);
-  assert.match(parsed.mcpServers.osa.args[0] ?? "", /@kaide-labs.osa.dist.cli.main\.js$/);
+  assert.match(parsed.mcpServers.osa.args[0] ?? "", /@kaide-labs.harnessify.dist.cli.main\.js$/);
   assert.match(text, /claude mcp add --scope user --transport stdio osa -- node /);
   assert.match(renderMcpConfig("/opt/with space/main.js"), /node "\/opt\/with space\/main\.js" mcp/, "a path with a space is quoted in the command line");
   const ok = await runMain(["mcp-config"]);
@@ -296,7 +296,7 @@ test("mcp-config prints a paste-ready MCP entry for the installation it runs fro
   assert.equal(bad.exitCode, 2);
   assert.match(bad.stderr, /Unknown flag for mcp-config/);
   const help = await runMain(["--help"]);
-  assert.match(help.stdout, /osa mcp-config/);
+  assert.match(help.stdout, /harnessify mcp-config/);
   assert.match(help.stdout, /osa_plan \/ osa_spec \/ osa_build \/ osa_status/);
 });
 

@@ -75,10 +75,10 @@ export function describeFeatures(config: OsaConfig, explicit: ExplicitFeatureKey
       flags: "--index-engine lexical|cbm|hybrid",
       note:
         engine === "cbm"
-          ? "codebase-memory-mcp answers code searches behind OSA's confidence guard and falls back to the lexical index when unsure or unavailable"
+          ? "codebase-memory-mcp answers code searches behind Harnessify's confidence guard and falls back to the lexical index when unsure or unavailable"
           : engine === "hybrid"
             ? "lexical candidates are re-ranked by an embeddings model you configure (index.semantic); falls back to the lexical index when the endpoint is not set or fails"
-            : "OSA's own lexical index answers; no CBM process, no embeddings call, no extra files (CBM missed its pass bar, docs/osa/archive/TEST_REPORT.md Suite 7)",
+            : "Harnessify's own lexical index answers; no CBM process, no embeddings call, no extra files (CBM missed its pass bar, docs/osa/archive/TEST_REPORT.md Suite 7)",
     },
     {
       id: "trim.enabled",
@@ -132,7 +132,7 @@ export function mergeFlags(a: FeatureFlags, b: FeatureFlags): FeatureFlags {
 
 /** The `osa features` text. Pure. */
 export function renderFeatures(states: readonly FeatureState[]): string {
-  const lines = ["osa features -- optional plug-ins (each has one switch; off = none of its code runs)", ""];
+  const lines = ["harnessify features -- optional plug-ins (each has one switch; off = none of its code runs)", ""];
   for (const f of states) {
     lines.push(`${f.name}`, `  state:   ${f.enabled ? "ENABLED" : "disabled"} (${f.value}), set by ${f.source}`, `  switch:  ${f.setting}   flags: ${f.flags}`, `  ${f.note}`, "");
   }

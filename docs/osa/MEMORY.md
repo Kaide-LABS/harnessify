@@ -1,6 +1,6 @@
-# OSA global memory
+# Harnessify global memory
 
-OSA keeps **one** global memory database that survives across projects and runs. Step 1 built the store and its
+Harnessify keeps **one** global memory database that survives across projects and runs. Step 1 built the store and its
 read/write surfaces; step 2 makes every finished or stopped run capture what it learned into that store; step 3 lets a
 run reuse a prior run's **documentation research** (see "Reusing documentation research across runs" below). Reading
 general facts back into prompts, free-form research reuse, ingestion of outside sources, and any dashboard/sync are later
@@ -9,7 +9,7 @@ steps and are **not** built yet.
 ## What a run captures
 
 At the end of a run that got past the lock (finished **or** stopped early -- a stopped run's failures are the most
-useful facts), the same facts OSA already derives for the project's `.osa/memory` files are **also** saved to the global
+useful facts), the same facts Harnessify already derives for the project's `.osa/memory` files are **also** saved to the global
 store, plus one run-summary note. The facts come only from the run's RECORD (what the person locked, the spec and
 architecture decisions, per-phase outcomes, the application check, research outcomes) via `deriveFacts`, which is
 deterministic and makes no model call -- never from the raw chat log, which stays write-only. Be aware that the record
@@ -29,10 +29,10 @@ A run that stops before the lock has nothing locked to remember and is not captu
 - **Decisions** (risky assumptions accepted, the architecture decision, spec decisions, out-of-scope choices) as kind
   `decision`; **failures**, **preferences** and **conventions** as kind `fact`.
 - At most **40** facts per run (the summary note first), each cleaned and clipped to 300 characters. Secrets, hidden
-  text and instructions are redacted or refused by the store exactly as for a manual `osa memory save`.
+  text and instructions are redacted or refused by the store exactly as for a manual `harnessify memory save`.
 
 The project is derived from the repository folder's name (its basename), cleaned the same way a label is; an empty,
-over-long or secret-shaped folder name falls back to `default`. The source label is `osa run <first 8 chars of the run
+over-long or secret-shaped folder name falls back to `default`. The source label is `harnessify run <first 8 chars of the run
 id>`. A second run of the same project does **not** duplicate identical facts (the store de-duplicates per project); only
 genuinely new facts are added.
 
@@ -52,8 +52,8 @@ basename and nothing more.
 - **Off:** set `"memory": { "global": { "capture": false } }` in `osa.config.json`. With it off, nothing is written, the
   store module is never loaded, and the database file is not even created. (`"memory": { "enabled": false }` turns off
   both project memory and global capture.)
-- **Forget:** `osa memory forget --project <folder-name>` wipes everything a project captured, or
-  `osa memory forget --all --yes` wipes the whole store. See "How to forget" below.
+- **Forget:** `harnessify memory forget --project <folder-name>` wipes everything a project captured, or
+  `harnessify memory forget --all --yes` wipes the whole store. See "How to forget" below.
 
 > **Step 1 note (below):** the step-1 sections said "nothing writes to it automatically yet". Step 2 is that automatic
 > writer; the store guarantees, limits and the forget semantics it describes are unchanged.
@@ -107,7 +107,7 @@ after a single `research_reuse_failed` event carrying only a reason class (`lock
 `fts-unavailable`, `other`), and the run proceeds unaffected. The lookup waits at most 1.5 seconds for another process's
 lock, so a busy database never makes a run wait long.
 
-**Forgetting.** `osa memory forget --project <folder-name>` and `--all` remove a project's (or all) remembered research
+**Forgetting.** `harnessify memory forget --project <folder-name>` and `--all` remove a project's (or all) remembered research
 along with its facts. The rows are physically purged and the file vacuumed; the forgotten target text survives in neither
 the database file nor its `-wal`. The `research_items` table is not search-indexed, so no index segments hold its text.
 
@@ -117,7 +117,7 @@ the database file nor its `-wal`. The `research_items` table is not search-index
 - Override with the environment variable `OSA_MEMORY_DB` (an absolute path to the database file). Tests always set this
   to a temp path, so the real home directory is never written during a test run.
 - Storage is Node's built-in `node:sqlite` with FTS5 + bm25 ranking. No new dependency, no embeddings.
-- On macOS/Linux the file is restricted to the owner (`chmod 600`). On Windows OSA relies on the per-user profile
+- On macOS/Linux the file is restricted to the owner (`chmod 600`). On Windows Harnessify relies on the per-user profile
   folder for access control; the file permission bits are not set.
 
 ## What it stores
@@ -168,9 +168,9 @@ and left in on purpose because closing them would refuse ordinary notes:
 CLI:
 
 ```
-osa memory save "<text>" [--project <p>] [--kind fact|decision|note] [--json]
-osa memory search "<query>" [--project <p>] [--limit <n>] [--json]
-osa memory forget --project <p> | --all [--yes] [--json]
+harnessify memory save "<text>" [--project <p>] [--kind fact|decision|note] [--json]
+harnessify memory search "<query>" [--project <p>] [--limit <n>] [--json]
+harnessify memory forget --project <p> | --all [--yes] [--json]
 ```
 
 - `save` validates, redacts and stores one fact; an identical fact in the same project is de-duplicated (its
@@ -184,11 +184,11 @@ osa memory forget --project <p> | --all [--yes] [--json]
   index's old segments (FTS5 otherwise keeps deleted words until a merge), overwrites freed pages (`secure_delete`) and
   truncates the write-ahead log; a test checks that neither the database file nor its `-wal` still contains the text.
 
-MCP tools (for any client that has OSA's server registered): `memory_save` and `memory_search`, mirroring `save` and
+MCP tools (for any client that has Harnessify's server registered): `memory_save` and `memory_search`, mirroring `save` and
 `search`. They are named apart from the existing project-memory tools `memory_append` / `memory_read`.
 
 ## How to forget
 
-Run `osa memory forget --project <name>` to wipe one project, or `osa memory forget --all --yes` to wipe everything.
+Run `harnessify memory forget --project <name>` to wipe one project, or `harnessify memory forget --all --yes` to wipe everything.
 Deletion is a real purge: the rows and their search-index entries are removed and the database file is vacuumed. The
 `deleted_at` column exists only so later export/import/sync can be added; `forget` does not merely mark a row deleted.

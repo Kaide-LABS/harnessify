@@ -28,8 +28,8 @@ works in a disposable `git clone` of the repository whose `origin` remote is rem
 CLI can run commands) and no file-edit tool. It works the same for the sequential build and for a phase built in parts
 (`build.parallel`): the pre-mortem looks at the phase after its parts were combined and reviewed.
 
-**The agent is not sandboxed, and OSA does not prevent it from changing the real repository.** The shell can reach any
-path, including the real repository. OSA only *detects* a change. Before the call it records the real repository's HEAD
+**The agent is not sandboxed, and Harnessify does not prevent it from changing the real repository.** The shell can reach any
+path, including the real repository. Harnessify only *detects* a change. Before the call it records the real repository's HEAD
 commit, its refs and its `git status --porcelain`; after the call it records them again. If anything differs, the
 pre-mortem's verdict is discarded (it records no findings, and earlier findings stay open), a `premortem_repo_changed`
 event names what changed, and a warning is printed. Detection comes after the change, not before it.
@@ -51,7 +51,7 @@ When Codex runs the pre-mortem, the run shows the same warning as for any Codex 
     fresh copy of the committed HEAD (not in the agent's copy), through the same test queue, with a 10-minute limit of
     its own. If the project has no `package.json` with a `test` script, npm cannot be found, or the script needs
     dependencies that the fresh copy does not have, the finding stays open.
-  OSA does not re-run the repro command itself: it relies on the exit code and output the agent reported.
+  Harnessify does not re-run the repro command itself: it relies on the exit code and output the agent reported.
 - **It is one of the run's provider calls.** It takes a lease of its provider like a build turn does, its tokens count
   toward `providers.maxRunTokens` (a call is not started once the cap is reached; that is a warning, not a stop), and
   its test runs wait in the shared test queue.
@@ -70,7 +70,7 @@ The seats do not change. The implementers fix, the pre-mortem only proves.
 
 - **After a phase that is not the last:** open findings go into the next phase's executor context, under "Confirmed
   pre-mortem findings: fix these first", with the repro and a regression test.
-- **After the last phase:** if findings are open, OSA writes a fix phase spec (Part A fixes, Part B adds the regression
+- **After the last phase:** if findings are open, Harnessify writes a fix phase spec (Part A fixes, Part B adds the regression
   tests), removes `BUILD_COMPLETE.md`, and runs one more phase with the same two executors and the reviewer. This
   happens at most `premortem.fixPhases` times. Findings still open after that are warnings in the run summary.
 - **Finding text is untrusted.** A finding's claim, command, output and regression test are the agent's account of code

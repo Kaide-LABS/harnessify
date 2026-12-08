@@ -1,7 +1,7 @@
-# Harnessify (the `osa` command)
+# Harnessify
 
 > **Harnessify** (formerly OSA, One-Shot Anything). Lineage: LOOPR (July 2026) → multi-loopr (August 2026) → OSA (October 2026) → Harnessify.
-> The full history is in this repository. Licensed under Apache-2.0; versions before 2026-12-07 were MIT. The `osa` command and `osa.config.json` still work under the old name.
+> The full history is in this repository. Licensed under Apache-2.0; versions before 2026-12-07 were MIT. The `osa` command, the `osa` MCP server name, `osa.config.json`, the `.osa/` folder and the `OSA_*` environment variables still work unchanged; see [`docs/RENAME.md`](docs/RENAME.md).
 
 **What it is.** Give it **one prompt**. It turns that into a plain-language plan and asks you to confirm **once**. After that it runs on its own: it researches, writes a
 spec, builds with one AI model writing and a different one reviewing, runs your project's tests, checks the result like a user would, and hands you a summary you can read
@@ -9,14 +9,14 @@ without being an engineer. It runs on your machine with the AI tools you already
 **one is enough**, and it uses no paid API of its own.
 
 ```
-osa "Build a command line tool that counts the words in text files and prints a total"
+harnessify "Build a command line tool that counts the words in text files and prints a total"
 ```
 
 **The build swarm (optional, off by default).** Normally each phase is built one part after another. With the swarm on, a full phase whose spec splits into two independent
 parts is built by two builders **at the same time**, each in its own git worktree, then combined and reviewed once. It is off unless you turn it on, and it needs two things:
 
 1. set `"build": { "parallel": { "enabled": true } }` in `osa.config.json` (one project) or in `~/.osa/config.json` (every project);
-2. a passed **swarm gate record** for the exact build of OSA you run: `node evals/sw5/gate.ts --real --yes-spend --install-gate` (this spends real provider tokens; `evals/sw5/README.md`).
+2. a passed **swarm gate record** for the exact build of Harnessify you run: `node evals/sw5/gate.ts --real --yes-spend --install-gate` (this spends real provider tokens; `evals/sw5/README.md`).
 
 Without the record, or when a spec's parts are not independent, the build stays sequential and the run's warnings say why. The other settings (`maxParts`, `secondPass`,
 `worktreeRoot`, `installCommand`) and what is and is not measured are under [Parallel parts](#parallel-parts). Its speed and cost benefits are not yet measured with real providers.
@@ -39,31 +39,31 @@ You need **Node.js 22 or newer**, **git**, and at least one AI coding tool alrea
 GitHub Copilot CLI). One is enough.
 
 ```
-# install (the package is @kaide-labs/osa; it gives you the `osa` command)
-npm install -g @kaide-labs/osa
+# install (the package is @kaide-labs/harnessify; it gives you the `harnessify` command, and `osa` as the same command)
+npm install -g @kaide-labs/harnessify
 #   or the prebuilt package from the latest GitHub release:
 #   npm install -g https://github.com/Kaide-LABS/osa/releases/latest/download/osa.tgz
 #   or, from a clone:   git clone https://github.com/Kaide-LABS/osa && cd osa && npm ci && npm run build && npm link
 
-osa doctor                                 # shows which of your tools OSA can use
-osa doctor --live                          # also makes one tiny real call to each, to catch an expired sign-in
+harnessify doctor                                 # shows which of your tools Harnessify can use
+harnessify doctor --live                          # also makes one tiny real call to each, to catch an expired sign-in
 cd your-project                            # a git repository with at least one commit
-osa "Build a command line tool that counts the words in text files and prints a total"
+harnessify "Build a command line tool that counts the words in text files and prints a total"
 ```
 
-OSA shows a plain-language plan and asks you to confirm once; after that it runs on its own.
+Harnessify shows a plain-language plan and asks you to confirm once; after that it runs on its own.
 
-## Use OSA from your AI tool (MCP)
+## Use Harnessify from your AI tool (MCP)
 
-OSA is also a local MCP server, so you can build from inside Claude Code, Cursor, VS Code or any MCP client instead of the terminal.
+Harnessify is also a local MCP server, so you can build from inside Claude Code, Cursor, VS Code or any MCP client instead of the terminal.
 
 ```
-npm install -g @kaide-labs/osa
-osa setup            # registers the server with Claude Code (user scope); safe to run twice
-osa mcp-config       # any other client: prints the entry to paste into its MCP settings
+npm install -g @kaide-labs/harnessify
+harnessify setup            # registers the server with Claude Code (user scope); safe to run twice
+harnessify mcp-config       # any other client: prints the entry to paste into its MCP settings
 ```
 
-Then, in a git project, ask your assistant: *"Use OSA to build a command line word counter"*. Four tools do the one-shot flow:
+Then, in a git project, ask your assistant: *"Use Harnessify to build a command line word counter"*. Four tools do the one-shot flow:
 
 | Tool | What it does |
 |---|---|
@@ -79,7 +79,7 @@ The run lives inside the MCP server process, so keep the client open until it fi
 
 | # | Stage | What you see / get |
 |---|---|---|
-| 1 | **Intake** | A TL;DR (3-5 plain lines) and a *baby PRD*: problem, who it's for, in/out of scope, falsifiable acceptance criteria, constraints, research plan, and every **assumption** OSA had to make, tagged `[risky]` (would change scope, architecture, data, cost or security if wrong -- listed first), `[defaulted]` (a suggested answer you did not give) or `[safe]`. For a **broad** request intake also suggests up to 3 questions with defaults; answering them is optional but highly recommended (a wrong direction costs a full research and spec run again). Nothing blocks. |
+| 1 | **Intake** | A TL;DR (3-5 plain lines) and a *baby PRD*: problem, who it's for, in/out of scope, falsifiable acceptance criteria, constraints, research plan, and every **assumption** Harnessify had to make, tagged `[risky]` (would change scope, architecture, data, cost or security if wrong -- listed first), `[defaulted]` (a suggested answer you did not give) or `[safe]`. For a **broad** request intake also suggests up to 3 questions with defaults; answering them is optional but highly recommended (a wrong direction costs a full research and spec run again). Nothing blocks. |
 | 2 | **The lock** | **Automatic.** The PRD is hashed (`prd_locked`) and committed, with no prompt and no refusal. It is immutable from here: any later change is a hard failure (exit 20). |
 | 3 | **Research** | Runs unattended against the **locked** PRD: official documentation for every library/framework/API named (mandatory), arXiv + OpenAlex papers, public prior-art repos on GitHub -- then a **second AI model** (a different provider when you have two, otherwise a different model) checks the report against its sources. |
 | 4 | **Spec** | `context.md` + `PHASE_1_SPEC.md`, with documentation sources (a spec with none fails the phase). Gaps become logged *spec decisions*, never questions. |
@@ -96,10 +96,10 @@ Everything it produces for a run lives in `runs/<run-id>/` in your repo (committ
 ### Flags
 
 ```
-osa "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes [--accept-risky]] [--spec-only] [--json]
+harnessify "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes [--accept-risky]] [--spec-only] [--json]
 ```
 
-- `--file` attaches a file to the prompt (links in the prompt or files are noted; anything OSA can't open becomes an assumption).
+- `--file` attaches a file to the prompt (links in the prompt or files are noted; anything Harnessify can't open becomes an assumption).
 - `--yes` is **unattended mode**: the PRD is locked automatically, research and the spec run, and the build starts **only if
   there are zero `risky` assumptions** (`defaulted` ones are accepted and listed); otherwise it stops after the spec at the
   confirmation and exits **19** with a clear message. Without `--yes` a terminal is required.
@@ -108,9 +108,11 @@ osa "<what you want built>" [--file <path>]... [--repo-dir <path>] [--yes [--acc
 - `--spec-only` stops after research and the spec: nothing is built and there is no confirmation.
 - For a broad request in a terminal, intake may offer up to 3 questions with a suggested answer each (Enter accepts it).
   `--yes` never asks.
-- The target directory must be a git repository with at least one commit (OSA verifies every phase through git).
+- The target directory must be a git repository with at least one commit (Harnessify verifies every phase through git).
 
-## Configuration -- `osa.config.json`
+## Configuration -- `harnessify.config.json` (or `osa.config.json`)
+
+The project config is read from `harnessify.config.json` if that file exists, otherwise from `osa.config.json` (the old name, still fully supported). If both exist, `harnessify.config.json` wins and a one-line notice says `osa.config.json` is ignored. Commands that write the config (for example `harnessify cbm install --write-config`) update the file that already exists, and create `osa.config.json` when neither exists. Everything below applies to either name.
 
 Every key is optional; these are the defaults. A typo'd key is an error, not silently ignored.
 
@@ -122,7 +124,7 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "maxItems": 8, "batchSize": 4 },
   "trim":     { "enabled": false, "engine": "trim1", "binaryPath": "", "point": "balanced", "budgetTokens": 6000 },
   "agents":   { "implication": true, "lateralArchitecture": true, "application": true },
-  // optional: "lateralArchitectureProvider" + "lateralArchitectureModel" (default: OSA picks the most independent model)
+  // optional: "lateralArchitectureProvider" + "lateralArchitectureModel" (default: Harnessify picks the most independent model)
   "index":    { "enabled": true, "embedder": "local", "topK": 8, "engine": "lexical",   // "lexical" | "hybrid" (semantic) | "cbm"
                 "semantic": { "baseUrl": "", "model": "", "apiKeyEnv": "OSA_EMBEDDINGS_API_KEY", "candidateLimit": 300 },
                 "cbm": { "binaryPath": "", "workDir": "", "indexMode": "full" } },
@@ -136,11 +138,11 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
 }
 ```
 
-**User-level defaults.** A file `~/.osa/config.json` (or the file named by the environment variable `OSA_USER_CONFIG`, an absolute path) holds the same keys as `osa.config.json` and applies to every project. Each project's `osa.config.json` is merged over it: objects merge key by key, arrays and single values in the project file replace the user file's, and the project wins. A missing user file is ignored; one that is not valid JSON or has a typo'd key stops OSA with an error naming the file. When it applies, the run's warnings say so, and `osa features` / `osa doctor --json` report a switch only it sets as `user-config`. For example, `{"build":{"parallel":{"enabled":true}}}` turns the build swarm on for every project (it still needs the passing gate record for the exact build). A `providers.pair` or `roles` in the user file counts as set, so OSA no longer chooses the seats from what is installed.
+**User-level defaults.** A file `~/.osa/config.json` (or the file named by the environment variable `OSA_USER_CONFIG`, an absolute path) holds the same keys as `osa.config.json` and applies to every project. Each project's `osa.config.json` is merged over it: objects merge key by key, arrays and single values in the project file replace the user file's, and the project wins. A missing user file is ignored; one that is not valid JSON or has a typo'd key stops Harnessify with an error naming the file. When it applies, the run's warnings say so, and `harnessify features` / `harnessify doctor --json` report a switch only it sets as `user-config`. For example, `{"build":{"parallel":{"enabled":true}}}` turns the build swarm on for every project (it still needs the passing gate record for the exact build). A `providers.pair` or `roles` in the user file counts as set, so Harnessify no longer chooses the seats from what is installed.
 
-The test command is the project's own: `tests.command` if you set one, otherwise detected from `package.json` `scripts.test` or the pytest, go and cargo markers. It is shown in the approval summary and runs only after you approve. Once approved it runs once on the starting commit as a baseline, so an existing failure is reported as pre-existing (`tests.baseline: false` turns this off). Each run is limited to `tests.timeoutMs` (30 minutes by default) and its whole process tree is stopped at that limit; no output-silence limit applies. OSA secrets and provider credentials are removed from its environment. Set `tests.detect: false` to stop detection, in which case tests are reported as unverified.
+The test command is the project's own: `tests.command` if you set one, otherwise detected from `package.json` `scripts.test` or the pytest, go and cargo markers. It is shown in the approval summary and runs only after you approve. Once approved it runs once on the starting commit as a baseline, so an existing failure is reported as pre-existing (`tests.baseline: false` turns this off). Each run is limited to `tests.timeoutMs` (30 minutes by default) and its whole process tree is stopped at that limit; no output-silence limit applies. Harnessify secrets and provider credentials are removed from its environment. Set `tests.detect: false` to stop detection, in which case tests are reported as unverified.
 
-Before each phase's review, OSA runs the approved command itself, once for each state of the code, and tells the reviewer the result and the commit it was run on; a phase is accepted only on a pass for the code being accepted. A failing run gets one fix turn from the existing retry budget; if it still does not pass, the run stops with exit code 26 (`TESTS_NOT_PASSED`), all work is kept, and carrying the build on runs the tests again. A project with no command, or one OSA cannot determine, is reported as "tests unverified", never as passed. Agents are asked to run only the tests relevant to the files they change. See `docs/osa/DEFAULT_CHANGES.md` (Phase 3) and `docs/osa/MEASURING.md`.
+Before each phase's review, Harnessify runs the approved command itself, once for each state of the code, and tells the reviewer the result and the commit it was run on; a phase is accepted only on a pass for the code being accepted. A failing run gets one fix turn from the existing retry budget; if it still does not pass, the run stops with exit code 26 (`TESTS_NOT_PASSED`), all work is kept, and carrying the build on runs the tests again. A project with no command, or one Harnessify cannot determine, is reported as "tests unverified", never as passed. Agents are asked to run only the tests relevant to the files they change. See `docs/osa/DEFAULT_CHANGES.md` (Phase 3) and `docs/osa/MEASURING.md`.
 
 ### Build-turn monitoring
 
@@ -160,24 +162,24 @@ claude-code: The build turn stalled: no sign of life for 10m 0s (stall window 10
 claude-code: The build turn hit the hard ceiling of 2h 0m 0s (providers.turnTimeoutMs) and was stopped. Last sign of life: process output (stdout (+120 bytes)) at 2026-01-01T11:29:58.000Z.
 ```
 
-On a stop the whole provider process tree is killed (`taskkill /T /F` on Windows, including the `cmd.exe` shim; the process group on Linux and macOS, also when OSA itself is interrupted). Files and commits the turn made are left in place; nothing is reset or deleted.
+On a stop the whole provider process tree is killed (`taskkill /T /F` on Windows, including the `cmd.exe` shim; the process group on Linux and macOS, also when Harnessify itself is interrupted). Files and commits the turn made are left in place; nothing is reset or deleted.
 
 Known limitations:
 
 - A provider child that never exits (a helper such as an MCP or language server) makes a hung turn look alive until the ceiling.
-- A turn is never declared stalled while OSA cannot tell whether the provider has child processes running (the process-table query failed, for example during a long silent test run). While that check cannot run, only the hard ceiling can stop the turn; the stall window then counts only from the first check that works again. If the ceiling is what stopped it, the message says that the process check could not run and no stall was declared. A failed check is never shown as a sign of life.
+- A turn is never declared stalled while Harnessify cannot tell whether the provider has child processes running (the process-table query failed, for example during a long silent test run). While that check cannot run, only the hard ceiling can stop the turn; the stall window then counts only from the first check that works again. If the ceiling is what stopped it, the message says that the process check could not run and no stall was declared. A failed check is never shown as a sign of life.
 - The file-change check looks at the first 2000 changed or untracked non-ignored paths; activity beyond that, or in untracked build-output directories not covered by `.gitignore`, is not distinguished.
-- A stop can kill the provider in the middle of a git write and leave a `.git/index.lock`, a partial commit or a half-written file. OSA does not remove a lock; delete a stale `.git/index.lock` yourself before running again.
-- Session-log locations are best effort and may differ between provider versions; when none is found a long silent turn with no file, commit or child-process activity is stopped at the stall window, and the stop message says that no session log was found (and where OSA looked).
+- A stop can kill the provider in the middle of a git write and leave a `.git/index.lock`, a partial commit or a half-written file. Harnessify does not remove a lock; delete a stale `.git/index.lock` yourself before running again.
+- Session-log locations are best effort and may differ between provider versions; when none is found a long silent turn with no file, commit or child-process activity is stopped at the stall window, and the stop message says that no session log was found (and where Harnessify looked).
 
 ### Build-turn sessions
 
-Before each build turn starts, OSA records the turn's slot, provider, conversation (session) id, state and starting commit in `.osa/runs/<run-id>/build-turns.json`. The entry is written and flushed to disk before the provider process is started, and updated when the turn ends (`completed`, `failed`, or `stopped` for a stall or ceiling stop, with the commits it made and `head_after`, the HEAD at the moment the attempt stopped). A turn that OSA never saw finish, because OSA itself was killed, stays `started`; that is how a resume finds the unfinished turn (see below). Every attempt (a retry after a network outage, a missing hand-over record or a continuity failure) gets its own entry and its own new session id. `resume-state.json` is not changed.
+Before each build turn starts, Harnessify records the turn's slot, provider, conversation (session) id, state and starting commit in `.osa/runs/<run-id>/build-turns.json`. The entry is written and flushed to disk before the provider process is started, and updated when the turn ends (`completed`, `failed`, or `stopped` for a stall or ceiling stop, with the commits it made and `head_after`, the HEAD at the moment the attempt stopped). A turn that Harnessify never saw finish, because Harnessify itself was killed, stays `started`; that is how a resume finds the unfinished turn (see below). Every attempt (a retry after a network outage, a missing hand-over record or a continuity failure) gets its own entry and its own new session id. `resume-state.json` is not changed.
 
 | Provider | Session support | Flag used | Verified against (installed help) |
 |---|---|---|---|
-| `claude-code` | caller-chosen (OSA picks a UUID) | `--session-id <uuid>`; `--resume <uuid>` to reopen | claude 2.1.211: `--session-id <uuid>  Use a specific session ID for the conversation (must be a valid UUID)`; `-r, --resume [value]  Resume a conversation by session ID, or open interactive picker with optional search term` |
-| `opencode-cli` | caller-chosen (OSA picks a `ses_` id) | `--session <id>` (creates it if missing, continues it if present) | opencode v2.1.1, `opencode run --help`: `--session, -s string  Session ID to continue, or to create if it does not exist` |
+| `claude-code` | caller-chosen (Harnessify picks a UUID) | `--session-id <uuid>`; `--resume <uuid>` to reopen | claude 2.1.211: `--session-id <uuid>  Use a specific session ID for the conversation (must be a valid UUID)`; `-r, --resume [value]  Resume a conversation by session ID, or open interactive picker with optional search term` |
+| `opencode-cli` | caller-chosen (Harnessify picks a `ses_` id) | `--session <id>` (creates it if missing, continues it if present) | opencode v2.1.1, `opencode run --help`: `--session, -s string  Session ID to continue, or to create if it does not exist` |
 | `codex-cli` | none | none | codex-cli 0.160.0: `resume` takes an id Codex generated itself; no flag starts a new session under a given id |
 | `copilot-cli` | none | none | not installed on the verifying machine |
 | `antigravity-cli` | none | none | agy 1.5.19: `--conversation  Resume a previous conversation by ID` (an existing conversation only) |
@@ -185,7 +187,7 @@ Before each build turn starts, OSA records the turn's slot, provider, conversati
 The table is the `SESSION_SUPPORT` constant in `src/adapters/session-support.ts` (checked on 2026-11-29 with `--help` and `--version` only); re-check it when a provider CLI is upgraded.
 
 - A provider marked `none` starts a new session for each turn, with no session flag. When a turn is resumed (see below), such a provider runs in a new session on the kept files, with a note saying so.
-- OpenCode 1.x does not create a session under a given id. If a turn's `--session` is refused before the provider did any work (no commit, no file change), OSA runs that turn once more with no session; the refused attempt stays in the ledger as `failed` with `failure_kind` `session_rejected`. A refusal after work was done is not retried.
+- OpenCode 1.x does not create a session under a given id. If a turn's `--session` is refused before the provider did any work (no commit, no file change), Harnessify runs that turn once more with no session; the refused attempt stays in the ledger as `failed` with `failure_kind` `session_rejected`. A refusal after work was done is not retried.
 - Session ids are not secrets, but they identify local conversation files of the provider, and the ledger lives under `.osa/`; keep that directory out of version control.
 
 ### Resuming a build at the unfinished turn
@@ -195,14 +197,14 @@ An interrupted or errored build is carried on with `osa_build` (same `run_id`, t
 - The turns that finished are not run again: their reconciled hand-over records are reused. A turn counts as finished only when its record is completed, its commit is still on the branch and it passes the continuity checks against the turn before it.
 - Nothing is reset, cleaned or checked out. Every commit and every uncommitted file the cut-off turn left stays where it is, and the turn is told so. If a resumed turn then fails the continuity checks, the repository is rewound only to where the resume began, never past the cut-off turn's work.
 - **A cut-off turn that had already committed** is reconciled as one turn from where it first started (the previous turn's `head_after`, or the phase's first `head_before` for the first turn): its hand-over record, the continuity checks C1 to C5, the commit-neutrality check and the reviewer's diff all cover the commits it made before it was cut off, exactly as for a turn that was never interrupted. (Reconciling from the HEAD at the resume instead hashed the files the previous turn handed over after the cut-off turn had already changed them, and C5 failed on every attempt.) A retry after a continuity failure still rewinds only to where the resume began, so it keeps those commits, and its record is reconciled from where the turn first started as well.
-- **OSA only counts those commits when it can show they are the turn's own.** The ledger records where every attempt started and where it stopped (a stall, the ceiling or a failure). The commits are the turn's when the attempts chain from the turn's start to the HEAD that is there now. When OSA cannot show that (HEAD moved after the recorded stop, OSA or the server crashed so no stop was recorded, or the run was recorded before the ledger kept `head_after`), the resume is **refused before any provider is called and nothing is changed**. The refusal lists the commits (short id and subject), says why, and appears in `osa_status` (the build stays resumable). If you have reviewed them and they are that turn's work, call `osa_build` again with the same `run_id` and `spec_sha256` and **`accept_cut_off_head`** set to the full id of the current HEAD commit the refusal names. A stale or wrong id is refused the same way, so an acceptance only ever covers the state you reviewed. After that the resume works as above; the build's warnings and a `build_turn_commits_accepted` event record which commits were accepted and that a person accepted them, and the commits go through the same neutrality check as every other commit of the turn. A cut-off turn that made no commits needs none of this. `accept_cut_off_head` is ignored, and the warnings say so, when there is nothing to accept.
-- The unfinished turn **reopens its recorded conversation** (`--resume <id>` for `claude-code`, `--session <id>` for `opencode-cli`) with a short fixed note: it was cut off, why, that its work is still in the repository, and that it should carry on and write its hand-over record. When the conversation cannot be reopened (the provider is marked `none`, no id was recorded, a different provider now holds that seat, or the provider refuses the id) only that turn runs in a **new session** on the kept files, with a note saying so. An id counts as refused only when the provider clearly said it cannot find that conversation (and the attempt changed nothing); any other failure leaves the id to be reopened again. A refused id is not lost: it stays in `build-turns.json` (the refused attempt's entry, `failure_kind: session_rejected`), the resume note and the build's warnings name it, and you can give it again as `session_id` to try it once more. Later turns run normally. OSA records the resume as a `build_turn_resumed` event and says so in the build's warnings.
-- A run recorded before the turn ledger existed has no recorded id: it still resumes at the first unfinished turn, which OSA finds from the phase's hand-over records, in a new session. To reopen a conversation for that turn, pass `session_id` to `osa_build` (a UUID for `claude-code`, a `ses_` id for `opencode-cli`). OSA refuses an id in the wrong format, one for a provider that cannot reopen by id, and one that contradicts the ids the run recorded for that turn (any id the ledger holds for that turn, including one the provider refused earlier, is accepted). `session_id` is ignored, and the warnings say so, when the build is not carried on at a turn.
+- **Harnessify only counts those commits when it can show they are the turn's own.** The ledger records where every attempt started and where it stopped (a stall, the ceiling or a failure). The commits are the turn's when the attempts chain from the turn's start to the HEAD that is there now. When Harnessify cannot show that (HEAD moved after the recorded stop, Harnessify or the server crashed so no stop was recorded, or the run was recorded before the ledger kept `head_after`), the resume is **refused before any provider is called and nothing is changed**. The refusal lists the commits (short id and subject), says why, and appears in `osa_status` (the build stays resumable). If you have reviewed them and they are that turn's work, call `osa_build` again with the same `run_id` and `spec_sha256` and **`accept_cut_off_head`** set to the full id of the current HEAD commit the refusal names. A stale or wrong id is refused the same way, so an acceptance only ever covers the state you reviewed. After that the resume works as above; the build's warnings and a `build_turn_commits_accepted` event record which commits were accepted and that a person accepted them, and the commits go through the same neutrality check as every other commit of the turn. A cut-off turn that made no commits needs none of this. `accept_cut_off_head` is ignored, and the warnings say so, when there is nothing to accept.
+- The unfinished turn **reopens its recorded conversation** (`--resume <id>` for `claude-code`, `--session <id>` for `opencode-cli`) with a short fixed note: it was cut off, why, that its work is still in the repository, and that it should carry on and write its hand-over record. When the conversation cannot be reopened (the provider is marked `none`, no id was recorded, a different provider now holds that seat, or the provider refuses the id) only that turn runs in a **new session** on the kept files, with a note saying so. An id counts as refused only when the provider clearly said it cannot find that conversation (and the attempt changed nothing); any other failure leaves the id to be reopened again. A refused id is not lost: it stays in `build-turns.json` (the refused attempt's entry, `failure_kind: session_rejected`), the resume note and the build's warnings name it, and you can give it again as `session_id` to try it once more. Later turns run normally. Harnessify records the resume as a `build_turn_resumed` event and says so in the build's warnings.
+- A run recorded before the turn ledger existed has no recorded id: it still resumes at the first unfinished turn, which Harnessify finds from the phase's hand-over records, in a new session. To reopen a conversation for that turn, pass `session_id` to `osa_build` (a UUID for `claude-code`, a `ses_` id for `opencode-cli`). Harnessify refuses an id in the wrong format, one for a provider that cannot reopen by id, and one that contradicts the ids the run recorded for that turn (any id the ledger holds for that turn, including one the provider refused earlier, is accepted). `session_id` is ignored, and the warnings say so, when the build is not carried on at a turn.
 
-**Safety check.** Before anything is planned, a read-only check looks at the repository. It refuses, says why and changes nothing (HEAD, refs, index and working tree stay as they were) when: a merge, rebase, cherry-pick, revert or bisect is in progress; `.git/index.lock` exists; the index has unmerged files; HEAD is detached or the branch has no commits; a commit the resume relies on (the commit that closed the phase before, or a finished turn's) is no longer on the branch; or the working tree is missing. What to do: finish or abort the git operation, delete a stale `.git/index.lock` yourself only when no git process is running (OSA never deletes it), switch back to the build branch, then call `osa_build` again.
+**Safety check.** Before anything is planned, a read-only check looks at the repository. It refuses, says why and changes nothing (HEAD, refs, index and working tree stay as they were) when: a merge, rebase, cherry-pick, revert or bisect is in progress; `.git/index.lock` exists; the index has unmerged files; HEAD is detached or the branch has no commits; a commit the resume relies on (the commit that closed the phase before, or a finished turn's) is no longer on the branch; or the working tree is missing. What to do: finish or abort the git operation, delete a stale `.git/index.lock` yourself only when no git process is running (Harnessify never deletes it), switch back to the build branch, then call `osa_build` again.
 
 Provider names accept `claude`/`codex`/`antigravity`/`opencode`/`copilot` as short aliases. **`providers.modelOverrides`** matters if a
-provider CLI's own default model has gone stale (e.g. `{"codex-cli": "gpt-6-luna"}`): it applies to every OSA call and build turn.
+provider CLI's own default model has gone stale (e.g. `{"codex-cli": "gpt-6-luna"}`): it applies to every Harnessify call and build turn.
 
 **Semantic code search** is available as `"index": { "engine": "hybrid" }` with an embeddings endpoint you name (a hosted API with a key, or a
 local server such as Ollama with none): the lexical index proposes candidates and an embeddings model re-ranks them by meaning. It is off by default,
@@ -215,10 +217,10 @@ callers only a small shared daily budget; `mailto` no longer raises it), `S2_API
 
 ## Providers, models and review independence
 
-OSA does **not** require two providers. A run has two *seats*: seat 0 plans, writes the first turn and reviews; seat 1 writes
+Harnessify does **not** require two providers. A run has two *seats*: seat 0 plans, writes the first turn and reviews; seat 1 writes
 the second turn, whose work seat 0 then reviews. A seat is a provider **and a model**, so one subscription is enough.
 
-- **Nothing set** (no `providers.pair` in `osa.config.json`): OSA checks which of the five tools are installed and signed in
+- **Nothing set** (no `providers.pair` in `osa.config.json`): Harnessify checks which of the five tools are installed and signed in
   (OpenCode's `auth list` check is tried a second time if it fails once, before its state is reported as undetermined; a clear signed-out answer is not retried)
   and chooses. Two or more: the pair from the most different model families (e.g. Claude + GPT). One: both seats on it, with
   different models (Claude Code: a mid-size model writes, the strongest reviews).
@@ -229,14 +231,14 @@ the second turn, whose work seat 0 then reviews. A seat is a provider **and a mo
   summary, and, when weak (the same model, or an unverifiable default), accompanied by advice. The ladder, strongest first:
   *different model family* > *different capability class* > *different provider (families unknown)* > *different model* >
   *unverified (a default model on one side)* > *same model*. A model tends to favour its own output, which is why a
-  different family or a stronger model is better, and why OSA tells you when it could not arrange one.
+  different family or a stronger model is better, and why Harnessify tells you when it could not arrange one.
 - The same rule picks the **lateral architecture** agent's seat, the research cross-check's reviewer, and the other agents.
-- **Your personal instructions stay out.** OSA does not load your personal memory files (for Claude Code: `~/.claude/CLAUDE.md`, or `CLAUDE.md` in `CLAUDE_CONFIG_DIR`, your `~/.claude/rules`, and its saved auto-memory notes) into the agents it runs, because a personal rule written for chat can derail a headless turn that nobody can answer. The project's own instructions (`CLAUDE.md` and `.claude/rules` in the repository) still load.
+- **Your personal instructions stay out.** Harnessify does not load your personal memory files (for Claude Code: `~/.claude/CLAUDE.md`, or `CLAUDE.md` in `CLAUDE_CONFIG_DIR`, your `~/.claude/rules`, and its saved auto-memory notes) into the agents it runs, because a personal rule written for chat can derail a headless turn that nobody can answer. The project's own instructions (`CLAUDE.md` and `.claude/rules` in the repository) still load.
 
 ### Per-role assignment (`roles`) and the red team
 
 `roles` assigns a provider and a model to each job separately. It is expanded into the lower-level keys above, and wins over them
-(OSA warns if you set both).
+(Harnessify warns if you set both).
 
 ```jsonc
 {
@@ -270,7 +272,7 @@ has four layers: a fixed frame, the **role** (customisable), a fixed JSON contra
 
 | Tool | Notes |
 |---|---|
-| Claude Code | web search; model aliases `opus`/`sonnet`/`haiku` known to OSA |
+| Claude Code | web search; model aliases `opus`/`sonnet`/`haiku` known to Harnessify |
 | Codex CLI | web search; name your models in `providers.models` |
 | Antigravity CLI | no web search; long outputs have timed out on some runs |
 | OpenCode | any vendor's model (`opencode models --standalone`); `docs/osa/OPENCODE.md` (verified against v2.1.1); no web search tool that works headless |
@@ -288,7 +290,7 @@ files; rate-limit headers honoured). One research agent runs per outline item, r
 pattern is adapted from [Deep-Research-skills](https://github.com/Weizhena/Deep-Research-skills) (MIT) with every human
 stop removed -- see `docs/osa/ATTRIBUTION.md`.
 
-The one place OSA touches the network itself is `src/research/net/` -- the only directory exempt from the old "zero
+The one place Harnessify touches the network itself is `src/research/net/` -- the only directory exempt from the old "zero
 network calls" boundary rule, and held to a stricter one (global `fetch` only, no HTTP library, no dependency).
 
 ## Optional plug-ins: CBM code index, trim-1, quoted stated rules (all OFF by default)
@@ -296,8 +298,8 @@ network calls" boundary rule, and held to a stricter one (global `fetch` only, n
 Three features are plug-ins with **one switch each**. When a switch is off, **none of that feature's code runs**: its
 modules are not imported (a test proves no entry point can reach them), no binary is probed or spawned, no index or
 session is built, and nothing is written. Turning them off breaks and nags nothing: code search and the build-context
-injection use OSA's own lexical index, handoffs use the no-op trimmer, step 14 still writes the plain-language
-summary, and `osa doctor` neither fails nor warns about a missing binary. **Token instrumentation is not a feature and
+injection use Harnessify's own lexical index, handoffs use the no-op trimmer, step 14 still writes the plain-language
+summary, and `harnessify doctor` neither fails nor warns about a missing binary. **Token instrumentation is not a feature and
 is always on** (`token_breakdown` per phase and per run).
 
 | Feature | Switch (`osa.config.json`) | Flag for one command | Why it is off |
@@ -306,12 +308,12 @@ is always on** (`token_breakdown` per phase and per run).
 | trim-1 context trimmer | `trim.enabled: true / false` (default `false`) | `--trim` / `--no-trim` | saved 0.3-2.8 % of a run (Suite 1, 9) |
 | quote the person's stated rules into the acceptance criteria | `intake.quoteStatedRules: true / false` (default `false`) | `--quote-stated-rules` / `--no-quote-stated-rules` | most quoted criteria were trivial noise (Suite 9) |
 
-`osa features` lists each switch with its state and **where it was set** (`flag`, `config` or `default`); precedence is
-**flag > config > default**. The flags are accepted by `osa "<prompt>"`, `osa search`, `osa doctor` and `osa features`, so you can
-opt in, run the eval, and turn it off again without touching code or config (`osa "<prompt>" --trim --index-engine cbm`).
-Each run logs one `feature_state` event per switch (`feature`, `state`, `value`, `source`). To use CBM, run **`osa cbm install --write-config`**:
+`harnessify features` lists each switch with its state and **where it was set** (`flag`, `config` or `default`); precedence is
+**flag > config > default**. The flags are accepted by `harnessify "<prompt>"`, `harnessify search`, `harnessify doctor` and `harnessify features`, so you can
+opt in, run the eval, and turn it off again without touching code or config (`harnessify "<prompt>" --trim --index-engine cbm`).
+Each run logs one `feature_state` event per switch (`feature`, `state`, `value`, `source`). To use CBM, run **`harnessify cbm install --write-config`**:
 it downloads the one pinned release (version and SHA-256 are in the code; a download that does not match is discarded; only GitHub's release hosts are contacted),
-unpacks it into `~/.osa/cbm`, checks the version, proves it can start there, and writes the settings into `osa.config.json`. `osa cbm status` re-checks it later.
+unpacks it into `~/.osa/cbm`, checks the version, proves it can start there, and writes the settings into `osa.config.json`. `harnessify cbm status` re-checks it later.
 It never runs CBM's own installer or touches any other tool's configuration. See `docs/osa/CBM_NOTES.md` section 6 for what it does for search and what is not measured.
 
 ## Context trimming (trim-1, off by default)
@@ -319,23 +321,23 @@ It never runs CBM's own installer or touches any other tool's configuration. See
 Handoff text between stages (research -> spec, phase N -> phase N+1) can be shortened by
 [trim-1](https://github.com/caveman-ai/trim-1) (Apache-2.0, ~1 MB, local, no network) when `trim.enabled` is true and
 you have installed it (`go install github.com/caveman-ai/trim-1/cmd/trim@latest`, or set `trim.binaryPath`). Without it
-(or with trim off) OSA uses a no-op trimmer and logs `trim_skipped` -- nothing is faked. The **locked PRD, the spec, acceptance criteria and `context.md`
+(or with trim off) Harnessify uses a no-op trimmer and logs `trim_skipped` -- nothing is faked. The **locked PRD, the spec, acceptance criteria and `context.md`
 are never trimmed**, and paths, hashes, errors, URLs and test names always survive. Details: `docs/osa/TRIM1_NOTES.md`.
 
 ## Code index and project memory
 
-- `osa index` / `osa search "<query>"` and the `code_search` MCP tool: a local, incremental, offline index of your
+- `harnessify index` / `harnessify search "<query>"` and the `code_search` MCP tool: a local, incremental, offline index of your
   repo (`.osa/index`, git-ignored). It is lexical-semantic (identifier-aware, with related-concept expansion), **not** a neural
   embedding. Build agents get the ranked "where to look first" list in their context before each phase. This is the
   default engine; the codebase-memory-mcp engine is the optional plug-in above.
-- `osa memory` and the `memory_read` / `memory_append` MCP tools: `.osa/memory/{decisions,conventions,failures,preferences}.md`,
+- `harnessify memory` and the `memory_read` / `memory_append` MCP tools: `.osa/memory/{decisions,conventions,failures,preferences}.md`,
   one fact per line, written at the end of each run from its record and read at the next intake. **Secrets are rejected**
   and reported, never stored.
 
 
 ## harnessify: follow and inspect runs from the terminal
 
-`harnessify` is a second command name for the same program as `osa` (both point to `dist/cli/main.js`). A goal runs the same one-shot flow; four verbs work on a run that already exists.
+`harnessify` is the preferred command name and `osa` the original one; both are the same program (both point to `dist/cli/main.js`). A goal runs the same one-shot flow; four verbs work on a run that already exists.
 
 ```
 harnessify "<what you want built>" [same flags as osa]   # the one-shot flow, unchanged
@@ -358,7 +360,7 @@ harnessify cancel <run-id>                               # stop a run started fr
 
 - `harnessify resume <run-id> [--accept-risky]` carries on a failed or cancelled build through the same carry-on as `osa_build`. It refuses (exit 1) a run that is not failed or cancelled, a run whose event log has no `build_started` (a run waiting at the approval gate is approved with `osa_build`, because approving it here would build a spec nobody was shown), and a run with no `plan-request.json`: runs started from the command line have no carry-on yet, so resume covers runs planned through MCP only. `--accept-risky` accepts every risky assumption, as on the goal path; without it resume never accepts any. While a resumed run builds, `watch` in another terminal still sees the earlier `mcp-result.json` until the job writes a new one.
 - `harnessify cancel <run-id>` stops a run that was started from this terminal on this machine. It writes `cancel-request.json`; the running process sees it within about 500 ms and stops its provider process trees. If the run has not ended after a 30 s grace and its process name contains `node`, the process tree is stopped by force (`taskkill /PID <pid> /T /F` on Windows, SIGTERM then SIGKILL after 5 s elsewhere). Runs started through MCP are stopped with `osa_cancel`. `status` and `watch` then report cancelled.
-- `--notify` (on `watch`, or on a goal run of either command) or `"notify": true` in `osa.config.json` sends one desktop notification when the run ends: title `OSA run completed`, `failed` or `cancelled`, body `<run-id> | tests | typecheck | review`. The goal text is never sent. It uses PowerShell on Windows, `osascript` on macOS and `notify-send` on Linux, with an argument array and no shell, and any failure or a 10 s timeout is ignored. A non-boolean `notify` value is treated as false with a warning.
+- `--notify` (on `watch`, or on a goal run of either command) or `"notify": true` in `osa.config.json` sends one desktop notification when the run ends: title `Harnessify run completed`, `failed` or `cancelled`, body `<run-id> | tests | typecheck | review`. The goal text is never sent. It uses PowerShell on Windows, `osascript` on macOS and `notify-send` on Linux, with an argument array and no shell, and any failure or a 10 s timeout is ignored. A non-boolean `notify` value is treated as false with a warning.
 - New run files in `.osa/runs/<run-id>/`: `cli-run.json` (`{runId, pid, host, startedAt}`, written before a terminal run starts), `cli-result.json` (same shape as `mcp-result.json`, written when it ends, so `watch` ends for terminal runs) and `cancel-request.json`. Status precedence: the final state is `mcp-result.json`, else `cli-result.json` (the later `finished_at` wins when both exist). A completed final state is completed whatever a cancel request says; a cancel request with no final state, or a non-completed one, is cancelled; otherwise failed, cancelled or running as recorded.
 - The start-of-run summary also lists every resolved role (`role <name>: provider ..., model ...`), and the Kiro notice appears when kiro-cli holds any seat or role. The liveness probes and the Kiro model listing that decide the plan run before the summary is printed, so the summary precedes the first stage call, not every provider call.
 
@@ -385,21 +387,21 @@ New exit codes: `19` stopped at the confirmation after the spec (risky assumptio
 
 ## Acceptance-criterion IDs and the mapping check
 
-Every acceptance criterion of the locked PRD has a stable ID: `AC<n>` is the n-th item of its acceptance-criteria list. The spec author maps each ID to a phase in an "Acceptance-criteria mapping" section, and `context.md` lists every ID with its phase. OSA checks that mapping deterministically: the spec stage fails if an ID is not mapped to any phase, and after each later phase spec the reviewer writes, the same check runs. A reviewer whose next spec leaves an ID out gets one corrective attempt, and if that does not fix it the run stops with exit code 27 and all work kept. The check reads only IDs, never criterion text, and it does not judge the size of a spec.
+Every acceptance criterion of the locked PRD has a stable ID: `AC<n>` is the n-th item of its acceptance-criteria list. The spec author maps each ID to a phase in an "Acceptance-criteria mapping" section, and `context.md` lists every ID with its phase. Harnessify checks that mapping deterministically: the spec stage fails if an ID is not mapped to any phase, and after each later phase spec the reviewer writes, the same check runs. A reviewer whose next spec leaves an ID out gets one corrective attempt, and if that does not fix it the run stops with exit code 27 and all work kept. The check reads only IDs, never criterion text, and it does not judge the size of a spec.
 
 ## Light and full process
 
-OSA chooses a process for each run. **Full** is today's process: the configured research, the spec, and two executor turns and a reviewer turn per phase. **Light** is used only when the classifier finds positive evidence that the work is small, easy to reverse, and touches no risky area. Light caps research (3 free items, 3 docs targets, 3 sources per target), limits the spec to 2 phases, and gives each phase one executor turn and one independent reviewer turn. The decision and its reasons are shown before approval and saved to `.osa/runs/<id>/process-level.json`.
+Harnessify chooses a process for each run. **Full** is today's process: the configured research, the spec, and two executor turns and a reviewer turn per phase. **Light** is used only when the classifier finds positive evidence that the work is small, easy to reverse, and touches no risky area. Light caps research (3 free items, 3 docs targets, 3 sources per target), limits the spec to 2 phases, and gives each phase one executor turn and one independent reviewer turn. The decision and its reasons are shown before approval and saved to `.osa/runs/<id>/process-level.json`.
 
 To override it, use `--level light` or `--level full` (or `level` in the MCP start input).
 
-**Risk on a light run.** By default (`level.lightRisk: "warn"`) a light run **continues**. Risk is scored from evidence: declared paths against the risky-area map, the size of the change, whether tests exist for the touched area, the intake's own risky areas and any plan assumption flagged as touching a risky area (`[risky area]`). A risk keyword in the PRD only adds a little weight and can never decide alone. The plan shows the reasons at the one confirmation, and approving the plan accepts them (recorded in `process-level.json` as accepted by the plan). The plain `[risky]` tag means "look at this assumption"; it no longer counts as a light-run risk. Light is **refused** only for a short hard list: secrets or credentials paths, destructive git operations or data migrations, and CI or release configuration (`level.hardPaths` and `level.hardKeywords` add to it). A refusal never throws the plan away: the plan is returned with the risk note, and one confirmation continues it, either `--accept-light-risk` with `--level light` (CLI; in a terminal OSA asks once instead), or `accept_light_risk: true` with `level: "light"` on `osa_build` (MCP), or just continue as full. With `level.lightRisk: "refuse"` (in `osa.config.json` or the user config) every flagged risk is refused this way, as before. In a light run, a change to a risky area, or to a file outside the paths the intake declared, still stops the phase with exit code 28 before it is accepted. Carry the build on through `osa_build` (MCP) with `level: "full"`, or with `accept_light_risk: true` to accept exactly those paths and keep the run light; the command line has no carry-on, so a stopped build is carried on through the MCP tool. Runs from before this change have no record and stay full.
+**Risk on a light run.** By default (`level.lightRisk: "warn"`) a light run **continues**. Risk is scored from evidence: declared paths against the risky-area map, the size of the change, whether tests exist for the touched area, the intake's own risky areas and any plan assumption flagged as touching a risky area (`[risky area]`). A risk keyword in the PRD only adds a little weight and can never decide alone. The plan shows the reasons at the one confirmation, and approving the plan accepts them (recorded in `process-level.json` as accepted by the plan). The plain `[risky]` tag means "look at this assumption"; it no longer counts as a light-run risk. Light is **refused** only for a short hard list: secrets or credentials paths, destructive git operations or data migrations, and CI or release configuration (`level.hardPaths` and `level.hardKeywords` add to it). A refusal never throws the plan away: the plan is returned with the risk note, and one confirmation continues it, either `--accept-light-risk` with `--level light` (CLI; in a terminal Harnessify asks once instead), or `accept_light_risk: true` with `level: "light"` on `osa_build` (MCP), or just continue as full. With `level.lightRisk: "refuse"` (in `osa.config.json` or the user config) every flagged risk is refused this way, as before. In a light run, a change to a risky area, or to a file outside the paths the intake declared, still stops the phase with exit code 28 before it is accepted. Carry the build on through `osa_build` (MCP) with `level: "full"`, or with `accept_light_risk: true` to accept exactly those paths and keep the run light; the command line has no carry-on, so a stopped build is carried on through the MCP tool. Runs from before this change have no record and stay full.
 
 At the approval gate, `osa_build` with `level` switches the build's level: research and the spec are not redone, and only the build's slot plan and risk check follow the new level. Light over work on the hard list still needs `accept_light_risk` (and, with `level.lightRisk: "refuse"`, so does any flagged risk). The command-line gate stays a yes or no, so the command line sets the level only with `--level` at the start. A switch to light also warns when the spec declares no paths (the first changed file will stop the light phase) or has more phases than the light limit (all of them still run light).
 
 ### Parallel parts
 
-Parallel parts are off by default. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot` and `installCommand`. A parallel build also needs a passed swarm gate record for the exact OSA build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
+Parallel parts are off by default. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot` and `installCommand`. A parallel build also needs a passed swarm gate record for the exact Harnessify build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
 
 **Part shape.** A phase spec has exactly the parts the build runs. A light phase has one builder turn and one part, with no Part A / Part B split. A full phase has Part A and Part B. When parallel parts are enabled, every prompt that writes or rewrites a full phase's spec asks for either independent parts, each with exactly one `Files:` line (comma-separated repo-relative paths that do not overlap), or the line `Parts are not independent.`. A missing or invalid declaration never fails the spec: the phase is built one part after another, and the run warns with the reason.
 
@@ -409,7 +411,7 @@ Parallel parts are off by default. With `build.parallel.enabled` true, a full ph
 
 **Provider slots.** Two different building providers (neither pinned to the reviewer role, for example by `roles.reviewer`) with one slot each run the two parts in parallel, one part per provider. A builder-plus-reviewer `roles` config on two providers has only one building provider, so the swarm engages only if a pool gives the builder's provider at least 2 concurrent slots (`maxConcurrent` >= 2); otherwise the parts build one after the other and the run says why. Parts whose first builder turns need the same provider, with one slot and no pool that gives it more, are built one after another, with a reason.
 
-A phase is also built one part after another, with the reason in a warning, when: the gate is not passed for this build; the run or phase is light; the phase already started building sequentially; the spec says the parts are not independent; a part has no `Files:` line, more than one, or a path OSA refuses (absolute, drive letter, backslash, `..`, glob, repository root); there are fewer than two parts; a part names a manifest, lockfile, `tsconfig*.json` or a path under `runs/` or `.osa/`; the parts' paths overlap; the repository has submodules; the worktree root cannot be used; there are more parts than `maxParts`; there is no test-suite gate; or the run has a token cap.
+A phase is also built one part after another, with the reason in a warning, when: the gate is not passed for this build; the run or phase is light; the phase already started building sequentially; the spec says the parts are not independent; a part has no `Files:` line, more than one, or a path Harnessify refuses (absolute, drive letter, backslash, `..`, glob, repository root); there are fewer than two parts; a part names a manifest, lockfile, `tsconfig*.json` or a path under `runs/` or `.osa/`; the parts' paths overlap; the repository has submodules; the worktree root cannot be used; there are more parts than `maxParts`; there is no test-suite gate; or the run has a token cap.
 
 Once parts are built in parallel, real runs can reach known faults that are not yet fixed (audit findings F4 to F14), such as a part that cannot be resumed or a leftover worktree. The design note `docs/osa/PARALLEL_PARTS.md` records the original design and its decision at that time.
 
@@ -419,10 +421,10 @@ Each run also writes a local timing and test record to `.osa/runs/<run-id>/measu
 
 ## The lower-level commands (unchanged)
 
-`osa run --config <path>` dispatches one phase's turn sequence; `osa drive --config <path>` dispatches phases
-sequentially; `osa evidence --repo-dir <path> --run-id <uuid>` re-derives AC1/AC2/AC3 from persisted records;
-`osa doctor` health-checks toolchain, providers and the boundary scan; `osa mcp` starts the stdio MCP server
-(`run`, `drive`, `doctor`, `evidence`, `code_search`, `memory_read`, `memory_append`); `osa setup` registers it in
+`harnessify run --config <path>` dispatches one phase's turn sequence; `harnessify drive --config <path>` dispatches phases
+sequentially; `harnessify evidence --repo-dir <path> --run-id <uuid>` re-derives AC1/AC2/AC3 from persisted records;
+`harnessify doctor` health-checks toolchain, providers and the boundary scan; `harnessify mcp` starts the stdio MCP server
+(`run`, `drive`, `doctor`, `evidence`, `code_search`, `memory_read`, `memory_append`); `harnessify setup` registers it in
 Claude Code at user scope.
 
 Guarantees that were never weakened: the reviewer is a different seat from the author (a different model whenever one is
@@ -430,15 +432,15 @@ available, and a weak review is reported, never silent); git verification of eve
 attestation of every artifact read and written; verbatim JSONL chat logs; resume.
 
 Antigravity CLI requires operator-configured authentication via either headless mode (`modelProvider: "gemini"` and
-a non-empty `GEMINI_API_KEY`) or a signed-in Google account (subscription) session; OSA only observes that state.
+a non-empty `GEMINI_API_KEY`) or a signed-in Google account (subscription) session; Harnessify only observes that state.
 See `docs/osa/ANTIGRAVITY.md` for the status of Antigravity dispatch.
 
 ### Persistent chat log
 
-Every `osa run` / `osa drive` invocation appends a verbatim log of each prompt and response to
+Every `harnessify run` / `harnessify drive` invocation appends a verbatim log of each prompt and response to
 `.osa/chat-log/<id>.jsonl` in the target repo (failed, halted and timed-out turns included), gitignored by
 default via a managed `.gitignore`. Set `"chat_log_gitignored": false` in a `run`/`drive` config to make it trackable --
-but it is a verbatim record of everything the providers emitted and a known credential-leakage channel; OSA flags
+but it is a verbatim record of everything the providers emitted and a known credential-leakage channel; Harnessify flags
 credential-shaped content (`sk-`, `ghp_`, `xoxb-`) as a warning only. Read a log before you make it trackable.
 
 ## Documentation

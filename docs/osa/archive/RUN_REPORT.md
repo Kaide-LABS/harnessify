@@ -1,6 +1,6 @@
 > Archived development report. Commit hashes and branch names in it refer to a private history that is not part of this repository.
 
-# OSA run report
+# Harnessify (formerly OSA) run report
 
 Branch chain (stacked, each on the previous; nothing merged to `main`, nothing pushed):
 `osa/ws0-current-state` → `ws1-rename` → `ws2-intake-lock` → `ws3-research` → `ws4-trim` → `ws5-antigravity` → `ws6-agents` →

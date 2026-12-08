@@ -126,7 +126,7 @@ test("Windows hardening: icacls arguments leave only this user, SYSTEM and Admin
   assert.deepEqual(args, ["C:" + String.fromCharCode(92) + "osa-cbm", "/inheritance:r", "/grant:r", "PC1" + String.fromCharCode(92) + "ada:(OI)(CI)F", "NT AUTHORITY" + String.fromCharCode(92) + "SYSTEM:(OI)(CI)F", "BUILTIN" + String.fromCharCode(92) + "Administrators:(OI)(CI)F"]);
   assert.ok(!args.some((a) => /Everyone|Users:|Authenticated/.test(a)), "no broad group is granted anything");
   const win = hardeningAdvice("win32", "C:/osa-cbm", env);
-  assert.match(win, /osa cbm install --harden/);
+  assert.match(win, /harnessify cbm install --harden/);
   const BSL = String.fromCharCode(92);
   assert.ok(win.includes(`icacls "C:${BSL}osa-cbm" /inheritance:r /grant:r "PC1${BSL}ada:(OI)(CI)F"`), win);
   assert.ok(hardeningAdvice("linux", "/opt/cbm", env).includes('chmod -R go-w "/opt/cbm"'));

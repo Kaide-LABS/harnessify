@@ -602,7 +602,7 @@ export async function unstagePaths(repoDir: string, paths: readonly string[]): P
 export async function commitPaths(repoDir: string, message: string, paths: readonly string[]): Promise<string> {
   const osaPath = paths.find(isOsaPath);
   if (osaPath !== undefined) {
-    throw new InternalError(`refusing to commit "${osaPath}": files under ${OSA_DIR_NAME}/ are OSA's own and are never committed`, { repoDir, path: osaPath });
+    throw new InternalError(`refusing to commit "${osaPath}": files under ${OSA_DIR_NAME}/ are Harnessify's own and are never committed`, { repoDir, path: osaPath });
   }
   const added = await git(repoDir, ["add", "--", ...paths]);
   if (added.exitCode !== 0) {

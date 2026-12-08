@@ -19,7 +19,7 @@ import { registerGlobalMemoryTools } from "./tools/memory-global.ts";
 import { registerOsaTools } from "./tools/osa.ts";
 
 /**
- * Constructs an `McpServer` and registers all of OSA's tools on it (the one-shot flow osa_plan / osa_build / osa_status, and run, drive, doctor, evidence, code_search, memory_read, memory_append). Pure construction --
+ * Constructs an `McpServer` and registers all of Harnessify's tools on it (the one-shot flow osa_plan / osa_build / osa_status, and run, drive, doctor, evidence, code_search, memory_read, memory_append). Pure construction --
  * performs no I/O and does not connect a transport; `runMcpServer()` is the only caller that does. The global-memory
  * tools (memory_save / memory_search) load their `node:sqlite`-backed store lazily inside their own handlers, so
  * registering them here adds no static import of the store to the server's import graph.
@@ -62,5 +62,5 @@ export async function runMcpServer(): Promise<void> {
   await server.connect(transport);
   // stderr is the client's server log (stdout carries the protocol): a stale build is visible there the moment the server starts.
   const stale = buildFreshnessWarning();
-  if (stale !== null) process.stderr.write(`osa: ${stale}\n`);
+  if (stale !== null) process.stderr.write(`harnessify: ${stale}\n`);
 }

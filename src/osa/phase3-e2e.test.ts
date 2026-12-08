@@ -486,9 +486,9 @@ test("AC34: a run saved before the pin existed runs with no gate: no suite runs,
   assert.equal(prompt.includes("OSA ran the project's test command"), false);
   assert.equal(prompt.includes("OSA did not run the project's tests"), false);
   const summary = await summaryText(repo, second);
-  assert.match(summary, /Tests unverified: this run started before OSA ran test commands\./);
+  assert.match(summary, /Tests unverified: this run started before Harnessify ran test commands\./);
   assert.equal(/: passed at/.test(summary), false);
-  assert.match(await phaseNote(repo, 1), /Tests: unverified \(this run started before OSA ran test commands\)\./);
+  assert.match(await phaseNote(repo, 1), /Tests: unverified \(this run started before Harnessify ran test commands\)\./);
   const record = MeasurementRecord.parse(JSON.parse(await readFile(measurementsPath(repo, RUN_ID), "utf8")));
   assert.equal(record.osa_process.per_phase_full_suite, false);
 });
