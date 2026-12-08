@@ -408,7 +408,7 @@ export async function runDoctor(
   warnings.push(...featureInfo.warnings);
   if (opts.only === "all") warnings.push(...projectDependencyWarnings(repoRoot));
   let remoteTests: RemoteDoctorInfo | undefined;
-  if (opts.only === "all") {
+  if (opts.only !== "boundary") {
     try {
       const loaded = await loadOsaConfig(repoRoot);
       if (loaded.config.tests.runner === "github-actions") {
