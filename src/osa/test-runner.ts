@@ -43,6 +43,8 @@ export const SuiteRunEntry = z.strictObject({
   flaky_tests: z.array(z.string()).optional(),
   /** What the re-run of the failed tests did (SS2). `skipped` carries why the failed tests could not be selected. */
   rerun: z.strictObject({ status: z.enum(["passed", "failed", "skipped", "could_not_start"]), note: z.string() }).optional(),
+  /** A plain-language note about the run: for a GitHub Actions run, the failed jobs, or why the tests are unverified. Absent on local runs. */
+  note: z.string().optional(),
 });
 export type SuiteRunEntry = z.infer<typeof SuiteRunEntry>;
 
@@ -107,7 +109,7 @@ export async function readSuiteRuns(repoDir: string, osaRunId: string): Promise<
   return checked.data;
 }
 
-async function appendEntry(repoDir: string, osaRunId: string, entry: SuiteRunEntry): Promise<void> {
+export async function appendEntry(repoDir: string, osaRunId: string, entry: SuiteRunEntry): Promise<void> {
   const existing = await readSuiteRuns(repoDir, osaRunId);
   const store: SuiteRunStore = { schema_version: 1, run_id: osaRunId, runs: [...(existing?.runs ?? []), entry] };
   await writeDurably(suiteRunsPath(repoDir, osaRunId), `${JSON.stringify(SuiteRunStore.parse(store), null, 2)}\n`);
@@ -210,7 +212,7 @@ function classify(raw: RawInvocationResult | null, cancelled: boolean): SuiteRun
   return "failed";
 }
 
-async function ensureSuiteOutputIgnore(outputDir: string): Promise<void> {
+export async function ensureSuiteOutputIgnore(outputDir: string): Promise<void> {
   const ignorePath = join(outputDir, ".gitignore");
   try {
     await stat(ignorePath);

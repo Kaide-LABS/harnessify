@@ -130,6 +130,7 @@ import type { TestCommandPin } from "./test-command.ts";
 import { readSuiteRuns, runTestSuite } from "./test-runner.ts";
 import type { RunTestSuiteInput, TestSuiteOutcome } from "./test-runner.ts";
 import { createSuiteGate } from "./suite-gate.ts";
+import { describeRemoteTests, selectSuiteRunner } from "./remote-suite.ts";
 import type { SuiteGate } from "./suite-gate.ts";
 import type { SuiteRunEntry, SuiteRunStore } from "./test-runner.ts";
 
@@ -1473,7 +1474,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       researchSkipped: research.skipped,
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
-      testCommandLines: describeTestCommand(pin),
+      testCommandLines: [...describeTestCommand(pin), ...(pin.argv !== null ? describeRemoteTests(config.tests) : [])],
       processLevelLines: [...processLevelTldrLines(processRecord), ...(parallelStartup !== null ? [sequentialBuildWarning(parallelStartup)] : [])],
     });
 
@@ -1772,7 +1773,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     testPin = await approvePin(opts.repoDir, testPin, new Date());
     await events.emit("test_command_approved", { status: testPin.status });
   }
-  const runSuite = deps.runTestSuiteFn ?? runTestSuite;
+  const runSuite = deps.runTestSuiteFn ?? selectSuiteRunner(config.tests, { onWarning: (message) => void warnings.push(message) });
   if (testPin !== null && testPin.approved) await runBaseline(opts.repoDir, runId, testPin, config, events, measurements, warnings, (suiteInput) => scheduler.runTests(() => runSuite(suiteInput), config.tests.queueWaitMs));
 
   // One test-suite run per code state for every phase, gated before the review. A run with no saved test command (an earlier OSA version, or a pin that
@@ -1780,7 +1781,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const suiteGate: SuiteGate | null =
     testPin === null
       ? null
-      : createSuiteGate({ repoDir: opts.repoDir, osaRunId: runId, pin: testPin, measurements: { recordSuiteRun: async (entry) => measurements.recordSuiteRun(entry) }, events, ...(deps.runTestSuiteFn !== undefined ? { runTestSuiteFn: deps.runTestSuiteFn } : {}), testQueue: { runTests: scheduler.runTests }, testQueueWaitMs: config.tests.queueWaitMs });
+      : createSuiteGate({ repoDir: opts.repoDir, osaRunId: runId, pin: testPin, measurements: { recordSuiteRun: async (entry) => measurements.recordSuiteRun(entry) }, events, runTestSuiteFn: runSuite, testQueue: { runTests: scheduler.runTests }, testQueueWaitMs: config.tests.queueWaitMs });
   if (suiteGate !== null) void measurements.setPerPhaseFullSuite(true);
   const testsMode: TestsMode = suiteGate !== null ? "gate" : savedPinUnreadable.value ? "unreadable" : "legacy";
   const testLines: { phase: number; line: string }[] = [];
