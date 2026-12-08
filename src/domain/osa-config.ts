@@ -56,6 +56,8 @@ export const RolesConfig = z.strictObject({
   redTeam: RoleRefSchema.optional(),
   /** Exercises the finished build against the acceptance criteria (after build). */
   application: RoleRefSchema.optional(),
+  /** Pre-mortem: after each build phase, imagines how the build fails and proves it with commands. Naming it does not switch it on; `premortem.mode` does. */
+  premortem: RoleRefSchema.optional(),
 });
 export type RolesConfig = z.infer<typeof RolesConfig>;
 
@@ -270,6 +272,16 @@ const MemoryConfig = z.strictObject({
     .prefault({}),
 });
 
+const PremortemConfig = z.strictObject({
+  mode: z.enum(["off", "on"]).default("on"),
+  maxHypotheses: z.number().int().min(1).max(30).default(8),
+  fixPhases: z.number().int().min(0).max(4).default(2),
+  timeoutMs: z.number().int().min(1000).max(7_200_000).default(1_800_000),
+  provider: ProviderRefSchema.optional(),
+  /** The pre-mortem's model (absent = that provider's model in the run's seats). Set by `roles.premortem` too. */
+  model: z.string().min(1).optional(),
+});
+
 /** One provider in `providers.pool`: a provider, an optional model (absent = that provider's default), and how many of its turns may run at once. */
 const PoolEntryConfig = z.strictObject({
   provider: ProviderRefSchema,
@@ -382,6 +394,7 @@ export const OsaConfig = z
     index: IndexConfig.prefault({}),
     memory: MemoryConfig.prefault({}),
     providers: ProvidersConfig.prefault({}),
+    premortem: PremortemConfig.prefault({}),
     tests: TestsConfig.prefault({}),
     process: ProcessConfig.prefault({}),
     level: LevelConfig.prefault({}),
@@ -421,6 +434,7 @@ export function applyRoles(config: OsaConfig): OsaConfig {
   let providers: OsaConfig["providers"] = config.providers;
   let research: OsaConfig["research"] = config.research;
   let agents: OsaConfig["agents"] = config.agents;
+  let premortem: OsaConfig["premortem"] = config.premortem;
 
   if (rolesSetSeats(config)) {
     const legacyPair = config.providers.pair;
@@ -471,7 +485,8 @@ export function applyRoles(config: OsaConfig): OsaConfig {
     ...agent(roles.application, "applicationProvider", "applicationModel"),
     ...(roles.redTeam !== undefined ? { redTeam: true, redTeamProvider: roles.redTeam.provider, ...(roles.redTeam.model !== undefined ? { redTeamModel: roles.redTeam.model } : {}) } : {}),
   };
-  return { ...config, providers, research, agents };
+  if (roles.premortem !== undefined) premortem = { ...premortem, provider: roles.premortem.provider, ...(roles.premortem.model !== undefined ? { model: roles.premortem.model } : {}) };
+  return { ...config, providers, research, agents, premortem };
 }
 
 /** One entry of the resolved pool. `model` null = that provider's own default. */

@@ -107,6 +107,8 @@ export function keysShadowedByRoles(json: unknown): readonly string[] {
   if ("crossChecker" in roles && has(research, "crossChecker")) out.push("research.crossChecker");
   const pairs: readonly [string, readonly string[]][] = [["lateralArchitecture", ["lateralArchitectureProvider", "lateralArchitectureModel"]], ["implication", ["implicationProvider", "implicationModel"]], ["application", ["applicationProvider", "applicationModel"]], ["redTeam", ["redTeamProvider", "redTeamModel"]]];
   for (const [role, keys] of pairs) if (role in roles) for (const k of keys) if (has(agents, k)) out.push(`agents.${k}`);
+  const premortem = obj(root["premortem"]);
+  if ("premortem" in roles) for (const k of ["provider", "model"]) if (has(premortem, k)) out.push(`premortem.${k}`);
   return out;
 }
 

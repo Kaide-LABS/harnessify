@@ -137,7 +137,7 @@ export interface Sandbox {
   cleanup(): Promise<void>;
 }
 
-/** `git clone --local` of `repoDir` into a fresh temp directory (committed state only). */
+/** `git clone --local` of `repoDir` into a fresh temp directory (committed state only), with its origin remote removed. */
 export async function createSandbox(repoDir: string, spawn: typeof runProcess = runProcess): Promise<Sandbox> {
   const dir = await mkdtemp(`${tmpdir()}/osa-app-`);
   const cloneDir = `${dir}/repo`;
@@ -145,6 +145,11 @@ export async function createSandbox(repoDir: string, spawn: typeof runProcess = 
   if (r.exitCode !== 0) {
     await rm(dir, { recursive: true, force: true });
     throw new StageError(`Could not create the application-check sandbox: git clone failed: ${r.stderr.trim()}`, { repoDir });
+  }
+  const unlink = await spawn({ command: "git", args: ["remote", "remove", "origin"], cwd: cloneDir, timeoutMs: 60_000 });
+  if (unlink.exitCode !== 0) {
+    await rm(dir, { recursive: true, force: true });
+    throw new StageError(`Could not create the application-check sandbox: removing its origin remote failed: ${unlink.stderr.trim()}`, { repoDir });
   }
   let cleaned = false;
   return {

@@ -429,3 +429,20 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **New behaviour**: `level.lightRisk` is `"warn"` by default: the light run continues, the plan shows the risk reasons at the single confirmation, and approving it accepts them. Risk is scored from evidence (risky declared paths, size of the change, missing tests for the touched area, intake's risky areas, assumptions flagged `[risky area]`); keywords only add weight. Only a short hard list refuses light (secrets or credentials paths, destructive git or data migrations, CI or release configuration; `level.hardPaths` / `level.hardKeywords` add to it). A refusal keeps the plan and returns it with the risk note (CLI and MCP `osa_plan` `light_risk`), and one confirmation continues it. The planner now flags area (`riskyArea`, written `[risky area]` in the PRD) separately from "needs attention" (`[risky]`); only the area flag feeds the light-run check. `--accept-light-risk` still works. The "guard" middle level is not built.
 - **Justification**: a small, mostly safe task should not be refused (and its finished plan thrown away) because of one keyword or a tag that is on nearly every assumption; real danger (the hard list) is still refused.
 - **Opt-out**: `level.lightRisk: "refuse"` in `osa.config.json` or the user config keeps the earlier refusal (with the plan kept).
+
+## Pre-mortem (ported from Harness Anything)
+
+### 1. The pre-mortem runs after each finished phase, on by default
+
+- **Previous behaviour**: nothing tried to prove the built code wrong between phases; the only check of the code was the review, the test-suite gate and the final application check.
+- **New behaviour**: `premortem.mode` is `"on"`. After each finished phase a separate agent (seat 1, else seat 0, or `premortem.provider`) assumes the build failed and tries to prove why in a disposable copy of the repository whose `origin` is removed. Findings proven with a command and its output go into the next phase's context; after the last phase, up to `premortem.fixPhases` (default 2) extra fix phases are added. It is not run at the light level. It takes a provider lease, its test runs go through the shared test queue, and its tokens count toward `providers.maxRunTokens`. See `docs/osa/PREMORTEM.md`.
+- **Justification**: finds defects the review and the tests did not, and sends them back to the implementers before the build is declared finished. A finding closes only when its repro passes and the project's tests pass at that commit, and evidence that looks like a secret is withheld whole.
+- **Cost**: one extra provider call per phase (it can run for up to `premortem.timeoutMs`, 30 minutes), and up to two extra phases. A fix phase that fails (its tests do not pass, or the token cap) stops the build like any phase; a failure of the pre-mortem itself is only a warning.
+- **Opt-out**: `"premortem": { "mode": "off" }` in `osa.config.json`, or build at the light level.
+
+### 2. The application check's disposable copy has no `origin` remote
+
+- **Previous behaviour**: the copy the application check works in was a plain `git clone` and kept its `origin`.
+- **New behaviour**: `origin` is removed from the copy, as it is for the pre-mortem's.
+- **Justification**: an agent with a shell in the copy cannot push to the real remote. The real repository is not protected from the shell otherwise; the pre-mortem only detects a change to it.
+- **Opt-out**: none.

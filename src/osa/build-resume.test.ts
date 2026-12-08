@@ -533,3 +533,24 @@ test("a ledger entry of the phase to resume tagged with a part refuses the seque
   assert.equal(repoState(repo), before);
   assert.equal(await readFile(buildTurnsPath(repo, RUN), "utf8"), ledger);
 });
+
+// Ported from Harness Anything (the pre-mortem's fix phase, a0dd41f).
+test("an interruption inside a pre-mortem fix phase after the last planned phase: the build carries on with the fix phase, not a refusal", async () => {
+  const { repo } = await buildUpTo(1, 2);
+  await commit(repo, "src/phase2.txt", "work of phase 2\n", "phase 2 work");
+  await commit(repo, "BUILD_COMPLETE.md", "done\n", "phase 2 marked the build complete");
+  git(repo, "rm", "-q", "BUILD_COMPLETE.md");
+  await commit(repo, SPEC(3), "# fix phase 3\n", "chore: pre-mortem fix phase 3");
+  await commit(repo, ".osa-fixture/phase-2.md", "closed 2\n", phaseBoundaryMessage(RUN, 2));
+  await writeEvents(repo, [{ phase: 1, ok: true }, { phase: 2, ok: true }]);
+  await commit(repo, "src/fix.txt", "half-done fix\n", "fix phase work");
+  assert.deepEqual(await planBuildResume(input(repo, 2)), { kind: "drive", lastFinishedPhase: 2, startingPhase: 3, startingSpecPath: SPEC(3), foldedCommits: 1 });
+});
+
+test("all planned phases finished, no completion marker and no fix-phase spec: still refused", async () => {
+  const { repo } = await buildUpTo(2, 2);
+  await writeEvents(repo, [{ phase: 1, ok: true }, { phase: 2, ok: true }]);
+  const plan = await planBuildResume(input(repo, 2));
+  assert.equal(plan.kind, "refused");
+  assert.match(plan.kind === "refused" ? plan.reason : "", /BUILD_COMPLETE\.md is missing/);
+});

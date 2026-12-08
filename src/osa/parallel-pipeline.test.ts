@@ -23,6 +23,7 @@ import { OsaConfig } from "../domain/osa-config.ts";
 import type { BuildStamp } from "../verify/build-stamp.ts";
 import type { ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
+import type { TextCall } from "../ports/text-provider.ts";
 import { MinIntervalLimiter } from "../research/net/http.ts";
 import { NoopTrimmer } from "../trim/trimmer.ts";
 import { runProcess } from "../util/exec.ts";
@@ -88,12 +89,14 @@ function git(repo: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...GIT_ENV } }).trim();
 }
 
-function configWith(enabled: boolean, tests: Record<string, unknown>, worktreeRoot?: string, secondPass?: string): OsaConfig {
+function configWith(enabled: boolean, tests: Record<string, unknown>, worktreeRoot?: string, secondPass?: string, premortem: Record<string, unknown> = { mode: "off" }): OsaConfig {
   return OsaConfig.parse({
     providers: { pair: ["codex-cli", "claude-code"] },
     agents: { application: false },
     memory: { global: { capture: false, reuse: { enabled: false } } },
     build: { parallel: { enabled, ...(worktreeRoot !== undefined ? { worktreeRoot } : {}), ...(secondPass !== undefined ? { secondPass } : {}) } },
+    // These tests were written before the pre-mortem existed and count warnings and turns; the pre-mortem's own cases are asked for with `options.premortem`.
+    premortem,
     tests,
   });
 }
@@ -332,6 +335,8 @@ interface Built {
   readonly world: FakeBuild;
   /** The text calls (intake, research, spec and so on) the run made. */
   readonly model: ReturnType<typeof fakeModel>;
+  /** The pre-mortem agent's calls (provider and prompt), when `options.premortem` was given. */
+  readonly premortemCalls: { readonly provider: string; readonly prompt: string }[];
 }
 
 interface BuildOptions {
@@ -340,6 +345,8 @@ interface BuildOptions {
   readonly projectGateText?: string;
   readonly secondPass?: "never" | "when-blocked" | "always";
   readonly setup?: (world: FakeBuild) => void;
+  /** Switches the pre-mortem on with this config and a scripted agent that always sends `reply`. */
+  readonly premortem?: { readonly config: Record<string, unknown>; readonly reply: string };
 }
 
 async function buildWith(spec: string, enabled: boolean, gateRecord: ParallelGate | null, gateText: string | null = null, options: BuildOptions = {}): Promise<Built> {
@@ -359,13 +366,20 @@ async function buildWith(spec: string, enabled: boolean, gateRecord: ParallelGat
   const light = { level: "light", smallSize: true, easyToReverse: true, riskyAreas: [], declaredPaths: ["**/*.txt", "**/*.md"], reason: "small text change" };
   const model = fakeModel({ prd: options.level === "light" ? ({ ...prd, assumptions: [], processAssessment: light } as unknown as BabyPrd) : prd, spec });
   const worktreeRoot = join(await mkdtemp(join(tmpdir(), "osa-pp-wt-")), "parts");
+  const premortemCalls: { provider: string; prompt: string }[] = [];
+  const premortemCall: TextCall = (provider, req, purpose) => {
+    if (purpose !== "premortem") return model.call(provider, req, purpose);
+    premortemCalls.push({ provider, prompt: req.prompt });
+    return Promise.resolve({ provider, outcome: { ok: true, text: options.premortem?.reply ?? "{}", failure: null }, durationMs: 1 });
+  };
   const deps: OsaDeps = {
     events,
     interactive: true,
     runId: RUN_ID,
     buildStamp: STAMP,
-    config: configWith(enabled, { command: suite }, worktreeRoot, options.secondPass),
-    textCall: model.call,
+    config: configWith(enabled, { command: suite }, worktreeRoot, options.secondPass, options.premortem?.config),
+    textCall: options.premortem === undefined ? model.call : premortemCall,
+    ...(options.premortem === undefined ? {} : { sandboxFactory: async () => ({ dir: await mkdtemp(join(tmpdir(), "osa-pp-sandbox-")), cleanup: () => Promise.resolve() }) }),
     research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
     trimmer: { trimmer: new NoopTrimmer("noop in tests"), note: null },
     drive: {
@@ -378,7 +392,7 @@ async function buildWith(spec: string, enabled: boolean, gateRecord: ParallelGat
   };
   const commandOptions: OsaCommandOptions = { prompt: "make a word counter", files: [], repoDir: repo, yes: false, json: false, ...(options.level !== undefined ? { level: options.level } : {}) };
   const report = await runOsaCommand(commandOptions, deps);
-  return { repo, report, events, world, model };
+  return { repo, report, events, world, model, premortemCalls };
 }
 
 /** A build with a fake dispatch that writes the next spec, as parallel-fallback-pipeline.test.ts does: no provider, no parts. */
@@ -472,6 +486,23 @@ test(
     const files = (repo: string): string[] => git(repo, "ls-files").split("\n").filter((f) => !f.startsWith("runs/") && f !== "README.md").sort();
     assert.deepEqual(files(parallel.repo), files(sequential.repo), "the parallel build leaves the same files as a sequential build of the same spec");
     assert.ok(files(parallel.repo).includes("BUILD_COMPLETE.md"));
+  },
+);
+
+test(
+  "the pre-mortem on a phase built in parts: it runs once, after the parts were combined and reviewed, and its findings are carried to the run summary",
+  { timeout: E2E_TEST_MS },
+  async () => {
+    const reply = JSON.stringify({ hypotheses: [{ claim: "the combined counter drops words", severity: "high", status: "confirmed", location: null, evidence: { command: "node repro.mjs", output: "got 4, wanted 5" }, regression_test: null }], rechecks: [] });
+    const built = await buildWith(TWO_PARTS_ONE_PHASE, true, passedGate(), null, { premortem: { config: { mode: "on", fixPhases: 0 }, reply } });
+    const names = built.events.names();
+    assert.ok(names.indexOf("combined_review_done") >= 0 && names.indexOf("premortem_check") > names.indexOf("combined_review_done"), `the check comes after the combined review: ${names.join(",")}`);
+    assert.equal(built.premortemCalls.length >= 1, true);
+    assert.equal(built.events.events.filter((e) => e.event === "premortem_check" && e.data["phase"] === 1).length, 1, "the parts phase was checked once");
+    assert.equal(built.premortemCalls.length, 1, "one call for the one phase");
+    assert.equal(built.events.events.filter((e) => e.event === "premortem_fix_phase").length, 0, "premortem.fixPhases is 0");
+    assert.deepEqual(built.events.events.filter((e) => e.event === "parallel_decided").map((e) => e.data["parallel"]), [true]);
+    assert.ok(built.report.warnings.some((w) => /Pre-mortem finding still open: the combined counter drops words/.test(w)), JSON.stringify(built.report.warnings));
   },
 );
 

@@ -80,7 +80,15 @@ export interface PhaseHookContext {
  */
 export interface DrivePhaseHooks {
   beforePhase?(ctx: PhaseHookContext): Promise<void>;
-  afterPhase?(ctx: PhaseHookContext, result: RunResult): Promise<void>;
+  afterPhase?(ctx: PhaseHookContext, result: RunResult): Promise<void | PhaseHookOutcome>;
+}
+
+/**
+ * What an `afterPhase` hook may ask of the driver. `extraPhases` adds phases to the build after the phase it wraps (the pre-mortem fix
+ * phase): the hook has already written the next phase spec and removed the completion marker, so the next classification is D2.
+ */
+export interface PhaseHookOutcome {
+  readonly extraPhases: number;
 }
 
 /**
@@ -305,6 +313,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
   let pendingRunProblems: readonly string[] = [];
   let pendingRunStopReason: string | undefined;
   const warnings: string[] = [];
+  let totalPhases = config.target_total_phases;
 
   for (;;) {
     const stateId = classifyDriverState(stateInput);
@@ -348,7 +357,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     // decision.kind === "dispatch": build and dispatch this phase's own RunConfig.
     const phase = decision.nextPhase as number;
     const specPath = decision.nextSpecPath as string;
-    const isFinalPhase = phase >= config.target_total_phases;
+    const isFinalPhase = phase >= totalPhases;
     const turnResume = deps?.turnResume?.phase === phase ? deps.turnResume : undefined;
     const resumedLevel = turnResume !== undefined ? deps?.resumedPhaseProcessLevel : undefined;
     const phaseConfig: DriveConfig = resumedLevel === undefined || resumedLevel === config.process_level ? config : withProcessLevel(config, resumedLevel);
@@ -362,7 +371,8 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     const hookCtx: PhaseHookContext = { phase, specPath, isFinalPhase, runConfig };
     await deps?.hooks?.beforePhase?.(hookCtx);
     const dispatchResult = await runDispatchFn(runConfig, phaseDeps);
-    await deps?.hooks?.afterPhase?.(hookCtx, dispatchResult);
+    const hookOutcome = await deps?.hooks?.afterPhase?.(hookCtx, dispatchResult);
+    if (hookOutcome !== undefined && dispatchResult.ok) totalPhases += hookOutcome.extraPhases;
     for (const w of dispatchResult.warnings) {
       warnings.push(`phase ${String(phase)}: ${w}`);
     }
@@ -387,7 +397,7 @@ export async function runDrive(config: DriveConfig, deps?: DriveDispatchDeps): P
     if (
       config.stop_after_phase !== undefined &&
       phase >= config.stop_after_phase &&
-      phase < config.target_total_phases
+      phase < totalPhases
     ) {
       const pauseDecision: DriverDecision = {
         stateId: "D6_PAUSED_AFTER_PHASE",

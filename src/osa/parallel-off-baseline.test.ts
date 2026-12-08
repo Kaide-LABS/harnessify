@@ -57,6 +57,9 @@ function configWith(tests: Record<string, unknown>): OsaConfig {
     agents: { application: false },
     memory: { global: { capture: false, reuse: { enabled: false } } },
     build: { parallel: { enabled: false } },
+    // The baseline was recorded before the pre-mortem existed; it compares runs in which nothing about the pre-mortem applies. The pre-mortem's own
+    // runs are in premortem-pipeline.test.ts.
+    premortem: { mode: "off" },
     tests,
   });
 }
