@@ -14,6 +14,7 @@ import { suiteOutputPath, suiteRunsPath } from "../util/paths.ts";
 import { revParse, uncommittedPaths } from "../verify/git.ts";
 import { SUITE_RESULTS, type SuiteRunResult } from "./suite-results.ts";
 import type { TestCommandPin } from "./test-command.ts";
+import { parseFailedTests, readTestScript, rerunCommand } from "./failed-tests.ts";
 
 const OUTPUT_TAIL_BYTES = 16 * 1024;
 const MAX_CAPTURED_OUTPUT_BYTES = 2_000_000;
@@ -36,6 +37,12 @@ export const SuiteRunEntry = z.strictObject({
   ended_at: Iso,
   command_sha256: Sha256.nullable(),
   output_log: z.string().nullable(),
+  /** Names of the failing tests read from the output; `null` when the output could not be read that way. Absent on entries from before this field. */
+  failed_tests: z.array(z.string()).nullable().optional(),
+  /** Tests that failed in the first run and passed when run again alone. Present only when there were some. */
+  flaky_tests: z.array(z.string()).optional(),
+  /** What the re-run of the failed tests did (SS2). `skipped` carries why the failed tests could not be selected. */
+  rerun: z.strictObject({ status: z.enum(["passed", "failed", "skipped", "could_not_start"]), note: z.string() }).optional(),
 });
 export type SuiteRunEntry = z.infer<typeof SuiteRunEntry>;
 
@@ -64,6 +71,8 @@ export interface RunTestSuiteInput {
   readonly phaseRunId: string | null;
   readonly runProcessFn?: typeof runProcess;
   readonly now?: () => Date;
+  /** Run only the failed tests once more before judging a failed phase run (default true; baselines are never re-run). */
+  readonly rerunFailed?: boolean;
   readonly env?: Readonly<Record<string, string>>;
 }
 
@@ -239,7 +248,7 @@ export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteO
     return { entry, changedPaths: 0 };
   };
 
-  const [program, ...args] = pin.argv ?? [];
+  const [program] = pin.argv ?? [];
   if (pin.argv === null || program === undefined) return unspawned("no_command");
   if (!pin.approved) return unspawned("could_not_start");
   const env = testCommandEnv(input.env ?? processEnv());
@@ -249,30 +258,36 @@ export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteO
   if (tested === null) return unspawned(currentRunCancelled() ? "cancelled" : "could_not_start");
 
   const before = await uncommittedSet(repoDir);
-  let raw: RawInvocationResult | null = null;
-  try {
-    const npm = await npmLaunch(program, args, env);
-    const shim = npm.command === program ? await cmdShimPath(program, env) : null;
-    const launch =
-      shim === null
-        ? { ...npm, verbatim: false }
-        : { command: "cmd.exe", args: buildWindowsCmdRelaunch(shim, args) ?? [], verbatim: true };
-    if (launch.verbatim && launch.args.length === 0) return unspawned("could_not_start");
-    raw = await (input.runProcessFn ?? runProcess)({
-      command: launch.command,
-      args: launch.args,
-      cwd: repoDir,
-      env,
-      timeoutMs: pin.timeout_ms,
-      maxOutputBytes: MAX_CAPTURED_OUTPUT_BYTES,
-      killTree: true,
-      ...(launch.verbatim ? { windowsVerbatimArguments: true } : {}),
-    });
-  } catch {
-    raw = null;
-  }
+  const execute = async (argvToRun: readonly string[]): Promise<RawInvocationResult | null | "unspawnable"> => {
+    const [prog, ...progArgs] = argvToRun;
+    if (prog === undefined) return null;
+    try {
+      const npm = await npmLaunch(prog, progArgs, env);
+      const shim = npm.command === prog ? await cmdShimPath(prog, env) : null;
+      const launch =
+        shim === null
+          ? { ...npm, verbatim: false }
+          : { command: "cmd.exe", args: buildWindowsCmdRelaunch(shim, progArgs) ?? [], verbatim: true };
+      if (launch.verbatim && launch.args.length === 0) return "unspawnable";
+      return await (input.runProcessFn ?? runProcess)({
+        command: launch.command,
+        args: launch.args,
+        cwd: repoDir,
+        env,
+        timeoutMs: pin.timeout_ms,
+        maxOutputBytes: MAX_CAPTURED_OUTPUT_BYTES,
+        killTree: true,
+        ...(launch.verbatim ? { windowsVerbatimArguments: true } : {}),
+      });
+    } catch {
+      return null;
+    }
+  };
+  const first = await execute(pin.argv);
+  if (first === "unspawnable") return unspawned("could_not_start");
+  const raw: RawInvocationResult | null = first;
   const endedAt = now().toISOString();
-  const result = classify(raw, currentRunCancelled());
+  let result = classify(raw, currentRunCancelled());
 
   const changedPaths = [...(await uncommittedSet(repoDir))].filter((p) => !before.has(p)).length;
 
@@ -288,6 +303,38 @@ export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteO
     }
   }
 
+  // SS3: which tests failed, read from the output. SS2: a failed phase run is judged only after the failed tests alone were run once more.
+  let failedTests: string[] | null | undefined;
+  let flakyTests: string[] | undefined;
+  let rerun: SuiteRunEntry["rerun"];
+  if (raw !== null && (result === "failed" || result === "timed_out")) {
+    const parsed = parseFailedTests(raw.stdout + raw.stderr);
+    failedTests = parsed.names === null ? null : [...parsed.names];
+    if (result === "failed" && input.kind === "phase" && input.rerunFailed !== false) {
+      const plan = rerunCommand(pin.argv, failedTests ?? [], await readTestScript(repoDir));
+      if (plan.argv === null) {
+        rerun = { status: "skipped", note: `The failed tests were not run again: ${plan.note}.` };
+      } else {
+        const second = await execute(plan.argv);
+        const secondResult = second === "unspawnable" ? "could_not_start" : classify(second, currentRunCancelled());
+        if (secondResult === "passed") {
+          result = "flaky";
+          flakyTests = failedTests ?? [];
+          rerun = { status: "passed", note: "Only the failed tests were run again and they passed." };
+        } else if (secondResult === "failed" && second !== null && second !== "unspawnable") {
+          const again = parseFailedTests(second.stdout + second.stderr);
+          const still = again.names ?? failedTests ?? [];
+          const recovered = (failedTests ?? []).filter((n) => !still.includes(n));
+          if (again.names !== null && recovered.length > 0) flakyTests = recovered;
+          if (again.names !== null) failedTests = [...again.names];
+          rerun = { status: "failed", note: "Only the failed tests were run again and they failed again." };
+        } else {
+          rerun = { status: "could_not_start", note: `The re-run of the failed tests did not complete (${secondResult}); the first result stands.` };
+        }
+      }
+    }
+  }
+
   const entry: SuiteRunEntry = {
     ...common,
     tested_commit: tested,
@@ -296,6 +343,9 @@ export async function runTestSuite(input: RunTestSuiteInput): Promise<TestSuiteO
     duration_ms: raw?.durationMs ?? Math.max(0, Date.parse(endedAt) - Date.parse(startedAt)),
     ended_at: endedAt,
     output_log: outputLog,
+    ...(failedTests !== undefined ? { failed_tests: failedTests } : {}),
+    ...(flakyTests !== undefined ? { flaky_tests: flakyTests } : {}),
+    ...(rerun !== undefined ? { rerun } : {}),
   };
   await appendEntry(repoDir, osaRunId, entry);
   return { entry, changedPaths };

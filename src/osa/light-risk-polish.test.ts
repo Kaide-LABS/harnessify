@@ -59,7 +59,7 @@ test("MM2: tests for the touched area are found by file name, folder or a path t
   }
 });
 
-function mcpDeps(assessment: ProcessAssessment, over: Partial<ReturnType<typeof OsaConfig.parse>> = {}): OsaToolDeps {
+function mcpDeps(assessment: ProcessAssessment, over: Record<string, unknown> = {}): OsaToolDeps {
   const reply = { ...samplePrd({ risky: false }), processAssessment: assessment } as unknown as BabyPrd;
   return {
     pipeline: {

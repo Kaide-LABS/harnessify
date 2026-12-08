@@ -289,6 +289,7 @@ export function testsLine(tests: RunTests | undefined, mode: TestsMode): string 
     return "Tests: unverified (the stage stopped before OSA could run the tests).";
   }
   if (tests.state === "passed") return `Tests: passed at ${sha12(tests.commit)}.`;
+  if (tests.state === "flaky") return `Tests: flaky at ${sha12(tests.commit)}, not a pass (${tests.reason ?? "tests not named"}); the failed tests passed when run again alone.`;
   if (tests.state === "unverified") return `Tests: unverified (${tests.reason ?? "no reason recorded"}).`;
   return `Tests: did not pass at ${sha12(tests.commit)} (${tests.reason ?? "no detail recorded"}).`;
 }

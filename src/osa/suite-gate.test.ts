@@ -162,7 +162,7 @@ test("verify: an unreadable store gives store_unreadable and its bytes are uncha
   assert.equal(await readFile(path, "utf8"), before);
 });
 
-test("verify: a failure is labelled pre-existing when the baseline failed, and cannot tell when there is no baseline", async (t) => {
+test("verify: a failure whose test names cannot be compared with a failed baseline is labelled cannot-compare, and cannot tell when there is no baseline", async (t) => {
   const dir = await repo(t);
   const script = await flagScript(dir);
   const pin = pinFor(script);
@@ -185,7 +185,8 @@ test("verify: a failure is labelled pre-existing when the baseline failed, and c
   const { measurements } = recorder();
   const gate = createSuiteGate({ repoDir: dir, osaRunId: RUN_ID, pin, measurements, events });
   const verdict = await gate.verify({ phase: 1, phaseRunId: RUN_ID, point: "before_review" });
-  assert.equal(verdict.kind === "not_passed" && verdict.baseline, "pre_existing");
+  // The flag script prints no test names, so which tests failed cannot be compared with the baseline's: never "pre-existing" on a guess (SS3).
+  assert.equal(verdict.kind === "not_passed" && verdict.baseline, "cannot_compare");
 
   const other = await repo(t);
   const otherScript = await flagScript(other);

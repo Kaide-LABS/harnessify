@@ -768,15 +768,47 @@ const COMBINED_WORK_PARAGRAPH =
  * previous `HandoffRecord`'s allow-listed fields -- never from provider log files". Implements
  * PHASE_3_SPEC.md §6.2, PHASE_4_SPEC.md §6.2.
  */
-/** OSA's own test-suite result as the reviewer is told it. Built by OSA from the verdict only; never model text or test output. */
+/** OSA's own test-suite result as the reviewer is told it. Built by OSA from the verdict; test names are the only text that came from test output, and they are cleaned and bounded. */
 export type SuiteReview =
   | { readonly kind: "passed"; readonly commit: string; readonly durationMs: number | null }
+  | { readonly kind: "flaky"; readonly commit: string; readonly flakyTests: readonly string[] }
+  | {
+      readonly kind: "failed";
+      readonly commit: string | null;
+      readonly result: "failed" | "timed_out";
+      /** Names of the failing tests, or null when they could not be read. */
+      readonly failedTests: readonly string[] | null;
+      /** How the failure relates to the baseline: already failing, new, or not comparable. */
+      readonly baseline: string;
+      readonly newFailures: readonly string[] | null;
+      readonly rerunNote: string | null;
+    }
   | { readonly kind: "unverified"; readonly reason: string };
+
+const MAX_NAMED_TESTS = 20;
+
+function namedTests(names: readonly string[]): string {
+  const shown = names.slice(0, MAX_NAMED_TESTS).map((n) => `"${n.replace(/["\r\n]/g, " ").slice(0, 160)}"`);
+  return `${shown.join(", ")}${names.length > MAX_NAMED_TESTS ? ` and ${String(names.length - MAX_NAMED_TESTS)} more` : ""}`;
+}
 
 export function suiteReviewParagraph(review: SuiteReview): string {
   if (review.kind === "passed") {
     const took = review.durationMs === null ? "" : ` (${(review.durationMs / 1000).toFixed(1)} s)`;
     return `OSA ran the project's test command on commit ${review.commit}: passed${took}.`;
+  }
+  if (review.kind === "flaky") {
+    return `OSA ran the project's test command on commit ${review.commit}: it FAILED once, and the failed tests (${namedTests(review.flakyTests)}) passed when run again alone. Treat them as flaky, not as a pass, and say in your review whether they look unrelated to this change.`;
+  }
+  if (review.kind === "failed") {
+    const what = review.result === "timed_out" ? "timed out before it finished" : "did NOT pass";
+    const names = review.failedTests === null ? "The failing tests could not be read from its output, so they are not named." : `Failing tests (${String(review.failedTests.length)}): ${namedTests(review.failedTests)}.`;
+    const fresh = review.newFailures === null ? "" : review.newFailures.length === 0 ? " All of them were already failing in the baseline run." : ` Not failing in the baseline run (new): ${namedTests(review.newFailures)}.`;
+    const rerun = review.rerunNote === null ? "" : ` ${review.rerunNote}`;
+    return (
+      `OSA ran the project's test command on commit ${review.commit ?? "(unknown)"}: it ${what}, even after one fix attempt. Baseline comparison: ${review.baseline}. ${names}${fresh}${rerun} ` +
+      "The test suite did not pass, so treat the tests as NOT verified. Review the work anyway, and say plainly in your verdict whether the failures look caused by this change."
+    );
   }
   return `OSA did not run the project's tests for this phase: ${review.reason}. Treat the tests as unverified.`;
 }

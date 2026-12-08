@@ -314,7 +314,7 @@ test("runCombinedReview: a failing suite gets one fix turn, the suite runs again
   }
 });
 
-test("runCombinedReview: a suite that fails twice stops after one fix turn, with no review", async () => {
+test("runCombinedReview: a suite that fails twice is still reviewed after one fix turn, and the review is told the tests failed", async () => {
   const f = await mergedRepo();
   try {
     const order: string[] = [];
@@ -325,17 +325,21 @@ test("runCombinedReview: a suite that fails twice stops after one fix turn, with
       suiteGate: suiteGate(f.dir, order, () => failed(f.merge)),
       dispatchDeps: {
         adapters,
-        runProcessFn: scripted(order, [{ name: "fix", run: () => fixWrites(f, f.parts) }]),
+        runProcessFn: scripted(order, [
+          { name: "fix", run: () => fixWrites(f, f.parts) },
+          { name: "review", run: () => reviewerWrites(f, [...f.parts, { path: "fix.txt", sha256: "0".repeat(64) }], 1, 1) },
+        ]),
         preflightFn: fakeHealthyPreflight,
       },
     });
     assert.equal(result.ok, false);
     assert.equal(result.fixTurnUsed, true);
     assert.equal(result.suite?.kind, "not_passed");
-    assert.equal(result.review, null);
+    assert.notEqual(result.review, null, "the review ran and is recorded");
     assert.equal(result.reason !== null, true);
-    assert.deepEqual(order, ["suite", "fix", "suite"]);
-    assert.equal(claude.seenRequests.length, 0, "no review");
+    assert.deepEqual(order, ["suite", "fix", "suite", "review", "suite"]);
+    assert.equal(claude.seenRequests.length, 1, "the review ran");
+    assert.match(claude.seenRequests[0]?.prompt ?? "", /it did NOT pass/);
   } finally {
     await cleanup(f.dir);
   }

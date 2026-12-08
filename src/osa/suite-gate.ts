@@ -7,6 +7,7 @@ import type { EventSink } from "./events.ts";
 import type { SuiteRunResult } from "./suite-results.ts";
 import type { BaselineLabel, PhaseSuiteGate, SuiteGateInput, SuiteVerdict } from "../dispatch/suite-gate-types.ts";
 import { changedPaths, revParse } from "../verify/git.ts";
+import { newFailures } from "./failed-tests.ts";
 
 export interface SuiteGate extends PhaseSuiteGate {
   /** Warnings this gate produced, for the run record. */
@@ -59,12 +60,37 @@ export async function sameCodeState(repoDir: string, a: string, b: string): Prom
   }
 }
 
-function baselineLabelFor(runs: readonly SuiteRunEntry[], commandSha256: string | null): BaselineLabel {
+/** Compares the failing test names of a failed phase run with the baseline's (SS3). Only names present in the baseline are "pre-existing". */
+export function compareWithBaseline(
+  runs: readonly SuiteRunEntry[],
+  commandSha256: string | null,
+  current: { readonly failedTests: readonly string[] | null | undefined },
+): { readonly label: BaselineLabel; readonly newFailures: readonly string[] | null } {
   const baseline = runs.filter((run) => run.kind === "baseline" && run.command_sha256 === commandSha256).at(-1);
-  if (baseline === undefined) return "cannot_tell";
-  if (baseline.result === "failed") return "pre_existing";
-  if (baseline.result === "passed") return "new";
-  return "cannot_tell";
+  if (baseline === undefined) return { label: "cannot_tell", newFailures: null };
+  if (baseline.result === "passed" || baseline.result === "flaky") return { label: "new", newFailures: current.failedTests ?? null };
+  if (baseline.result !== "failed") return { label: "cannot_tell", newFailures: null };
+  const before = baseline.failed_tests;
+  const now = current.failedTests;
+  if (before === null || before === undefined || now === null || now === undefined) return { label: "cannot_compare", newFailures: null };
+  const fresh = newFailures(now, before);
+  return { label: fresh.length === 0 ? "pre_existing" : "new", newFailures: fresh };
+}
+
+function notPassedVerdict(run: SuiteRunEntry, allRuns: readonly SuiteRunEntry[], commandSha256: string | null): Extract<SuiteVerdict, { kind: "not_passed" }> {
+  const compared = compareWithBaseline(allRuns, commandSha256, { failedTests: run.failed_tests });
+  return {
+    kind: "not_passed",
+    testedCommit: run.tested_commit,
+    result: run.result as "failed" | "timed_out" | "cancelled" | "could_not_start",
+    entryId: run.id,
+    logPath: run.output_log,
+    baseline: compared.label,
+    failedTests: run.failed_tests ?? null,
+    newFailures: compared.newFailures,
+    rerunNote: run.rerun?.note ?? null,
+    flakyTests: run.flaky_tests ?? [],
+  };
 }
 
 async function headOrNull(repoDir: string): Promise<string | null> {
@@ -127,9 +153,10 @@ export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
       const head = await headOrNull(repoDir);
 
       if (head !== null) {
-        const reusablePass = [...phaseRuns].reverse().find((run) => run.result === "passed" && run.tested_commit !== null);
+        const reusablePass = [...phaseRuns].reverse().find((run) => (run.result === "passed" || run.result === "flaky") && run.tested_commit !== null);
         if (reusablePass !== undefined && reusablePass.tested_commit !== null && (await sameCodeState(repoDir, reusablePass.tested_commit, head))) {
           await markStale(head, phaseRuns);
+          if (reusablePass.result === "flaky") return { kind: "flaky", testedCommit: reusablePass.tested_commit, flakyTests: reusablePass.flaky_tests ?? [], entryId: reusablePass.id, durationMs: reusablePass.duration_ms };
           return {
             kind: "passed",
             testedCommit: reusablePass.tested_commit,
@@ -140,17 +167,10 @@ export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
         }
         const reusableFail = [...phaseRuns]
           .reverse()
-          .find((run) => sessionNonPassIds.has(run.id) && run.tested_commit !== null && run.result !== "passed");
+          .find((run) => sessionNonPassIds.has(run.id) && run.tested_commit !== null && run.result !== "passed" && run.result !== "flaky");
         if (reusableFail !== undefined && reusableFail.tested_commit !== null && (await sameCodeState(repoDir, reusableFail.tested_commit, head))) {
           await markStale(head, phaseRuns);
-          return {
-            kind: "not_passed",
-            testedCommit: reusableFail.tested_commit,
-            result: reusableFail.result as "failed" | "timed_out" | "cancelled" | "could_not_start",
-            entryId: reusableFail.id,
-            logPath: reusableFail.output_log,
-            baseline: baselineLabelFor(allRuns, pin.command_sha256),
-          };
+          return notPassedVerdict(reusableFail, allRuns, pin.command_sha256);
         }
       }
 
@@ -177,7 +197,7 @@ export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
 
       await mirror(run, false);
       await events.emit("test_suite_run", { kind: "phase", phase: gateInput.phase, result: run.result, duration_ms: run.duration_ms });
-      if (run.result !== "passed") sessionNonPassIds.add(run.id);
+      if (run.result !== "passed" && run.result !== "flaky") sessionNonPassIds.add(run.id);
       if (outcome.changedPaths > 0 && !changedPathsWarned) {
         changedPathsWarned = true;
         warnings.push(`The test command changed ${String(outcome.changedPaths)} file(s) outside .osa/ while it ran; they were left in place.`);
@@ -190,14 +210,12 @@ export function createSuiteGate(input: CreateSuiteGateInput): SuiteGate {
         return { kind: "passed", testedCommit: run.tested_commit, reused: false, entryId: run.id, durationMs: run.duration_ms };
       }
       if (run.result === "passed") return { kind: "unverified", reason: "store_unreadable" };
-      return {
-        kind: "not_passed",
-        testedCommit: run.tested_commit,
-        result: run.result as "failed" | "timed_out" | "cancelled" | "could_not_start",
-        entryId: run.id,
-        logPath: run.output_log,
-        baseline: baselineLabelFor(allRuns, pin.command_sha256),
-      };
+      if (run.result === "flaky") {
+        if (run.tested_commit === null) return { kind: "unverified", reason: "store_unreadable" };
+        warnings.push(`Flaky tests in phase ${String(gateInput.phase)}: ${(run.flaky_tests ?? []).join(", ") || "(names not readable)"} failed once and passed when run again alone. They were not counted as a pass; the build carried on.`);
+        return { kind: "flaky", testedCommit: run.tested_commit, flakyTests: run.flaky_tests ?? [], entryId: run.id, durationMs: run.duration_ms };
+      }
+      return notPassedVerdict(run, allRuns, pin.command_sha256);
     },
   };
 }
