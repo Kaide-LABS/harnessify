@@ -12,8 +12,8 @@
 import { ExitCode, InternalError, RunCancelledError } from "../domain/errors.ts";
 import type { ProviderId, RunConfig, SecondPass } from "../domain/run.ts";
 import { runCancelScope } from "../util/exec.ts";
-import { MAX_PARTS, type PartLetter, partName } from "./parts-index.ts";
-import { runPart, type PartState } from "./parts-run.ts";
+import { MAX_PARTS, type PartLetter, partName, readPartsIndex, upsertPart } from "./parts-index.ts";
+import { runPart, type PartRunInput, type PartRunResult, type PartState } from "./parts-run.ts";
 import { runDispatch, type RunDispatchDeps, type RunResult } from "./run-loop.ts";
 import { createScheduler, type Lease, type ProviderHealth, type Scheduler } from "./scheduler.ts";
 import { readWorktreeRegistry } from "./worktree-registry.ts";
@@ -75,6 +75,8 @@ export interface PartOutcome {
   readonly branch: string | null;
   readonly runResult: RunResult | null;
   readonly reason: string | null;
+  /** Set when the part failed once for a cause worth another go and was run again in its kept worktree (once, never more). */
+  readonly retry?: { readonly cause: string; readonly firstFailure: string; readonly recovered: boolean };
 }
 
 export interface PartsTokenReport {
@@ -189,6 +191,25 @@ async function worktreeOf(input: PartsRunInput, name: string): Promise<{ readonl
   }
 }
 
+/**
+ * The plain cause of a failed part that is worth one more go, or null when it is not: only a failure of the executor's own turn (a hand-over record
+ * that was missing or invalid, a provider error or a timeout/stall) qualifies. A part whose tests or acceptance did not pass, whose work failed
+ * the continuity or boundary checks, or that never got a worktree goes through the normal review and fix flow instead, never a blind retry.
+ */
+export function retryableCause(outcome: { readonly state: PartState; readonly worktreePath: string | null; readonly runResult: RunResult | null }): string | null {
+  if (outcome.state !== "failed" || outcome.worktreePath === null || outcome.runResult === null) return null;
+  switch (outcome.runResult.exitCode) {
+    case ExitCode.RELAY_SCHEMA_INVALID:
+      return "its hand-over record was missing or invalid";
+    case ExitCode.TURN_TIMEOUT:
+      return "its provider timed out or stalled";
+    case ExitCode.INTERNAL:
+      return "its provider failed";
+    default:
+      return null;
+  }
+}
+
 /** A reason as a sentence inside another: without its final full stop. */
 function clause(text: string): string {
   return text.replace(/\.$/, "");
@@ -224,33 +245,31 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
     }
   };
 
-  const runOne = async (part: PartsRunPart): Promise<PartOutcome> => {
-    const name = partName(input.phase, part.letter);
+  const partInput = (part: PartsRunPart): PartRunInput => ({
+    repoDir: input.repoDir,
+    osaRunId: input.osaRunId,
+    phaseRunId: part.phaseRunId,
+    phase: input.phase,
+    letter: part.letter,
+    baseSha: input.baseSha,
+    baseConfig: input.baseConfig,
+    worktreeRoot: input.worktreeRoot,
+    ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
+    ...(input.installTimeoutMs !== undefined ? { installTimeoutMs: input.installTimeoutMs } : {}),
+    ...(part.files !== undefined ? { files: part.files } : {}),
+    ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
+  });
+
+  const runOnce = async (part: PartsRunPart, name: string): Promise<PartOutcome> => {
     if (signal.aborted) return { letter: part.letter, name, state: "stopped", worktreePath: null, branch: null, runResult: null, reason: NOT_STARTED_MESSAGE };
     try {
-      const out = await runCancelScope(signal, () =>
-        runPart(
-          {
-            repoDir: input.repoDir,
-            osaRunId: input.osaRunId,
-            phaseRunId: part.phaseRunId,
-            phase: input.phase,
-            letter: part.letter,
-            baseSha: input.baseSha,
-            baseConfig: input.baseConfig,
-            worktreeRoot: input.worktreeRoot,
-            ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
-            ...(input.installTimeoutMs !== undefined ? { installTimeoutMs: input.installTimeoutMs } : {}),
-            ...(part.files !== undefined ? { files: part.files } : {}),
-            ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
-          },
-          {
-            runDispatchFn: (config, extra) => dispatchPart(config, name, extra),
-            serializeWorktrees: serialize,
-            ...(deps.worktreeHooks !== undefined ? { worktreeHooks: deps.worktreeHooks } : {}),
-            ...(deps.events !== undefined ? { events: deps.events } : {}),
-          },
-        ),
+      const out: PartRunResult = await runCancelScope(signal, () =>
+        runPart(partInput(part), {
+          runDispatchFn: (config, extra) => dispatchPart(config, name, extra),
+          serializeWorktrees: serialize,
+          ...(deps.worktreeHooks !== undefined ? { worktreeHooks: deps.worktreeHooks } : {}),
+          ...(deps.events !== undefined ? { events: deps.events } : {}),
+        }),
       );
       const reason = out.reason ?? (out.state === "built" ? null : (out.runResult?.problems.join("; ") ?? null));
       return { letter: part.letter, name, state: out.state, worktreePath: out.worktreePath, branch: out.branch, runResult: out.runResult, reason };
@@ -259,6 +278,28 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
       if (signal.aborted) return { letter: part.letter, name, state: "stopped", worktreePath: made?.path ?? null, branch: made?.branch ?? null, runResult: null, reason: CANCEL_MESSAGE };
       return { letter: part.letter, name, state: "failed", worktreePath: made?.path ?? null, branch: made?.branch ?? null, runResult: null, reason: err instanceof Error ? err.message : String(err) };
     }
+  };
+
+  /** One part, with at most ONE retry of a failed part in its kept worktree (it resumes from its own ledger, the machinery a stopped part uses). */
+  const runOne = async (part: PartsRunPart): Promise<PartOutcome> => {
+    const name = partName(input.phase, part.letter);
+    const first = await runOnce(part, name);
+    const cause = retryableCause(first);
+    if (cause === null || signal.aborted || inner.capReached()) return first;
+    const firstFailure = clause(first.reason ?? "no reason was recorded");
+    try {
+      const recorded = (await readPartsIndex(input.repoDir, input.osaRunId))?.entries.find((e) => e.name === name);
+      if (recorded === undefined) return first;
+      await upsertPart(input.repoDir, input.osaRunId, { ...recorded, state: "stopped", updated_at: new Date().toISOString() });
+      await deps.events?.emit("part_retried", { part: name, cause, reason: firstFailure });
+    } catch {
+      return first;
+    }
+    const second = await runOnce(part, name);
+    const retry = { cause, firstFailure, recovered: second.state === "built" };
+    if (second.state === "built") return { ...second, retry };
+    if (second.state === "stopped") return { ...second, retry };
+    return { ...second, reason: `${clause(second.reason ?? "no reason was recorded")} (it had already failed once and was run again: ${firstFailure})`, retry };
   };
 
   const parts = await Promise.all(input.parts.map((part) => runOne(part)));

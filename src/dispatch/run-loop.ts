@@ -23,7 +23,7 @@ import type { AdapterRegistry, ProviderAdapter } from "../ports/provider-adapter
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import type { FileRef, HaltSignal, HandoffRecord } from "../domain/relay.ts";
 import type { ProviderId, RunConfig, TestScope, TurnRequest } from "../domain/run.ts";
-import { ExitCode, InternalError, LockHeldError, MissingHandoffError, exitCodeFor } from "../domain/errors.ts";
+import { ExitCode, InternalError, LockHeldError, MissingHandoffError, RelaySchemaError, exitCodeFor } from "../domain/errors.ts";
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
@@ -311,6 +311,20 @@ function buildMissingHandoffNote(): string {
       "work is only partly done.",
     "Whatever the failed attempt already wrote is still in the working tree, uncommitted; check it " +
       "and carry on from it rather than starting again.",
+  ].join("\n");
+}
+
+/**
+ * The notice for the one bounded repair re-ask after a turn wrote a hand-over record that failed validation. It names the exact problem
+ * (the validator's own message, so the field is spelled out) and says to rewrite the record, not to redo the work.
+ */
+function buildInvalidHandoffNote(problem: string): string {
+  return [
+    "RETRY NOTICE: your prior attempt wrote a hand-over record that OSA could not accept, so the turn was not finished. The work itself is kept.",
+    `The record was rejected with: ${problem.trim()}`,
+    "Write a complete, corrected hand-over record at the path above, with EVERY required field: " +
+      'for example, "halt": null is required when the status is "completed" or "blocked" (omitting the key is an error). ' +
+      "Do not redo the work: check what is in the working tree, fix only what is missing, commit, and write the record before you stop.",
   ].join("\n");
 }
 
@@ -1653,7 +1667,10 @@ async function runTurnLoop(
     // command left running in the background). Any other failure -- timeout, schema, boundary --
     // is not recoverable by asking again and still ends the run below.
     let retriedForMissingHandoff = false;
-    if (!result.outcome.ok && result.outcome.failure instanceof MissingHandoffError) {
+    // A record that was written but failed validation (a missing `halt`, a bad id) gets the same single re-ask, with the validator's message in the note.
+    const invalidRecord = !result.outcome.ok && result.outcome.failure instanceof RelaySchemaError;
+    if (!result.outcome.ok && (result.outcome.failure instanceof MissingHandoffError || invalidRecord)) {
+      const failureNote = result.outcome.failure instanceof RelaySchemaError ? buildInvalidHandoffNote(result.outcome.failure.message) : buildMissingHandoffNote();
       turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
       refuseIfCapReached(attemptCounter);
       // Soft-rewind to where the slot began (the last good commit, or the first slot's starting
@@ -1664,8 +1681,20 @@ async function runTurnLoop(
       turnIndex = attemptCounter;
       attemptCounter += 1;
       retriedForMissingHandoff = true;
-      ({ result } = await attempt(turnIndex, buildMissingHandoffNote()));
-      warnings.push(...result.chatLogWarnings);
+      // An invalid record is repaired in the agent's own session when the provider can re-open one (it still has the work in mind); a provider that
+      // refuses the id without doing anything gets the same ask in a new session.
+      const repairSession = invalidRecord && sentReq.session !== undefined ? sentReq.session : undefined;
+      let repaired = await attempt(turnIndex, failureNote, repairSession);
+      warnings.push(...repaired.result.chatLogWarnings);
+      if (repaired.sessionRejected && repairSession !== undefined) {
+        turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
+        refuseIfCapReached(attemptCounter);
+        turnIndex = attemptCounter;
+        attemptCounter += 1;
+        repaired = await attempt(turnIndex, failureNote);
+        warnings.push(...repaired.result.chatLogWarnings);
+      }
+      ({ result } = repaired);
     }
 
     // A turn whose provider failed (not installed, not signed in, or rate-limited) is run once more on a backup provider, as a new attempt in the same

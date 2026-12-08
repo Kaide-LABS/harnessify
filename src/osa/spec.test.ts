@@ -417,12 +417,79 @@ test("with parallel parts possible, the spec stage completes whatever the reply 
     ["one Files line in each part", declaring("Files: src/a.ts", "Files: src/b.ts"), true],
   ] as const) {
     const repoDir = await tempGitRepo();
-    const model = scriptedTextCall([reply]);
+    const model = scriptedTextCall([reply, reply]);
     const result = await runSpecStage({ ...base({ shape }), repoDir, textCall: model.call });
-    assert.equal(model.requests.length, 1, `${label}: accepted at the first reply`);
+    // A refused declaration is sent back once; a reply that is still refused is used as it is, and the stage completes.
+    assert.equal(model.requests.length, parallel ? 1 : 2, `${label}: ${parallel ? "accepted at the first reply" : "asked once more, then used as it is"}`);
     assert.match(model.requests[0]?.req.prompt ?? "", /'Files: <comma-separated/, label);
     const plan = planPartSplit(await readFile(`${repoDir}/${result.specPath}`, "utf8"));
     assert.equal(plan.parallel, parallel, label);
     if (!plan.parallel) assert.ok(plan.reason.length > 0, label);
   }
+});
+
+// ---- parallel parts: one re-ask for a fixable declaration ----
+const PAR_SHAPE = phaseShape({ level: "full", parallelEnabled: true });
+const withParts = (partA: string, partB: string): string =>
+  FAKE_SPEC_REPLY.replace("Implement countWords and the CLI entry point.", partA).replace("Add edge-case tests, error handling for missing files, and the README.", partB);
+const GOOD_PARTS = withParts("Implement countWords.\nFiles: src/count.ts, src/count.test.ts", "Add the CLI.\nFiles: src/cli.ts, src/cli.test.ts");
+const SHARED_PARTS = withParts("Implement countWords.\nFiles: src/count.ts, package.json", "Add the CLI.\nFiles: src/cli.ts");
+const NO_FILES = withParts("Implement countWords.", "Add the CLI.");
+
+test("spec prompt with parallel on: shared files, files that need no change, only created/changed files, and when 'not independent' is allowed", () => {
+  const p = buildSpecPrompt({ prdMarkdown: "P", acceptanceCriteria: ["a"], reportMarkdown: "R", flaggedClaims: [], docs, shape: PAR_SHAPE });
+  assert.match(p, /ONLY the files the part will create or change/);
+  assert.match(p, /never name package\.json[^\n]*tsconfig\*\.json[^\n]*runs\/ or \.osa\//);
+  assert.match(p, /already exists in the repository and needs no change must simply not be listed/);
+  assert.match(p, /Reason: <one line saying why>/);
+  assert.match(p, /ONLY when one part truly needs the other's code or both must change the same file/);
+});
+
+test("runSpecStage with parallel on: a shared file named by a part is sent back once with the exact reason, and the corrected spec is used", async () => {
+  const repoDir = await tempGitRepo();
+  const events = new MemoryEventSink();
+  const { call, requests } = scriptedTextCall([SHARED_PARTS, GOOD_PARTS]);
+  const r = await runSpecStage({ ...base({ events }), repoDir, textCall: call, shape: PAR_SHAPE });
+  assert.equal(requests.length, 2);
+  assert.match(requests[1]?.req.prompt ?? "", /YOUR PREVIOUS REPLY WAS REJECTED[\s\S]*Part A names a shared file \(package\.json\)/);
+  const spec = await readFile(`${repoDir}/${r.specPath}`, "utf8");
+  assert.equal(planPartSplit(spec).parallel, true, "the swarm engages after the second reply");
+  assert.ok(events.events.some((e) => e.event === "spec_declaration_reasked"));
+});
+
+test("runSpecStage with parallel on: a missing Files line is re-asked once; if the second reply is still refused the draft stands and the stage does not fail", async () => {
+  const repoDir = await tempGitRepo();
+  const { call, requests } = scriptedTextCall([NO_FILES, NO_FILES]);
+  const r = await runSpecStage({ ...base(), repoDir, textCall: call, shape: PAR_SHAPE });
+  assert.equal(requests.length, 2, "asked once more, never twice");
+  assert.match(requests[1]?.req.prompt ?? "", /Part A has no 'Files:' line/);
+  assert.equal(planPartSplit(await readFile(`${repoDir}/${r.specPath}`, "utf8")).parallel, false);
+});
+
+test("runSpecStage with parallel on: a re-ask whose reply is unusable keeps the first draft", async () => {
+  const repoDir = await tempGitRepo();
+  const { call, requests } = scriptedTextCall([NO_FILES, "not a spec at all"]);
+  const r = await runSpecStage({ ...base(), repoDir, textCall: call, shape: PAR_SHAPE });
+  assert.equal(requests.length, 2);
+  assert.match(await readFile(`${repoDir}/${r.specPath}`, "utf8"), /Implement countWords\./);
+});
+
+test("runSpecStage with parallel on: 'Parts are not independent.' with a reason is respected, with no re-ask; without a reason it is asked once", async () => {
+  const withReason = withParts("Implement countWords.\nParts are not independent.\nReason: Part B imports countWords from Part A.", "Add the CLI.");
+  const repoDir = await tempGitRepo();
+  const first = scriptedTextCall([withReason]);
+  await runSpecStage({ ...base(), repoDir, textCall: first.call, shape: PAR_SHAPE });
+  assert.equal(first.requests.length, 1);
+  const noReason = withParts("Implement countWords.\nParts are not independent.", "Add the CLI.");
+  const second = scriptedTextCall([noReason, GOOD_PARTS]);
+  const r = await runSpecStage({ ...base(), repoDir: await tempGitRepo(), textCall: second.call, shape: PAR_SHAPE });
+  assert.equal(second.requests.length, 2);
+  assert.match(second.requests[1]?.req.prompt ?? "", /without a reason/);
+  assert.ok(r.specPath.length > 0);
+});
+
+test("runSpecStage with parallel off: nothing about the declaration is checked or re-asked", async () => {
+  const { call, requests } = scriptedTextCall([NO_FILES]);
+  await runSpecStage({ ...base(), repoDir: await tempGitRepo(), textCall: call });
+  assert.equal(requests.length, 1);
 });

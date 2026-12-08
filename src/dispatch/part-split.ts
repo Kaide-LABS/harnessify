@@ -13,7 +13,7 @@
 
 import { isSafeRepoRelPath } from "../util/paths.ts";
 import { PART_LETTERS, type PartLetter } from "./parts-index.ts";
-import { NOT_INDEPENDENT_LINE } from "./phase-shape.ts";
+import { NOT_INDEPENDENT_LINE, NOT_INDEPENDENT_REASON_LABEL } from "./phase-shape.ts";
 
 export interface PartDeclaration {
   readonly letter: PartLetter;
@@ -188,4 +188,25 @@ export function planPartSplit(specMd: string): PartSplitPlan {
     }
   }
   return { parallel: true, parts };
+}
+
+const REASON_LINE = new RegExp(`^\\s*(?:[-*]\\s+)?(?:\\*\\*)?${NOT_INDEPENDENT_REASON_LABEL.replace(":", "")}(?:\\*\\*)?\\s*:(?:\\*\\*)?\\s*\\S`, "i");
+
+/**
+ * Why a parallel spec's declaration was refused for a reason the author can fix by rewriting it, or null. Fixable: a missing, empty, repeated or unreadable
+ * 'Files:' line, an overlap between parts, a shared file named by a part, or 'Parts are not independent.' with no reason line under it. Not fixable (null):
+ * a spec that gives a reason for not being independent (it is respected), or a spec that is split and passes. Pure; it asks nothing new of
+ * `planPartSplit`, whose rules are unchanged.
+ */
+export function fixableDeclarationProblem(specMd: string): string | null {
+  const lines = specMd.split(/\r?\n/);
+  const at = lines.findIndex(saysNotIndependent);
+  if (at !== -1) {
+    const near = lines.slice(at, at + 4);
+    return near.some((line) => REASON_LINE.test(line))
+      ? null
+      : `The spec says "${NOT_INDEPENDENT_LINE}" without a reason. If one part truly needs the other's code or both must change the same file, keep that line and add a line '${NOT_INDEPENDENT_REASON_LABEL} <why>' directly under it. Otherwise declare each part's own 'Files:' line instead.`;
+  }
+  const plan = planPartSplit(specMd);
+  return plan.parallel ? null : plan.reason;
 }

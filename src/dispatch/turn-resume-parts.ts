@@ -206,7 +206,9 @@ async function planOnePart(input: {
   if (branch !== part.branch) return fail(`its worktree is on branch ${branch}, not its own branch ${part.branch}`);
   if (!(await safeIsAncestor(dir, part.boundary, head))) return fail(`its branch no longer contains the phase boundary ${short(part.boundary)}`);
 
-  const recordedCommits = new Set(entries.flatMap((e) => (e.head_after !== undefined ? [...e.commits, e.head_after] : [...e.commits])));
+  // A failed attempt's commits may have been rewound on purpose by the retry of its slot (a soft reset keeps its work in the retry's own commit), so only
+  // the commits of attempts that were not failed must still be on the branch.
+  const recordedCommits = new Set(entries.filter((e) => e.state !== "failed").flatMap((e) => (e.head_after !== undefined ? [...e.commits, e.head_after] : [...e.commits])));
   for (const oid of recordedCommits) {
     if (!(await safeIsAncestor(dir, oid, head))) {
       return fail(`its ledger records commit ${short(oid)} that is no longer on its branch (its worktree was reset or recreated), so it cannot be carried on from its start`);

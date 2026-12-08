@@ -1133,17 +1133,17 @@ function snapshotFixtures(): readonly (readonly [string, string])[] {
 }
 
 const SNAPSHOT_HASHES: Readonly<Record<string, string>> = {
-  "first/true": "6be6ec73afe316a0b940c792c849874efcccb1d80e54167366d70c94a73f5772",
-  "first/false": "da8538154792a600727d71a2b33a3124c050f2f48fc458e8a344462782101926",
-  "second/true": "69f29e7d172734e9747e722d5676d08a2f2ec11380a070dd46f7b4c2d08b2626",
-  "second/false": "38d685c4bec6793249c8e5b91a3af16be99d88e659c67c01d2f1cc1b7ecab4bf",
-  "second/carried": "9fdeb8507d4c64d8adea8dfe7f95ceb4060beef4c29553cbbf00705be2dc67cf",
-  "second/carried/unsplit": "df1684d918915e57ebdd41d44188267ceaf517110705ad1646b54dd4cd2d70b8",
-  "no-builder/first": "6be6ec73afe316a0b940c792c849874efcccb1d80e54167366d70c94a73f5772",
-  "no-builder/second": "69f29e7d172734e9747e722d5676d08a2f2ec11380a070dd46f7b4c2d08b2626",
-  "retry": "2e331a92876f362f8477b6e2965834cdc2e9494560d9c3203ec929d5a2c82e58",
-  "protocol/first": "f87fb9e78e6967d19a05336dcd4ec550fb85617a7eb5ef9ed9c1146dd86c8c2b",
-  "protocol/reviewer": "6364bf1daedeb2622b3ef5a9a5cf283a9f172af49b972f3c0bdaf678de17cb2a",
+  "first/true": "2bbd7ea5e1c0ef9c5e9e2f399fb38779ffb77c89df5863a0990e5051d92d0b3d",
+  "first/false": "3fe04ee556fe66a6c96f55d9a15da649c7524192135168e5ef9db56d2c84d796",
+  "second/true": "cce703d8a7cd36565a407724dab05408cfca09e784da30a2b47b10b2d177a11b",
+  "second/false": "f40e911bf4a5ae86d21f3fa916c9531a66f5fe17381c499b06232cd00a35951e",
+  "second/carried": "c3434f11351f13d479c84e6e513f1cf135c90d77db133edc6aa5cac18f5dc0ea",
+  "second/carried/unsplit": "c9d2e8f1d334b7a8fb4ee0fa71080cf7090e364e24352e7a6c98305f5d93378b",
+  "no-builder/first": "2bbd7ea5e1c0ef9c5e9e2f399fb38779ffb77c89df5863a0990e5051d92d0b3d",
+  "no-builder/second": "cce703d8a7cd36565a407724dab05408cfca09e784da30a2b47b10b2d177a11b",
+  "retry": "c49f19206b9a2455c5f18160420195bca819eae2cbe80d54587036dcbecc283a",
+  "protocol/first": "c503c34b2657f8ad11e48f2b96939d5fda2e0968a6198b227c9ccdacd777aaf0",
+  "protocol/reviewer": "56dab8d33f9e8dcb6f344b16b5ff3ad5e37a55babcf5d8664f8c94961f74a7d6",
 };
 
 test("parts: with no part set, every builder prompt is unchanged from before parts existed", () => {

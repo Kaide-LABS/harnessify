@@ -19,13 +19,19 @@ export const DEFAULT_PHASE_SHAPE: PhaseShape = phaseShape({ level: "full", paral
 /** The line a spec writes, on its own, when its parts depend on each other. `planPartSplit` then builds them one after another. */
 export const NOT_INDEPENDENT_LINE = "Parts are not independent.";
 
+/** The one-line reason an author gives under {@link NOT_INDEPENDENT_LINE}. A statement with this line is respected as it is; one without it is asked about once. */
+export const NOT_INDEPENDENT_REASON_LABEL = "Reason:";
+
 /** The `Files:` or not-independent requirement, for every prompt that writes or rewrites a spec whose parts may be built at once. */
 export const FILES_DECLARATION_RULES: readonly string[] = [
   "- PARTS AND FILES: the two parts may be built at the same time in separate copies of the repository. Do exactly ONE of these:",
-  "  (a) independent parts: neither part depends on the other, each holds its own tests and docs, and each '## Part X' section has exactly one line",
-  "      'Files: <comma-separated repo-relative paths>' naming, on that one line, everything the part may create or change. No path of one part may",
-  "      be the same as, contain or sit inside a path of the other part (letter case is ignored).",
-  `  (b) otherwise, write this line on its own: ${NOT_INDEPENDENT_LINE}`,
+  "  (a) independent parts: neither part needs the other's code, each holds its own tests and docs, and each '## Part X' section has exactly one line",
+  "      'Files: <comma-separated repo-relative paths>' naming, on that one line, ONLY the files the part will create or change. No path of one part",
+  "      may be the same as, contain or sit inside a path of the other part (letter case is ignored). Two modules that call nothing of each other are independent.",
+  `  (b) otherwise, write this line on its own: ${NOT_INDEPENDENT_LINE}  and, on the next line, '${NOT_INDEPENDENT_REASON_LABEL} <one line saying why>'.`,
+  "      Use (b) ONLY when one part truly needs the other's code or both must change the same file. Never use it just because the parts belong to one feature.",
+  "- SHARED FILES: never name package.json (or any manifest or lockfile), a tsconfig*.json, or anything under runs/ or .osa/ in either 'Files:' line. A file that",
+  "  already exists in the repository and needs no change must simply not be listed (do not list a file only because the part reads or imports it).",
   "- A 'Files:' path is refused if it is absolute, has a drive letter, a backslash, a '..' segment or a glob, or is the repository root. Naming a",
   "  manifest, a lockfile, a tsconfig*.json or any path under runs/ or .osa/ forces the parts to be built one after another, as does any refusal.",
   "- Only when the parts are not independent, or must be built one after another: put the core implementation in Part A and what depends on it in Part B.",
