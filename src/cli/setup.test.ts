@@ -189,6 +189,6 @@ test("AC3-c: RunReport/DoctorReport key sets are exactly their literal, unmodifi
   );
   assert.deepStrictEqual(
     Object.keys(DoctorReport.shape).sort(),
-    ["schema_version", "generated_at", "ok", "exit_code", "toolchain", "providers", "boundary", "lock", "build", "features", "warnings", "problems"].sort(),
+    ["schema_version", "generated_at", "ok", "exit_code", "toolchain", "providers", "boundary", "lock", "build", "features", "remote_tests", "warnings", "problems"].sort(),
   );
 });

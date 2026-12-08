@@ -90,6 +90,7 @@ function notPassedVerdict(run: SuiteRunEntry, allRuns: readonly SuiteRunEntry[],
     newFailures: compared.newFailures,
     rerunNote: run.rerun?.note ?? null,
     flakyTests: run.flaky_tests ?? [],
+    note: run.note ?? null,
   };
 }
 

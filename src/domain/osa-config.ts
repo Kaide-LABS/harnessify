@@ -346,6 +346,28 @@ const ProvidersConfig = z.strictObject({
   maxRunTokens: z.number().int().min(1000).optional(),
 });
 
+/** Ref names a CI branch may be built from: plain path-like characters only, so a prefix can never smuggle in a flag, a space or a ref trick. */
+const CI_BRANCH_PREFIX = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const GIT_REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const WORKFLOW_FILE = /^[A-Za-z0-9][A-Za-z0-9._ -]*\.ya?ml$/;
+
+/** Settings for `tests.runner: "github-actions"`. Ignored while the runner is "local". See docs/osa/REMOTE_TESTS.md. */
+const RemoteTestsConfig = z.strictObject({
+  /** Name of the git remote the test branch is pushed to. */
+  remote: z.string().regex(GIT_REMOTE_NAME, { message: "remote must be a git remote name" }).default("origin"),
+  /**
+   * Prefix of the temporary branch pushed for each remote run: `<branchPrefix><run id>-p<phase>`. Only a branch with this new name is ever pushed
+   * (never forced, never an existing branch) and it is deleted afterwards. The repository's workflow must trigger on push to branches with this prefix.
+   */
+  branchPrefix: z.string().max(60).regex(CI_BRANCH_PREFIX, { message: "branchPrefix must be plain ref characters (letters, digits, . _ - /)" }).refine((p) => !p.includes("..") && !p.includes("//") && !p.endsWith(".lock"), { message: "branchPrefix is not a valid ref prefix" }).default("osa-ci/"),
+  /** File name of the workflow to wait for (for example `ci.yml`). Absent = every workflow run triggered by the push is waited for. */
+  workflow: z.string().regex(WORKFLOW_FILE, { message: "workflow must be a workflow file name such as ci.yml" }).optional(),
+  /** Longest wait, in ms, for the remote run to finish. After it the tests are reported as unverified. */
+  waitMs: z.number().int().min(10_000).max(14_400_000).default(3_600_000),
+  /** Seconds between checks of the remote run's state. */
+  pollSeconds: z.number().int().min(1).max(600).default(20),
+});
+
 const TestsConfig = z.strictObject({
   /** The project's test command as an argv: element 0 is the program, the rest are arguments. No shell parsing. Absent = detect it. */
   command: z.array(z.string().min(1)).min(1).optional(),
@@ -357,6 +379,13 @@ const TestsConfig = z.strictObject({
   detect: z.boolean().default(true),
   /** Longest wait, in ms, for a test-suite run in the queue. */
   queueWaitMs: z.number().int().min(0).default(1_800_000),
+  /**
+   * Where the suite runs: "local" (default, on this machine) or "github-actions" (opt in: the commit is pushed to a temporary branch on `remote.remote`
+   * and the repository's own workflow runs the tests there; the result is read back with the `gh` CLI). Never falls back to a local run.
+   */
+  runner: z.enum(["local", "github-actions"]).default("local"),
+  /** Settings of the "github-actions" runner. */
+  remote: RemoteTestsConfig.prefault({}),
 });
 
 const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;

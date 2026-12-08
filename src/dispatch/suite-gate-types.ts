@@ -33,6 +33,8 @@ export type SuiteVerdict =
       readonly rerunNote?: string | null;
       /** Failed tests that passed when run again alone, when only some of them did. */
       readonly flakyTests?: readonly string[];
+      /** A plain-language note about the run (for a GitHub Actions run: the failed jobs, or why the tests are unverified); null for a local run. */
+      readonly note?: string | null;
     }
   | { readonly kind: "unverified"; readonly reason: "no_command" | "unknown_command" | "not_approved" | "store_unreadable" | "queue_timeout" };
 

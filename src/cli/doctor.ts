@@ -24,6 +24,7 @@ import { KiroCliAdapter, type KiroListedModel } from "../adapters/kiro-cli.ts";
 import { kiroRunWarnings } from "../dispatch/provider-isolation.ts";
 import { acquireRunLock, releaseRunLock } from "../util/lock.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
+import { checkRemoteTests, type RemoteDoctorInfo } from "../osa/remote-suite.ts";
 import { applyFeatureFlags, describeFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
 
@@ -90,6 +91,18 @@ export const DoctorReport = z.strictObject({
     .optional(),
   /** The optional plug-ins (CBM, trim-1, quoted stated rules): state and where each was set. A disabled feature is never probed. Additive. */
   features: z.array(FeatureStateSchema).optional(),
+  /** Present only when `tests.runner` is "github-actions": what the remote test runner needs and whether it is there. Additive. */
+  remote_tests: z
+    .strictObject({
+      runner: z.literal("github-actions"),
+      remote: z.string(),
+      branch_prefix: z.string(),
+      gh_found: z.boolean(),
+      gh_authenticated: z.boolean(),
+      remote_exists: z.boolean(),
+      workflows_found: z.boolean(),
+    })
+    .optional(),
   /** Non-fatal findings (a stale build). They never change `ok` or the exit code. Additive. */
   warnings: z.array(z.string()).optional(),
   problems: z.array(z.string()),
@@ -326,6 +339,8 @@ export async function runDoctor(
     readonly homeDir?: string;
     /** Lists the Kiro models (tests inject a list; the real one runs `kiro-cli chat --list-models`). */
     readonly kiroModels?: () => Promise<readonly KiroListedModel[] | null>;
+    /** Test seam: the `gh` program used to check the GitHub Actions test runner. Default `["gh"]`. */
+    readonly ghCommand?: readonly string[];
   } = {},
 ): Promise<{ report: DoctorReport; exitCode: number }> {
   const generatedAt = new Date().toISOString();
@@ -392,6 +407,20 @@ export async function runDoctor(
   const featureInfo = await featureReport(repoRoot, opts.features ?? {});
   warnings.push(...featureInfo.warnings);
   if (opts.only === "all") warnings.push(...projectDependencyWarnings(repoRoot));
+  let remoteTests: RemoteDoctorInfo | undefined;
+  if (opts.only !== "boundary") {
+    try {
+      const loaded = await loadOsaConfig(repoRoot);
+      if (loaded.config.tests.runner === "github-actions") {
+        const checked = await checkRemoteTests(repoRoot, loaded.config.tests, deps.ghCommand === undefined ? {} : { ghCommand: deps.ghCommand });
+        remoteTests = checked.info;
+        // A missing piece is a warning, not a failure: the run would report its tests as unverified, never fail the doctor.
+        warnings.push(...checked.lines);
+      }
+    } catch {
+      // an unreadable config is already reported by featureReport
+    }
+  }
 
   let lockAcquirable = true;
   let lockDetail = "not checked";
@@ -424,6 +453,7 @@ export async function runDoctor(
     lock: { acquirable: lockAcquirable, detail: lockDetail },
     ...(build !== undefined ? { build } : {}),
     ...(featureInfo.features !== null ? { features: featureInfo.features } : {}),
+    ...(remoteTests !== undefined ? { remote_tests: remoteTests } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     problems,
   };
