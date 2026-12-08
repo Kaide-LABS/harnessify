@@ -809,7 +809,7 @@ for (const [label, spec, reason] of [
   test(`parallel parts enabled with a passed gate, but ${label}: the spec stage completes, the build is sequential, with one warning`, { timeout: E2E_TEST_MS }, async () => {
     const run = await buildWith(spec, true, passedGate());
     assert.equal(run.report.ok, true, JSON.stringify(run.report.problems));
-    assert.equal(run.model.log.filter((l) => l.purpose === "spec").length, 1, "the spec was accepted at the first reply");
+    assert.equal(run.model.log.filter((l) => l.purpose === "spec").length, 2, "the refused declaration was sent back once; the same reply came back and was used as it is");
     const warnings = run.report.warnings.filter((w) => PARALLEL_LINE.test(w));
     assert.equal(warnings.length, 1, JSON.stringify(run.report.warnings));
     assert.match(warnings[0] ?? "", reason);

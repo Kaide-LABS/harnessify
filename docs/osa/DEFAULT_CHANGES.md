@@ -471,9 +471,3 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **Justification**: the benchmark's two sequential fallbacks were fixable declaration mistakes.
 - **Cost**: one more spec call, only with `build.parallel` on and a refused declaration.
 - **Opt-out**: leave `build.parallel` off (the default); prompts and behaviour are then unchanged apart from item 1.
-
-### 4. A refused swarm is named for every phase
-
-- **Previous behaviour**: one warning for the whole run said why parallel parts were not used.
-- **New behaviour**: each phase refused for a different reason gets its own plain sentence in the run's warnings ("Parallel parts were requested but not used for phase N, so it was built one part after the other: ...").
-- **Opt-out**: none.
