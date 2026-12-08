@@ -69,7 +69,7 @@ import { buildApprovalTldr } from "./tldr.ts";
 import { buildPhaseRunConfig, runDrive } from "../dispatch/driver-loop.ts";
 import type { TurnPlan } from "../dispatch/plan.ts";
 import { planTurnSequence } from "../dispatch/plan.ts";
-import type { DriveDispatchDeps, DrivePhaseHooks } from "../dispatch/driver-loop.ts";
+import type { DriveDispatchDeps, DrivePhaseHooks, PhaseHookContext } from "../dispatch/driver-loop.ts";
 import { DriveConfig } from "../domain/driver.ts";
 import { trimText } from "../trim/handoff.ts";
 import type { HandoffDeps } from "../trim/handoff.ts";
@@ -108,6 +108,10 @@ import type { StageNote } from "./summary.ts";
 import { applySeatPlan, discoverKiroModels, healthyProviders, liveProbe, modelFor, planSeats, plannerSeatOf, probeProviders, sameBuildSeats, seatKey } from "./seats.ts";
 import type { BuildSeats, SeatPlan } from "./seats.ts";
 import { KiroCliAdapter, type KiroListedModel } from "../adapters/kiro-cli.ts";
+import { choosePremortemProvider, createPremortemStage, resumedPremortemState } from "../premortem/stage.ts";
+import type { PremortemStage } from "../premortem/stage.ts";
+import { hasAnyPremortemReport, readOpenFindings } from "../premortem/premortem.ts";
+import type { SuiteOutcome } from "../premortem/premortem.ts";
 import { DEFAULT_ROLE_PROBE, ROLE_NAMES, describeRoleSeats, resolveRoles } from "./roles.ts";
 import type { ResolvedRoles, RoleName } from "./roles.ts";
 import { loadRedTeamTemplate, runRedTeamAgent } from "../agents/red-team.ts";
@@ -1810,6 +1814,46 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   if (opts.resumeAcceptHead !== undefined && buildResume !== null && buildResume.kind !== "refused" && turnResume?.cutOff?.acceptedByPerson !== true) {
     warnings.push("The commit id you accepted was not used: the build had no commits of an unfinished turn that OSA could not show were that turn's own.");
   }
+  // ---- pre-mortem (src/premortem, ported from Harness Anything): after each finished phase it tries to prove the build fails; open findings go to the next phase ----
+  // On by default, off for a light run (and for the one phase a build carried on from light still has to finish as light). Nothing it does stops the build.
+  const resumedBuild = buildResume?.kind === "drive" || buildResume?.kind === "finished" ? buildResume : null;
+  const premortemChoice = config.premortem.mode === "on" && processLevel !== "light" ? choosePremortemProvider(config.premortem, config.providers.pair, deps.canExecute ?? defaultCanExecute) : null;
+  if (premortemChoice !== null && !premortemChoice.ok) warnings.push(premortemChoice.warning);
+  const premortemProvider = premortemChoice !== null && premortemChoice.ok ? premortemChoice.provider : null;
+  // The suite gate's answer for the code at HEAD (a finding closes only when it passes): a pass already recorded for the same code state is reused, any other
+  // run waits in the shared test queue.
+  const premortemSuite = async (ctx: PhaseHookContext): Promise<SuiteOutcome> => {
+    if (suiteGate === null) return "could_not_run";
+    const verdict = await suiteGate.verify({ phase: ctx.phase, phaseRunId: combinedPhases.get(ctx.phase)?.runId ?? ctx.runConfig.run_id, point: "before_review" });
+    return verdict.kind === "passed" ? "passed" : verdict.kind === "not_passed" ? "failed" : "could_not_run";
+  };
+  // Fix phases already used = phases past the spec's last that were started (a drive resumes at the next one) or finished. A run that never ran the pre-mortem
+  // (started with it off or light) has no report to read: it starts with no findings instead of refusing.
+  const premortemPrior =
+    premortemProvider !== null && resumedBuild !== null && resumedBuild.lastFinishedPhase > 0 && (await hasAnyPremortemReport(opts.repoDir, runId))
+      ? resumedPremortemState(await readOpenFindings(opts.repoDir, runId, resumedBuild.lastFinishedPhase), Math.max(0, (resumedBuild.kind === "drive" ? resumedBuild.startingPhase : resumedBuild.lastFinishedPhase) - carried.spec.totalPhases))
+      : {};
+  const premortemStage: PremortemStage | null =
+    premortemProvider === null
+      ? null
+      : createPremortemStage({
+          repoDir: opts.repoDir,
+          runId,
+          prdPath,
+          contextPath: carried.spec.contextPath,
+          buildCompletePath: "BUILD_COMPLETE.md",
+          premortem: config.premortem,
+          provider: premortemProvider,
+          modelOverride: config.premortem.model ?? modelFor(config, premortemProvider, premortemProvider === config.providers.pair[0] ? 0 : 1),
+          textCall,
+          events,
+          scheduler,
+          usageTotal: () => acct.breakdown(null).total,
+          testQueueWaitMs: config.tests.queueWaitMs,
+          ...(suiteGate !== null ? { suiteOutcome: premortemSuite } : {}),
+          ...(deps.sandboxFactory !== undefined ? { sandboxFactory: deps.sandboxFactory } : {}),
+          ...premortemPrior,
+        });
   if (buildResume === null) {
     try {
       const firstQuery = `${outcome.prd.tldr.join(" ")} ${await readFile(specAbs, "utf8")}`;
@@ -1930,6 +1974,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
   const driveConfig = DriveConfig.parse({
     ...sharedDriveSettings,
+    // A build carried on in a pre-mortem fix phase (a phase after the spec's last) still has that phase as its final one.
+    target_total_phases: Math.max(carried.spec.totalPhases, buildResume?.kind === "drive" ? buildResume.startingPhase : 1),
     driver_run_id: randomUUID(),
     starting_phase: buildResume?.kind === "drive" ? buildResume.startingPhase : 1,
     starting_spec_path: buildResume?.kind === "drive" ? buildResume.startingSpecPath : carried.spec.specPath,
@@ -1963,6 +2009,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           if (violation !== null) throw violation;
           return;
         }
+        // The pre-mortem runs once the phase's own work (and its suite gate) is done. On the final phase it may add a fix phase, whose spec the index then reads.
+        // Nothing it does stops the build; a phase that stopped, or the one light phase of a build carried on from light, is not checked.
+        const premortemRuns = premortemStage !== null && violation === null && !(carriedFrom === "light" && resumedBuild?.kind === "drive" && ctx.phase === resumedBuild.startingPhase);
+        const premortem = premortemRuns ? await premortemStage.afterPhase(ctx, result) : null;
         let nextSpecText = "";
         try {
           nextSpecText = await readFile(repoRelToAbs(opts.repoDir, nextPhaseSpecPath(ctx.specPath, ctx.phase, false)), "utf8");
@@ -1989,6 +2039,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           ...(opts.assumptionCorrections !== undefined ? { assumptionCorrections: opts.assumptionCorrections } : {}),
           ...(violation !== null ? { extraProblems: [PRD_CHANGED_PLAIN] } : {}),
           testsMode,
+          ...(premortem !== null && premortem.contextBlock !== "" ? { premortemBlock: premortem.contextBlock } : {}),
         });
         if (s14.testsLine !== null) testLines.push({ phase: ctx.phase, line: s14.testsLine });
         stageNotes.push({ phase: ctx.phase, ok: result.ok, summary: s14.summary });
@@ -1997,6 +2048,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         await acct.emit(events, ctx.phase);
         acct.setPhase(null);
         if (violation !== null) throw violation;
+        return premortem?.outcome;
       } finally {
         await closePhaseMeasurements(opts.repoDir, runId, measurements, ctx.phase, ctx.runConfig.run_id);
       }
@@ -2141,6 +2193,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     await syncMeasurementTurns(opts.repoDir, runId, measurements);
   }
   warnings.push(...driven.warnings);
+  if (premortemStage !== null) warnings.push(...premortemStage.warnings());
   if (suiteGate !== null) warnings.push(...suiteGate.warnings);
   void measurements.endStage("build", driven.ok ? "ok" : "stopped");
 

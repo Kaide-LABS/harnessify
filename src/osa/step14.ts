@@ -254,6 +254,8 @@ export interface Step14Input {
   readonly indexContext?: string;
   /** The person's corrections of risky assumptions; carried into this phase's hand-over context so every later phase is told, not only the first. */
   readonly assumptionCorrections?: readonly { readonly assumption: string; readonly correction: string }[];
+  /** Confirmed pre-mortem findings the next phase must fix first; rendered as-is after the handoff, never trimmed. */
+  readonly premortemBlock?: string;
   /** Skip the commit (tests that do not use a git repo). */
   readonly commit?: boolean;
   /**
@@ -317,7 +319,7 @@ export async function runStep14(input: Step14Input): Promise<Step14Result> {
     ...(input.indexContext !== undefined && input.indexContext.trim() !== "" ? ["", input.indexContext.trimEnd()] : []),
     ...(earlier.length > 0 ? ["", "## Earlier phases (one line each)", ...earlier.map((e) => `- ${e}`)] : []),
     "",
-  ].join("\n") + assumptionCorrectionBlock(input.assumptionCorrections);
+  ].join("\n") + (input.premortemBlock ?? "") + assumptionCorrectionBlock(input.assumptionCorrections);
   const executorContextPath = executorContextRel(input.runId);
   await writeFile(repoRelToAbs(input.repoDir, executorContextPath), executorContext, "utf8");
 

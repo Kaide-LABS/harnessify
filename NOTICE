@@ -11,3 +11,12 @@ later versions are licensed under the Apache License, Version 2.0 (see LICENSE).
 The names "Harnessify" and "OSA" and any logos are not licensed under the Apache
 License (see section 6 of the License). Please do not use them in a way that suggests
 a fork or product is the official one.
+
+The pre-mortem (src/premortem/, docs/osa/PREMORTEM.md and its wiring) was ported from
+Harness Anything, https://github.com/AJ-505/harness-anything, which is released under
+the MIT License (Copyright its authors). It was ported from its pull request 7
+(branch fix/premortem-safety, merged 2026-12-02, built on feat/premortem) at these
+commits: 8ec36b8, 0014d3a, a0dd41f, 564082c (feat/premortem), 315eb70, f72dada, 789517f,
+5332870 (fix/premortem-safety, merge 61ce140) and 887b433 (documentation). The ported
+files carry a header comment naming the source and are changed for Harnessify.
+

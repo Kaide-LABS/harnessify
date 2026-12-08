@@ -17,6 +17,15 @@ export function withoutOsaSecrets(env: Readonly<Record<string, string>>): Record
   return out;
 }
 
+/** The parent's environment with its undefined entries dropped. */
+export function filteredProcessEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined) env[k] = v;
+  }
+  return env;
+}
+
 /**
  * The environment of a project's test command: {@link withoutOsaSecrets}, and also every provider's own credential. The test process is not a
  * provider, so it gets no provider key, while other project variables pass through unchanged. Pure.

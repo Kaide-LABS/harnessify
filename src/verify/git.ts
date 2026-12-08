@@ -583,6 +583,14 @@ export function isOsaPath(path: string): boolean {
   return p === OSA_DIR_NAME || p.startsWith(`${OSA_DIR_NAME}/`);
 }
 
+/** Unstages `paths` only (`git reset -q -- <paths>`); the rest of the index is left as it is. */
+export async function unstagePaths(repoDir: string, paths: readonly string[]): Promise<void> {
+  const reset = await git(repoDir, ["reset", "-q", "--", ...paths]);
+  if (reset.exitCode !== 0) {
+    throw new InternalError(`git reset failed in ${repoDir}: ${reset.stderr.trim()}`, { repoDir, paths, stderr: reset.stderr });
+  }
+}
+
 /**
  * Stages exactly `paths` (new or modified) and commits exactly them, leaving every other staged or
  * unstaged change alone -- unlike {@link stageAllAndCommit}, which sweeps the whole tree. Returns the

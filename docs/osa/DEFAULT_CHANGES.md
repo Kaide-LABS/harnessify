@@ -392,3 +392,20 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - Before: 4 builder turns + 1 review in parallel against 2 + 1 sequential. After: 2 in parallel + 1 review. With W one part's builder-turn time, R the review time and O the swarm overhead, a parallel phase takes at most 75% of the sequential time when W >= 0.5R + 2O.
 - The wall-time, token and missed-defect targets are unmeasured. The gate record is tied to the build stamp, so a person must re-run the swarm gate on the new build before real use.
 - Known faults that are not fixed (audit findings F4 to F14) can now be reached by real runs.
+
+## Pre-mortem (ported from Harness Anything)
+
+### 1. The pre-mortem runs after each finished phase, on by default
+
+- **Previous behaviour**: nothing tried to prove the built code wrong between phases; the only check of the code was the review, the test-suite gate and the final application check.
+- **New behaviour**: `premortem.mode` is `"on"`. After each finished phase a separate agent (seat 1, else seat 0, or `premortem.provider`) assumes the build failed and tries to prove why in a disposable copy of the repository whose `origin` is removed. Findings proven with a command and its output go into the next phase's context; after the last phase, up to `premortem.fixPhases` (default 2) extra fix phases are added. It is not run at the light level. It takes a provider lease, its test runs go through the shared test queue, and its tokens count toward `providers.maxRunTokens`. See `docs/osa/PREMORTEM.md`.
+- **Justification**: finds defects the review and the tests did not, and sends them back to the implementers before the build is declared finished. A finding closes only when its repro passes and the project's tests pass at that commit, and evidence that looks like a secret is withheld whole.
+- **Cost**: one extra provider call per phase (it can run for up to `premortem.timeoutMs`, 30 minutes), and up to two extra phases. A fix phase that fails (its tests do not pass, or the token cap) stops the build like any phase; a failure of the pre-mortem itself is only a warning.
+- **Opt-out**: `"premortem": { "mode": "off" }` in `osa.config.json`, or build at the light level.
+
+### 2. The application check's disposable copy has no `origin` remote
+
+- **Previous behaviour**: the copy the application check works in was a plain `git clone` and kept its `origin`.
+- **New behaviour**: `origin` is removed from the copy, as it is for the pre-mortem's.
+- **Justification**: an agent with a shell in the copy cannot push to the real remote. The real repository is not protected from the shell otherwise; the pre-mortem only detects a change to it.
+- **Opt-out**: none.

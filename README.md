@@ -66,11 +66,12 @@ The run lives inside the MCP server process, so keep the client open until it fi
 | 5 | **Agents** | A *lateral architecture* agent (the most independent model available) proposes a materially different design and the planner records which it chose and why; an *implication* agent turns second-order consequences into extra acceptance criteria / out-of-scope lines **in the spec** (never the PRD). |
 | 6 | **Confirm** | **The one human decision.** You see a TL;DR built from the spec, its logged decisions, what research could not confirm, and the risky and defaulted assumptions -- assembled without another model call -- tied to a hash of the spec. Approve or cancel. `--yes` approves only when nothing is risky (otherwise exit **19**); `--yes --accept-risky` approves everything and records each risky and defaulted item in the summary. |
 | 7 | **Build** | The dispatcher: per phase, executor / executor / reviewer turns across two seats (two providers, or two models of one), verified through git, file hashes and continuity checks. Around every phase: the PRD hash is re-verified, and **step 14** writes a trimmed handoff for the next phase plus a plain-language note for you. |
+| 7b | **Pre-mortem** | *On by default, not run at the light level (`premortem.mode: "off"` disables it).* After each finished build phase a separate agent assumes the build failed and tries to prove why, with commands, in a disposable copy. Proven findings go into the next phase, or into up to `premortem.fixPhases` extra fix phases after the last one; a finding closes only when its repro passes and the project's tests pass at that commit. Its own failures are warnings; a failed fix phase stops the build. Ported from [Harness Anything](https://github.com/AJ-505/harness-anything) (MIT). See [docs/osa/PREMORTEM.md](docs/osa/PREMORTEM.md). |
 | 8 | **Application check** | An agent *runs the finished project* in a disposable copy and tries each acceptance criterion. Unmet criteria **fail the run** (exit 24); a "met" without evidence doesn't count. |
 | 9 | **Summary + memory** | `runs/<id>/summary.md` (what was built, what was decided for you, what's uncertain, how it was checked) and facts saved to `.osa/memory/` for next time. |
 
 Everything it produces for a run lives in `runs/<run-id>/` in your repo (committed): `baby-prd.md`, `research/`
-(`outline.yaml`, `fields.yaml`, `results/*.json`, `report.md`), `spec/`, `step14/`, `application/`, `summary.md`.
+(`outline.yaml`, `fields.yaml`, `results/*.json`, `report.md`), `spec/`, `step14/`, `premortem/`, `application/`, `summary.md`.
 
 ### Flags
 
@@ -236,6 +237,8 @@ Every role is optional; one you leave out behaves as before. Each role may be on
 reviewer's seats, and a planner on a third provider simply plans without taking part in the build. The planner and the reviewer can share
 a provider on different models (`providers.reviewerModel`). `osa_status` / `osa_plan` show every role as `provider (model)` under
 `seats.roles`.
+
+**Pre-mortem** (`premortem`, on by default, off at the light level). Config keys `premortem.mode` (`"on"` / `"off"`), `maxHypotheses`, `fixPhases`, `timeoutMs`, `provider`, `model`; `roles.premortem` pins its provider and model. See [docs/osa/PREMORTEM.md](docs/osa/PREMORTEM.md).
 
 **Red team** (`agents.redTeam`, off by default). After the spec and the implication review it tries to BREAK the spec; material findings become
 `R<n>` acceptance criteria or out-of-scope lines in the spec, and the application check verifies the `R<n>` criteria after the build. Its prompt
