@@ -302,13 +302,15 @@ test("tests.installCommand was never shipped and is no longer a setting: the tes
 });
 
 test("a config without installCommand parses its tests section exactly as before (golden)", () => {
-  assert.deepEqual(OsaConfig.parse({}).tests, { timeoutMs: 1_800_000, baseline: true, detect: true, queueWaitMs: 1_800_000 });
+  assert.deepEqual(OsaConfig.parse({}).tests, { timeoutMs: 1_800_000, baseline: true, detect: true, queueWaitMs: 1_800_000, runner: "local", remote: { remote: "origin", branchPrefix: "osa-ci/", waitMs: 3_600_000, pollSeconds: 20 } });
   assert.deepEqual(OsaConfig.parse({ tests: { command: ["npm", "test"] } }).tests, {
     command: ["npm", "test"],
     timeoutMs: 1_800_000,
     baseline: true,
     detect: true,
     queueWaitMs: 1_800_000,
+    runner: "local",
+    remote: { remote: "origin", branchPrefix: "osa-ci/", waitMs: 3_600_000, pollSeconds: 20 },
   });
 });
 
