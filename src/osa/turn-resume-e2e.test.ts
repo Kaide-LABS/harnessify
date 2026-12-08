@@ -467,6 +467,7 @@ scenario("simulated crash: a turn left started has commits OSA cannot show are i
   assert.equal(repoState(s.repo), before);
 
   const done = await carryOn(s, { accept_cut_off_head: head });
+  assert.ok(s.world.calls.length > 0, `the accepted carry-on called the provider; the run says: ${done}`);
   const first = s.world.calls[0] as Call;
   assert.equal(first.req.provider, "claude-code");
   assert.ok(adjacent(first.args, "--resume", recordedId));
