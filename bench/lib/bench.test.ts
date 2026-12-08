@@ -10,7 +10,7 @@ import { NOT_OBSERVABLE, MeasurementRecord } from "../../src/osa/measurements.ts
 import { compareRuns, median, renderComparison, THRESHOLDS } from "./compare.ts";
 import { parseChecks, parseTapCounts, runAcceptance } from "./evaluate.ts";
 import { fakeBuild, fakeTimes, seeded } from "./fake.ts";
-import { measureRecord, partsOverlapped, tokensFromEvents } from "./measure.ts";
+import { measureRecord, partSpans, partsOverlapped, spansOverlap, tokensFromEvents } from "./measure.ts";
 import { estimateSpend, parseProviders, realCommand, realConfig, renderEstimate } from "./real.ts";
 import { buildReport, runBench } from "./runner.ts";
 import { extraDefects, renderTable, toTableRows } from "./table.ts";
@@ -293,5 +293,26 @@ test("fake mode runs from the command line and writes results.md and results.jso
     assert.equal((JSON.parse(await readFile(join(out, "results.json"), "utf8")) as { rows: unknown[] }).rows.length, 2);
   } finally {
     await rm(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test("overlap of build parts is read from the part hand-over records, not only the measurement turns", async () => {
+  assert.equal(spansOverlap([{ part: "a", from: 10, to: 20 }, { part: "b", from: 15, to: 30 }]), true);
+  assert.equal(spansOverlap([{ part: "a", from: 10, to: 20 }, { part: "b", from: 20, to: 30 }]), false);
+  assert.equal(spansOverlap([{ part: "a", from: 10, to: 20 }, { part: "a", from: 15, to: 30 }]), false, "two turns of one part are not an overlap");
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "osa-bench-parts-")));
+  try {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    for (const [part, from, to] of [["p1-a", "2026-12-08T08:21:19Z", "2026-12-08T08:21:46Z"], ["p1-b", "2026-12-08T08:21:14Z", "2026-12-08T08:25:00Z"]] as const) {
+      const d = join(dir, "parts", part, "handoff", "1");
+      await mkdir(d, { recursive: true });
+      await writeFile(join(d, "000-executor-x.json"), JSON.stringify({ role: "executor", started_at: from, completed_at: to }));
+    }
+    const spans = await partSpans(dir);
+    assert.equal(spans.length, 2);
+    assert.equal(spansOverlap(spans), true);
+    assert.deepEqual(await partSpans(join(dir, "missing")), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
