@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    # Branches only (no tags), and not the archived history/* branches: every push runs six jobs.
-    branches-ignore:
-      - 'history/**'
+    # The full suite runs on pushes to main and on every pull_request. Ordinary branch pushes get the faster
+    # tiered run in ci-tiered.yml (fast tier + affected slow tests), so nothing is untested at the merge point.
+    branches:
+      - main
   pull_request:
 
 # A newer push to the same branch makes the older run pointless: cancel it.
@@ -61,14 +62,26 @@ jobs:
         if: matrix.shard == 1
         run: node src/cli/main.ts doctor --boundary
 
+  # Every test file must be classified in scripts/test-tiers.json (new files stay in the full tier until they are).
+  test-manifest:
+    name: test manifest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/test-tiers.mjs --check
+
   # One status to watch (and to require in branch protection) instead of one per shard.
   ci-ok:
     name: ci-ok
-    needs: check
+    needs: [check, test-manifest]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every check shard succeeded
         run: |
-          echo "check result: ${{ needs.check.result }}"
+          echo "check result: ${{ needs.check.result }}, test-manifest result: ${{ needs.test-manifest.result }}"
           test "${{ needs.check.result }}" = "success"
+          test "${{ needs.test-manifest.result }}" = "success"

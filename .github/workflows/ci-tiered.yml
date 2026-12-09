@@ -1,0 +1,105 @@
+name: CI (tiered, branch pushes)
+
+# Fast feedback for ordinary branch pushes: the fast tier plus the slow test files affected by the branch's
+# diff (scripts/affected-tests.mjs). The FULL suite is not skipped anywhere that matters: ci.yml runs it on
+# every pull_request and on every push to main, and `ci-ok` there stays the required status.
+# This workflow only runs for pushes to non-main branches that have no open pull request (a PR's own
+# pull_request run already covers the full suite, so running both would only cost minutes).
+on:
+  push:
+    branches-ignore:
+      - main
+      - 'history/**'
+
+concurrency:
+  group: ci-tiered-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gate:
+    name: gate (is a PR open?)
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.pr.outputs.run }}
+    steps:
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/${{ github.repository }}/pulls?state=open&head=${{ github.repository_owner }}:${GITHUB_REF_NAME}" --jq length || echo 0)
+          echo "open PRs for this branch: $n"
+          if [ "$n" = "0" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+
+  # Typecheck-independent, cheap: every test file must be classified in scripts/test-tiers.json.
+  manifest:
+    name: test manifest
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/test-tiers.mjs --check
+
+  # Reduced matrix for fast feedback: Ubuntu and Windows on Node 22 only (macOS and Node 24 are covered by
+  # the full run on the pull request and on main). Shards are balanced by recorded seconds.
+  branch:
+    name: branch tier (${{ matrix.os }}, node 22, ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        shard: [1, 2, 3]
+        include:
+          - { os: ubuntu-latest, shards: 1 }
+          - { os: windows-latest, shards: 3 }
+        exclude:
+          - { os: ubuntu-latest, shard: 2 }
+          - { os: ubuntu-latest, shard: 3 }
+    runs-on: ${{ matrix.os }}
+    env:
+      GIT_AUTHOR_NAME: ci
+      GIT_AUTHOR_EMAIL: ci@example.invalid
+      GIT_COMMITTER_NAME: ci
+      GIT_COMMITTER_EMAIL: ci@example.invalid
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the affected-tests selection diffs against the merge-base with origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - name: Typecheck
+        if: matrix.shard == 1
+        run: npm run typecheck
+      - name: Tests (fast tier + affected slow tier, shard ${{ matrix.shard }}/${{ matrix.shards }})
+        run: node scripts/run-tests.mjs --tier branch --shard ${{ matrix.shard }}/${{ matrix.shards }} --concurrency 4
+      - name: Boundary doctor
+        if: matrix.shard == 1
+        run: node src/cli/main.ts doctor --boundary
+
+  # One aggregate status for this workflow. It is NOT the merge gate: `ci-ok` in ci.yml (the full suite) is.
+  ci-tiered-ok:
+    name: ci-tiered-ok
+    needs: [gate, manifest, branch]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Green only if the tiers passed (or were skipped because a PR is open)
+        run: |
+          echo "gate=${{ needs.gate.result }} manifest=${{ needs.manifest.result }} branch=${{ needs.branch.result }}"
+          test "${{ needs.gate.result }}" = "success"
+          if [ "${{ needs.gate.outputs.run }}" = "true" ]; then
+            test "${{ needs.manifest.result }}" = "success"
+            test "${{ needs.branch.result }}" = "success"
+          fi
