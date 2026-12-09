@@ -47,6 +47,14 @@ export function parseProviders(text: string): [ProviderId, ProviderId] {
   return [a, b];
 }
 
+/** `--seat-models a,b`: the two models of one provider's two seats. They must be two different, non-empty names. */
+export function parseSeatModels(text: string): [string, string] {
+  const ids = text.split(",").map((x) => x.trim());
+  const [a, b] = ids;
+  if (ids.length !== 2 || a === undefined || b === undefined || a === "" || b === "" || a === b) throw new Error("--seat-models needs two different model names, for example claude-sonnet-5.5,claude-sonnet-5");
+  return [a, b];
+}
+
 /**
  * Which stages around the build the benchmark leaves on. The swarm is a build-layer feature, so both are OFF by default: research (web research
  * for the spec) and the pre-mortem (after each phase, with up to two extra fix phases, which run one after another and would swamp the build
