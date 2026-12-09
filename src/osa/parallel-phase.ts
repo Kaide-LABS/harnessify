@@ -28,6 +28,8 @@ import { commitCombine, copyPartRecords, neutralCommitProblem, restoreCombineSid
 import type { PartDeclaration } from "../dispatch/part-split.ts";
 import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
 import type { EarlyReviewOutcome } from "../dispatch/part-early-review.ts";
+import type { PartReviewOutcome } from "../dispatch/part-reviewer.ts";
+import type { SeamCheck } from "../dispatch/prompt.ts";
 import { turnPlanProblem } from "../dispatch/parts-run.ts";
 import { runParts, type PartsRunPart, type PartsRunResult } from "../dispatch/parts-swarm.ts";
 import { runCombinedReview } from "../dispatch/parts-review.ts";
@@ -57,6 +59,8 @@ export interface ParallelPhaseInput {
   readonly secondPass?: SecondPass;
   /** `build.parallel.overlapReview`. Absent or false = no early review of a finished part, as before. */
   readonly overlapReview?: boolean;
+  /** `build.parallel.partReviewers`. Absent or false = no reviewer per part. Wins over `overlapReview`. */
+  readonly partReviewers?: boolean;
   /** Dispatch deps for part turns. The parts runner sets the suite gate, scheduler, cap, fallback and label itself. */
   readonly partDeps: Omit<RunDispatchDeps, "suiteGate" | "scheduler" | "maxRunTokens" | "fallback" | "partLabel">;
   /** Dispatch deps for the combined review, with the phase's suite gate. */
@@ -309,6 +313,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
       ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
       ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
       ...(input.overlapReview === true ? { overlapReview: true } : {}),
+      ...(input.partReviewers === true ? { partReviewers: true } : {}),
     },
     {
       limits: input.limits,
@@ -327,6 +332,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
     states,
     overshoot: built.tokens.overshootTokens,
     ...(built.earlyReviews !== undefined ? { early_reviews: built.earlyReviews.map((e) => ({ part: e.part, state: e.kind === "skipped" ? "skipped" : e.complete ? "complete" : "incomplete" })), early_review_overlap_estimate_ms: built.earlyOverlapMs ?? 0 } : {}),
+    ...(built.partReviews !== undefined ? { part_reviews: built.partReviews.map((r) => ({ part: r.part, state: r.kind === "skipped" ? "skipped" : r.complete ? "complete" : "incomplete", ...(r.kind === "done" ? { fixed: r.fixed.length } : {}) })) } : {}),
   });
   if (built.halted) {
     const cancelled = signal?.aborted === true;
@@ -360,7 +366,14 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   const attempt = await startReviewAttempt(input, record);
   if ("refused" in attempt) return stop(attempt.refused, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
   const earlyNote = combinedReviewNoteFor(built.earlyReviews ?? []);
-  const reviewDeps = earlyNote === null ? input.review.dispatchDeps : { ...input.review.dispatchDeps, combinedReviewNote: earlyNote };
+  const perPart = built.partReviews !== undefined ? partReviewersReviewFor(built.partReviews, ids) : null;
+  if (perPart?.seamCheck !== undefined) await input.events.emit("seam_check_started", { phase, parts: ids.map((p) => p.letter) });
+  const reviewDeps =
+    perPart !== null
+      ? { ...input.review.dispatchDeps, combinedReviewNote: perPart.note, ...(perPart.seamCheck !== undefined ? { seamCheck: perPart.seamCheck } : {}) }
+      : earlyNote === null
+        ? input.review.dispatchDeps
+        : { ...input.review.dispatchDeps, combinedReviewNote: earlyNote };
   const extraWriterProviders = await partWriterProviders(input.osaRunId, built, ids, partTurns);
   let review: Awaited<ReturnType<typeof runCombinedReview>>;
   try {
@@ -410,6 +423,36 @@ export function combinedReviewNoteFor(early: readonly EarlyReviewOutcome[]): str
     "This combined review is mandatory and the early reviews do not replace it. Whatever was reviewed early, you MUST still check the integration of the parts: the interfaces and signatures they share, imports and exports between their files, naming, duplicated or conflicting definitions, and the combined tests.",
   );
   return lines.join("\n");
+}
+
+/**
+ * What the review after the combine is told when each part had its own reviewer (`build.parallel.partReviewers`). When EVERY part's reviewer completed, the
+ * review is the short seam check (`seamCheck` is set) and its note carries what the part reviewers reported and fixed. When any part's reviewer was skipped
+ * or did not complete, the review stays the full combined review, and its note says which parts to review in full and which were already covered. Pure.
+ */
+export function partReviewersReviewFor(outcomes: readonly PartReviewOutcome[], parts: readonly PartsRunPart[]): { readonly note: string; readonly seamCheck?: SeamCheck } {
+  const byLetter = new Map(outcomes.map((o) => [o.letter, o]));
+  const covered = (o: PartReviewOutcome | undefined): boolean => o?.kind === "done" && o.complete;
+  const all = parts.every((p) => covered(byLetter.get(p.letter)));
+  const lines: string[] = ["PART REVIEWS: each part of this phase was built in its own worktree and was then reviewed there by its own reviewer."];
+  for (const p of parts) {
+    const o = byLetter.get(p.letter);
+    if (o?.kind === "done" && o.complete) {
+      const fixedNote = o.fixed.length > 0 ? ` It fixed and committed: ${o.fixed.join(", ")}.` : " It changed nothing.";
+      const open = o.findings.length === 0 ? " It reported no open problems." : ` It reported these open problems: ${o.findings.map((f, i) => `(${String(i + 1)}) ${f}`).join(" ")}`;
+      lines.push(`- Part ${p.letter}: reviewed${o.reviewer !== null ? ` by ${o.reviewer}` : ""}.${fixedNote}${open}`);
+    } else if (o?.kind === "done") {
+      lines.push(`- Part ${p.letter}: its reviewer did NOT complete (${o.reason ?? "no reason was recorded"}).${o.findings.length > 0 ? ` What it had reported: ${o.findings.map((f, i) => `(${String(i + 1)}) ${f}`).join(" ")}` : ""} Review this part in full, as if it had not been reviewed.`);
+    } else {
+      lines.push(`- Part ${p.letter}: NOT reviewed on its own (${o?.reason ?? "no reviewer was started"}). Review this part in full.`);
+    }
+  }
+  if (all) {
+    lines.push("Treat each open problem above as a finding of your own review: check it on the merged code, and fix or report it.");
+    return { note: lines.join("\n"), seamCheck: { parts: parts.map((p) => ({ letter: p.letter, files: p.files ?? [] })) } };
+  }
+  lines.push("This review is the full combined review: cover in full every part marked above as not reviewed or not completed, and still check the seams between the parts (the spec's contract between parts, imports and exports, naming, duplicated or conflicting definitions, the combined tests).");
+  return { note: lines.join("\n") };
 }
 
 /**

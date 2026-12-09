@@ -97,6 +97,8 @@ export const OSA_EVENT_NAMES = [
   "part_review_done",
   "part_review_invalidated",
   "overlap_review_skipped",
+  "part_reviewer_skipped",
+  "seam_check_started",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

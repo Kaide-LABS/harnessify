@@ -60,7 +60,7 @@ import type { VerifiedPartRecord } from "./part-seed.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type ReviewedAssignment, type SuiteReview } from "./prompt.ts";
+import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
 import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
@@ -280,7 +280,12 @@ export interface RunDispatchDeps {
    * is the part's last builder record (`sealPartSeed`), the reviewer's `prev` record, and `base` is the commit the part started from, where the reviewer's
    * diff starts. The reviewer is told it reads this part only, changes no file, and writes no next-phase spec. Absent = no change. Not with `combineSeed`.
    */
-  readonly partReview?: { readonly seed: VerifiedPartRecord; readonly base: string; readonly letter: string };
+  readonly partReview?: { readonly seed: VerifiedPartRecord; readonly base: string; readonly letter: string; readonly files?: readonly string[] };
+  /**
+   * `build.parallel.partReviewers`, combined review only: every part had its own reviewer, so this review is the short seam check (see `SeamCheck`).
+   * Absent = the full combined review.
+   */
+  readonly seamCheck?: SeamCheck;
   /**
    * `build.parallel.overlapReview`, combined review only: a paragraph added to the reviewer's prompt that says which parts were already reviewed early
    * and what the combined review must still cover. Absent = the prompt is as before.
@@ -430,6 +435,10 @@ interface BuildPromptInput {
   readonly combinedWork: boolean;
   /** `build.parallel.overlapReview`: the letter of the part this early review reads. Absent = not an early review. */
   readonly partReviewLetter?: string;
+  /** `build.parallel.partReviewers`: set (with `partReviewLetter`) = this is the reviewer of that part, which may fix the declared files. */
+  readonly partReviewerFiles?: readonly string[];
+  /** `build.parallel.partReviewers`: this combined review is the short seam check. Absent = the full combined review. */
+  readonly seamCheck?: SeamCheck;
   /** `build.parallel.overlapReview`: what the combined review is told about the parts already reviewed. Absent = nothing. */
   readonly combinedReviewNote?: string;
   /** The turn's own run id, named in a part's builder prompt only. */
@@ -475,6 +484,8 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     ...(input.suiteResult !== null ? { suiteResult: input.suiteResult } : {}),
     ...(input.combinedWork ? { combinedWork: true } : {}),
     ...(input.partReviewLetter !== undefined ? { partReviewLetter: input.partReviewLetter } : {}),
+    ...(input.partReviewLetter !== undefined && input.partReviewerFiles !== undefined ? { partReviewer: { letter: input.partReviewLetter, files: input.partReviewerFiles } } : {}),
+    ...(input.seamCheck !== undefined ? { seamCheck: input.seamCheck } : {}),
     ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     assignment: input.assignment,
     nextPhaseShape: input.nextPhaseShape,
@@ -531,6 +542,10 @@ interface DispatchOneAttemptInput {
   readonly refuseAfterAcquire?: () => void;
   /** `build.parallel.overlapReview`: this attempt is the early review of the part with this letter (see `RunDispatchDeps.partReview`). */
   readonly partReviewLetter?: string;
+  /** `build.parallel.partReviewers`: the files the reviewer of this part may fix (see `RunDispatchDeps.partReview`). */
+  readonly partReviewerFiles?: readonly string[];
+  /** `build.parallel.partReviewers`: this attempt is the short seam check of a combined review (see `RunDispatchDeps.seamCheck`). */
+  readonly seamCheck?: SeamCheck;
   /** `build.parallel.overlapReview`: the paragraph the combined review is told about the parts already reviewed (see `RunDispatchDeps.combinedReviewNote`). */
   readonly combinedReviewNote?: string;
 }
@@ -730,6 +745,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     ...(config.test_scope !== undefined ? { testScope: config.test_scope } : {}),
     combinedWork: config.reviewer_only === true && input.partReviewLetter === undefined,
     ...(input.partReviewLetter !== undefined ? { partReviewLetter: input.partReviewLetter } : {}),
+    ...(input.partReviewerFiles !== undefined ? { partReviewerFiles: input.partReviewerFiles } : {}),
+    ...(input.seamCheck !== undefined ? { seamCheck: input.seamCheck } : {}),
     ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     runId: config.run_id,
     assignment: { sole, partSplit: input.specPartSplit },
@@ -1619,6 +1636,8 @@ async function runTurnLoop(
         ...(deps?.partLabel !== undefined ? { partName: deps.partLabel.name } : {}),
         ...(builderPart !== undefined ? { part: builderPart } : {}),
         ...(deps?.partReview !== undefined ? { partReviewLetter: deps.partReview.letter } : {}),
+        ...(deps?.partReview?.files !== undefined ? { partReviewerFiles: deps.partReview.files } : {}),
+        ...(deps?.seamCheck !== undefined && combineSeed !== null ? { seamCheck: deps.seamCheck } : {}),
         ...(deps?.combinedReviewNote !== undefined && combineSeed !== null ? { combinedReviewNote: deps.combinedReviewNote } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
