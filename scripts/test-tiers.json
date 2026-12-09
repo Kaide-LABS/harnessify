@@ -1178,6 +1178,11 @@
       "seconds": 0.21,
       "reason": "measured"
     },
+    "src/osa/text-cap.test.ts": {
+      "tier": "fast",
+      "seconds": 0.83,
+      "reason": "measured"
+    },
     "src/osa/tldr.test.ts": {
       "tier": "fast",
       "seconds": 0.15,
