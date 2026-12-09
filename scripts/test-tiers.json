@@ -33,6 +33,11 @@
       "seconds": 3.11,
       "reason": "measured"
     },
+    "src/adapters/live-activity.test.ts": {
+      "tier": "slow",
+      "seconds": 8.29,
+      "reason": "measured"
+    },
     "src/adapters/model-classes.test.ts": {
       "tier": "fast",
       "seconds": 0.3,
@@ -116,6 +121,11 @@
     "src/cli/harnessify/foreground.test.ts": {
       "tier": "fast",
       "seconds": 0.28,
+      "reason": "measured"
+    },
+    "src/cli/harnessify/live-view.test.ts": {
+      "tier": "fast",
+      "seconds": 2.3,
       "reason": "measured"
     },
     "src/cli/harnessify/notify.test.ts": {
@@ -393,6 +403,11 @@
       "seconds": 4.15,
       "reason": "measured"
     },
+    "src/dispatch/live-turn.test.ts": {
+      "tier": "fast",
+      "seconds": 3.44,
+      "reason": "measured"
+    },
     "src/dispatch/part-early-review.test.ts": {
       "tier": "fast",
       "seconds": 4.81,
@@ -401,6 +416,11 @@
     "src/dispatch/part-record-repair.test.ts": {
       "tier": "fast",
       "seconds": 0.8,
+      "reason": "measured"
+    },
+    "src/dispatch/part-reviewer.test.ts": {
+      "tier": "slow",
+      "seconds": 78.78,
       "reason": "measured"
     },
     "src/dispatch/part-split.test.ts": {
