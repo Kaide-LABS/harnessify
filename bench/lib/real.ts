@@ -47,14 +47,6 @@ export function parseProviders(text: string): [ProviderId, ProviderId] {
   return [a, b];
 }
 
-/** `--seat-models a,b`: the two models of one provider's two seats. They must be two different, non-empty names. */
-export function parseSeatModels(text: string): [string, string] {
-  const ids = text.split(",").map((x) => x.trim());
-  const [a, b] = ids;
-  if (ids.length !== 2 || a === undefined || b === undefined || a === "" || b === "" || a === b) throw new Error("--seat-models needs two different model names, for example claude-sonnet-5.5,claude-sonnet-5");
-  return [a, b];
-}
-
 /**
  * Which stages around the build the benchmark leaves on. The swarm is a build-layer feature, so both are OFF by default: research (web research
  * for the spec) and the pre-mortem (after each phase, with up to two extra fix phases, which run one after another and would swamp the build
@@ -69,8 +61,8 @@ export interface BenchLayers {
   readonly partReviewers?: boolean;
   /** Both variants: turns each provider may run at once (providers.pool maxConcurrent). Absent or 1 = no pool (one at a time). */
   readonly seats?: number;
-  /** One provider on both seats: the two models (the engine needs two different models for the two seats); also names them in providers.pool. */
-  readonly seatModels?: readonly [string, string];
+  /** One provider on both seats: the one model both seats run (providers.pool allows one model per provider). Names it in the pool and in the seat plan. */
+  readonly providerModel?: string;
 }
 
 export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
@@ -80,9 +72,9 @@ export function realConfig(variant: Variant, providers: readonly [ProviderId, Pr
   return OsaConfig.parse({
     providers: {
       pair: [...providers],
-      ...(layers.seatModels !== undefined ? { seatModels: [...layers.seatModels] } : {}),
+      ...(layers.providerModel !== undefined && providers[0] === providers[1] ? { seatModels: [layers.providerModel, layers.providerModel] } : {}),
       ...((layers.seats ?? 1) > 1
-        ? { pool: providers[0] === providers[1] && layers.seatModels !== undefined ? layers.seatModels.map((model) => ({ provider: providers[0], model, maxConcurrent: layers.seats })) : [...new Set(providers)].map((provider) => ({ provider, maxConcurrent: layers.seats })) }
+        ? { pool: [...new Set(providers)].map((provider) => ({ provider, ...(layers.providerModel !== undefined && providers[0] === providers[1] ? { model: layers.providerModel } : {}), maxConcurrent: layers.seats })) }
         : {}),
     },
     research: { enabled: layers.research },

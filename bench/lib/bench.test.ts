@@ -11,7 +11,7 @@ import { compareRuns, median, renderComparison, THRESHOLDS } from "./compare.ts"
 import { parseChecks, parseTapCounts, runAcceptance } from "./evaluate.ts";
 import { fakeBuild, fakeTimes, seeded } from "./fake.ts";
 import { measureRecord, partSpans, partsOverlapped, spansOverlap, tokensFromEvents } from "./measure.ts";
-import { estimateSpend, parseProviders, parseSeatModels, realCommand, realConfig, renderEstimate } from "./real.ts";
+import { estimateSpend, parseProviders, realCommand, realConfig, renderEstimate } from "./real.ts";
 import { buildReport, cliResultError, runBench } from "./runner.ts";
 import { extraDefects, renderTable, toTableRows } from "./table.ts";
 import { BENCH_DIR, loadAllTasks, smallestTask } from "./tasks.ts";
@@ -232,18 +232,15 @@ test("fake mode end to end: typical passes, token-heavy and defect fail on their
 
 test("real mode helpers: one or two valid providers, a config that differs only in the parallel switch, an estimate", async () => {
   assert.deepEqual(parseProviders("codex-cli, claude-code"), ["codex-cli", "claude-code"]);
-  // One provider on both seats is allowed (the swarm then needs --seats 2 and --seat-models); an unknown id or three ids are not.
+  // One provider on both seats is allowed (the swarm then needs --seats 2 and --model); an unknown id or three ids are not.
   assert.deepEqual(parseProviders("kiro-cli"), ["kiro-cli", "kiro-cli"]);
   assert.deepEqual(parseProviders("claude-code,claude-code"), ["claude-code", "claude-code"]);
   assert.throws(() => parseProviders("nope"), /one or two provider ids/);
   assert.throws(() => parseProviders("claude-code,nope"), /one or two provider ids/);
   assert.throws(() => parseProviders("claude-code,codex-cli,kiro-cli"), /one or two provider ids/);
-  assert.deepEqual(parseSeatModels("claude-sonnet-5.5, claude-sonnet-5"), ["claude-sonnet-5.5", "claude-sonnet-5"]);
-  assert.throws(() => parseSeatModels("a,a"), /two different model names/);
-  assert.throws(() => parseSeatModels("a"), /two different model names/);
-  const kiroOnly = realConfig("swarm", ["kiro-cli", "kiro-cli"], { research: false, premortem: false, seats: 2, seatModels: ["claude-sonnet-5.5", "claude-sonnet-5"] });
-  assert.deepEqual(kiroOnly.providers.pool, [{ provider: "kiro-cli", model: "claude-sonnet-5.5", maxConcurrent: 2 }, { provider: "kiro-cli", model: "claude-sonnet-5", maxConcurrent: 2 }]);
-  assert.deepEqual(kiroOnly.providers.seatModels, ["claude-sonnet-5.5", "claude-sonnet-5"]);
+  const kiroOnly = realConfig("swarm", ["kiro-cli", "kiro-cli"], { research: false, premortem: false, seats: 2, providerModel: "claude-sonnet-5.5" });
+  assert.deepEqual(kiroOnly.providers.pool, [{ provider: "kiro-cli", model: "claude-sonnet-5.5", maxConcurrent: 2 }]);
+  assert.deepEqual(kiroOnly.providers.seatModels, ["claude-sonnet-5.5", "claude-sonnet-5.5"]);
   const off = realConfig("sequential", ["codex-cli", "claude-code"]);
   const on = realConfig("swarm", ["codex-cli", "claude-code"]);
   assert.equal(off.build.parallel.enabled, false);
