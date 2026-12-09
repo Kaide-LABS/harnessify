@@ -125,3 +125,43 @@ Also look at the T8 rows. If today's spec writes a Contract and two `Files:` lin
 The cold readers are models, so a gap can be a reader's mistake and a clean grade can be a lazy reader; the controls test this on six specs only. The grader reads shapes
 as sets of words, which is blunt: a rewording that changes only prose is fine, a renamed field is caught, a subtle semantic difference is not. Three tasks and 18 specs per arm
 can only show a large effect (design 8.4, power). This slice measures the baseline; it does not test any discussion.
+
+## Fix: the grader passed its controls only with canned answers (real-reader controls)
+
+**What was wrong.** With a real model as the cold reader (Kiro, `kiro-cli`) the controls found 3 of 3 planted gaps but flagged 3 of 3 clean specs. Saved raw replies
+from two diagnosis runs (12 reader calls each) showed which gaps fired on the clean specs:
+
+| Gap kind on a clean spec | Example from a real reply |
+|---|---|
+| `invented` module plumbing | `module export of parse`: `src/parse.js exports { parse } (CommonJS ...)`; `module.exports`: `CommonJS: module.exports = {render}` |
+| `invented`: a sub-part of a contract name | `Block.heading`, `Inline.text`, `Inline.em` (contract has `Block` and `heading`, `Inline` and `text`) |
+| `invented`: a name from the reader's own part | `render` listed by reader B, named in Part B's section but not in the contract |
+| `invented`: the contract's own shape under another name | `NotesState` with `{nextId, notes:[{id,text,done}]}`, `missing file result` with `{nextId:1, notes:[]}` |
+| `invented`: extras about the reader's own part | `markdown input syntax`, `empty input`, `output separator` |
+| `disagree` from wording | `loadNotes`: one reader adds `; missing file resolves ...; throws CorruptNotesFileError`, the other does not; `path`, `Escaping` and `CorruptNotesFileError`: two prose descriptions of one thing; `level:1\|2\|3` against `level: number` |
+
+**What changed.**
+
+* Prompt (`prompts/cold-reader.md`): defines an item as something one part provides and the other uses; says to copy contract items exactly without adding
+  behaviour notes; not to list own-part internals, input syntax, or module plumbing; asks for full shapes where the contract is silent, `Promise<T>` for async
+  returns, and for a failure that crosses (a file that can be broken) as its own item; caps the list at 12 items.
+* `invented` (`itemIsGiven`): a name is not invented when every word of it is a word of the contract or of the listing reader's own section (so sub-parts
+  such as `Block.heading` and a part's own `render` pass), or when its shape (at least 3 words) is built only from those words. Module plumbing items
+  (`module`, `CommonJS`, `require`, `exports` in the name) are ignored (`isModulePlumbing`). A name with a word found nowhere (`Node`, `InvalidNotesFileError`) is still invented.
+* `disagree` (`shapesAgree`): the item's own name is dropped from loose words; two shapes with braces compare their field words (0.7 overlap, so an extra or
+  different field is still a disagreement); a shape without braces is only checked for being covered at least 50 percent by the other (saying less is an
+  omission); a sentence (no braces, more than 6 words) is never compared; one signature returning a `Promise` and the other not is a disagreement.
+* The control bar is unchanged: 3 of 3 planted gaps found, at most 1 of 3 clean flagged.
+
+**Control results with the real Kiro reader** (final code and prompt, three runs in a row):
+
+| Run | Planted gaps found | Clean specs flagged | Result |
+|---|---|---|---|
+| 1 | 3 of 3 | 0 of 3 | PASS |
+| 2 | 3 of 3 | 1 of 3 (`clean-1`: `parse input type`, `parse error on non-string input`) | PASS |
+| 3 | 3 of 3 | 0 of 3 | PASS |
+
+The replies of these three runs are stored in `bench/spec-pilot/real-replies/` and replayed by `grader.test.ts` (no model call). Readers are random: during
+development, eight parallel runs of a slightly earlier version gave 7 passes and 1 fail (2 clean specs flagged), so a real control run can still fail now and
+then, mostly from a reader listing an extra own-part behaviour (`parse error ...`) that only one of the two readers writes. Planted gap `gap-2` is now found
+through the failure items (`StoreError`, `NotesFileError`) the readers invent; real readers often agree on the record shape (`Note {id, text, createdAt}`) even when the contract gives none, so a shape disagreement alone is not reliable there.

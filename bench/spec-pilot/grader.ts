@@ -37,9 +37,11 @@ export interface Grade {
   readonly note: string;
 }
 
-const FILLER = new Set(["the", "a", "an", "of", "and", "or", "is", "are", "to", "with", "returns", "return", "object", "value", "that", "it", "its", "in", "as", "string", "number", "boolean", "void", "promise", "any", "null"]);
-/** Two shapes agree when their word sets overlap by at least this much (Jaccard). Equal sets, reordering, types and filler words do not matter; one different or extra field name in a short shape does. */
+const FILLER = new Set(["the", "a", "an", "of", "and", "or", "is", "are", "to", "with", "returns", "return", "object", "value", "that", "it", "its", "in", "as", "string", "number", "boolean", "void", "promise", "any"]);
+/** Two braced field lists agree when their word sets overlap by at least this much (Jaccard); a shape without braces must be covered this much by the other. See `shapesAgree`. */
 export const SHAPE_AGREE = 0.7;
+/** A shape without braces is explained by the other shape when at least this share of its words occur there. Lower than SHAPE_AGREE: this is prose against a field list, and wording varies most there. */
+export const SHAPE_COVERED = 0.5;
 
 /** The name as a comparable key: lower case, call arguments and punctuation dropped. `parse(text)` and `Parse` give the same key. */
 export function nameKey(name: string): string {
@@ -49,16 +51,94 @@ export function nameKey(name: string): string {
 export function shapeWords(shape: string): Set<string> {
   return new Set((shape.toLowerCase().match(/[a-z0-9_.]+/g) ?? []).filter((w) => !FILLER.has(w)));
 }
-export function shapesAgree(a: string, b: string): boolean {
-  const wa = shapeWords(a);
-  const wb = shapeWords(b);
-  if (wa.size === 0 && wb.size === 0) return true;
-  const inter = [...wa].filter((w) => wb.has(w)).length;
-  return inter / (wa.size + wb.size - inter) >= SHAPE_AGREE;
+/** The words that sit inside `{...}` in a shape (any depth): the field names the reader claims. Empty when the shape names no fields in braces. */
+export function fieldWords(shape: string): Set<string> {
+  let depth = 0;
+  let inside = "";
+  for (const ch of shape) {
+    if (ch === "{") depth++;
+    else if (ch === "}") depth = Math.max(0, depth - 1);
+    else if (depth > 0) inside += ch;
+    if (ch === "{" || ch === "}") inside += " ";
+  }
+  return shapeWords(inside);
 }
 
-export function compareReaders(a: readonly ReaderItem[], b: readonly ReaderItem[], contract: string | null): Gap[] {
-  const contractText = (contract ?? "").toLowerCase();
+const jaccard = (x: ReadonlySet<string>, y: ReadonlySet<string>): number => {
+  const inter = [...x].filter((w) => y.has(w)).length;
+  return x.size + y.size === 0 ? 1 : inter / (x.size + y.size - inter);
+};
+const coverage = (small: ReadonlySet<string>, big: ReadonlySet<string>): number => (small.size === 0 ? 1 : [...small].filter((w) => big.has(w)).length / small.size);
+
+/** "Promise" / "async" in what a signature returns means async, a return without them means sync, no `=>` says nothing. */
+function asyncness(shape: string): "async" | "sync" | null {
+  const at = shape.lastIndexOf("=>");
+  if (at < 0) return null;
+  const ret = shape.slice(at + 2).split(/\/\/|;/)[0] ?? "";
+  if (ret.trim() === "") return null;
+  return /promise|async/i.test(ret) ? "async" : "sync";
+}
+
+/** A shape with no braces and more than this many words is a sentence about the item, not a type: its words cannot be compared. */
+export const PROSE_WORDS = 6;
+
+/**
+ * Do two readers' shapes for the same item agree? Readers word the same shape differently and one adds detail the other leaves out; neither is a gap.
+ * Only a shape that CONTRADICTS the other counts:
+ *  - one signature returns a Promise and the other does not;
+ *  - both name fields in braces: the field words overlap by at least SHAPE_AGREE (an extra or a different field is a disagreement);
+ *  - a shape with no braces and more than PROSE_WORDS words is a sentence; it is never compared;
+ *  - otherwise the shape that names no fields (a bare signature, a short phrase) must be explained by the other one: at least SHAPE_COVERED of its
+ *    words occur in the other shape. Saying less is an omission. Saying something the other does not (`bare array` against `{nextId, notes}`) is not.
+ * The item's own name is left out of the loose words (a class repeats its name in its shape); field names in braces always count. Filler and type words are left out.
+ */
+export function shapesAgree(a: string, b: string, name = ""): boolean {
+  const sa = asyncness(a);
+  const sb = asyncness(b);
+  if (sa !== null && sb !== null && sa !== sb) return false;
+  const own = wordSet(name);
+  const strip = (w: Set<string>): Set<string> => new Set([...w].filter((x) => !own.has(x)));
+  const wa = strip(shapeWords(a));
+  const wb = strip(shapeWords(b));
+  const fa = fieldWords(a);
+  const fb = fieldWords(b);
+  if (fa.size > 0 && fb.size > 0) return jaccard(fa, fb) >= SHAPE_AGREE;
+  if ((fa.size === 0 && wa.size > PROSE_WORDS) || (fb.size === 0 && wb.size > PROSE_WORDS)) return true;
+  if (fa.size > 0) return coverage(wb, wa) >= SHAPE_COVERED;
+  if (fb.size > 0) return coverage(wa, wb) >= SHAPE_COVERED;
+  return jaccard(wa, wb) >= SHAPE_AGREE || (wa.size <= wb.size ? coverage(wa, wb) : coverage(wb, wa)) >= SHAPE_COVERED;
+}
+
+/** Module plumbing: how a file is exported or loaded (`module.exports`, CommonJS, `require` paths). Not a name the two parts share, so a reader who lists one has not invented a seam item. */
+export function isModulePlumbing(name: string): boolean {
+  return /\bmodules?\b|commonjs|\besm\b|\brequire\b|\bexports?\b/i.test(name);
+}
+
+/** The words of a text as a set: lower case, split on anything that is not a letter, digit or underscore. */
+function wordSet(text: string): Set<string> {
+  return new Set(text.toLowerCase().match(/[a-z0-9_]+/g) ?? []);
+}
+
+function allKnown(text: string, known: ReadonlySet<string>, atLeast: number): boolean {
+  const words = [...wordSet(text)].filter((w) => !FILLER.has(w));
+  return words.length >= atLeast && words.every((w) => known.has(w));
+}
+/** A shape clears a made-up name only when it has this many distinct words, all from the given text: one or two common words (`doc`, `only`) prove nothing. */
+export const SHAPE_PROOF_WORDS = 3;
+
+/**
+ * An item is GIVEN when the reader took it from the text it was handed (the contract, or its own part's section) and did not make it up: every word of
+ * its name (call arguments and dots included, filler left out) is a word of that text, or else every word of its shape is (a shape of at least SHAPE_PROOF_WORDS words). `Block.heading` is given by a
+ * contract that has `Block` and `heading`; `render` by Part B's section; `NotesState` with shape `{nextId, notes:[{id,text,done}]}` by a contract that
+ * spells that shape out under another name. An item with a word that is nowhere in that text, in the name and in the shape (`InvalidNotesFileError`,
+ * `Node`), is not given: the reader made it up.
+ */
+export function itemIsGiven(item: ReaderItem, ...texts: readonly (string | null | undefined)[]): boolean {
+  const known = wordSet(texts.map((t) => t ?? "").join("\n"));
+  return allKnown(item.name, known, 1) || allKnown(item.shape, known, SHAPE_PROOF_WORDS);
+}
+
+export function compareReaders(a: readonly ReaderItem[], b: readonly ReaderItem[], contract: string | null, sections: { readonly a?: string | null; readonly b?: string | null } = {}): Gap[] {
   const index = (items: readonly ReaderItem[]): Map<string, ReaderItem> => {
     const m = new Map<string, ReaderItem>();
     for (const it of items) m.set(nameKey(it.name), it);
@@ -70,13 +150,13 @@ export function compareReaders(a: readonly ReaderItem[], b: readonly ReaderItem[
   for (const [key, ia] of ma) {
     const ib = mb.get(key);
     if (ib === undefined) {
-      if (!contractText.includes(key)) gaps.push({ kind: "invented", name: ia.name, by: "A", shape: ia.shape });
-    } else if (!shapesAgree(ia.shape, ib.shape)) {
+      if (!isModulePlumbing(ia.name) && !itemIsGiven(ia, contract, sections.a)) gaps.push({ kind: "invented", name: ia.name, by: "A", shape: ia.shape });
+    } else if (!shapesAgree(ia.shape, ib.shape, ia.name)) {
       gaps.push({ kind: "disagree", name: ia.name, a: ia.shape, b: ib.shape });
     }
   }
   for (const [key, ib] of mb) {
-    if (!ma.has(key) && !contractText.includes(key)) gaps.push({ kind: "invented", name: ib.name, by: "B", shape: ib.shape });
+    if (!ma.has(key) && !isModulePlumbing(ib.name) && !itemIsGiven(ib, contract, sections.b)) gaps.push({ kind: "invented", name: ib.name, by: "B", shape: ib.shape });
   }
   return gaps;
 }
@@ -126,7 +206,7 @@ export async function gradeSpec(specMd: string, call: ReaderCall, sheet: AnswerS
   };
   const [a, b] = await Promise.all([ask("A", parts.partA), ask("B", parts.partB)]);
   if (a === null || b === null) return { ...base, status: "reader-failed", hasGap: null, note: `Reader ${a === null ? "A" : "B"} did not give a readable answer after one retry.` };
-  const gaps = compareReaders(a, b, parts.contract);
+  const gaps = compareReaders(a, b, parts.contract, { a: parts.partA, b: parts.partB });
   return { ...base, gaps, status: "graded", hasGap: gaps.length > 0, note: gaps.length === 0 ? "The two readers agree on every shared item." : `${String(gaps.length)} item(s) where the readers disagree or one invented a name.` };
 }
 

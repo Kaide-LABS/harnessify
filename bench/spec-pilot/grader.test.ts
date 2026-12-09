@@ -1,7 +1,7 @@
 // The two-cold-reader grader and its six control fixtures. No model is called: every reader reply is canned.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blindSpec, buildReaderPrompt, compareReaders, gradeSpec, loadReaderPrompt, nameKey, shapesAgree, shuffled } from "./grader.ts";
+import { blindSpec, buildReaderPrompt, compareReaders, fieldWords, gradeSpec, isModulePlumbing, itemIsGiven, loadReaderPrompt, nameKey, shapesAgree, shuffled } from "./grader.ts";
 import type { ReaderCall } from "./grader.ts";
 import { cannedCall, loadControls, MAX_FALSE_ALARMS, REQUIRED_GAPS_FOUND, runControls } from "./controls.ts";
 import { splitSpec } from "./spec-parts.ts";
@@ -121,4 +121,106 @@ test("blinding removes ids, times and arm labels; the shuffle is repeatable and 
   assert.deepEqual(shuffled(xs, "s"), shuffled(xs, "s"));
   assert.deepEqual([...shuffled(xs, "s")].sort(), xs);
   assert.notDeepEqual(shuffled(xs, "s"), shuffled(xs, "other"));
+});
+
+// ---- real readers word things their own way (spec-pilot grader fix): what must not be a gap, and what still must be ----
+
+test("shapes: a reader who adds prose, types or detail the other leaves out is an omission, not a disagreement", () => {
+  const typed = "(path: string) => Promise<{nextId:number, notes:{id:number,text:string,done:boolean}[]}>; missing file resolves {nextId:1, notes:[]}; throws CorruptNotesFileError";
+  assert.ok(shapesAgree(typed, "(path) => Promise<{nextId, notes:{id,text,done}[]}>", "loadNotes"));
+  assert.ok(shapesAgree("(path, state:{nextId:number, notes:{id,text,done}[]}) => Promise<void>", "(path, state) => Promise<void>", "saveNotes"), "a bare signature says less, it does not contradict");
+  assert.ok(shapesAgree("class X extends Error {name, message}; exported from src/store.js", "class X extends Error, thrown by loadNotes for an unreadable file, B maps it to exit code 2", "X"), "a sentence is never compared");
+  assert.ok(shapesAgree("heading {level, children}, paragraph {children}", "heading with level and children; paragraph with children"));
+  assert.ok(shapesAgree("{type:'link', href, children}", "{type: 'link', href: string, children: Inline[]} // the link text is the children"));
+});
+
+test("shapes: a different or extra field, a bare array against an object, or sync against Promise is still a disagreement", () => {
+  assert.ok(!shapesAgree("{nextId:number, notes:{id,text,done}[]}", "{id,text,done}[]", "Notes file"), "object with a counter against a bare array");
+  assert.ok(!shapesAgree("{id, text, createdAt}", "{id, text, done}", "Note"));
+  assert.ok(!shapesAgree("{nextId, notes, id, text, done}", "{id, text, done}"));
+  assert.ok(!shapesAgree("{nextId, notes:[...]}", "bare array of note objects"), "a short phrase that names things the field list does not has no support there");
+  assert.ok(!shapesAgree("(path) => Promise<Note[]>", "(path: string) => Note[]", "loadNotes"));
+  assert.ok(!shapesAgree("(path) => Note[]", "(path) => Promise<Note[]>", "loadNotes"));
+  assert.ok(shapesAgree("(path) => Promise<Note[]>", "(path: string) => Promise<Note[]> // reads the file", "loadNotes"));
+  assert.ok(!shapesAgree("returns null", "throws CorruptNotesFileError", "loadNotes failure"));
+});
+
+test("shapes: the item's own name in a shape does not count as agreement or disagreement", () => {
+  assert.ok(!shapesAgree("class loadNotesError {code}", "class loadNotesError {status}", "loadNotesError"));
+  assert.ok(shapesAgree("class CorruptNotesFileError extends Error", "class extends Error", "CorruptNotesFileError"));
+  assert.deepEqual([...fieldWords("(p, s:{alpha, beta:{gamma}}) => {delta}")].sort(), ["alpha", "beta", "delta", "gamma"]);
+  assert.equal(fieldWords("heading with level").size, 0);
+});
+
+test("invented names: a name or shape built from words of the contract or the reader's own section is given; a made-up one is not", () => {
+  const contract = "- `Block` | heading `level` `children`, `paragraph` | owner A | used by B\n- `state` | `{nextId, notes:[{id,text,done}]}`";
+  const own = "Build the renderer in `src/render.js`: `render(doc)` turns the document into HTML.";
+  assert.ok(itemIsGiven({ name: "Block.heading", shape: "x" }, contract), "a sub-part of a contract name");
+  assert.ok(itemIsGiven({ name: "Block (paragraph)", shape: "x" }, contract));
+  assert.ok(itemIsGiven({ name: "render", shape: "(doc) => string" }, contract, own), "named by the reader's own part");
+  assert.ok(!itemIsGiven({ name: "render", shape: "(doc) => string" }, contract), "not by a contract that never says it");
+  assert.ok(itemIsGiven({ name: "NotesState", shape: "{nextId, notes:[{id,text,done}]}" }, contract), "copied contract shape under another name");
+  assert.ok(!itemIsGiven({ name: "Node", shape: "{type, children?: Node[]}" }, contract, own));
+  assert.ok(!itemIsGiven({ name: "InvalidNotesFileError", shape: "class extends Error {code:'EINVALID'}" }, contract, own));
+  assert.ok(!itemIsGiven({ name: "", shape: "" }, contract), "an empty item is nothing to excuse");
+  assert.ok(!itemIsGiven({ name: "helper", shape: "children only" }, contract), "a one- or two-word shape of common words clears nothing");
+});
+
+test("compareReaders: the own section excuses a name only for the reader that holds it; module plumbing is not an item; a made-up error is still a gap", () => {
+  const contract = "- `parse(text)` | `{type:\"doc\", children: Block[]}`";
+  const a = [{ name: "parse(text)", shape: "{type:\"doc\", children}" }];
+  const b = [{ name: "parse", shape: "(text) => {type:\"doc\", children}" }, { name: "render", shape: "(doc) => string" }, { name: "module.exports", shape: "{render}" }, { name: "module location of A functions", shape: "src/store.js" }];
+  assert.deepEqual(compareReaders(a, b, contract, { a: "Build parse", b: "Build `render(doc)`" }), []);
+  assert.deepEqual(compareReaders(a, b, contract, { a: "Build parse", b: "Build the renderer" }).map((g) => g.name), ["render"]);
+  assert.deepEqual(compareReaders([...a, { name: "InvalidFileError", shape: "class extends Error" }], [b[0]!], contract, { a: "Build parse", b: "x" }).map((g) => [g.kind, g.name]), [["invented", "InvalidFileError"]]);
+  assert.ok(isModulePlumbing("module export of parse") && isModulePlumbing("CommonJS exports") && isModulePlumbing("require path of the store"));
+  assert.ok(!isModulePlumbing("loadNotes") && !isModulePlumbing("Block.heading"));
+});
+
+test("the reader prompt asks for the things the grader depends on: copy exactly, full shapes, Promise return types, failure as its own item, no module plumbing, a cap", () => {
+  for (const must of ["copy its name and shape exactly", "Promise<T>", "at most 12 items", "module.exports", "How that failure crosses", "you must still write that out in full"]) assert.ok(template.includes(must), must);
+});
+
+// ---- recorded replies of a real model (kiro-cli) to the final prompt: the control bar, replayed without a model ----
+
+const { readdir, readFile } = await import("node:fs/promises");
+const REAL_DIR = new URL("./real-replies/", import.meta.url);
+const realRuns = await Promise.all((await readdir(REAL_DIR)).filter((f) => f.endsWith(".json")).sort().map(async (f) => ({ f, replies: JSON.parse(await readFile(new URL(f, REAL_DIR), "utf8")) as Record<string, { A: string; B: string }> })));
+const recorded = (replies: Record<string, { A: string; B: string }>, tweak: (role: "A" | "B", text: string) => string = (_r, t) => t) => (f: { id: string }): ReaderCall => (_p, role) => Promise.resolve(tweak(role, replies[f.id]![role]));
+
+test("three recorded real-model runs pass the control bar: 3 of 3 planted gaps found, at most 1 clean spec flagged", async () => {
+  assert.equal(realRuns.length, 3);
+  for (const { f, replies } of realRuns) {
+    const r = await runControls(controls, recorded(replies), template);
+    assert.equal(r.gapsFound, 3, `${f} ${JSON.stringify(r.perFixture)}`);
+    assert.ok(r.falseAlarms <= MAX_FALSE_ALARMS, `${f} ${JSON.stringify(r.perFixture)}`);
+    assert.equal(r.pass, true, f);
+  }
+});
+
+test("a stricter wrong grader still fails the bar on real replies: one extra made-up item per reader flags every clean spec", async () => {
+  const extra = (role: "A" | "B", text: string): string => {
+    const o = JSON.parse(text) as { items: unknown[] };
+    return JSON.stringify({ items: [...o.items, { name: `helper made up by ${role}`, shape: `${role} only` }] });
+  };
+  for (const { f, replies } of realRuns) {
+    const r = await runControls(controls, recorded(replies, extra), template);
+    assert.equal(r.falseAlarms, 3, f);
+    assert.equal(r.pass, false, f);
+  }
+});
+
+test("a too lenient grader fails the bar on real replies: readers that list nothing find no planted gap", async () => {
+  const r = await runControls(controls, () => () => Promise.resolve('{"items":[]}'), template);
+  assert.equal(r.gapsFound, 0);
+  assert.equal(r.pass, false);
+});
+
+test("real replies: the clean specs' wording differences are not gaps, a planted gap's invented error class is", async () => {
+  const { replies } = realRuns[0]!;
+  const clean2 = await gradeSpec(byId("clean-2-t7-omission").spec, (_p, role) => Promise.resolve(replies["clean-2-t7-omission"]![role]), null, template);
+  assert.equal(clean2.hasGap, false, JSON.stringify(clean2.gaps));
+  const gap3 = await gradeSpec(byId("gap-3-t7-errors").spec, (_p, role) => Promise.resolve(replies["gap-3-t7-errors"]![role]), null, template);
+  assert.equal(gap3.hasGap, true);
+  assert.ok(gap3.gaps.some((g) => g.kind === "invented" && /Error/.test(g.name)), JSON.stringify(gap3.gaps));
 });
