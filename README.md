@@ -156,7 +156,7 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
   //           "tests.command": ["npm", "test"]  (an argv array; no shell text)
   //           "tests.timeoutMs": 10000 to 14400000  (optional; absent = 30 minutes for the baseline, max(30 minutes, 2 x baseline) per phase, at most 240 minutes)
   //           "providers.pool": up to 3 entries { provider, model?, maxConcurrent 1 to 4 }  (see "Parallel parts")
-  //           "build.parallel.worktreeRoot", "build.parallel.installCommand", "build.parallel.partReviewers"
+  //           "build.parallel.worktreeRoot", "build.parallel.installCommand", "build.parallel.partReviewers", "build.parallel.seamCheck"
 }
 ```
 
@@ -474,7 +474,7 @@ At the approval gate, `osa_build` with `level` switches the build's level: resea
 
 **Reviewer changes after the suite.** A combined review runs the suite once before it reviews. If the reviewer then changes code, Harnessify commits any leftovers and runs the suite again on the new commit. The run fails only if that rerun fails. A `combined_review_suite_rerun` event is written when this happens.
 
-**Reviewer per part (opt-in).** `build.parallel.partReviewers` is `false` by default. When `true` (with `enabled`), each part gets its own reviewer as soon as its builder finishes. It runs in that part's worktree, on a provider other than the part's builder when one is free, and reviews only that part's files against the spec and the contract. It may fix them and runs the part's tests. After the merge and the suite, ONE short turn checks only the seams between the parts. If a part's reviewer was skipped, the full combined review runs for that part. It replaces `build.parallel.overlapReview` when both are set. Its speed and cost effect is not measured yet (`node bench/run.ts --part-reviewers`).
+**Reviewer per part (opt-in).** `build.parallel.partReviewers` is `false` by default. When `true` (with `enabled`), each part gets its own reviewer as soon as its builder finishes. It runs in that part's worktree, on a provider other than the part's builder when one is free, and reviews only that part's files against the spec and the contract. It may fix them and runs the part's tests. After the merge, when every part was reviewed, the seams are checked in code first (`build.parallel.seamCheck`, `"deterministic"` unless set to `"model"`): the suite on the merge, each part's declared files, the contract's declared names, and no open problem from a part reviewer. If all pass, the turn that follows only writes the next phase's spec and the hand-over record; if any fails, ONE short model turn checks the seams, as before. If a part's reviewer was skipped, the full combined review runs for that part. With `providers.pool` `maxConcurrent` 1 a part's review is skipped whenever its provider is busy, so Harnessify warns and suggests 2. It replaces `build.parallel.overlapReview` when both are set. Its speed and cost effect is not measured yet (`node bench/run.ts --part-reviewers`).
 
 **Second builder turn.** Each part has one builder turn. `build.parallel.secondPass` sets whether it gets a second: `"when-blocked"` (default, only after a first turn that ended "blocked"), `"never"`, or `"always"`.
 
