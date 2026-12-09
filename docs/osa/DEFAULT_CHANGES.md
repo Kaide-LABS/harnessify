@@ -532,3 +532,13 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **Justification**: a build that is merged, passing and accepted should not be lost to a record file.
 - **Cost**: at most one extra executor turn per phase, only when a part's record is unreadable at combine time.
 - **Opt-out**: leave `build.parallel` off (the default); nothing here applies to a sequential build.
+
+## Run token cap
+
+### `providers.maxRunTokens` now counts every model call, not only build turns and the pre-mortem
+
+- **Previous behaviour**: the cap was fed only by build turns and the pre-mortem. The spec stage's calls (intake, research, spec writing, architecture, implications, red-team, fidelity, the spec swarm, the plain-words rewrite), the step-14 notes and the application check never reached it, so a run could pass the cap by a lot while the cap-based skips (pre-mortem, swarm, refusing the next build turn) never triggered from that spend. The summary's token total already included those calls, so it and the cap total differed.
+- **New behaviour**: with `providers.maxRunTokens` set, the tokens of each text call (the same estimate the summary adds up: prompt and reply by characters / 4, plus what the provider process did) are counted toward the cap as the call ends. Once the cap is reached no NEW call starts; a call already running is finished. A stage that was stopped this way ends the run with exit code 11 (the code a build stopped by the cap uses) and a message naming `providers.maxRunTokens`; the stage is not marked complete, so the spec is not reused. Run the same run again after raising or removing the cap and that stage is redone from its start. A finished build whose cap was reached before the application check skips that check, with a warning.
+- **Justification**: one cap over the whole run, as the setting says, and a summary total that matches it.
+- **Cost**: none with the cap unset. With it set, a run can now stop earlier (in the spec stage) than before.
+- **Opt-out**: leave `providers.maxRunTokens` unset (the default); nothing changes.

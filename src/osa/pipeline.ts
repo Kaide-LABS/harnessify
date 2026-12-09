@@ -52,6 +52,7 @@ import type { EventSink } from "./events.ts";
 import { InjectionTracker } from "./untrusted.ts";
 import { runProcess } from "../util/exec.ts";
 import { TOKEN_CATEGORIES, TokenAccountant, accountedRunProcess, accountedTextCall } from "./tokens.ts";
+import { capGuardedTextCall, capStopFor } from "./text-cap.ts";
 import { screenHits } from "../code-index/guard.ts";
 import { runIntake } from "./intake.ts";
 import type { IntakeFile } from "./intake.ts";
@@ -370,6 +371,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     measurements: null,
     warnings: null,
     flushWaitMs: deps.measurements?.flushWaitMs ?? MEASUREMENT_FLUSH_WAIT_MS,
+    capMessage: null,
   };
   try {
     const report = await runOsaCommandInner(opts, deps, track);
@@ -380,7 +382,7 @@ export async function runOsaCommand(opts: OsaCommandOptions, deps: OsaDeps = {})
     // so it is captured too -- fail-soft, and the original error is what the caller sees.
     await captureThrownStop(opts.repoDir, track, err).catch(() => undefined);
     await closeMeasurements(track);
-    throw err;
+    throw capStopFor(err, track.capMessage?.() ?? null);
   }
 }
 
@@ -398,6 +400,8 @@ interface StopTracker {
   /** The run's warnings array, shared with the report, so a warning pushed while flushing still reaches the caller. */
   warnings: string[] | null;
   flushWaitMs: number;
+  /** Set when the run has a token cap: the sentence a stage that failed because the cap refused its calls stops the run with, or null. */
+  capMessage: (() => string | null) | null;
 }
 
 const MEASUREMENT_FLUSH_WAIT_MS = 5_000;
@@ -1088,7 +1092,12 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // Token accounting (Suite 7a): every text exchange and every provider process is recorded by category, per phase and per run.
   const acct = new TokenAccountant();
   const rawTextCall = deps.textCall ?? makeTextCall({ events, runProcessFn: accountedRunProcess(runProcess, acct), ...(config.providers.modelOverrides !== undefined ? { modelOverrides: config.providers.modelOverrides } : {}) });
-  const textCall = accountedTextCall(rawTextCall, acct);
+  // With a run token cap, every text call counts toward it and none starts once it is reached (src/osa/text-cap.ts). Without one, nothing changes.
+  const textGuard = config.providers.maxRunTokens !== undefined ? capGuardedTextCall(rawTextCall, acct, scheduler, config.providers.maxRunTokens, (m) => warnings.push(m)) : null;
+  const textCall = textGuard?.textCall ?? accountedTextCall(rawTextCall, acct);
+  track.capMessage = textGuard === null ? null : textGuard.stopMessage;
+  // The pre-mortem records its own usage from the run total (usageTotal below), so it gets the call that does not also record it.
+  const premortemTextCall = textGuard === null ? textCall : accountedTextCall(rawTextCall, acct);
   const files = await readAttachments(opts.repoDir, opts.files);
   // Project memory (WS8): read at intake so assumptions follow what this project has already decided.
   const readMemory = deps.readMemory ?? ((dir: string) => readMemoryForPrompt(dir, config.memory.readBudgetChars));
@@ -1276,6 +1285,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     warnings,
     problems,
   });
+  /** A stage boundary: if the token cap refused a call in this stage, stop here (the stage is not marked complete, so a rerun redoes it). */
+  const stoppedAtCap = (): OsaRunReport | null => {
+    const m = textGuard?.stopMessage() ?? null;
+    return m === null ? null : { ...stoppedAtSpec([m]), exit_code: ExitCode.RUN_HALTED };
+  };
   let carried: Pick<ResumeState, "spec" | "research" | "architecture" | "implications" | "tldr">;
   let specGateRecord: SpecGateRecord;
   // The spec's assumptions, read from the approved spec file (see spec-risky.ts), and the list the run saved them with: a rewrite keeps that list.
@@ -1333,6 +1347,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     warnings.push(...research.warnings);
     void measurements.endStage("research", "ok");
     await assertPrdUnchanged(opts.repoDir, runId, "after research", events, pinned);
+    { const capStop = stoppedAtCap(); if (capStop !== null) return capStop; }
     try { await markProgress(opts.repoDir, runId, "research", new Date().toISOString()); await events.emit("progress_marked", { stage: "research" }); } catch (err) { warnings.push(`Could not persist research progress: ${err instanceof Error ? err.message : String(err)}`); }
 
     // ---- spec (research output -> spec input is a trimmed handoff; the PRD itself is passed verbatim) ----
@@ -1470,6 +1485,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       }
     }
 
+    { const capStop = stoppedAtCap(); if (capStop !== null) return capStop; }
     await commitPaths(opts.repoDir, `chore: spec for OSA run ${runId}`, [specDirRel(runId), ...(swarmNotesDir !== null ? [swarmNotesDir] : [])]);
     await assertPrdUnchanged(opts.repoDir, runId, "after spec", events, pinned);
     try { await markProgress(opts.repoDir, runId, "spec", new Date().toISOString()); await events.emit("progress_marked", { stage: "spec" }); } catch (err) { warnings.push(`Could not persist spec progress: ${err instanceof Error ? err.message : String(err)}`); }
@@ -1545,6 +1561,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
 
     const tldrLines = tldrResult.lines;
 
+    { const capStop = stoppedAtCap(); if (capStop !== null) return capStop; }
     carried = {
       spec: { specPath: spec.specPath, contextPath: spec.contextPath, totalPhases: spec.totalPhases, specAssumptions: [...specAssumptions] },
       research: {
@@ -1961,7 +1978,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
           premortem: config.premortem,
           provider: premortemProvider,
           modelOverride: config.premortem.model ?? modelFor(config, premortemProvider, premortemProvider === config.providers.pair[0] ? 0 : 1),
-          textCall,
+          textCall: premortemTextCall,
           events,
           scheduler,
           usageTotal: () => acct.breakdown(null).total,
@@ -2326,7 +2343,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   if (driven.pausedAfterPhase !== null) {
     await events.emit("build_paused", { phase: driven.pausedAfterPhase, totalPhases: carried.spec.totalPhases });
   }
-  if (driven.ok && driven.pausedAfterPhase === null && config.agents.application) {
+  if (driven.ok && driven.pausedAfterPhase === null && config.agents.application && scheduler.capReached() && config.providers.maxRunTokens !== undefined) {
+    warnings.push(`The application check was not started: the token cap of ${String(config.providers.maxRunTokens)} (providers.maxRunTokens) was reached, so nobody ran the finished project against the acceptance criteria.`);
+  } else if (driven.ok && driven.pausedAfterPhase === null && config.agents.application) {
     const canExecute = deps.canExecute ?? defaultCanExecute;
     const provider = chooseApplicationProvider(config.agents, config.providers.pair, canExecute);
     void measurements.startStage("application");
