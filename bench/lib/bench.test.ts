@@ -3,16 +3,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NOT_OBSERVABLE, MeasurementRecord } from "../../src/osa/measurements.ts";
 import { compareRuns, median, renderComparison, THRESHOLDS } from "./compare.ts";
 import { parseChecks, parseTapCounts, runAcceptance } from "./evaluate.ts";
 import { fakeBuild, fakeTimes, seeded } from "./fake.ts";
-import { measureRecord, partsOverlapped, tokensFromEvents } from "./measure.ts";
+import { measureRecord, partSpans, partsOverlapped, spansOverlap, tokensFromEvents } from "./measure.ts";
 import { estimateSpend, parseProviders, realCommand, realConfig, renderEstimate } from "./real.ts";
-import { buildReport, runBench } from "./runner.ts";
+import { buildReport, cliResultError, runBench } from "./runner.ts";
 import { extraDefects, renderTable, toTableRows } from "./table.ts";
 import { BENCH_DIR, loadAllTasks, smallestTask } from "./tasks.ts";
 import type { RunRow, TaskDef, Variant } from "./types.ts";
@@ -293,5 +293,68 @@ test("fake mode runs from the command line and writes results.md and results.jso
     assert.equal((JSON.parse(await readFile(join(out, "results.json"), "utf8")) as { rows: unknown[] }).rows.length, 2);
   } finally {
     await rm(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test("overlap of build parts is read from the part hand-over records, not only the measurement turns", async () => {
+  assert.equal(spansOverlap([{ part: "a", from: 10, to: 20 }, { part: "b", from: 15, to: 30 }]), true);
+  assert.equal(spansOverlap([{ part: "a", from: 10, to: 20 }, { part: "b", from: 20, to: 30 }]), false);
+  assert.equal(spansOverlap([{ part: "a", from: 10, to: 20 }, { part: "a", from: 15, to: 30 }]), false, "two turns of one part are not an overlap");
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "osa-bench-parts-")));
+  try {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    for (const [part, from, to] of [["p1-a", "2026-12-08T08:21:19Z", "2026-12-08T08:21:46Z"], ["p1-b", "2026-12-08T08:21:14Z", "2026-12-08T08:25:00Z"]] as const) {
+      const d = join(dir, "parts", part, "handoff", "1");
+      await mkdir(d, { recursive: true });
+      await writeFile(join(d, "000-executor-x.json"), JSON.stringify({ role: "executor", started_at: from, completed_at: to }));
+    }
+    const spans = await partSpans(dir);
+    assert.equal(spans.length, 2);
+    assert.equal(spansOverlap(spans), true);
+    assert.deepEqual(await partSpans(join(dir, "missing")), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+test("real mode leaves research and the pre-mortem off by default (the swarm is a build-layer feature), and each can be switched on", () => {
+  const providers = ["claude-code", "kiro-cli"] as const;
+  const dflt = realConfig("swarm", providers);
+  assert.equal(dflt.research.enabled, false);
+  assert.equal(dflt.premortem.mode, "off");
+  const full = realConfig("swarm", providers, { research: true, premortem: true });
+  assert.equal(full.research.enabled, true);
+  assert.equal(full.premortem.mode, "on");
+  assert.deepEqual({ ...realConfig("sequential", providers), build: dflt.build }, { ...dflt, build: dflt.build }, "the two variants still differ only in build.parallel.enabled");
+});
+
+test("--part-reviewers sets build.parallel.partReviewers for the swarm variant only", () => {
+  const providers = ["claude-code", "codex-cli"] as const;
+  assert.equal(realConfig("swarm", providers, { research: false, premortem: false, partReviewers: true }).build.parallel.partReviewers, true);
+  assert.equal(realConfig("sequential", providers, { research: false, premortem: false, partReviewers: true }).build.parallel.partReviewers, undefined);
+  assert.equal(realConfig("swarm", providers).build.parallel.partReviewers, undefined, "off unless asked for");
+  assert.equal(realConfig("swarm", providers, { research: false, premortem: false, overlapReview: true }).build.parallel.partReviewers, undefined);
+});
+
+test("a failed real run reports the error recorded in cli-result.json, and null when there is none", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "osa-bench-cause-"));
+  try {
+    assert.equal(await cliResultError(dir), null, "no .osa folder");
+    const run = join(dir, ".osa", "runs", "11111111-1111-4111-8111-111111111111");
+    await mkdir(run, { recursive: true });
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: null, error: null, cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), null, "a record with no error");
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: null, error: "Invalid input: expected object, received undefined at halt\nmore", cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), "Invalid input: expected object, received undefined at halt", "first line of the recorded error");
+    // The report's problems beat a top-level error that is only a provider warning.
+    const warning = "Kiro pricing: credits are not tokens";
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: { ok: false, problems: ["", "The reviewer changed src/tokenize.js after the tests ran.\nmore"] }, error: warning, cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), "The reviewer changed src/tokenize.js after the tests ran.", "first line of the report's first problem");
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: { ok: false, problems: [], build: { problems: ["Part p1-b failed: x"] } }, error: warning, cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), "Part p1-b failed: x", "the build report's problems are the second choice");
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: { ok: false, problems: [] }, error: warning, cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), warning, "with no problems the recorded error is still used");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });

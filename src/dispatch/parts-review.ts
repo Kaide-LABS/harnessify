@@ -6,8 +6,8 @@
 // the sealed record (`combineSeed`), so the reviewer is checked against the record and sees the diff from its base to the merge. The run loop does the
 // rest in the order the sequential path uses: the suite gate runs once before the review; a failing suite gets the one fix turn, on the seat that wrote
 // the combined work, and the suite runs once more; a suite that still fails stops the run with no review. The fix turn is checked against the combine
-// record, and the review against the fix's record, exactly as the sequential path checks a fix. Acceptance does not run the suite again (see
-// `acceptAndFinish` in run-loop.ts). Nothing is retried, and a provider or suite error is not caught here.
+// record, and the review against the fix's record, exactly as the sequential path checks a fix. Acceptance reuses the suite's pass when the reviewer changed nothing but its own next-phase spec, and runs the suite
+// again on the new HEAD when it changed anything else (see `acceptAndFinish` in run-loop.ts). Nothing is retried, and a provider or suite error is not caught here.
 
 import type { HandoffRecord } from "../domain/relay.ts";
 import { readHandoffRecord } from "../domain/relay.ts";

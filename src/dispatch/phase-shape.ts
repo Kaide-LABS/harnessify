@@ -22,10 +22,13 @@ export const NOT_INDEPENDENT_LINE = "Parts are not independent.";
 /** The one-line reason an author gives under {@link NOT_INDEPENDENT_LINE}. A statement with this line is respected as it is; one without it is asked about once. */
 export const NOT_INDEPENDENT_REASON_LABEL = "Reason:";
 
+/** The heading of the section where a spec with two parts that are built at once lists what the parts share. */
+export const CONTRACT_HEADING = "## Contract between parts";
+
 /** The `Files:` or not-independent requirement, for every prompt that writes or rewrites a spec whose parts may be built at once. */
 export const FILES_DECLARATION_RULES: readonly string[] = [
   "- PARTS AND FILES: the two parts may be built at the same time in separate copies of the repository. Do exactly ONE of these:",
-  "  (a) independent parts: neither part needs the other's code, each holds its own tests and docs, and each '## Part X' section has exactly one line",
+  "  (a) independent parts: each part can be built and tested without the other's code (names and shapes they share go in the contract below), each holds its own tests and docs, and each '## Part X' section has exactly one line",
   "      'Files: <comma-separated repo-relative paths>' naming, on that one line, ONLY the files the part will create or change. No path of one part",
   "      may be the same as, contain or sit inside a path of the other part (letter case is ignored). Two modules that call nothing of each other are independent.",
   `  (b) otherwise, write this line on its own: ${NOT_INDEPENDENT_LINE}  and, on the next line, '${NOT_INDEPENDENT_REASON_LABEL} <one line saying why>'.`,
@@ -35,6 +38,9 @@ export const FILES_DECLARATION_RULES: readonly string[] = [
   "- A 'Files:' path is refused if it is absolute, has a drive letter, a backslash, a '..' segment or a glob, or is the repository root. Naming a",
   "  manifest, a lockfile, a tsconfig*.json or any path under runs/ or .osa/ forces the parts to be built one after another, as does any refusal.",
   "- Only when the parts are not independent, or must be built one after another: put the core implementation in Part A and what depends on it in Part B.",
+  `- CONTRACT: when the parts are independent (a), the spec MUST also have a '${CONTRACT_HEADING}' section of its own (not inside a part). It lists EVERY name,`,
+  "  function or class signature, module export, file format, CLI flag or data shape that one part provides and the other part uses, and says which part",
+  "  owns each one. Each builder works alone in its own copy of the repository and builds against this section exactly, so a name or shape that is not in it will not match.",
 ];
 
 /** What the reviewer is told about the next phase's spec. */

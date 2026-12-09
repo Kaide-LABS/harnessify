@@ -46,13 +46,33 @@ export function parseProviders(text: string): [ProviderId, ProviderId] {
   return [a, b];
 }
 
+/**
+ * Which stages around the build the benchmark leaves on. The swarm is a build-layer feature, so both are OFF by default: research (web research
+ * for the spec) and the pre-mortem (after each phase, with up to two extra fix phases, which run one after another and would swamp the build
+ * time being compared). Turn either on with `--research` or `--premortem` to measure the whole pipeline.
+ */
+export interface BenchLayers {
+  readonly research: boolean;
+  readonly premortem: boolean;
+  /** Swarm variant only: turn on build.parallel.overlapReview (needs a build that has it). */
+  readonly overlapReview?: boolean;
+  /** Swarm variant only: turn on build.parallel.partReviewers (needs a build that has it). */
+  readonly partReviewers?: boolean;
+  /** Both variants: turns each provider may run at once (providers.pool maxConcurrent). Absent or 1 = no pool (one at a time). */
+  readonly seats?: number;
+}
+
+export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
+
 /** The osa.config.json of one run. Same for both variants except `build.parallel.enabled`. */
-export function realConfig(variant: Variant, providers: readonly [ProviderId, ProviderId]): OsaConfig {
+export function realConfig(variant: Variant, providers: readonly [ProviderId, ProviderId], layers: BenchLayers = BUILD_ONLY): OsaConfig {
   return OsaConfig.parse({
-    providers: { pair: [...providers] },
+    providers: { pair: [...providers], ...((layers.seats ?? 1) > 1 ? { pool: providers.map((provider) => ({ provider, maxConcurrent: layers.seats })) } : {}) },
+    research: { enabled: layers.research },
+    premortem: { mode: layers.premortem ? "on" : "off" },
     agents: { application: false },
     memory: { global: { capture: false, reuse: { enabled: false } } },
-    build: { parallel: { enabled: variant === "swarm", maxParts: 2, secondPass: "never" } },
+    build: { parallel: { enabled: variant === "swarm", maxParts: 2, secondPass: "never", ...(variant === "swarm" && layers.overlapReview === true ? { overlapReview: true } : {}), ...(variant === "swarm" && layers.partReviewers === true ? { partReviewers: true } : {}) } },
     tests: { command: ["node", "--test"] },
   });
 }
@@ -75,11 +95,11 @@ function sh(command: string, args: readonly string[], cwd: string, env: NodeJS.P
  * meant to be earned by three real runs. Here a benchmark-only gate record is written to a temporary file named by OSA_PARALLEL_GATE (never to
  * the user's ~/.osa), so the swarm can be measured at all. The report says so.
  */
-export async function realBuild(task: TaskDef, variant: Variant, providers: readonly [ProviderId, ProviderId], timeoutMs: number): Promise<{ repoDir: string; exitCode: number; stderr: string }> {
+export async function realBuild(task: TaskDef, variant: Variant, providers: readonly [ProviderId, ProviderId], timeoutMs: number, layers: BenchLayers = BUILD_ONLY): Promise<{ repoDir: string; exitCode: number; stderr: string }> {
   const repoDir = await mkdtemp(join(tmpdir(), `osa-bench-${task.id}-${variant}-`));
   await cp(join(task.dir, "fixture"), repoDir, { recursive: true });
   const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "bench", GIT_AUTHOR_EMAIL: "bench@example.invalid", GIT_COMMITTER_NAME: "bench", GIT_COMMITTER_EMAIL: "bench@example.invalid" };
-  await writeFile(join(repoDir, "osa.config.json"), JSON.stringify(realConfig(variant, providers), null, 2));
+  await writeFile(join(repoDir, "osa.config.json"), JSON.stringify(realConfig(variant, providers, layers), null, 2));
   for (const args of [["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "fixture"]]) await sh("git", args, repoDir, gitEnv, 60_000);
   const gateDir = await mkdtemp(join(tmpdir(), "osa-bench-gate-"));
   const gatePath = join(gateDir, "parallel-gate.json");

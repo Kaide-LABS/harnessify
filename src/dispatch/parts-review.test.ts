@@ -515,3 +515,31 @@ test("one-turn parts written by two providers: the review runs once, and either 
     await cleanup(f.dir);
   }
 });
+
+test("the combined review is still run, and still demanded, when parts were reviewed early: its prompt carries the early-review note; without a note the prompt has none", async () => {
+  const note = "EARLY REVIEWS: some parts of this phase were reviewed on their own.\n- p1-a: reviewed early by claude-code. It reported no problems.\nThis combined review is mandatory and the early reviews do not replace it. You MUST still check the integration of the parts.";
+  for (const withNote of [true, false]) {
+    const f = await mergedRepo();
+    try {
+      const order: string[] = [];
+      const claude = new RecordingFakeAdapter("claude-code");
+      const result = await runCombinedReview(input(f), {
+        suiteGate: suiteGate(f.dir, order, () => passed(f.merge)),
+        dispatchDeps: {
+          adapters: { "claude-code": claude },
+          runProcessFn: scripted(order, [{ name: "review", run: () => reviewerWrites(f, f.parts, 0, 1) }]),
+          preflightFn: fakeHealthyPreflight,
+          ...(withNote ? { combinedReviewNote: note } : {}),
+        },
+      });
+      assert.equal(result.ok, true, result.reason ?? "");
+      assert.deepEqual(order, ["suite", "review"], "the suite and the combined review run, early reviews or not");
+      const prompt = claude.seenRequests[0]?.prompt ?? "";
+      assert.equal(prompt.includes("p1-a: reviewed early by claude-code"), withNote);
+      assert.equal(prompt.includes("MUST still check the integration"), withNote);
+      assert.ok(prompt.includes("COMBINED work of several parts"), "the combined-work paragraph is there either way");
+    } finally {
+      await cleanup(f.dir);
+    }
+  }
+});

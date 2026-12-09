@@ -1,0 +1,141 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MemoryEventSink } from "../osa/events.ts";
+import type { EventSink } from "../osa/events.ts";
+import { runProcess } from "../util/exec.ts";
+import { firstLine, flushLiveTurns, liveTurnsPath, startLiveTurn } from "./live-turn.ts";
+import type { LiveContext, LiveTurnInfo } from "./live-turn.ts";
+
+const J = (e: object): Buffer => Buffer.from(`${JSON.stringify(e)}\n`);
+
+async function setup(over: Partial<LiveContext> = {}): Promise<{ dir: string; events: MemoryEventSink; clock: { t: number }; ctx: LiveContext; done: () => Promise<void> }> {
+  const dir = await mkdtemp(join(tmpdir(), "live-turn-"));
+  const events = new MemoryEventSink();
+  const clock = { t: 1_000_000 };
+  const ctx: LiveContext = { repoDir: dir, osaRunId: "run-x", events, stallSeconds: 120, now: () => clock.t, noTimers: true, ...over };
+  return { dir, events, clock, ctx, done: async () => {
+    await flushLiveTurns();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } };
+}
+const INFO: LiveTurnInfo = { turnId: "p1/t0", role: "builder", part: "A", provider: "codex-cli", repoDir: "/repo" };
+const flush = (ms = 30): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+test("a quiet spell fires turn_quiet once, in 'no output for N s' words, and output ends the spell", async () => {
+  const s = await setup();
+  const h = startLiveTurn(s.ctx, INFO);
+  h.onStdout(J({ type: "turn.started" }));
+  s.clock.t += 119_000;
+  h.tick();
+  assert.equal(s.events.names().includes("turn_quiet"), false);
+  s.clock.t += 2_000;
+  h.tick();
+  s.clock.t += 60_000;
+  h.tick();
+  h.tick();
+  assert.equal(s.events.names().filter((n) => n === "turn_quiet").length, 1);
+  const quiet = s.events.events.find((e) => e.event === "turn_quiet");
+  assert.match(String(quiet?.data["message"]), /^no output for 120 s$/);
+  assert.equal(h.snapshot().quiet, true);
+  h.onStdout(J({ type: "turn.started" }));
+  assert.equal(h.snapshot().quiet, false);
+  s.clock.t += 130_000;
+  h.tick();
+  assert.equal(s.events.names().filter((n) => n === "turn_quiet").length, 2, "a new spell may fire again");
+  h.finish();
+  await s.done();
+});
+
+test("turn_activity is sparse: at most one every 15 s however many lines arrive", async () => {
+  const s = await setup();
+  const h = startLiveTurn(s.ctx, INFO);
+  for (let i = 0; i < 200; i++) {
+    s.clock.t += 100;
+    h.onStdout(J({ type: "item.completed", item: { type: "command_execution", command: "npm test" } }));
+  }
+  const n = s.events.names().filter((x) => x === "turn_activity").length;
+  assert.equal(n, 1, "20 s of output gives one event");
+  assert.ok(Number(s.events.events.find((e) => e.event === "turn_activity")?.data["tool_calls"]) > 100);
+  h.finish();
+  await s.done();
+});
+
+test("the live file is written throttled, holds the common record, and drops the turn when it ends", async () => {
+  const s = await setup({ noTimers: false });
+  const { now: _unused, ...real } = s.ctx;
+  void _unused;
+  const h = startLiveTurn(real, INFO);
+  h.onStdout(J({ type: "item.completed", item: { type: "file_change", changes: [{ path: "/repo/src/lru.js" }] } }));
+  h.onStdout(J({ type: "item.completed", item: { type: "file_change", changes: [{ path: "/repo/src/b.js" }] } }));
+  await flush(1500);
+  const file = JSON.parse(await readFile(liveTurnsPath(s.dir, "run-x"), "utf8")) as { turns: Record<string, unknown>[] };
+  assert.equal(file.turns.length, 1);
+  const rec = file.turns[0] ?? {};
+  for (const k of ["turn_id", "role", "part", "provider", "started_at", "last_activity_at", "tool_calls", "last_action", "files_touched"]) assert.ok(k in rec, k);
+  assert.equal(rec["part"], "A");
+  assert.equal(rec["tool_calls"], 2);
+  assert.deepEqual(rec["files_touched"], ["src/lru.js", "src/b.js"]);
+  h.finish();
+  await flushLiveTurns();
+  assert.deepEqual((JSON.parse(await readFile(liveTurnsPath(s.dir, "run-x"), "utf8")) as { turns: unknown[] }).turns, []);
+  await s.done();
+});
+
+test("no prompt text, file contents, command output or secrets reach the live file or the events", async () => {
+  const s = await setup({ stallSeconds: 10 });
+  const h = startLiveTurn(s.ctx, INFO);
+  h.onStdout(J({ type: "item.completed", item: { type: "command_execution", command: "curl -H 'Authorization: Bearer SECRETTOKEN123' https://x", aggregated_output: "OUTPUT-LEAK" } }));
+  h.onStdout(J({ type: "item.completed", item: { type: "agent_message", text: "PROMPT-LEAK and FILE-CONTENT-LEAK" } }));
+  h.onStdout(J({ type: "item.completed", item: { type: "file_change", changes: [{ path: "a.js", diff: "FILE-CONTENT-LEAK" }] } }));
+  s.clock.t += 5000;
+  h.onStdout(Buffer.from(`${"y".repeat(100)}-PLAIN-LEAK\n`));
+  s.clock.t += 30_000;
+  h.tick();
+  await flush();
+  const text = (await readFile(liveTurnsPath(s.dir, "run-x"), "utf8")) + JSON.stringify(s.events.events);
+  for (const leak of ["SECRETTOKEN123", "OUTPUT-LEAK", "PROMPT-LEAK", "FILE-CONTENT-LEAK", "PLAIN-LEAK", "Bearer"]) assert.equal(text.includes(leak), false, leak);
+  assert.equal(h.snapshot().tool_calls, 2);
+  h.finish();
+  await s.done();
+});
+
+test("a monitor that throws never fails or changes the turn (a throwing event sink, a throwing listener)", async () => {
+  const bad: EventSink = {
+    emit: () => {
+      throw new Error("sink exploded");
+    },
+  };
+  const s = await setup({ events: bad });
+  const h = startLiveTurn(s.ctx, INFO);
+  s.clock.t += 200_000;
+  assert.doesNotThrow(() => {
+    h.tick();
+    h.onStdout(J({ type: "turn.started" }));
+    h.finish();
+  });
+  // The process wrapper swallows a throwing listener: the child's result is exactly what it would be without one.
+  const raw = await runProcess({
+    command: process.execPath,
+    args: ["-e", 'process.stdout.write("hello\\n")'],
+    cwd: s.dir,
+    timeoutMs: 20_000,
+    onStdout: () => {
+      throw new Error("listener exploded");
+    },
+  });
+  assert.equal(raw.exitCode, 0);
+  assert.equal(raw.stdout, "hello\n");
+  const seen: string[] = [];
+  const raw2 = await runProcess({ command: process.execPath, args: ["-e", 'process.stdout.write("a\\n")'], cwd: s.dir, timeoutMs: 20_000, onStdout: (c) => seen.push(c.toString()) });
+  assert.equal(raw2.stdout, "a\n");
+  assert.equal(seen.join(""), "a\n");
+  await s.done();
+});
+
+test("firstLine keeps only the first non-empty line, short", () => {
+  assert.equal(firstLine("\n\nboom: bad\nstack line"), "boom: bad");
+  assert.ok(firstLine("x".repeat(500)).length <= 160);
+});

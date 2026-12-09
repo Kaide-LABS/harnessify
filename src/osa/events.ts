@@ -77,6 +77,7 @@ export const OSA_EVENT_NAMES = [
   "test_suite_run",
   "review_during_suite_started",
   "review_during_suite_rerun",
+  "combined_review_suite_rerun",
   "process_level_decided",
   "spec_swarm_started",
   "spec_critic_done",
@@ -92,6 +93,16 @@ export const OSA_EVENT_NAMES = [
   "part_record_repaired",
   "combine_stopped",
   "combined_review_done",
+  "part_review_started",
+  "part_review_done",
+  "part_review_invalidated",
+  "overlap_review_skipped",
+  "part_reviewer_skipped",
+  "seam_check_started",
+  "turn_activity",
+  "turn_quiet",
+  "turn_failed",
+  "turn_retried",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

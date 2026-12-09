@@ -107,7 +107,7 @@ export interface DriveDispatchDeps {
   /** `build.reviewDuringSuite` for a phase, kept per phase across a resume. Absent = `DriveConfig.review_during_suite`. */
   readonly reviewDuringSuiteFor?: (phase: number) => Promise<boolean>;
   /** Told when a phase's review and suite run together, and when a stale suite result is run again. Forwarded to `runDispatch`. */
-  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
+  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun" | "combined_review_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
   readonly adapters?: Readonly<Partial<AdapterRegistry>>;
   readonly runProcessFn?: typeof runProcess;
   readonly preflightFn?: typeof runPreflight;

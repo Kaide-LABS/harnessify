@@ -7,6 +7,8 @@ import { decideParallel, type ParallelDecisionInput } from "./parallel-decision.
 
 const SPEC = [
   "# Phase 1",
+  "## Contract between parts",
+  "Part A exports build(); Part B calls it. Part A owns it.",
   "## Part A (first agent)",
   "Files: src/a.ts, src/a.test.ts",
   "Build A.",
@@ -40,6 +42,11 @@ function refusedReason(input: ParallelDecisionInput): string {
   if (d.parallel) throw new Error("expected a sequential decision");
   return d.reason;
 }
+
+test("a spec with two parts but no contract section is built one after another, with the reason", () => {
+  const reason = refusedReason(passing({ specMd: SPEC.replace(/## Contract between parts\n.*\n/, "") }));
+  assert.match(reason, /Contract between parts/);
+});
 
 test("with every check passing the phase is built in parts, with each part's declared files", () => {
   const d = decideParallel(passing());

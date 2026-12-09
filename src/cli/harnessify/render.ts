@@ -1,4 +1,5 @@
 import type { RunSnapshot } from "./run-store.ts";
+import { renderLiveLine } from "./live-view.ts";
 
 export const SUMMARY_MAX = 160;
 
@@ -24,7 +25,8 @@ export function renderFinalLine(s: RunSnapshot): string {
   return `${word} ${s.runId} | tests: ${v.tests} | typecheck: ${v.typecheck} | review: ${v.reviewVerdict} | folder: ${s.folder}`;
 }
 
-export function renderStatus(s: RunSnapshot): string {
+export function renderStatus(s: RunSnapshot, nowMs: number = Date.now()): string {
+  const running = s.liveTurns === undefined ? [] : ["running turns:", ...s.liveTurns.map((t) => `  ${renderLiveLine(t, nowMs)}`)];
   return [
     `run: ${s.runId}`,
     `status: ${s.status}`,
@@ -34,6 +36,7 @@ export function renderStatus(s: RunSnapshot): string {
     `typecheck: ${s.verification.typecheck}`,
     `review: ${s.verification.reviewVerdict}`,
     `folder: ${s.folder}`,
+    ...running,
   ].join("\n") + "\n";
 }
 

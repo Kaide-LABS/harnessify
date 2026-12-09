@@ -382,10 +382,12 @@ Compared with commit 87e35db. Parallel parts remain off by default (`build.paral
 
 - **Previous behaviour**: the decision counted free builder slots across the pool.
 - **New behaviour**: each part's first builder turn is matched to its provider's slot limit. Two different building providers (neither pinned to the reviewer role, for example by `roles.reviewer`) with one slot each run the two parts in parallel, one part per provider. A builder-plus-reviewer `roles` config on two providers has only one building provider, so the swarm engages only if a pool gives the builder's provider at least 2 concurrent slots (`maxConcurrent` >= 2); otherwise the parts build one after the other and the run says why. Parts that need the same provider with one slot and no pool are built one after another, with a reason.
-- **Justification**: parts that would queue gain nothing from running in parts.
+- **Justification**: parts that would queue gain nothing from running in parts. The swarm is off by default (`build.parallel.enabled`), so a typical builder-plus-reviewer `roles` config does not engage it unless a pool gives the builder's provider two slots.
 - **Opt-out**: not applicable.
 
 The other cases that build one part after another, each with a reason (`src/osa/parallel-decision.ts`, `src/dispatch/part-split.ts`): the setting is off; the gate is not passed for this build; a light run or phase; a phase already started sequentially; the not-independent line; a missing, repeated or refused `Files:` declaration; fewer than two parts; a shared file (manifest, lockfile, `tsconfig*.json`, `runs/`, `.osa/`); overlapping paths; submodules; an unusable worktree root; more parts than `maxParts`; no test-suite gate; a token cap.
+
+The speed benefit is not proven: the benchmark harness in `bench/` has never been run with real providers and no results file is committed (`bench/README.md`, `docs/bench/CAPABILITIES.md`).
 
 Paper estimate and limits (not a behaviour change, so not a numbered entry):
 
@@ -464,7 +466,7 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 ### `tests.runner`: run the per-phase suite on GitHub Actions instead of this machine
 
 - **Previous behaviour**: the baseline run, every per-phase run and the re-run of failed tests always ran the approved test command on the machine running Harnessify.
-- **New behaviour**: a new setting `tests.runner` is `"local"` by default, which is exactly the previous behaviour. Set it to `"github-actions"` and the commit at HEAD is pushed to a new temporary branch `<tests.remote.branchPrefix><run id>-p<phase>` (default `osa-ci/`) on the remote `tests.remote.remote` (default `origin`), the repository's own workflow runs the tests there, the result is read with the `gh` CLI, and the branch is deleted again, also on timeout and cancel. Nothing is pushed to any existing branch and nothing is forced. The baseline run works the same way. A failed phase run is run once more as a whole on a fresh branch name (a remote run cannot be narrowed to the failed tests); a pass on that second run is `flaky`, never a pass, and the re-run is capped at one. If the remote run cannot be read (gh missing or not logged in, remote missing, uncommitted changes, push refused, no workflow triggered, timeout) the tests are reported as unverified with a plain reason, and Harnessify never runs them locally instead. The plan-approval text gains a line saying tests will run on GitHub Actions by pushing branch `<prefix>…` to `<remote>`, and `harnessify doctor` reports whether gh is found and signed in and whether the remote exists. New keys under `tests.remote`: `remote` (default `"origin"`), `branchPrefix` (default `"osa-ci/"`), `workflow` (optional workflow file name), `waitMs` (default 3,600,000, at most 14,400,000) and `pollSeconds` (default 20). `suite-runs.json` entries gain an optional `note`. See `docs/osa/REMOTE_TESTS.md`.
+- **New behaviour**: a new setting `tests.runner` is `"local"` by default, which is exactly the previous behaviour. Set it to `"github-actions"` and the commit at HEAD is pushed to a new temporary branch `<tests.remote.branchPrefix><run id>-p<phase>` (default `osa-ci/`) on the remote `tests.remote.remote` (default `origin`), the repository's own workflow runs the tests there, the result is read with the `gh` CLI, and the branch is deleted again, also on timeout and cancel. Nothing is pushed to any existing branch and nothing is forced. The baseline run works the same way. A failed phase run is run once more as a whole on a fresh branch name (a remote run cannot be narrowed to the failed tests); a pass on that second run is `flaky`, never a pass, and the re-run is capped at one. If the remote run cannot be read (gh missing or not logged in, remote missing, uncommitted changes, push refused, no workflow triggered, timeout) the tests are reported as unverified with a plain reason, and Harnessify never runs them locally instead. The plan-approval text gains a line saying tests will run on GitHub Actions by pushing branch `<prefix>â€¦` to `<remote>`, and `harnessify doctor` reports whether gh is found and signed in and whether the remote exists. New keys under `tests.remote`: `remote` (default `"origin"`), `branchPrefix` (default `"osa-ci/"`), `workflow` (optional workflow file name), `waitMs` (default 3,600,000, at most 14,400,000) and `pollSeconds` (default 20). `suite-runs.json` entries gain an optional `note`. See `docs/osa/REMOTE_TESTS.md`.
 - **Justification**: a busy laptop can hand the slow test suite to CI. It is opt-in because it sends the code under test to a remote, which is an outward-facing action.
 - **Opt-out**: nothing to opt out of by default; remove `tests.runner` or set it to `"local"`.
 
@@ -542,3 +544,81 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **Justification**: one cap over the whole run, as the setting says, and a summary total that matches it.
 - **Cost**: none with the cap unset. With it set, a run can now stop earlier (in the spec stage) than before.
 - **Opt-out**: leave `providers.maxRunTokens` unset (the default); nothing changes.
+
+## Failure output and carrying on from the terminal
+
+### 1. The terminal says how a run ended, and a failed run says what to do next
+
+- **Previous behaviour**: every run that did not finish was printed as `STOPPED (locked, run <id>)`, whatever happened, and an unattended (`--yes`) run printed its plan under the heading `Ready to build?` although nobody was asked. The exit code and the first problem were not named. A build whose tests were unverified was printed as `OK`.
+- **New behaviour**: the last output names one of five end states. `FINISHED OK`; `FINISHED, TESTS NOT VERIFIED` (the suite record shows anything but a pass: not run, inconclusive, flaky or missing; the line says to treat the build as untested); `STOPPED AT THE APPROVAL GATE, nothing was built` (exit 19); `CANCELLED` (exit 22 or 25, with the carry-on command for a build); `FAILED while building` / `at the final check` / `at the <stage> stage`, which prints the exit code, `First problem:` (the first line of the first problem) and `Next:` (`harnessify resume <run-id>` when a build can be carried on, otherwise what to do). `Ready to build?` is now printed only when someone is asked at the gate; an unattended run's plan is headed `Plan (approved automatically by --yes, nothing is asked)`. The JSON report and every exit code are unchanged.
+- **Justification**: a failed build must not read as a lock that stopped, and an untested build must not read as a pass.
+- **Opt-out**: none for the text; `--json` prints the report as before.
+
+### 2. `status` and the run summary agree about the tests
+
+- **Previous behaviour**: `status` and `watch` took the last entry of `suite-runs.json`, baseline included, and showed only `passed`, `failed` or `not recorded`, so a baseline pass (or an earlier phase's pass) could show `tests: passed` while the summary said the tests were unverified.
+- **New behaviour**: only phase entries count (the latest of each phase), and the worst wins: `failed` (failed or timed out), `flaky`, `unverified` (no command, could not start, cancelled, or a baseline only) and only then `passed`. `not recorded` is kept for a run with no suite record. `watch --json` and `status` carry the new words.
+- **Justification**: one reading of the suite record for every surface; only a pass for the phases that ran is shown as a pass.
+- **Opt-out**: none.
+
+### 3. The summary says "auto-accepted" for items a flag accepted
+
+- **Previous behaviour**: risky items accepted by `--yes --accept-risky` were listed as `(you confirmed this risky one)` and defaulted ones as `(you accepted this as-is)`.
+- **New behaviour**: when `--yes` was used they are listed as `(auto-accepted by --yes --accept-risky; nobody confirmed this risky one)` and `(auto-accepted as-is by --yes --accept-risky)`. A person's own confirmation keeps the old wording.
+- **Justification**: the summary must not say a person confirmed what no one saw.
+- **Opt-out**: none.
+
+### 4. `harnessify resume <run-id>` works for a run started from the terminal
+
+- **Previous behaviour**: only a run planned by the MCP tool `osa_plan` had a plan record (`.osa/runs/<id>/plan-request.json`), so `resume` answered "no carry-on for that run yet" for every terminal run.
+- **New behaviour**: the terminal command writes the record when its plan is saved. For a terminal run from before this change, `resume` makes the record from the run's own files, and says so, only when the event log shows a Harnessify run, the plan file is present, parses and still matches the hash locked for the run, and the spec record and saved resume state are present and readable; otherwise it refuses, changing nothing, and names what is missing. The record made this way has `backfilled: true` and an empty prompt (the prompt was never saved). The carry-on itself is the existing one, unchanged: spec hashes, turn ledger, hash attestation, continuity checks and commit-neutrality all still run, and the run must not be running or finished.
+- **Justification**: a failed terminal build could not be rescued from the command line.
+- **Opt-out**: none. The record is a small file under `.osa/`.
+
+## Swarm builds: review a finished part early (opt-in)
+
+### `build.parallel.overlapReview` reviews a part while the other part is still building
+
+- **Previous behaviour**: with `build.parallel.enabled`, the two parts are built at the same time, merged, and then ONE combined review reads everything. The reviewer's seat is idle while the parts build, and the whole review runs after the slower part ends.
+- **New behaviour**: opt-in, default off. With `build.parallel.enabled` and `build.parallel.overlapReview` both `true`, a part that finishes while the other part is still building is reviewed at once by the reviewer seat, in that part's own worktree, as an ordinary reviewer-only run under its own phase run id (same hand-over record, hash attestation, continuity checks and build-turn ledger as any reviewer turn). The early reviewer only reads: a change it makes is undone and the early review counts as not completed. The combined review after the merge and the suite is still run and is still mandatory; its prompt now says which parts were reviewed early, passes on what the early review reported, and demands the integration check (shared interfaces, imports, naming, duplicated or conflicting definitions, the combined tests) and a full review of any part whose early review did not complete. If the reviewer's provider is also building the other part and allows only one turn at a time, no early review is started and the build goes on as before. Events: `part_review_started`, `part_review_done`, `part_review_invalidated`, `overlap_review_skipped` (with the reason); `parts_finished` carries an estimate of the review time that overlapped the other part's build (an estimate, not a measured saving).
+- **Justification**: moves review work off the end of the build without weakening what the combined review checks. Whether it saves wall time is to be measured with real providers; it costs one extra reviewer turn per early review.
+- **Opt-out**: leave `build.parallel.overlapReview` at `false` (the default), or set it to `false`. Nothing changes for a build that does not set it.
+
+## Swarm builds: a contract between parts, a rerun instead of a stop, and a reviewer per part
+
+### The spec of two parts built at once needs a `## Contract between parts` section
+
+- **Previous behaviour**: with `build.parallel.enabled`, a spec could split a phase into Part A and Part B, each with a `Files:` line, and nothing said how the two parts must fit together. Each builder had to guess the names and shapes the other part would use.
+- **New behaviour**: only when `build.parallel.enabled` is `true` and the phase is a full phase. The prompts that write or rewrite a spec (the spec author, the spec merge, the architecture revision and the reviewer's next-phase spec) now require a `## Contract between parts` section. It lists every name, function or class signature, module export, file format, CLI flag or data shape that one part provides and the other uses, and says which part owns it. A split spec without that section is sent back once, like a bad `Files:` line. If it is still missing, the phase is built one part after another, and the run's warning says why. A part's builder is told to build its part as if it were the only builder, against the contract exactly, not to edit the other part's files, and to record a wrong or missing contract in `open_questions` instead of guessing. Single-part specs, light runs and builds with the swarm off are unchanged.
+- **Justification**: two builders cannot talk to each other. A written contract is the only way they can agree on names and shapes. Without one, the parts fail to fit and the combined review has to fix it.
+- **Opt-out**: leave `build.parallel.enabled` at `false` (the default). With the swarm on, a spec that says `Parts are not independent.` is built one part after another and needs no contract.
+
+### A combined review that changes code reruns the suite instead of stopping the run
+
+- **Previous behaviour**: a combined review ran the suite once, before the review. If the reviewer then changed any file (or left uncommitted changes), the run stopped with exit code 26 (`TESTS_NOT_PASSED`) and the message "the combined review does not run them again, so the run stopped". Any reviewer fix stopped a swarm run, even a good one.
+- **New behaviour**: only for a combined review (`build.parallel.enabled`). Uncommitted leftovers are committed, as in a sequential run. The suite then runs again on the new HEAD through the normal acceptance gate (it respects `build.testScope`), and the run fails only if that rerun fails. A reviewer that changed only its own next-phase spec costs no second run. A `combined_review_suite_rerun` event lists the changed paths, so a benchmark can count the reruns.
+- **Justification**: the stop threw away work that was probably fine. The rerun gives the same safety (the phase is never accepted on a result for other code) without losing the run.
+- **Opt-out**: none. A sequential build is unchanged.
+
+### `build.parallel.partReviewers`: one reviewer per builder, and a short seam check (opt-in)
+
+- **Previous behaviour**: after the parts were built and merged, ONE combined review read everything. On small tasks that review took about as long as the build and ran alone, so the swarm saved little time.
+- **New behaviour**: opt-in, default off. With `build.parallel.enabled` and `build.parallel.partReviewers` both `true`, a reviewer starts for each part as soon as its builder finishes, in that part's own worktree. It reviews only that part's declared files against the spec and the contract, may fix them, commits, and runs the part's tests. The reviewers of the two parts run at the same time as each other and as the other part's builder. A reviewer uses a provider other than the part's builder when there is one, and only when it has a free slot beside a running turn. Otherwise that review is skipped, with the reason in a `part_reviewer_skipped` event, and nothing is lost. A change outside the part's declared files is undone and the review does not count. After the merge and the full suite, when every part was reviewed, ONE short reviewer turn checks only the seams: does each part match the contract, do the parts work together, anything that shows up only when combined. It does not re-review the inside of a part. If it changes code, the suite runs again (see above). If any part's review was skipped or did not finish, the full combined review runs instead, told to review that part in full. If `overlapReview` is also set, `partReviewers` is used and the run warns. Events: `part_review_started`, `part_review_done`, `part_review_invalidated`, `part_reviewer_skipped`, `seam_check_started`.
+- **Justification**: moves most of the review work to the time the other part is still being built, so the review at the end is short. Whether it saves wall time or tokens is to be measured with real providers (`bench` has a `--part-reviewers` flag). It adds one reviewer turn per part.
+- **Opt-out**: leave `build.parallel.partReviewers` at `false` (the default), or set it to `false`. Nothing changes for a build that does not set it. `overlapReview` is still available, but `partReviewers` replaces it when both are set.
+
+## Live view of running turns
+
+### Watch and status show what each running agent is doing
+
+- **Previous behaviour**: `watch` and `status` knew only that a turn had started and, much later, that it had finished.
+- **New behaviour**: while a turn runs, Harnessify reads the line-by-line output its provider CLI already streams and keeps a short record of it in `.osa/runs/<id>/live-turns.json` (written at most once a second). `watch` prints one live line per running turn and `status` lists them under `running turns:`; `status --json` gains a `liveTurns` list. The record holds the provider, role, part, time, tool-call count, the last action and a few file paths. It holds no prompts, file contents, command output or secrets. Four new events appear in `events.jsonl`: `turn_activity` (at most every 15 s per turn), `turn_quiet`, `turn_failed` and `turn_retried`. Codex CLI, OpenCode and Antigravity show an action; Kiro CLI and Claude Code show only the generic line (bytes received and time of last output), because their streams are not understood well enough. What a turn returns, and how success or failure is decided, is unchanged. A failure in the monitor is ignored.
+- **Justification**: a turn can run for minutes. People need to see whether it is working, and why a turn failed or was run again, without waiting for it to end.
+- **Opt-out**: none. It only reads data that is already streamed.
+
+### A turn with no output for `monitor.stallSeconds` is marked quiet
+
+- **Previous behaviour**: not applicable.
+- **New behaviour**: a running turn with no provider output for `monitor.stallSeconds` (default 120, 10 to 86400) is marked `quiet` in its live record, and one `turn_quiet` event says `no output for 120 s`. The event is logged once per quiet spell. Harnessify never stops or restarts a turn because of it; the existing stall limit (`providers.turnStallMs`) is separate and unchanged.
+- **Justification**: a silent turn is often normal, but the operator should be able to see it.
+- **Opt-out**: set `monitor.stallSeconds` to a large value.

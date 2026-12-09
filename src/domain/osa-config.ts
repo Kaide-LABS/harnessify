@@ -415,6 +415,20 @@ const BuildParallelConfig = z.strictObject({
    * Absent = no install step runs anywhere. Only this file may set it.
    */
   installCommand: z.array(z.string().min(1)).min(1).optional(),
+  /**
+   * Off by default (absent = off, so a default config is exactly what it was). When true (and `enabled` is true), a part that finishes while another part is still building gets its own review at once, on the
+   * reviewer seat and in the part's own worktree, instead of waiting for the combined review. The combined review still runs and is still mandatory: it
+   * checks how the parts fit together and covers any part whose early review did not finish. A reviewer that would take a slot a builder needs is not used
+   * early; the build then goes on as it does with this off.
+   */
+  overlapReview: z.boolean().optional(),
+  /**
+   * Off by default (absent = off). When true (and `enabled` is true), each part gets its own reviewer as soon as its builder finishes, in the part's own
+   * worktree, on a provider other than the part's builder when there is one. The reviewer reads only that part's declared files against the spec and the
+   * contract between parts, may fix them, and runs the part's tests. After the merge and the suite, ONE short reviewer turn checks only the seams between
+   * the parts. A part whose reviewer could not run gets the full combined review. Supersedes `overlapReview`: with both set, this one is used.
+   */
+  partReviewers: z.boolean().optional(),
 });
 
 const BuildConfig = z.strictObject({
@@ -432,6 +446,12 @@ const BuildConfig = z.strictObject({
   reviewDuringSuite: z.boolean().default(false),
 });
 
+/** Live view of running turns. Observation only: it never stops or restarts a turn. */
+const MonitorConfig = z.strictObject({
+  /** A running turn with no provider output for this many seconds is marked quiet and one `turn_quiet` event is logged. Default 120. */
+  stallSeconds: z.number().int().min(10).max(86_400).default(120),
+});
+
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */
 export const OsaConfig = z
   .strictObject({
@@ -447,6 +467,7 @@ export const OsaConfig = z
     process: ProcessConfig.prefault({}),
     level: LevelConfig.prefault({}),
     build: BuildConfig.prefault({}),
+    monitor: MonitorConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),
     /** Desktop notification when a run ends (harnessify). Accepts any value here; the loader turns a non-boolean into false with a warning. */

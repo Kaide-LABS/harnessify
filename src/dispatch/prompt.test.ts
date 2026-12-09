@@ -1304,3 +1304,15 @@ test("the next phase spec instructions follow the next phase's shape, and a fina
   assert.doesNotMatch(buildArtifactProductionInstructions("DONE.md", true, { parts: 2, requireFiles: true }), /Part A|Files:/);
   assert.equal(reviewerWith({ nextPhaseShape: { parts: 1, requireFiles: false } }).includes("ONE builder turn"), true);
 });
+
+test("parts: a part's builder is told to build against the contract between parts alone, leave the other part's files, and record a wrong contract instead of guessing", () => {
+  for (const position of ["first", "second"] as const) {
+    const out = executorPromptWith({ position, partSplit: true, part: { letter: "B", files: PART_FILES } }, PART_RUN_ID);
+    assert.match(out, /as if you were the only builder/);
+    assert.match(out, /"## Contract between parts" section exactly/);
+    assert.match(out, /Do not edit the other parts' files/);
+    assert.match(out, /do not guess[\s\S]*open_questions/);
+  }
+  const sequential = executorPromptWith({ position: "first", partSplit: true }, undefined);
+  assert.ok(!sequential.includes("Contract between parts"), "a sequential builder prompt is unchanged");
+});
