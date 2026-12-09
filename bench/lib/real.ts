@@ -69,6 +69,8 @@ export interface BenchLayers {
   readonly partReviewers?: boolean;
   /** Both variants: turns each provider may run at once (providers.pool maxConcurrent). Absent or 1 = no pool (one at a time). */
   readonly seats?: number;
+  /** One provider on both seats: the two models (the engine needs two different models for the two seats); also names them in providers.pool. */
+  readonly seatModels?: readonly [string, string];
 }
 
 export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
