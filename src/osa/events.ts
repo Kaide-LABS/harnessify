@@ -92,6 +92,10 @@ export const OSA_EVENT_NAMES = [
   "part_record_repaired",
   "combine_stopped",
   "combined_review_done",
+  "part_review_started",
+  "part_review_done",
+  "part_review_invalidated",
+  "overlap_review_skipped",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

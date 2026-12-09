@@ -13,11 +13,12 @@ import { ExitCode, InternalError, RunCancelledError } from "../domain/errors.ts"
 import type { ProviderId, RunConfig, SecondPass } from "../domain/run.ts";
 import { runCancelScope } from "../util/exec.ts";
 import { MAX_PARTS, type PartLetter, partName, readPartsIndex, upsertPart } from "./parts-index.ts";
-import { runPart, type PartRunInput, type PartRunResult, type PartState } from "./parts-run.ts";
+import { partTurnPlan, runPart, type PartRunInput, type PartRunResult, type PartState } from "./parts-run.ts";
 import { runDispatch, type RunDispatchDeps, type RunResult } from "./run-loop.ts";
 import { createScheduler, type Lease, type ProviderHealth, type Scheduler } from "./scheduler.ts";
 import { readWorktreeRegistry } from "./worktree-registry.ts";
 import type { EventSink } from "../osa/events.ts";
+import { earlyReviewConflict, earlyReviewerProvider, runEarlyReview, type EarlyReviewOutcome } from "./part-early-review.ts";
 
 const MIN_PARTS = 2;
 const CANCEL_MESSAGE = "The run was cancelled: the turn was stopped and nothing further was started for this part.";
@@ -48,6 +49,11 @@ export interface PartsRunInput {
   readonly installTimeoutMs?: number;
   /** `build.parallel.secondPass`, passed to every part (see `PartRunInput.secondPass`). Absent = "when-blocked". */
   readonly secondPass?: SecondPass;
+  /**
+   * `build.parallel.overlapReview`: a part that finishes while another part is still building is reviewed at once (see `runEarlyReview`). Absent or false
+   * = no early review, as before. The outcomes are in `PartsRunResult.earlyReviews`.
+   */
+  readonly overlapReview?: boolean;
 }
 
 export interface PartsRunDeps {
@@ -103,6 +109,14 @@ export interface PartsRunResult {
   /** Plain reasons for the halt, or null when every part is built. */
   readonly reason: string | null;
   readonly tokens: PartsTokenReport;
+  /** `build.parallel.overlapReview` only: what each early review ended as (a skipped one carries its reason). Absent when the setting is off. */
+  readonly earlyReviews?: readonly EarlyReviewOutcome[];
+  /**
+   * `build.parallel.overlapReview` only: an ESTIMATE, in ms, of review time that ran while another part was still building (the part of each early review
+   * that lies before the last other part's end). It is what was moved off the end of the build if the combined review then takes as long as it would have
+   * anyway; it is not a measured saving.
+   */
+  readonly earlyOverlapMs?: number;
 }
 
 function checkInput(input: PartsRunInput): void {
@@ -302,7 +316,63 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
     return { ...second, reason: `${clause(second.reason ?? "no reason was recorded")} (it had already failed once and was run again: ${firstFailure})`, retry };
   };
 
-  const parts = await Promise.all(input.parts.map((part) => runOne(part)));
+  // `build.parallel.overlapReview`: a part built while another is still running is reviewed at once, beside that other part's builder. Every started
+  // review is waited for below, so none outlives the run.
+  const building = new Set<PartLetter>(input.parts.map((p) => p.letter));
+  const finishedAt = new Map<PartLetter, number>();
+  const earlyRuns: Promise<EarlyReviewOutcome>[] = [];
+  const startEarlyReview = async (outcome: PartOutcome, others: readonly PartLetter[]): Promise<EarlyReviewOutcome> => {
+    const skip = async (reason: string): Promise<EarlyReviewOutcome> => {
+      await deps.events?.emit("overlap_review_skipped", { phase: input.phase, part: outcome.name, reason });
+      return { kind: "skipped", letter: outcome.letter, part: outcome.name, reason };
+    };
+    const own = input.parts.find((p) => p.letter === outcome.letter);
+    if (own === undefined || outcome.worktreePath === null) return skip("the part has no worktree");
+    if (signal.aborted) return skip("the run was cancelled");
+    if (inner.capReached()) return skip("the token cap was reached");
+    const secondPass = input.secondPass ?? "when-blocked";
+    const buildingNow = others.flatMap((letter) => partTurnPlan(input.baseConfig, letter, secondPass).filter((slot) => slot.onlyWhenBlocked !== true).map((slot) => slot.provider));
+    const conflict = earlyReviewConflict(earlyReviewerProvider(input.baseConfig), buildingNow, deps.limits);
+    if (conflict !== null) return skip(conflict);
+    return runEarlyReview(
+      {
+        repoDir: input.repoDir,
+        osaRunId: input.osaRunId,
+        phase: input.phase,
+        letter: outcome.letter,
+        name: outcome.name,
+        phaseRunId: own.phaseRunId,
+        worktreePath: outcome.worktreePath,
+        baseSha: input.baseSha,
+        baseConfig: input.baseConfig,
+        otherParts: others.map((l) => partName(input.phase, l)),
+      },
+      { dispatch: (config, extra) => dispatchPart(config, outcome.name, extra), ...(deps.events !== undefined ? { events: deps.events } : {}) },
+    );
+  };
+  const runWithOverlap = async (part: PartsRunPart): Promise<PartOutcome> => {
+    const outcome = await runOne(part);
+    building.delete(part.letter);
+    finishedAt.set(part.letter, Date.now());
+    if (input.overlapReview === true && outcome.state === "built") {
+      const others = [...building];
+      earlyRuns.push(
+        others.length > 0
+          ? startEarlyReview(outcome, others)
+          : Promise.resolve(deps.events?.emit("overlap_review_skipped", { phase: input.phase, part: outcome.name, reason: "no other part was still building" })).then(
+              (): EarlyReviewOutcome => ({ kind: "skipped", letter: outcome.letter, part: outcome.name, reason: "no other part was still building" }),
+            ),
+      );
+    }
+    return outcome;
+  };
+  const parts = await Promise.all(input.parts.map((part) => runWithOverlap(part)));
+  const earlyReviews = input.overlapReview === true ? await Promise.all(earlyRuns) : undefined;
+  const earlyOverlapMs = earlyReviews?.reduce((sum, e) => {
+    if (e.kind !== "done") return sum;
+    const lastOther = Math.max(0, ...[...finishedAt].filter(([letter]) => letter !== e.letter).map(([, at]) => at));
+    return sum + Math.max(0, Math.min(e.endedAt, lastOther) - e.startedAt);
+  }, 0);
   const cap = deps.maxRunTokens ?? null;
   const capReached = inner.capReached();
   const tokens: PartsTokenReport = {
@@ -346,5 +416,7 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
     resumable: halted && failed.length === 0,
     reason: reasons.length > 0 ? reasons.join(" ") : null,
     tokens,
+    ...(earlyReviews !== undefined ? { earlyReviews } : {}),
+    ...(earlyOverlapMs !== undefined ? { earlyOverlapMs } : {}),
   };
 }

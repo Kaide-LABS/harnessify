@@ -415,6 +415,13 @@ const BuildParallelConfig = z.strictObject({
    * Absent = no install step runs anywhere. Only this file may set it.
    */
   installCommand: z.array(z.string().min(1)).min(1).optional(),
+  /**
+   * Off by default (absent = off, so a default config is exactly what it was). When true (and `enabled` is true), a part that finishes while another part is still building gets its own review at once, on the
+   * reviewer seat and in the part's own worktree, instead of waiting for the combined review. The combined review still runs and is still mandatory: it
+   * checks how the parts fit together and covers any part whose early review did not finish. A reviewer that would take a slot a builder needs is not used
+   * early; the build then goes on as it does with this off.
+   */
+  overlapReview: z.boolean().optional(),
 });
 
 const BuildConfig = z.strictObject({

@@ -2286,6 +2286,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         limits,
         fallback: config.providers.fallback,
         secondPass: config.build.parallel.secondPass,
+        ...(config.build.parallel.overlapReview ? { overlapReview: true } : {}),
         ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
         partDeps,
         review: { suiteGate, dispatchDeps: reviewDeps },

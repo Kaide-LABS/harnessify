@@ -742,6 +742,13 @@ export interface BuildReviewerPromptParams {
   readonly suiteResult?: SuiteReview;
   /** True for the combined review of SW5's parts (`reviewer_only`): the diff is the combined work of several parts. Absent or false is the default prompt. */
   readonly combinedWork?: boolean;
+  /**
+   * `build.parallel.overlapReview`: this is the early review of ONE part, run while another part is still building. Set = the letter of that part: the
+   * reviewer reads this part's diff only, changes no file, and writes no next-phase spec. Absent = a normal review.
+   */
+  readonly partReviewLetter?: string;
+  /** `build.parallel.overlapReview`, combined review only: which parts were reviewed early, and what this review must still cover. Absent = nothing is added. */
+  readonly combinedReviewNote?: string;
   /** How the phase under review was assigned. Omitted = the prompt does not say. */
   readonly assignment?: ReviewedAssignment;
   /** The shape of the NEXT phase, whose spec this turn writes. Omitted = two parts, no `Files:` requirement. */
@@ -773,6 +780,16 @@ function assignmentParagraph(a: ReviewedAssignment, combined: boolean): string {
 
 const COMBINED_WORK_PARAGRAPH =
   "This review covers the COMBINED work of several parts of this phase, built in their own worktrees and merged: the diff below runs from the base commit to the merge commit, and it is one change to judge as a whole, not one builder's work.";
+
+/** Told to the reviewer of one part's early review (`build.parallel.overlapReview`). Its findings go to the combined review, which does the fixing. */
+export function partReviewParagraph(letter: string): string {
+  return [
+    `EARLY REVIEW OF PART ${letter}: this part was built in its own worktree while another part is still being built. The diff below is this part's work only.`,
+    "Review this part's own work against its section of the spec: correctness, the part's own tests, safety, and anything the spec asked for in this part.",
+    `Do NOT change, add or delete any file in this worktree: report what you find instead. Every turn must end in a commit, so make exactly one empty commit (git commit --allow-empty -m "early review of part ${letter}") and nothing else. Put each problem in the hand-over record's open_questions, one per entry, naming the file and what is wrong; put the verdict in work_done. If a problem blocks the part, report status "blocked" and say why in work_done.`,
+    "Do NOT write the next phase's spec in this turn: a later combined review does that. Do not try to judge how this part fits with the other part; that integration check is done later, on the merged work.",
+  ].join("\n");
+}
 
 /**
  * Concatenates: `getRole("reviewer").profileSummary` + (`roleTaskInstructions`, when supplied --
@@ -860,10 +877,11 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
       contextRepoRelPath: params.contextRepoRelPath,
       ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
     }),
-    buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase, params.nextPhaseShape),
-    ...(params.assignment !== undefined ? [assignmentParagraph(params.assignment, params.combinedWork === true)] : []),
+    ...(params.partReviewLetter === undefined ? [buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase, params.nextPhaseShape)] : [partReviewParagraph(params.partReviewLetter)]),
+    ...(params.assignment !== undefined && params.partReviewLetter === undefined ? [assignmentParagraph(params.assignment, params.combinedWork === true)] : []),
     buildHandoffContext(params.priorRecord),
     ...(params.combinedWork === true ? [COMBINED_WORK_PARAGRAPH] : []),
+    ...(params.combinedReviewNote !== undefined ? [params.combinedReviewNote] : []),
     `Diff under review (${params.specRepoRelPath}'s executor turns):\n${truncateDiff(params.diff)}`,
   );
   if (params.suiteResult !== undefined) {
