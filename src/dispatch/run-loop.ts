@@ -64,6 +64,7 @@ import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, sp
 import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
+import { firstLine, liveEmit } from "./live-turn.ts";
 import { runTurn } from "./turn.ts";
 import { TokenAccountant } from "../osa/tokens.ts";
 
@@ -840,7 +841,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
         throw capErr;
       }
     }
-    result = await runTurn(sessionReq, turnDeps);
+    result = await runTurn(sessionReq, input.partName !== undefined ? { ...turnDeps, livePart: input.partName } : turnDeps);
   } catch (err) {
     try {
       // A turn refused after its slot was granted never ran: it is `stopped` with no session, so a resume starts it in a new one.
@@ -872,6 +873,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const rejectedWithoutWork = !result.outcome.ok && retryableRefusal && (await rejectedSessionMadeNoWork(config.repo_dir, headBefore, fingerprintBefore, result.outcome.failure));
   // An ok outcome whose record says blocked/halted is a failed attempt with no error object; its record status names it.
   const failureKind = completed ? null : rejectedWithoutWork ? "session_rejected" : result.outcome.ok ? (result.record?.status ?? null) : failureKindOf(result.outcome.failure);
+  if (!completed) liveEmit("turn_failed", { turn_index: turnIndex, role: slot.archetype, provider: slot.provider, reason: failureKind ?? "unknown", error: firstLine(result.outcome.failure?.message ?? `the turn's record said ${failureKind ?? "not completed"}`) });
   await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
     ...entry,
     state: finishedTurnState(failureKind, completed),
@@ -1711,6 +1713,7 @@ async function runTurnLoop(
       await resetSoft(config.repo_dir, rewindTarget);
       turnIndex = attemptCounter;
       attemptCounter += 1;
+      liveEmit("turn_retried", { turn_index: turnIndex, slot_index: slotIndex, role: slot.archetype, provider: slot.provider, attempt: turnIndex - firstTurnIndex + 1, reason: "network" });
       ({ result } = await attempt(turnIndex, buildNetworkRetryNote()));
       warnings.push(...result.chatLogWarnings);
     }
@@ -1733,6 +1736,7 @@ async function runTurnLoop(
       turnIndex = attemptCounter;
       attemptCounter += 1;
       retriedForMissingHandoff = true;
+      liveEmit("turn_retried", { turn_index: turnIndex, slot_index: slotIndex, role: slot.archetype, provider: slot.provider, attempt: turnIndex - firstTurnIndex + 1, reason: invalidRecord ? "invalid_handoff" : "missing_handoff" });
       // An invalid record is repaired in the agent's own session when the provider can re-open one (it still has the work in mind); a provider that
       // refuses the id without doing anything gets the same ask in a new session.
       const repairSession = invalidRecord && sentReq.session !== undefined ? sentReq.session : undefined;
@@ -1766,6 +1770,7 @@ async function runTurnLoop(
       turnIndex = attemptCounter;
       attemptCounter += 1;
       await resetSoft(config.repo_dir, rewindTarget);
+      liveEmit("turn_retried", { turn_index: turnIndex, slot_index: slotIndex, role: slot.archetype, provider: backup, attempt: turnIndex - firstTurnIndex + 1, reason: `fallback from ${failedProvider} (${failedKind ?? "unknown"})` });
       ({ result } = await attempt(turnIndex, joinNotes(slotNote, takeover)));
       warnings.push(...result.chatLogWarnings);
       warnings.push(

@@ -446,6 +446,12 @@ const BuildConfig = z.strictObject({
   reviewDuringSuite: z.boolean().default(false),
 });
 
+/** Live view of running turns. Observation only: it never stops or restarts a turn. */
+const MonitorConfig = z.strictObject({
+  /** A running turn with no provider output for this many seconds is marked quiet and one `turn_quiet` event is logged. Default 120. */
+  stallSeconds: z.number().int().min(10).max(86_400).default(120),
+});
+
 /** The full OSA project configuration. Every key defaults, so `{}` is a valid config. */
 export const OsaConfig = z
   .strictObject({
@@ -461,6 +467,7 @@ export const OsaConfig = z
     process: ProcessConfig.prefault({}),
     level: LevelConfig.prefault({}),
     build: BuildConfig.prefault({}),
+    monitor: MonitorConfig.prefault({}),
     /** Per-role provider + model assignments; expanded into the keys above by {@link applyRoles}. */
     roles: RolesConfig.optional(),
     /** Desktop notification when a run ends (harnessify). Accepts any value here; the loader turns a non-boolean into false with a warning. */

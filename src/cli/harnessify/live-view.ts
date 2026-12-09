@@ -1,0 +1,139 @@
+// The live view of running turns for `harnessify watch` and `status`: reads the small file the turn monitor writes (src/dispatch/live-turn.ts) and
+// shows one line per running turn, e.g. `Part A | kiro-cli | builder | 42s | editing src/lru.js | 3 tool calls`. Read-only; a missing or unreadable
+// file just means there is nothing to show.
+
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+/** Same name as `LIVE_TURNS_FILE` in src/dispatch/live-turn.ts (kept here so the CLI reader has no dependency on the dispatch code). */
+const LIVE_FILE = "live-turns.json";
+const MAX_TURNS = 50;
+
+/** One running turn as read from the live file. */
+export interface LiveTurnView {
+  turn_id: string;
+  role: string;
+  part: string | null;
+  provider: string;
+  started_at: string;
+  last_activity_at: string;
+  tool_calls: number;
+  last_action: string | null;
+  files_touched: string[];
+  bytes_received: number;
+  quiet: boolean;
+  last_event: string | null;
+}
+
+function str(v: unknown, fallback: string): string {
+  return typeof v === "string" ? v.slice(0, 200) : fallback;
+}
+function num(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+/** The running turns recorded in a run folder; `[]` when there is no file or it does not parse. Never throws. */
+export async function readLiveTurns(folder: string): Promise<LiveTurnView[]> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(join(folder, LIVE_FILE), "utf8"));
+    const turns = typeof parsed === "object" && parsed !== null ? (parsed as { turns?: unknown }).turns : undefined;
+    if (!Array.isArray(turns)) return [];
+    const out: LiveTurnView[] = [];
+    for (const t of turns.slice(0, MAX_TURNS)) {
+      if (typeof t !== "object" || t === null) continue;
+      const o = t as Record<string, unknown>;
+      out.push({
+        turn_id: str(o["turn_id"], "?"),
+        role: str(o["role"], "turn"),
+        part: typeof o["part"] === "string" ? o["part"].slice(0, 40) : null,
+        provider: str(o["provider"], "?"),
+        started_at: str(o["started_at"], ""),
+        last_activity_at: str(o["last_activity_at"], ""),
+        tool_calls: num(o["tool_calls"]),
+        last_action: typeof o["last_action"] === "string" ? o["last_action"] : null,
+        files_touched: Array.isArray(o["files_touched"]) ? o["files_touched"].filter((f): f is string => typeof f === "string").slice(0, 20) : [],
+        bytes_received: num(o["bytes_received"]),
+        quiet: o["quiet"] === true,
+        last_event: typeof o["last_event"] === "string" ? o["last_event"] : null,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function secondsSince(iso: string, nowMs: number): number {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? 0 : Math.max(0, Math.round((nowMs - at) / 1000));
+}
+
+/** `42s`, `3m 05s`. */
+export function formatElapsed(seconds: number): string {
+  if (seconds < 60) return `${String(seconds)}s`;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m)}m ${String(s).padStart(2, "0")}s`;
+}
+
+/** The part of a line that does not change with the clock, so a plain (non-terminal) watch prints a line again only when something real changed. */
+export function liveLineKey(t: LiveTurnView): string {
+  return [t.part ?? "", t.provider, t.role, t.last_action ?? "", String(t.tool_calls), t.last_event ?? "", t.bytes_received > 0 ? "out" : "", t.quiet ? "quiet" : ""].join("\u0001");
+}
+
+/** One line for one running turn. `nowMs` is the clock the elapsed time and the quiet wording are read from. */
+export function renderLiveLine(t: LiveTurnView, nowMs: number): string {
+  const parts: string[] = [];
+  if (t.part !== null) parts.push(`Part ${t.part}`);
+  parts.push(t.provider, t.role, formatElapsed(secondsSince(t.started_at, nowMs)));
+  if (t.last_action !== null) {
+    parts.push(t.last_action, `${String(t.tool_calls)} tool call${t.tool_calls === 1 ? "" : "s"}`);
+  } else if (t.last_event !== null) {
+    parts.push(`activity seen (${t.last_event})`);
+  } else if (t.bytes_received > 0) {
+    parts.push(`output received (${String(t.bytes_received)} bytes)`);
+  } else {
+    parts.push("no output yet");
+  }
+  if (t.quiet) parts.push(`no output for ${String(secondsSince(t.last_activity_at, nowMs))} s`);
+  return parts.join(" | ");
+}
+
+/**
+ * Prints the live lines of `watch`. On a terminal the block of lines is redrawn in place; otherwise a line is appended only when its content
+ * changed (not merely its elapsed time), so a log stays short.
+ */
+export class LiveWatchPrinter {
+  private readonly tty: boolean;
+  private drawn = 0;
+  private readonly lastKey = new Map<string, string>();
+
+  constructor(tty: boolean) {
+    this.tty = tty;
+  }
+
+  /** Removes the drawn block (terminal only), so an event line can be printed above it. */
+  clear(write: (s: string) => void): void {
+    if (this.tty && this.drawn > 0) write(`\x1b[${String(this.drawn)}A\x1b[0J`);
+    this.drawn = 0;
+  }
+
+  /** Shows the current turns. `last` is the final call: a terminal block is left cleared. */
+  update(turns: readonly LiveTurnView[], nowMs: number, write: (s: string) => void): void {
+    if (this.tty) {
+      this.clear(write);
+      for (const t of turns) write(`${renderLiveLine(t, nowMs)}\n`);
+      this.drawn = turns.length;
+      return;
+    }
+    const seen = new Set<string>();
+    for (const t of turns) {
+      seen.add(t.turn_id);
+      const key = liveLineKey(t);
+      if (this.lastKey.get(t.turn_id) === key) continue;
+      this.lastKey.set(t.turn_id, key);
+      write(`${renderLiveLine(t, nowMs)}\n`);
+    }
+    for (const id of [...this.lastKey.keys()]) if (!seen.has(id)) this.lastKey.delete(id);
+  }
+}

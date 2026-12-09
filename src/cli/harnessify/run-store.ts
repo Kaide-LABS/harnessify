@@ -11,6 +11,8 @@
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isValidRunId } from "./route.ts";
+import { readLiveTurns } from "./live-view.ts";
+import type { LiveTurnView } from "./live-view.ts";
 
 export type RunStatus = "running" | "completed" | "failed" | "cancelled";
 export type CheckState = "passed" | "failed" | "flaky" | "unverified" | "not recorded";
@@ -29,6 +31,8 @@ export interface RunSnapshot {
   eventCount: number;
   lastEventType: string | null;
   verification: VerificationView;
+  /** Present only while the run is running and some turn is live: the running turns (see live-view.ts). */
+  liveTurns?: LiveTurnView[];
 }
 
 export const EVENT_LOG = "events.jsonl";
@@ -206,7 +210,9 @@ export async function readRunSnapshot(runsDir: string, runId: string): Promise<R
   const verdict = review?.["level"];
   const events = countEvents(await readText(eventLogPath(folder)));
   const reportStage = report?.["stage"];
+  const liveTurns = status === "running" ? await readLiveTurns(folder) : [];
   return {
+    ...(liveTurns.length > 0 ? { liveTurns } : {}),
     runId,
     folder,
     status,
