@@ -328,6 +328,14 @@ test("real mode leaves research and the pre-mortem off by default (the swarm is 
   assert.deepEqual({ ...realConfig("sequential", providers), build: dflt.build }, { ...dflt, build: dflt.build }, "the two variants still differ only in build.parallel.enabled");
 });
 
+test("--part-reviewers sets build.parallel.partReviewers for the swarm variant only", () => {
+  const providers = ["claude-code", "codex-cli"] as const;
+  assert.equal(realConfig("swarm", providers, { research: false, premortem: false, partReviewers: true }).build.parallel.partReviewers, true);
+  assert.equal(realConfig("sequential", providers, { research: false, premortem: false, partReviewers: true }).build.parallel.partReviewers, undefined);
+  assert.equal(realConfig("swarm", providers).build.parallel.partReviewers, undefined, "off unless asked for");
+  assert.equal(realConfig("swarm", providers, { research: false, premortem: false, overlapReview: true }).build.parallel.partReviewers, undefined);
+});
+
 test("a failed real run reports the error recorded in cli-result.json, and null when there is none", async () => {
   const dir = await mkdtemp(join(tmpdir(), "osa-bench-cause-"));
   try {
@@ -338,6 +346,14 @@ test("a failed real run reports the error recorded in cli-result.json, and null 
     assert.equal(await cliResultError(dir), null, "a record with no error");
     await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: null, error: "Invalid input: expected object, received undefined at halt\nmore", cancelled: false }), "utf8");
     assert.equal(await cliResultError(dir), "Invalid input: expected object, received undefined at halt", "first line of the recorded error");
+    // The report's problems beat a top-level error that is only a provider warning.
+    const warning = "Kiro pricing: credits are not tokens";
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: { ok: false, problems: ["", "The reviewer changed src/tokenize.js after the tests ran.\nmore"] }, error: warning, cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), "The reviewer changed src/tokenize.js after the tests ran.", "first line of the report's first problem");
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: { ok: false, problems: [], build: { problems: ["Part p1-b failed: x"] } }, error: warning, cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), "Part p1-b failed: x", "the build report's problems are the second choice");
+    await writeFile(join(run, "cli-result.json"), JSON.stringify({ finished_at: "2026-01-01T00:00:00Z", report: { ok: false, problems: [] }, error: warning, cancelled: false }), "utf8");
+    assert.equal(await cliResultError(dir), warning, "with no problems the recorded error is still used");
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }

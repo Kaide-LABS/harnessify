@@ -28,6 +28,7 @@ const { values: v } = parseArgs({
     research: { type: "boolean", default: false },
     premortem: { type: "boolean", default: false },
     "overlap-review": { type: "boolean", default: false },
+    "part-reviewers": { type: "boolean", default: false },
   },
 });
 
@@ -77,7 +78,7 @@ const rows = await runBench({
   fakeProfile: profile,
   providers,
   timeoutMs: Number(v["timeout-min"]) * 60_000,
-  layers: { research: v.research, premortem: v.premortem, overlapReview: v["overlap-review"] },
+  layers: { research: v.research, premortem: v.premortem, overlapReview: v["overlap-review"], partReviewers: v["part-reviewers"] },
   onProgress: (l) => process.stderr.write(`running ${l}\n`),
 });
 const notes =

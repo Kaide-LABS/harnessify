@@ -29,13 +29,28 @@ export interface BenchOptions {
   readonly onProgress?: (line: string) => void;
 }
 
-/** The real cause of a failed real-mode run: the error recorded in the run folder's cli-result.json, or null when there is none to read. */
+/** The first line of the first non-empty string in `list`, cut to 300 characters, or null. */
+function firstProblem(list: unknown): string | null {
+  if (!Array.isArray(list)) return null;
+  for (const item of list) {
+    if (typeof item === "string" && item.trim() !== "") return item.trim().split("\n")[0]?.slice(0, 300) ?? null;
+  }
+  return null;
+}
+
+/**
+ * The real cause of a failed real-mode run, from the run folder's cli-result.json, or null when there is none to read. The first line of the report's
+ * `problems` (or of the build report's) comes first, because that is why the run stopped; the top-level `error` and stderr often hold only a provider
+ * warning (a Kiro pricing note, for one) that says nothing about the failure.
+ */
 export async function cliResultError(repoDir: string): Promise<string | null> {
   try {
     const runsDir = join(repoDir, ".osa", "runs");
     for (const id of (await readdir(runsDir)).sort().reverse()) {
       try {
-        const rec = JSON.parse(await readFile(join(runsDir, id, "cli-result.json"), "utf8")) as { error?: unknown };
+        const rec = JSON.parse(await readFile(join(runsDir, id, "cli-result.json"), "utf8")) as { error?: unknown; report?: { problems?: unknown; build?: { problems?: unknown } | null } | null };
+        const problem = firstProblem(rec.report?.problems) ?? firstProblem(rec.report?.build?.problems);
+        if (problem !== null) return problem;
         if (typeof rec.error === "string" && rec.error.trim() !== "") return rec.error.trim().split("\n")[0]?.slice(0, 300) ?? null;
       } catch {
         continue;
