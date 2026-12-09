@@ -37,6 +37,52 @@ export function partsOverlapped(record: MeasurementRecord): boolean {
   return false;
 }
 
+/** True when two time spans (ms) from different parts were in flight at the same moment. Pure. */
+export function spansOverlap(spans: readonly { readonly part: string; readonly from: number; readonly to: number }[]): boolean {
+  for (let i = 0; i < spans.length; i++) {
+    for (let j = i + 1; j < spans.length; j++) {
+      const a = spans[i];
+      const b = spans[j];
+      if (a !== undefined && b !== undefined && a.part !== b.part && a.from < b.to && b.from < a.to) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The executor turns of each build part, from the part hand-over records under `parts/<part>/handoff/`. A part's turns are not in the
+ * measurement record's turn list (that holds the combined review), so overlap has to be read from these. Unreadable files are skipped.
+ */
+export async function partSpans(runDir: string): Promise<{ readonly part: string; readonly from: number; readonly to: number }[]> {
+  const out: { part: string; from: number; to: number }[] = [];
+  let parts: string[];
+  try {
+    parts = await readdir(join(runDir, "parts"));
+  } catch {
+    return out;
+  }
+  for (const part of parts) {
+    let files: string[];
+    try {
+      files = (await readdir(join(runDir, "parts", part, "handoff"), { recursive: true })).map(String).filter((f) => f.endsWith(".json"));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      try {
+        const rec = JSON.parse(await readFile(join(runDir, "parts", part, "handoff", f), "utf8")) as { role?: unknown; started_at?: unknown; completed_at?: unknown };
+        if (rec.role !== "executor" || typeof rec.started_at !== "string" || typeof rec.completed_at !== "string") continue;
+        const from = Date.parse(rec.started_at);
+        const to = Date.parse(rec.completed_at);
+        if (Number.isFinite(from) && Number.isFinite(to)) out.push({ part, from, to });
+      } catch {
+        /* not a hand-over record */
+      }
+    }
+  }
+  return out;
+}
+
 export function measureRecord(record: MeasurementRecord): Measured {
   const build = record.stages.find((s) => s.stage === "build");
   const starts = record.stages.map((s) => Date.parse(s.started_at)).filter(Number.isFinite);
@@ -105,5 +151,7 @@ export async function collectRun(repoDir: string): Promise<{ measured: Measured;
   } catch {
     /* no events: tokens unknown */
   }
-  return { measured: measureRecord(parsed.data), tokens: tokensFromEvents(events) };
+  const measured = measureRecord(parsed.data);
+  const engaged = measured.parallel_engaged || spansOverlap(await partSpans(join(runsDir, best.id)));
+  return { measured: { ...measured, parallel_engaged: engaged }, tokens: tokensFromEvents(events) };
 }
