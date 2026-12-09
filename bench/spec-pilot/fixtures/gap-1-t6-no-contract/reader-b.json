@@ -1,0 +1,3 @@
+{"items":[
+ {"name":"render(doc)","shape":"takes {kind:\"document\", blocks:[...]}"},
+ {"name":"h1 block","shape":"{kind:\"h1\", text}"}]}

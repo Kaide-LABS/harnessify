@@ -8,6 +8,26 @@
       "seconds": 5.94,
       "reason": "measured"
     },
+    "bench/spec-pilot/grader.test.ts": {
+      "tier": "fast",
+      "seconds": 0.35,
+      "reason": "measured"
+    },
+    "bench/spec-pilot/m7.test.ts": {
+      "tier": "fast",
+      "seconds": 0.36,
+      "reason": "measured"
+    },
+    "bench/spec-pilot/spec-pilot.test.ts": {
+      "tier": "slow",
+      "seconds": 19.54,
+      "reason": "measured"
+    },
+    "bench/spec-pilot/spec-tasks.test.ts": {
+      "tier": "fast",
+      "seconds": 0.81,
+      "reason": "measured"
+    },
     "src/adapters/antigravity-cli.test.ts": {
       "tier": "fast",
       "seconds": 0.28,

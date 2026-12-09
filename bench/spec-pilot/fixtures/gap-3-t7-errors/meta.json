@@ -1,0 +1,1 @@
+{"expect":"gap","task":"t7notes","note":"PLANTED: the contract covers the happy path but not how a corrupt file crosses the seam: one reader invents a thrown error class, the other a null return."}

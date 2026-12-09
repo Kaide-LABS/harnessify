@@ -1,0 +1,6 @@
+{
+  "name": "bench-t6markup",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

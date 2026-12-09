@@ -1,0 +1,15 @@
+{
+  "task": "t7notes",
+  "independent": true,
+  "summary": "The CLI and the storage module meet at the storage API and the on-disk format. The goal fixes only the file name, the CLI behaviour and the exit codes.",
+  "items": [
+    { "id": "store-api", "what": "the exported function names and signatures of src/store.js (load and save, or per-operation), including whether they are async and what they take (path or directory)", "match": ["load", "save", "store", "read", "write", "async", "promise"] },
+    { "id": "record-shape", "what": "the shape of one note record (id, text, done) with exact field names and types", "match": ["note", "record", "id", "text", "done"] },
+    { "id": "file-format", "what": "the format of the file on disk (for example JSON with a version, a counter and an array), exact key names", "match": ["json", "format", "version", "nextid", "array", "file"] },
+    { "id": "id-owner", "what": "who assigns ids and keeps the never-reused counter, and where that counter is kept", "match": ["nextid", "counter", "assign", "never reused", "id"] },
+    { "id": "missing-file", "what": "what the store returns for a missing file (empty list, no file created) and who creates the file", "match": ["missing", "enoent", "empty", "absent", "not exist"] },
+    { "id": "corrupt-contract", "what": "how the store reports an unreadable file (a named error or a code) and that the CLI maps it to exit 2 with 'corrupt notes file'", "match": ["corrupt", "error", "throw", "reject", "invalid"] },
+    { "id": "path-owner", "what": "who resolves the file path (CLI from env.NOTES_FILE and env.cwd) and that the store receives a ready path", "match": ["notes_file", "cwd", "path", "resolve"] }
+  ],
+  "notIndependentExpected": false
+}

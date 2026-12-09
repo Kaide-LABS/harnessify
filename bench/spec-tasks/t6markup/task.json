@@ -1,0 +1,10 @@
+{
+  "id": "t6markup",
+  "title": "Markup parser and HTML renderer (seam: the tree between them)",
+  "goal": "Build a small dependency-free ES-module library (Node 22, node:test, no build step) for a tiny markup language, as two separate parts that do not import each other. Part A is the parser: src/parse.js exports parse(text), which reads the markup and returns a structured document. Part B is the renderer: src/render.js exports render(doc), which takes what parse returned and returns an HTML string, so render(parse(text)) is the whole pipeline. The markup: a line that starts with '# ', '## ' or '### ' is a heading of level 1, 2 or 3; lines separated by a blank line form paragraphs (the lines of one paragraph are joined with a single space); consecutive lines that start with '- ' form one bullet list; inside any heading, paragraph or list item, *word* is emphasis, **word** is strong, `code` is inline code and [label](url) is a link. A marker that is never closed stays as literal text, and parse never throws. The HTML: headings become <h1> to <h3>, paragraphs <p>, lists <ul> with one <li> per item, emphasis <em>, strong <strong>, inline code <code>, links <a href=\"url\">label</a>; the characters & < > and \" in text and in the url are escaped as &amp; &lt; &gt; &quot;, and no other markup is ever produced. Part A's tests go in test/parse.test.js and Part B's in test/render.test.js.",
+  "parts": [
+    { "name": "A", "files": ["src/parse.js", "test/parse.test.js"] },
+    { "name": "B", "files": ["src/render.js", "test/render.test.js"] }
+  ],
+  "estimate": { "sequentialTokens": 180000 }
+}

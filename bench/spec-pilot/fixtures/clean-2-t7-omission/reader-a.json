@@ -1,0 +1,6 @@
+{"items":[
+ {"name":"loadNotes(path)","shape":"Promise<{nextId:number, notes:{id,text,done}[]}>"},
+ {"name":"saveNotes(path, state)","shape":"Promise<void>"},
+ {"name":"File format","shape":"JSON {version:1, nextId, notes:[{id,text,done}]}"},
+ {"name":"CorruptNotesFileError","shape":"thrown by loadNotes for an unreadable file"},
+ {"name":"path","shape":"a ready file path given by the CLI"}]}

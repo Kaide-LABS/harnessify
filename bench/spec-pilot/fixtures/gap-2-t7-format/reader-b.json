@@ -1,0 +1,4 @@
+{"items":[
+ {"name":"loadNotes(path)","shape":"Promise<{id,text,done}[]>"},
+ {"name":"saveNotes(path, notes)","shape":"Promise<void>, notes is {id,text,done}[]"},
+ {"name":"Notes file","shape":"JSON array of {id,text,done}"}]}

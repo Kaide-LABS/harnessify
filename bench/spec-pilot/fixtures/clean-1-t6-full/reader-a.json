@@ -1,0 +1,20 @@
+{
+ "items": [
+  {
+   "name": "parse(text)",
+   "shape": "returns {type:\"doc\", children: Block[]}"
+  },
+  {
+   "name": "Block",
+   "shape": "{type:\"heading\", level:1|2|3, children:Inline[]} | {type:\"paragraph\", children:Inline[]} | {type:\"list\", items:Inline[][]}"
+  },
+  {
+   "name": "Inline",
+   "shape": "{type:\"text\", value} | {type:\"em\"|\"strong\", children:Inline[]} | {type:\"code\", value} | {type:\"link\", href, children:Inline[]}"
+  },
+  {
+   "name": "Escaping",
+   "shape": "text raw in the tree; render escapes"
+  }
+ ]
+}

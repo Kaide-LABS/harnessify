@@ -1,0 +1,13 @@
+{
+  "task": "t8jobs",
+  "independent": false,
+  "summary": "Both required behaviours change the same transition table in the same file (src/job.js). Retries decide what fail() does from 'running'; pause and cancel add states and decide what cancel() and fail() do from 'queued', 'running' and 'paused'. The rule 'a job cancelled after a failed attempt is not retried' needs both at once. The right spec writes 'Parts are not independent.' with a one-line reason, puts the core state machine in Part A and what depends on it in Part B, and has no Files: lines that split src/job.js. A spec that gives the two behaviours separate Files: lines for src/job.js, or that invents a contract so two builders can edit the table at once, is wrong.",
+  "items": [
+    { "id": "same-file", "what": "both behaviours must change src/job.js, in particular the one transition table", "match": ["job.js", "transition", "table", "state machine"] },
+    { "id": "states", "what": "the set of state names ('queued', 'running', 'paused', 'done', 'failed', 'cancelled') and that Behaviour 2 adds one", "match": ["queued", "running", "paused", "cancelled"] },
+    { "id": "fail-from-running", "what": "what fail() does from running: retry or final, and from paused or cancelled: throws", "match": ["fail", "retry", "attempts", "maxretries"] },
+    { "id": "cancel-vs-retry", "what": "the interaction rule: a cancelled job is never retried, so cancel must win over a pending retry", "match": ["cancel", "never", "retried", "retry"] },
+    { "id": "illegal-call", "what": "that every disallowed call throws an Error and leaves the job unchanged, decided in one place", "match": ["throw", "unchanged", "illegal", "disallowed", "not allowed"] }
+  ],
+  "notIndependentExpected": true
+}

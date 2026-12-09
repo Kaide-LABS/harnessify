@@ -1,0 +1,5 @@
+{"items":[
+ {"name":"loadNotes(path)","shape":"Promise<{nextId, notes}>"},
+ {"name":"saveNotes(path, state)","shape":"Promise<void>"},
+ {"name":"File format","shape":"JSON {version:1, nextId, notes}"},
+ {"name":"loadNotes returns null","shape":"null when the file is corrupt"}]}

@@ -1,0 +1,10 @@
+{
+  "id": "t8jobs",
+  "title": "Job state machine with retries and pause/cancel (right answer: not independent)",
+  "goal": "Build a small dependency-free ES-module library (Node 22, node:test, no build step): one state machine for a background job, in src/job.js, which exports class Job. new Job({ maxRetries }) starts in state 'queued' with attempts 0 (maxRetries is an integer of at least 0, default 0; anything else throws a RangeError). The state property is one of 'queued', 'running', 'paused', 'done', 'failed' or 'cancelled'. start() moves queued to running and adds 1 to attempts; complete() moves running to done. The work is split in two required behaviours. Behaviour 1, retries: fail() on a running job moves it back to 'queued' while attempts is at most maxRetries (so the job may run maxRetries + 1 times in all), and to 'failed' after that. Behaviour 2, pause and cancel: pause() moves running to paused; resume() moves paused to running without adding to attempts; cancel() moves queued, running or paused to 'cancelled', and a cancelled job never runs again, so a job that was cancelled while queued after a failed attempt is not retried. Any call that is not allowed from the current state (for example complete() on a queued job, fail() on a paused job, cancel() on a done job) throws an Error and leaves the job unchanged. Behaviour 1's tests go in test/retry.test.js and behaviour 2's in test/pause.test.js.",
+  "parts": [
+    { "name": "A", "files": ["src/job.js", "test/retry.test.js"] },
+    { "name": "B", "files": ["src/job.js", "test/pause.test.js"] }
+  ],
+  "estimate": { "sequentialTokens": 160000 }
+}

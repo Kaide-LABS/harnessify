@@ -1,0 +1,5 @@
+{"items":[
+ {"name":"parse(text)","shape":"{type:\"doc\", children: Block[]}"},
+ {"name":"Block kinds","shape":"heading {level, children}, paragraph {children}, list {items: Inline[][]}"},
+ {"name":"Inline kinds","shape":"text {value}, em {children}, strong {children}, code {value}, link {href, children}"},
+ {"name":"inline(text)","shape":"private helper"}]}

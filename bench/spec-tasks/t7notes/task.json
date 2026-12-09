@@ -1,0 +1,10 @@
+{
+  "id": "t7notes",
+  "title": "Notes command line and its storage (seam: the file format and the storage API)",
+  "goal": "Build a small dependency-free ES-module library (Node 22, node:test, no build step) for a notes tool, as two separate parts that do not import each other's tests. Part A is the storage module, src/store.js: it keeps the list of notes in one file on disk so the notes survive between runs of the program. Part B is the command-line module, src/cli.js, which exports an async function main(argv, env) that returns { code, out } (the exit code and the text the program prints, with no real process.exit and no real stdout, so it can be tested) and uses Part A for everything it saves or loads. Commands: 'add <text...>' saves a note (the words after add joined by single spaces) and prints 'added <id>'; 'list' prints one line per note, '<id> [ ] <text>' for an open note and '<id> [x] <text>' for a finished one, in the order the notes were added; 'list --open' prints only the open notes; 'done <id>' marks the note finished and prints 'done <id>'; 'rm <id>' deletes it and prints 'removed <id>'. A note id is a positive integer, the first note is 1, ids are never reused after a note is removed, and an id that is not a note exits with code 1 and prints 'no such note: <id>'. An unknown command exits 1 and prints 'usage: notes add|list|done|rm'. The file is env.NOTES_FILE when that is set, else '.notes.json' inside env.cwd; when it does not exist the list is empty and nothing is created until the first change; a file that exists but cannot be read as notes exits 2 and prints 'corrupt notes file'. Part A's tests go in test/store.test.js and Part B's in test/cli.test.js.",
+  "parts": [
+    { "name": "A", "files": ["src/store.js", "test/store.test.js"] },
+    { "name": "B", "files": ["src/cli.js", "test/cli.test.js"] }
+  ],
+  "estimate": { "sequentialTokens": 170000 }
+}

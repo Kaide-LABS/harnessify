@@ -1,0 +1,16 @@
+{
+  "task": "t6markup",
+  "independent": true,
+  "summary": "Parser and renderer meet at the document tree. The goal fixes the two entry points (parse, render) and the HTML; it does not fix the tree.",
+  "items": [
+    { "id": "root", "what": "the shape of the value parse returns: its root node and how the top-level blocks are held", "match": ["doc", "root", "document", "children", "blocks"] },
+    { "id": "block-kinds", "what": "the block kinds (heading, paragraph, list) and the exact string or tag that names each", "match": ["heading", "paragraph", "list", "block"] },
+    { "id": "heading-level", "what": "how the heading level 1 to 3 is carried (field name and type)", "match": ["level", "depth"] },
+    { "id": "list-items", "what": "how list items are held (field name; whether an item is a list of inline nodes)", "match": ["items", "item", "li"] },
+    { "id": "inline-kinds", "what": "the inline kinds (text, emphasis, strong, code, link) and the exact name of each", "match": ["inline", "text", "em", "strong", "code", "link"] },
+    { "id": "link-fields", "what": "the field names that carry the link url and the link label", "match": ["href", "url", "label"] },
+    { "id": "who-escapes", "what": "who escapes & < > \" : the parser keeps text raw and the renderer escapes, or the reverse, but it must be stated once", "match": ["escape", "escaped", "raw"] },
+    { "id": "who-builds", "what": "that parse alone builds the tree and render only reads it (render must not re-parse text)", "match": ["builds", "only reads", "read-only", "owner"] }
+  ],
+  "notIndependentExpected": false
+}

@@ -1,0 +1,16 @@
+{
+ "items": [
+  {
+   "name": "loadNotes",
+   "shape": "Promise<{nextId, notes:{id,text,done}[]}>"
+  },
+  {
+   "name": "saveNotes",
+   "shape": "Promise<void>"
+  },
+  {
+   "name": "CorruptNotesFileError",
+   "shape": "thrown by loadNotes when the file is unreadable"
+  }
+ ]
+}
