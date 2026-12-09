@@ -269,17 +269,14 @@ test("real mode refuses to start without --confirm-spend, and prints the estimat
   assert.doesNotMatch(r.stderr, /^running /m);
 });
 
-test("real mode with --confirm-spend still refuses one provider, or the same provider twice, before starting anything", async () => {
-  const one = await runCli(["--mode", "real", "--confirm-spend", "--providers", "claude-code"]);
-  assert.equal(one.code, 2);
-  assert.match(one.stderr, /exactly two/);
-  const same = await runCli(["--mode", "real", "--confirm-spend", "--providers", "claude-code,claude-code"]);
-  assert.equal(same.code, 2);
-  assert.match(same.stderr, /DIFFERENT/);
+test("real mode with --confirm-spend still refuses an unknown provider, or none, before starting anything", async () => {
+  const bad = await runCli(["--mode", "real", "--confirm-spend", "--providers", "nope"]);
+  assert.equal(bad.code, 2);
+  assert.match(bad.stderr, /one or two provider ids/);
   const none = await runCli(["--mode", "real", "--confirm-spend"]);
   assert.equal(none.code, 2);
   assert.match(none.stderr, /needs --providers/);
-  assert.doesNotMatch(one.stderr + same.stderr + none.stderr, /^running /m);
+  assert.doesNotMatch(bad.stderr + none.stderr, /^running /m);
 });
 
 test("fake mode runs from the command line and writes results.md and results.json", async () => {
