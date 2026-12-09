@@ -11,7 +11,7 @@ import { compareRuns, median, renderComparison, THRESHOLDS } from "./compare.ts"
 import { parseChecks, parseTapCounts, runAcceptance } from "./evaluate.ts";
 import { fakeBuild, fakeTimes, seeded } from "./fake.ts";
 import { measureRecord, partSpans, partsOverlapped, spansOverlap, tokensFromEvents } from "./measure.ts";
-import { estimateSpend, parseProviders, realCommand, realConfig, renderEstimate } from "./real.ts";
+import { estimateSpend, parseProviders, parseSeatModels, realCommand, realConfig, renderEstimate } from "./real.ts";
 import { buildReport, cliResultError, runBench } from "./runner.ts";
 import { extraDefects, renderTable, toTableRows } from "./table.ts";
 import { BENCH_DIR, loadAllTasks, smallestTask } from "./tasks.ts";
