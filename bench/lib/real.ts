@@ -54,6 +54,8 @@ export function parseProviders(text: string): [ProviderId, ProviderId] {
 export interface BenchLayers {
   readonly research: boolean;
   readonly premortem: boolean;
+  /** Swarm variant only: turn on build.parallel.overlapReview (needs a build that has it). */
+  readonly overlapReview?: boolean;
 }
 
 export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
@@ -66,7 +68,7 @@ export function realConfig(variant: Variant, providers: readonly [ProviderId, Pr
     premortem: { mode: layers.premortem ? "on" : "off" },
     agents: { application: false },
     memory: { global: { capture: false, reuse: { enabled: false } } },
-    build: { parallel: { enabled: variant === "swarm", maxParts: 2, secondPass: "never" } },
+    build: { parallel: { enabled: variant === "swarm", maxParts: 2, secondPass: "never", ...(variant === "swarm" && layers.overlapReview === true ? { overlapReview: true } : {}) } },
     tests: { command: ["node", "--test"] },
   });
 }
