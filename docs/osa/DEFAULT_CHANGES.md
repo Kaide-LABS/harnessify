@@ -573,3 +573,19 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **New behaviour**: opt-in, default off. With `build.parallel.enabled` and `build.parallel.overlapReview` both `true`, a part that finishes while the other part is still building is reviewed at once by the reviewer seat, in that part's own worktree, as an ordinary reviewer-only run under its own phase run id (same hand-over record, hash attestation, continuity checks and build-turn ledger as any reviewer turn). The early reviewer only reads: a change it makes is undone and the early review counts as not completed. The combined review after the merge and the suite is still run and is still mandatory; its prompt now says which parts were reviewed early, passes on what the early review reported, and demands the integration check (shared interfaces, imports, naming, duplicated or conflicting definitions, the combined tests) and a full review of any part whose early review did not complete. If the reviewer's provider is also building the other part and allows only one turn at a time, no early review is started and the build goes on as before. Events: `part_review_started`, `part_review_done`, `part_review_invalidated`, `overlap_review_skipped` (with the reason); `parts_finished` carries an estimate of the review time that overlapped the other part's build (an estimate, not a measured saving).
 - **Justification**: moves review work off the end of the build without weakening what the combined review checks. Whether it saves wall time is to be measured with real providers; it costs one extra reviewer turn per early review.
 - **Opt-out**: leave `build.parallel.overlapReview` at `false` (the default), or set it to `false`. Nothing changes for a build that does not set it.
+
+## Live view of running turns
+
+### Watch and status show what each running agent is doing
+
+- **Previous behaviour**: `watch` and `status` knew only that a turn had started and, much later, that it had finished.
+- **New behaviour**: while a turn runs, Harnessify reads the line-by-line output its provider CLI already streams and keeps a short record of it in `.osa/runs/<id>/live-turns.json` (written at most once a second). `watch` prints one live line per running turn and `status` lists them under `running turns:`; `status --json` gains a `liveTurns` list. The record holds the provider, role, part, time, tool-call count, the last action and a few file paths. It holds no prompts, file contents, command output or secrets. Four new events appear in `events.jsonl`: `turn_activity` (at most every 15 s per turn), `turn_quiet`, `turn_failed` and `turn_retried`. Codex CLI, OpenCode and Antigravity show an action; Kiro CLI and Claude Code show only the generic line (bytes received and time of last output), because their streams are not understood well enough. What a turn returns, and how success or failure is decided, is unchanged. A failure in the monitor is ignored.
+- **Justification**: a turn can run for minutes. People need to see whether it is working, and why a turn failed or was run again, without waiting for it to end.
+- **Opt-out**: none. It only reads data that is already streamed.
+
+### A turn with no output for `monitor.stallSeconds` is marked quiet
+
+- **Previous behaviour**: not applicable.
+- **New behaviour**: a running turn with no provider output for `monitor.stallSeconds` (default 120, 10 to 86400) is marked `quiet` in its live record, and one `turn_quiet` event says `no output for 120 s`. The event is logged once per quiet spell. Harnessify never stops or restarts a turn because of it; the existing stall limit (`providers.turnStallMs`) is separate and unchanged.
+- **Justification**: a silent turn is often normal, but the operator should be able to see it.
+- **Opt-out**: set `monitor.stallSeconds` to a large value.

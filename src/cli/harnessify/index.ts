@@ -5,6 +5,7 @@ import type { RunSnapshot } from "./run-store.ts";
 import { notifyMessageFor, sendNotification } from "./notify.ts";
 import type { NotifyMessage } from "./notify.ts";
 import { EventTailer } from "./tailer.ts";
+import { LiveWatchPrinter } from "./live-view.ts";
 import { renderEventLine, renderFinalLine, renderSnapshotJson, renderStatus, renderUnknownJson, renderWatchJson } from "./render.ts";
 
 export { isHarnessifyCommand } from "./route.ts";
@@ -18,7 +19,7 @@ export interface HarnessifyDeps {
   runsDir: string;
   pollIntervalMs: number;
   now(): number;
-  out: { write(chunk: string): void };
+  out: { write(chunk: string): void; isTTY?: boolean };
   err: { write(chunk: string): void };
   runFlow(argv: string[]): Promise<number>;
   /** Carries on a failed or cancelled run; 0 on success. */
@@ -48,7 +49,7 @@ function unknown(runId: string, json: boolean, deps: HarnessifyDeps): number {
 async function status(runId: string, json: boolean, deps: HarnessifyDeps): Promise<number> {
   const snap = await readRunSnapshot(deps.runsDir, runId);
   if (snap === null) return unknown(runId, json, deps);
-  deps.out.write(json ? renderSnapshotJson(snap) : renderStatus(snap));
+  deps.out.write(json ? renderSnapshotJson(snap) : renderStatus(snap, deps.now()));
   return 0;
 }
 
@@ -56,15 +57,22 @@ async function watch(runId: string, json: boolean, notify: boolean, deps: Harnes
   let snap = await readRunSnapshot(deps.runsDir, runId);
   if (snap === null) return unknown(runId, json, deps);
   const tailer = new EventTailer(eventLogPath(snap.folder), (m) => deps.err.write(m + "\n"));
+  // One live line per running turn (see live-view.ts); never in --json output, which keeps its shape.
+  const live = new LiveWatchPrinter(deps.out.isTTY === true);
+  const write = (s: string): void => deps.out.write(s);
   const print = (lines: string[]): void => {
-    if (!json) for (const l of lines) deps.out.write(renderEventLine(l) + "\n");
+    if (json) return;
+    if (lines.length > 0) live.clear(write);
+    for (const l of lines) deps.out.write(renderEventLine(l) + "\n");
   };
   for (;;) {
     if (snap.status !== "running") {
       print(await tailer.flush());
+      if (!json) live.clear(write);
       break;
     }
     print(await tailer.poll());
+    if (!json) live.update(snap.liveTurns ?? [], deps.now(), write);
     await sleep(deps.pollIntervalMs);
     const next = await readRunSnapshot(deps.runsDir, runId);
     if (next === null) return unknown(runId, json, deps);

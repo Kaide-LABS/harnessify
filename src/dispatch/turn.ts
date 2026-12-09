@@ -17,6 +17,7 @@ import { assertNeutralCommits } from "../verify/commits.ts";
 import { commitEmpty, isAncestor, revParse, stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
 import { withoutOsaSecrets } from "../util/safe-env.ts";
 import { labelFailure } from "./failure-kind.ts";
+import { startLiveTurnFromContext } from "./live-turn.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
 import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
@@ -29,6 +30,8 @@ export interface RunTurnDeps {
   readonly runProcessFn?: typeof runProcess;
   /** The activity probes of a monitored turn. Defaults to {@link defaultActivityProbes}; injectable for tests. */
   readonly activityProbesFn?: (input: ActivityProbeInput) => readonly ActivityProbe[];
+  /** The part this turn builds, shown on its live line. Absent = no part. */
+  readonly livePart?: string;
 }
 
 /** The result of {@link runTurn}. */
@@ -243,31 +246,39 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
   pushIfNonNull(chatLogWarnings, await appendChatLogEntry(logPath, promptEntry));
   pushIfNonNull(chatLogWarnings, credentialWarningFor(promptEntry, req.chatLogGitignored));
 
-  const raw: RawInvocationResult = await spawn({
-    command: invocation.command,
-    args: invocation.args,
-    cwd: invocation.cwd,
-    env,
-    stdin: invocation.stdin,
-    timeoutMs: req.timeoutMs,
-    // A build turn is stopped on a stall or at the hard ceiling (`timeoutMs`), not at a fixed time. A stopped turn returns early below
-    // like any failed one, so the files and commits it made are left as they are.
-    ...(req.monitor !== undefined
-      ? {
-          activity: {
-            stallMs: req.monitor.stallMs,
-            pollMs: req.monitor.pollMs,
-            probes: (deps.activityProbesFn ?? defaultActivityProbes)({
-              provider: deps.adapter.id,
-              repoDir: req.repoDir,
-              cwd: invocation.cwd,
-              env,
-              ...(req.session !== undefined ? { sessionId: req.session.id } : {}),
-            }),
-          },
-        }
-      : {}),
-  });
+  // Live view (read-only): the provider's streamed output is read while the turn runs. It never changes the turn; see live-turn.ts.
+  const live = startLiveTurnFromContext({ turnId: `${req.runId}/t${String(req.turnIndex)}`, role: req.archetype, part: deps.livePart ?? null, provider: deps.adapter.id, repoDir: req.repoDir });
+  let raw: RawInvocationResult;
+  try {
+    raw = await spawn({
+      ...(live !== null ? { onStdout: (chunk: Buffer) => live.onStdout(chunk) } : {}),
+      command: invocation.command,
+      args: invocation.args,
+      cwd: invocation.cwd,
+      env,
+      stdin: invocation.stdin,
+      timeoutMs: req.timeoutMs,
+      // A build turn is stopped on a stall or at the hard ceiling (`timeoutMs`), not at a fixed time. A stopped turn returns early below
+      // like any failed one, so the files and commits it made are left as they are.
+      ...(req.monitor !== undefined
+        ? {
+            activity: {
+              stallMs: req.monitor.stallMs,
+              pollMs: req.monitor.pollMs,
+              probes: (deps.activityProbesFn ?? defaultActivityProbes)({
+                provider: deps.adapter.id,
+                repoDir: req.repoDir,
+                cwd: invocation.cwd,
+                env,
+                ...(req.session !== undefined ? { sessionId: req.session.id } : {}),
+              }),
+            },
+          }
+        : {}),
+    });
+  } finally {
+    live?.finish();
+  }
 
   const interpreted = deps.adapter.interpretResult(raw);
   const outcome = interpreted.ok || interpreted.failure === null ? interpreted : { ...interpreted, failure: labelFailure(deps.adapter.id, interpreted.failure, raw) };

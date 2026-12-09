@@ -10,6 +10,8 @@ import type { FileRef, HandoffRecord } from "../domain/relay.ts";
 import { writeHandoffRecord } from "../domain/relay.ts";
 import type { ProcessStop, ProviderId, RawInvocationResult, RunConfig, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { Invocation, PreflightReport, ProviderAdapter } from "../ports/provider-adapter.ts";
+import { MemoryEventSink } from "../osa/events.ts";
+import { withLiveContext } from "./live-turn.ts";
 import { runProcess } from "../util/exec.ts";
 import { sha256File } from "../util/hash.ts";
 import { handoffPath, toRepoRelPosix } from "../util/paths.ts";
@@ -448,6 +450,27 @@ test("fallback auto: after a mid-turn failure that committed, the fallback start
     const ledger = (await readTurnLedger(dir, RUN_ID))?.entries ?? [];
     assert.deepEqual(callsOf(world.calls).slice(0, 2), [[0, "claude-code"], [1, "codex-cli"]]);
     assert.equal(ledger.find((e) => e.turn_index === 1)?.head_before, start);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("live view: a failed attempt and its fallback are reported as turn_failed and turn_retried events", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const events = new MemoryEventSink();
+    const { result } = await withLiveContext({ repoDir: dir, osaRunId: RUN_ID, events, stallSeconds: 120, noTimers: true }, () => dispatch(dir, { ...PAIR }, "auto", failFirstOn("claude-code", CLI_MISSING)));
+    assert.equal(result.ok, true, result.problems.join("; "));
+    const failed = events.events.filter((e) => e.event === "turn_failed");
+    assert.equal(failed.length, 1);
+    assert.equal(failed[0]?.data["provider"], "claude-code");
+    assert.equal(failed[0]?.data["reason"], "cli_missing");
+    assert.ok(String(failed[0]?.data["error"]).length > 0 && !String(failed[0]?.data["error"]).includes("\n"));
+    const retried = events.events.filter((e) => e.event === "turn_retried");
+    assert.equal(retried.length, 1);
+    assert.equal(retried[0]?.data["provider"], "codex-cli");
+    assert.equal(retried[0]?.data["attempt"], 2);
+    assert.match(String(retried[0]?.data["reason"]), /fallback from claude-code \(cli_missing\)/);
   } finally {
     await cleanup(dir);
   }

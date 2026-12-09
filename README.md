@@ -148,6 +148,7 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
   "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
   "providers": { "independence": "auto", "turnTimeoutMs": 7200000, "turnStallMs": 600000, "textTimeoutMs": 900000 },
   "tests":     { "detect": true, "baseline": true, "runner": "local" },   // "local" | "github-actions"; "timeoutMs" is optional, see below
+  "monitor":   { "stallSeconds": 120 },                // seconds of no output before a running turn is marked quiet (watch only)
   "build":     { "testScope": "touched", "reviewDuringSuite": false,       // testScope: "touched" | "full"
                  "parallel": { "enabled": false, "maxParts": 2, "secondPass": "when-blocked" } },
   "level":     { "lightRisk": "warn", "hardPaths": [], "hardKeywords": [] }   // "warn" | "refuse"; see "Light and full process"
@@ -400,6 +401,21 @@ harnessify cancel <run-id>                               # stop a run started fr
 | stage | `report.stage` in `mcp-result.json`, else the latest stage in `progress.json` |
 
 `watch` and `status` only read these files. A missing item is shown as `not recorded`.
+
+### Watching a run
+
+While a build runs, `watch` shows one live line for each running agent, and `status` lists the same lines under `running turns:`. A line looks like this:
+
+```
+Part A | kiro-cli | builder | 42s | editing src/lru.js | 3 tool calls
+```
+
+- It reads the output the provider CLI already streams while its turn runs. It only reads: it never changes, stops or restarts a turn, and if it fails the turn goes on.
+- The line shows the part (if any), the provider, the role, the time so far, what the agent is doing (`reading`, `editing`, `running`, `thinking`, `writing reply`) and the number of tool calls. Only short names and paths are shown, never prompts, file contents or command output.
+- On a terminal the lines update in place. In a pipe or a log file a line is added only when something changed.
+- A turn with no provider output for `monitor.stallSeconds` (default 120) is marked `no output for 120 s`, and one `turn_quiet` event is logged. That is a note, not a verdict: an agent may think for a long time.
+- Codex CLI, OpenCode and Antigravity show the action and the tool-call count. Kiro CLI shows only that output is arriving and the last event type, because only its start, metadata and finish events are known. Claude Code prints its output once at the end of a turn, so it shows only the bytes received and the time of the last output.
+- Events in `events.jsonl`: `turn_activity` (at most every 15 s per turn), `turn_quiet`, `turn_failed` (provider, reason, first line of the error) and `turn_retried` (attempt and reason). The live data is in `.osa/runs/<run-id>/live-turns.json`; `status --json` adds a `liveTurns` list while the run is running.
 
 ## Logs, exit codes
 

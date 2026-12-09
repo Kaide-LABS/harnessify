@@ -32,6 +32,7 @@ import { agentTestReportPath, combinePath, repoRelToAbs } from "../util/paths.ts
 import { readTurnLedger } from "../dispatch/turn-ledger.ts";
 import { readPartsIndex } from "../dispatch/parts-index.ts";
 import { runDispatch } from "../dispatch/run-loop.ts";
+import { enterLiveContext } from "../dispatch/live-turn.ts";
 import type { RunDispatchDeps, RunResult } from "../dispatch/run-loop.ts";
 import { readHandoffRecord } from "../domain/relay.ts";
 import { repositoryHasSubmodules, resolveWorktreeRoot, type RootResolution } from "../verify/worktree.ts";
@@ -1033,6 +1034,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   track.events = events;
   track.runId = runId;
   track.config = config;
+  // Live view of running turns (read-only observation): the turns of this run report where watch/status can read them.
+  enterLiveContext({ repoDir: opts.repoDir, osaRunId: runId, events, stallSeconds: config.monitor.stallSeconds });
   const warnings: string[] = [...loaded.warnings, ...choice.kiroWarnings, ...seatPlan.warnings, ...(saved?.kind === "pair" ? [PAIR_ONLY_RECORD_WARNING] : [])];
   // SW5: the parallel-parts gate is read once per run, here, and its answer is carried through every phase (never re-read). A refusal is named once,
   // here, when it applies to the whole run; a phase refused for its own reason is named by the phase check, and only if nothing was named yet.
