@@ -382,10 +382,12 @@ Compared with commit 87e35db. Parallel parts remain off by default (`build.paral
 
 - **Previous behaviour**: the decision counted free builder slots across the pool.
 - **New behaviour**: each part's first builder turn is matched to its provider's slot limit. Two different building providers (neither pinned to the reviewer role, for example by `roles.reviewer`) with one slot each run the two parts in parallel, one part per provider. A builder-plus-reviewer `roles` config on two providers has only one building provider, so the swarm engages only if a pool gives the builder's provider at least 2 concurrent slots (`maxConcurrent` >= 2); otherwise the parts build one after the other and the run says why. Parts that need the same provider with one slot and no pool are built one after another, with a reason.
-- **Justification**: parts that would queue gain nothing from running in parts.
+- **Justification**: parts that would queue gain nothing from running in parts. The swarm is off by default (`build.parallel.enabled`), so a typical builder-plus-reviewer `roles` config does not engage it unless a pool gives the builder's provider two slots.
 - **Opt-out**: not applicable.
 
 The other cases that build one part after another, each with a reason (`src/osa/parallel-decision.ts`, `src/dispatch/part-split.ts`): the setting is off; the gate is not passed for this build; a light run or phase; a phase already started sequentially; the not-independent line; a missing, repeated or refused `Files:` declaration; fewer than two parts; a shared file (manifest, lockfile, `tsconfig*.json`, `runs/`, `.osa/`); overlapping paths; submodules; an unusable worktree root; more parts than `maxParts`; no test-suite gate; a token cap.
+
+The speed benefit is not proven: the benchmark harness in `bench/` has never been run with real providers and no results file is committed (`bench/README.md`, `docs/bench/CAPABILITIES.md`).
 
 Paper estimate and limits (not a behaviour change, so not a numbered entry):
 
