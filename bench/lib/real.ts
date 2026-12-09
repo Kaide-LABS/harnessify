@@ -58,6 +58,8 @@ export interface BenchLayers {
   readonly overlapReview?: boolean;
   /** Swarm variant only: turn on build.parallel.partReviewers (needs a build that has it). */
   readonly partReviewers?: boolean;
+  /** Both variants: turns each provider may run at once (providers.pool maxConcurrent). Absent or 1 = no pool (one at a time). */
+  readonly seats?: number;
 }
 
 export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
@@ -65,7 +67,7 @@ export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
 /** The osa.config.json of one run. Same for both variants except `build.parallel.enabled`. */
 export function realConfig(variant: Variant, providers: readonly [ProviderId, ProviderId], layers: BenchLayers = BUILD_ONLY): OsaConfig {
   return OsaConfig.parse({
-    providers: { pair: [...providers] },
+    providers: { pair: [...providers], ...((layers.seats ?? 1) > 1 ? { pool: providers.map((provider) => ({ provider, maxConcurrent: layers.seats })) } : {}) },
     research: { enabled: layers.research },
     premortem: { mode: layers.premortem ? "on" : "off" },
     agents: { application: false },
