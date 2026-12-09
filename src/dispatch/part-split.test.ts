@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isSharedFile, normaliseDeclaredPath, parseDeclaredFiles, pathsOverlap, planPartSplit } from "./part-split.ts";
+import { fixableDeclarationProblem, hasContractSection, isSharedFile, normaliseDeclaredPath, parseDeclaredFiles, pathsOverlap, planPartSplit } from "./part-split.ts";
 
 function spec(partA: string, partB: string): string {
   return [
@@ -246,4 +246,18 @@ test("paths that differ only in letter case, or a folder holding the other part'
     assert.equal(plan.parallel, false, `${a} | ${b}`);
     assert.match(plan.parallel ? "" : plan.reason, /overlap/, `${a} | ${b}`);
   }
+});
+
+test("hasContractSection: a heading with text under it counts; an empty one, a missing one and one inside a code fence do not", () => {
+  assert.equal(hasContractSection("# Phase\n## Contract between parts\nPart A exports f().\n## Part A\nFiles: a.ts\n"), true);
+  assert.equal(hasContractSection("### contract between parts:\n- f() is owned by A\n"), true);
+  assert.equal(hasContractSection("## Contract between parts\n\n## Part A\nFiles: a.ts\n"), false);
+  assert.equal(hasContractSection("## Part A\nFiles: a.ts\n"), false);
+  assert.equal(hasContractSection("```\n## Contract between parts\nPart A exports f().\n```\n"), false);
+});
+
+test("fixableDeclarationProblem: a split spec with disjoint files and no contract section is fixable, with a reason that names the section", () => {
+  const specNoContract = "## Part A\nFiles: src/a.ts\n## Part B\nFiles: src/b.ts\n";
+  assert.match(fixableDeclarationProblem(specNoContract) ?? "", /Contract between parts/);
+  assert.equal(fixableDeclarationProblem(`## Contract between parts\nA owns f().\n${specNoContract}`), null);
 });
