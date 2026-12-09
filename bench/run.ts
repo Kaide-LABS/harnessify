@@ -25,6 +25,11 @@ const { values: v } = parseArgs({
     "usd-per-mtok": { type: "string", default: String(DEFAULT_USD_PER_MTOK) },
     "timeout-min": { type: "string", default: "60" },
     proof: { type: "boolean", default: false },
+    research: { type: "boolean", default: false },
+    premortem: { type: "boolean", default: false },
+    "overlap-review": { type: "boolean", default: false },
+    "part-reviewers": { type: "boolean", default: false },
+    seats: { type: "string", default: "1" },
   },
 });
 
@@ -74,6 +79,7 @@ const rows = await runBench({
   fakeProfile: profile,
   providers,
   timeoutMs: Number(v["timeout-min"]) * 60_000,
+  layers: { research: v.research, premortem: v.premortem, overlapReview: v["overlap-review"], partReviewers: v["part-reviewers"], seats: Number(v.seats) },
   onProgress: (l) => process.stderr.write(`running ${l}\n`),
 });
 const notes =
@@ -81,6 +87,7 @@ const notes =
     ? ["FAKE MODE: no model was called. Wall times and tokens are synthetic and say nothing about the swarm; this output only shows the harness works."]
     : [
         `Real providers: ${providers?.join(" + ") ?? ""}. The swarm ran with a benchmark-only gate record written to a temporary file (OSA_PARALLEL_GATE); the real gate (three real runs) was not earned for this build.`,
+        `Stages around the build: research ${v.research ? "ON" : "OFF"}, pre-mortem ${v.premortem ? "ON" : "OFF"} (default off: the swarm is a build-layer feature, and the pre-mortem's fix phases run one after another).`,
         `${String(runs)} run(s) per variant per task. Fewer than 3 repeats is not enough for a claim (docs/osa/MEASURING.md).`,
       ];
 const report = buildReport(rows, mode === "fake" ? "Swarm benchmark (fake mode)" : "Swarm benchmark (real providers)", notes);

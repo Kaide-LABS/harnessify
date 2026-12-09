@@ -27,7 +27,7 @@ import { ExitCode, InternalError, LockHeldError, MissingHandoffError, RelaySchem
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
-import { changedPathsNoRenames, commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeChanges, workingTreeFingerprint } from "../verify/git.ts";
+import { changedPathsNoRenames, commitsBetween, diffText, resetHard, resetSoft, revParse, stageAllAndCommit, workingTreeChanges, workingTreeFingerprint } from "../verify/git.ts";
 import type { ResumeSnapshot } from "./resume-snapshot.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "./resume-snapshot.ts";
 import { cutOffWorkUsable } from "./cut-off-work.ts";
@@ -56,13 +56,15 @@ import { cancellableSleep, currentRunSignal, outsideCancelScope, runCancelScope,
 import { ensureChatLogGitignore } from "./chat-log.ts";
 import { nextPhaseSpecPath } from "./artifacts.ts";
 import type { VerifiedCombineRecord } from "./combine-record.ts";
+import type { VerifiedPartRecord } from "./part-seed.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type ReviewedAssignment, type SuiteReview } from "./prompt.ts";
+import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
 import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
+import { firstLine, liveEmit } from "./live-turn.ts";
 import { runTurn } from "./turn.ts";
 import { TokenAccountant } from "../osa/tokens.ts";
 
@@ -232,7 +234,7 @@ export interface RunDispatchDeps {
    * Told when a phase with `review_during_suite` starts its suite and review together, and when the suite result no longer applies after the
    * review and the suite runs again. Absent = nothing is reported.
    */
-  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
+  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun" | "combined_review_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
   /**
    * Checks the next phase spec against the locked acceptance criteria once the reviewer's record is CONTINUED. Absent means no check, as before.
    */
@@ -274,6 +276,22 @@ export interface RunDispatchDeps {
    * exactly as before.
    */
   readonly partLabel?: PartLabel;
+  /**
+   * `build.parallel.overlapReview`: this run is the early review of ONE part, a reviewer-only run (`RunConfig.reviewer_only`) in the part's worktree. `seed`
+   * is the part's last builder record (`sealPartSeed`), the reviewer's `prev` record, and `base` is the commit the part started from, where the reviewer's
+   * diff starts. The reviewer is told it reads this part only, changes no file, and writes no next-phase spec. Absent = no change. Not with `combineSeed`.
+   */
+  readonly partReview?: { readonly seed: VerifiedPartRecord; readonly base: string; readonly letter: string; readonly files?: readonly string[] };
+  /**
+   * `build.parallel.partReviewers`, combined review only: every part had its own reviewer, so this review is the short seam check (see `SeamCheck`).
+   * Absent = the full combined review.
+   */
+  readonly seamCheck?: SeamCheck;
+  /**
+   * `build.parallel.overlapReview`, combined review only: a paragraph added to the reviewer's prompt that says which parts were already reviewed early
+   * and what the combined review must still cover. Absent = the prompt is as before.
+   */
+  readonly combinedReviewNote?: string;
 }
 
 /**
@@ -416,6 +434,14 @@ interface BuildPromptInput {
   readonly testScope?: TestScope;
   /** True for a combined review (`reviewer_only`): the reviewer is told the diff is the combined work of several parts. */
   readonly combinedWork: boolean;
+  /** `build.parallel.overlapReview`: the letter of the part this early review reads. Absent = not an early review. */
+  readonly partReviewLetter?: string;
+  /** `build.parallel.partReviewers`: set (with `partReviewLetter`) = this is the reviewer of that part, which may fix the declared files. */
+  readonly partReviewerFiles?: readonly string[];
+  /** `build.parallel.partReviewers`: this combined review is the short seam check. Absent = the full combined review. */
+  readonly seamCheck?: SeamCheck;
+  /** `build.parallel.overlapReview`: what the combined review is told about the parts already reviewed. Absent = nothing. */
+  readonly combinedReviewNote?: string;
   /** The turn's own run id, named in a part's builder prompt only. */
   readonly runId: string;
   /** How the phase was assigned, for the reviewer; unused for an executor slot. */
@@ -458,6 +484,10 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     ...(input.testScope !== undefined ? { testScope: input.testScope } : {}),
     ...(input.suiteResult !== null ? { suiteResult: input.suiteResult } : {}),
     ...(input.combinedWork ? { combinedWork: true } : {}),
+    ...(input.partReviewLetter !== undefined ? { partReviewLetter: input.partReviewLetter } : {}),
+    ...(input.partReviewLetter !== undefined && input.partReviewerFiles !== undefined ? { partReviewer: { letter: input.partReviewLetter, files: input.partReviewerFiles } } : {}),
+    ...(input.seamCheck !== undefined ? { seamCheck: input.seamCheck } : {}),
+    ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     assignment: input.assignment,
     nextPhaseShape: input.nextPhaseShape,
   });
@@ -511,6 +541,14 @@ interface DispatchOneAttemptInput {
    * was reached while the turn waited; the slot is then released as not run and the entry is written `stopped`. Absent = no check.
    */
   readonly refuseAfterAcquire?: () => void;
+  /** `build.parallel.overlapReview`: this attempt is the early review of the part with this letter (see `RunDispatchDeps.partReview`). */
+  readonly partReviewLetter?: string;
+  /** `build.parallel.partReviewers`: the files the reviewer of this part may fix (see `RunDispatchDeps.partReview`). */
+  readonly partReviewerFiles?: readonly string[];
+  /** `build.parallel.partReviewers`: this attempt is the short seam check of a combined review (see `RunDispatchDeps.seamCheck`). */
+  readonly seamCheck?: SeamCheck;
+  /** `build.parallel.overlapReview`: the paragraph the combined review is told about the parts already reviewed (see `RunDispatchDeps.combinedReviewNote`). */
+  readonly combinedReviewNote?: string;
 }
 
 /** The ledger state of a finished attempt: `stopped` for a watchdog stop, `completed` only for a completed record, else `failed`. */
@@ -706,7 +744,11 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     testReportAbsPath: agentTestReportPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider),
     suiteResult: input.suiteResult,
     ...(config.test_scope !== undefined ? { testScope: config.test_scope } : {}),
-    combinedWork: config.reviewer_only === true,
+    combinedWork: config.reviewer_only === true && input.partReviewLetter === undefined,
+    ...(input.partReviewLetter !== undefined ? { partReviewLetter: input.partReviewLetter } : {}),
+    ...(input.partReviewerFiles !== undefined ? { partReviewerFiles: input.partReviewerFiles } : {}),
+    ...(input.seamCheck !== undefined ? { seamCheck: input.seamCheck } : {}),
+    ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     runId: config.run_id,
     assignment: { sole, partSplit: input.specPartSplit },
     nextPhaseShape: { parts: config.next_phase_single_part === true ? 1 : 2, requireFiles: config.next_phase_files_required === true },
@@ -727,7 +769,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     monitor: { stallMs: limits.stallMs, pollMs: limits.pollMs },
     babyPrdPath: config.baby_prd_path,
     contextPath: config.context_path,
-    expectedArtifactPath: slot.archetype === "reviewer" ? input.nextArtifactPath : null,
+    // An early review of one part writes no next-phase spec: the combined review does.
+    expectedArtifactPath: slot.archetype === "reviewer" && input.partReviewLetter === undefined ? input.nextArtifactPath : null,
     // [DET] PHASE_10_SPEC.md §6.2: `chat_log_id ?? run_id` under `run`; a `drive` unconditionally
     // sets `chat_log_id` to its own `driver_run_id` so a whole multi-phase drive lands in one file.
     chatLogId: config.chat_log_id ?? config.run_id,
@@ -798,7 +841,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
         throw capErr;
       }
     }
-    result = await runTurn(sessionReq, turnDeps);
+    result = await runTurn(sessionReq, input.partName !== undefined ? { ...turnDeps, livePart: input.partName } : turnDeps);
   } catch (err) {
     try {
       // A turn refused after its slot was granted never ran: it is `stopped` with no session, so a resume starts it in a new one.
@@ -830,6 +873,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const rejectedWithoutWork = !result.outcome.ok && retryableRefusal && (await rejectedSessionMadeNoWork(config.repo_dir, headBefore, fingerprintBefore, result.outcome.failure));
   // An ok outcome whose record says blocked/halted is a failed attempt with no error object; its record status names it.
   const failureKind = completed ? null : rejectedWithoutWork ? "session_rejected" : result.outcome.ok ? (result.record?.status ?? null) : failureKindOf(result.outcome.failure);
+  if (!completed) liveEmit("turn_failed", { turn_index: turnIndex, role: slot.archetype, provider: slot.provider, reason: failureKind ?? "unknown", error: firstLine(result.outcome.failure?.message ?? `the turn's record said ${failureKind ?? "not completed"}`) });
   await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
     ...entry,
     state: finishedTurnState(failureKind, completed),
@@ -920,7 +964,7 @@ export async function runDispatch(config: RunConfig, deps?: RunDispatchDeps): Pr
     if (config.builder_only === true) {
       return { ok: false, exitCode: ExitCode.USAGE, turns: [], halt: null, problems: ["A run cannot be reviewer_only and builder_only at once. Nothing was run."], warnings: [] };
     }
-    if (deps?.combineSeed === undefined) {
+    if (deps?.combineSeed === undefined && deps?.partReview === undefined) {
       throw new InternalError(
         `Phase ${String(config.phase)} is a combined review (reviewer_only), but it has no verified combine record to review against. Nothing was run.`,
         { phase: config.phase, runId: config.run_id },
@@ -990,6 +1034,13 @@ async function readRoleTaskInstructions(config: RunConfig): Promise<{ executor: 
   return { executor, reviewer };
 }
 
+/** Commits what a combined review's reviewer left uncommitted (never `.osa/`), as the sequential turn does, and returns the paths it committed. */
+async function commitReviewerLeftovers(repoDir: string): Promise<string[]> {
+  const before = await revParse(repoDir, "HEAD");
+  await stageAllAndCommit(repoDir, "chore: commit the reviewer's leftover changes", [OSA_DIR_NAME]);
+  return [...(await changedPathsNoRenames(repoDir, before, await revParse(repoDir, "HEAD")))];
+}
+
 /** The suite gate started beside a review (`build.reviewDuringSuite`): its result once it ends, and a way to stop it and wait for it. */
 interface ParallelSuite {
   readonly settled: Promise<{ readonly ok: true; readonly verdict: SuiteVerdict } | { readonly ok: false; readonly error: unknown }>;
@@ -1041,9 +1092,10 @@ async function runTurnLoop(
   warnings.push(...(await kiroRunWarnings(plan.map((t) => t.provider), config.repo_dir, homedir())));
   let attemptCounter = 0;
   // A combined review starts from its combine record: the reviewer's prev record, and the base its diff starts from. Null for every other run.
-  const combineSeed: VerifiedCombineRecord | null = config.reviewer_only === true ? (deps?.combineSeed ?? null) : null;
+  // An early review of one part (`build.parallel.overlapReview`) starts the same way, from the part's last builder record, with the diff from the part's base.
+  const combineSeed: VerifiedCombineRecord | VerifiedPartRecord | null = config.reviewer_only === true ? (deps?.combineSeed ?? deps?.partReview?.seed ?? null) : null;
   let prevRecord: HandoffRecord | null = combineSeed;
-  let firstTurnHeadBefore: string | null = combineSeed?.repo.head_before ?? null;
+  let firstTurnHeadBefore: string | null = deps?.combineSeed === undefined && deps?.partReview !== undefined && combineSeed !== null ? deps.partReview.base : (combineSeed?.repo.head_before ?? null);
   const gate = deps?.suiteGate;
   const tokenCap = deps?.maxRunTokens;
   const scheduler = deps?.scheduler;
@@ -1072,24 +1124,22 @@ async function runTurnLoop(
     if (gate === undefined) {
       return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
     }
-    // A combined review ran the suite once, before its review, and does not run it again, but only when that run passed and the reviewer changed
-    // nothing but its own next-phase spec: the tests ran on the code the reviewer reviewed. Any other verdict, or any other change, goes to the
-    // acceptance gate exactly as the sequential path does.
+    // A combined review ran the suite once, before its review. When that run passed and the reviewer changed nothing but its own next-phase spec,
+    // the tests ran on the code the reviewer reviewed and the pass stands. When the reviewer changed anything else (committed files or loose
+    // leftovers), the pass does not apply to the new code: leftovers are committed as the sequential turn commits them, an event says the suite
+    // runs again, and the acceptance gate below runs it on the new HEAD exactly as the sequential path does. Only that rerun can fail the phase.
     const reviewed = combineSeed !== null ? reviewedVerdict : null;
     if (reviewed !== null && (reviewed.kind === "passed" || reviewed.kind === "flaky")) {
-      // The tests ran on HEAD, so an uncommitted edit was never tested (the sequential turn commits its leftovers before the gate; here nothing does).
       const leftovers = await workingTreeChanges(config.repo_dir, [OSA_DIR_NAME]);
-      if (leftovers.hasAny) {
-        const message = `The working tree has uncommitted changes after the reviewer's turn${leftovers.untracked.length > 0 ? ` (new files: ${leftovers.untracked.join(", ")})` : ""}. The tests ran on ${reviewed.testedCommit} only, so the run stopped.`;
-        return { ok: false, exitCode: ExitCode.RUN_HALTED, turns, halt: null, problems: [message], warnings: [...warnings] };
-      }
+      const leftoverPaths = leftovers.hasAny ? await commitReviewerLeftovers(config.repo_dir) : [];
       const changed = await changedPathsNoRenames(config.repo_dir, reviewed.testedCommit, await revParse(config.repo_dir, "HEAD"));
       const stray = changed.filter((path) => path !== nextArtifactPath);
-      if (stray.length > 0) {
-        const message = `The reviewer changed ${stray.join(", ")} after the tests ran on ${reviewed.testedCommit}; the combined review does not run them again, so the run stopped.`;
-        return { ok: false, exitCode: ExitCode.TESTS_NOT_PASSED, turns, halt: null, problems: [message], warnings: [...warnings], tests: { state: "not_passed", commit: reviewed.testedCommit, reason: message } };
+      if (stray.length === 0 && leftoverPaths.length === 0) {
+        return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings], tests: testsFor(reviewed) };
       }
-      return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings], tests: testsFor(reviewed) };
+      const paths = [...new Set([...stray, ...leftoverPaths])];
+      warnings.push(`The reviewer changed ${paths.join(", ")} after the tests ran on ${reviewed.testedCommit}, so the tests run again on the new commit before the phase is accepted.`);
+      await deps?.onReviewDuringSuite?.("combined_review_suite_rerun", { phase: config.phase, tested_commit: reviewed.testedCommit, head: await revParse(config.repo_dir, "HEAD"), changed: paths });
     }
     const verdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "acceptance" });
     if (verdict.kind === "not_passed") return notPassedResult(verdict);
@@ -1587,6 +1637,10 @@ async function runTurnLoop(
         ...(tokenCap !== undefined ? { tokenWarnings: warnings, refuseAfterAcquire: () => refuseIfCapReached(index) } : {}),
         ...(deps?.partLabel !== undefined ? { partName: deps.partLabel.name } : {}),
         ...(builderPart !== undefined ? { part: builderPart } : {}),
+        ...(deps?.partReview !== undefined ? { partReviewLetter: deps.partReview.letter } : {}),
+        ...(deps?.partReview?.files !== undefined ? { partReviewerFiles: deps.partReview.files } : {}),
+        ...(deps?.seamCheck !== undefined && combineSeed !== null ? { seamCheck: deps.seamCheck } : {}),
+        ...(deps?.combinedReviewNote !== undefined && combineSeed !== null ? { combinedReviewNote: deps.combinedReviewNote } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
         ...(reconcileFrom !== undefined ? { reconcileFrom } : {}),
@@ -1659,6 +1713,7 @@ async function runTurnLoop(
       await resetSoft(config.repo_dir, rewindTarget);
       turnIndex = attemptCounter;
       attemptCounter += 1;
+      liveEmit("turn_retried", { turn_index: turnIndex, slot_index: slotIndex, role: slot.archetype, provider: slot.provider, attempt: turnIndex - firstTurnIndex + 1, reason: "network" });
       ({ result } = await attempt(turnIndex, buildNetworkRetryNote()));
       warnings.push(...result.chatLogWarnings);
     }
@@ -1681,6 +1736,7 @@ async function runTurnLoop(
       turnIndex = attemptCounter;
       attemptCounter += 1;
       retriedForMissingHandoff = true;
+      liveEmit("turn_retried", { turn_index: turnIndex, slot_index: slotIndex, role: slot.archetype, provider: slot.provider, attempt: turnIndex - firstTurnIndex + 1, reason: invalidRecord ? "invalid_handoff" : "missing_handoff" });
       // An invalid record is repaired in the agent's own session when the provider can re-open one (it still has the work in mind); a provider that
       // refuses the id without doing anything gets the same ask in a new session.
       const repairSession = invalidRecord && sentReq.session !== undefined ? sentReq.session : undefined;
@@ -1714,6 +1770,7 @@ async function runTurnLoop(
       turnIndex = attemptCounter;
       attemptCounter += 1;
       await resetSoft(config.repo_dir, rewindTarget);
+      liveEmit("turn_retried", { turn_index: turnIndex, slot_index: slotIndex, role: slot.archetype, provider: backup, attempt: turnIndex - firstTurnIndex + 1, reason: `fallback from ${failedProvider} (${failedKind ?? "unknown"})` });
       ({ result } = await attempt(turnIndex, joinNotes(slotNote, takeover)));
       warnings.push(...result.chatLogWarnings);
       warnings.push(

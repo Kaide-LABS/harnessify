@@ -2,7 +2,7 @@
 // the submodules, the worktree root and the pool, and passes the results in. The checks run in the order of section 3; the first one that fails gives
 // the reason, as one plain sentence. Nothing is decided here that a later check would have to undo.
 
-import { planPartSplit, type PartDeclaration } from "../dispatch/part-split.ts";
+import { CONTRACT_MISSING_REASON, hasContractSection, planPartSplit, type PartDeclaration } from "../dispatch/part-split.ts";
 import { PART_LETTERS } from "../dispatch/parts-index.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { ParallelGateCheck } from "./parallel-gate.ts";
@@ -62,6 +62,8 @@ export function decideParallel(input: ParallelDecisionInput): ParallelDecision {
   if (input.startedSequentially) return no(`Phase ${String(input.phase)} already started building one part at a time, so it stays sequential.`);
   const split = planPartSplit(input.specMd);
   if (!split.parallel) return no(`Parallel parts are not used: ${split.reason}`);
+  // Two parts built at once work from the spec's contract between parts alone; without one they are built one after another.
+  if (!hasContractSection(input.specMd)) return no(`Parallel parts are not used: ${CONTRACT_MISSING_REASON}`);
   const queued = queueReason(split.parts, input);
   if (queued !== null) return no(queued);
   if (input.submodules) return no("Parallel parts are not used because the repository has submodules.");

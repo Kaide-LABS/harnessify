@@ -32,6 +32,7 @@ import { agentTestReportPath, combinePath, repoRelToAbs } from "../util/paths.ts
 import { readTurnLedger } from "../dispatch/turn-ledger.ts";
 import { readPartsIndex } from "../dispatch/parts-index.ts";
 import { runDispatch } from "../dispatch/run-loop.ts";
+import { enterLiveContext } from "../dispatch/live-turn.ts";
 import type { RunDispatchDeps, RunResult } from "../dispatch/run-loop.ts";
 import { readHandoffRecord } from "../domain/relay.ts";
 import { repositoryHasSubmodules, resolveWorktreeRoot, type RootResolution } from "../verify/worktree.ts";
@@ -68,6 +69,7 @@ import { readApprovedSpecAssumptions, specOnlyRisky, withSpecApprovalLines } fro
 import type { ApprovedSpecRead } from "./spec-risky.ts";
 import type { ResumeState } from "./resume-state.ts";
 import { buildApprovalTldr } from "./tldr.ts";
+import { writePlanRequest } from "./plan-request.ts";
 import { buildPhaseRunConfig, runDrive } from "../dispatch/driver-loop.ts";
 import type { TurnPlan } from "../dispatch/plan.ts";
 import { planTurnSequence } from "../dispatch/plan.ts";
@@ -1032,6 +1034,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   track.events = events;
   track.runId = runId;
   track.config = config;
+  // Live view of running turns (read-only observation): the turns of this run report where watch/status can read them.
+  enterLiveContext({ repoDir: opts.repoDir, osaRunId: runId, events, stallSeconds: config.monitor.stallSeconds });
   const warnings: string[] = [...loaded.warnings, ...choice.kiroWarnings, ...seatPlan.warnings, ...(saved?.kind === "pair" ? [PAIR_ONLY_RECORD_WARNING] : [])];
   // SW5: the parallel-parts gate is read once per run, here, and its answer is carried through every phase (never re-read). A refusal is named once,
   // here, when it applies to the whole run; a phase refused for its own reason is named by the phase check, and only if nothing was named yet.
@@ -1111,6 +1115,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       assessment = intake.processAssessment;
       return intake.prd;
     };
+    let finalAnswers: Readonly<Record<string, string>> | undefined = opts.answers;
     prd = await intakeWith(opts.answers);
     // The nudge (S-11): for a broad request in a real terminal, offer the recommended questions. Never blocking: Enter accepts the suggested answer, and
     // when nothing was answered the plan stands (the suggestions stay as `defaulted` assumptions). Answered questions cost one more intake call.
@@ -1122,10 +1127,16 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         const answer = (await nudge.ask(q.question, q.default)).trim();
         if (answer !== "") answers[q.question] = answer;
       }
-      if (Object.keys(answers).length > 0) prd = await intakeWith(answers);
+      if (Object.keys(answers).length > 0) {
+        prd = await intakeWith(answers);
+        finalAnswers = answers;
+      }
     }
     await mkdir(dirname(prdAbs), { recursive: true });
-    await writeFile(prdAbs, renderBabyPrd(prd), "utf8");
+    const planText = renderBabyPrd(prd);
+    await writeFile(prdAbs, planText, "utf8");
+    // A plan made from the terminal gets the same plan record the MCP tool writes, so the run can be carried on later (`harnessify resume`). osa_plan writes its own.
+    if (opts.stopAfterPlan !== true) await writePlanRequest(opts.repoDir, runId, { prompt: opts.prompt, files: opts.files, answers: finalAnswers ?? {}, plan: planText });
   }
   track.prdGenerated = prd;
   void measurements.endStage("intake", "ok");
@@ -1735,7 +1746,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     };
   };
   void measurements.startStage("gate");
-  gateIo.show(gateLines.join("\n"));
+  // "Ready to build?" is a question: it is shown only when someone is asked. An unattended run asks nothing, so the same plan is headed as approved by the flag.
+  gateIo.show((opts.yes ? gateLines.map((l) => (l === "## Ready to build?" ? "## Plan (approved automatically by --yes, nothing is asked)" : l)) : gateLines).join("\n"));
 
   // Run the gate (confirms in interactive mode, or decides unattended). A carried-on build is not asked about the spec's items again.
   const gateOutcome = await runGate({
@@ -2213,6 +2225,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // SW5 (step 10): with build.parallel.enabled, every phase is decided before it is dispatched. A phase the rules allow is built in parts; any other
   // phase runs exactly as before, and one warning gives the reason. With the setting off none of this is installed.
   const parallelEnabled = config.build.parallel.enabled;
+  // `partReviewers` supersedes `overlapReview`: with both set, the reviewer per part is used and the run says so once.
+  const partReviewers = parallelEnabled && config.build.parallel.partReviewers === true;
+  if (partReviewers && config.build.parallel.overlapReview === true) {
+    warnings.push("build.parallel.partReviewers and build.parallel.overlapReview are both set. partReviewers replaces overlapReview, so each part gets its own reviewer and the early review is not used.");
+  }
   const combinedPhases = new Map<number, { readonly base: CombineBase; readonly runId: string }>();
   // The phases of this run decided to be built in parts, or already built so, that STOPPED: step 14 does not run for them (see afterPhase).
   const stoppedInParts = new Set<number>();
@@ -2277,6 +2294,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         limits,
         fallback: config.providers.fallback,
         secondPass: config.build.parallel.secondPass,
+        ...(config.build.parallel.overlapReview && !partReviewers ? { overlapReview: true } : {}),
+        ...(partReviewers ? { partReviewers: true } : {}),
         ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
         partDeps,
         review: { suiteGate, dispatchDeps: reviewDeps },
@@ -2383,6 +2402,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...(testsMode === "legacy" ? { testsLegacy: true } : {}),
     lockedRiskyAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "risky").map((a) => a.text),
     lockedSpecRiskyAssumptions: specShown,
+    ...(opts.yes ? { autoAcceptedBy: opts.acceptRisky === true ? "--yes --accept-risky" : "--yes" } : {}),
     ...(opts.acceptRisky === true ? { lockedDefaultedAssumptions: outcome.prd.assumptions.filter((a) => a.risk === "defaulted").map((a) => a.text) } : {}),
     specDecisions: plain.rewritten ? plain.bullets : [`${String(rawDecisions.length)} technical decision(s) were made while writing the spec; they are listed under "For engineers" at the end.`],
     research: { ...researchSummary, degradedCheck: carried.research.degradedCheck },
@@ -2493,18 +2513,46 @@ export function plainStop(_problems: readonly string[], exitCode: number, stopRe
   }
 }
 
+/** The end state of a run, as the terminal names it. Pure. */
+export type OsaEndState = "finished" | "unverified" | "gate" | "cancelled" | "failed";
+
+/** What the run's suite record shows (the same reading `harnessify status` uses): a build is "verified" only when it is "passed". */
+export type TestsView = "passed" | "failed" | "flaky" | "unverified" | "not recorded";
+
+export function endStateOf(report: OsaRunReport, tests: TestsView = "passed"): OsaEndState {
+  if (report.exit_code === ExitCode.LOCK_CANCELLED || report.exit_code === ExitCode.RUN_CANCELLED) return "cancelled";
+  if (!report.ok) return report.build === null && (report.exit_code === ExitCode.PRD_LOCK_REFUSED || report.exit_code === ExitCode.PRD_LOCK_VIOLATION) ? "gate" : "failed";
+  return report.build !== null && tests !== "passed" ? "unverified" : "finished";
+}
+
+function nextCommandFor(report: OsaRunReport, state: OsaEndState): string | null {
+  if (state === "gate") return report.exit_code === ExitCode.PRD_LOCK_REFUSED ? "run again in a terminal to approve the risky items, or add --yes --accept-risky to accept them without being asked" : null;
+  if (state === "cancelled") return report.build !== null || report.stage === "build" ? `harnessify resume ${report.run_id}` : "run harnessify again with your prompt";
+  if (state !== "failed") return null;
+  if (report.stage === "build") return `harnessify resume ${report.run_id}`;
+  if (report.stage === "verify") return `read ${report.summary_path ?? "the run summary"}; the build is finished and kept, only the final check failed`;
+  return "run harnessify again; this stage left nothing to carry on from";
+}
+
 /** Plain-language rendering of an {@link OsaRunReport}. */
-export function renderOsaRunReport(report: OsaRunReport): string {
+export function renderOsaRunReport(report: OsaRunReport, tests: TestsView = "passed"): string {
   const lines: string[] = [];
-  const state =
-    report.lock === "locked"
-      ? "locked"
-      : report.lock === "cancelled"
-        ? "cancelled at the lock"
-        : report.lock === "refused"
-          ? "stopped at the lock (risky assumptions need a human)"
-          : "not started";
-  lines.push(`harnessify run -- ${report.ok ? "OK" : "STOPPED"} (${state}, run ${report.run_id})`);
+  const end = endStateOf(report, tests);
+  const where = report.stage === "verify" ? "at the final check" : report.stage === "build" || report.build !== null ? "while building" : `at the ${report.stage} stage`;
+  const first = report.problems.find((p) => p.trim() !== "")?.split(/\r?\n/).find((l) => l.trim() !== "")?.trim();
+  const head = {
+    finished: `harnessify run -- FINISHED OK (run ${report.run_id})`,
+    unverified: `harnessify run -- FINISHED, TESTS NOT VERIFIED (run ${report.run_id})`,
+    gate: `harnessify run -- STOPPED AT THE APPROVAL GATE, nothing was built (exit ${String(report.exit_code)}, run ${report.run_id})`,
+    cancelled: `harnessify run -- CANCELLED (exit ${String(report.exit_code)}, run ${report.run_id})`,
+    failed: `harnessify run -- FAILED ${where} (exit ${String(report.exit_code)}, run ${report.run_id})`,
+  }[end];
+  lines.push(head);
+  if (end === "failed" || end === "gate") lines.push(`First problem: ${first ?? "none was recorded; see the summary"}`);
+  if (end === "unverified") lines.push(`Tests: NOT verified (${tests === "not recorded" ? "no test result was recorded for this run" : tests === "flaky" ? "the suite failed once and only passed when the failed tests were run again alone, which is not a pass" : "the suite result was inconclusive"}). Do not treat this build as tested; see the Tests section of ${report.summary_path ?? "the run summary"}.`);
+  const next = nextCommandFor(report, end);
+  if (next !== null && end !== "finished" && end !== "unverified") lines.push(`Next: ${next}`);
+  if (end === "cancelled" && next !== null) lines.splice(1, 0, "Nothing further was started; work done so far is kept.");
   if (report.prd_path !== null) lines.push(`PRD: ${report.prd_path}${report.prd_sha256 !== null ? ` (sha256 ${report.prd_sha256.slice(0, 12)}...)` : ""}`);
   lines.push(`Assumptions: ${String(report.assumptions.risky)} risky, ${String(report.assumptions.safe)} safe${report.assumptions.defaulted > 0 ? `, ${String(report.assumptions.defaulted)} defaulted` : ""}`);
   if (report.research !== null) {

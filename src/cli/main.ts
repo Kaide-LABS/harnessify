@@ -6,7 +6,7 @@
 // `bin` entry in package.json.
 
 import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { isEntryPoint } from "../util/entry.ts";
 import pkg from "../../package.json" with { type: "json" };
 import { ExitCode, InternalError, OsaError, UsageError } from "../domain/errors.ts";
@@ -33,7 +33,7 @@ import type { FeatureFlags } from "../features/features.ts";
 import { loadOsaConfig } from "../util/config-file.ts";
 import { DEFAULT_POLL_INTERVAL_MS, isHarnessifyCommand, runHarnessify } from "./harnessify/index.ts";
 import { DEFAULT_CANCEL_POLL_MS, defaultCancel, defaultResume, realCancelDeps, runForegroundCommand } from "./harnessify/control.ts";
-import { readForegroundRecord } from "./harnessify/run-store.ts";
+import { readForegroundRecord, readTestsState } from "./harnessify/run-store.ts";
 import { realNotifier } from "./harnessify/notify.ts";
 import { defaultRunIndexDir, resolveRunLocation } from "./harnessify/run-index.ts";
 import { runCancelScope } from "../util/exec.ts";
@@ -995,7 +995,7 @@ export async function main(argv: readonly string[]): Promise<number> {
           err: process.stderr,
           now: () => new Date(),
           run: (abort) => runCancelScope(abort.signal, () => runOsaCommand(command, { runId })),
-          print: (r) => writeFlushed(process.stdout, command.json ? JSON.stringify(r, null, 2) + "\n" : renderOsaRunReport(r)),
+          print: async (r) => writeFlushed(process.stdout, command.json ? JSON.stringify(r, null, 2) + "\n" : renderOsaRunReport(r, await readTestsState(join(command.repoDir, ".osa", "runs", runId)))),
           notifyEnabled: async () => notifyFlag || (await loadNotifyConfig(command.repoDir, process.stderr)),
           notifier: realNotifier(),
         });

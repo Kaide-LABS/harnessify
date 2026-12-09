@@ -13,7 +13,7 @@
 
 import { isSafeRepoRelPath } from "../util/paths.ts";
 import { PART_LETTERS, type PartLetter } from "./parts-index.ts";
-import { NOT_INDEPENDENT_LINE, NOT_INDEPENDENT_REASON_LABEL } from "./phase-shape.ts";
+import { CONTRACT_HEADING, NOT_INDEPENDENT_LINE, NOT_INDEPENDENT_REASON_LABEL } from "./phase-shape.ts";
 
 export interface PartDeclaration {
   readonly letter: PartLetter;
@@ -159,6 +159,40 @@ function saysNotIndependent(line: string): boolean {
   return line.replace(/[*_]/g, "").trim().replace(/^[-+]\s+/, "") === NOT_INDEPENDENT_LINE;
 }
 
+const CONTRACT_HEADING_LINE = /^(#{1,6})\s*Contract\s+between\s+parts\s*:?\s*$/i;
+
+/**
+ * True when the spec has a '## Contract between parts' section with at least one line of text under it (before the next heading of the same or a higher
+ * level). A heading inside a code fence does not count. Pure.
+ */
+export function hasContractSection(specMd: string): boolean {
+  const lines = specMd.split(/\r?\n/);
+  let fence: string | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (mark !== null) {
+      const ticks = mark[1] as string;
+      if (fence === null) fence = ticks;
+      else if (ticks.startsWith(fence)) fence = null;
+      continue;
+    }
+    if (fence !== null) continue;
+    const heading = CONTRACT_HEADING_LINE.exec(line.trim());
+    if (heading === null) continue;
+    const level = (heading[1] ?? "").length;
+    for (const next of lines.slice(i + 1)) {
+      const nextHeading = /^(#{1,6})\s/.exec(next);
+      if (nextHeading !== null && (nextHeading[1] ?? "").length <= level) break;
+      if (next.trim() !== "") return true;
+    }
+  }
+  return false;
+}
+
+/** The reason a parallel spec without a contract section cannot be built at once. */
+export const CONTRACT_MISSING_REASON = `The spec has no '${CONTRACT_HEADING}' section that says what the parts share, so the parts are built one after another.`;
+
 /**
  * Decides whether a spec's parts may be built at once. Any refusal, overlap or shared file gives a sequential plan with the reason.
  * It never gives a parallel plan that a later check would have to undo. Pure.
@@ -194,9 +228,9 @@ const REASON_LINE = new RegExp(`^\\s*(?:[-*]\\s+)?(?:\\*\\*)?${NOT_INDEPENDENT_R
 
 /**
  * Why a parallel spec's declaration was refused for a reason the author can fix by rewriting it, or null. Fixable: a missing, empty, repeated or unreadable
- * 'Files:' line, an overlap between parts, a shared file named by a part, or 'Parts are not independent.' with no reason line under it. Not fixable (null):
+ * 'Files:' line, an overlap between parts, a shared file named by a part, a split spec with no '## Contract between parts' section, or 'Parts are not independent.' with no reason line under it. Not fixable (null):
  * a spec that gives a reason for not being independent (it is respected), or a spec that is split and passes. Pure; it asks nothing new of
- * `planPartSplit`, whose rules are unchanged.
+ * `planPartSplit`, whose rules are unchanged (the contract section is checked beside it, by `decideParallel`).
  */
 export function fixableDeclarationProblem(specMd: string): string | null {
   const lines = specMd.split(/\r?\n/);
@@ -208,5 +242,8 @@ export function fixableDeclarationProblem(specMd: string): string | null {
       : `The spec says "${NOT_INDEPENDENT_LINE}" without a reason. If one part truly needs the other's code or both must change the same file, keep that line and add a line '${NOT_INDEPENDENT_REASON_LABEL} <why>' directly under it. Otherwise declare each part's own 'Files:' line instead.`;
   }
   const plan = planPartSplit(specMd);
-  return plan.parallel ? null : plan.reason;
+  if (!plan.parallel) return plan.reason;
+  return hasContractSection(specMd)
+    ? null
+    : `The parts are declared, but the spec has no '${CONTRACT_HEADING}' section. Add it: list every name, signature, export, file format, CLI flag or data shape that one part provides and the other uses, and say which part owns each one.`;
 }

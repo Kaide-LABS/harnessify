@@ -27,6 +27,9 @@ import { repairPartRecord, missingFieldOf, type RepairPartRecordInput, type Repa
 import { commitCombine, copyPartRecords, neutralCommitProblem, restoreCombineSidecar, sealCombineSeed, writeCombineRecord, type CombineRecordPart } from "../dispatch/combine-record.ts";
 import type { PartDeclaration } from "../dispatch/part-split.ts";
 import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
+import type { EarlyReviewOutcome } from "../dispatch/part-early-review.ts";
+import type { PartReviewOutcome } from "../dispatch/part-reviewer.ts";
+import type { SeamCheck } from "../dispatch/prompt.ts";
 import { turnPlanProblem } from "../dispatch/parts-run.ts";
 import { runParts, type PartsRunPart, type PartsRunResult } from "../dispatch/parts-swarm.ts";
 import { runCombinedReview } from "../dispatch/parts-review.ts";
@@ -54,6 +57,10 @@ export interface ParallelPhaseInput {
   readonly installCommand?: readonly string[];
   /** `build.parallel.secondPass`. Absent = "when-blocked". A part already recorded keeps its own. */
   readonly secondPass?: SecondPass;
+  /** `build.parallel.overlapReview`. Absent or false = no early review of a finished part, as before. */
+  readonly overlapReview?: boolean;
+  /** `build.parallel.partReviewers`. Absent or false = no reviewer per part. Wins over `overlapReview`. */
+  readonly partReviewers?: boolean;
   /** Dispatch deps for part turns. The parts runner sets the suite gate, scheduler, cap, fallback and label itself. */
   readonly partDeps: Omit<RunDispatchDeps, "suiteGate" | "scheduler" | "maxRunTokens" | "fallback" | "partLabel">;
   /** Dispatch deps for the combined review, with the phase's suite gate. */
@@ -305,6 +312,8 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
       parts: ids,
       ...(input.installCommand !== undefined ? { installCommand: input.installCommand } : {}),
       ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
+      ...(input.overlapReview === true ? { overlapReview: true } : {}),
+      ...(input.partReviewers === true ? { partReviewers: true } : {}),
     },
     {
       limits: input.limits,
@@ -318,7 +327,13 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   const partWarnings = built.parts.flatMap((p) => p.runResult?.warnings ?? []);
   const states: Record<string, string> = {};
   for (const p of built.parts) states[p.name] = p.state;
-  await input.events.emit("parts_finished", { phase, states, overshoot: built.tokens.overshootTokens });
+  await input.events.emit("parts_finished", {
+    phase,
+    states,
+    overshoot: built.tokens.overshootTokens,
+    ...(built.earlyReviews !== undefined ? { early_reviews: built.earlyReviews.map((e) => ({ part: e.part, state: e.kind === "skipped" ? "skipped" : e.complete ? "complete" : "incomplete" })), early_review_overlap_estimate_ms: built.earlyOverlapMs ?? 0 } : {}),
+    ...(built.partReviews !== undefined ? { part_reviews: built.partReviews.map((r) => ({ part: r.part, state: r.kind === "skipped" ? "skipped" : r.complete ? "complete" : "incomplete", ...(r.kind === "done" ? { fixed: r.fixed.length } : {}) })) } : {}),
+  });
   if (built.halted) {
     const cancelled = signal?.aborted === true;
     const reason = `Phase ${String(phase)} was built in parts and not every part finished, so the build stopped with every part kept and nothing combined. ${built.reason ?? ""}${built.resumable ? " The unfinished part resumes from its own record when the build is carried on." : ""}`;
@@ -350,12 +365,21 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
 
   const attempt = await startReviewAttempt(input, record);
   if ("refused" in attempt) return stop(attempt.refused, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
+  const earlyNote = combinedReviewNoteFor(built.earlyReviews ?? []);
+  const perPart = built.partReviews !== undefined ? partReviewersReviewFor(built.partReviews, ids) : null;
+  if (perPart?.seamCheck !== undefined) await input.events.emit("seam_check_started", { phase, parts: ids.map((p) => p.letter) });
+  const reviewDeps =
+    perPart !== null
+      ? { ...input.review.dispatchDeps, combinedReviewNote: perPart.note, ...(perPart.seamCheck !== undefined ? { seamCheck: perPart.seamCheck } : {}) }
+      : earlyNote === null
+        ? input.review.dispatchDeps
+        : { ...input.review.dispatchDeps, combinedReviewNote: earlyNote };
   const extraWriterProviders = await partWriterProviders(input.osaRunId, built, ids, partTurns);
   let review: Awaited<ReturnType<typeof runCombinedReview>>;
   try {
     review = await (deps.runCombinedReviewFn ?? runCombinedReview)(
       { config: { ...input.runConfig, run_id: attempt.runId }, osaRunId: input.osaRunId, baseSha, mergeSha: record.repo.head_after, extraWriterProviders, attemptRunIds: attempt.runIds },
-      { suiteGate: input.review.suiteGate, dispatchDeps: input.review.dispatchDeps },
+      { suiteGate: input.review.suiteGate, dispatchDeps: reviewDeps },
     );
   } catch (error) {
     // A build outcome is a result, never a throw: the attempt is marked failed, the merge and every part are kept, and the build halts.
@@ -375,6 +399,60 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   const warnings = [...partWarnings, ...(review.review?.warnings ?? [])];
   if (review.ok && review.review !== null) return { ...review.review, turns, warnings };
   return stop(review.reason ?? "The combined review did not pass.", haltCode(review.review?.exitCode ?? ExitCode.RUN_HALTED), turns, warnings);
+}
+
+/**
+ * What the combined review is told when parts were reviewed early (`build.parallel.overlapReview`), or null when no early review ran (then the review's
+ * prompt is exactly what it was). The combined review stays mandatory: it is told to check how the parts fit together, and to cover in full every part
+ * whose early review did not complete.
+ */
+export function combinedReviewNoteFor(early: readonly EarlyReviewOutcome[]): string | null {
+  const ran = early.filter((e) => e.kind === "done");
+  if (ran.length === 0) return null;
+  const lines: string[] = ["EARLY REVIEWS: some parts of this phase were reviewed on their own, in their own worktrees, while the other part was still being built."];
+  for (const e of early) {
+    if (e.kind === "skipped") {
+      lines.push(`- ${e.part}: NOT reviewed early (${e.reason}). Review it in full.`);
+    } else if (e.complete) {
+      lines.push(`- ${e.part}: reviewed early${e.reviewer !== null ? ` by ${e.reviewer}` : ""}. ${e.findings.length === 0 ? "It reported no problems." : `It reported these problems; treat each one as a finding of your own review, check it on the merged code, and fix or report it as you would any finding: ${e.findings.map((f, i) => `(${String(i + 1)}) ${f}`).join(" ")}`} You may skip re-reading the inside of this part line by line.`);
+    } else {
+      lines.push(`- ${e.part}: its early review did NOT complete (${e.reason ?? "no reason was recorded"}).${e.findings.length > 0 ? ` What it had reported: ${e.findings.map((f, i) => `(${String(i + 1)}) ${f}`).join(" ")}` : ""} Review this part in full, as if it had not been reviewed.`);
+    }
+  }
+  lines.push(
+    "This combined review is mandatory and the early reviews do not replace it. Whatever was reviewed early, you MUST still check the integration of the parts: the interfaces and signatures they share, imports and exports between their files, naming, duplicated or conflicting definitions, and the combined tests.",
+  );
+  return lines.join("\n");
+}
+
+/**
+ * What the review after the combine is told when each part had its own reviewer (`build.parallel.partReviewers`). When EVERY part's reviewer completed, the
+ * review is the short seam check (`seamCheck` is set) and its note carries what the part reviewers reported and fixed. When any part's reviewer was skipped
+ * or did not complete, the review stays the full combined review, and its note says which parts to review in full and which were already covered. Pure.
+ */
+export function partReviewersReviewFor(outcomes: readonly PartReviewOutcome[], parts: readonly PartsRunPart[]): { readonly note: string; readonly seamCheck?: SeamCheck } {
+  const byLetter = new Map(outcomes.map((o) => [o.letter, o]));
+  const covered = (o: PartReviewOutcome | undefined): boolean => o?.kind === "done" && o.complete;
+  const all = parts.every((p) => covered(byLetter.get(p.letter)));
+  const lines: string[] = ["PART REVIEWS: each part of this phase was built in its own worktree and was then reviewed there by its own reviewer."];
+  for (const p of parts) {
+    const o = byLetter.get(p.letter);
+    if (o?.kind === "done" && o.complete) {
+      const fixedNote = o.fixed.length > 0 ? ` It fixed and committed: ${o.fixed.join(", ")}.` : " It changed nothing.";
+      const open = o.findings.length === 0 ? " It reported no open problems." : ` It reported these open problems: ${o.findings.map((f, i) => `(${String(i + 1)}) ${f}`).join(" ")}`;
+      lines.push(`- Part ${p.letter}: reviewed${o.reviewer !== null ? ` by ${o.reviewer}` : ""}.${fixedNote}${open}`);
+    } else if (o?.kind === "done") {
+      lines.push(`- Part ${p.letter}: its reviewer did NOT complete (${o.reason ?? "no reason was recorded"}).${o.findings.length > 0 ? ` What it had reported: ${o.findings.map((f, i) => `(${String(i + 1)}) ${f}`).join(" ")}` : ""} Review this part in full, as if it had not been reviewed.`);
+    } else {
+      lines.push(`- Part ${p.letter}: NOT reviewed on its own (${o?.reason ?? "no reviewer was started"}). Review this part in full.`);
+    }
+  }
+  if (all) {
+    lines.push("Treat each open problem above as a finding of your own review: check it on the merged code, and fix or report it.");
+    return { note: lines.join("\n"), seamCheck: { parts: parts.map((p) => ({ letter: p.letter, files: p.files ?? [] })) } };
+  }
+  lines.push("This review is the full combined review: cover in full every part marked above as not reviewed or not completed, and still check the seams between the parts (the spec's contract between parts, imports and exports, naming, duplicated or conflicting definitions, the combined tests).");
+  return { note: lines.join("\n") };
 }
 
 /**

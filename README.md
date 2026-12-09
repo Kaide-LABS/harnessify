@@ -3,6 +3,24 @@
 > **Harnessify** (formerly OSA, One-Shot Anything). Lineage: LOOPR (July 2026) → multi-loopr (August 2026) → OSA (October 2026) → Harnessify.
 > The full history is in this repository. Licensed under Apache-2.0; versions before 2026-12-07 were MIT. The `osa` command, the `osa` MCP server name, `osa.config.json`, the `.osa/` folder and the `OSA_*` environment variables still work unchanged; see [`docs/RENAME.md`](docs/RENAME.md).
 
+**In short.** Harnessify is a command line tool (and a local MCP server) that builds a small software project from one plain-language prompt, using AI coding tools you already have signed in. It is for people who want to describe what they need, approve one plan, and get back code, tests and a summary they can read. A first run looks like this:
+
+1. `harnessify "<what you want built>"` in a git repository that has at least one commit.
+2. It writes a plain-language plan and a spec (this includes web research).
+3. You read the plan and confirm once (`--yes` skips this when nothing risky was assumed).
+4. It builds phase by phase, one model writing and another reviewing, and runs your project's tests.
+5. You get `runs/<run-id>/summary.md` and the code, committed in your repository.
+
+It needs Node.js 22 or newer, git, and at least one supported AI coding tool installed and signed in (Claude Code, Codex CLI, Antigravity CLI, OpenCode, GitHub Copilot CLI; Kiro CLI is also supported and is chosen automatically when installed). It makes no calls to a paid API of its own, but your tools' usage counts against your own subscriptions.
+
+**Current limits, stated plainly.**
+
+- The command line is **v0** (package version 0.5.0): flags, files and defaults can still change, and `docs/osa/DEFAULT_CHANGES.md` lists what changed.
+- The **build swarm** (two builders on one phase at the same time) is **off by default** and its speed and cost benefit is **not proven**: it has never been run with real providers (see `bench/README.md`).
+- **Kiro CLI**: Kiro's pricing page says third-party automation harnesses that route requests outside Kiro's native interfaces are not permitted. Whether Harnessify falls under that is **under review**; confirm Kiro's terms yourself before using it. Harnessify prints a notice whenever Kiro is in the plan.
+- GitHub Copilot CLI support is experimental (written from its documentation, not yet run against the real CLI).
+- It is not yet published to the npm registry (see Quick start), so you install from a clone.
+
 **What it is.** Give it **one prompt**. It turns that into a plain-language plan and asks you to confirm **once**. After that it runs on its own: it researches, writes a
 spec, builds with one AI model writing and a different one reviewing, runs your project's tests, checks the result like a user would, and hands you a summary you can read
 without being an engineer. It runs on your machine with the AI tools you already have signed in (Claude Code, Codex CLI, Antigravity CLI, OpenCode, GitHub Copilot CLI);
@@ -13,13 +31,13 @@ harnessify "Build a command line tool that counts the words in text files and pr
 ```
 
 **The build swarm (optional, off by default).** Normally each phase is built one part after another. With the swarm on, a full phase whose spec splits into two independent
-parts is built by two builders **at the same time**, each in its own git worktree, then combined and reviewed once. It is off unless you turn it on, and it needs two things:
+parts is built by two builders **at the same time**, each in its own git worktree, then combined and reviewed once. It is off unless you turn it on, and it needs two things (and more, see [Parallel parts](#parallel-parts): it also needs two different building providers or a pool slot count of at least 2):
 
 1. set `"build": { "parallel": { "enabled": true } }` in `osa.config.json` (one project) or in `~/.osa/config.json` (every project);
 2. a passed **swarm gate record** for the exact build of Harnessify you run: `node evals/sw5/gate.ts --real --yes-spend --install-gate` (this spends real provider tokens; `evals/sw5/README.md`).
 
 Without the record, or when a spec's parts are not independent, the build stays sequential and the run's warnings say why. The other settings (`maxParts`, `secondPass`,
-`worktreeRoot`, `installCommand`) and what is and is not measured are under [Parallel parts](#parallel-parts). Its speed and cost benefits are not yet measured with real providers.
+`worktreeRoot`, `installCommand`) and what is and is not measured are under [Parallel parts](#parallel-parts). Its speed and cost benefits are not proven: no real-provider result is committed.
 
 **Where the docs are.**
 
@@ -39,11 +57,10 @@ You need **Node.js 22 or newer**, **git**, and at least one AI coding tool alrea
 GitHub Copilot CLI). One is enough.
 
 ```
-# install (the package is @kaide-labs/harnessify; it gives you the `harnessify` command, and `osa` as the same command)
-npm install -g @kaide-labs/harnessify
-#   or the prebuilt package from the latest GitHub release:
-#   npm install -g https://github.com/Kaide-LABS/osa/releases/latest/download/osa.tgz
-#   or, from a clone:   git clone https://github.com/Kaide-LABS/osa && cd osa && npm ci && npm run build && npm link
+# install from a clone (this gives you the `harnessify` command, and `osa` as the same command)
+git clone https://github.com/Kaide-LABS/harnessify && cd harnessify && npm ci && npm run build && npm link
+#   Planned, not available yet: `npm install -g @kaide-labs/harnessify` (the package name in package.json; the npm registry
+#   returned "not found" for it on 2026-12-08). No GitHub release package is documented here because none could be verified.
 
 harnessify doctor                                 # shows which of your tools Harnessify can use
 harnessify doctor --live                          # also makes one tiny real call to each, to catch an expired sign-in
@@ -58,7 +75,7 @@ Harnessify shows a plain-language plan and asks you to confirm once; after that 
 Harnessify is also a local MCP server, so you can build from inside Claude Code, Cursor, VS Code or any MCP client instead of the terminal.
 
 ```
-npm install -g @kaide-labs/harnessify
+# (after the install from a clone above)
 harnessify setup            # registers the server with Claude Code (user scope); safe to run twice
 harnessify mcp-config       # any other client: prints the entry to paste into its MCP settings
 ```
@@ -73,7 +90,7 @@ Then, in a git project, ask your assistant: *"Use Harnessify to build a command 
 | `osa_build` | The one confirmation, after the spec: pass the `spec_sha256` from `osa_status`. It refuses if that is not the spec you were shown, or if a spec file changed after you saw it. Risky assumptions must be accepted explicitly (`accept_risky_assumptions`; the assistant must never set it itself). `decision: "cancel"` ends the run without building. The build then runs **in the background** (30 to 60 minutes). |
 
 The run lives inside the MCP server process, so keep the client open until it finishes. If the server is restarted mid-build, `osa_status` reports `interrupted` and the files written so far stay under `runs/` and `.osa/runs/`. The server also offers `run`, `drive`, `evidence`, `doctor`, `code_search`, `memory_read` and `memory_append`.
-`npm install -g github:Kaide-LABS/osa` does not work: the compiled files are not committed.
+`npm install -g github:Kaide-LABS/harnessify` does not work: the compiled files are not committed.
 
 ## What happens, in order
 
@@ -130,11 +147,17 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "cbm": { "binaryPath": "", "workDir": "", "indexMode": "full" } },
   "memory":   { "enabled": true, "maxFactsPerFile": 200, "readBudgetChars": 3000 },
   "providers": { "independence": "auto", "turnTimeoutMs": 7200000, "turnStallMs": 600000, "textTimeoutMs": 900000 },
-  "tests":     { "detect": true, "baseline": true },
+  "tests":     { "detect": true, "baseline": true, "runner": "local" },   // "local" | "github-actions"; "timeoutMs" is optional, see below
+  "monitor":   { "stallSeconds": 120 },                // seconds of no output before a running turn is marked quiet (watch only)
+  "build":     { "testScope": "touched", "reviewDuringSuite": false,       // testScope: "touched" | "full"
+                 "parallel": { "enabled": false, "maxParts": 2, "secondPass": "when-blocked" } },
   "level":     { "lightRisk": "warn", "hardPaths": [], "hardKeywords": [] }   // "warn" | "refuse"; see "Light and full process"
   // optional: "providers.pair", "providers.seatModels", "providers.models", "providers.rolePins", "providers.modelOverrides",
   //           "agents.implicationProvider", "agents.applicationProvider"  (see "Providers, models and review independence")
   //           "tests.command": ["npm", "test"]  (an argv array; no shell text)
+  //           "tests.timeoutMs": 10000 to 14400000  (optional; absent = 30 minutes for the baseline, max(30 minutes, 2 x baseline) per phase, at most 240 minutes)
+  //           "providers.pool": up to 3 entries { provider, model?, maxConcurrent 1 to 4 }  (see "Parallel parts")
+  //           "build.parallel.worktreeRoot", "build.parallel.installCommand", "build.parallel.partReviewers"
 }
 ```
 
@@ -352,7 +375,7 @@ harnessify cancel <run-id>                               # stop a run started fr
 - `watch` prints the existing events, then new ones as they are written (polled every 300 ms). When the run ends it prints one last line: `DONE <run-id> | tests: <...> | typecheck: <...> | review: <...> | folder: <path>` or the same with `FAILED`. Exit codes: 0 completed, 1 failed, cancelled or unknown run, 2 usage error.
 - `--json` prints one JSON object and nothing else. `watch --json` does not stream: it waits for the end, then prints `runId`, `status`, `verification`, `folder` and `eventCount`. An unknown run prints `{"error": "unknown run <id>"}` on stdout and exits 1.
 - A run with no final-state file counts as running. `watch` waits until the file appears or you interrupt it; there is no timeout and no check that the process is still alive.
-- `resume` and `cancel` are reserved verbs; until they ship they print "not available yet" and exit 1.
+- `resume` and `cancel` work; see "resume, cancel and notifications" below.
 - Run ids match `^[A-Za-z0-9_-]{1,100}$`. Anything else is reported as an unknown run.
 - Both `osa` and `harnessify` print a plan summary to **stderr** before the first stage call: the seats, their provider and model, an `opt-in provider:` line for opt-in providers, a `note:` line for providers with a caveat, and, only when kiro-cli is in the plan, a notice that Kiro's pricing page says third-party automation harnesses that route requests outside Kiro's native interfaces are not permitted, so you should confirm Kiro's terms. stdout is unchanged.
 
@@ -372,20 +395,70 @@ harnessify cancel <run-id>                               # stop a run started fr
 |---|---|
 | event log | `events.jsonl`, one `{schema_version, at, run_id, event, data}` object per line |
 | final state | `mcp-result.json` `{finished_at, report, error, cancelled}`; only the MCP path writes it, so a run started from the command line has none |
-| tests | the last entry of `suite-runs.json` (`passed` / `failed`) |
+| tests | the latest phase entries of `suite-runs.json` (a baseline run does not count), worst first: `failed`, `flaky`, `unverified`, `passed`; `not recorded` when there is no record. Only `passed` is a pass. |
 | typecheck | no existing record: always `not recorded` |
 | review verdict | `report.review.level` in `mcp-result.json`, verbatim |
 | stage | `report.stage` in `mcp-result.json`, else the latest stage in `progress.json` |
 
 `watch` and `status` only read these files. A missing item is shown as `not recorded`.
 
+### Watching a run
+
+While a build runs, `watch` shows one live line for each running agent, and `status` lists the same lines under `running turns:`. A line looks like this:
+
+```
+Part A | kiro-cli | builder | 42s | editing src/lru.js | 3 tool calls
+```
+
+- It reads the output the provider CLI already streams while its turn runs. It only reads: it never changes, stops or restarts a turn, and if it fails the turn goes on.
+- The line shows the part (if any), the provider, the role, the time so far, what the agent is doing (`reading`, `editing`, `running`, `thinking`, `writing reply`) and the number of tool calls. Only short names and paths are shown, never prompts, file contents or command output.
+- On a terminal the lines update in place. In a pipe or a log file a line is added only when something changed.
+- A turn with no provider output for `monitor.stallSeconds` (default 120) is marked `no output for 120 s`, and one `turn_quiet` event is logged. That is a note, not a verdict: an agent may think for a long time.
+- Codex CLI, OpenCode and Antigravity show the action and the tool-call count. Kiro CLI shows only that output is arriving and the last event type, because only its start, metadata and finish events are known. Claude Code prints its output once at the end of a turn, so it shows only the bytes received and the time of the last output.
+- Events in `events.jsonl`: `turn_activity` (at most every 15 s per turn), `turn_quiet`, `turn_failed` (provider, reason, first line of the error) and `turn_retried` (attempt and reason). The live data is in `.osa/runs/<run-id>/live-turns.json`; `status --json` adds a `liveTurns` list while the run is running.
+
 ## Logs, exit codes
 
 Every stage logs a stable event to `.osa/runs/<run-id>/events.jsonl` (`assumptions_generated`, `prd_locked`,
 `research_item_done`, `research_validated`, `research_crosscheck`, `academic_query`, `github_lookup`, `trim_applied`,
 `trim_skipped`, `implication_done`, `lateral_arch_done`, `application_check`, `index_updated`, `memory_written`, ...).
-New exit codes: `19` stopped at the confirmation after the spec (risky assumptions, unattended without `--accept-risky`), `20` locked PRD changed, `21` intake failed,
-`22` cancelled at the confirmation, `23` a stage's own contract failed (e.g. zero documentation sources), `24` the application check failed.
+Exit codes (`ExitCode` in `src/domain/errors.ts`):
+
+| Code | Meaning |
+|---|---|
+| 0 | OK |
+| 1 | internal error (also a failed turn-ledger read or write) |
+| 2 | usage error: unknown command or flag, or flags that exclude each other |
+| 3 | preflight failed (toolchain, git or a provider CLI) |
+| 4 | a hand-over record did not match its schema, or a turn ended without writing one |
+| 5 | a transcript-shaped key was found in a hand-over payload (isolation leak) |
+| 6 | continuity check failed |
+| 7 | a hard-boundary rule (B1 to B6, B8) fired |
+| 8 | the run lock (`.osa/run.lock`) is held by a live process |
+| 9 | boundary rule B7: a concrete model name outside `src/adapters/` |
+| 10 | a turn's process ran past its time limit and was killed |
+| 11 | a turn's hand-over said `blocked` or `halted`, so the run stopped |
+| 12 | a turn did not engage with the locked PRD, context or spec, or the reviewer produced no real next-phase spec |
+| 13 | `harnessify evidence` could not derive every acceptance check from the persisted records |
+| 14 | driver halted: a phase left neither a next spec nor `BUILD_COMPLETE.md` |
+| 15 | driver halted: a phase left both a next spec and `BUILD_COMPLETE.md` |
+| 16 | driver halted: the maximum number of phases was reached |
+| 17 | driver start incoherent: `BUILD_COMPLETE.md` already existed |
+| 18 | `harnessify setup` failed |
+| 19 | stopped at the confirmation after the spec (risky assumptions, unattended without `--accept-risky`) |
+| 20 | the locked PRD changed |
+| 21 | intake failed |
+| 22 | cancelled at the confirmation |
+| 23 | a stage's own contract failed (e.g. zero documentation sources) |
+| 24 | the application check failed |
+| 25 | the run was cancelled while running |
+| 26 | the project's tests did not pass for the commit being accepted (`TESTS_NOT_PASSED`) |
+| 27 | acceptance criteria not all mapped to a phase (`AC_MAPPING_INCOMPLETE`) |
+| 28 | a light run touched a risky area or an undeclared file (`LIGHT_RISK_STOP`) |
+
+`harnessify watch` and the other run verbs use their own small set (0, 1, 2) described above.
+
+A failed run prints its end state, the exit code, the first problem line and the next command (usually `harnessify resume <run-id>`, which works for runs started from the terminal). A finished run whose tests were not run or were inconclusive prints `FINISHED, TESTS NOT VERIFIED`, never a pass.
 
 ## Acceptance-criterion IDs and the mapping check
 
@@ -409,15 +482,21 @@ At the approval gate, `osa_build` with `level` switches the build's level: resea
 
 ### Parallel parts
 
-Parallel parts are off by default. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot` and `installCommand`. A parallel build also needs a passed swarm gate record for the exact Harnessify build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
+**Read this first.** Parallel parts are **off by default** (`build.parallel.enabled`). When on, a phase is still built one part after another unless every condition below holds, and the run's warnings give the reason. The speed benefit is **not proven**: the harness in `bench/` (five tiny tasks) has never been run with real providers and no results file is committed, so this README quotes no speed or cost number. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot`, `installCommand` and the opt-in `partReviewers`. A parallel build also needs a passed swarm gate record for the exact Harnessify build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
 
 **Part shape.** A phase spec has exactly the parts the build runs. A light phase has one builder turn and one part, with no Part A / Part B split. A full phase has Part A and Part B. When parallel parts are enabled, every prompt that writes or rewrites a full phase's spec asks for either independent parts, each with exactly one `Files:` line (comma-separated repo-relative paths that do not overlap), or the line `Parts are not independent.`. A missing or invalid declaration never fails the spec: the phase is built one part after another, and the run warns with the reason.
+
+**Contract between parts.** When parallel parts are enabled, a split spec must also have a `## Contract between parts` section. It lists every name, signature, export, file format, flag or data shape that one part provides and the other uses, and says which part owns it. Each builder works alone against it. A spec without the section is sent back once. If it is still missing, the phase is built one part after another, and the run says why.
+
+**Reviewer changes after the suite.** A combined review runs the suite once before it reviews. If the reviewer then changes code, Harnessify commits any leftovers and runs the suite again on the new commit. The run fails only if that rerun fails. A `combined_review_suite_rerun` event is written when this happens.
+
+**Reviewer per part (opt-in).** `build.parallel.partReviewers` is `false` by default. When `true` (with `enabled`), each part gets its own reviewer as soon as its builder finishes. It runs in that part's worktree, on a provider other than the part's builder when one is free, and reviews only that part's files against the spec and the contract. It may fix them and runs the part's tests. After the merge and the suite, ONE short turn checks only the seams between the parts. If a part's reviewer was skipped, the full combined review runs for that part. It replaces `build.parallel.overlapReview` when both are set. Its speed and cost effect is not measured yet (`node bench/run.ts --part-reviewers`).
 
 **Second builder turn.** Each part has one builder turn. `build.parallel.secondPass` sets whether it gets a second: `"when-blocked"` (default, only after a first turn that ended "blocked"), `"never"`, or `"always"`.
 
 **Turn counts and break-even (a paper estimate, not a measurement).** Before: 4 builder turns + 1 review in parallel, against 2 + 1 sequential. Now: 2 builder turns in parallel + 1 review. With W one part's builder-turn time, R the review time and O the overhead of worktrees and combining, a parallel phase takes at most 75% of the sequential time when W >= 0.5R + 2O. The speed, token and missed-defect targets are unmeasured.
 
-**Provider slots.** Two different building providers (neither pinned to the reviewer role, for example by `roles.reviewer`) with one slot each run the two parts in parallel, one part per provider. A builder-plus-reviewer `roles` config on two providers has only one building provider, so the swarm engages only if a pool gives the builder's provider at least 2 concurrent slots (`maxConcurrent` >= 2); otherwise the parts build one after the other and the run says why. Parts whose first builder turns need the same provider, with one slot and no pool that gives it more, are built one after another, with a reason.
+**Provider slots.** Each part's first builder turn is planned on a building seat, and a seat whose provider is pinned to the reviewer role (a `roles.reviewer` on another provider) is not a building seat (`partTurnPlan` in `src/dispatch/parts-run.ts`, `planTurnSequence` in `src/dispatch/plan.ts`). Two different building providers (neither pinned to the reviewer role, for example by `roles.reviewer`) with one slot each run the two parts in parallel, one part per provider. A builder-plus-reviewer `roles` config on two providers has only one building provider, so the swarm engages only if a pool gives the builder's provider at least 2 concurrent slots (`maxConcurrent` >= 2); otherwise the parts build one after the other and the run says why. Parts whose first builder turns need the same provider, with one slot and no pool that gives it more, are built one after another, with a reason.
 
 A phase is also built one part after another, with the reason in a warning, when: the gate is not passed for this build; the run or phase is light; the phase already started building sequentially; the spec says the parts are not independent; a part has no `Files:` line, more than one, or a path Harnessify refuses (absolute, drive letter, backslash, `..`, glob, repository root); there are fewer than two parts; a part names a manifest, lockfile, `tsconfig*.json` or a path under `runs/` or `.osa/`; the parts' paths overlap; the repository has submodules; the worktree root cannot be used; there are more parts than `maxParts`; there is no test-suite gate; or the run has a token cap.
 

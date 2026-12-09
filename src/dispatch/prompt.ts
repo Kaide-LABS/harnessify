@@ -242,6 +242,7 @@ function partWorktreeParagraph(part: BuilderPart, position: "first" | "second"):
   return (
     `Your place in this phase: this worktree builds Part ${L} of the spec ONLY (the "## Part ${L}" section), and every builder turn in it, yours included, works on Part ${L} and nothing else. ${turn}${filesSentence} ` +
     `The other parts' sections of the spec belong to other builders in other worktrees: do not build them, even if the spec lists them, and do not touch their files. ` +
+    `Build Part ${L} as if you were the only builder, against the spec's "## Contract between parts" section exactly: use the names, signatures, exports, file formats, flags and data shapes it gives, as it gives them. Do not edit the other parts' files. If the contract is wrong or leaves out something you need, do not guess: build what the contract says and record the problem in your hand-over record's open_questions. ` +
     `If anything in your context describes a build by two agents in sequence with the parts split between them, ignore that here: Part ${L} is your part${twoTurns ? ", whichever turn you are" : ""}.`
   );
 }
@@ -742,6 +743,23 @@ export interface BuildReviewerPromptParams {
   readonly suiteResult?: SuiteReview;
   /** True for the combined review of SW5's parts (`reviewer_only`): the diff is the combined work of several parts. Absent or false is the default prompt. */
   readonly combinedWork?: boolean;
+  /**
+   * `build.parallel.overlapReview`: this is the early review of ONE part, run while another part is still building. Set = the letter of that part: the
+   * reviewer reads this part's diff only, changes no file, and writes no next-phase spec. Absent = a normal review.
+   */
+  readonly partReviewLetter?: string;
+  /**
+   * `build.parallel.partReviewers`: this is the reviewer of ONE part, in that part's worktree. It reads the part's declared files only, may fix them, and
+   * runs the part's tests. Absent = a normal review (or an early review, when `partReviewLetter` is set).
+   */
+  readonly partReviewer?: { readonly letter: string; readonly files: readonly string[] };
+  /**
+   * `build.parallel.partReviewers`, combined review only, every part reviewed: this review checks the seams between the parts and not their insides.
+   * Absent = the full combined review.
+   */
+  readonly seamCheck?: SeamCheck;
+  /** `build.parallel.overlapReview`, combined review only: which parts were reviewed early, and what this review must still cover. Absent = nothing is added. */
+  readonly combinedReviewNote?: string;
   /** How the phase under review was assigned. Omitted = the prompt does not say. */
   readonly assignment?: ReviewedAssignment;
   /** The shape of the NEXT phase, whose spec this turn writes. Omitted = two parts, no `Files:` requirement. */
@@ -773,6 +791,45 @@ function assignmentParagraph(a: ReviewedAssignment, combined: boolean): string {
 
 const COMBINED_WORK_PARAGRAPH =
   "This review covers the COMBINED work of several parts of this phase, built in their own worktrees and merged: the diff below runs from the base commit to the merge commit, and it is one change to judge as a whole, not one builder's work.";
+
+/** What the short seam check of a combined review is told: the parts and the files each declared. */
+export interface SeamCheck {
+  readonly parts: readonly { readonly letter: string; readonly files: readonly string[] }[];
+}
+
+/** Told to the reviewer of ONE part under `build.parallel.partReviewers`. It may fix its part; the seams are checked later, on the merged work. */
+export function partReviewerParagraph(letter: string, files: readonly string[]): string {
+  return [
+    `REVIEW OF PART ${letter}: this part was built in its own worktree by another builder, at the same time as the other part. The diff below is this part's work only. Review ONLY these files: ${files.join(", ")}.`,
+    `Judge them against the "## Part ${letter}" section of the spec and its "## Contract between parts" section: every name, signature, export, file format, flag or data shape this part provides or uses must match the contract exactly. Also check correctness, edge cases, safety and the part's own tests.`,
+    `You may fix problems you find, but ONLY in the files named above: a change to any other file is undone and the review does not count. Commit your fixes. Run the part's tests before you hand over, and say in work_done what you ran and what you fixed. If you change nothing, make exactly one empty commit (git commit --allow-empty -m "review of part ${letter}").`,
+    "If the contract itself looks wrong or leaves out something, do not change the other part and do not guess: put it in the hand-over record's open_questions, one problem per entry.",
+    "Do NOT write the next phase's spec in this turn, and do not judge how this part fits with the other part: a short seam check after the merge does that.",
+  ].join("\n");
+}
+
+const SEAM_CHECK_PARAGRAPH_HEAD =
+  "SEAM CHECK: each part of this phase was already reviewed, and fixed where needed, by its own reviewer in its own worktree. This is NOT a full review. Do NOT re-review the inside of any part.";
+
+/** Told to the reviewer of the short seam check that follows the combine when every part had its own reviewer. */
+export function seamCheckParagraph(seam: SeamCheck): string {
+  return [
+    SEAM_CHECK_PARAGRAPH_HEAD,
+    `The parts and the files each one declared: ${seam.parts.map((p) => `Part ${p.letter}: ${p.files.join(", ")}`).join("; ")}.`,
+    "Check only these three things, on the merged code: (1) does each part match the spec's \"## Contract between parts\" section (names, signatures, exports, formats, flags, data shapes); (2) do the parts work together (imports and exports between their files, calls across the seam, the combined tests); (3) is there anything that shows up only when the parts are combined (duplicate or conflicting definitions, naming clashes, a shared file both parts needed).",
+    "Read only what those three checks need, starting from the contract. If you find a problem at a seam, fix it, commit, and say what you changed in work_done. Whatever you change, the test suite runs again on it.",
+  ].join("\n");
+}
+
+/** Told to the reviewer of one part's early review (`build.parallel.overlapReview`). Its findings go to the combined review, which does the fixing. */
+export function partReviewParagraph(letter: string): string {
+  return [
+    `EARLY REVIEW OF PART ${letter}: this part was built in its own worktree while another part is still being built. The diff below is this part's work only.`,
+    "Review this part's own work against its section of the spec: correctness, the part's own tests, safety, and anything the spec asked for in this part.",
+    `Do NOT change, add or delete any file in this worktree: report what you find instead. Every turn must end in a commit, so make exactly one empty commit (git commit --allow-empty -m "early review of part ${letter}") and nothing else. Put each problem in the hand-over record's open_questions, one per entry, naming the file and what is wrong; put the verdict in work_done. If a problem blocks the part, report status "blocked" and say why in work_done.`,
+    "Do NOT write the next phase's spec in this turn: a later combined review does that. Do not try to judge how this part fits with the other part; that integration check is done later, on the merged work.",
+  ].join("\n");
+}
 
 /**
  * Concatenates: `getRole("reviewer").profileSummary` + (`roleTaskInstructions`, when supplied --
@@ -860,11 +917,20 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
       contextRepoRelPath: params.contextRepoRelPath,
       ...(params.testReportAbsPath !== undefined ? { testReportAbsPath: params.testReportAbsPath } : {}),
     }),
-    buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase, params.nextPhaseShape),
-    ...(params.assignment !== undefined ? [assignmentParagraph(params.assignment, params.combinedWork === true)] : []),
+    ...(params.partReviewer !== undefined
+      ? [partReviewerParagraph(params.partReviewer.letter, params.partReviewer.files)]
+      : params.partReviewLetter === undefined
+        ? [buildArtifactProductionInstructions(params.expectedArtifactPath, params.isFinalPhase, params.nextPhaseShape)]
+        : [partReviewParagraph(params.partReviewLetter)]),
+    ...(params.assignment !== undefined && params.partReviewLetter === undefined && params.partReviewer === undefined ? [assignmentParagraph(params.assignment, params.combinedWork === true)] : []),
     buildHandoffContext(params.priorRecord),
     ...(params.combinedWork === true ? [COMBINED_WORK_PARAGRAPH] : []),
-    `Diff under review (${params.specRepoRelPath}'s executor turns):\n${truncateDiff(params.diff)}`,
+    ...(params.seamCheck !== undefined ? [seamCheckParagraph(params.seamCheck)] : []),
+    ...(params.combinedReviewNote !== undefined ? [params.combinedReviewNote] : []),
+    // A seam check is not shown the parts' code: the parts were reviewed already, and the reviewer reads what the seams need from the repository.
+    params.seamCheck !== undefined
+      ? `Merged work: the diff runs from the base commit to the merge commit (git diff <base> <merge>). It is not copied here; read the files at the seams.`
+      : `Diff under review (${params.specRepoRelPath}'s executor turns):\n${truncateDiff(params.diff)}`,
   );
   if (params.suiteResult !== undefined) {
     parts.push(suiteReviewParagraph(params.suiteResult));

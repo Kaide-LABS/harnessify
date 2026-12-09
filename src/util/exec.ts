@@ -161,6 +161,8 @@ export interface RunProcessOptions {
    * string back into bytes with `Buffer.from(stdout, "latin1")`. Off by default: stdout is UTF-8 text.
    */
   readonly binaryStdout?: boolean;
+  /** Told each chunk of stdout as it arrives (read-only; the live turn monitor). A throw is swallowed and never affects the process or its result. */
+  readonly onStdout?: (chunk: Buffer) => void;
 }
 
 /** What a probe is told about the monitored process. */
@@ -212,6 +214,16 @@ export interface ActivityMonitorOptions {
   readonly now?: () => number;
   /** How long after the tree kill the result is settled even if the output pipes never closed. Default 5000. */
   readonly killDrainMs?: number;
+}
+
+/** Calls the read-only stdout listener; whatever it throws is swallowed. */
+function notifyStdout(listener: ((chunk: Buffer) => void) | undefined, chunk: Buffer): void {
+  if (listener === undefined) return;
+  try {
+    listener(chunk);
+  } catch {
+    // a monitor must never break a run
+  }
 }
 
 const DEFAULT_MAX_OUTPUT_BYTES = 10_000_000;
@@ -409,6 +421,7 @@ function spawnOnce(
 
     child.stdout?.on("data", (chunk: Buffer) => {
       stdoutState = appendChunk(stdoutChunks, chunk, stdoutState, maxOutputBytes, "stdout");
+      notifyStdout(o.onStdout, chunk);
     });
     child.stderr?.on("data", (chunk: Buffer) => {
       stderrState = appendChunk(stderrChunks, chunk, stderrState, maxOutputBytes, "stderr");
@@ -712,6 +725,7 @@ function spawnMonitored(
 
     child.stdout?.on("data", (chunk: Buffer) => {
       stdoutState = appendChunk(stdoutChunks, chunk, stdoutState, maxOutputBytes, "stdout");
+      notifyStdout(o.onStdout, chunk);
       recordActivity({ kind: "output", at: now(), detail: `stdout (+${String(chunk.length)} bytes)` });
     });
     child.stderr?.on("data", (chunk: Buffer) => {

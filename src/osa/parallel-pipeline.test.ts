@@ -82,7 +82,7 @@ async function setGate(record: ParallelGate | null, text: string | null = null):
 }
 /** The one-phase spec with a `Files:` line for each part: each part writes its own root file, the parts are disjoint. */
 const TWO_PARTS_ONE_PHASE = FAKE_SPEC_REPLY.replace("=== TOTAL_PHASES ===\n2\n", "=== TOTAL_PHASES ===\n1\n")
-  .replace("## Part A (first agent)\n", "## Part A (first agent)\nFiles: a-p1.txt\n")
+  .replace("## Part A (first agent)\n", "## Contract between parts\nPart A provides what Part B uses; Part A owns it.\n\n## Part A (first agent)\nFiles: a-p1.txt\n")
   .replace("## Part B (second agent)\n", "## Part B (second agent)\nFiles: b-p1.txt\n");
 
 function git(repo: string, ...args: string[]): string {
@@ -804,6 +804,7 @@ for (const [label, spec, reason] of [
   ["two parts name the same file", withFiles("Files: a-p1.txt", "Files: b-p1.txt, A-P1.txt"), /overlap/],
   ["one part has two Files lines", withFiles("Files: a-p1.txt\nFiles: c-p1.txt", "Files: b-p1.txt"), /Part A.*'Files:'/],
   ["a path cannot be read", withFiles("Files: /abs/a-p1.txt", "Files: b-p1.txt"), /\/abs\/a-p1\.txt/],
+  ["the spec has no contract between the parts", withFiles("Files: a-p1.txt", "Files: b-p1.txt"), /Contract between parts/],
   ["the spec says the parts are not independent", withFiles("Files: a-p1.txt\nParts are not independent.", "Files: b-p1.txt"), /says the parts are not independent/],
 ] as const) {
   test(`parallel parts enabled with a passed gate, but ${label}: the spec stage completes, the build is sequential, with one warning`, { timeout: E2E_TEST_MS }, async () => {

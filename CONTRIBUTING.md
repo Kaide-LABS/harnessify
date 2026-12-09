@@ -12,6 +12,9 @@ diagnostics required), `npm run test` (the full `node:test` suite), and
 `node src/cli/main.ts doctor --boundary` (the hard-boundary scan). All three must pass before any
 change is considered complete.
 
+For quicker feedback, `npm run test:fast` and `npm run test:affected` run the tiers described in
+[docs/TESTING.md](docs/TESTING.md); `npm test` is still the full suite and is what pull requests and `main` run.
+
 ## Ground rules
 
 - Node 22.18+ and 24 run the TypeScript directly (type stripping), which is how the tests run: no enums, no parameter properties, `.ts`
