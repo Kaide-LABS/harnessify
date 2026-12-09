@@ -77,6 +77,7 @@ export const OSA_EVENT_NAMES = [
   "test_suite_run",
   "review_during_suite_started",
   "review_during_suite_rerun",
+  "combined_review_suite_rerun",
   "process_level_decided",
   "spec_swarm_started",
   "spec_critic_done",
