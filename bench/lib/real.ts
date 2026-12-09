@@ -68,7 +68,13 @@ export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
 /** The osa.config.json of one run. Same for both variants except `build.parallel.enabled`. */
 export function realConfig(variant: Variant, providers: readonly [ProviderId, ProviderId], layers: BenchLayers = BUILD_ONLY): OsaConfig {
   return OsaConfig.parse({
-    providers: { pair: [...providers], ...((layers.seats ?? 1) > 1 ? { pool: [...new Set(providers)].map((provider) => ({ provider, maxConcurrent: layers.seats })) } : {}) },
+    providers: {
+      pair: [...providers],
+      ...(layers.seatModels !== undefined ? { seatModels: [...layers.seatModels] } : {}),
+      ...((layers.seats ?? 1) > 1
+        ? { pool: providers[0] === providers[1] && layers.seatModels !== undefined ? layers.seatModels.map((model) => ({ provider: providers[0], model, maxConcurrent: layers.seats })) : [...new Set(providers)].map((provider) => ({ provider, maxConcurrent: layers.seats })) }
+        : {}),
+    },
     research: { enabled: layers.research },
     premortem: { mode: layers.premortem ? "on" : "off" },
     agents: { application: false },
