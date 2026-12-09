@@ -2652,7 +2652,7 @@ test("runDispatch reviewer_only: the suite runs once before review, and acceptan
   }
 });
 
-test("runDispatch reviewer_only: a reviewer that changes more than its next-phase spec stops the run at acceptance, without a second suite run", async () => {
+test("runDispatch reviewer_only: a reviewer that changes more than its next-phase spec gets the suite run again on the new HEAD, and the phase passes when it passes", async () => {
   const dir = await freshRepoWithSpec();
   try {
     const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
@@ -2662,7 +2662,8 @@ test("runDispatch reviewer_only: a reviewer that changes more than its next-phas
     const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
     const claude = new RecordingFakeAdapter("claude-code");
     const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1, "extra.txt")]);
-    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [passed("after-review")] });
+    const events: { event: string; data: Readonly<Record<string, unknown>> }[] = [];
 
     const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
       adapters: { "claude-code": claude },
@@ -2670,12 +2671,43 @@ test("runDispatch reviewer_only: a reviewer that changes more than its next-phas
       preflightFn: fakeHealthyPreflight,
       suiteGate: gate,
       combineSeed: seed,
+      onReviewDuringSuite: async (event, data) => {
+        events.push({ event, data });
+      },
     });
 
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review", "acceptance"], "the suite ran again on the new HEAD");
+    assert.deepEqual(events.map((e) => e.event), ["combined_review_suite_rerun"]);
+    assert.deepEqual(events[0]?.data.changed, ["extra.txt"]);
+    assert.ok(!result.problems.join(" ").includes("does not run them again"));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("runDispatch reviewer_only: when the rerun after the reviewer's changes fails, the phase ends as tests not passed through the normal gate, not as a mid-run stop", async () => {
+  const dir = await freshRepoWithSpec();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await commitFile(dir, "combined.txt", "COMBINED-LINE\n", "combined");
+    const artifacts = await looprArtifactRefs(dir);
+    const combined: FileRef = { path: "combined.txt", sha256: await sha256File(`${dir}/combined.txt`) };
+    const seed = await combineSeedFor(dir, base, artifacts.spec, [combined]);
+    const claude = new RecordingFakeAdapter("claude-code");
+    const { runProcessFn } = scriptedSteps([() => reviewerWrites(dir, artifacts, [combined], 0, 1, "extra.txt")]);
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [failed("after-review")] });
+    const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
+      adapters: { "claude-code": claude },
+      runProcessFn,
+      preflightFn: fakeHealthyPreflight,
+      suiteGate: gate,
+      combineSeed: seed,
+    });
     assert.equal(result.ok, false);
     assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
-    assert.deepEqual(points, ["before_review"]);
-    assert.ok(result.problems.join(" ").includes("extra.txt"));
+    assert.deepEqual(points, ["before_review", "acceptance"]);
+    assert.ok(!result.problems.join(" ").includes("does not run them again"), result.problems.join(" "));
   } finally {
     await cleanup(dir);
   }
@@ -2972,7 +3004,7 @@ test("runDispatch reviewer_only, item 4a golden: an unverified suite with a spec
   }
 });
 
-test("runDispatch reviewer_only, item 4b: a reviewer that renames a file into the next-phase spec path is refused, since the old name is a changed path", async () => {
+test("runDispatch reviewer_only, item 4b: a reviewer that renames a file into the next-phase spec path counts as changing the old name, so the suite runs again", async () => {
   const { dir, artifacts, combined, seed } = await combinedRepo();
   try {
     const claude = new RecordingFakeAdapter("claude-code");
@@ -2990,7 +3022,7 @@ test("runDispatch reviewer_only, item 4b: a reviewer that renames a file into th
         );
       },
     ]);
-    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [failed("after-review")] });
     const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
       adapters: { "claude-code": claude },
       runProcessFn,
@@ -3000,14 +3032,13 @@ test("runDispatch reviewer_only, item 4b: a reviewer that renames a file into th
     });
     assert.equal(result.ok, false);
     assert.equal(result.exitCode, ExitCode.TESTS_NOT_PASSED);
-    assert.deepEqual(points, ["before_review"], "no second suite run");
-    assert.ok(result.problems.join(" ").includes("foo.txt"), result.problems.join(" "));
+    assert.deepEqual(points, ["before_review", "acceptance"], "the suite ran again");
   } finally {
     await cleanup(dir);
   }
 });
 
-test("runDispatch reviewer_only, item 4c: a reviewer that commits a file under runs/ other than its next-phase spec is refused", async () => {
+test("runDispatch reviewer_only, item 4c: a reviewer that commits a file under runs/ other than its next-phase spec gets the suite run again", async () => {
   const { dir, artifacts, combined, seed } = await combinedRepo();
   try {
     const claude = new RecordingFakeAdapter("claude-code");
@@ -3017,7 +3048,7 @@ test("runDispatch reviewer_only, item 4c: a reviewer that commits a file under r
         await reviewerWrites(dir, artifacts, [combined], 0, 1, "runs/notes.txt");
       },
     ]);
-    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [passed("after-review")] });
     const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
       adapters: { "claude-code": claude },
       runProcessFn,
@@ -3025,15 +3056,14 @@ test("runDispatch reviewer_only, item 4c: a reviewer that commits a file under r
       suiteGate: gate,
       combineSeed: seed,
     });
-    assert.equal(result.ok, false);
-    assert.deepEqual(points, ["before_review"]);
-    assert.ok(result.problems.join(" ").includes("runs/notes.txt"), result.problems.join(" "));
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review", "acceptance"]);
   } finally {
     await cleanup(dir);
   }
 });
 
-test("runDispatch reviewer_only, item 4d: an uncommitted edit left after the reviewer's turn is refused at acceptance", async () => {
+test("runDispatch reviewer_only, item 4d: an uncommitted edit left after the reviewer's turn is committed and the suite runs again", async () => {
   const { dir, artifacts, combined, seed } = await combinedRepo();
   try {
     const claude = new RecordingFakeAdapter("claude-code");
@@ -3044,7 +3074,7 @@ test("runDispatch reviewer_only, item 4d: an uncommitted edit left after the rev
         return { ok: true };
       },
     };
-    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [] });
+    const { gate, points } = scriptedGate({ before_review: [passed(seed.repo.head_after)], acceptance: [passed("after-review")] });
     const result = await runDispatch(baseConfig(dir, { reviewer_only: true, turn_timeout_ms: 60_000 }), {
       adapters: { "claude-code": claude },
       runProcessFn,
@@ -3053,9 +3083,9 @@ test("runDispatch reviewer_only, item 4d: an uncommitted edit left after the rev
       combineSeed: seed,
       specCheck,
     });
-    assert.equal(result.ok, false);
-    assert.deepEqual(points, ["before_review"], "the tests ran on HEAD only; no acceptance run");
-    assert.ok(result.problems.join(" ").includes("left-over.txt"), result.problems.join(" "));
+    assert.equal(result.ok, true);
+    assert.deepEqual(points, ["before_review", "acceptance"], "the leftover was committed and the suite ran on the new HEAD");
+    assert.equal((await git(dir, ["status", "--porcelain", "--", "left-over.txt"])).trim(), "", "the leftover is committed");
   } finally {
     await cleanup(dir);
   }

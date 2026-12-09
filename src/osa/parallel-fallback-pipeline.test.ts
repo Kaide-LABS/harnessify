@@ -149,7 +149,7 @@ test("an allowed gate and declared files, but one provider on both seats and no 
   await writeParallelGate(gatePath, { schema_version: 1, passed_at: "2026-12-01T10:00:00.000Z", osa_build_hash: hash, runs_passed: 3, runs_total: 3, resume_checked: true });
   try {
     const spec = FAKE_SPEC_REPLY.replace("=== TOTAL_PHASES ===\n2\n", "=== TOTAL_PHASES ===\n1\n")
-      .replace("## Part A (first agent)\n", "## Part A (first agent)\nFiles: a.txt\n")
+      .replace("## Part A (first agent)\n", "## Contract between parts\nPart A provides what Part B uses; Part A owns it.\n\n## Part A (first agent)\nFiles: a.txt\n")
       .replace("## Part B (second agent)\n", "## Part B (second agent)\nFiles: b.txt\n");
     const repoDir = await tempGitRepo();
     const configs: unknown[] = [];

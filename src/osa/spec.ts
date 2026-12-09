@@ -334,7 +334,7 @@ async function reaskDeclaration(input: SpecStageInput, draft: ParsedSpecReply): 
   const call = await input.textCall(
     plannerSeatOf(input.config).provider,
     {
-      prompt: `${buildSpecPrompt(input)}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\nThe parts cannot be built at the same time: ${problem}\nFix only the parts' 'Files:' declaration (or its reason), keep everything else as it was, and reply again with all four sections exactly as specified.`,
+      prompt: `${buildSpecPrompt(input)}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\nThe parts cannot be built at the same time: ${problem}\nFix only the parts' 'Files:' declaration (or its reason), or add the missing contract section, keep everything else as it was, and reply again with all four sections exactly as specified.`,
       cwd: input.repoDir,
       timeoutMs: input.config.providers.textTimeoutMs,
       tier: "research-grade",

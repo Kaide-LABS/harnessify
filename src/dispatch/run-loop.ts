@@ -27,7 +27,7 @@ import { ExitCode, InternalError, LockHeldError, MissingHandoffError, RelaySchem
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
 import { verifyContinuation } from "../verify/continuity.ts";
-import { changedPathsNoRenames, commitsBetween, diffText, resetHard, resetSoft, revParse, workingTreeChanges, workingTreeFingerprint } from "../verify/git.ts";
+import { changedPathsNoRenames, commitsBetween, diffText, resetHard, resetSoft, revParse, stageAllAndCommit, workingTreeChanges, workingTreeFingerprint } from "../verify/git.ts";
 import type { ResumeSnapshot } from "./resume-snapshot.ts";
 import { discardResumeSnapshot, restoreResumeSnapshot, takeResumeSnapshot } from "./resume-snapshot.ts";
 import { cutOffWorkUsable } from "./cut-off-work.ts";
@@ -60,7 +60,7 @@ import type { VerifiedPartRecord } from "./part-seed.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type ReviewedAssignment, type SuiteReview } from "./prompt.ts";
+import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
 import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
@@ -233,7 +233,7 @@ export interface RunDispatchDeps {
    * Told when a phase with `review_during_suite` starts its suite and review together, and when the suite result no longer applies after the
    * review and the suite runs again. Absent = nothing is reported.
    */
-  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
+  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun" | "combined_review_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
   /**
    * Checks the next phase spec against the locked acceptance criteria once the reviewer's record is CONTINUED. Absent means no check, as before.
    */
@@ -280,7 +280,12 @@ export interface RunDispatchDeps {
    * is the part's last builder record (`sealPartSeed`), the reviewer's `prev` record, and `base` is the commit the part started from, where the reviewer's
    * diff starts. The reviewer is told it reads this part only, changes no file, and writes no next-phase spec. Absent = no change. Not with `combineSeed`.
    */
-  readonly partReview?: { readonly seed: VerifiedPartRecord; readonly base: string; readonly letter: string };
+  readonly partReview?: { readonly seed: VerifiedPartRecord; readonly base: string; readonly letter: string; readonly files?: readonly string[] };
+  /**
+   * `build.parallel.partReviewers`, combined review only: every part had its own reviewer, so this review is the short seam check (see `SeamCheck`).
+   * Absent = the full combined review.
+   */
+  readonly seamCheck?: SeamCheck;
   /**
    * `build.parallel.overlapReview`, combined review only: a paragraph added to the reviewer's prompt that says which parts were already reviewed early
    * and what the combined review must still cover. Absent = the prompt is as before.
@@ -430,6 +435,10 @@ interface BuildPromptInput {
   readonly combinedWork: boolean;
   /** `build.parallel.overlapReview`: the letter of the part this early review reads. Absent = not an early review. */
   readonly partReviewLetter?: string;
+  /** `build.parallel.partReviewers`: set (with `partReviewLetter`) = this is the reviewer of that part, which may fix the declared files. */
+  readonly partReviewerFiles?: readonly string[];
+  /** `build.parallel.partReviewers`: this combined review is the short seam check. Absent = the full combined review. */
+  readonly seamCheck?: SeamCheck;
   /** `build.parallel.overlapReview`: what the combined review is told about the parts already reviewed. Absent = nothing. */
   readonly combinedReviewNote?: string;
   /** The turn's own run id, named in a part's builder prompt only. */
@@ -475,6 +484,8 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     ...(input.suiteResult !== null ? { suiteResult: input.suiteResult } : {}),
     ...(input.combinedWork ? { combinedWork: true } : {}),
     ...(input.partReviewLetter !== undefined ? { partReviewLetter: input.partReviewLetter } : {}),
+    ...(input.partReviewLetter !== undefined && input.partReviewerFiles !== undefined ? { partReviewer: { letter: input.partReviewLetter, files: input.partReviewerFiles } } : {}),
+    ...(input.seamCheck !== undefined ? { seamCheck: input.seamCheck } : {}),
     ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     assignment: input.assignment,
     nextPhaseShape: input.nextPhaseShape,
@@ -531,6 +542,10 @@ interface DispatchOneAttemptInput {
   readonly refuseAfterAcquire?: () => void;
   /** `build.parallel.overlapReview`: this attempt is the early review of the part with this letter (see `RunDispatchDeps.partReview`). */
   readonly partReviewLetter?: string;
+  /** `build.parallel.partReviewers`: the files the reviewer of this part may fix (see `RunDispatchDeps.partReview`). */
+  readonly partReviewerFiles?: readonly string[];
+  /** `build.parallel.partReviewers`: this attempt is the short seam check of a combined review (see `RunDispatchDeps.seamCheck`). */
+  readonly seamCheck?: SeamCheck;
   /** `build.parallel.overlapReview`: the paragraph the combined review is told about the parts already reviewed (see `RunDispatchDeps.combinedReviewNote`). */
   readonly combinedReviewNote?: string;
 }
@@ -730,6 +745,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     ...(config.test_scope !== undefined ? { testScope: config.test_scope } : {}),
     combinedWork: config.reviewer_only === true && input.partReviewLetter === undefined,
     ...(input.partReviewLetter !== undefined ? { partReviewLetter: input.partReviewLetter } : {}),
+    ...(input.partReviewerFiles !== undefined ? { partReviewerFiles: input.partReviewerFiles } : {}),
+    ...(input.seamCheck !== undefined ? { seamCheck: input.seamCheck } : {}),
     ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     runId: config.run_id,
     assignment: { sole, partSplit: input.specPartSplit },
@@ -1015,6 +1032,13 @@ async function readRoleTaskInstructions(config: RunConfig): Promise<{ executor: 
   return { executor, reviewer };
 }
 
+/** Commits what a combined review's reviewer left uncommitted (never `.osa/`), as the sequential turn does, and returns the paths it committed. */
+async function commitReviewerLeftovers(repoDir: string): Promise<string[]> {
+  const before = await revParse(repoDir, "HEAD");
+  await stageAllAndCommit(repoDir, "chore: commit the reviewer's leftover changes", [OSA_DIR_NAME]);
+  return [...(await changedPathsNoRenames(repoDir, before, await revParse(repoDir, "HEAD")))];
+}
+
 /** The suite gate started beside a review (`build.reviewDuringSuite`): its result once it ends, and a way to stop it and wait for it. */
 interface ParallelSuite {
   readonly settled: Promise<{ readonly ok: true; readonly verdict: SuiteVerdict } | { readonly ok: false; readonly error: unknown }>;
@@ -1098,24 +1122,22 @@ async function runTurnLoop(
     if (gate === undefined) {
       return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings] };
     }
-    // A combined review ran the suite once, before its review, and does not run it again, but only when that run passed and the reviewer changed
-    // nothing but its own next-phase spec: the tests ran on the code the reviewer reviewed. Any other verdict, or any other change, goes to the
-    // acceptance gate exactly as the sequential path does.
+    // A combined review ran the suite once, before its review. When that run passed and the reviewer changed nothing but its own next-phase spec,
+    // the tests ran on the code the reviewer reviewed and the pass stands. When the reviewer changed anything else (committed files or loose
+    // leftovers), the pass does not apply to the new code: leftovers are committed as the sequential turn commits them, an event says the suite
+    // runs again, and the acceptance gate below runs it on the new HEAD exactly as the sequential path does. Only that rerun can fail the phase.
     const reviewed = combineSeed !== null ? reviewedVerdict : null;
     if (reviewed !== null && (reviewed.kind === "passed" || reviewed.kind === "flaky")) {
-      // The tests ran on HEAD, so an uncommitted edit was never tested (the sequential turn commits its leftovers before the gate; here nothing does).
       const leftovers = await workingTreeChanges(config.repo_dir, [OSA_DIR_NAME]);
-      if (leftovers.hasAny) {
-        const message = `The working tree has uncommitted changes after the reviewer's turn${leftovers.untracked.length > 0 ? ` (new files: ${leftovers.untracked.join(", ")})` : ""}. The tests ran on ${reviewed.testedCommit} only, so the run stopped.`;
-        return { ok: false, exitCode: ExitCode.RUN_HALTED, turns, halt: null, problems: [message], warnings: [...warnings] };
-      }
+      const leftoverPaths = leftovers.hasAny ? await commitReviewerLeftovers(config.repo_dir) : [];
       const changed = await changedPathsNoRenames(config.repo_dir, reviewed.testedCommit, await revParse(config.repo_dir, "HEAD"));
       const stray = changed.filter((path) => path !== nextArtifactPath);
-      if (stray.length > 0) {
-        const message = `The reviewer changed ${stray.join(", ")} after the tests ran on ${reviewed.testedCommit}; the combined review does not run them again, so the run stopped.`;
-        return { ok: false, exitCode: ExitCode.TESTS_NOT_PASSED, turns, halt: null, problems: [message], warnings: [...warnings], tests: { state: "not_passed", commit: reviewed.testedCommit, reason: message } };
+      if (stray.length === 0 && leftoverPaths.length === 0) {
+        return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings], tests: testsFor(reviewed) };
       }
-      return { ok: true, exitCode: ExitCode.OK, turns, halt: null, problems: [], warnings: [...warnings], tests: testsFor(reviewed) };
+      const paths = [...new Set([...stray, ...leftoverPaths])];
+      warnings.push(`The reviewer changed ${paths.join(", ")} after the tests ran on ${reviewed.testedCommit}, so the tests run again on the new commit before the phase is accepted.`);
+      await deps?.onReviewDuringSuite?.("combined_review_suite_rerun", { phase: config.phase, tested_commit: reviewed.testedCommit, head: await revParse(config.repo_dir, "HEAD"), changed: paths });
     }
     const verdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "acceptance" });
     if (verdict.kind === "not_passed") return notPassedResult(verdict);
@@ -1614,6 +1636,8 @@ async function runTurnLoop(
         ...(deps?.partLabel !== undefined ? { partName: deps.partLabel.name } : {}),
         ...(builderPart !== undefined ? { part: builderPart } : {}),
         ...(deps?.partReview !== undefined ? { partReviewLetter: deps.partReview.letter } : {}),
+        ...(deps?.partReview?.files !== undefined ? { partReviewerFiles: deps.partReview.files } : {}),
+        ...(deps?.seamCheck !== undefined && combineSeed !== null ? { seamCheck: deps.seamCheck } : {}),
         ...(deps?.combinedReviewNote !== undefined && combineSeed !== null ? { combinedReviewNote: deps.combinedReviewNote } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),

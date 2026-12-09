@@ -15,6 +15,7 @@ import { writeHandoffRecord, type HandoffRecord } from "../domain/relay.ts";
 import { RunConfig } from "../domain/run.ts";
 import { partName, upsertPart, type PartLetter } from "../dispatch/parts-index.ts";
 import type { PartOutcome, PartsRunInput, PartsRunResult } from "../dispatch/parts-swarm.ts";
+import type { PartReviewOutcome } from "../dispatch/part-reviewer.ts";
 import type { TurnAttemptSummary } from "../dispatch/run-loop.ts";
 import { createPartWorktree } from "../verify/worktree.ts";
 import { runCancelScope } from "../util/exec.ts";
@@ -154,6 +155,8 @@ interface Fakes {
   readonly reviewCalls: { readonly runId: string; readonly mergeSha: string; readonly writers: readonly string[] }[];
   readonly combined: { headBefore: string; headAfter: string; runId: string }[];
   readonly asked: { letter: string; name: string; problem: string }[];
+  /** What each combined review was told: its note and whether it is the short seam check. */
+  readonly reviewPrompts: { readonly note: string | undefined; readonly seam: boolean }[];
 }
 
 interface Scenario {
@@ -169,6 +172,8 @@ interface Scenario {
   readonly breakRecordB?: boolean;
   /** What the combine-time second ask does: write the field ("fixes"), or leave the record as it was ("leaves"). Default: it is not expected to be asked. */
   readonly secondAsk?: "fixes" | "leaves";
+  /** `build.parallel.partReviewers`: what the parts runner reports each part's reviewer ended as. Absent = the setting is off and the result has no `partReviews`. */
+  readonly partReviews?: readonly PartReviewOutcome[];
 }
 
 function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fakes, ids: Map<PartLetter, string>): { input: ParallelPhaseInput; deps: ParallelPhaseDeps } {
@@ -186,6 +191,7 @@ function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fak
     partDeps: {},
     review: { suiteGate: NO_GATE, dispatchDeps: {} },
     events: sink,
+    ...(scenario.partReviews !== undefined ? { partReviewers: true } : {}),
     ...(scenario.installCommand !== undefined ? { installCommand: scenario.installCommand } : {}),
   };
   const deps: ParallelPhaseDeps = {
@@ -209,7 +215,8 @@ function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fak
         outcomes.push(builtResult(part.letter, partName(1, part.letter), dir.path, dir.branch));
       }
       const halted = outcomes.find((o) => o.state !== "built");
-      return partsRun(outcomes, halted === undefined ? null : `Part ${halted.name} ${halted.state}: ${halted.reason ?? ""}`);
+      const run = partsRun(outcomes, halted === undefined ? null : `Part ${halted.name} ${halted.state}: ${halted.reason ?? ""}`);
+      return scenario.partReviews !== undefined ? { ...run, partReviews: scenario.partReviews } : run;
     },
     repairPartRecordFn: async (ask) => {
       fakes.asked.push({ letter: ask.unreadable.letter, name: ask.unreadable.name, problem: ask.unreadable.problem });
@@ -221,8 +228,9 @@ function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fak
       }
       return { ok: false, reason: "the second ask of the codex-cli executor for the record failed: it wrote no halt" };
     },
-    runCombinedReviewFn: async (review) => {
+    runCombinedReviewFn: async (review, reviewDeps) => {
       fakes.reviewCalls.push({ runId: review.config.run_id, mergeSha: review.mergeSha, writers: review.extraWriterProviders });
+      fakes.reviewPrompts.push({ note: reviewDeps?.dispatchDeps?.combinedReviewNote, seam: reviewDeps?.dispatchDeps?.seamCheck !== undefined });
       if (scenario.reviewFails !== undefined) return { ok: false, suite: null, fixTurnUsed: true, review: null, reason: scenario.reviewFails };
       return { ok: true, suite: null, fixTurnUsed: false, review: { ok: true, exitCode: ExitCode.OK, turns: [turn("reviewer", "claude-code")], halt: null, problems: [], warnings: [] }, reason: null };
     },
@@ -234,7 +242,7 @@ function input(h: Harness, sink: MemoryEventSink, scenario: Scenario, fakes: Fak
 }
 
 function fakes(): Fakes {
-  return { partsCalls: [], reviewCalls: [], combined: [], asked: [] };
+  return { partsCalls: [], reviewCalls: [], combined: [], asked: [], reviewPrompts: [] };
 }
 
 test("a two-part phase: both parts are built, combined into the main repository, committed, recorded and sealed, reviewed, and step 14's base is the record", async (t) => {
@@ -1111,4 +1119,64 @@ test("a record that is valid is never asked for again", async (t) => {
   const { input: phaseInput, deps } = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
   assert.equal((await runParallelPhase(phaseInput, deps)).ok, true);
   assert.equal(f.asked.length, 0);
+});
+
+const doneReview = (letter: PartLetter, over: Partial<Extract<PartReviewOutcome, { kind: "done" }>> = {}): PartReviewOutcome => ({
+  kind: "done",
+  letter,
+  part: partName(1, letter),
+  complete: true,
+  reason: null,
+  reviewer: "claude-code",
+  runId: "r",
+  findings: [],
+  fixed: [],
+  startedAt: 0,
+  endedAt: 1,
+  ...over,
+});
+
+test("partReviewers, every part's reviewer completed: the review after the combine is the short seam check, and says what the part reviewers fixed and left open", async (t) => {
+  const h = await harness(t);
+  const f = fakes();
+  const sink = new MemoryEventSink(OSA_RUN);
+  const { input: phaseInput, deps } = input(h, sink, { partReviews: [doneReview("A", { fixed: ["src/a.ts"] }), doneReview("B", { findings: ["src/b.ts: the flag name differs from the contract"] })] }, f, new Map());
+  const result = await runParallelPhase(phaseInput, deps);
+  assert.equal(result.ok, true, result.problems.join("; "));
+  assert.equal(f.reviewPrompts.length, 1);
+  assert.equal(f.reviewPrompts[0]?.seam, true);
+  assert.match(f.reviewPrompts[0]?.note ?? "", /Part A: reviewed by claude-code\. It fixed and committed: src\/a\.ts\./);
+  assert.match(f.reviewPrompts[0]?.note ?? "", /the flag name differs from the contract/);
+  assert.ok(sink.names().includes("seam_check_started"));
+});
+
+test("partReviewers, a part's reviewer was skipped: the full combined review runs, told to review that part in full", async (t) => {
+  const h = await harness(t);
+  const f = fakes();
+  const sink = new MemoryEventSink(OSA_RUN);
+  const skipped: PartReviewOutcome = { kind: "skipped", letter: "B", part: partName(1, "B"), reason: "codex-cli is running another turn now and allows only 1 turn at a time" };
+  const { input: phaseInput, deps } = input(h, sink, { partReviews: [doneReview("A"), skipped] }, f, new Map());
+  const result = await runParallelPhase(phaseInput, deps);
+  assert.equal(result.ok, true, result.problems.join("; "));
+  assert.equal(f.reviewPrompts[0]?.seam, false, "not a seam check");
+  assert.match(f.reviewPrompts[0]?.note ?? "", /Part B: NOT reviewed on its own \(codex-cli is running another turn now[^)]*\)\. Review this part in full\./);
+  assert.match(f.reviewPrompts[0]?.note ?? "", /full combined review/);
+  assert.ok(!sink.names().includes("seam_check_started"));
+});
+
+test("partReviewers, a part's reviewer did not complete: that part is reviewed in full, with what its reviewer had reported", async (t) => {
+  const h = await harness(t);
+  const f = fakes();
+  const { input: phaseInput, deps } = input(h, new MemoryEventSink(OSA_RUN), { partReviews: [doneReview("A"), doneReview("B", { complete: false, reason: "the reviewer changed other.txt, which is outside the part's declared files; the change was undone", findings: ["x is wrong"] })] }, f, new Map());
+  await runParallelPhase(phaseInput, deps);
+  assert.equal(f.reviewPrompts[0]?.seam, false);
+  assert.match(f.reviewPrompts[0]?.note ?? "", /Part B: its reviewer did NOT complete[\s\S]*x is wrong[\s\S]*Review this part in full/);
+});
+
+test("partReviewers off: the combined review gets no note and is not a seam check", async (t) => {
+  const h = await harness(t);
+  const f = fakes();
+  const { input: phaseInput, deps } = input(h, new MemoryEventSink(OSA_RUN), {}, f, new Map());
+  await runParallelPhase(phaseInput, deps);
+  assert.deepEqual(f.reviewPrompts, [{ note: undefined, seam: false }]);
 });

@@ -2222,6 +2222,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // SW5 (step 10): with build.parallel.enabled, every phase is decided before it is dispatched. A phase the rules allow is built in parts; any other
   // phase runs exactly as before, and one warning gives the reason. With the setting off none of this is installed.
   const parallelEnabled = config.build.parallel.enabled;
+  // `partReviewers` supersedes `overlapReview`: with both set, the reviewer per part is used and the run says so once.
+  const partReviewers = parallelEnabled && config.build.parallel.partReviewers === true;
+  if (partReviewers && config.build.parallel.overlapReview === true) {
+    warnings.push("build.parallel.partReviewers and build.parallel.overlapReview are both set. partReviewers replaces overlapReview, so each part gets its own reviewer and the early review is not used.");
+  }
   const combinedPhases = new Map<number, { readonly base: CombineBase; readonly runId: string }>();
   // The phases of this run decided to be built in parts, or already built so, that STOPPED: step 14 does not run for them (see afterPhase).
   const stoppedInParts = new Set<number>();
@@ -2286,7 +2291,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         limits,
         fallback: config.providers.fallback,
         secondPass: config.build.parallel.secondPass,
-        ...(config.build.parallel.overlapReview ? { overlapReview: true } : {}),
+        ...(config.build.parallel.overlapReview && !partReviewers ? { overlapReview: true } : {}),
+        ...(partReviewers ? { partReviewers: true } : {}),
         ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
         partDeps,
         review: { suiteGate, dispatchDeps: reviewDeps },

@@ -422,6 +422,13 @@ const BuildParallelConfig = z.strictObject({
    * early; the build then goes on as it does with this off.
    */
   overlapReview: z.boolean().optional(),
+  /**
+   * Off by default (absent = off). When true (and `enabled` is true), each part gets its own reviewer as soon as its builder finishes, in the part's own
+   * worktree, on a provider other than the part's builder when there is one. The reviewer reads only that part's declared files against the spec and the
+   * contract between parts, may fix them, and runs the part's tests. After the merge and the suite, ONE short reviewer turn checks only the seams between
+   * the parts. A part whose reviewer could not run gets the full combined review. Supersedes `overlapReview`: with both set, this one is used.
+   */
+  partReviewers: z.boolean().optional(),
 });
 
 const BuildConfig = z.strictObject({

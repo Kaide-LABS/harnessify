@@ -9,7 +9,7 @@ import { FAKE_LIGHT_SPEC_REPLY, FAKE_SPEC_REPLY, scriptedTextCall, tempGitRepo }
 import { buildExecutorPrompt, buildReviewerPrompt } from "../dispatch/prompt.ts";
 import { NOT_INDEPENDENT_LINE, phaseShape, type PhaseShape } from "../dispatch/phase-shape.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
-import { planPartSplit } from "../dispatch/part-split.ts";
+import { hasContractSection, planPartSplit } from "../dispatch/part-split.ts";
 import { appendSpecAssumptions, assertPartCount, buildDecisionPrompt, buildSpecPrompt, parseDecisionReply, ensureDocSources, parseSpecReply, renderDecisionSection, renderDocSourcesSection, runArchitectureDecision, runSpecStage } from "./spec.ts";
 
 const docs: DocsReport = { sources: [{ title: "Node docs", url: "https://nodejs.org/docs", itemSlug: "docs-node-js" }], covered: ["Node.js"], uncovered: [] };
@@ -408,7 +408,7 @@ test("the spec, builder and reviewer prompts agree on the part count in all four
 test("with parallel parts possible, the spec stage completes whatever the reply declares; the saved spec decides parallel or sequential", async () => {
   const shape = phaseShape({ level: "full", parallelEnabled: true });
   const declaring = (a: string, b: string) =>
-    FAKE_SPEC_REPLY.replace("## Part A (first agent)\n", `## Part A (first agent)\n${a}\n`).replace("## Part B (second agent)\n", `## Part B (second agent)\n${b}\n`);
+    FAKE_SPEC_REPLY.replace("## Part A (first agent)\n", `## Contract between parts\nPart A provides what Part B uses.\n\n## Part A (first agent)\n${a}\n`).replace("## Part B (second agent)\n", `## Part B (second agent)\n${b}\n`);
   for (const [label, reply, parallel] of [
     ["no Files lines", FAKE_SPEC_REPLY, false],
     ["overlapping paths", declaring("Files: src/a.ts", "Files: src/a.ts"), false],
@@ -430,11 +430,13 @@ test("with parallel parts possible, the spec stage completes whatever the reply 
 
 // ---- parallel parts: one re-ask for a fixable declaration ----
 const PAR_SHAPE = phaseShape({ level: "full", parallelEnabled: true });
+const CONTRACT = "## Contract between parts\nPart A exports countWords(text); Part B calls it. Part A owns it.\n\n";
 const withParts = (partA: string, partB: string): string =>
-  FAKE_SPEC_REPLY.replace("Implement countWords and the CLI entry point.", partA).replace("Add edge-case tests, error handling for missing files, and the README.", partB);
+  FAKE_SPEC_REPLY.replace("## Part A (first agent)\n", `${CONTRACT}## Part A (first agent)\n`).replace("Implement countWords and the CLI entry point.", partA).replace("Add edge-case tests, error handling for missing files, and the README.", partB);
 const GOOD_PARTS = withParts("Implement countWords.\nFiles: src/count.ts, src/count.test.ts", "Add the CLI.\nFiles: src/cli.ts, src/cli.test.ts");
 const SHARED_PARTS = withParts("Implement countWords.\nFiles: src/count.ts, package.json", "Add the CLI.\nFiles: src/cli.ts");
 const NO_FILES = withParts("Implement countWords.", "Add the CLI.");
+const NO_CONTRACT = GOOD_PARTS.replace(CONTRACT, "");
 
 test("spec prompt with parallel on: shared files, files that need no change, only created/changed files, and when 'not independent' is allowed", () => {
   const p = buildSpecPrompt({ prdMarkdown: "P", acceptanceCriteria: ["a"], reportMarkdown: "R", flaggedClaims: [], docs, shape: PAR_SHAPE });
@@ -464,6 +466,36 @@ test("runSpecStage with parallel on: a missing Files line is re-asked once; if t
   assert.equal(requests.length, 2, "asked once more, never twice");
   assert.match(requests[1]?.req.prompt ?? "", /Part A has no 'Files:' line/);
   assert.equal(planPartSplit(await readFile(`${repoDir}/${r.specPath}`, "utf8")).parallel, false);
+});
+
+test("runSpecStage with parallel on: a split spec without a contract section is sent back once with the reason, and the corrected spec is used", async () => {
+  const repoDir = await tempGitRepo();
+  const { call, requests } = scriptedTextCall([NO_CONTRACT, GOOD_PARTS]);
+  const r = await runSpecStage({ ...base(), repoDir, textCall: call, shape: PAR_SHAPE });
+  assert.equal(requests.length, 2);
+  assert.match(requests[1]?.req.prompt ?? "", /no '## Contract between parts' section/);
+  const saved = await readFile(`${repoDir}/${r.specPath}`, "utf8");
+  assert.equal(hasContractSection(saved), true);
+  assert.equal(planPartSplit(saved).parallel, true);
+});
+
+test("runSpecStage with parallel on: a contract that is still missing after the one re-ask is used as it is, never fails the stage, and the build stays sequential", async () => {
+  const repoDir = await tempGitRepo();
+  const { call, requests } = scriptedTextCall([NO_CONTRACT, NO_CONTRACT]);
+  const r = await runSpecStage({ ...base(), repoDir, textCall: call, shape: PAR_SHAPE });
+  assert.equal(requests.length, 2, "asked once more, never twice");
+  const saved = await readFile(`${repoDir}/${r.specPath}`, "utf8");
+  assert.equal(hasContractSection(saved), false);
+});
+
+test("the spec prompts with parallel on ask for the contract section; with parallel off they do not", () => {
+  const on = buildSpecPrompt({ prdMarkdown: "P", acceptanceCriteria: ["a"], reportMarkdown: "R", flaggedClaims: [], docs, shape: PAR_SHAPE });
+  assert.match(on, /## Contract between parts/);
+  assert.match(on, /which part\s+owns each one/);
+  const off = buildSpecPrompt({ prdMarkdown: "P", acceptanceCriteria: ["a"], reportMarkdown: "R", flaggedClaims: [], docs });
+  assert.doesNotMatch(off, /Contract between parts/);
+  const decision = buildDecisionPrompt({ prdMarkdown: "P", contextMarkdown: "C", specMarkdown: "S", alternativesText: "A", shape: PAR_SHAPE });
+  assert.match(decision, /## Contract between parts/);
 });
 
 test("runSpecStage with parallel on: a re-ask whose reply is unusable keeps the first draft", async () => {

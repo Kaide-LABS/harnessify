@@ -156,7 +156,7 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
   //           "tests.command": ["npm", "test"]  (an argv array; no shell text)
   //           "tests.timeoutMs": 10000 to 14400000  (optional; absent = 30 minutes for the baseline, max(30 minutes, 2 x baseline) per phase, at most 240 minutes)
   //           "providers.pool": up to 3 entries { provider, model?, maxConcurrent 1 to 4 }  (see "Parallel parts")
-  //           "build.parallel.worktreeRoot", "build.parallel.installCommand"
+  //           "build.parallel.worktreeRoot", "build.parallel.installCommand", "build.parallel.partReviewers"
 }
 ```
 
@@ -466,9 +466,15 @@ At the approval gate, `osa_build` with `level` switches the build's level: resea
 
 ### Parallel parts
 
-**Read this first.** Parallel parts are **off by default** (`build.parallel.enabled`). When on, a phase is still built one part after another unless every condition below holds, and the run's warnings give the reason. The speed benefit is **not proven**: the harness in `bench/` (five tiny tasks) has never been run with real providers and no results file is committed, so this README quotes no speed or cost number. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot` and `installCommand`. A parallel build also needs a passed swarm gate record for the exact Harnessify build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
+**Read this first.** Parallel parts are **off by default** (`build.parallel.enabled`). When on, a phase is still built one part after another unless every condition below holds, and the run's warnings give the reason. The speed benefit is **not proven**: the harness in `bench/` (five tiny tasks) has never been run with real providers and no results file is committed, so this README quotes no speed or cost number. With `build.parallel.enabled` true, a full phase whose spec has two independent parts is built by two builders at the same time, each in its own git worktree, then combined and reviewed once. The settings are `enabled`, `maxParts` (up to 2), `secondPass`, `worktreeRoot`, `installCommand` and the opt-in `partReviewers`. A parallel build also needs a passed swarm gate record for the exact Harnessify build (`evals/sw5/README.md`). Because the record is tied to the build stamp, a person must re-run the gate on a new build before real use.
 
 **Part shape.** A phase spec has exactly the parts the build runs. A light phase has one builder turn and one part, with no Part A / Part B split. A full phase has Part A and Part B. When parallel parts are enabled, every prompt that writes or rewrites a full phase's spec asks for either independent parts, each with exactly one `Files:` line (comma-separated repo-relative paths that do not overlap), or the line `Parts are not independent.`. A missing or invalid declaration never fails the spec: the phase is built one part after another, and the run warns with the reason.
+
+**Contract between parts.** When parallel parts are enabled, a split spec must also have a `## Contract between parts` section. It lists every name, signature, export, file format, flag or data shape that one part provides and the other uses, and says which part owns it. Each builder works alone against it. A spec without the section is sent back once. If it is still missing, the phase is built one part after another, and the run says why.
+
+**Reviewer changes after the suite.** A combined review runs the suite once before it reviews. If the reviewer then changes code, Harnessify commits any leftovers and runs the suite again on the new commit. The run fails only if that rerun fails. A `combined_review_suite_rerun` event is written when this happens.
+
+**Reviewer per part (opt-in).** `build.parallel.partReviewers` is `false` by default. When `true` (with `enabled`), each part gets its own reviewer as soon as its builder finishes. It runs in that part's worktree, on a provider other than the part's builder when one is free, and reviews only that part's files against the spec and the contract. It may fix them and runs the part's tests. After the merge and the suite, ONE short turn checks only the seams between the parts. If a part's reviewer was skipped, the full combined review runs for that part. It replaces `build.parallel.overlapReview` when both are set. Its speed and cost effect is not measured yet (`node bench/run.ts --part-reviewers`).
 
 **Second builder turn.** Each part has one builder turn. `build.parallel.secondPass` sets whether it gets a second: `"when-blocked"` (default, only after a first turn that ended "blocked"), `"never"`, or `"always"`.
 
