@@ -67,3 +67,11 @@ test("raw technical detail appears ONLY under 'For engineers' at the very end; t
   assert.ok(md.indexOf("## What to look at") < idx, "it is the last section");
   assert.ok(!renderRunSummary(base()).includes("For engineers"), "absent when there is nothing to show");
 });
+
+test("items accepted by --yes / --accept-risky are labelled auto-accepted and name the flag, never 'you confirmed'", () => {
+  const md = renderRunSummary(base({ autoAcceptedBy: "--yes --accept-risky", lockedRiskyAssumptions: ["Input may contain personal data."], lockedSpecRiskyAssumptions: ["Uses a local file."], lockedDefaultedAssumptions: ["Output is plain text."] }));
+  assert.match(md, /\(auto-accepted by --yes --accept-risky; nobody confirmed this risky one\) Input may contain personal data\./);
+  assert.match(md, /\(auto-accepted by --yes --accept-risky; nobody confirmed this risky one, from the spec\) Uses a local file\./);
+  assert.match(md, /\(auto-accepted as-is by --yes --accept-risky\) Output is plain text\./);
+  assert.ok(!/you confirmed|you accepted/.test(md));
+});

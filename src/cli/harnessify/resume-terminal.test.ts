@@ -1,0 +1,132 @@
+// `harnessify resume` for a run started from the terminal: the pipeline writes the plan record, an older run gets it made from its own files, and a run
+// missing something the carry-on needs is refused with that exact reason. The carry-on's own checks (spec hashes, ledger, attestation, continuity) are the
+// existing ones, reached through the same function osa_build uses.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { OsaConfig } from "../../domain/osa-config.ts";
+import { MinIntervalLimiter } from "../../research/net/http.ts";
+import { NoopTrimmer } from "../../trim/trimmer.ts";
+import { fakeModel, researchFetch, samplePrd, tempGitRepo } from "../../osa/fixtures.test.ts";
+import { runOsaCommand } from "../../osa/pipeline.ts";
+import type { OsaDeps, OsaRunReport } from "../../osa/pipeline.ts";
+import { planRequestPath } from "../../osa/plan-request.ts";
+import { osaRunStatus, waitForJobs } from "../../mcp/tools/osa.ts";
+import type { OsaToolDeps } from "../../mcp/tools/osa.ts";
+import { defaultResume } from "./control.ts";
+
+const RUN_ID = "5e5e5e5e-5e5e-4e5e-8e5e-5e5e5e5e5e5e";
+
+interface Terminal {
+  repoDir: string;
+  runsDir: string;
+  report: OsaRunReport;
+  dispatched: number[];
+  toolDeps: OsaToolDeps;
+  failPhase2: { value: boolean };
+}
+
+/** Runs the pipeline exactly as the terminal command does (a real event log on disk, no MCP involved); phase 2's dispatch fails the first time. */
+async function terminalRunThatFails(): Promise<Terminal> {
+  const repoDir = await tempGitRepo();
+  const git = (...args: string[]): string => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+  const dispatched: number[] = [];
+  const failPhase2 = { value: true };
+  const runDispatchFn = (async (rc: { spec_path: string; phase: number; is_final_phase: boolean }) => {
+    dispatched.push(rc.phase);
+    const dir = rc.spec_path.slice(0, rc.spec_path.lastIndexOf("/") + 1);
+    await mkdir(`${repoDir}/${dir}`, { recursive: true });
+    if (rc.phase === 2 && failPhase2.value) return { ok: false, exitCode: 1, turns: [], halt: null, problems: ["phase 2 dispatch failed"], warnings: [] };
+    await writeFile(`${repoDir}/work-phase${String(rc.phase)}.txt`, `phase ${String(rc.phase)} done\n`, "utf8");
+    await writeFile(rc.is_final_phase ? `${repoDir}/BUILD_COMPLETE.md` : `${repoDir}/${dir}PHASE_${String(rc.phase + 1)}_SPEC.md`, "x\n", "utf8");
+    git("add", "-A");
+    git("commit", "-q", "-m", `phase ${String(rc.phase)} work`);
+    return { ok: true, exitCode: 0, turns: [], halt: null, problems: [], warnings: [] };
+  }) as never;
+  const pipeline: Partial<OsaDeps> = {
+    config: OsaConfig.parse({}),
+    textCall: fakeModel({ prd: samplePrd({ risky: false }) }).call,
+    research: { http: { fetchFn: researchFetch, sleepFn: () => Promise.resolve() }, arxivLimiter: new MinIntervalLimiter(0), env: {} },
+    trimmer: { trimmer: new NoopTrimmer("noop"), note: null },
+    drive: { runDispatchFn },
+  };
+  const report = await runOsaCommand({ prompt: "make a word counter", files: [], repoDir, yes: true, json: false, build: true }, { ...pipeline, runId: RUN_ID, interactive: false });
+  return { repoDir, runsDir: `${repoDir}/.osa/runs`, report, dispatched, toolDeps: { pipeline }, failPhase2 };
+}
+
+const sink = (): { out: string[]; write(c: string): void } => {
+  const out: string[] = [];
+  return { out, write: (c) => void out.push(c) };
+};
+
+test("a terminal run that fails in phase 2 keeps a plan record, then `resume` carries it on from phase 2 and it finishes", async () => {
+  const t = await terminalRunThatFails();
+  assert.equal(t.report.ok, false);
+  assert.equal(t.report.stage, "build");
+  assert.deepEqual(t.dispatched, [1, 2]);
+  const record = JSON.parse(await readFile(planRequestPath(t.repoDir, RUN_ID), "utf8")) as { prompt: string; plan_sha256: string; backfilled?: boolean };
+  assert.equal(record.prompt, "make a word counter");
+  assert.equal(record.backfilled, undefined, "the pipeline wrote it at the start, it was not backfilled");
+
+  t.failPhase2.value = false;
+  t.dispatched.length = 0;
+  const err = sink();
+  const code = await defaultResume(t.repoDir, t.runsDir, RUN_ID, { acceptRisky: false }, err, t.toolDeps);
+  assert.equal(code, 0, err.out.join(""));
+  await waitForJobs();
+  assert.deepEqual(t.dispatched, [2], "phase 1 was kept; only phase 2 was redone");
+  assert.equal(await readFile(`${t.repoDir}/work-phase1.txt`, "utf8"), "phase 1 done\n");
+  const done = await osaRunStatus({ repo_dir: t.repoDir, run_id: RUN_ID });
+  assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
+  assert.doesNotMatch(err.out.join(""), /original prompt was not saved/, "nothing was backfilled");
+});
+
+test("a terminal run from before the plan record existed is backfilled from its own files, says so, and resumes", async () => {
+  const t = await terminalRunThatFails();
+  await rm(planRequestPath(t.repoDir, RUN_ID));
+  t.failPhase2.value = false;
+  t.dispatched.length = 0;
+  const err = sink();
+  assert.equal(await defaultResume(t.repoDir, t.runsDir, RUN_ID, { acceptRisky: false }, err, t.toolDeps), 0, err.out.join(""));
+  await waitForJobs();
+  assert.match(err.out.join(""), /the record was made from the run's own files \(the original prompt was not saved\)/);
+  const record = JSON.parse(await readFile(planRequestPath(t.repoDir, RUN_ID), "utf8")) as { backfilled?: boolean; prompt: string };
+  assert.equal(record.backfilled, true);
+  assert.equal(record.prompt, "");
+  assert.deepEqual(t.dispatched, [2]);
+  const done = await osaRunStatus({ repo_dir: t.repoDir, run_id: RUN_ID });
+  assert.ok(!("refusal" in done) && done.state === "finished");
+});
+
+test("a run missing something the carry-on needs is refused with exactly what is missing, and nothing is written", async () => {
+  const cases: { name: string; break: (t: Terminal) => Promise<void>; expect: RegExp }[] = [
+    { name: "spec record", break: (t) => rm(`${t.runsDir}/${RUN_ID}/spec-gate.json`), expect: /spec-gate\.json is missing/ },
+    { name: "resume state", break: (t) => rm(`${t.runsDir}/${RUN_ID}/resume-state.json`), expect: /resume-state\.json is missing/ },
+    { name: "plan file", break: (t) => rm(`${t.repoDir}/runs/${RUN_ID}/baby-prd.md`), expect: /runs\/[0-9a-f-]+\/baby-prd\.md is missing/ },
+    { name: "event log", break: (t) => rm(`${t.runsDir}/${RUN_ID}/events.jsonl`), expect: /events\.jsonl\) is missing/ },
+    { name: "plan changed after lock", break: async (t) => writeFile(`${t.repoDir}/runs/${RUN_ID}/baby-prd.md`, `${await readFile(`${t.repoDir}/runs/${RUN_ID}/baby-prd.md`, "utf8")}\nSneaky.\n`, "utf8"), expect: /changed after it was locked/ },
+  ];
+  for (const c of cases) {
+    const t = await terminalRunThatFails();
+    await rm(planRequestPath(t.repoDir, RUN_ID));
+    await c.break(t);
+    const err = sink();
+    assert.equal(await defaultResume(t.repoDir, t.runsDir, RUN_ID, { acceptRisky: false }, err, t.toolDeps), 1, c.name);
+    assert.match(err.out.join(""), c.expect, c.name);
+    assert.match(err.out.join(""), /Nothing was changed\./, c.name);
+    await assert.rejects(readFile(planRequestPath(t.repoDir, RUN_ID), "utf8"), c.name);
+  }
+});
+
+test("resume keeps the carry-on's checks: a spec file changed after the failure is refused and nothing is built", async () => {
+  const t = await terminalRunThatFails();
+  await writeFile(`${t.repoDir}/runs/${RUN_ID}/spec/PHASE_1_SPEC.md`, "tampered\n", "utf8");
+  t.failPhase2.value = false;
+  t.dispatched.length = 0;
+  const err = sink();
+  assert.equal(await defaultResume(t.repoDir, t.runsDir, RUN_ID, { acceptRisky: false }, err, t.toolDeps), 1);
+  assert.match(err.out.join(""), /spec_sha256 does not match|not.*spec the person was shown/);
+  assert.deepEqual(t.dispatched, []);
+});

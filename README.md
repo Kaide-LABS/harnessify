@@ -394,7 +394,7 @@ harnessify cancel <run-id>                               # stop a run started fr
 |---|---|
 | event log | `events.jsonl`, one `{schema_version, at, run_id, event, data}` object per line |
 | final state | `mcp-result.json` `{finished_at, report, error, cancelled}`; only the MCP path writes it, so a run started from the command line has none |
-| tests | the last entry of `suite-runs.json` (`passed` / `failed`) |
+| tests | the latest phase entries of `suite-runs.json` (a baseline run does not count), worst first: `failed`, `flaky`, `unverified`, `passed`; `not recorded` when there is no record. Only `passed` is a pass. |
 | typecheck | no existing record: always `not recorded` |
 | review verdict | `report.review.level` in `mcp-result.json`, verbatim |
 | stage | `report.stage` in `mcp-result.json`, else the latest stage in `progress.json` |
@@ -441,6 +441,8 @@ Exit codes (`ExitCode` in `src/domain/errors.ts`):
 | 28 | a light run touched a risky area or an undeclared file (`LIGHT_RISK_STOP`) |
 
 `harnessify watch` and the other run verbs use their own small set (0, 1, 2) described above.
+
+A failed run prints its end state, the exit code, the first problem line and the next command (usually `harnessify resume <run-id>`, which works for runs started from the terminal). A finished run whose tests were not run or were inconclusive prints `FINISHED, TESTS NOT VERIFIED`, never a pass.
 
 ## Acceptance-criterion IDs and the mapping check
 

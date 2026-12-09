@@ -116,11 +116,11 @@ test("status, watch, resume and cancel find a run started with another repo dir 
   assert.equal(watch.exitCode, 1, watch.stderr);
   assert.equal((JSON.parse(watch.stdout) as { status: string }).status, "failed");
 
-  // Not a UUID and not planned through osa_plan: the default resume refuses it, which proves the run was found (not "unknown run").
+  // Not a UUID: the default resume refuses it, which proves the run was found (not "unknown run").
   const resume = await run(elsewhere, ["resume", "far-failed"]);
   assert.equal(resume.exitCode, 1);
   assert.doesNotMatch(resume.stderr, /unknown run/);
-  assert.match(resume.stderr, /was not planned through osa_plan/);
+  assert.match(resume.stderr, /is not a run id the carry-on can use/);
 
   // The recorded pid is not alive, so the default cancel records the run as cancelled without stopping anything.
   const cancel = await run(elsewhere, ["cancel", "far-running"]);
