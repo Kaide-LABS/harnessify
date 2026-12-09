@@ -119,6 +119,15 @@ function scheduleWrite(reg: Registry, now: number, immediate: boolean, noTimers:
   reg.timer.unref();
 }
 
+/** Waits for the writes in flight and drops the ones still waiting (a throttled write that has not run). For tests and a clean shutdown. */
+export async function flushLiveTurns(): Promise<void> {
+  for (const reg of registries.values()) {
+    if (reg.timer !== undefined) clearTimeout(reg.timer);
+    reg.timer = undefined;
+    await reg.writing;
+  }
+}
+
 /** The turn facts the monitor shows. */
 export interface LiveTurnInfo {
   readonly turnId: string;

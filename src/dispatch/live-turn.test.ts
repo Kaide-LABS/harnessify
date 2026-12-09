@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { MemoryEventSink } from "../osa/events.ts";
 import type { EventSink } from "../osa/events.ts";
 import { runProcess } from "../util/exec.ts";
-import { firstLine, liveTurnsPath, startLiveTurn } from "./live-turn.ts";
+import { firstLine, flushLiveTurns, liveTurnsPath, startLiveTurn } from "./live-turn.ts";
 import type { LiveContext, LiveTurnInfo } from "./live-turn.ts";
 
 const J = (e: object): Buffer => Buffer.from(`${JSON.stringify(e)}\n`);
@@ -16,7 +16,10 @@ async function setup(over: Partial<LiveContext> = {}): Promise<{ dir: string; ev
   const events = new MemoryEventSink();
   const clock = { t: 1_000_000 };
   const ctx: LiveContext = { repoDir: dir, osaRunId: "run-x", events, stallSeconds: 120, now: () => clock.t, noTimers: true, ...over };
-  return { dir, events, clock, ctx, done: () => rm(dir, { recursive: true, force: true }) };
+  return { dir, events, clock, ctx, done: async () => {
+    await flushLiveTurns();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } };
 }
 const INFO: LiveTurnInfo = { turnId: "p1/t0", role: "builder", part: "A", provider: "codex-cli", repoDir: "/repo" };
 const flush = (ms = 30): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -76,7 +79,7 @@ test("the live file is written throttled, holds the common record, and drops the
   assert.equal(rec["tool_calls"], 2);
   assert.deepEqual(rec["files_touched"], ["src/lru.js", "src/b.js"]);
   h.finish();
-  await flush(100);
+  await flushLiveTurns();
   assert.deepEqual((JSON.parse(await readFile(liveTurnsPath(s.dir, "run-x"), "utf8")) as { turns: unknown[] }).turns, []);
   await s.done();
 });
