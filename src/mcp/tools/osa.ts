@@ -43,6 +43,7 @@ import { loadOsaConfig } from "../../util/config-file.ts";
 import { buildFreshnessWarning } from "../../verify/build-stamp.ts";
 import { runCancelScope } from "../../util/exec.ts";
 import { osaDir } from "../../util/paths.ts";
+import { redactJson, redactText } from "../../util/redact.ts";
 
 // ---- schemas ---------------------------------------------------------------------------------------------------------------------
 
@@ -544,7 +545,7 @@ function makeWaitingGate(repoDir: string, runId: string, late: LateBuildOptions)
       tldrWritten = true;
       const gateFile = `${osaDir(repoDir)}/runs/${runId}/mcp-gate.json`;
       mkdirSync(dirname(gateFile), { recursive: true });
-      writeFileSync(gateFile, JSON.stringify({ tldr: text.split("\n"), created_at: new Date().toISOString() }, null, 2) + "\n", "utf8");
+      writeFileSync(gateFile, JSON.stringify({ tldr: redactText(text).split("\n"), created_at: new Date().toISOString() }, null, 2) + "\n", "utf8");
     },
     confirm(): Promise<boolean> {
       return new Promise((resolve) => {
@@ -847,7 +848,7 @@ function launchRunJob(a: { readonly repoDir: string; readonly runId: string; rea
     try {
       // A cancel wins over whatever the pipeline reported as it unwound (usually a RunCancelledError or a killed turn).
       const cancelled = abort.signal.aborted;
-      await writeFile(resultPath, JSON.stringify({ finished_at: new Date().toISOString(), report: cancelled ? null : report, error: cancelled ? null : error, cancelled }, null, 2) + "\n", "utf8");
+      await writeFile(resultPath, JSON.stringify(redactJson({ finished_at: new Date().toISOString(), report: cancelled ? null : report, error: cancelled ? null : error, cancelled }), null, 2) + "\n", "utf8");
     } finally {
       jobs.delete(a.runId);
       // The pipeline has ended: nothing can be waiting on this gate any more (a still-pending one means it threw before the decision).

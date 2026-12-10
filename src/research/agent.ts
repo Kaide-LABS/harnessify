@@ -19,6 +19,7 @@ import { modulesPrompt, renderPaperLeads } from "./modules.ts";
 import { fieldsFor } from "./outline.ts";
 export { RESERVED_RESULT_SLUGS } from "./outline.ts";
 import { validateItemResult } from "./validate.ts";
+import { redactJson } from "../util/redact.ts";
 
 /** Everything the item runner needs. */
 export interface ResearchRunContext {
@@ -188,7 +189,7 @@ async function tryReuse(ctx: ResearchRunContext, item: OutlineItem): Promise<Ite
   if (!verdict.valid) return null;
   await mkdir(ctx.resultsDir, { recursive: true });
   const clean = await screenDeep(candidate.result, { kind: "research result (reused from an earlier run, derived from web pages)", source: `research:${item.slug}`, events: ctx.events });
-  await writeFile(resultFile(ctx.resultsDir, item.slug), JSON.stringify(clean, null, 2) + "\n", "utf8");
+  await writeFile(resultFile(ctx.resultsDir, item.slug), JSON.stringify(redactJson(clean), null, 2) + "\n", "utf8");
   await ctx.events.emit("research_item_done", { slug: item.slug, status: "reused", provider: ctx.researcher });
   return { slug: item.slug, status: "reused", problems: [], result: clean as Record<string, unknown>, reusedFrom: { project: candidate.project, ageDays: candidate.ageDays } };
 }
@@ -263,7 +264,7 @@ async function researchItem(ctx: ResearchRunContext, item: OutlineItem): Promise
     if (verdict.valid) {
       await mkdir(ctx.resultsDir, { recursive: true });
       const clean = await screenDeep(parsed, { kind: "research result (model output derived from web pages)", source: `research:${item.slug}`, events: ctx.events });
-      await writeFile(resultFile(ctx.resultsDir, item.slug), JSON.stringify(clean, null, 2) + "\n", "utf8");
+      await writeFile(resultFile(ctx.resultsDir, item.slug), JSON.stringify(redactJson(clean), null, 2) + "\n", "utf8");
       const uncertain = (clean as { uncertain: string[] }).uncertain;
       await ctx.events.emit("research_item_done", { slug: item.slug, status: "done", provider: ctx.researcher, attempts: attempt, uncertain: uncertain.length });
       return { outcome: { slug: item.slug, status: "done", problems: [], result: clean as Record<string, unknown> }, failureKind: null };

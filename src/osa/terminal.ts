@@ -4,6 +4,7 @@
 
 import { createInterface } from "node:readline/promises";
 import { runInteractive } from "../util/exec.ts";
+import { redactText } from "../util/redact.ts";
 import type { LockChoice, LockIO, GateIO } from "./lock.ts";
 
 /** The editor command: `$VISUAL`, else `$EDITOR`, else a platform default. */
@@ -26,7 +27,8 @@ export function parseLockAnswer(answer: string): LockChoice | undefined {
 export function makeTerminalLockIO(cwd: string): LockIO {
   return {
     show(text: string): void {
-      process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
+      const safe = redactText(text);
+      process.stdout.write(safe.endsWith("\n") ? safe : `${safe}\n`);
     },
     async choose(): Promise<LockChoice> {
       const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -60,7 +62,8 @@ export function makeTerminalLockIO(cwd: string): LockIO {
 export function makeTerminalGateIO(): GateIO {
   return {
     show(text: string): void {
-      process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
+      const safe = redactText(text);
+      process.stdout.write(safe.endsWith("\n") ? safe : `${safe}\n`);
     },
     async confirm(): Promise<boolean> {
       const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -91,7 +94,7 @@ export const NUDGE_TEXT =
 export function makeTerminalNudgeIO(): NudgeIO {
   return {
     show(text: string): void {
-      process.stdout.write(`\n${text}\n`);
+      process.stdout.write(`\n${redactText(text)}\n`);
     },
     async ask(question: string, suggested: string): Promise<string> {
       const rl = createInterface({ input: process.stdin, output: process.stdout });

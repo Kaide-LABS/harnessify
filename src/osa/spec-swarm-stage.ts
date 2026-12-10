@@ -13,6 +13,7 @@ import type { PhaseShape } from "../dispatch/phase-shape.ts";
 import type { DocsReport } from "../research/docs.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import { repoRelToAbs } from "../util/paths.ts";
+import { redactJson } from "../util/redact.ts";
 import { REQUEST_HEADING } from "./baby-prd.ts";
 import type { EventSink } from "./events.ts";
 import { plannerSeatOf, seatKey } from "./seats.ts";
@@ -205,7 +206,7 @@ export async function runSpecSwarmStage(i: SpecSwarmStageInput): Promise<SpecSwa
   await mkdir(repoRelToAbs(i.repoDir, notesDir), { recursive: true });
   for (const o of outcomes) {
     const note = { critic: o.name, provider: o.provider, model: o.model, ok: o.ok, failure: o.failure, warning: o.warning, retried_on: o.retriedOn === null ? null : seatKey(o.retriedOn), output: o.output };
-    await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/${o.name}.json`), `${JSON.stringify(note, null, 2)}\n`, "utf8");
+    await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/${o.name}.json`), `${JSON.stringify(redactJson(note), null, 2)}\n`, "utf8");
   }
 
   if (outcomes.every((o) => o.output === null)) {
@@ -255,8 +256,8 @@ export async function runSpecSwarmStage(i: SpecSwarmStageInput): Promise<SpecSwa
   const untagged = [...merged.untagged, ...assembled.untagged];
   if (untagged.length > 0) warnings.push(`The final spec writer left ${String(untagged.length)} assumption(s) without a risk tag after its retry, so each was tagged [risky]: ${untagged.map((u) => `"${u}"`).join(", ")}.`);
   for (const d of merged.dispositions) if (d.disposition === "rejected") warnings.push(`The request-fidelity finding "${d.requirement}" was rejected by the final writer: ${d.text}`);
-  await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/fidelity-dispositions.json`), `${JSON.stringify(merged.dispositions, null, 2)}\n`, "utf8");
-  await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/merge.json`), `${JSON.stringify({ decision: merged.decision, assumptions: assembled.assumptions, alternatives: names, fidelity_findings: fidelity.length }, null, 2)}\n`, "utf8");
+  await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/fidelity-dispositions.json`), `${JSON.stringify(redactJson(merged.dispositions), null, 2)}\n`, "utf8");
+  await writeFile(repoRelToAbs(i.repoDir, `${notesDir}/merge.json`), `${JSON.stringify(redactJson({ decision: merged.decision, assumptions: assembled.assumptions, alternatives: names, fidelity_findings: fidelity.length }), null, 2)}\n`, "utf8");
   await events.emit("spec_swarm_merged", { ok: true, chosen: merged.decision?.chosen ?? null, critics_ok: outcomes.filter((o) => o.ok).length, critics: outcomes.length, acceptanceAdded: assembled.implication.acceptanceAdded + assembled.redTeam.acceptanceAdded });
 
   const architecture = merged.decision !== null && arch !== undefined && arch.ok ? { chosen: merged.decision.chosen, why: merged.decision.why, provider: seatKey({ provider: arch.provider, model: arch.model }) } : null;

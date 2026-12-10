@@ -11,6 +11,7 @@ import type { OsaConfig } from "../domain/osa-config.ts";
 import { writeDurably } from "../dispatch/turn-ledger.ts";
 import { cancellableSleep, currentRunCancelled, outsideCancelScope, runProcess } from "../util/exec.ts";
 import { suiteOutputPath } from "../util/paths.ts";
+import { redactText } from "../util/redact.ts";
 import { revParse, uncommittedPaths } from "../verify/git.ts";
 import { parseFailedTests } from "./failed-tests.ts";
 import type { SuiteRunResult } from "./suite-results.ts";
@@ -49,12 +50,15 @@ function processEnv(): Record<string, string> {
   return out;
 }
 
-/** Removes anything token-shaped from text that may be shown to a person. */
+/**
+ * Removes anything token-shaped from text that may be shown to a person: three scrubs specific to GitHub and git remote output (a token in a push URL,
+ * an `authorization`/`token` word and its value), then the project's one redactor (`src/util/redact.ts`) for every other secret shape.
+ */
 export function redactSecrets(text: string): string {
-  return text
+  return redactText(text
     .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,})\b/g, "[redacted]")
     .replace(/(https?:\/\/)[^/@\s]+@/gi, "$1[redacted]@")
-    .replace(/\b(authorization|bearer|token)\b\s*[:=]?\s*\S+/gi, "$1 [redacted]");
+    .replace(/\b(authorization|bearer|token)\b\s*[:=]?\s*\S+/gi, "$1 [redacted]"));
 }
 
 function firstLines(text: string, count = 2): string {

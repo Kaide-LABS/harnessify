@@ -13,14 +13,15 @@ import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import { runProcess } from "../util/exec.ts";
 import { withoutCredentials, withoutOsaSecrets } from "../util/safe-env.ts";
 import { findSecret } from "../memory/secrets.ts";
+import { redactText } from "../util/redact.ts";
 import { labelFailure } from "./failure-kind.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import type { EventSink } from "../osa/events.ts";
 
-/** The last words a failed provider CLI printed (stderr, else stdout), short and withheld if they look like a credential. Pure. */
+/** The last words a failed provider CLI printed (stderr, else stdout), short, with secret-shaped text redacted and the whole tail withheld if a credential still shows. Pure. */
 export function failureEvidence(raw: { readonly stderr: string; readonly stdout: string }): string {
   const said = (raw.stderr.trim() !== "" ? raw.stderr : raw.stdout).replace(/\s+/g, " ").trim();
-  const tail = said.slice(-500);
+  const tail = redactText(said).slice(-500); // redacted before the cut: a key cut in half is too short to recognise
   return findSecret(tail) !== null ? "[withheld: the output looked like a credential]" : tail;
 }
 

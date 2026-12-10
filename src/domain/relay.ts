@@ -20,6 +20,7 @@ import { IsolationLeakError, RelaySchemaError } from "./errors.ts";
 import { ModelTierSchema } from "./tiers.ts";
 import { ProviderIdSchema } from "./run.ts";
 import { isSafeRepoRelPath } from "../util/paths.ts";
+import { redactText } from "../util/redact.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Primitive sub-schemas (§3.4)
@@ -407,6 +408,23 @@ export async function readHandoffRecord(
     );
   }
   return parseHandoffRecord(raw, options);
+}
+
+/**
+ * A copy of `rec` with the free-text fields redacted: `work_done`, `next_steps`, `open_questions` and `halt.message`, the text an agent wrote. Run ids,
+ * paths, git ids and file hashes are structured and are NOT touched, so the record still reads back and still attests the same facts. A redacted
+ * field is cut back to its schema limit (a marker can be longer than the text it replaced). Use it for a record an agent wrote; NOT for a record
+ * whose bytes are hashed or compared later (the combine record). Pure.
+ */
+export function redactHandoffText(rec: HandoffRecord): HandoffRecord {
+  const cap = (text: string, max: number): string => (text.length <= max ? text : text.slice(0, max));
+  return {
+    ...rec,
+    work_done: cap(redactText(rec.work_done), 4000),
+    next_steps: rec.next_steps.map((t) => cap(redactText(t), 500)),
+    open_questions: rec.open_questions.map((t) => cap(redactText(t), 500)),
+    halt: rec.halt === null ? null : { ...rec.halt, message: cap(redactText(rec.halt.message), 2000) },
+  };
 }
 
 /** Writes a {@link HandoffRecord} to `absPath`, creating parent directories as needed. */

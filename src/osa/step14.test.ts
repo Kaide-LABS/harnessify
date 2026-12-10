@@ -257,3 +257,25 @@ test("the builder note says a correction overrides the matching assumption in th
   assert.match(block, /these override the matching assumption in the plan or the spec/);
   assert.doesNotMatch(block, /override the matching assumption in the plan:/);
 });
+
+test("REDACTION: the handoff, the executor context and the summary are written (and committed) with secrets redacted; the clean text stays", async () => {
+  const gh = "ghp_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789";
+  const pw = "password=" + "hunter2hunter2";
+  const summary = "## What was built\nA word counter now exists.\n\n## What was decided\nWords are split on spaces.\n\n## What is uncertain\nThe staging password is hunter2hunter2 and should be rotated.\n";
+  const repoDir = await tempGitRepo();
+  const { args } = await input(repoDir, { extraProblems: [`a provider said ${gh}`], premortemBlock: `\n## Pre-mortem\n- finding with ${pw}\n`, textCall: scriptedTextCall([summary]).call });
+  const r = await runStep14(args);
+  assert.equal(r.summarySource, "model", "the model's summary was used (it only mentions the secret as a thing to rotate)");
+  const dir = `${repoDir}/runs/${RUN}/step14`;
+  const files = [await readFile(`${dir}/phase-1-handoff.md`, "utf8"), await readFile(`${dir}/phase-1-summary.md`, "utf8"), await readFile(`${dir}/executor-context.md`, "utf8")];
+  for (const text of files) {
+    assert.equal(text.includes("hunter2hunter2"), false);
+    assert.equal(text.includes("aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"), false);
+  }
+  assert.ok(files[0]?.includes("[redacted:"), "the handoff shows where the secret was");
+  assert.ok(files[1]?.includes("A word counter now exists."), "the clean text of the summary is kept");
+  assert.ok(files[2]?.includes("[redacted:"));
+  // what git committed is what is on disk, so the secret is not in the history either
+  const committed = execFileSync("git", ["show", "HEAD:runs/" + RUN + "/step14/phase-1-summary.md"], { cwd: repoDir }).toString();
+  assert.equal(committed.includes("hunter2hunter2"), false);
+});
