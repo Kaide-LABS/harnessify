@@ -2,11 +2,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { splitSpec } from "./spec-parts.ts";
 import { generateFake, SPEC_PROFILES } from "./generate.ts";
-import { runSpecPilot } from "./pilot.ts";
+import type { SpecProfile } from "./generate.ts";
+import type { TaskDef } from "../lib/types.ts";
+import { firstLine, runSpecPilot } from "./pilot.ts";
+import type { PilotResult } from "./pilot.ts";
 import { renderPilot } from "./report.ts";
 import { loadAnswerSheet, loadSpecTask, loadSpecTasks } from "./tasks.ts";
 import { BENCH_DIR } from "../lib/tasks.ts";
@@ -93,8 +97,6 @@ test("real mode prints the estimate and refuses to start without --confirm-spend
 });
 
 test("the entry point runs fake mode end to end and writes results.md and results.json", async () => {
-  const { mkdtemp } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
   const out = await mkdtemp(join(tmpdir(), "spec-pilot-out-"));
   const r = await runEntry(["--tasks", "t8jobs", "--repeats", "1", "--out", out]);
   assert.equal(r.code, 0, r.err);
@@ -103,4 +105,98 @@ test("the entry point runs fake mode end to end and writes results.md and result
   assert.equal(json.controls.pass, true);
   assert.equal(json.records.length, 1);
   assert.match(await readFile(join(out, "results.md"), "utf8"), /FAKE MODE/);
+  assert.deepEqual(await readdir(join(out, "specs")), ["t8jobs-1.md"]);
+  assert.equal((JSON.parse(await readFile(join(out, "controls.json"), "utf8")) as { pass: boolean }).pass, true);
+  assert.ok(!(await readdir(out)).some((f) => f.endsWith(".tmp")), "no half-written file is left");
+});
+
+// ---- one failed spec does not lose the pilot ----
+
+/** The fake generator, except that the listed (task, repeat) pairs throw. A real provider is never started: the mode is fake and `generate` is replaced. */
+function failing(profile: SpecProfile, bad: readonly string[], message = "osa --spec-only exited 23: The spec could not be written: context.md does not list these acceptance criteria in its mapping section: AC2, AC3.\nsecond line\n") {
+  return async (task: TaskDef, repeat: number) => {
+    if (bad.includes(`${task.id}#${String(repeat)}`)) throw new Error(message);
+    return generateFake(task, await loadAnswerSheet(task), profile, repeat);
+  };
+}
+const g0Of = (r: PilotResult) => r.score.lines.find((l) => l.id === "G0")!;
+
+test("firstLine: the first non-empty line of the message, trimmed", () => {
+  assert.equal(firstLine(new Error("\n  boom: x \nmore")), "boom: x");
+  assert.equal(firstLine("plain"), "plain");
+  assert.equal(firstLine(new Error("")), "unknown error");
+});
+
+test("a spec that fails to generate is a failed row (task, repeat, first line); the rest still run and are graded", async () => {
+  const tasks = await loadSpecTasks();
+  const r = await runSpecPilot({ ...base, tasks, repeats: 6, profile: "typical", generate: failing("typical", ["t7notes#3"]) });
+  assert.equal(r.rows.length, 18);
+  const failed = r.rows.filter((x) => x.failure !== undefined);
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0]?.record.task, "t7notes");
+  assert.equal(failed[0]?.record.repeat, 3);
+  assert.equal(failed[0]?.failure, "osa --spec-only exited 23: The spec could not be written: context.md does not list these acceptance criteria in its mapping section: AC2, AC3.");
+  assert.equal(failed[0]?.record.gap, null, "not graded, never 'no gap'");
+  assert.equal(failed[0]?.grade.hasGap, null);
+  assert.equal(r.rows.filter((x) => x.failure === undefined && x.record.gap !== null).length, 17);
+  assert.match(renderPilot(r, "fake", "typical", 6, 1), /FAILED SPECS: 1 of 18[\s\S]*## Failed specs\n- t7notes repeat 4: osa --spec-only exited 23/);
+});
+
+test("G0 stays NO DATA when a failed spec could change the answer, and is not a FAIL on a graded shortfall of 17", async () => {
+  const tasks = await loadSpecTasks();
+  // clean: no spec has a gap. With all 18 graded G0 FAILS; with one missing it must say NO DATA.
+  const whole = await runSpecPilot({ ...base, tasks, repeats: 6, profile: "clean" });
+  assert.equal(g0Of(whole).verdict, "FAIL");
+  const missing = await runSpecPilot({ ...base, tasks, repeats: 6, profile: "clean", generate: failing("clean", ["t6markup#0"]) });
+  assert.equal(g0Of(missing).verdict, "NO DATA");
+  assert.match(missing.score.decision, /^NO DECISION/);
+  // typical: 6 gaps at the even repeats of T6 and T7. Losing a gap spec leaves 5 and 17 graded: NO DATA, not FAIL and not PASS.
+  const lostGap = await runSpecPilot({ ...base, tasks, repeats: 6, profile: "typical", generate: failing("typical", ["t6markup#0"]) });
+  assert.equal(g0Of(lostGap).verdict, "NO DATA");
+  // Losing a spec without a gap leaves the 6 gaps in place: the existing rule (PASS as soon as 6 gaps are seen) still holds.
+  const lostClean = await runSpecPilot({ ...base, tasks, repeats: 6, profile: "typical", generate: failing("typical", ["t6markup#1"]) });
+  assert.equal(g0Of(lostClean).verdict, "PASS");
+  // every spec failing: nothing graded
+  const none = await runSpecPilot({ ...base, tasks: [await loadSpecTask("t8jobs")], repeats: 2, profile: "gappy", generate: () => Promise.reject(new Error("down")) });
+  assert.equal(none.rows.length, 2);
+  assert.ok(none.rows.every((x) => x.failure === "down" && x.record.gap === null));
+  assert.equal(g0Of(none).verdict, "NO DATA");
+});
+
+test("the result is handed out after the controls and after every spec, and specs and the controls are saved as they are produced", async () => {
+  const tasks = [await loadSpecTask("t6markup"), await loadSpecTask("t8jobs")];
+  const out = await mkdtemp(join(tmpdir(), "spec-pilot-ckpt-"));
+  const seen: { rows: number; planned: number; specFiles: string[] }[] = [];
+  const r = await runSpecPilot({
+    ...base,
+    tasks,
+    repeats: 2,
+    profile: "typical",
+    outDir: out,
+    generate: failing("typical", ["t6markup#1"]),
+    onCheckpoint: async (p) => {
+      seen.push({ rows: p.rows.length, planned: p.planned, specFiles: (await readdir(join(out, "specs"))).sort() });
+      assert.equal((JSON.parse(await readFile(join(out, "controls.json"), "utf8")) as { pass: boolean }).pass, true, "controls are saved before the first spec");
+    },
+  });
+  assert.deepEqual(seen.map((x) => x.rows), [0, 1, 2, 3, 4]);
+  assert.ok(seen.every((x) => x.planned === 4));
+  assert.deepEqual(seen[2]?.specFiles, ["t6markup-1.md"], "the failed spec has no file");
+  assert.deepEqual(seen[4]?.specFiles, ["t6markup-1.md", "t8jobs-1.md", "t8jobs-2.md"]);
+  assert.equal(r.rows.length, 4);
+  assert.equal(await readFile(join(out, "specs", "t8jobs-2.md"), "utf8"), (await generateFake(tasks[1] as TaskDef, await loadAnswerSheet(tasks[1] as TaskDef), "typical", 1)).specMd);
+  // a result saved before the end says so
+  const early = renderPilot({ ...r, rows: r.rows.slice(0, 1) }, "fake", "typical", 2, 1);
+  assert.match(early, /UNFINISHED: 1 of 4 specs are done/);
+});
+
+test("a crash after some specs leaves their files and the last checkpoint on disk", async () => {
+  const tasks = [await loadSpecTask("t8jobs")];
+  const out = await mkdtemp(join(tmpdir(), "spec-pilot-crash-"));
+  let last = 0;
+  await assert.rejects(
+    runSpecPilot({ ...base, tasks, repeats: 3, profile: "typical", outDir: out, onCheckpoint: (p) => { last = p.rows.length; return last === 2 ? Promise.reject(new Error("disk full")) : Promise.resolve(); } }),
+    /disk full/,
+  );
+  assert.deepEqual((await readdir(join(out, "specs"))).sort(), ["t8jobs-1.md", "t8jobs-2.md"]);
 });

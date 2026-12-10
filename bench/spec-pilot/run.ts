@@ -3,7 +3,7 @@
 //   node bench/spec-pilot/run.ts --fake-profile gappy|clean|typical
 //   node bench/spec-pilot/run.ts --mode real --providers claude-code,codex-cli --grader codex-cli [--confirm-spend] [--repeats 6] [--seats 2]
 // Real mode prints an estimate and refuses to start without --confirm-spend. Options: --tasks a,b  --repeats N  --out DIR  --timeout-min N
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { join } from "node:path";
 import { BENCH_DIR } from "../lib/tasks.ts";
@@ -12,7 +12,8 @@ import { PROVIDER_IDS } from "../../src/domain/run.ts";
 import type { ProviderId } from "../../src/domain/run.ts";
 import { SPEC_PROFILES } from "./generate.ts";
 import type { SpecProfile } from "./generate.ts";
-import { runSpecPilot } from "./pilot.ts";
+import { runSpecPilot, writeFileAtomic } from "./pilot.ts";
+import type { PilotResult } from "./pilot.ts";
 import { estimateSpecPilot, renderSpecEstimate } from "./estimate.ts";
 import { renderPilot } from "./report.ts";
 import { loadSpecTasks } from "./tasks.ts";
@@ -72,11 +73,16 @@ if (mode === "real") {
   process.stderr.write("note: --providers, --grader and --confirm-spend are ignored in fake mode\n");
 }
 
-const result = await runSpecPilot({ mode, tasks, repeats, profile, seats, providers, grader, timeoutMs: Number(v["timeout-min"]) * 60_000, onProgress: (l) => process.stderr.write(`running ${l}\n`) });
-const markdown = renderPilot(result, mode, profile, repeats, seats);
 const out = v.out ?? join(BENCH_DIR, "results", `spec-pilot-${mode}`);
 await mkdir(out, { recursive: true });
-await writeFile(join(out, "results.md"), markdown);
-await writeFile(join(out, "results.json"), JSON.stringify({ mode, profile, repeats, seats, controls: result.controls, records: result.rows.map((r) => ({ ...r.record, grade: r.grade, specSha: r.specSha })), score: result.score }, null, 2));
-process.stdout.write(`${markdown}Wrote ${join(out, "results.md")} and results.json\n`);
-process.exitCode = result.controls.pass ? 0 : 1;
+/** Saves the result so far. Called after the controls and after every spec, so a crash or a shutdown keeps what was done. */
+async function save(r: PilotResult): Promise<string> {
+  const md = renderPilot(r, mode as "fake" | "real", profile, repeats, seats);
+  await writeFileAtomic(join(out, "results.md"), md);
+  await writeFileAtomic(join(out, "results.json"), JSON.stringify({ mode, profile, repeats, seats, planned: r.planned, done: r.rows.length, controls: r.controls, records: r.rows.map((x) => ({ ...x.record, grade: x.grade, specSha: x.specSha, ...(x.failure !== undefined ? { failure: x.failure } : {}) })), score: r.score }, null, 2));
+  return md;
+}
+const result = await runSpecPilot({ mode, tasks, repeats, profile, seats, providers, grader, timeoutMs: Number(v["timeout-min"]) * 60_000, outDir: out, onCheckpoint: async (r) => void (await save(r)), onProgress: (l) => process.stderr.write(`running ${l}\n`) });
+const markdown = await save(result);
+process.stdout.write(`${markdown}Wrote ${join(out, "results.md")} and results.json, the specs under ${join(out, "specs")} and controls.json\n`);
+process.exitCode = result.controls.pass && result.rows.every((r) => r.failure === undefined) ? 0 : 1;

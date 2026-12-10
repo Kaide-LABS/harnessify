@@ -96,6 +96,11 @@ node bench/spec-pilot/run.ts --mode real --providers claude-code,codex-cli --gra
   (the tool prints a more cautious ceiling of about 2.5 million). The whole 54-spec pilot is 7 to 10 million, after slice B and C exist. Subscription plans
   show it as usage, not dollars. Real mode refuses to start without `--confirm-spend`.
 
+## What is saved, and what a failed spec does
+
+* After the grader controls and after **every spec**, `--out` gets `results.md` and `results.json` again (written whole, then renamed). Each generated spec is saved as `specs/<task>-<n>.md` and the control result as `controls.json` when it is produced. A crash or a shutdown keeps everything finished so far. A file saved before the end says `UNFINISHED: n of 18 specs are done` at the top.
+* A spec whose generation fails (a provider error, or `osa --spec-only` exiting non-zero) becomes a **failed row**: task, repeat and the first line of the error. The pilot goes on with the rest. A failed row is NOT graded (gap `null`), never "no gap". The G0 rules are unchanged: PASS as soon as 6 gaps are seen, FAIL only when all 18 specs are graded, otherwise NO DATA. So one failed spec leaves G0 at NO DATA unless 6 gaps are already seen. Re-run the missing task and repeat to complete the set. The exit code is 1 when any spec failed.
+
 ## How to read the output
 
 `results.md` (and `results.json`) has, in order:
