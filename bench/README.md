@@ -13,6 +13,7 @@ Measures whether the build swarm (`build.parallel.enabled`, off by default) meet
 ## Layout
 
 - `tasks/<id>/`: five tiny tasks (`wordcount`, `slug`, `csv2json`, `dateparse`, `lru`). Each has `task.json` (the goal given to OSA, the two parts, a token budget used only for the spend estimate), `fixture/` (the starting repository), `reference/` (a known-good solution, used by fake mode and to prove the checks are right), and `acceptance.mjs` (8 to 10 named checks; `node acceptance.mjs <repoDir>` prints JSON). Every task is two independent modules with their own tests, so the spec can declare one `Files:` line per part.
+- `tasks-large/<id>/`: larger tasks in the same format, kept out of the default run. `exprlang` (an expression language: lexer and parser for part A, evaluator and built-ins for part B; about 410 lines of reference source, 37 acceptance checks) runs only when named: `node bench/run.ts --tasks exprlang`. A real build of it takes much longer than the 60 minute default `--timeout-min` may allow, so set that explicitly (for example `--timeout-min 180`).
 - `lib/`: the harness. `measure.ts` reads a run's record, `table.ts` builds the results table, `compare.ts` applies the thresholds, `fake.ts` and `real.ts` are the two executors, `runner.ts` ties them together.
 - `run.ts`: the runner. `report.ts`: prints the comparison from a saved `results.json`.
 - `lib/bench.test.ts`: tests with fake measurement records (part of `npm test`).

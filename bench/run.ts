@@ -3,10 +3,11 @@
 //   node bench/run.ts --mode real --providers codex-cli,claude-code [--confirm-spend]
 //                                           real mode: prints an estimate, then refuses to start unless --confirm-spend is given
 // Options: --tasks a,b  --repeats N  --out DIR  --seed TEXT  --fake-profile typical|token-heavy|defect|no-engage
-//          --usd-per-mtok N  --timeout-min N  --proof (only the smallest task, once)
+//          --usd-per-mtok N  --timeout-min N (per OSA build, default 60; raise it for the larger tasks)  --proof (only the smallest task, once)
+// Larger tasks live in bench/tasks-large and run only when named, e.g. --tasks exprlang.
 import { parseArgs } from "node:util";
 import { join } from "node:path";
-import { BENCH_DIR, loadAllTasks, smallestTask } from "./lib/tasks.ts";
+import { BENCH_DIR, LARGE_TASKS_DIR, loadAllTasks, smallestTask } from "./lib/tasks.ts";
 import { FAKE_PROFILES } from "./lib/fake.ts";
 import type { FakeProfile } from "./lib/fake.ts";
 import { DEFAULT_USD_PER_MTOK, estimateSpend, parseProviders, renderEstimate } from "./lib/real.ts";
@@ -49,9 +50,12 @@ if (!FAKE_PROFILES.includes(profile)) fail(`--fake-profile must be one of: ${FAK
 let tasks = await loadAllTasks();
 if (v.tasks !== undefined) {
   const want = v.tasks.split(",").map((s) => s.trim());
-  const missing = want.filter((id) => !tasks.some((t) => t.id === id));
-  if (missing.length > 0) fail(`unknown task(s): ${missing.join(", ")}; known: ${tasks.map((t) => t.id).join(", ")}`);
-  tasks = tasks.filter((t) => want.includes(t.id));
+  // Ids not among the default tasks may name a task in bench/tasks-large (never run unless asked for by id).
+  const large = want.some((id) => !tasks.some((t) => t.id === id)) ? await loadAllTasks(LARGE_TASKS_DIR).catch(() => []) : [];
+  const known = [...tasks, ...large];
+  const missing = want.filter((id) => !known.some((t) => t.id === id));
+  if (missing.length > 0) fail(`unknown task(s): ${missing.join(", ")}; known: ${known.map((t) => t.id).join(", ")}`);
+  tasks = known.filter((t) => want.includes(t.id));
 }
 if (v.proof) tasks = [smallestTask(tasks)];
 const runs = v.proof ? 1 : repeats;

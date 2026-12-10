@@ -8,13 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NOT_OBSERVABLE, MeasurementRecord } from "../../src/osa/measurements.ts";
 import { compareRuns, median, renderComparison, THRESHOLDS } from "./compare.ts";
-import { parseChecks, parseTapCounts, runAcceptance } from "./evaluate.ts";
+import { parseChecks, parseTapCounts, runAcceptance, runRepoTests } from "./evaluate.ts";
 import { fakeBuild, fakeTimes, seeded } from "./fake.ts";
 import { measureRecord, partSpans, partsOverlapped, spansOverlap, tokensFromEvents } from "./measure.ts";
 import { estimateSpend, parseProviders, realCommand, realConfig, renderEstimate } from "./real.ts";
 import { buildReport, cliResultError, runBench } from "./runner.ts";
 import { extraDefects, renderTable, toTableRows } from "./table.ts";
-import { BENCH_DIR, loadAllTasks, smallestTask } from "./tasks.ts";
+import { BENCH_DIR, LARGE_TASKS_DIR, loadAllTasks, smallestTask } from "./tasks.ts";
 import type { RunRow, TaskDef, Variant } from "./types.ts";
 
 function row(task: string, variant: Variant, o: Partial<RunRow> = {}): RunRow {
@@ -62,6 +62,32 @@ test("five tasks, each with two parts, a reference solution that passes every ac
       const ok = await runAcceptance(t, dir);
       assert.ok(ok !== null && ok.length >= 8, `${t.id}: checks ran`);
       assert.deepEqual(ok.filter((c) => !c.pass).map((c) => c.name), [], `${t.id}: reference passes every check`);
+      const none = await runAcceptance(t, empty);
+      assert.ok(none !== null && none.length === ok.length && none.every((c) => !c.pass), `${t.id}: an empty repository fails every check`);
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await rm(empty, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  }
+});
+
+test("the larger tasks are separate from the default five; each has 25 to 40 checks that the reference passes and an empty repository fails", async () => {
+  const large = await loadAllTasks(LARGE_TASKS_DIR);
+  assert.ok(large.length >= 1);
+  const defaults = (await loadAllTasks()).map((t) => t.id);
+  for (const t of large) {
+    assert.ok(!defaults.includes(t.id), `${t.id} is not one of the default tasks`);
+    assert.equal(t.parts.length, 2, t.id);
+    const dir = await mkdtemp(join(tmpdir(), "osa-bench-ref-"));
+    const empty = await mkdtemp(join(tmpdir(), "osa-bench-empty-"));
+    try {
+      await cp(join(t.dir, "fixture"), dir, { recursive: true });
+      await cp(join(t.dir, "reference"), dir, { recursive: true });
+      const ok = await runAcceptance(t, dir);
+      assert.ok(ok !== null && ok.length >= 25 && ok.length <= 40, `${t.id}: 25 to 40 checks ran`);
+      assert.deepEqual(ok.filter((c) => !c.pass).map((c) => c.name), [], `${t.id}: reference passes every check`);
+      const own = await runRepoTests(dir);
+      assert.ok(own.pass > 0 && own.fail === 0, `${t.id}: the reference's own tests pass`);
       const none = await runAcceptance(t, empty);
       assert.ok(none !== null && none.length === ok.length && none.every((c) => !c.pass), `${t.id}: an empty repository fails every check`);
     } finally {
@@ -265,6 +291,22 @@ function runCli(args: readonly string[]): Promise<{ code: number; stdout: string
     });
   });
 }
+
+test("a larger task runs only when named: --tasks finds it in tasks-large, and an unknown id is still refused", async () => {
+  const out = await realpath(await mkdtemp(join(tmpdir(), "osa-bench-out-")));
+  try {
+    const r = await runCli(["--tasks", "exprlang", "--out", out]);
+    assert.equal(r.code, 0, r.stderr);
+    const { readFile } = await import("node:fs/promises");
+    const rows = (JSON.parse(await readFile(join(out, "results.json"), "utf8")) as { rows: { task: string }[] }).rows;
+    assert.deepEqual(rows.map((x) => x.task), ["exprlang", "exprlang"]);
+    const bad = await runCli(["--tasks", "nosuchtask", "--out", out]);
+    assert.equal(bad.code, 2);
+    assert.match(bad.stderr, /unknown task\(s\): nosuchtask; known: .*wordcount.*exprlang/);
+  } finally {
+    await rm(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
 
 test("real mode refuses to start without --confirm-spend, and prints the estimate first", async () => {
   const r = await runCli(["--mode", "real", "--providers", "codex-cli,claude-code"]);
