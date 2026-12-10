@@ -16,7 +16,8 @@ import type { LockChoice, LockIO } from "./lock.ts";
 import { rm } from "node:fs/promises";
 import { readProgress } from "./progress.ts";
 import { resumeStatePath } from "./resume-state.ts";
-import { fakeModel, fakeSpecReply, researchFetch, samplePrd, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
+import { FAKE_SPEC_REPLY, fakeModel, fakeSpecReply, researchFetch, samplePrd, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
+import { createScheduler } from "../dispatch/scheduler.ts";
 import type { GateIO } from "./lock.ts";
 
 function io(choices: LockChoice[]): LockIO {
@@ -465,4 +466,31 @@ test("the approved spec file loses its Spec assumptions section while the CLI wa
   assert.equal(report.exit_code, ExitCode.PRD_LOCK_REFUSED);
   assert.equal(report.build, null);
   assert.match(report.problems.join("\n"), /changed after it was shown|cannot be read/);
+});
+
+test("the re-ask of a rejected spec counts toward providers.maxRunTokens: its tokens reach the scheduler; a valid first spec records nothing", async () => {
+  const run = async (firstSpec: string): Promise<{ used: number[]; capReached: boolean }> => {
+    const model = fakeModel();
+    let specCalls = 0;
+    const textCall: OsaDeps["textCall"] = (provider, req, purpose) => {
+      if (purpose === "spec") {
+        specCalls += 1;
+        if (specCalls === 1) return Promise.resolve({ provider, outcome: { ok: true as const, text: firstSpec, failure: null }, durationMs: 1 });
+      }
+      return model.call(provider, req, purpose);
+    };
+    const inner = createScheduler({ limits: {}, tokenCap: 1000 });
+    const used: number[] = [];
+    const scheduler = { ...inner, recordUsage: (t: number) => { used.push(t); inner.recordUsage(t); } };
+    const config = defaultOsaConfig();
+    await runOsaCommand({ prompt: "make me a word counter", files: [], repoDir: await tempGitRepo(), yes: true, json: false, build: false }, deps({ textCall, scheduler, config: { ...config, providers: { ...config.providers, maxRunTokens: 1000 } } }));
+    return { used, capReached: scheduler.capReached() };
+  };
+  const reasked = await run(FAKE_SPEC_REPLY.replace("| AC2 | 1 |\n", ""));
+  assert.equal(reasked.used.length, 1, "one usage record: the re-ask");
+  assert.ok((reasked.used[0] ?? 0) > 1000, "the re-ask prompt alone is far above 1000 tokens");
+  assert.equal(reasked.capReached, true);
+  const valid = await run(FAKE_SPEC_REPLY);
+  assert.deepEqual(valid.used, []);
+  assert.equal(valid.capReached, false);
 });
