@@ -5,6 +5,7 @@ import { StageError } from "../domain/errors.ts";
 import { OsaConfig, defaultOsaConfig } from "../domain/osa-config.ts";
 import type { DocsReport } from "../research/docs.ts";
 import { MemoryEventSink } from "./events.ts";
+import { TokenAccountant, accountedTextCall } from "./tokens.ts";
 import { FAKE_LIGHT_SPEC_REPLY, FAKE_SPEC_REPLY, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
 import { buildExecutorPrompt, buildReviewerPrompt } from "../dispatch/prompt.ts";
 import { NOT_INDEPENDENT_LINE, phaseShape, type PhaseShape } from "../dispatch/phase-shape.ts";
@@ -302,6 +303,46 @@ test("AC26: context.md must list every criterion at least once, even when the ph
     runSpecStage({ ...base(), repoDir: await tempGitRepo(), textCall: scriptedTextCall([contextMissingAc2, contextMissingAc2]).call }),
     (e: unknown) => e instanceof StageError && /context\.md does not list these acceptance criteria[\s\S]*AC2/.test(e.message),
   );
+});
+
+test("a context.md that misses mapping rows is re-asked once with the exact problem and ids; the re-ask is an event and counts as a text call", async () => {
+  const contextMissingAc2 = FAKE_SPEC_REPLY.replace("| AC2 | 1 |\n", "");
+  const repoDir = await tempGitRepo();
+  const events = new MemoryEventSink();
+  const s = scriptedTextCall([contextMissingAc2, FAKE_SPEC_REPLY]);
+  const acct = new TokenAccountant();
+  const r = await runSpecStage({ ...base({ events }), repoDir, textCall: accountedTextCall(s.call, acct) });
+  assert.equal(s.requests.length, 2);
+  const retry = (s.requests[1]?.req.prompt ?? "").split("=== YOUR PREVIOUS REPLY WAS REJECTED ===")[1] ?? "";
+  assert.match(retry, /context\.md does not list these acceptance criteria in its mapping section: AC2\./);
+  assert.match(retry, /complete the 'Acceptance-criteria mapping' section/);
+  assert.ok(await readFile(`${repoDir}/${r.contextPath}`, "utf8"), "the corrected context.md is written");
+  const reasked = events.events.filter((e) => e.event === "spec_reasked");
+  assert.equal(reasked.length, 1);
+  assert.match(String((reasked[0]?.data as { problem?: unknown } | undefined)?.problem), /AC2/);
+  const first = s.requests[0]?.req.prompt.length ?? 0;
+  const second = s.requests[1]?.req.prompt.length ?? 0;
+  assert.ok(acct.breakdown().categories.spec_prd >= Math.floor((first + second) / 8), "both prompts were counted through the accounted text call");
+});
+
+test("a context.md that still misses mapping rows after the re-ask stops the stage with the same message; no third call", async () => {
+  const contextMissing = FAKE_SPEC_REPLY.replace("| AC1 | 1 |\n", "").replace("| AC2 | 1 |\n", "");
+  const events = new MemoryEventSink();
+  const s = scriptedTextCall([contextMissing, contextMissing]);
+  await assert.rejects(
+    runSpecStage({ ...base({ events }), repoDir: await tempGitRepo(), textCall: s.call }),
+    (e: unknown) => e instanceof StageError && e.message === "The spec could not be written: context.md does not list these acceptance criteria in its mapping section: AC1, AC2.",
+  );
+  assert.equal(s.requests.length, 2);
+  assert.equal(events.events.filter((e) => e.event === "spec_reasked").length, 1);
+});
+
+test("a valid first spec makes no extra call and emits no re-ask event", async () => {
+  const events = new MemoryEventSink();
+  const s = scriptedTextCall([FAKE_SPEC_REPLY, FAKE_SPEC_REPLY]);
+  await runSpecStage({ ...base({ events }), repoDir: await tempGitRepo(), textCall: s.call });
+  assert.equal(s.requests.length, 1);
+  assert.equal(events.events.some((e) => e.event === "spec_reasked"), false);
 });
 
 // ---- part shape: the prompts, the mechanical check and the builder/reviewer agreement ----
