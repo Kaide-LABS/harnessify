@@ -205,7 +205,7 @@ export function assertTwoParts(specMd: string): void {
 function assertContextListsAll(contextMd: string, criteriaCount: number): void {
   const listed = contextListedIds(contextMd);
   const missing = criterionIds(criteriaCount).filter((_, i) => !listed.has(i + 1));
-  if (missing.length > 0) throw new StageError(`context.md does not list these acceptance criteria in its mapping section: ${missing.join(", ")}.`);
+  if (missing.length > 0) throw new StageError(`context.md does not list these acceptance criteria in its mapping section: ${missing.join(", ")}.`, { mappingProblem: true });
 }
 
 function describeCoverage(coverage: Extract<CoverageResult, { ok: false }>): string {
@@ -216,6 +216,9 @@ function describeCoverage(coverage: Extract<CoverageResult, { ok: false }>): str
   if (coverage.missingSection.length > 0) parts.push(`These documents have no 'Acceptance-criteria mapping' section: ${coverage.missingSection.map((m) => (m === "context" ? "context.md" : `PHASE_${String(m)}_SPEC.md`)).join(", ")}.`);
   return parts.join(" ");
 }
+
+/** The extra line the re-ask carries when the rejected reply had a mapping problem: it only asks for the missing rows, it never supplies them. */
+const MAPPING_REASK_HINT = "Keep every other part of the reply as it was, and complete the 'Acceptance-criteria mapping' section so that each criterion named above is listed with the phase that covers it. Do not drop any row you already wrote.";
 
 const URL_RE = /https?:\/\/[^\s)>\]"']+/g;
 
@@ -315,7 +318,7 @@ export async function validateSpecReply(text: string, input: Pick<SpecStageInput
     phaseSpecs: [{ phase: 1, text: parsed.specMd }],
     upTo: 1,
   });
-  if (!coverage.ok) throw new StageError(describeCoverage(coverage));
+  if (!coverage.ok) throw new StageError(describeCoverage(coverage), { mappingProblem: true });
   assertContextListsAll(parsed.contextMd, input.acceptanceCriteria.length);
   await assertNoPlantedDirectives(`${parsed.specMd}\n${parsed.contextMd}`, input.prdMarkdown, input.events);
   return parsed;
@@ -364,12 +367,15 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
   let note: string | null = null;
   let parsed: ParsedSpecReply | null = null;
   let lastError = "no attempt was made";
+  let noteHint = "";
   for (let attempt = 1; attempt <= 2 && parsed === null; attempt++) {
+    // The second attempt after a rejected reply is the one re-ask for a mechanical problem; it goes through input.textCall like every other call, so it counts toward providers.maxRunTokens.
+    if (attempt === 2 && note !== null) await input.events.emit("spec_reasked", { problem: note, attempt });
     const base = buildSpecPrompt(input);
     const call = await input.textCall(
       plannerSeatOf(input.config).provider,
       {
-        prompt: note === null ? base : `${base}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\n${note}\nReply again with all four sections exactly as specified.`,
+        prompt: note === null ? base : `${base}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\n${note}${noteHint}\nReply again with all four sections exactly as specified.`,
         cwd: input.repoDir,
         timeoutMs: input.config.providers.textTimeoutMs,
         tier: "research-grade",
@@ -394,6 +400,7 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
       parsed = null;
       lastError = err instanceof Error ? err.message : String(err);
       note = lastError;
+      noteHint = err instanceof StageError && err.details["mappingProblem"] === true ? `\n${MAPPING_REASK_HINT}` : "";
     }
   }
   if (parsed === null) throw new StageError(`The spec could not be written: ${lastError}`);

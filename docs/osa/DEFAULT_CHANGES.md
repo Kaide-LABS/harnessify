@@ -612,3 +612,12 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **New behaviour**: a running turn with no provider output for `monitor.stallSeconds` (default 120, 10 to 86400) is marked `quiet` in its live record, and one `turn_quiet` event says `no output for 120 s`. The event is logged once per quiet spell. Harnessify never stops or restarts a turn because of it; the existing stall limit (`providers.turnStallMs`) is separate and unchanged.
 - **Justification**: a silent turn is often normal, but the operator should be able to see it.
 - **Opt-out**: set `monitor.stallSeconds` to a large value.
+
+## Spec stage: the one re-ask now names the mapping fix and is logged
+
+### A spec reply that is rejected is re-asked once, with a `spec_reasked` event
+
+- **Previous behaviour**: a spec reply that failed a check (for example `context.md does not list these acceptance criteria in its mapping section: AC2, AC3`) was already sent back once with the exact problem. The retry was silent in `events.jsonl`, and its note only said to reply again with all four sections.
+- **New behaviour**: the re-ask logs a `spec_reasked` event with the problem text. When the problem is a missing or unmapped acceptance criterion, the note also says to keep the rest of the reply and complete the mapping section for the ids it names. The code never writes a mapping row itself. The re-ask is a normal text call, so it counts toward `providers.maxRunTokens`. If the second reply is still invalid, the stage fails with the same exit code and message as before. The checks themselves are unchanged.
+- **Justification**: a real run stopped with exit 23 when the retry also left ids unmapped. A shorter, more specific note gives the planner a better chance to fix only the mapping, and the event shows when it happened.
+- **Opt-out**: none. A valid first reply makes no extra call.
