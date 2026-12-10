@@ -1053,6 +1053,11 @@
       "seconds": 0.44,
       "reason": "measured"
     },
+    "src/osa/seam-check-deterministic.test.ts": {
+      "tier": "slow",
+      "seconds": 6.78,
+      "reason": "measured"
+    },
     "src/osa/seats.test.ts": {
       "tier": "fast",
       "seconds": 0.27,

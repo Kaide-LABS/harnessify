@@ -1046,6 +1046,9 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   const parallelGate: ParallelGateCheck | null = config.build.parallel.enabled ? await checkParallelGate(undefined, deps.buildStamp !== undefined ? deps.buildStamp : runningBuildStamp()) : null;
   const parallelStartup = parallelGate !== null && !parallelGate.allowed ? parallelGate.reason : null;
   if (parallelStartup !== null) warnings.push(sequentialBuildWarning(parallelStartup));
+  // `build.parallel.partReviewers` needs a provider with room for a second turn beside a running builder, or a part's review is skipped.
+  const poolWarning = config.build.parallel.enabled ? partReviewersPoolWarning(config.build.parallel.partReviewers === true, limits) : null;
+  if (poolWarning !== null) warnings.push(poolWarning);
   track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
   const measurements = await openMeasurements(opts, runId, config, warnings, events, deps.measurements);
@@ -1540,7 +1543,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       flaggedClaims: (research.crosscheck?.flagged ?? []).map((c) => c.claim),
       reviewText,
       testCommandLines: [...describeTestCommand(pin), ...(pin.argv !== null ? suiteLimitLines(await lastKnownSuiteMs(opts.repoDir, runId), pin) : []), ...(pin.argv !== null ? describeRemoteTests(config.tests) : [])],
-      processLevelLines: [...processLevelTldrLines(processRecord), ...(parallelStartup !== null ? [sequentialBuildWarning(parallelStartup)] : [])],
+      processLevelLines: [...processLevelTldrLines(processRecord), ...(parallelStartup !== null ? [sequentialBuildWarning(parallelStartup)] : []), ...(poolWarning !== null ? [poolWarning] : [])],
     });
 
     if ("stop" in tldrResult) {
@@ -2313,6 +2316,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         secondPass: config.build.parallel.secondPass,
         ...(config.build.parallel.overlapReview && !partReviewers ? { overlapReview: true } : {}),
         ...(partReviewers ? { partReviewers: true } : {}),
+        ...(partReviewers && config.build.parallel.seamCheck !== undefined ? { seamCheck: config.build.parallel.seamCheck } : {}),
         ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
         partDeps,
         review: { suiteGate, dispatchDeps: reviewDeps },
@@ -2479,6 +2483,18 @@ export function firstBullet(summary: string): string {
  * The one line that says parallel parts are not used, and why. Given with `build.parallel.enabled` only when parallel parts are refused: never when they
  * are allowed for the run, so no line claims a feature is unavailable when it is in use.
  */
+/**
+ * With `build.parallel.partReviewers` on, a part's reviewer runs only on a provider that has a free slot beside a running turn. A provider whose
+ * `providers.pool` limit is 1 (the default) has none while a builder runs, so that part's review is skipped (measured: every first part's review was).
+ * Returns the warning, or null when partReviewers is off or every provider allows at least two turns at once. Pure.
+ */
+export function partReviewersPoolWarning(partReviewers: boolean, limits: Partial<Record<ProviderId, number>>): string | null {
+  if (!partReviewers) return null;
+  const tight = (Object.entries(limits) as [ProviderId, number][]).filter(([, n]) => n < 2).map(([provider]) => provider);
+  if (tight.length === 0) return null;
+  return `build.parallel.partReviewers is on, but ${tight.join(", ")} ${tight.length === 1 ? "allows" : "allow"} only 1 turn at a time (providers.pool maxConcurrent), so a part's review will be skipped whenever that provider is still building. Set providers.pool maxConcurrent to 2 for ${tight.length === 1 ? "it" : "them"} to let the part reviews run beside the builders.`;
+}
+
 export function sequentialBuildWarning(reason: string): string {
   return `Parallel parts are not used in this build, so it runs one phase at a time: ${reason}.`;
 }
