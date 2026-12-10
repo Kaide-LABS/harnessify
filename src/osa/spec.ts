@@ -51,6 +51,11 @@ export interface SpecStageInput {
   readonly config: OsaConfig;
   readonly textCall: TextCall;
   readonly events: EventSink;
+  /**
+   * The run's token counting. When given, the tokens of the re-ask of a rejected reply (total after the call minus total before it) are handed to
+   * `record`, so the run's cap (`providers.maxRunTokens`) sees them. Absent = nothing is recorded.
+   */
+  readonly usage?: { readonly total: () => number; readonly record: (tokens: number) => void };
 }
 
 /** What the stage produced. */
@@ -372,6 +377,7 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
     // The second attempt after a rejected reply is the one re-ask for a mechanical problem; it goes through input.textCall like every other call, so it counts toward providers.maxRunTokens.
     if (attempt === 2 && note !== null) await input.events.emit("spec_reasked", { problem: note, attempt });
     const base = buildSpecPrompt(input);
+    const usageBefore = attempt === 2 && note !== null ? (input.usage?.total() ?? null) : null;
     const call = await input.textCall(
       plannerSeatOf(input.config).provider,
       {
@@ -384,6 +390,7 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
       },
       "spec",
     );
+    if (usageBefore !== null && input.usage !== undefined) input.usage.record(Math.max(0, input.usage.total() - usageBefore));
     if (!call.outcome.ok || call.outcome.text === null) {
       lastError = call.outcome.failure?.message ?? "the provider returned no text";
       note = null;

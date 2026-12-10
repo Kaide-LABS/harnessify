@@ -1366,6 +1366,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       config,
       textCall,
       events,
+      usage: { total: () => acct.breakdown(null).total, record: (tokens) => scheduler.recordUsage(tokens) },
     });
     let architecture: { chosen: string; why: string; provider: string } | null = null;
     let implications: { acceptanceAdded: number; outOfScopeAdded: number } | null = null;
