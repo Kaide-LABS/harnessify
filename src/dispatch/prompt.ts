@@ -795,6 +795,11 @@ const COMBINED_WORK_PARAGRAPH =
 /** What the short seam check of a combined review is told: the parts and the files each declared. */
 export interface SeamCheck {
   readonly parts: readonly { readonly letter: string; readonly files: readonly string[] }[];
+  /**
+   * `build.parallel.seamCheck: "deterministic"`: Harnessify already checked the seams in code and every check passed (one line per check). The turn is then
+   * NOT a review: it only writes the next phase's artifact and its hand-over record. Absent = the model does the seam check.
+   */
+  readonly verified?: readonly string[];
 }
 
 /** Told to the reviewer of ONE part under `build.parallel.partReviewers`. It may fix its part; the seams are checked later, on the merged work. */
@@ -813,6 +818,14 @@ const SEAM_CHECK_PARAGRAPH_HEAD =
 
 /** Told to the reviewer of the short seam check that follows the combine when every part had its own reviewer. */
 export function seamCheckParagraph(seam: SeamCheck): string {
+  if (seam.verified !== undefined) {
+    return [
+      "SEAM CHECK ALREADY DONE: each part of this phase was reviewed by its own reviewer, and Harnessify then checked the seams in code, without a model. Every check passed:",
+      ...seam.verified.map((line) => `- ${line}`),
+      "This is NOT a review. Do NOT review, read or change any part's code, and do not run the test suite: its result for this exact commit is already recorded. Your job in this turn is only the artifact and the hand-over record described above: write and commit the artifact, then write the hand-over record (say in work_done that the seam check was done by Harnessify and that you changed no code).",
+      "If you change anything other than that artifact, the test suite runs again on it, so do not.",
+    ].join("\n");
+  }
   return [
     SEAM_CHECK_PARAGRAPH_HEAD,
     `The parts and the files each one declared: ${seam.parts.map((p) => `Part ${p.letter}: ${p.files.join(", ")}`).join("; ")}.`,

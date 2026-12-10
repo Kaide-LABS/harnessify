@@ -429,6 +429,12 @@ const BuildParallelConfig = z.strictObject({
    * the parts. A part whose reviewer could not run gets the full combined review. Supersedes `overlapReview`: with both set, this one is used.
    */
   partReviewers: z.boolean().optional(),
+  /**
+   * Only used with `partReviewers`. "deterministic" (absent = this): when every part was reviewed, the seams are first checked in code (the suite on the merge,
+   * each part's files, the contract's declared names, no open part-reviewer problem). When all pass, the review turn that follows is narrowed to writing the
+   * next phase's artifact and hand-over record; it does not review. When any check fails, the model seam check runs as before. "model": always the model seam check.
+   */
+  seamCheck: z.enum(["deterministic", "model"]).optional(),
 });
 
 const BuildConfig = z.strictObject({

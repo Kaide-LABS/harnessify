@@ -30,6 +30,7 @@ import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
 import type { EarlyReviewOutcome } from "../dispatch/part-early-review.ts";
 import type { PartReviewOutcome } from "../dispatch/part-reviewer.ts";
 import type { SeamCheck } from "../dispatch/prompt.ts";
+import { runSeamChecks, type SeamChecksOutcome } from "../dispatch/seam-check.ts";
 import { turnPlanProblem } from "../dispatch/parts-run.ts";
 import { runParts, type PartsRunPart, type PartsRunResult } from "../dispatch/parts-swarm.ts";
 import { runCombinedReview } from "../dispatch/parts-review.ts";
@@ -37,7 +38,7 @@ import type { RunDispatchDeps, RunResult, TurnAttemptSummary } from "../dispatch
 import { readTurnLedger, writeDurably } from "../dispatch/turn-ledger.ts";
 import { readWorktreeRegistry, type WorktreeEntry } from "../dispatch/worktree-registry.ts";
 import { currentRunCancelled, currentRunSignal, runProcess } from "../util/exec.ts";
-import { combinePath, combineReviewPath, partCopyDir } from "../util/paths.ts";
+import { combinePath, combineReviewPath, partCopyDir, repoRelToAbs } from "../util/paths.ts";
 import { isAncestor, revParse } from "../verify/git.ts";
 import { step14DirRel, type CombineBase } from "./step14.ts";
 
@@ -61,6 +62,8 @@ export interface ParallelPhaseInput {
   readonly overlapReview?: boolean;
   /** `build.parallel.partReviewers`. Absent or false = no reviewer per part. Wins over `overlapReview`. */
   readonly partReviewers?: boolean;
+  /** `build.parallel.seamCheck`. Absent = "deterministic". Only used when every part had its own completed reviewer. */
+  readonly seamCheck?: "deterministic" | "model";
   /** Dispatch deps for part turns. The parts runner sets the suite gate, scheduler, cap, fallback and label itself. */
   readonly partDeps: Omit<RunDispatchDeps, "suiteGate" | "scheduler" | "maxRunTokens" | "fallback" | "partLabel">;
   /** Dispatch deps for the combined review, with the phase's suite gate. */
@@ -367,10 +370,24 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   if ("refused" in attempt) return stop(attempt.refused, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
   const earlyNote = combinedReviewNoteFor(built.earlyReviews ?? []);
   const perPart = built.partReviews !== undefined ? partReviewersReviewFor(built.partReviews, ids) : null;
-  if (perPart?.seamCheck !== undefined) await input.events.emit("seam_check_started", { phase, parts: ids.map((p) => p.letter) });
+  let seamCheck = perPart?.seamCheck;
+  if (seamCheck !== undefined && input.seamCheck !== "model") {
+    const checked = await deterministicSeamChecks(input, built, baseSha, ids, record.repo.head_after, attempt.runId);
+    await input.events.emit("seam_check_deterministic", {
+      phase,
+      ok: checked.ok,
+      failed: checked.failed,
+      // A pass runs no review: the one model turn that follows only writes the next phase's artifact and the hand-over record. A failure runs the model seam check.
+      model_turn: checked.ok ? "narrow" : "seam_check",
+      total_ms: checked.checks.reduce((sum, c) => sum + c.ms, 0),
+      checks: checked.checks.map((c) => ({ name: c.name, result: c.result, ms: c.ms, detail: c.detail })),
+    });
+    if (checked.ok) seamCheck = { ...seamCheck, verified: checked.checks.map((c) => `${c.name}: ${c.result} - ${c.detail}`) };
+  }
+  if (seamCheck !== undefined && seamCheck.verified === undefined) await input.events.emit("seam_check_started", { phase, parts: ids.map((p) => p.letter) });
   const reviewDeps =
     perPart !== null
-      ? { ...input.review.dispatchDeps, combinedReviewNote: perPart.note, ...(perPart.seamCheck !== undefined ? { seamCheck: perPart.seamCheck } : {}) }
+      ? { ...input.review.dispatchDeps, combinedReviewNote: perPart.note, ...(seamCheck !== undefined ? { seamCheck } : {}) }
       : earlyNote === null
         ? input.review.dispatchDeps
         : { ...input.review.dispatchDeps, combinedReviewNote: earlyNote };
@@ -399,6 +416,29 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   const warnings = [...partWarnings, ...(review.review?.warnings ?? [])];
   if (review.ok && review.review !== null) return { ...review.review, turns, warnings };
   return stop(review.reason ?? "The combined review did not pass.", haltCode(review.review?.exitCode ?? ExitCode.RUN_HALTED), turns, warnings);
+}
+
+/** The deterministic seam checks of a phase whose every part had a completed reviewer (see `src/dispatch/seam-check.ts`). Runs no model. */
+async function deterministicSeamChecks(input: ParallelPhaseInput, built: PartsRunResult, baseSha: string, ids: readonly PartsRunPart[], mergeSha: string, reviewRunId: string): Promise<SeamChecksOutcome> {
+  const phase = input.runConfig.phase;
+  const parts: CombinePart[] = [];
+  for (const declared of input.parts) {
+    const outcome = built.parts.find((p) => p.letter === declared.letter);
+    if (outcome?.branch == null || outcome.worktreePath === null) {
+      return { ok: false, failed: "part_files", checks: [{ name: "part_files", result: "failed", ms: 0, detail: `Part ${declared.letter} has no worktree or branch to check` }] };
+    }
+    parts.push({ letter: declared.letter, branch: outcome.branch, worktreePath: outcome.worktreePath, declaredFiles: declared.files });
+  }
+  const registry = (await readWorktreeRegistry(input.repoDir, input.osaRunId))?.entries ?? [];
+  const specMd = await readFile(repoRelToAbs(input.repoDir, input.runConfig.spec_path), "utf8").catch(() => "");
+  return runSeamChecks({
+    repoDir: input.repoDir,
+    mergeSha,
+    specMd,
+    combine: { repoDir: input.repoDir, baseSha, parts, registry },
+    partReviews: built.partReviews ?? [],
+    verifySuite: () => input.review.suiteGate.verify({ phase, phaseRunId: reviewRunId, point: "before_review" }),
+  });
 }
 
 /**
