@@ -230,11 +230,17 @@ test("fake mode end to end: typical passes, token-heavy and defect fail on their
 
 // ---- real mode: nothing here spends anything
 
-test("real mode helpers: two different valid providers, a config that differs only in the parallel switch, an estimate", async () => {
+test("real mode helpers: one or two valid providers, a config that differs only in the parallel switch, an estimate", async () => {
   assert.deepEqual(parseProviders("codex-cli, claude-code"), ["codex-cli", "claude-code"]);
-  assert.throws(() => parseProviders("claude-code,claude-code"), /DIFFERENT/);
-  assert.throws(() => parseProviders("claude-code"), /exactly two/);
-  assert.throws(() => parseProviders("claude-code,nope"), /exactly two/);
+  // One provider on both seats is allowed (the swarm then needs --seats 2 and --model); an unknown id or three ids are not.
+  assert.deepEqual(parseProviders("kiro-cli"), ["kiro-cli", "kiro-cli"]);
+  assert.deepEqual(parseProviders("claude-code,claude-code"), ["claude-code", "claude-code"]);
+  assert.throws(() => parseProviders("nope"), /one or two provider ids/);
+  assert.throws(() => parseProviders("claude-code,nope"), /one or two provider ids/);
+  assert.throws(() => parseProviders("claude-code,codex-cli,kiro-cli"), /one or two provider ids/);
+  const kiroOnly = realConfig("swarm", ["kiro-cli", "kiro-cli"], { research: false, premortem: false, seats: 2, providerModel: "claude-sonnet-5.5" });
+  assert.deepEqual(kiroOnly.providers.pool, [{ provider: "kiro-cli", model: "claude-sonnet-5.5", maxConcurrent: 2 }]);
+  assert.deepEqual(kiroOnly.providers.seatModels, ["claude-sonnet-5.5", "claude-sonnet-5.5"]);
   const off = realConfig("sequential", ["codex-cli", "claude-code"]);
   const on = realConfig("swarm", ["codex-cli", "claude-code"]);
   assert.equal(off.build.parallel.enabled, false);
@@ -269,17 +275,14 @@ test("real mode refuses to start without --confirm-spend, and prints the estimat
   assert.doesNotMatch(r.stderr, /^running /m);
 });
 
-test("real mode with --confirm-spend still refuses one provider, or the same provider twice, before starting anything", async () => {
-  const one = await runCli(["--mode", "real", "--confirm-spend", "--providers", "claude-code"]);
-  assert.equal(one.code, 2);
-  assert.match(one.stderr, /exactly two/);
-  const same = await runCli(["--mode", "real", "--confirm-spend", "--providers", "claude-code,claude-code"]);
-  assert.equal(same.code, 2);
-  assert.match(same.stderr, /DIFFERENT/);
+test("real mode with --confirm-spend still refuses an unknown provider, or none, before starting anything", async () => {
+  const bad = await runCli(["--mode", "real", "--confirm-spend", "--providers", "nope"]);
+  assert.equal(bad.code, 2);
+  assert.match(bad.stderr, /one or two provider ids/);
   const none = await runCli(["--mode", "real", "--confirm-spend"]);
   assert.equal(none.code, 2);
   assert.match(none.stderr, /needs --providers/);
-  assert.doesNotMatch(one.stderr + same.stderr + none.stderr, /^running /m);
+  assert.doesNotMatch(bad.stderr + none.stderr, /^running /m);
 });
 
 test("fake mode runs from the command line and writes results.md and results.json", async () => {

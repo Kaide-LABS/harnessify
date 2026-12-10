@@ -30,6 +30,7 @@ const { values: v } = parseArgs({
     "overlap-review": { type: "boolean", default: false },
     "part-reviewers": { type: "boolean", default: false },
     seats: { type: "string", default: "1" },
+    model: { type: "string" },
   },
 });
 
@@ -61,7 +62,7 @@ if (mode === "real") {
   if (!Number.isFinite(usd) || usd <= 0) fail("--usd-per-mtok must be a positive number");
   process.stdout.write(`${renderEstimate(estimateSpend(tasks, runs, usd))}\n`);
   if (!v["confirm-spend"]) fail("Real mode calls paid model providers. Nothing was started. Re-run with --confirm-spend to accept this spend.");
-  if (v.providers === undefined) fail("real mode needs --providers <a>,<b>: two different building providers");
+  if (v.providers === undefined) fail("real mode needs --providers <a>,<b> (two providers) or <a> (one provider on both seats: use --seats 2 and --model <name>)");
   try {
     providers = parseProviders(v.providers);
   } catch (err) {
@@ -79,7 +80,7 @@ const rows = await runBench({
   fakeProfile: profile,
   providers,
   timeoutMs: Number(v["timeout-min"]) * 60_000,
-  layers: { research: v.research, premortem: v.premortem, overlapReview: v["overlap-review"], partReviewers: v["part-reviewers"], seats: Number(v.seats) },
+  layers: { research: v.research, premortem: v.premortem, overlapReview: v["overlap-review"], partReviewers: v["part-reviewers"], seats: Number(v.seats), ...(v.model !== undefined ? { providerModel: v.model } : {}) },
   onProgress: (l) => process.stderr.write(`running ${l}\n`),
 });
 const notes =
