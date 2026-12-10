@@ -438,10 +438,12 @@ function pipelineDeps(repoDir: string, extra: Partial<OsaDeps>): OsaDeps {
 
 const PIPELINE_OPTS = (repoDir: string) => ({ prompt: "make me a word counter", files: [], repoDir, yes: true, json: false });
 
+// The cap is large enough that the spec stage's own (fake) text calls stay under it: those calls now count too, and this test is about the build stage.
+const WIRING_CAP = 1_000_000;
 test("(f) pipeline wiring: providers.maxRunTokens reaches the run's scheduler as its cap and the dispatch it runs with", async () => {
   const seen: { maxRunTokens: number | undefined; capped: boolean | undefined }[] = [];
   const dispatch = async (rc: RunConfig, deps?: RunDispatchDeps): Promise<RunResult> => {
-    deps?.scheduler?.recordUsage(CAP);
+    deps?.scheduler?.recordUsage(WIRING_CAP);
     seen.push({ maxRunTokens: deps?.maxRunTokens, capped: deps?.scheduler?.capReached() });
     const specDir = rc.spec_path.slice(0, rc.spec_path.lastIndexOf("/") + 1);
     await mkdir(`${rc.repo_dir}/${specDir}`, { recursive: true });
@@ -449,10 +451,10 @@ test("(f) pipeline wiring: providers.maxRunTokens reaches the run's scheduler as
     return { ok: true, exitCode: 0, turns: [], halt: null, problems: [], warnings: [] };
   };
   const repoDir = await tempGitRepo();
-  const withCap = OsaConfig.parse({ providers: { maxRunTokens: CAP }, tests: { command: [process.execPath, "-e", "0"] }, agents: { application: false }, memory: { global: { capture: false, reuse: { enabled: false } } } });
+  const withCap = OsaConfig.parse({ providers: { maxRunTokens: WIRING_CAP }, tests: { command: [process.execPath, "-e", "0"] }, agents: { application: false }, memory: { global: { capture: false, reuse: { enabled: false } } } });
   await runOsaCommand(PIPELINE_OPTS(repoDir), pipelineDeps(repoDir, { config: withCap, drive: { runDispatchFn: dispatch } }));
   assert.ok(seen.length >= 1, "the fake dispatch should have run");
-  assert.deepEqual(seen[0], { maxRunTokens: CAP, capped: true });
+  assert.deepEqual(seen[0], { maxRunTokens: WIRING_CAP, capped: true });
 
   seen.length = 0;
   const uncapped = await tempGitRepo();

@@ -18,7 +18,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import type { RawInvocationResult } from "../domain/run.ts";
-import type { TextCall } from "../ports/text-provider.ts";
+import type { TextCall, TextCallResult } from "../ports/text-provider.ts";
 import type { runProcess } from "../util/exec.ts";
 import type { EventSink } from "./events.ts";
 
@@ -290,6 +290,8 @@ export function findClaudeTranscript(sessionId: string, root = claudeProjectsDir
 /** Context carried (through async calls) to the process-level recorder. */
 export interface CallContext {
   readonly purpose: string | null;
+  /** Present for a text call whose usage is wanted: the tokens this one call added to the run total (prompt, reply and what its process did). */
+  readonly usage?: { tokens: number };
 }
 export const callContext = new AsyncLocalStorage<CallContext>();
 
@@ -392,12 +394,19 @@ export class TokenAccountant {
   }
 }
 
-/** Wraps a TextCall so each exchange is recorded (prompt by purpose, reply as model output) and the purpose is visible to the process-level recorder. */
-export function accountedTextCall(inner: TextCall, acct: TokenAccountant): TextCall {
+/**
+ * Wraps a TextCall so each exchange is recorded (prompt by purpose, reply as model output) and the purpose is visible to the process-level recorder.
+ * `onUsage`, when given, is called once the call has ended with the tokens THIS call added to the run total (the same estimate the summary adds up).
+ */
+export function accountedTextCall(inner: TextCall, acct: TokenAccountant, onUsage?: (tokens: number, result: TextCallResult) => void): TextCall {
   return (provider, req, purpose) =>
-    callContext.run({ purpose }, async () => {
+    callContext.run({ purpose, usage: { tokens: 0 } }, async () => {
       const r = await inner(provider, req, purpose);
+      const before = acct.breakdown(null).total;
       acct.recordText(purpose, req.prompt.length, r.outcome.text?.length ?? 0);
+      const store = callContext.getStore();
+      if (store?.usage !== undefined) store.usage.tokens += acct.breakdown(null).total - before;
+      if (onUsage !== undefined && store?.usage !== undefined) onUsage(store.usage.tokens, r);
       return r;
     });
 }
@@ -406,7 +415,10 @@ export function accountedTextCall(inner: TextCall, acct: TokenAccountant): TextC
 export function accountedRunProcess(inner: typeof runProcess, acct: TokenAccountant): typeof runProcess {
   return async (o) => {
     const raw = await inner(o);
-    acct.recordProcess(o.command, o.stdin, raw, callContext.getStore()?.purpose ?? null);
+    const store = callContext.getStore();
+    const before = store?.usage !== undefined ? acct.breakdown(null).total : 0;
+    acct.recordProcess(o.command, o.stdin, raw, store?.purpose ?? null);
+    if (store?.usage !== undefined) store.usage.tokens += acct.breakdown(null).total - before;
     return raw;
   };
 }
