@@ -30,8 +30,8 @@ const VENDOR_TOKEN = new RegExp(VENDOR_TOKEN_SOURCE);
 export const WEBHOOK_URL_SOURCE = String.raw`\bhttps:\/\/(?:hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{20,}|(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{20,})`;
 /** Azure-style connection-string keys (`AccountKey=...;`, `SharedAccessKey=...`). */
 export const CLOUD_KEY_SOURCE = String.raw`\b(?:AccountKey|SharedAccessKey|SharedAccessSignature)\s*=\s*[^\s;"']{12,}`;
-/** An Authorization header carrying a credential (any scheme); the value must be 16+ credential characters, so "Authorization: required" is not one. */
-export const AUTH_HEADER_SOURCE = String.raw`\b(?:proxy-)?authorization["']?\s*:\s*["']?(?:(?:bearer|basic|token|digest)\s+)?[A-Za-z0-9._~+/=-]{16,}`;
+/** An Authorization header carrying a credential (any scheme); the value must be 16+ credential characters, so "Authorization: required" is not one, and it must hold a digit or one of `._~+/=` (a real token does), so "authorization: admin-role-required" is not one either. */
+export const AUTH_HEADER_SOURCE = String.raw`\b(?:proxy-)?authorization["']?\s*:\s*["']?(?:(?:bearer|basic|token|digest)\s+)?(?=[A-Za-z0-9._~+/=-]*[0-9._~+/=])[A-Za-z0-9._~+/=-]{16,}`;
 /** Names that make `name=value` a credential assignment. Shared with the span rule in util/redact.ts. */
 export const CREDENTIAL_NAME_SOURCE = String.raw`(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token|credential|private[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|account[_-]?key)`;
 

@@ -30,9 +30,12 @@ const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 const UUID_RE = new RegExp(`^${UUID}$`);
 const CRED_WORD = "(?:api[ _-]?key|secret|token|password|passwd|credential|bearer|licen[cs]e|private[ _-]?key|key)";
 
+/** Longest `_name-part` that may follow a credential word before the `=` (`DB_PASSWORD_FOR_STAGING=`): it keeps the work per start position constant, so a long run of `token_token_...` stays linear. */
+const NAME_SUFFIX_MAX = 80;
+
 // Ordered span-finding rules mirroring the detection rules in src/memory/secrets.ts. Specific keys come before generic
 // ones so the most precise reason wins when spans overlap. Every regex carries the global flag.
-const PATTERNS: readonly { readonly reason: string; readonly re: RegExp; readonly logAccept?: (match: string) => boolean }[] = [
+const PATTERNS: readonly { readonly reason: string; readonly re: RegExp; readonly logRe?: RegExp; readonly logOnly?: boolean; readonly logAccept?: (match: string) => boolean }[] = [
   { reason: "a private key block", re: /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g },
   // A key pasted by hand is often wrapped: one optional break (a newline or a space) followed by a long tail is part of the key.
   { reason: "an Anthropic key", re: /\bsk-ant-[A-Za-z0-9_-]{10,}(?:\s{1,2}[A-Za-z0-9_-]{8,})?/g },
@@ -52,13 +55,30 @@ const PATTERNS: readonly { readonly reason: string; readonly re: RegExp; readonl
   { reason: "an Authorization header", re: new RegExp(AUTH_HEADER_SOURCE, "gi") },
   { reason: "a webhook URL", re: new RegExp(WEBHOOK_URL_SOURCE, "g") },
   { reason: "a cloud account key", re: new RegExp(CLOUD_KEY_SOURCE, "gi") },
-  { reason: "a credential assignment", re: new RegExp(String.raw`${CREDENTIAL_NAME_SOURCE}s?(?:[_-][A-Za-z0-9_-]*)?["']?\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|["']?[^\s"']{6,})`, "gi"), logAccept: plausibleSecretValue },
+  { reason: "a credential assignment", re: new RegExp(String.raw`${CREDENTIAL_NAME_SOURCE}s?(?:[_-][A-Za-z0-9_-]{0,${String(NAME_SUFFIX_MAX)}})?["']?\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|["']?[^\s"']{6,})`, "gi"), logAccept: plausibleSecretValue },
+  // `mysql --password hunter2x`, `docker login --token abc123def`: a long option followed by its value, with a space instead of `=`. Log profile only (global memory keeps its rule set): the value must not be a placeholder or a plain lowercase word.
+  { reason: "a credential passed as an option", re: /(?<![\w-])--(?:password|passwd|pass|pwd|token|secret|api[_-]?key|auth[_-]?token|access[_-]?key|client[_-]?secret)[ \t]+(?:"[^"\n]*"|'[^'\n]*'|[^\s"'-][^\s"']{5,})/gi, logOnly: true, logAccept: plausibleOptionValue },
   { reason: "a credential stated in a sentence", re: /\b(?:password|passcode|passphrase|passwd|secret|api[ _-]?key|token|credentials?)\s+(?:is|was|are|=|:)\s+["']?[^\s"']*\d[^\s"']{5,}/gi },
-  { reason: "a connection string with embedded credentials", re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:[^\s/@]+@/gi },
+  // The scheme starts only at the start of a run of scheme characters (a lookbehind, not `\b`): with `\b`, every word of `a.a.a.a...` or `a-a-a-...` was a start that scanned to
+  // the end of the run, which is quadratic. A password may itself hold an `@` (`user:p@ss@host`): the match runs to the LAST `@` before a space or slash, so no part of it is left behind.
+  { reason: "a connection string with embedded credentials", re: /(?<![a-z0-9+.-])[0-9+.-]*[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:[^\s/]+@/gi },
   // A UUID next to a credential word is a UUID-shaped secret (Heroku API keys, Azure client secrets). A bare UUID (a run
   // id) is never redacted -- the entropy rule below exempts it, matching findSecret's own `<uuid>` exemption.
-  { reason: "a UUID-shaped secret", re: new RegExp(`${CRED_WORD}s?\\W{0,24}${UUID}|${UUID}\\W{0,24}(?:is |as |was )?(?:the |a |an |my |our )?${CRED_WORD}`, "gi") },
+  // Log profile (`logRe`): the credential word must be a whole word ("Tokens: 12" on the line after a run id, "keyed", "monkey" are not one), must sit on the same line as the
+  // UUID, and after a UUID it must be introduced by punctuation or "is/as/was" ("run <uuid> key results" is prose about a run id, not a key).
+  {
+    reason: "a UUID-shaped secret",
+    re: new RegExp(`${CRED_WORD}s?\\W{0,24}${UUID}|${UUID}\\W{0,24}(?:is |as |was )?(?:the |a |an |my |our )?${CRED_WORD}`, "gi"),
+    logRe: new RegExp(`(?<![A-Za-z0-9])${CRED_WORD}s?(?![A-Za-z0-9])[^\\w\\r\\n]{0,24}${UUID}|${UUID}(?:[ \\t]*[:=(,\\u2013-][ \\t]*(?:the |a |an |my |our )?|[ \\t]+(?:is|as|was)[ \\t]+(?:the |a |an |my |our )?)${CRED_WORD}s?(?![A-Za-z0-9])`, "gi"),
+  },
 ];
+
+/** Log profile: whether the value after `--password ` can be a credential: six or more characters, not a placeholder, and not a plain lowercase word. */
+function plausibleOptionValue(match: string): boolean {
+  const v = match.replace(/^--[\w-]*?[ \t]+/, "").replace(/^["']/, "").replace(/["']$/, "");
+  if (v.length < 6 || /^[<$*{%[`]/.test(v)) return false;
+  return /[\dA-Z]|[^A-Za-z0-9]/.test(v);
+}
 
 const TYPE_WORD = /^(?:string|number|boolean|bigint|symbol|any|unknown|never|void|null|undefined|object|str|int|float|bool|none|true|false)[\]>|?,;):=]*$/i;
 
@@ -80,6 +100,7 @@ function plausibleSecretValue(match: string): boolean {
   if (/^[<$*{%[`]/.test(v)) return false; // a placeholder, a template, an array or object literal
   if (!quoted) {
     if (/[(<]/.test(v)) return false; // a call or a generic type
+    if (/^[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?:\[|[;,)\]}]*)$/.test(v)) return false; // a property chain: process.env.PASSWORD, config.apiKey, this.token
     if (sep === ":" && TYPE_WORD.test(v)) return false;
   }
   return true;
@@ -116,8 +137,17 @@ function looksLikeIdentifier(text: string, start: number, tok: string): boolean 
   // (`https://host/<token>`) is NOT skipped: a key in a URL path is still a key.
   const after = text[start + tok.length] ?? "";
   if (after === "/" || after === "\\" || (after === "." && /[A-Za-z0-9]/.test(text[start + tok.length + 1] ?? ""))) return true;
+  if (tok.length >= 40 && isCamelCaseName(tok)) return true; // 32-39 characters is where keys are; names that long are rare
   const parts = tok.split(/[-_]/);
   return parts.length >= 4 && parts.every((p) => p.length <= 16);
+}
+
+/** A camelCase / PascalCase name made of words (`shouldReturnEmptyListWhenNoUserHasAccess2`): short digit runs, words of 3.5 characters or more on average, and no more than a quarter of the characters capitals: random base-62 text has neither. */
+function isCamelCaseName(tok: string): boolean {
+  const words = tok.match(/[A-Z][a-z]+|[a-z]+|[A-Z]+(?![a-z])|\d+/g);
+  if (words === null || words.join("").length !== tok.length) return false;
+  if (words.some((w) => /^\d/.test(w) && w.length > 3)) return false;
+  return words.length <= tok.length / 3.5 && (tok.match(/[A-Z]/g)?.length ?? 0) <= tok.length / 4;
 }
 
 /** Collects spans for the two entropy rules (long random-looking tokens and base64-style keys), skipping bare UUIDs and named commit hashes. */
@@ -164,7 +194,9 @@ function merge(spans: Span[]): Span[] {
 export function redactSecrets(text: string, options: RedactOptions = {}): RedactionResult {
   const keep = options.keepIdentifiers === true;
   const spans: Span[] = [];
-  for (const { reason, re, logAccept } of PATTERNS) {
+  for (const { reason, re: fullRe, logRe, logOnly, logAccept } of PATTERNS) {
+    if (logOnly === true && !keep) continue;
+    const re = keep && logRe !== undefined ? logRe : fullRe;
     for (const m of text.matchAll(re)) {
       if (keep && logAccept !== undefined && !logAccept(m[0])) continue;
       spans.push({ start: m.index, end: m.index + m[0].length, reason });

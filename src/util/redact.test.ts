@@ -163,3 +163,75 @@ test("global memory mode (no keepIdentifiers) is unchanged for the old formats: 
   assert.deepEqual(redactSecrets("Cloned the repo using " + FAKE_SECRETS["github"]).redactions, ["a GitHub token"]);
   assert.deepEqual(redactSecrets("the password is hunter2hunter2 on staging").redactions, ["a credential stated in a sentence"]);
 });
+
+// ---- adversarial review: inputs that broke the first version ----
+
+test("a run id beside a word that only starts with 'key', 'token' or 'secret' (or on the next line) is not redacted", () => {
+  const id = "1d2e8c4f-49f0-4571-9ee1-cdc98ba538d7";
+  for (const text of [
+    `Run: ${id}\nTokens: 1234`,
+    `run id ${id}\n\nKey findings:\n- a`,
+    `Run ${id} keyed by phase`,
+    `- run_id: ${id}\n- secrets: none found`,
+    `Run ${id}\n\n## Token usage\n12`,
+    `monkey ${id}`,
+    `${id}\n# Keywords`,
+    `Phase run ${id}: tokenizer fixed`,
+    `Run ${id} token usage was 5`,
+  ]) {
+    assert.equal(redactText(text), text);
+  }
+  // A UUID that really is named as a key on the same line is still redacted, in either order.
+  assert.match(redactText(`the session token ${id} expires`), /\[redacted:a UUID-shaped secret\]/);
+  assert.match(redactText(`API_KEY=${id}`), /\[redacted:/);
+  assert.match(redactText(`${id} is the api key`), /\[redacted:a UUID-shaped secret\]/);
+  assert.match(redactText(`${id} (api key)`), /\[redacted:a UUID-shaped secret\]/);
+  assert.equal(redactText(`${id}\n`), `${id}\n`);
+});
+
+test("a connection string whose password holds an '@' is removed whole", () => {
+  const out = redactText("db " + ["postgres://user:", "p@ss", "w0rd@host/app"].join("") + " ok");
+  assert.equal(out, "db [redacted:a connection string with embedded credentials]host/app ok");
+  assert.equal(out.includes("w0rd"), false);
+  assert.match(redactText(["1.http://u:", "pw@h/x"].join("")), /\[redacted:a connection string/);
+  assert.equal(redactText("see http://localhost:3000/app and mail a@b.com"), "see http://localhost:3000/app and mail a@b.com");
+});
+
+test("a long option followed by its value is redacted; placeholders, short values and plain words are not", () => {
+  const pw = ["Sup3r", "Secret99"].join("");
+  assert.equal(redactText(`mysql --password ${pw} db`), "mysql [redacted:a credential passed as an option] db");
+  assert.equal(redactText(`docker login --token '${pw} x'`), "docker login [redacted:a credential passed as an option]");
+  for (const text of ["--password-stdin", "use --password to set it", "--token $TOKEN", "--password <your-password>", "--token required", "npm --token-count 12345"]) {
+    assert.equal(redactText(text), text);
+  }
+});
+
+test("code that reads a credential from somewhere (a property chain) is not mistaken for one", () => {
+  for (const text of ["const password = process.env.PASSWORD;", "apiKey: config.apiKey,", "secret: process.env.SECRET", "this.token = opts.token;"]) {
+    assert.equal(redactText(text), text);
+  }
+  assert.match(redactText(["password = hunter2", "hunter2x"].join("")), /\[redacted:/);
+});
+
+test("a long camelCase name is kept, and random base-62 text of the same length is not", () => {
+  const name = "thisIsAVeryLongCamelCaseIdentifierNameForAFunction2Test";
+  assert.equal(redactText(`call ${name}()`), `call ${name}()`);
+  assert.match(redactText("x AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCd"), /\[redacted:/);
+});
+
+test("linear time: a long run that gives a pattern a start at every word does not hang (each was quadratic: 80 KB took seconds)", () => {
+  const units = ["a-", "a.", "token_", "password-", "sk-", "key-", "SG.", "api_key_", "secret.", "xoxb-", "ey.", "a.b-", "authorization: ", "token=", "a://u:", "Ab1+"];
+  for (const unit of units) {
+    const text = unit.repeat(Math.ceil(400_000 / unit.length));
+    const started = Date.now();
+    redactText(text);
+    const ms = Date.now() - started;
+    assert.ok(ms < 1500, `${JSON.stringify(unit)} x ${String(text.length)} chars took ${String(ms)} ms`);
+  }
+});
+
+test("redaction is idempotent: redacting redacted text changes nothing (the resume state is redacted again on every write)", () => {
+  const text = Object.values(FAKE_SECRETS).join("\n");
+  const once = redactText(text);
+  assert.equal(redactText(once), once);
+});

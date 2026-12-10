@@ -51,14 +51,14 @@ function processEnv(): Record<string, string> {
 }
 
 /**
- * Removes anything token-shaped from text that may be shown to a person: three scrubs specific to GitHub and git remote output (a token in a push URL,
- * an `authorization`/`token` word and its value), then the project's one redactor (`src/util/redact.ts`) for every other secret shape.
+ * Removes anything token-shaped from text that may be shown to a person: two scrubs specific to GitHub and git remote output (a short GitHub token, and the
+ * user-info part of a URL, which can be a bare token), then the project's one redactor (`src/util/redact.ts`) for every other secret shape. Authorization
+ * headers and `token`/`bearer` values are the shared redactor's; a blanket "the word after `token`" scrub turned "the token expired" into "the token [redacted]".
  */
 export function redactSecrets(text: string): string {
   return redactText(text
     .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,})\b/g, "[redacted]")
-    .replace(/(https?:\/\/)[^/@\s]+@/gi, "$1[redacted]@")
-    .replace(/\b(authorization|bearer|token)\b\s*[:=]?\s*\S+/gi, "$1 [redacted]"));
+    .replace(/(https?:\/\/)[^/@\s]+@/gi, "$1[redacted]@"));
 }
 
 function firstLines(text: string, count = 2): string {
