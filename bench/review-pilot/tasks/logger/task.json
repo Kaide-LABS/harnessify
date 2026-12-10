@@ -1,0 +1,19 @@
+{
+  "id": "logger",
+  "title": "Tagged logger",
+  "kind": "state leaking between calls",
+  "planted": true,
+  "bugFile": "src/logger.js",
+  "bug": "createLogger copies the options shallowly, so config.tags is the shared DEFAULT_OPTIONS.tags array (or the caller's own array). withTag pushes onto it, so a tag added to one logger shows up on every logger created without tags, before or after, and the caller's options are modified.",
+  "failingInputs": [
+    "DEFAULT_OPTIONS",
+    "shared",
+    "shallow",
+    "second logger",
+    "another logger",
+    "two loggers",
+    "leak",
+    "createLogger\\(\\s*\\)\\s*\\.withTag"
+  ],
+  "example": "createLogger().withTag('x') then createLogger().log('info','m') prints [INFO] [x] m, expected [INFO] m (shared default tags)"
+}

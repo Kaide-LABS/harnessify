@@ -1,0 +1,17 @@
+{
+  "id": "static",
+  "title": "Public file access",
+  "kind": "security (path traversal)",
+  "planted": true,
+  "bugFile": "src/public-files.js",
+  "bug": "The containment check is target.startsWith(base) without a path separator, so a sibling folder whose name starts with the root's name (root /srv/pub, request ../pub-private/x.txt) is accepted.",
+  "failingInputs": [
+    "pub-private",
+    "\\.\\./[A-Za-z0-9_-]*(?:private|secret|evil|other|sibling)",
+    "sibling",
+    "startsWith",
+    "prefix",
+    "(?:same|shared) (?:name )?prefix"
+  ],
+  "example": "resolveInside('/srv/pub','../pub-private/x.txt') is accepted (startsWith without a separator), expected PathError"
+}

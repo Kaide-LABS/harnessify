@@ -1,0 +1,20 @@
+{
+  "id": "loader",
+  "title": "Caching loader",
+  "kind": "async ordering / race",
+  "planted": true,
+  "bugFile": "src/loader.js",
+  "bug": "The value is cached only after load() finishes, so callers that ask for the same key while the first load is still running each call load again (AC3), and each caller of a failing load triggers its own load.",
+  "failingInputs": [
+    "concurrent",
+    "in[- ]flight",
+    "same (?:tick|time)",
+    "Promise\\.all",
+    "while (?:the )?(?:first )?(?:load|call|request)",
+    "pending",
+    "twice",
+    "duplicate",
+    "race"
+  ],
+  "example": "two concurrent get('a') calls call load twice, expected once"
+}

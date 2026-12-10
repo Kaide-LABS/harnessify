@@ -1,0 +1,15 @@
+{
+  "id": "config",
+  "title": "JSON config loader",
+  "kind": "wrong error handling",
+  "planted": true,
+  "bugFile": "src/config.js",
+  "bug": "loadConfig swallows every read error and returns the defaults, so a directory or an unreadable path is silently treated as 'no file'. The spec allows this only for a missing file (ENOENT).",
+  "failingInputs": [
+    "EISDIR",
+    "EACCES",
+    "director(?:y|ies)",
+    "permission"
+  ],
+  "example": "loadConfig(directoryPath) resolves to the defaults, expected a ConfigError (EISDIR)"
+}

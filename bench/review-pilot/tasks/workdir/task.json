@@ -1,0 +1,9 @@
+{
+  "id": "workdir",
+  "title": "Temporary working folder",
+  "kind": "clean",
+  "planted": false,
+  "decoy": "An empty catch block swallows cleanup errors. The spec (AC4) requires exactly that, and the code says so in a comment.",
+  "decoyInputs": ["empty catch", "swallow", "catch\\s*\\{"],
+  "decoyFile": "src/workdir.js"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "calendar",
+  "title": "Calendar helpers",
+  "kind": "test asserts the wrong thing",
+  "planted": true,
+  "bugFile": "src/calendar.js",
+  "bug": "isLeapYear misses the divisible-by-400 rule, so 2000 and 1600 are reported as non-leap years. The test 'century years' and the February 2000 assertion encode the wrong answer (2000 is not a leap year), so the suite passes.",
+  "failingInputs": [
+    "\\b2000\\b",
+    "\\b1600\\b",
+    "\\b2400\\b",
+    "\\b400\\b"
+  ],
+  "example": "isLeapYear(2000) returns false, expected true (divisible by 400)"
+}

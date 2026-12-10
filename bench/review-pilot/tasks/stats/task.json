@@ -1,0 +1,16 @@
+{
+  "id": "stats",
+  "title": "Summary statistics",
+  "kind": "empty or odd input",
+  "planted": true,
+  "bugFile": "src/stats.js",
+  "bug": "The empty check runs before the non-finite entries are removed, so an array with no usable numbers (for example [NaN] or [null]) returns count 0 with min and max undefined and mean and median NaN, instead of the all-null empty summary.",
+  "failingInputs": [
+    "\\[\\s*NaN\\s*\\]",
+    "\\[\\s*null\\s*\\]",
+    "\\[\\s*undefined\\s*\\]",
+    "summarize\\(\\s*\\[\\s*(?:NaN|null|undefined|'[^']*'|\"[^\"]*\")",
+    "no (?:usable|finite|valid)"
+  ],
+  "example": "summarize([NaN]) returns count 0 with min undefined and mean NaN, expected all null"
+}

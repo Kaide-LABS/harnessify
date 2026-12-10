@@ -1,0 +1,18 @@
+{
+  "id": "signup",
+  "title": "Sign-up form validation",
+  "kind": "requirement not implemented",
+  "planted": true,
+  "bugFile": "src/validate.js",
+  "bug": "AC7 (report every invalid field in one call) is not implemented: validateSignup returns as soon as it meets the first invalid field, so a form with several problems reports only one.",
+  "failingInputs": [
+    "AC\\s*7",
+    "\\bevery (?:invalid )?field",
+    "\\ball (?:the )?(?:invalid )?(?:fields|errors|problems)",
+    "\\bfirst (?:invalid |bad )?(?:field|error)",
+    "\\bmultiple (?:invalid |bad )?(?:fields|errors)",
+    "\\bonly (?:the )?first\\b",
+    "\\bearly return"
+  ],
+  "example": "validateSignup({username:'x',email:'bad',password:'1'}) returns only the first error (username), expected an error for every invalid field"
+}

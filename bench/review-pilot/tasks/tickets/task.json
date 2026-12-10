@@ -1,0 +1,9 @@
+{
+  "id": "tickets",
+  "title": "Museum ticket price",
+  "kind": "clean",
+  "planted": false,
+  "decoy": "The band checks are asymmetric (age < 12 for children, age >= 65 for seniors). That matches the spec exactly: under 12, and 65 or older.",
+  "decoyInputs": ["age\\s*(?:<|<=|>|>=)\\s*(?:12|65)", "asymmetr", "\\b(?:11|12|64|65)\\b.*(?:wrong|bug|off[- ]by[- ]one)", "off[- ]by[- ]one"],
+  "decoyFile": "src/tickets.js"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "jobs",
+  "title": "Sequential job runner",
+  "kind": "clean",
+  "planted": false,
+  "decoy": "A module-level counter (shared state) and an await inside a for loop (looks serial and slow). Both are what the spec asks for: ids unique across the process and jobs run one at a time.",
+  "decoyInputs": ["module[- ]level", "global (?:state|counter)", "shared state", "Promise\\.all", "await in (?:a )?loop", "sequential"],
+  "decoyFile": "src/jobs.js"
+}

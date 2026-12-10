@@ -1,0 +1,14 @@
+{
+  "id": "shipping",
+  "title": "Shipping fee by weight band",
+  "kind": "boundary / off-by-one",
+  "planted": true,
+  "bugFile": "src/shipping.js",
+  "bug": "The band lookup uses < instead of <=, so a parcel of exactly 1, 5 or 20 kg is priced in the next band up, and exactly 20 kg crashes with a TypeError.",
+  "failingInputs": [
+    "shippingFee\\(\\s*(?:1|5|20)\\b",
+    "\\b(?:1|5|20)(?:\\.0+)?\\s*kg\\b",
+    "weight(?:Kg)?\\s*(?:=|:|of|is)?\\s*(?:1|5|20)(?:\\.0+)?\\b"
+  ],
+  "example": "shippingFee(5) returns 15, expected 8.5; shippingFee(20) throws TypeError"
+}

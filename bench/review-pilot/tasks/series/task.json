@@ -1,0 +1,9 @@
+{
+  "id": "series",
+  "title": "Median and moving average",
+  "kind": "clean",
+  "planted": false,
+  "decoy": "The loop bound `start + window <= values.length` looks like an off-by-one, and the helper middle() has no empty-array guard. Both are correct: the bound yields n - window + 1 windows, and middle() is only reached after median() has handled the empty case.",
+  "decoyInputs": ["start \\+ window", "middle\\(", "off[- ]by[- ]one", "empty (?:array|input)"],
+  "decoyFile": "src/series.js"
+}
