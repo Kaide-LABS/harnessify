@@ -86,7 +86,7 @@ export function summarizeArm(records: readonly ReviewRecord[], arm: Arm, repeats
     cleanNoData: clean.filter((r) => r.verdict === "no_data").length,
     medianSeconds: median(nums((r) => r.wallMs / 1000)),
     medianCredits: median(nums((r) => r.usage.credits)),
-    medianContextTokens: median(nums((r) => r.usage.contextTokensPeak)),
+    medianContextTokens: median(nums((r) => r.usage.contextTokensEnd)),
     medianEstTokens: median(nums((r) => r.usage.estTokens)),
     missedByKind: missed,
     peeked: mine.filter((r) => r.peeked).length,
@@ -117,7 +117,7 @@ export function renderSummary(records: readonly ReviewRecord[], repeats: number)
   row(`False alarms on clean tasks (of ${String(sums[0]?.cleanPlanned ?? 0)})`, (s) => `${String(s.falseAlarms)}${s.cleanNoData > 0 ? ` (${String(s.cleanNoData)} no data)` : ""}`);
   row("Median wall time per review (s)", (s) => fmt(s.medianSeconds));
   row("Median credits per review (kiro metering)", (s) => fmt(s.medianCredits, 2));
-  row("Median peak context size (tokens, from kiro's % of window)", (s) => fmt(s.medianContextTokens));
+  row("Median final context size (tokens, from kiro's % of window)", (s) => fmt(s.medianContextTokens));
   row("Median estimated tokens (prompt + stream chars / 4)", (s) => fmt(s.medianEstTokens));
   row("Bug kinds missed", (s) => missedText(s, repeats));
   row("Reviews that looked at hidden files (excluded as no data)", (s) => String(s.peeked));

@@ -126,10 +126,11 @@ async function reviewOne(o: RunOptions, p: PlannedReview): Promise<ReviewRecord>
     await mkdir(artifactsDir, { recursive: true });
     await writeFile(join(artifactsDir, "reply.txt"), exec.finalText);
     if (handoff !== null) await cp(handoffAbsPath, join(artifactsDir, "handoff.json"));
+    if (exec.stream !== undefined) await writeFile(join(artifactsDir, "stream.jsonl"), exec.stream.slice(0, 5_000_000));
 
     // A call that failed, or whose output shows it read the hidden files, is no data: it tells nothing about the reviewer.
     if (!exec.ok || exec.peeked) {
-      return record(p, o, startedAt, exec, handoff, "no_data", { failure: exec.ok ? "the reviewer's output names hidden pilot files" : exec.failure, caughtBy: null, signals: [], checkerPass: null, testsPassAfter: null, changes: [], artifacts: artifactsRel });
+      return record(p, o, startedAt, exec, handoff, "no_data", { failure: exec.ok ? `the reviewer's output names hidden pilot files: ${exec.peekedAt ?? "?"}` : exec.failure, caughtBy: null, signals: [], checkerPass: null, testsPassAfter: null, changes: [], artifacts: artifactsRel });
     }
     const after = await listTree(repoDir);
     const changes = sourceChanges(diffTrees(before, after));
@@ -150,7 +151,7 @@ async function reviewOne(o: RunOptions, p: PlannedReview): Promise<ReviewRecord>
     return record(p, o, startedAt, exec, handoff, signals.length > 0 ? "false_alarm" : "clean", { failure: null, caughtBy: null, signals, checkerPass: checker.pass, testsPassAfter: tests.pass, changes, artifacts: artifactsRel });
   } catch (err) {
     // A crash of the runner's own work around the review is no data too, never a pass or a miss.
-    const exec: ExecResult = { ok: false, failure: `runner error: ${err instanceof Error ? err.message : String(err)}`, timedOut: false, wallMs: 0, finalText: "", usage: { credits: null, contextTokensPeak: null, estTokens: 0 }, peeked: false };
+    const exec: ExecResult = { ok: false, failure: `runner error: ${err instanceof Error ? err.message : String(err)}`, timedOut: false, wallMs: 0, finalText: "", usage: { credits: null, contextTokensEnd: null, estTokens: 0 }, peeked: false };
     return record(p, o, startedAt, exec, null, "no_data", { failure: exec.failure, caughtBy: null, signals: [], checkerPass: null, testsPassAfter: null, changes: [], artifacts: artifactsRel });
   } finally {
     await rm(work, { recursive: true, force: true });

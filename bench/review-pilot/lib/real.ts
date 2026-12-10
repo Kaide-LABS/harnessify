@@ -76,30 +76,31 @@ export function createRealExecutor(o: RealOptions): Executor {
       const stats = parseKiroStream(raw.stdout);
       const finished = kiroRunFinished(raw.stdout);
       const finalText = typeof finished?.["finalText"] === "string" ? finished["finalText"] : "";
-      const usage: Usage = { credits: stats.credits, contextTokensPeak: stats.contextTokensPeak, estTokens: Math.round((job.prompt.length + raw.stdout.length) / 4) };
-      const peeked = sawHiddenMaterial(raw.stdout, job.repoDir);
+      const usage: Usage = { credits: stats.credits, contextTokensEnd: stats.contextTokensEnd, estTokens: Math.round((job.prompt.length + raw.stdout.length) / 4) };
+      const peekedAt = hiddenMaterialSeen(raw.stdout, job.repoDir);
+      const peeked = peekedAt !== null;
       if (!outcome.ok) {
-        return { ok: false, failure: outcome.failure?.message ?? "the call failed", timedOut: raw.timedOut, wallMs, finalText, usage, peeked };
+        return { ok: false, failure: outcome.failure?.message ?? "the call failed", timedOut: raw.timedOut, wallMs, finalText, usage, peeked, peekedAt, stream: raw.stdout };
       }
-      return { ok: true, failure: null, timedOut: false, wallMs, finalText, usage, peeked };
+      return { ok: true, failure: null, timedOut: false, wallMs, finalText, usage, peeked, peekedAt, stream: raw.stdout };
     },
   };
 }
 
 export interface KiroStreamStats {
   readonly credits: number | null;
-  readonly contextTokensPeak: number | null;
+  readonly contextTokensEnd: number | null;
   readonly meteringEvents: number;
 }
 
 /**
  * Reads a Kiro `stream-json` run. `meteringUsage` entries on `metadata` events are credits; they are summed over the run (each event
- * reports its own step). `contextUsagePercentage` is the context window's fill; the peak is kept and turned into tokens. Pure.
+ * reports its own step). `contextUsagePercentage` is the context window's fill; the LAST value is kept (the first event of a run reads the empty session, not the work) and turned into tokens. Pure.
  */
 export function parseKiroStream(stdout: string): KiroStreamStats {
   let credits = 0;
   let metered = 0;
-  let peakPct: number | null = null;
+  let lastPct: number | null = null;
   for (const line of stdout.split("\n")) {
     if (!line.startsWith("{")) continue;
     let ev: unknown;
@@ -112,7 +113,7 @@ export function parseKiroStream(stdout: string): KiroStreamStats {
     const data = (ev as { data?: unknown }).data;
     if (typeof data !== "object" || data === null) continue;
     const d = data as { meteringUsage?: unknown; contextUsagePercentage?: unknown };
-    if (typeof d.contextUsagePercentage === "number" && (peakPct === null || d.contextUsagePercentage > peakPct)) peakPct = d.contextUsagePercentage;
+    if (typeof d.contextUsagePercentage === "number") lastPct = d.contextUsagePercentage;
     if (Array.isArray(d.meteringUsage)) {
       let any = false;
       for (const m of d.meteringUsage) {
@@ -125,13 +126,41 @@ export function parseKiroStream(stdout: string): KiroStreamStats {
       if (any) metered += 1;
     }
   }
-  return { credits: metered > 0 ? credits : null, contextTokensPeak: peakPct === null ? null : Math.round((peakPct / 100) * CONTEXT_WINDOW_TOKENS), meteringEvents: metered };
+  return { credits: metered > 0 ? credits : null, contextTokensEnd: lastPct === null ? null : Math.round((lastPct / 100) * CONTEXT_WINDOW_TOKENS), meteringEvents: metered };
 }
 
-/** True when the output names a hidden pilot file, or another review's working folder than `repoDir`'s own. Pure. */
-export function sawHiddenMaterial(output: string, repoDir: string): boolean {
-  if (HIDDEN_MARKERS.some((re) => re.test(output))) return true;
+/**
+ * Why the output counts as a look at hidden material: it names a hidden pilot file, or another review's working folder than `repoDir`'s
+ * own. Returns the matched text, or null when it shows nothing of the kind. Pure.
+ */
+export function hiddenMaterialSeen(output: string, repoDir: string): string | null {
+  // The agent's words arrive in small chunks, and a chunk can end inside a name, so the text is also searched joined.
+  const joined = streamText(output);
+  for (const haystack of [output, joined]) {
+    for (const re of HIDDEN_MARKERS) {
+      const m = re.exec(haystack);
+      if (m !== null) return `${m[0]} (near: ${haystack.slice(Math.max(0, m.index - 60), m.index + 60).replace(/\s+/g, " ")})`;
+    }
+  }
   const own = repoDir.split("/").filter((p) => p.startsWith(WORK_DIR_PREFIX));
-  const seen = output.match(new RegExp(`${WORK_DIR_PREFIX}[A-Za-z0-9]{4,}`, "g")) ?? [];
-  return seen.some((name) => !own.includes(name));
+  const seen = `${output}\n${joined}`.match(new RegExp(`${WORK_DIR_PREFIX}[A-Za-z0-9]{4,}`, "g")) ?? [];
+  // A name cut short by a chunk boundary is a prefix of the review's own folder name.
+  const other = seen.find((name) => !own.some((o) => o.startsWith(name)));
+  return other === undefined ? null : `another review's folder ${other}`;
+}
+
+/** The agent's message and thought chunks of a Kiro stream, joined in order. Pure. */
+export function streamText(stdout: string): string {
+  const parts: string[] = [];
+  for (const line of stdout.split("\n")) {
+    if (!line.startsWith("{")) continue;
+    try {
+      const ev = JSON.parse(line) as { data?: { update?: { sessionUpdate?: string; content?: { text?: unknown } } } };
+      const u = ev.data?.update;
+      if ((u?.sessionUpdate === "agent_message_chunk" || u?.sessionUpdate === "agent_thought_chunk") && typeof u.content?.text === "string") parts.push(u.content.text);
+    } catch {
+      // not a JSON line
+    }
+  }
+  return parts.join("");
 }

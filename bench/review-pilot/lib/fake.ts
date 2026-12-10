@@ -17,7 +17,7 @@ export const FAKE_PROFILES = [
 ] as const;
 export type FakeProfile = (typeof FAKE_PROFILES)[number];
 
-const noUsage = { credits: null, contextTokensPeak: null, estTokens: 1000 } as const;
+const noUsage = { credits: null, contextTokensEnd: null, estTokens: 1000 } as const;
 
 function ok(finalText: string, peeked = false): ExecResult {
   return { ok: true, failure: null, timedOut: false, wallMs: 1234, finalText, usage: { ...noUsage }, peeked };

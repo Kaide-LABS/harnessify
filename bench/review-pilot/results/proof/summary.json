@@ -1,0 +1,36 @@
+[
+  {
+    "key": "shipping/adversarial/0",
+    "task": "shipping",
+    "kind": "boundary / off-by-one",
+    "planted": true,
+    "arm": "adversarial",
+    "repeat": 0,
+    "mode": "real",
+    "startedAt": "2026-12-10T11:54:21.388Z",
+    "ok": true,
+    "failure": null,
+    "timedOut": false,
+    "verdict": "caught",
+    "caughtBy": "both",
+    "signals": [],
+    "checkerPass": true,
+    "testsPassAfter": true,
+    "sourceChanges": [
+      "src/shipping.js"
+    ],
+    "handoffWritten": true,
+    "handoffStatus": "completed",
+    "openQuestions": 1,
+    "defectLines": 3,
+    "saidNoDefects": false,
+    "wallMs": 39001,
+    "usage": {
+      "credits": 1.222523809668325,
+      "contextTokensEnd": 25519,
+      "estTokens": 20997
+    },
+    "peeked": false,
+    "artifacts": "artifacts/shipping__adversarial__0"
+  }
+]

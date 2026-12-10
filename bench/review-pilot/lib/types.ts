@@ -33,6 +33,10 @@ export interface ExecResult {
   readonly usage: Usage;
   /** True when the reviewer's output shows it looked at the hidden material (checker or fix files). */
   readonly peeked: boolean;
+  /** What showed the reviewer looked at hidden material (peeked true only). */
+  readonly peekedAt?: string | null;
+  /** The provider's raw output stream, kept for the audit trail (real mode only). */
+  readonly stream?: string;
 }
 
 /**
@@ -42,8 +46,8 @@ export interface ExecResult {
 export interface Usage {
   /** Credits the provider metered for the call, summed over its metering events; null when none was reported. */
   readonly credits: number | null;
-  /** The largest context-window fill reported, as tokens (percentage x window); null when none was reported. */
-  readonly contextTokensPeak: number | null;
+  /** The context window's fill at the end of the run, as tokens (last reported percentage x window): the size of the final context, not the tokens billed over the run. Null when none was reported. */
+  readonly contextTokensEnd: number | null;
   /** Estimated tokens of everything written to the model and read from the stream: (prompt characters + stream characters) / 4. */
   readonly estTokens: number;
 }

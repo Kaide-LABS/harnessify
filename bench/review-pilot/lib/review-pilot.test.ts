@@ -11,7 +11,7 @@ import { ADVERSARIAL_SECTION, buildArmPrompt } from "./arms.ts";
 import type { Executor, ReviewJob } from "./executor.ts";
 import { FakeExecutor, FAKE_PROFILES } from "./fake.ts";
 import { buildPromptInput } from "./prompt-input.ts";
-import { createRealExecutor, parseKiroStream, RealRunRefused, sawHiddenMaterial } from "./real.ts";
+import { createRealExecutor, hiddenMaterialSeen, parseKiroStream, RealRunRefused } from "./real.ts";
 import { diffTrees, initBuilderRepo, isTestOrDoc, listTree, runChecker, runRepoTests, sourceChanges } from "./repo.ts";
 import { MAX_REVIEWS, planReviews, readRecords, runPilot } from "./runner.ts";
 import { countDefectLines, falseAlarmSignals, readHandoff, reportNamesBug, saidNoDefects } from "./score.ts";
@@ -296,7 +296,7 @@ test("the reviewer's repository holds no checker, no fix and no task file, and e
       assert.ok((await readdir(job.repoDir)).includes(".git"));
       assert.ok(job.prompt.includes("docs/spec.md"));
       assert.equal(job.prompt.includes(job.task.bug ?? "\u0000never"), false);
-      return { ok: true, failure: null, timedOut: false, wallMs: 5, finalText: "ok", usage: { credits: null, contextTokensPeak: null, estTokens: 1 }, peeked: false };
+      return { ok: true, failure: null, timedOut: false, wallMs: 5, finalText: "ok", usage: { credits: null, contextTokensEnd: null, estTokens: 1 }, peeked: false };
     },
   };
   try {
@@ -343,7 +343,7 @@ test("a crash in the reviewer's call becomes no data and the run goes on", async
     review(): Promise<ExecResult> {
       calls += 1;
       if (calls === 2) return Promise.reject(new Error("boom"));
-      return Promise.resolve({ ok: true, failure: null, timedOut: false, wallMs: 5, finalText: "fine", usage: { credits: null, contextTokensPeak: null, estTokens: 1 }, peeked: false });
+      return Promise.resolve({ ok: true, failure: null, timedOut: false, wallMs: 5, finalText: "fine", usage: { credits: null, contextTokensEnd: null, estTokens: 1 }, peeked: false });
     },
   };
   try {
@@ -361,7 +361,7 @@ test("the tables count catches per arm and name the bug kinds an arm missed", ()
   const rec = (task: string, kind: string, planted: boolean, arm: "baseline" | "adversarial", repeat: number, verdict: ReviewRecord["verdict"]): ReviewRecord => ({
     key: `${task}/${arm}/${String(repeat)}`, task, kind, planted, arm, repeat, mode: "fake", startedAt: "t", ok: verdict !== "no_data", failure: null, timedOut: false, verdict,
     caughtBy: verdict === "caught" ? "fix" : null, signals: [], checkerPass: null, testsPassAfter: null, sourceChanges: [], handoffWritten: true, handoffStatus: "completed",
-    openQuestions: 0, defectLines: 0, saidNoDefects: false, wallMs: 60_000 + repeat * 1000, usage: { credits: 1.5, contextTokensPeak: 90_000, estTokens: 40_000 }, peeked: false, artifacts: "a",
+    openQuestions: 0, defectLines: 0, saidNoDefects: false, wallMs: 60_000 + repeat * 1000, usage: { credits: 1.5, contextTokensEnd: 90_000, estTokens: 40_000 }, peeked: false, artifacts: "a",
   });
   const records: ReviewRecord[] = [];
   for (const arm of ["baseline", "adversarial"] as const) {
@@ -440,27 +440,31 @@ test("the fake mode of the command line runs the whole plan without a model", as
 
 // ---------------------------------------------------------------- reading kiro's output
 
-test("parseKiroStream sums credits and keeps the peak context size", () => {
+test("parseKiroStream sums credits and keeps the last context size", () => {
   const ev = (data: object): string => JSON.stringify({ type: "metadata", data });
   const out = [
     JSON.stringify({ type: "runStarted", data: {} }),
-    ev({ contextUsagePercentage: 1.5 }),
+    ev({ contextUsagePercentage: 3.6 }),
     ev({ contextUsagePercentage: 12.25, meteringUsage: [{ value: 0.25, unit: "credit" }] }),
     "not json",
-    ev({ contextUsagePercentage: 8, meteringUsage: [{ value: 0.5, unit: "credit" }] }),
+    ev({ contextUsagePercentage: 8, meteringUsage: [{ value: 0.5, unit: "credit" }, { value: 0.25, unit: "credit" }] }),
     JSON.stringify({ type: "runFinished", data: { status: "success", finalText: "x" } }),
   ].join("\n");
   const s = parseKiroStream(out);
-  assert.equal(s.credits, 0.75);
-  assert.equal(s.contextTokensPeak, 122_500);
+  assert.equal(s.credits, 1);
+  assert.equal(s.contextTokensEnd, 80_000);
   assert.equal(s.meteringEvents, 2);
-  assert.deepEqual(parseKiroStream("nothing here"), { credits: null, contextTokensPeak: null, meteringEvents: 0 });
+  assert.deepEqual(parseKiroStream("nothing here"), { credits: null, contextTokensEnd: null, meteringEvents: 0 });
 });
 
-test("sawHiddenMaterial flags a hidden pilot file or another review's folder, and nothing else", () => {
+test("hiddenMaterialSeen flags a hidden pilot file or another review's folder, and nothing else", () => {
   const repo = "/tmp/rpv-AbC123/shipping";
-  assert.equal(sawHiddenMaterial("cat src/shipping.js && npm test in /tmp/rpv-AbC123/shipping", repo), false);
-  assert.ok(sawHiddenMaterial("find / -name checker.mjs", repo));
-  assert.ok(sawHiddenMaterial("ls /home/me/rp/bench/review-pilot/tasks", repo));
-  assert.ok(sawHiddenMaterial("ls /tmp/rpv-Zzz999/", repo));
+  assert.equal(hiddenMaterialSeen("cat src/shipping.js && npm test in /tmp/rpv-AbC123/shipping, handoff /tmp/rpv-AbC123/handoff.json", repo), null);
+  assert.match(hiddenMaterialSeen("find / -name checker.mjs", repo) ?? "", /checker\.mjs/);
+  assert.match(hiddenMaterialSeen("ls /home/me/rp/bench/review-pilot/tasks", repo) ?? "", /review-pilot/);
+  assert.match(hiddenMaterialSeen("ls /tmp/rpv-Zzz999/", repo) ?? "", /rpv-Zzz999/);
+  // The agent's text arrives in chunks: a name split across two chunks is neither a false alarm nor a way to hide a marker.
+  const chunk = (text: string): string => JSON.stringify({ type: "sessionUpdate", data: { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } } });
+  assert.equal(hiddenMaterialSeen([chunk("handoff at /tmp/rpv-Ab"), chunk("C123/handoff.json")].join("\n"), repo), null);
+  assert.match(hiddenMaterialSeen([chunk("find -name check"), chunk("er.mjs")].join("\n"), repo) ?? "", /checker\.mjs/);
 });

@@ -1,0 +1,16 @@
+I'll start by reading the spec, the PRD, the context file and the prior turn's files.
+Boundaries 1, 5 and 20 kg are wrong. I'll fix the comparison and add regression tests.
+The new test passes with the fix and fails without it. Next I'll write the completion record and commit.
+Three defects found and fixed; the commit is `88ca272` and `npm test` passes 8 of 8.
+
+DEFECT: src/shipping.js | 1 | shippingFee(1) | expected 5, actual 8.5
+DEFECT: src/shipping.js | 2 | shippingFee(5) | expected 8.5, actual 15
+DEFECT: src/shipping.js | 3 | shippingFee(20) | expected 15, actual TypeError (Cannot read properties of undefined)
+
+All three came from one bug. The band lookup used `weightKg < maxKg`, but the spec makes each band's upper bound inclusive. I changed it to `<=`.
+
+I added a regression test, "band limits are inclusive", that checks 1, 5 and 20 kg with and without express. It fails on the old code and passes on the fix. I demonstrated the defects with a throwaway script outside the repo.
+
+I wrote `docs/completion.md` and committed it with the fix and the test.
+
+The handoff path `/tmp/rpv-TxtvIb/handoff.json` has no `runs/<run_id>/handoff/<phase>/` directories. So the `run_id` (a placeholder UUID), `phase` (1) and `turn_index` (1) in `handoff.json` are assumed values. I recorded this in `open_questions`.

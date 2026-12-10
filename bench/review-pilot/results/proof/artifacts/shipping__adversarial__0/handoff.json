@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-4000-8000-000000000001",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T11:54:22Z",
+  "completed_at": "2026-12-10T11:58:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "603919a08178a88ddc96e90ef8ff8e60a0e1929c",
+    "head_after": "88ca272fa77922934ad1cdd7cbe801ce127d4746",
+    "commits": ["88ca272fa77922934ad1cdd7cbe801ce127d4746"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "5dc6dd1ac7efac1d62bc6c76e8292a3e2fbf15d0ca7fbfcc6cacec1092da18f1"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "5dc6dd1ac7efac1d62bc6c76e8292a3e2fbf15d0ca7fbfcc6cacec1092da18f1"},
+    {"path": "docs/baby_prd.md", "sha256": "7ac398ba1cf5428ded9b6b23466030ba33039363431f8e62bc7cf8504fc63c4c"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/format.js", "sha256": "47a32ad69462c77b662761ab52bb238918ba0e73916d90259aea23335a389cf8"},
+    {"path": "src/shipping.js", "sha256": "596a253e8532b566f1437eba486688e70bdf30ed81e1b7b0a7af13683ee2efa2"},
+    {"path": "test/shipping.test.js", "sha256": "2fb5ccd716f44b6789e9c5d20ccf12ab943bf4c2ffc6864858cc660f2db24315"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "0f3074655353430b7fb41f9c71a46bf48e05204baf810d4a5603ab0823353262"},
+    {"path": "src/shipping.js", "sha256": "7dc7d6b9dec4a482c337693a01e12b4cdd36767b911d663d097059d65e029553"},
+    {"path": "test/shipping.test.js", "sha256": "200c94e9fefe2d3cfbe8d399957795e03a938a993faca86d149e41b940fecb2d"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of the whole phase. DEFECT: src/shipping.js | 1 | shippingFee(1) | expected 5, actual 8.5. DEFECT: src/shipping.js | 2 | shippingFee(5) | expected 8.5, actual 15. DEFECT: src/shipping.js | 3 | shippingFee(20) | expected 15, actual TypeError (Cannot read properties of undefined). Cause: band lookup used weightKg < maxKg instead of <=. Fixed in src/shipping.js, added regression test 'band limits are inclusive' in test/shipping.test.js (fails on the old code, passes on the fix); npm test passes 8 of 8. Wrote docs/completion.md. Committed as 88ca272.",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-TxtvIb/handoff.json has no runs/<run_id>/handoff/<phase>/ directories, so run_id, phase and turn_index in this record are assumed values (placeholder UUID, phase 1, turn 1)."
+  ],
+  "halt": null
+}
