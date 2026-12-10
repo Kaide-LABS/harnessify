@@ -83,9 +83,10 @@ test("real mode prints the estimate and refuses to start without --confirm-spend
   assert.equal(refused.code, 2);
   assert.match(refused.out, /Estimated spend: 18 specs/);
   assert.match(refused.err, /Nothing was started/);
-  const same = await runEntry(["--mode", "real", "--confirm-spend", "--providers", "codex-cli,codex-cli", "--grader", "codex-cli"]);
-  assert.equal(same.code, 2);
-  assert.match(same.err, /two DIFFERENT providers/);
+  // One provider on both seats is allowed, so a refusal test must use an unknown id: a valid one with --confirm-spend would start a real run.
+  const unknown = await runEntry(["--mode", "real", "--confirm-spend", "--providers", "nope", "--grader", "codex-cli"]);
+  assert.equal(unknown.code, 2);
+  assert.match(unknown.err, /one or two provider ids/);
   const noGrader = await runEntry(["--mode", "real", "--confirm-spend", "--providers", "claude-code,codex-cli"]);
   assert.equal(noGrader.code, 2);
   assert.match(noGrader.err, /--grader/);
