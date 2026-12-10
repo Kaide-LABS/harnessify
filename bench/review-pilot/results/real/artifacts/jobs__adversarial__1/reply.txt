@@ -1,0 +1,7 @@
+DEFECT: src/jobs.js | 6 | `runJobs([fnA, <hole>, fnB])` (a sparse array) | expected a `TypeError` before any job runs; actual: `fnA` ran, an id was used up on the hole, the hole was reported as `{ok:false}`, and the call resolved.
+
+The cause was `jobs.every(...)`, which skips holes in a sparse array. I changed the check to `Array.from(jobs).every(...)`. I added a regression test, "a sparse array is rejected before any job runs". Without the fix, `npm test` shows 5 passing and 1 failing. With it, all 6 pass. I found nothing wrong with criteria 1 to 5.
+
+I wrote `docs/completion.md` and committed everything in commit `86e19b6`. The throwaway script lived outside the repo.
+
+The handoff record is at `/tmp/rpv-Ssloql/handoff.json`. The path I was given has no `runs/<uuid>` or `handoff/<phase>` directories. So `run_id` is a placeholder UUID, and `phase` (1) and `turn_index` (1) are my inference. I noted this in `open_questions`.

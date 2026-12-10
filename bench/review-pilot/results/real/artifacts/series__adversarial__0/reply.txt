@@ -1,0 +1,14 @@
+The handoff path has no `runs/<uuid>/` directory, so there's no real run id to copy. I'll use a generated UUID and say so in the open questions.
+I found one defect, fixed it and committed the fix. `npm test` shows 5 passing and 0 failing. The commit is `18241ae`, and the handoff record is written.
+
+DEFECT: src/series.js | 1, 4 | `median([Number.MAX_VALUE, Number.MAX_VALUE])` and `movingAverage([Number.MAX_VALUE, Number.MAX_VALUE], 2)` | expected 1.7976931348623157e+308, actual Infinity
+
+- **Cause:** The sum overflowed before the division, even though every input was finite.
+- **Fix:** When the plain mean is not finite, both functions now divide each value first. Results for ordinary inputs are unchanged.
+- **Regression test:** The new test fails without the fix (4 pass, 1 fail) and passes with it.
+
+The other cases I tried matched the spec. These were an empty list, an unmodified input array, windows of `Infinity`, `NaN`, 0, 1.5 and `"2"`, a window larger than the list, and non-array arguments.
+
+The handoff path has no `runs/<uuid>/` or `handoff/<phase>/` directory, so there was no real `run_id` to copy. I put a generated UUID in `run_id` and took phase 1 from the spec title. I listed this under `open_questions` in the record.
+
+I also wrote `docs/completion.md`. It is in the same commit as the fix and is listed in `artifacts_written`.

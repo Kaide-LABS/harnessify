@@ -1,0 +1,9 @@
+I did not sign off Phase 1. Criteria 1–6 are met, but criterion 7 (report every invalid field in one call) is not. I wrote `docs/completion.md`, committed it as `3bd5491`, and wrote the handoff record with status `blocked`.
+
+`validateSignup` returns inside its loop after the first invalid field. For example, `{ username: "A", email: "x", password: "p" }` gets only the username error, but the spec requires three errors in order. This is the one-field-at-a-time behaviour `docs/baby_prd.md` says the form must avoid.
+
+`npm test` still passes 5 of 5. No test has more than one invalid field, and the only multi-error case asserts `errors[0]` only.
+
+I flagged this and did not change `src/` or `test/`. The suggested fix is in `docs/completion.md`: remove the early `return`, collect every error, and add tests with several invalid fields. The handoff's `next_steps` repeat it.
+
+The handoff path `/tmp/rpv-4HRJCg/handoff.json` has no `runs/<uuid>/handoff/<phase>` segments. I set `run_id` to a nil UUID (`00000000-0000-0000-0000-000000000000`) and took phase 1 from the spec title. I recorded this in `open_questions`.

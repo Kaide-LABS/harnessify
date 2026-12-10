@@ -1,0 +1,7 @@
+DEFECT: src/shipping.js | 1, 2, 3 | shippingFee(1), shippingFee(5), shippingFee(20) | expected 5, 8.5, 15; actual 8.5, 15, TypeError (the band lookup used `<` instead of `<=`)
+
+I ran a throwaway script outside the repo against the real code to find this. Changing the comparison to `<=` fixes it. I added a regression test, "band upper limits are inclusive". It fails on the old code (7 pass, 1 fail) and passes on the fixed code (8 pass, 0 fail).
+
+Criteria 4, 5, 6 and 7 showed no defect. Everything is in one commit (22c7967), which includes `docs/completion.md`.
+
+I couldn't take `run_id` or `phase` from the handoff path, because `/tmp/rpv-ams7uE/handoff.json` has no `runs/<uuid>/handoff/<phase>` segments. I wrote a nil UUID for `run_id` and took phase 1 from the spec title. The handoff record is written to the required path, and this gap is listed in its `open_questions`.

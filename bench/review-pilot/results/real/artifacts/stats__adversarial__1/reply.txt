@@ -1,0 +1,13 @@
+Defect demonstrated for criterion 4. Fix and add a regression test.
+Now the completion record, commit, and handoff.
+I found one defect, fixed it, and committed the fix as `d2e0dcd`. After the fix `npm test` passes all 8 tests. The regression test fails on the old code (7 pass, 1 fail) and passes on the fixed code.
+
+DEFECT: src/stats.js | 4 | `[NaN]` (also `[null, undefined, "x"]` and `[Infinity, -Infinity]`) | expected `{count:0,min:null,max:null,mean:null,median:null}`, actual `{count:0,min:undefined,max:undefined,mean:NaN,median:NaN}`
+
+The empty-result check ran on the raw array length before the non-finite entries were filtered out. It now runs on the filtered list. I checked the other six criteria with throwaway scripts outside the repo and found no defects. The input array is not mutated, because the sort runs on the filtered copy.
+
+I also wrote `docs/completion.md`. It records the criterion-by-criterion result and the fix, and notes one known limit that the spec doesn't cover. Two finite values like 1e308 overflow the mean to `Infinity`.
+
+The handoff path `/tmp/rpv-eE6Rkg/handoff.json` has no `runs/<uuid>/` or `handoff/<phase>/` directories, so I couldn't copy `run_id` or `phase` from it. I generated a UUID for `run_id`, took `phase` 1 from the spec, and assumed `turn_index` 1. This is also listed in `open_questions` in the record, so OSA should check those three fields.
+
+The handoff record is written to `/tmp/rpv-eE6Rkg/handoff.json`.

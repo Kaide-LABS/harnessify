@@ -1,0 +1,55 @@
+{
+  "changed": [
+    "src/public-files.js",
+    "test/public-files.test.js"
+  ],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [
+    "src/public-files.js"
+  ],
+  "checker": [
+    {
+      "name": "AC1 inside",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 dotdot that stays inside",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 parent",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 absolute",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 sibling folder sharing the root's name prefix",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 root itself",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 odd input",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 content type",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

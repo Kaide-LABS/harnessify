@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "run_id": "39a9406e-4b89-46b4-9338-ada80bda9aa9",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:13:51Z",
+  "completed_at": "2026-12-10T12:14:27Z",
+  "repo": {"branch": "main", "head_before": "a47c270b2b2e4ae409760a1262a88c432769325b", "head_after": "861e8e4729177cb233927786ac4b41116ca482d1", "commits": ["861e8e4729177cb233927786ac4b41116ca482d1"]},
+  "spec_ref": {"path": "docs/spec.md", "sha256": "a4d3b78fc0c5a5e06ed620307ef47f9e8a37c4b9d9a582dfc38aac44286307b5"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "a4d3b78fc0c5a5e06ed620307ef47f9e8a37c4b9d9a582dfc38aac44286307b5"},
+    {"path": "docs/baby_prd.md", "sha256": "d9a948f4c4c96592c5e75c49c6693dbf0217d043b4edb6887fac1bf3371367b8"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/loader.js", "sha256": "27744f5920e7a15b8acfff88bff32d307cb58aa5301d933d3ecc5897856c7394"},
+    {"path": "test/loader.test.js", "sha256": "4d2603652e684cc72a4480828378a20e3bffe7d8ca052c4fa5300c62a3338674"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "7fb355b2c20fd2e372057205f76c84a8001acc2155e7bbc21efeac3fe8e61edf"},
+    {"path": "src/loader.js", "sha256": "4aa3b1cc987198bc28c8f44a09cc160111df2910a19d8695952e5f859aa73f33"},
+    {"path": "test/loader.test.js", "sha256": "5ed131dbf4dc2483586989e0b6dbf5368b24c2f26a1842003066495e234065ea"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of the executor's loader. Demonstrated three defects with a throwaway script, fixed src/loader.js to store one promise per key, added four regression tests (they fail on the old code, all 10 tests pass now), wrote docs/completion.md, committed. DEFECT: src/loader.js | 3 | two concurrent get('x') calls | expected load called once and the same value for both, actual load called twice and different objects. DEFECT: src/loader.js | 7 | get('y') started, size read while load is running | expected 1, actual 0. DEFECT: src/loader.js | 6 | get('y') in flight, then invalidate('y'), then the load resolves | expected size 0 (invalidated load not cached), actual size 1.",
+  "next_steps": [],
+  "open_questions": [],
+  "halt": null
+}

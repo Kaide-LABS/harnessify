@@ -1,0 +1,11 @@
+Now the completion record, then commit and handoff.
+I found two defects, fixed both, and committed the fix as `b9b0d96`. `npm test` passes 11 of 11.
+
+DEFECT: src/loader.js | 3 | two concurrent `get("x")` calls while the first load is still running | expected `load` called once and both callers get the same value, actual `load` called twice and the callers got different objects
+DEFECT: src/loader.js | 7 | `size` read while `get("y")` is still loading | expected 1, actual 0
+
+`get` now stores the in-flight promise for each key, which fixes both. A failed load is removed only if its entry is still that same promise, so a late result can't undo an `invalidate` made during the load. A `load` that throws synchronously now rejects `get` and isn't cached.
+
+I added five regression tests to `test/loader.test.js`. Three of them fail against the old code: concurrent sharing, concurrent rejection, and `invalidate` during a load. I also wrote `docs/completion.md`.
+
+The handoff path had no `runs/<uuid>` or `handoff/<phase>` directories, so I couldn't read `run_id`, `phase` or `turn_index` from it. I wrote a placeholder UUID, phase 1 and turn index 1 in `handoff.json`, and recorded this as an open question.

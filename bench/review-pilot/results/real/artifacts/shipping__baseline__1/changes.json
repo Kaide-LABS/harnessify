@@ -1,0 +1,60 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1 exactly 1 kg costs 5",
+      "ok": false,
+      "detail": "Expected values to be strictly equal:"
+    },
+    {
+      "name": "AC1 under 1 kg costs 5",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 just over 1 kg costs 8.5",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 exactly 5 kg costs 8.5",
+      "ok": false,
+      "detail": "Expected values to be strictly equal:"
+    },
+    {
+      "name": "AC3 just over 5 kg costs 15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 exactly 20 kg costs 15",
+      "ok": false,
+      "detail": "Cannot read properties of undefined (reading 'fee')"
+    },
+    {
+      "name": "AC4 just over 20 kg is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 bad weights",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 express at the band edges",
+      "ok": false,
+      "detail": "Expected values to be strictly equal:"
+    },
+    {
+      "name": "AC7 formatFee",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

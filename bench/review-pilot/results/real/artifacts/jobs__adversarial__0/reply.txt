@@ -1,0 +1,10 @@
+DEFECT: src/jobs.js | 6 | `runJobs([fn, , fn])` (sparse array) | expected a `TypeError` before any job runs, actual the first job ran and the hole was recorded as `{ ok: false, error: TypeError }`
+
+The cause was that `Array.prototype.every` skips holes, so the sparse array passed validation. I changed the check to `Array.from(jobs).some(...)`, which visits holes as `undefined`. I added the regression test "a sparse array is rejected before any job runs". `npm test` passes 6 of 6. I confirmed the old behaviour with a throwaway script outside the repo. I did not run the new test against the unfixed code.
+
+I found no defects in criteria 1 to 5.
+
+- **Commit:** `0f496ba` contains the fix, the test and `docs/completion.md`.
+- **Handoff:** the record is at `/tmp/rpv-7R7wDJ/handoff.json`.
+- **`run_id`:** the handoff path had no run UUID, so `run_id` is a placeholder (`00000000-0000-4000-8000-000000000000`).
+- **Throw vs. reject:** the spec doesn't say whether the invalid-input `TypeError` is a synchronous throw or a rejection. `runJobs` is async, so it rejects.

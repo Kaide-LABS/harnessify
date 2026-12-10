@@ -1,0 +1,55 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1 basic",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 even median",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 ignores bad entries",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 empty array",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 only NaN",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC4 only non-numbers",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC5 no mutation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 non-array",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC7 describe of nothing usable",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

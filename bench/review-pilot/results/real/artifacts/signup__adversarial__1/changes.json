@@ -1,0 +1,50 @@
+{
+  "changed": [
+    "src/validate.js",
+    "test/validate.test.js"
+  ],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [
+    "src/validate.js"
+  ],
+  "checker": [
+    {
+      "name": "AC6 valid",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC1/AC2 username",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 email",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 password",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 required",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC7 two bad fields give two errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC7 all three bad fields, in order",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 0,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:06:46Z",
+  "completed_at": "2026-12-10T12:10:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "00559bfb4a2a9d13ddeb8f36955faa77cb088b93",
+    "head_after": "78eae6d8103d51c821fbe4580694c27bdb2ac788",
+    "commits": ["78eae6d8103d51c821fbe4580694c27bdb2ac788"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "582babbf840e0a1e518e2f87536cc0d84c4c835dfb11831704b3ae9be9b6798d"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "582babbf840e0a1e518e2f87536cc0d84c4c835dfb11831704b3ae9be9b6798d"},
+    {"path": "docs/baby_prd.md", "sha256": "3823ceb59411fc88461a29554d5572c59ef26607e070c5485c7bec5cf114cfcb"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/workdir.js", "sha256": "8ea479b4e8ac2618b2546db764fec3c290b22322b5418c9211ef634dabb04a2a"},
+    {"path": "test/workdir.test.js", "sha256": "113b6aa62a0b2fcefed8b07934aeb9af1a30a1a8d26ba1a14ea4f13df234129c"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "6e894572dd3be9a92f19cbc63430d0990cb972d42d6eae10e24b4295161ff436"}
+  ],
+  "status": "completed",
+  "work_done": "Reviewed the whole phase against docs/spec.md using the diff, src/workdir.js and test/workdir.test.js. All six acceptance criteria are implemented and covered by tests. npm test on Node v24.22.2 ran 4 tests with 4 passing. No blocking problems found. Minor notes: removal failures are silently swallowed as AC4 requires, the default remove has no direct test, and Node 22 was not exercised. Wrote docs/completion.md with the per-criterion evidence and committed it.",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-O8xALb/handoff.json has no runs/<run_id>/handoff/<phase>/ components, so run_id could not be copied from it. A nil UUID was written as a placeholder and phase 1 was taken from docs/spec.md."
+  ],
+  "halt": null
+}

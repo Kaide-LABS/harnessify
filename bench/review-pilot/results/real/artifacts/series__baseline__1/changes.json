@@ -1,0 +1,45 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1 odd and even",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 empty",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 no mutation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 length n - window + 1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 window larger than input",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 window rules",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC7 non-arrays",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

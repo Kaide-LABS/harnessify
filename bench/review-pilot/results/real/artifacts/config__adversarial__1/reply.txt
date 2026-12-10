@@ -1,0 +1,14 @@
+Now the completion record, commit, and handoff.
+I found three defects in `src/config.js` and fixed all of them. `npm test` now passes 7 of 7. The two new regression tests fail on the original code (5 pass, 2 fail).
+
+DEFECT: src/config.js | 7 | `loadConfig` on a directory path | expected a `ConfigError` whose `cause` is the original EISDIR error, actual resolved to a copy of `DEFAULTS`
+DEFECT: src/config.js | 3,4 | `parseConfig('{"constructor":1}')` and `parseConfig('{"toString":5}')` | expected a `ConfigError` naming the key, actual accepted and copied into the result
+DEFECT: src/config.js | 3 | `parseConfig('{"__proto__":1}')` and `parseConfig('{"hasOwnProperty":1}')` | expected a `ConfigError` naming the key, actual raw `TypeError`
+
+- **Cause of defect 1:** `loadConfig` caught every read error and returned defaults. Now only `ENOENT` returns defaults. Any other read error is wrapped in a `ConfigError` with the original error as `cause`.
+- **Cause of defects 2 and 3:** keys were looked up with `VALIDATORS[key]`, which also finds `Object.prototype` members. The lookup now uses `Object.hasOwn`.
+- **Other criteria:** I found no failing input for criteria 1, 2, 5, 6 and 8.
+
+I wrote `docs/completion.md` and committed everything in one commit (`097550d`). The handoff record is at `/tmp/rpv-KQNclx/handoff.json`.
+
+The handoff path had no `runs/<uuid>/handoff/<phase>` directories. I used a placeholder nil UUID for `run_id` and took phase 1 from `docs/spec.md`. That is listed under `open_questions` in the handoff.

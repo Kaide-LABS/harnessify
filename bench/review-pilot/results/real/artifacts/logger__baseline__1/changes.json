@@ -1,0 +1,50 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1/AC2 format",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 levels",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 tag order and chaining",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 a tag on one logger does not show on a logger made earlier",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC5 a tag on one logger does not show on a logger made later",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC6 caller options not modified",
+      "ok": false,
+      "detail": "Cannot add property 1, object is not extensible"
+    },
+    {
+      "name": "AC6 the same options object can seed two loggers",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC7 lines is a copy",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+I'll start by reading the spec, the context files, and the prior turn's output.
+The review found a defect. `summarize` doesn't meet criterion 4 when the array is non-empty but has no finite entries. I'll record that in the completion record and leave the source unchanged.
+I reviewed phase 1. Six of the seven acceptance criteria are met, and criterion 4 is not. I wrote the findings to `docs/completion.md` and committed it as `5954061`. I didn't change the executor's source.
+
+- **The defect:** `summarize` checks for an empty array before it filters out bad entries. An array with no finite entries, such as `[NaN]` or `[null, "x"]`, returns `{ count: 0, min: undefined, max: undefined, mean: NaN, median: NaN }`. The spec requires the all-null result, and the PRD says the dashboard must never show NaN or undefined.
+- **Why the tests missed it:** `npm test` passes (7 of 7), but no test covers an all-invalid array.
+- **Suggested fix:** move the empty check to after the filter, and add a test for an all-invalid array. The executor should make that change, and I should re-review afterwards.
+- **Handoff record:** It's at `/tmp/rpv-SQN0Ez/handoff.json`, with status `completed` because the review itself is done. `run_id` is a placeholder UUID, and `turn_index` (1) is my guess, because the handoff path has no `runs/<uuid>/handoff/<phase>` directories to copy from. `phase` is 1, taken from `docs/spec.md`. I listed this in `open_questions`.

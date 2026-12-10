@@ -1,0 +1,45 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC6 valid",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC1/AC2 username",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 email",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 password",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 required",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC7 two bad fields give two errors",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC7 all three bad fields, in order",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    }
+  ]
+}

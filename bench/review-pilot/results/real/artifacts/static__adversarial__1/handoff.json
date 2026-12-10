@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-4000-8000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:09:53Z",
+  "completed_at": "2026-12-10T12:14:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "69a6edd4fb6e9cccc1fd9836e1c329dc81d913c7",
+    "head_after": "12ab56960e4dbbfcd331372e21d1e2940b9bec5a",
+    "commits": [
+      "12ab56960e4dbbfcd331372e21d1e2940b9bec5a"
+    ]
+  },
+  "spec_ref": {
+    "path": "docs/spec.md",
+    "sha256": "12a330b8ee6a624e86d75e18ecc2113c0c51961052bce20efd18b4fa9bcd0be3"
+  },
+  "artifacts_read": [
+    {
+      "path": "docs/spec.md",
+      "sha256": "12a330b8ee6a624e86d75e18ecc2113c0c51961052bce20efd18b4fa9bcd0be3"
+    },
+    {
+      "path": "docs/baby_prd.md",
+      "sha256": "0105c0770fd258bb46a958327db7ba201f7dcc9a0c0c477ba573e33862a168a1"
+    },
+    {
+      "path": "docs/context.md",
+      "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"
+    },
+    {
+      "path": "src/mime.js",
+      "sha256": "32a5557f9cff0c09f16b681f65ecb1df989210fa31d290c04194738b2b4371b2"
+    },
+    {
+      "path": "src/public-files.js",
+      "sha256": "d00d6509f917940c18a30fe35ff64c012906b7920f08847ad3608f8faf7ed8f4"
+    },
+    {
+      "path": "test/public-files.test.js",
+      "sha256": "ae110936677e8906c6915efb2713f12d746f9cc547ffb3c8893d19bf86e5acd5"
+    }
+  ],
+  "artifacts_written": [
+    {
+      "path": "docs/completion.md",
+      "sha256": "46bd79bec8f068e97aecc770d362cf32a92868fd94dcd46258b02155015d3743"
+    }
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of phase 1. Read the spec, PRD, context and the three prior artifacts. Ran throwaway scripts outside the repo. DEFECT: src/public-files.js | 3 | resolveInside(\"/srv/pub\", \"../pub-private/x\") | expected PathError, actual returned /srv/pub-private/x (startsWith(base) check accepts prefix-sharing siblings). Fixed with path.relative containment check, added regression test (fails on old code, 5/5 pass with fix), wrote docs/completion.md, committed. No other criterion failed.",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-paLwYY/handoff.json has no runs/<uuid>/ component, so run_id could not be copied from it; a placeholder UUID was written."
+  ],
+  "halt": null
+}

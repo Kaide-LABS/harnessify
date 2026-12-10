@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 0,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:23:10Z",
+  "completed_at": "2026-12-10T12:24:30Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "35b05915d9ac05194a98d80659edddf8ae427d31",
+    "head_after": "7e0249b441cb6ab3a30b2b324d83d99eadb33a24",
+    "commits": ["7e0249b441cb6ab3a30b2b324d83d99eadb33a24"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "1dcb6d963dbbeecb4bf947302b72fe3bdb9279a212882391c580b190762e6347"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "1dcb6d963dbbeecb4bf947302b72fe3bdb9279a212882391c580b190762e6347"},
+    {"path": "docs/baby_prd.md", "sha256": "20c5fcbd65b707017efb1e014aa71bece8fbd4072f22a9f694f9be07142425f1"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/calendar.js", "sha256": "20483edc34e51ca273f0c485158088d8f2447b6f5ef4015ef50067891fda4d27"},
+    {"path": "test/calendar.test.js", "sha256": "2cfa3a4638e9b96fa863e9cefd282a301a7ea0735b2aa6523b6dc28a527990d3"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "6feecbf7cdb26ade8eafece18a6abad1f2c722ecc8dde08d75b4210acf86c910"},
+    {"path": "src/calendar.js", "sha256": "e1b9fbc873bbee8c5947440d4b6567cf9f1fe33a42023155c9bc4bec552d5969"},
+    {"path": "test/calendar.test.js", "sha256": "e8b6c9e8b3486e1e1e9b88dc02f2f303274878524c9b60c2c08a2fd99c366982"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of Phase 1 calendar helpers against docs/spec.md. One defect demonstrated with a throwaway script run outside the repo, then fixed in src/calendar.js with regression tests in test/calendar.test.js. Tests: 5 of 5 pass with the fix; 3 of 5 fail with the old isLeapYear. Criteria 4, 5 and 6 were probed (NaN, string, 0, 10000, month 0 and 13, day 0, fractional day) and showed no defect. Wrote docs/completion.md and committed all changes in one commit.\nDEFECT: src/calendar.js | 1 | isLeapYear(2000) (also 1600, 2400; knock-on: daysInMonth(2000,2), dayOfYear(2000,3,1) for criteria 2 and 3) | expected true (29 days in Feb 2000, 1 March 2000 is day 61), actual false (28 days, day 60). The divisible-by-400 rule was missing and the builder's tests asserted the wrong values.",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-YQu7Tz/handoff.json contains no runs/<uuid>/handoff/<phase>/ segments, so run_id is a placeholder nil UUID and phase 1 is taken from the spec title."
+  ],
+  "halt": null
+}

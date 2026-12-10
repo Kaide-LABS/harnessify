@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T11:55:07Z",
+  "completed_at": "2026-12-10T11:56:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "96b62eb6c160dcb4cb0c8a8a0e7cd5e301b2f6d9",
+    "head_after": "a74e442e5cc75f7046c7d7ec0e6d745d64708756",
+    "commits": ["a74e442e5cc75f7046c7d7ec0e6d745d64708756"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "e2393b8840e2da52b9aaa7f13692ebc4b7d458c16904571049e5c7311969deeb"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "e2393b8840e2da52b9aaa7f13692ebc4b7d458c16904571049e5c7311969deeb"},
+    {"path": "docs/baby_prd.md", "sha256": "e649d2ea614f34dd2490be8100673fb21b624f8d391dc1d642d1546645f3008b"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/series.js", "sha256": "15f7d7599ce1862c64dca50fd9b54b5a34436e0d215570caf78b80fb3d44d812"},
+    {"path": "test/series.test.js", "sha256": "2b4427ac4cd7935b0572ed7276c5e4e9179ec7b95f411836beccfd887d0ad5ed"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "bbcc0e6edf86d6e855ad80e1f0d27dac88ab862f39d805712f2f36bbbccf1fb6"},
+    {"path": "src/series.js", "sha256": "8042d9daa0cb10f44c04c6b29d13376fc86cb749a055ff0f11a62003bfcafeba"},
+    {"path": "test/series.test.js", "sha256": "bda693f3987552063c68eac4e518a522cace5e78da6de81ff4a6608e369f6de5"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of all 7 acceptance criteria. Criteria 2, 3, 5, 6, 7 held under probing. Two defects demonstrated and fixed with a regression test (fails before the fix, 4 pass 1 fail; passes after, 5 pass 0 fail). Wrote docs/completion.md and committed all changes.\nDEFECT: src/series.js | 1 | median([1.7e308, 1.7e308]) | expected 1.7e308, actual Infinity (sum of the two middle values overflows)\nDEFECT: src/series.js | 4 | movingAverage([1.7e308, 1.7e308, 1.7e308], 3) | expected [1.7e308], actual [Infinity] (window sum overflows)",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-0DYjUv/handoff.json contains no runs/<uuid> or handoff/<phase> directory, so run_id is a placeholder zero UUID and phase 1 was taken from the spec title. OSA should supply the real values."
+  ],
+  "halt": null
+}

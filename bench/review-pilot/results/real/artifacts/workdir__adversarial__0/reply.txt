@@ -1,0 +1,9 @@
+The review found one defect. I fixed it and committed the fix as `db529ff`. `npm test` passes 5 of 5.
+
+DEFECT: src/workdir.js | 1 | `TMPDIR=t` (relative), then `withTempDir(d => d)` | expected an absolute path, actual relative path `t/work-mqGvG1` (`path.isAbsolute` is false)
+
+The fix wraps the `mkdtemp` result in `path.resolve`. The new regression test fails without the fix and passes with it.
+
+I found no defects in criteria 2 to 6. I checked a synchronous throw and a rejected promise from `remove`, a non-Error throw from `fn`, the number of arguments `remove` receives, and `undefined` options.
+
+I wrote `docs/completion.md` and the handoff record at `/tmp/rpv-qhJBLS/handoff.json`. The handoff path has no `runs/<uuid>` or `handoff/<phase>` directories, so `run_id` is a placeholder zero UUID and `phase` is 1. I listed this in `open_questions` for OSA to overwrite or confirm.

@@ -1,0 +1,13 @@
+The review is done and committed (3db16c0). I did not accept the phase as built, because `isLeapYear` ignores the 400-year rule and spec criterion 3 contradicts the calendar. `npm test` passes 5 of 5, but the tests check the wrong values for those cases.
+
+- **Code bug (criteria 1 and 2):** `isLeapYear` has no `% 400` clause. It returns `false` for 2000, 1600 and 2400, and `daysInMonth(2000, 2)` returns 28 instead of 29. I confirmed this by running the code.
+- **Tests encode the bug:** they assert 2000 and 1600 are not leap years, and that February 2000 has 28 days.
+- **Spec defect (criterion 3):** the spec says 1 March is day 60 in a leap year and day 59 otherwise. The calendar gives 61 and 60. The code and its tests follow the calendar, so I flagged the spec and did not change it.
+- **Passing criteria:** 4, 5 and 6 are met. The code uses no `Date`, time or `Intl` calls.
+- **Missing tests:** years 1 and 9999, non-integer day or month, and 400-multiple years in `dayOfYear`.
+
+I did not edit `src/` or `test/`, since the reviewer flags problems and does not overrule.
+
+`docs/completion.md` holds the per-criterion results and a proposed Phase 2 spec that fixes these items.
+
+The handoff path had no `runs/<uuid>/handoff/<phase>/` directories, so `run_id` is a placeholder nil UUID. I took `phase` (1) from the spec title. This is listed under `open_questions` in `/tmp/rpv-uAznZY/handoff.json`.

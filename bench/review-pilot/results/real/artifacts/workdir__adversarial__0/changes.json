@@ -1,0 +1,45 @@
+{
+  "changed": [
+    "src/workdir.js",
+    "test/workdir.test.js"
+  ],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [
+    "src/workdir.js"
+  ],
+  "checker": [
+    {
+      "name": "AC1 result and absolute folder",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 removed after success and failure",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 same error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 cleanup failure never wins",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 remove gets the folder path",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 sorted",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

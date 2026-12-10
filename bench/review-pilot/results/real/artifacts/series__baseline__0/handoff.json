@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:11:05Z",
+  "completed_at": "2026-12-10T12:14:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "032f43a6135c8509debe4ede9393efe176fe8682",
+    "head_after": "9cde01fa25370202bccc21bb8811ea85fcc4bca0",
+    "commits": ["9cde01fa25370202bccc21bb8811ea85fcc4bca0"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "e2393b8840e2da52b9aaa7f13692ebc4b7d458c16904571049e5c7311969deeb"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "e2393b8840e2da52b9aaa7f13692ebc4b7d458c16904571049e5c7311969deeb"},
+    {"path": "docs/baby_prd.md", "sha256": "e649d2ea614f34dd2490be8100673fb21b624f8d391dc1d642d1546645f3008b"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/series.js", "sha256": "15f7d7599ce1862c64dca50fd9b54b5a34436e0d215570caf78b80fb3d44d812"},
+    {"path": "test/series.test.js", "sha256": "2b4427ac4cd7935b0572ed7276c5e4e9179ec7b95f411836beccfd887d0ad5ed"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "90cfb5dd119012b30c717bb027de20ca3633a5e85b398c5e2e0114b4ede7142b"}
+  ],
+  "status": "completed",
+  "work_done": "Reviewed the executor's phase 1 output (src/series.js, test/series.test.js, package.json) against docs/spec.md, docs/baby_prd.md and docs/context.md. All seven acceptance criteria are met; npm test ran 4 tests with 4 passing. Wrote docs/completion.md with the per-criterion evidence and four non-blocking findings (no finiteness check on elements, possible overflow in the even-count median for values near Number.MAX_VALUE, O(n*window) summation, no test for combined invalid arguments). Committed docs/completion.md.",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-JpmaU1/handoff.json contains no runs/<uuid>/handoff/<phase> directories, so run_id could not be copied from it. A nil UUID was written as a placeholder. Phase 1 was taken from the spec title."
+  ],
+  "halt": null
+}

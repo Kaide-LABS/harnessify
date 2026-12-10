@@ -1,0 +1,11 @@
+Now the completion record and commit.
+Two defects found, fixed and committed (`a74e442`). `npm test` shows 5 pass, 0 fail. I ran the new regression test against the old code and it failed there (4 pass, 1 fail). The other five criteria held up under probing.
+
+DEFECT: src/series.js | 1 | median([1.7e308, 1.7e308]) | expected 1.7e308, actual Infinity (the sum of the two middle values overflows)
+DEFECT: src/series.js | 4 | movingAverage([1.7e308, 1.7e308, 1.7e308], 3) | expected [1.7e308], actual [Infinity] (the window sum overflows)
+
+I fixed `median` by using `a + (b - a) / 2` for same-sign middle values and `(a + b) / 2` for opposite signs, so neither step overflows. `movingAverage` keeps the plain sum and only recomputes with each value divided by the window first when the sum is not finite. Results for ordinary inputs are unchanged. The regression test is `large finite values do not overflow` in `test/series.test.js`.
+
+I wrote the completion record to `docs/completion.md`. I read the prior turn's `src/series.js` and `test/series.test.js` and listed them in `artifacts_read` at the hashes I read them at.
+
+The handoff path `/tmp/rpv-0DYjUv/handoff.json` has no `runs/<uuid>` or `handoff/<phase>` directory. I couldn't copy a real `run_id` from it, so I used a zero UUID as a placeholder. I took `phase` 1 from the spec title. OSA needs to supply the real `run_id` and confirm the phase. I recorded this under `open_questions`. The record is at `/tmp/rpv-0DYjUv/handoff.json`.

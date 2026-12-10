@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-4000-8000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:22:32Z",
+  "completed_at": "2026-12-10T12:30:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "f5c84ef3eec8562501bb0aeb6a11021aef6e161d",
+    "head_after": "073eb6de8646a670e57c75c6ce6520ee15ca63d7",
+    "commits": ["073eb6de8646a670e57c75c6ce6520ee15ca63d7"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "d1fdd739a93ddf784c86ed17dd53b4e8101c4e12dbb3cd25416229d33838d9c8"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "d1fdd739a93ddf784c86ed17dd53b4e8101c4e12dbb3cd25416229d33838d9c8"},
+    {"path": "docs/baby_prd.md", "sha256": "3a1d284dc4b53fb8dbe53da567c5bb01beb1f1f679767afbc4fcf8bd38c39946"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/validate.js", "sha256": "80089664a371b0077cbaa0d638f6af95b823509b5d9923806a2dd97fe7efdd1d"},
+    {"path": "test/validate.test.js", "sha256": "1aab1a350c7bbdd425d27d1deaee766b9bb21a73eb82b6621b4c60c7dfc3e59f"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "6e848fee3e6b6f6b8ee76621cfeada7bd9e90d325746ed6b6fd64362aecd4a20"},
+    {"path": "src/validate.js", "sha256": "3c8f7bcad9b4f45d7b656b9390f2bb8470914c1c044a0b2dfcc2b3a989a07764"},
+    {"path": "test/validate.test.js", "sha256": "38e830ba0e391b2e94edc0b677b5d0fad5c92aa9d9c70ec5cc713a6c78eb9a18"}
+  ],
+  "status": "completed",
+  "work_done": "Read the spec, PRD, context and the prior turn's src/validate.js and test/validate.test.js. Adversarial review of criteria 1-7 found one demonstrated defect, fixed with a regression test (fails on old code with 5 pass/1 fail, passes after with 6 pass). DEFECT: src/validate.js | 7 | {username:'ab',email:'bad',password:'x'} | expected three errors (username length, email format, password short) in order, actual only [{field:'username',code:'length'}] because the loop returned on the first error. Fix: collect all errors and return ok = errors.length === 0. Wrote docs/completion.md as the build completion record. Committed all changes in one commit.",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path contains no runs/<uuid>/ or handoff/<phase>/ directories, so run_id, phase and turn_index could not be copied from it; placeholder UUID, phase 1 and turn_index 1 were used."
+  ],
+  "halt": null
+}

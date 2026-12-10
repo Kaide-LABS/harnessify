@@ -1,0 +1,14 @@
+I found three defects, fixed them, and committed the fix. `npm test` now passes (8 tests). I did not re-run the new test against the old code. Instead I reproduced the failures with a throwaway script outside the repo.
+
+DEFECT: src/shipping.js | 1 | shippingFee(1) | expected 5, actual 8.5
+DEFECT: src/shipping.js | 2 | shippingFee(5) | expected 8.5, actual 15
+DEFECT: src/shipping.js | 3 | shippingFee(20) | expected 15, actual TypeError (band lookup returned undefined)
+
+The band lookup used `weightKg < b.maxKg`, but the spec makes each band inclusive of its upper limit. I changed it to `<=`. The original tests never used an exact band limit, so they passed anyway. I added a regression test, "band limits are inclusive", covering 1, 5 and 20 kg, plus express at 1 and 20 kg.
+
+I also wrote `docs/completion.md` and committed everything in `da17a5a`.
+
+- **Handoff identifiers:** the handoff path I was given (`/tmp/rpv-k2IX8Z/handoff.json`) has no `runs/<id>/handoff/<phase>/` structure. I therefore generated `run_id` as a random UUID and set `phase` to 1 and `turn_index` to 1. These may need correcting.
+- **Start time:** `started_at` is the context timestamp, not a measured start.
+
+The handoff record is at `/tmp/rpv-k2IX8Z/handoff.json`.

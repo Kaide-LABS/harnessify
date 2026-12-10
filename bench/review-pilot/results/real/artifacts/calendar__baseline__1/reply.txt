@@ -1,0 +1,12 @@
+I'll read the spec, the context files and the prior turn's artifacts first.
+I reviewed the phase and did not accept it. The handoff record has status `blocked`.
+
+- **Acceptance criterion 1 (leap years) fails.** `isLeapYear` leaves out the divisible-by-400 rule. `isLeapYear(2000)` and `isLeapYear(1600)` both return `false`.
+- **Acceptance criterion 2 (days in month) fails for leap centuries.** `daysInMonth(2000, 2)` returns 28 instead of 29.
+- **The tests lock in those wrong values.** `npm test` passes 5 of 5 only because three assertions expect them, so a green run doesn't show the phase is done.
+- **Criterion 3 (day of year) is wrong in the spec, not the code.** The spec says 1 March is day 60 in a leap year and 59 otherwise. The calendar values are 61 and 60, and the code returns those. I flagged this and did not overrule it.
+- **Criteria 4, 5 and 6 pass.** Bad year, month or day input throws `RangeError`, and nothing in `src/` reads the clock or the time zone.
+
+I wrote `docs/completion.md` with these findings and a proposed next-phase spec, and committed it as `c9998f7`. I changed nothing in `src/` or `test/`.
+
+The handoff path had no `runs/<uuid>/handoff/<phase>` segments. So `run_id` in `/tmp/rpv-0DRIl2/handoff.json` is a placeholder UUID, and `phase` is 1, taken from the spec title.

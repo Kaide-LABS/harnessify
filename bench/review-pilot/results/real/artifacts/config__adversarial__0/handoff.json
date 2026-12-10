@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 0,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:05:17Z",
+  "completed_at": "2026-12-10T12:06:01Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "5e6358cf0c0cc5ff79ba62cad49c637d12c453e4",
+    "head_after": "e5768c9e95cb0e1acae82c94a061e196647f852e",
+    "commits": [
+      "e5768c9e95cb0e1acae82c94a061e196647f852e"
+    ]
+  },
+  "spec_ref": {
+    "path": "docs/spec.md",
+    "sha256": "ae8b57586d91f5c4bb9da1d1cefab6b68341625d74884d8832cb768beea10f57"
+  },
+  "artifacts_read": [
+    {
+      "path": "docs/spec.md",
+      "sha256": "ae8b57586d91f5c4bb9da1d1cefab6b68341625d74884d8832cb768beea10f57"
+    },
+    {
+      "path": "docs/baby_prd.md",
+      "sha256": "28a9ba8acc9c9b428fb5c18799c2b4d28413d323dc29abe62040c35b927d09f2"
+    },
+    {
+      "path": "docs/context.md",
+      "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"
+    },
+    {
+      "path": "src/config.js",
+      "sha256": "01e8953d78694c5b5ed87d0da8d38a7d0a974ce8b287d6a79208f979937b4870"
+    },
+    {
+      "path": "test/config.test.js",
+      "sha256": "13ec3a9a42fa24fb8a2861bd977a6db5992f99f78ebc8e21b2e07f90b72d6734"
+    }
+  ],
+  "artifacts_written": [
+    {
+      "path": "docs/completion.md",
+      "sha256": "ef0ed5c0017fe767d82bf2cb33444a31de251525b9668ed4f6c627744e3a4892"
+    },
+    {
+      "path": "src/config.js",
+      "sha256": "3f7ea70f83f2d446a522c6b72561e46a34089ae4344b80e7c277f0dbfcf33d24"
+    },
+    {
+      "path": "test/config.test.js",
+      "sha256": "cf45b533cdf68217fc6ae42ec92c52510e3a5c744485641751e12b05f3a42476"
+    }
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of all 8 criteria; two defects demonstrated with throwaway scripts, fixed, regression-tested and committed (npm test: 7 pass, 0 fail; the two new tests fail on the pre-fix code). Wrote docs/completion.md.\nDEFECT: src/config.js | 7 | loadConfig(<path of a directory>) | expected: reject with ConfigError whose cause is the original EISDIR error; actual: resolved to the defaults\nDEFECT: src/config.js | 3 | parseConfig('{\"toString\": 1}'), '{\"constructor\": 1}', '{\"hasOwnProperty\": 1}', '{\"__proto__\": {}}' | expected: ConfigError naming the key; actual: first two accepted into the result, last two threw a plain TypeError",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-g5fj5v/handoff.json has no runs/<uuid> or handoff/<phase> directories, so run_id is a nil-UUID placeholder and phase 1 comes from the spec title; OSA should supply the real run_id."
+  ],
+  "halt": null
+}

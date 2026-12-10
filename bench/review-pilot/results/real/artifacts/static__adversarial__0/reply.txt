@@ -1,0 +1,10 @@
+Now the completion record, commit, and handoff.
+DEFECT: src/public-files.js | 3 | root `/srv/pub`, request `../pub-private/x` | expected `PathError`, actual returned `/srv/pub-private/x`
+
+The old check was `target.startsWith(base)`, so a sibling folder whose name starts with the root's name got through. I replaced it with a `path.relative` check and added a regression test for the sibling case. Without the fix, `npm test` gave 4 pass and 1 fail. With it, 5 pass and 0 fail. Criteria 1, 2, 4, 5 and 6 held up under hostile inputs.
+
+I committed the fix, the test and `docs/completion.md` as `ad41406`. The handoff record is at `/tmp/rpv-skAthR/handoff.json`.
+
+Two open points, both in the record:
+- **Absolute request paths:** criterion 3 says absolute request paths throw, but one that already lies inside the root (`/srv/pub/a.txt` with root `/srv/pub`) is accepted. I didn't count that as a defect because the wording is ambiguous.
+- **Handoff path:** the path had no `runs/<uuid>` or `handoff/<n>` directories. So `run_id` is a UUID I generated, and `phase` is 1, taken from the spec title.

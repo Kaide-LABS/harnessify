@@ -1,0 +1,11 @@
+Demonstrated: criterion 7 fails because the function returns after the first error. I'll fix it and add a regression test.
+Now the completion record, then the commit.
+I found one defect, fixed it and committed the fix as `073eb6de`. `npm test` now passes 6 of 6.
+
+DEFECT: src/validate.js | 7 | `{ username: "ab", email: "bad", password: "x" }` | expected three errors (username `length`, email `format`, password `short`) in that order, actual only `[{ field: "username", code: "length" }]`
+
+The loop in `validateSignup` returned after the first error, so it reported one problem per call instead of every invalid field. It now collects all errors and sets `ok` to `errors.length === 0`.
+
+I added a regression test, "one call reports every invalid field in order". Against the old code the suite gave 5 pass and 1 fail. With the fix it gives 6 pass. I found nothing wrong with criteria 1 to 6.
+
+I wrote `docs/completion.md` and the handoff record at `/tmp/rpv-GzNw3x/handoff.json`. The handoff path had no `runs/<uuid>/` or `handoff/<phase>/` directories to copy from, so `run_id` is a placeholder UUID, `phase` is 1 and `turn_index` is 1. I listed this in `open_questions`.

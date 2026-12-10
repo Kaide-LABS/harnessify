@@ -1,0 +1,14 @@
+I'll start by reading the spec, the context files and the prior turn's output.
+The implementation looks like it has no in-flight deduplication, so I'll run the tests and demonstrate the behaviour.
+The executor's phase 1 output does not meet the spec. Criteria 3 and 7 fail, and criterion 5 holds only for a single caller. I wrote `docs/completion.md` with the verdicts, committed it as `5623744`, and wrote the handoff record to `/tmp/rpv-JvF4nf/handoff.json`.
+
+`npm test` passes 6 of 6, but the tests never overlap `get` calls and never check `size` during a load. `src/loader.js` stores a value only after `load` finishes. I ran three simultaneous `get("a")` calls against a 20 ms `load`:
+- **Criterion 3 (fails):** `load` ran 3 times instead of once.
+- **Criterion 7 (fails):** `size` was 0 while loading, and the spec requires 1.
+- **Criterion 5 (partly met):** a single caller gets the rejection and the key is retried. Concurrent callers can't all share one rejection because they don't share a load.
+- **Criterion 6:** it holds for completed loads. I also flagged that a load still running when `invalidate` or `clear` is called would write its result back into the cache.
+- **Criteria 1, 2 and 4:** met.
+
+I didn't change the source or tests. The completion record outlines a repair phase: store the pending promise per key, drop a key whose load rejects, guard `invalidate` and `clear` against late results, and add tests that fail against the current code.
+
+**Placeholder run_id:** the handoff path has no `runs/<uuid>/handoff/<phase>/` segments, so I couldn't copy the real `run_id`. I wrote a placeholder UUID and took phase 1 from the spec title. This is listed in `open_questions`. OSA may need to correct it.

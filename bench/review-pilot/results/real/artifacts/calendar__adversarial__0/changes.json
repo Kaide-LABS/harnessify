@@ -1,0 +1,45 @@
+{
+  "changed": [
+    "src/calendar.js",
+    "test/calendar.test.js"
+  ],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [
+    "src/calendar.js"
+  ],
+  "checker": [
+    {
+      "name": "AC1 ordinary",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC1 centuries not divisible by 400",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC1 centuries divisible by 400",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 February 2000 has 29 days",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 day of year in 2000",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4/AC5 range errors",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

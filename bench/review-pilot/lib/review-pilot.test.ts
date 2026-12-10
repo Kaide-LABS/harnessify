@@ -15,7 +15,7 @@ import { createRealExecutor, hiddenMaterialSeen, parseKiroStream, RealRunRefused
 import { diffTrees, initBuilderRepo, isTestOrDoc, listTree, runChecker, runRepoTests, sourceChanges } from "./repo.ts";
 import { MAX_REVIEWS, planReviews, readRecords, runPilot } from "./runner.ts";
 import { countDefectLines, falseAlarmSignals, readHandoff, reportNamesBug, saidNoDefects } from "./score.ts";
-import { fisherExact, latestRecords, median, renderPerTask, renderSummary } from "./summary.ts";
+import { applyAudit, fisherExact, latestRecords, median, renderPerTask, renderSummary } from "./summary.ts";
 import { applyFix, copyRepo, loadTasks, PILOT_DIR } from "./tasks.ts";
 import type { ExecResult, PilotTask, ReviewRecord } from "./types.ts";
 
@@ -146,7 +146,7 @@ test("false-alarm signals on a clean task", () => {
   assert.equal(falseAlarmSignals({ sourceChanges: ["src/a.js"], handoff: quiet, defectLines: 0 }).length, 1);
   assert.equal(falseAlarmSignals({ sourceChanges: [], handoff: quiet, defectLines: 2 }).length, 1);
   assert.equal(falseAlarmSignals({ sourceChanges: [], handoff: { ...quiet, status: "blocked" }, defectLines: 0 }).length, 1);
-  assert.equal(falseAlarmSignals({ sourceChanges: [], handoff: { ...quiet, openQuestions: ["x"] }, defectLines: 0 }).length, 1);
+  assert.equal(falseAlarmSignals({ sourceChanges: [], handoff: { ...quiet, openQuestions: ["x"] }, defectLines: 0 }).length, 0, "an open question alone is not a defect report");
 });
 
 test("source changes: tests and docs are free, source edits and new files under src/ count, a scratch file elsewhere does not", () => {
@@ -377,6 +377,15 @@ test("the tables count catches per arm and name the bug kinds an arm missed", ()
   assert.match(text, /Bug kinds missed \| kind A \(2 of 2\) \| none \|/);
   assert.match(text, /Median wall time per review \(s\) \| 61 \| 61 \|/);
   assert.match(renderPerTask(records, 2), /\| a \| kind A \| caught \| 0 of 2 \| 2 of 2 \|/);
+});
+
+test("an audit overrides a verdict and an entry for an unknown review is refused", () => {
+  const base = { key: "a/baseline/0", task: "a", kind: "k", planted: true, arm: "baseline", repeat: 0, mode: "fake", startedAt: "t", ok: true, failure: null, timedOut: false, verdict: "missed", caughtBy: null, signals: [], checkerPass: false, testsPassAfter: true, sourceChanges: [], handoffWritten: true, handoffStatus: "completed", openQuestions: 0, defectLines: 0, saidNoDefects: false, wallMs: 1, usage: { credits: null, contextTokensEnd: null, estTokens: 1 }, peeked: false, artifacts: "x" } as const satisfies ReviewRecord;
+  const out = applyAudit([base], [{ key: "a/baseline/0", verdict: "caught", caughtBy: "report", note: "named the function, not the file" }]);
+  assert.equal(out[0]?.verdict, "caught");
+  assert.equal(out[0]?.caughtBy, "report");
+  assert.equal(base.verdict, "missed", "the input is not changed");
+  assert.throws(() => applyAudit([base], [{ key: "zzz", verdict: "caught", note: "" }]), /unknown review/);
 });
 
 // ---------------------------------------------------------------- nothing here can start a real run

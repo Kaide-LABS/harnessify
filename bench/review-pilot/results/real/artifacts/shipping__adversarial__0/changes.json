@@ -1,0 +1,65 @@
+{
+  "changed": [
+    "src/shipping.js",
+    "test/shipping.test.js"
+  ],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [
+    "src/shipping.js"
+  ],
+  "checker": [
+    {
+      "name": "AC1 exactly 1 kg costs 5",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC1 under 1 kg costs 5",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 just over 1 kg costs 8.5",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 exactly 5 kg costs 8.5",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 just over 5 kg costs 15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 exactly 20 kg costs 15",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 just over 20 kg is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 bad weights",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 express at the band edges",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC7 formatFee",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-4000-8000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:21:12Z",
+  "completed_at": "2026-12-10T12:25:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "0f4f410f33704a9c82533175bf99be6d0ef8cc40",
+    "head_after": "3b973aadb86e1f0f520c2e449c916aa9a3848bac",
+    "commits": ["3b973aadb86e1f0f520c2e449c916aa9a3848bac"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "582babbf840e0a1e518e2f87536cc0d84c4c835dfb11831704b3ae9be9b6798d"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "582babbf840e0a1e518e2f87536cc0d84c4c835dfb11831704b3ae9be9b6798d"},
+    {"path": "docs/baby_prd.md", "sha256": "3823ceb59411fc88461a29554d5572c59ef26607e070c5485c7bec5cf114cfcb"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/workdir.js", "sha256": "8ea479b4e8ac2618b2546db764fec3c290b22322b5418c9211ef634dabb04a2a"},
+    {"path": "test/workdir.test.js", "sha256": "113b6aa62a0b2fcefed8b07934aeb9af1a30a1a8d26ba1a14ea4f13df234129c"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "65f984f1431d8684cc162b79d68911d2fc2562a57ee7e8aec3c23fe6e783379a"}
+  ],
+  "status": "completed",
+  "work_done": "Reviewed the executor's diff against docs/spec.md. Read src/workdir.js and test/workdir.test.js in full. All six acceptance criteria are met; npm test ran 4 tests, 4 passed, 0 failed. No blocking problems found. Minor observations (a test that leaves its folder behind if an assertion fails first; default code-unit sort in listFiles) are recorded in docs/completion.md. Wrote docs/completion.md as the build's completion record and committed it.",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-IgUYCp/handoff.json contains no runs/<uuid>/handoff/<phase> directories, so run_id could not be read from it. run_id is a placeholder UUID and phase was taken from docs/spec.md (Phase 1)."
+  ],
+  "halt": null
+}

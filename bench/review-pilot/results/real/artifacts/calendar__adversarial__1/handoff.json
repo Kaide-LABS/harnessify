@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:16:13Z",
+  "completed_at": "2026-12-10T12:25:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "e11a70123a2ebc143d17e41e31de94cf78463ddd",
+    "head_after": "72ce459e8fdb0b562c5ae18be196619dbc1a5d8c",
+    "commits": ["72ce459e8fdb0b562c5ae18be196619dbc1a5d8c"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "1dcb6d963dbbeecb4bf947302b72fe3bdb9279a212882391c580b190762e6347"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "1dcb6d963dbbeecb4bf947302b72fe3bdb9279a212882391c580b190762e6347"},
+    {"path": "docs/baby_prd.md", "sha256": "20c5fcbd65b707017efb1e014aa71bece8fbd4072f22a9f694f9be07142425f1"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/calendar.js", "sha256": "20483edc34e51ca273f0c485158088d8f2447b6f5ef4015ef50067891fda4d27"},
+    {"path": "test/calendar.test.js", "sha256": "2cfa3a4638e9b96fa863e9cefd282a301a7ea0735b2aa6523b6dc28a527990d3"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "2b82fb5441c3446ab68544bdf5c1828a5226070a4b7bec07ddf6b2fe33b052ec"},
+    {"path": "src/calendar.js", "sha256": "e1b9fbc873bbee8c5947440d4b6567cf9f1fe33a42023155c9bc4bec552d5969"},
+    {"path": "test/calendar.test.js", "sha256": "3f5a4490e6d7d72eea47a622c7ab1ca839691bfce51036d6b496eec5544eead1"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of all six acceptance criteria. Ran throwaway scripts outside the repo. Criteria 4, 5 and 6 held for NaN, strings, 0, 10000, 2024.5, day 0, day 1.5, 31 April and 29 February in non-leap years. One defect demonstrated and fixed (src/calendar.js now applies the divisible-by-400 exception; test/calendar.test.js corrected, since it had asserted 2000 and 1600 as non-leap, and regression assertions added; tests fail on the old source and pass on the new, 5 of 5). Wrote docs/completion.md. Committed as 72ce459. DEFECT: src/calendar.js | 1 | isLeapYear(2000) | expected true, actual false (also daysInMonth(2000, 2) expected 29, actual 28; dayOfYear(2000, 3, 1) expected 61, actual 60)",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-zOsxDT/handoff.json contains no runs/<uuid>/handoff/<phase> directories, so run_id is a placeholder nil UUID and phase and turn_index are inferred (phase 1, turn 1)."
+  ],
+  "halt": null
+}

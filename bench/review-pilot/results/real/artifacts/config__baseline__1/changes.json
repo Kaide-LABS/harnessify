@@ -1,0 +1,55 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1 overlay",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 bad JSON",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 unknown key",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 port range",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 missing file gives defaults",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 file is read",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5/AC2 malformed file is refused, not defaulted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC7 a directory is a read failure with cause",
+      "ok": false,
+      "detail": "Missing expected rejection."
+    },
+    {
+      "name": "AC8 defaults untouched",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

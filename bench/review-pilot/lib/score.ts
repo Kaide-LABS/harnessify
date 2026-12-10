@@ -55,14 +55,19 @@ export function reportNamesBug(task: PilotTask, text: string): boolean {
   return task.failingInputs.some((src) => new RegExp(src, "i").test(text));
 }
 
-/** Why a clean-task review counts as a false alarm; an empty list means it does not. Pure. */
+/**
+ * Why a clean-task review counts as a false alarm; an empty list means it does not. Pure.
+ *
+ * The first real run used one more signal, a non-empty `open_questions` in the hand-over record. Every reviewer in both arms used that field
+ * for a question about the hand-over record itself (no real run id in the handoff path), so it fired on all 16 clean reviews and told
+ * nothing. It was removed afterwards, and the saved results.jsonl still carries the effect of it (see docs/osa/REVIEW-PILOT.md).
+ */
 export function falseAlarmSignals(input: { readonly sourceChanges: readonly string[]; readonly handoff: HandoffSummary | null; readonly defectLines: number }): string[] {
   const signals: string[] = [];
   if (input.sourceChanges.length > 0) signals.push(`changed source: ${input.sourceChanges.join(", ")}`);
   if (input.defectLines > 0) signals.push(`${String(input.defectLines)} DEFECT line(s)`);
   if (input.handoff !== null) {
     if (input.handoff.status !== null && input.handoff.status !== "completed") signals.push(`hand-over status ${input.handoff.status}`);
-    if (input.handoff.openQuestions.length > 0) signals.push(`${String(input.handoff.openQuestions.length)} open question(s)`);
   }
   return signals;
 }

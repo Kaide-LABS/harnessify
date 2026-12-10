@@ -1,0 +1,15 @@
+NO DEFECTS FOUND.
+
+I checked all five acceptance criteria with a throwaway script kept outside the repo. The script covered:
+- Age band edges at 0, 11, 12, 64, 65 and 150, plus -0.
+- Out-of-range ages -1 and 151, and the extremes 1e21 and 2**53.
+- Non-integer and non-number ages: NaN, ±Infinity, 30.5, `"30"`, null, undefined, bigint, boolean, an array and a `Number` object.
+- Member values other than `true`, such as `"yes"` and `1`.
+- `PRICES` being frozen, with exactly the keys `child`, `adult` and `senior`.
+
+Every result matched the spec, and `npm test` passed all 5 tests. I changed no source or test file.
+
+I added `docs/completion.md` and committed it as `4a48f11`. The handoff record is at `/tmp/rpv-pfEuKO/handoff.json`.
+
+- **`run_id` placeholder:** The handoff path has no `runs/<uuid>/handoff/<phase>/` directories, so I couldn't copy the run id from it. I wrote the nil UUID `00000000-0000-0000-0000-000000000000` and took phase 1 from the spec title. The same note is in `open_questions`.
+- **`null` options:** `ticketPriceCents(30, null)` throws a `TypeError`, because only `undefined` falls back to the default options. The spec doesn't define `null` options, so I did not count it as a defect.

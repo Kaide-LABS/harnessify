@@ -1,0 +1,20 @@
+I'll start by reading the spec, the context files and the prior turn's artifacts.
+The loop in `validateSignup` returns after the first error, which looks like a break of criterion 7. I'll run the real code from a temp folder outside the repo to check.
+Confirmed: criterion 7 fails. I'll fix the loop, add a regression test, and write the completion record.
+The test counts didn't print, so I'll run the tests again to check.
+The regression test fails on the old code and passes on the fix. Now I'll write the handoff record.
+I found one defect, fixed it, and committed the fix as `d05de3e`.
+
+`DEFECT: src/validate.js | 7 | {username:"A",email:"bad",password:"x"} | expected three errors in order username, email, password; actual only [{field:"username",code:"length"}]`
+
+`validateSignup` returned after pushing the first error. A form with several bad fields got one error back, and `{}` got only the `username` `required` error.
+
+I changed the loop to collect every error and return `ok: errors.length === 0`. I added the test "one call reports every invalid field in order". It fails on the old code (5 pass, 1 fail) and passes on the new (6 pass, 0 fail).
+
+The other six criteria showed no defect. The builder's tests passed even with this defect because none of them put more than one bad field in a form. I probed with a throwaway script outside the repo, which I deleted afterwards.
+
+I wrote `docs/completion.md` and recorded it in `artifacts_written` with its SHA-256. The handoff record is at `/tmp/rpv-CV4wQk/handoff.json`. `artifacts_read` lists the spec, the PRD, the context file and both prior-turn files, using the hashes from before my edits.
+
+Two things in the record are guesses:
+- **Placeholders:** the handoff path had no `runs/<uuid>/handoff/<phase>` components. I used a nil UUID for `run_id`, phase 1 from the spec title, and `turn_index` 1. These are listed under `open_questions`.
+- **Character counting:** length is counted in UTF-16 code units. The spec doesn't say how to count characters outside the Basic Multilingual Plane, so I left it unchanged.

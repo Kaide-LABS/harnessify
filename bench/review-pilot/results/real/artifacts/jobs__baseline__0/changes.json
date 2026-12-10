@@ -1,0 +1,40 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1 first id is 1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 serial",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3/AC4 results",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 id passed in, unique across runs",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 empty uses no id",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 invalid before running",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

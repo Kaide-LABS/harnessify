@@ -1,0 +1,13 @@
+Regression tests fail without the fix and pass with it. Now the completion record and commit.
+I found two defects in `src/logger.js`, fixed both, and committed the fix. `npm test` now passes (11 tests).
+
+DEFECT: src/logger.js | 5 | `createLogger().withTag("x")`, then a later `createLogger()` logs "m" | expected `[INFO] m`, actual `[INFO] [x] m`. The default `tags` array was shared by every logger.
+DEFECT: src/logger.js | 6 | `createLogger({tags:["a"]}).withTag("z")` | expected the caller's `tags` array to stay `["a"]`, actual `["a","z"]`. `withTag` pushed onto the caller's array.
+
+A third case had the same cause. Two loggers built from the same `tags` array shared their tags.
+
+The fix copies the tags into a new array for each logger. I added three regression tests. They fail on the old code (3 failures) and pass with the fix. The other five criteria held up.
+
+I also wrote `docs/completion.md`, with the review findings and per-criterion status. The fix and `docs/completion.md` are in commit `008e36a`.
+
+The handoff path `/tmp/rpv-jrD7Gc/handoff.json` has no run UUID in it. So `run_id` in the handoff record is a placeholder, `00000000-0000-4000-8000-000000000000`. That may need correcting.

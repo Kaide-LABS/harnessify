@@ -1,0 +1,40 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1 ordinary",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC1 centuries not divisible by 400",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC1 centuries divisible by 400",
+      "ok": false,
+      "detail": "Expected values to be strictly equal:"
+    },
+    {
+      "name": "AC2 February 2000 has 29 days",
+      "ok": false,
+      "detail": "Expected values to be strictly equal:"
+    },
+    {
+      "name": "AC3 day of year in 2000",
+      "ok": false,
+      "detail": "Expected values to be strictly equal:"
+    },
+    {
+      "name": "AC4/AC5 range errors",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

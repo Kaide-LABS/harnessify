@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 0,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:11:36Z",
+  "completed_at": "2026-12-10T12:20:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "682f2758ff90f0184881453cbccddcc3bdcef401",
+    "head_after": "097550d8b6a241ee525d6f14722d8c2b379fa510",
+    "commits": ["097550d8b6a241ee525d6f14722d8c2b379fa510"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "ae8b57586d91f5c4bb9da1d1cefab6b68341625d74884d8832cb768beea10f57"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "ae8b57586d91f5c4bb9da1d1cefab6b68341625d74884d8832cb768beea10f57"},
+    {"path": "docs/baby_prd.md", "sha256": "28a9ba8acc9c9b428fb5c18799c2b4d28413d323dc29abe62040c35b927d09f2"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/config.js", "sha256": "01e8953d78694c5b5ed87d0da8d38a7d0a974ce8b287d6a79208f979937b4870"},
+    {"path": "test/config.test.js", "sha256": "13ec3a9a42fa24fb8a2861bd977a6db5992f99f78ebc8e21b2e07f90b72d6734"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "b877581ee2576a7ff582c4cfc20d263c357e5eb6bbcc7c2738219ff75c001be0"},
+    {"path": "src/config.js", "sha256": "665aa90fc1fbbe94a1623d9f9e20299caf6e0e1909064d896595bbb72d7aa62c"},
+    {"path": "test/config.test.js", "sha256": "011fd5e61fbf665626b688ecfde933e9b35e153a8cddca02e8f7500cf33fb0b3"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of the whole phase against docs/spec.md. Two defects demonstrated with throwaway scripts outside the repo, fixed in src/config.js, covered by two new regression tests (fail without the fix: 5 pass/2 fail; pass with it: 7 pass/0 fail), and committed. Wrote docs/completion.md.\nDEFECT: src/config.js | 7 | loadConfig on a directory path | expected rejection with ConfigError whose cause is the original EISDIR error, actual resolved to a copy of DEFAULTS\nDEFECT: src/config.js | 3,4 | parseConfig('{\"constructor\":1}') and '{\"toString\":5}' | expected ConfigError naming the unknown key, actual accepted and copied into the result\nDEFECT: src/config.js | 3 | parseConfig('{\"__proto__\":1}') and '{\"hasOwnProperty\":1}' | expected ConfigError naming the key, actual raw TypeError",
+  "next_steps": [],
+  "open_questions": ["The handoff path contained no runs/<uuid>/handoff/<phase> directories, so run_id is a placeholder nil UUID and phase 1 was taken from docs/spec.md."],
+  "halt": null
+}

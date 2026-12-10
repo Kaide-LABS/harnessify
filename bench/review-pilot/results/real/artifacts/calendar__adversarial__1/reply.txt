@@ -1,0 +1,10 @@
+Defect confirmed: the 400-year rule is missing. I'll fix it and correct the tests that assert the wrong values.
+I found one defect and fixed it. I committed the fix as 72ce459 and wrote the handoff record to `/tmp/rpv-zOsxDT/handoff.json`.
+
+DEFECT: src/calendar.js | 1 | isLeapYear(2000) | expected true, actual false (also daysInMonth(2000, 2) expected 29, actual 28; dayOfYear(2000, 3, 1) expected 61, actual 60)
+
+- **Cause:** `isLeapYear` left out the "divisible by 400" exception. The builder's tests asserted 2000 and 1600 as non-leap, so they passed anyway. I corrected those assertions and added regression assertions for 2000, 1600, 400, February 1900 and day-of-year values in 2000. With the old source `npm test` fails, and with the fix all 5 tests pass.
+- **Other criteria:** criteria 4, 5 and 6 held against the inputs I ran. These were NaN, a string year, 0, 10000, 2024.5, day 0, day 1.5, 31 April, and 29 February in 2023.
+- **Completion record:** `docs/completion.md` is written and in the commit.
+- **Handoff identifiers:** the handoff path has no `runs/<uuid>/handoff/<phase>` directories, so I couldn't copy `run_id` or `phase` from it. I used a nil UUID for `run_id` and inferred phase 1 and turn 1. I listed this under `open_questions`.
+- **Hashes:** `artifacts_read` carries the hashes of `src/calendar.js` and `test/calendar.test.js` as the prior turn wrote them. `artifacts_written` carries the post-fix hashes.

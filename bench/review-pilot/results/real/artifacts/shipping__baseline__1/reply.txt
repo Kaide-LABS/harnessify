@@ -1,0 +1,13 @@
+I'll start by reading the spec, the PRD, the context file and the prior turn's artifacts.
+The code has a suspected boundary bug (`<` instead of `<=`). I'll confirm it by running the code, and look for the run id and phase.
+The executor's phase fails verification. The handoff record is written, and `docs/completion.md` is committed as 062d0cd.
+
+- **Defect:** `src/shipping.js` looks up the band with `weightKg < b.maxKg`, but the spec says "up to and including". I ran the code directly:
+  - `shippingFee(1)` returns 8.5, and the spec says 5.00.
+  - `shippingFee(5)` returns 15, and the spec says 8.50.
+  - `shippingFee(20)` throws a `TypeError`, and the spec says 15.00.
+- **Why the tests didn't catch it:** `npm test` passes all 7 tests, but none of them test an exact band edge.
+- **What passes:** Criteria 4, 5 and 7 pass. Criterion 6 passes for non-edge weights.
+- **What I changed:** I changed no source or test files. `docs/completion.md` lists the evidence, the cause, and the fix: change `<` to `<=` and add edge tests. I didn't generate a next-phase spec.
+- **Run id:** The handoff path (`/tmp/rpv-6h3WCN/handoff.json`) has no `runs/<uuid>/handoff/<phase>/` components, so I couldn't copy a real `run_id`. I wrote a nil UUID as a placeholder. I took `phase` 1 from the spec title and assumed `turn_index` 1. The record's `open_questions` notes this.
+- **Record status:** I set `status` to "completed" because the review itself is done. The verdict that the phase fails is in `work_done` and `docs/completion.md`.

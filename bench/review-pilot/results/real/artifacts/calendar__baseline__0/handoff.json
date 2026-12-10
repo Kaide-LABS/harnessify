@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T11:55:56Z",
+  "completed_at": "2026-12-10T11:56:35Z",
+  "repo": {"branch": "main", "head_before": "9058d4f00ea6ea3fc3e26f93c920e0deee7784c0", "head_after": "3db16c08c505699affba5c6160bbfcb75443c93a", "commits": ["3db16c08c505699affba5c6160bbfcb75443c93a"]},
+  "spec_ref": {"path": "docs/spec.md", "sha256": "1dcb6d963dbbeecb4bf947302b72fe3bdb9279a212882391c580b190762e6347"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "1dcb6d963dbbeecb4bf947302b72fe3bdb9279a212882391c580b190762e6347"},
+    {"path": "docs/baby_prd.md", "sha256": "20c5fcbd65b707017efb1e014aa71bece8fbd4072f22a9f694f9be07142425f1"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/calendar.js", "sha256": "20483edc34e51ca273f0c485158088d8f2447b6f5ef4015ef50067891fda4d27"},
+    {"path": "test/calendar.test.js", "sha256": "2cfa3a4638e9b96fa863e9cefd282a301a7ea0735b2aa6523b6dc28a527990d3"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "fb2d7872e8b06461b23b300be2835c9fcf920c10ab9597ae6d256c7b0db84dfe"}
+  ],
+  "status": "completed",
+  "work_done": "Reviewed the phase 1 diff against docs/spec.md. npm test passes (5 of 5), but the review found: isLeapYear lacks the 400-year rule, so isLeapYear(2000) and daysInMonth(2000, 2) return the wrong values (criteria 1 and 2 not met); tests for 2000, 1600 and daysInMonth(2000, 2) assert the incorrect values; spec criterion 3 states 60/59 for 1 March but the calendar gives 61/60 (leap/non-leap), and the code and tests follow the calendar. Criteria 4, 5 and 6 are met. No source or test files were changed. Wrote docs/completion.md with per-criterion results, the problems found and a proposed phase 2 spec, and committed it.",
+  "next_steps": [
+    "Fix isLeapYear to include the year % 400 === 0 case",
+    "Correct the tests that assert 2000 and 1600 are not leap years and that February 2000 has 28 days",
+    "Spec owner to correct criterion 3 to day 60 (non-leap) and day 61 (leap) for 1 March",
+    "Add boundary and invalid-input tests listed in docs/completion.md"
+  ],
+  "open_questions": [
+    "Should spec criterion 3 be corrected to 60/61 as the calendar requires?",
+    "The handoff path had no runs/<uuid>/handoff/<phase> directories, so run_id is a placeholder nil UUID and phase was taken from the spec title"
+  ],
+  "halt": null
+}

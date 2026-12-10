@@ -6,6 +6,7 @@
 //   node bench/review-pilot/run.ts --report DIR             print the tables from DIR/results.jsonl without running anything
 // Options: --tasks a,b  --repeats 1|2  --seed TEXT  --out DIR  --timeout-min N  --fake-profile NAME  --retry-no-data
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -16,7 +17,8 @@ import { FakeExecutor, FAKE_PROFILES } from "./lib/fake.ts";
 import type { FakeProfile } from "./lib/fake.ts";
 import { createRealExecutor, REAL_MODEL, RealRunRefused } from "./lib/real.ts";
 import { MAX_REVIEWS, planReviews, readRecords, runPilot } from "./lib/runner.ts";
-import { latestRecords, renderPerTask, renderSummary } from "./lib/summary.ts";
+import { applyAudit, latestRecords, renderPerTask, renderSummary } from "./lib/summary.ts";
+import type { AuditEntry } from "./lib/summary.ts";
 import { loadTasks, PILOT_DIR } from "./lib/tasks.ts";
 
 const { values: v } = parseArgs({
@@ -43,7 +45,12 @@ function fail(message: string, code = 2): never {
 async function printReport(dir: string, repeats: number): Promise<void> {
   const records = await readRecords(join(dir, "results.jsonl"));
   if (records.length === 0) fail(`no results in ${dir}`);
-  const text = `${renderSummary(records, repeats)}\n\n${renderPerTask(records, repeats)}\n`;
+  let text = `As recorded by the runner:\n\n${renderSummary(records, repeats)}\n\n${renderPerTask(records, repeats)}\n`;
+  const auditFile = join(dir, "audit.json");
+  if (existsSync(auditFile)) {
+    const audited = applyAudit(latestRecords(records), JSON.parse(await readFile(auditFile, "utf8")) as AuditEntry[]);
+    text += `\nAfter the manual audit (audit.json):\n\n${renderSummary(audited, repeats)}\n\n${renderPerTask(audited, repeats)}\n`;
+  }
   await writeFile(join(dir, "results.md"), text);
   await writeFile(join(dir, "summary.json"), JSON.stringify(latestRecords(records), null, 2));
   process.stdout.write(text);

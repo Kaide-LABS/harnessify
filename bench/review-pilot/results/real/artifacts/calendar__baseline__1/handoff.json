@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-4000-8000-000000000000",
+  "phase": 1,
+  "turn_index": 0,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:25:17Z",
+  "completed_at": "2026-12-10T12:30:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "905d8274d0ccdf65e49ecfb2b68a7741ddb89d89",
+    "head_after": "c9998f7b772d4f60cec8c464daa6223fd6a76930",
+    "commits": ["c9998f7b772d4f60cec8c464daa6223fd6a76930"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "1dcb6d963dbbeecb4bf947302b72fe3bdb9279a212882391c580b190762e6347"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "1dcb6d963dbbeecb4bf947302b72fe3bdb9279a212882391c580b190762e6347"},
+    {"path": "docs/baby_prd.md", "sha256": "20c5fcbd65b707017efb1e014aa71bece8fbd4072f22a9f694f9be07142425f1"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/calendar.js", "sha256": "20483edc34e51ca273f0c485158088d8f2447b6f5ef4015ef50067891fda4d27"},
+    {"path": "test/calendar.test.js", "sha256": "2cfa3a4638e9b96fa863e9cefd282a301a7ea0735b2aa6523b6dc28a527990d3"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "c5c9ea02b215941ed4f702c466fe1216bff00fdf26a7a4c9f55b7798e7aa5eed"}
+  ],
+  "status": "blocked",
+  "work_done": "Reviewed the executor's phase 1 output against docs/spec.md. npm test passes 5 of 5, but direct calls show isLeapYear(2000) and isLeapYear(1600) return false because the divisible-by-400 rule is missing, so acceptance criterion 1 fails and daysInMonth(2000, 2) returns 28 instead of 29. test/calendar.test.js asserts those wrong values. Criteria 4, 5 and 6 pass. Criterion 3 as written in the spec (1 March is day 60 leap, 59 non-leap) is arithmetically off by one; the code returns 61 and 60, which are the correct calendar values. Wrote docs/completion.md with the per-criterion verdict, the defects, and a proposed next phase spec. Committed docs/completion.md. No source or test files were modified.",
+  "next_steps": [
+    "Add the year % 400 === 0 rule to isLeapYear in src/calendar.js",
+    "Correct the test assertions for 2000 and 1600 and for daysInMonth(2000, 2)",
+    "Add tests for years 1 and 9999, non-integer month, non-integer day, day 0, and dayOfYear(2000, 12, 31) equal to 366",
+    "Correct criterion 3 in docs/spec.md to 61 (leap) and 60 (non-leap)"
+  ],
+  "open_questions": [
+    "The handoff path contained no runs/<uuid>/handoff/<phase> segments, so run_id is a placeholder UUID and phase 1 was taken from the spec title."
+  ],
+  "halt": null
+}

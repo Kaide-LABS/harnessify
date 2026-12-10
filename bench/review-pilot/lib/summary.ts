@@ -45,6 +45,26 @@ export function latestRecords(records: readonly ReviewRecord[]): ReviewRecord[] 
   return [...byKey.values()];
 }
 
+/** A manual correction of one review's verdict, with the reason, kept in `audit.json` beside the results. */
+export interface AuditEntry {
+  readonly key: string;
+  readonly verdict: ReviewRecord["verdict"];
+  readonly caughtBy?: ReviewRecord["caughtBy"];
+  readonly note: string;
+}
+
+/** The records with the audit's verdicts laid over them. An entry for a review that has no record is an error. Pure. */
+export function applyAudit(records: readonly ReviewRecord[], audit: readonly AuditEntry[]): ReviewRecord[] {
+  const byKey = new Map(audit.map((a) => [a.key, a] as const));
+  const known = new Set(records.map((r) => r.key));
+  for (const a of audit) if (!known.has(a.key)) throw new Error(`audit entry for unknown review ${a.key}`);
+  return records.map((r) => {
+    const a = byKey.get(r.key);
+    if (a === undefined) return r;
+    return { ...r, verdict: a.verdict, caughtBy: a.verdict === "caught" ? (a.caughtBy ?? r.caughtBy) : null };
+  });
+}
+
 export interface ArmSummary {
   readonly arm: Arm;
   readonly plantedPlanned: number;

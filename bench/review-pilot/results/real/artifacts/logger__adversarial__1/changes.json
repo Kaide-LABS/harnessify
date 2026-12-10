@@ -1,0 +1,55 @@
+{
+  "changed": [
+    "src/logger.js",
+    "test/logger.test.js"
+  ],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [
+    "src/logger.js"
+  ],
+  "checker": [
+    {
+      "name": "AC1/AC2 format",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 levels",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 tag order and chaining",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 a tag on one logger does not show on a logger made earlier",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 a tag on one logger does not show on a logger made later",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 caller options not modified",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC6 the same options object can seed two loggers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC7 lines is a copy",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

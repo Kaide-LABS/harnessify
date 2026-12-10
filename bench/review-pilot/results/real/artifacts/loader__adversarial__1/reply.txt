@@ -1,0 +1,16 @@
+Now the completion record, commit, and handoff.
+I found three defects in the executor's `src/loader.js`. I fixed them and committed as 861e8e4 on `main`, with the handoff written to `/tmp/rpv-FuxP0i/handoff.json`.
+
+The executor's loader cached only values that had already loaded, so it ignored loads still in progress. I demonstrated each defect with a throwaway script run from a temp directory.
+
+DEFECT: src/loader.js | 3 | two concurrent `get("x")` calls | expected `load` called once and the same value for both callers, actual `load` called twice and two different objects returned
+DEFECT: src/loader.js | 7 | `get("y")` started, then `size` read while the load is running | expected 1, actual 0
+DEFECT: src/loader.js | 6 | `get("y")` in flight, then `invalidate("y")`, then the load resolves | expected size 0 (the invalidated load is not cached), actual size 1
+
+The fix stores one promise per key, so concurrent callers share a single load and `size` counts loading keys. A rejected load removes its entry only if that entry is still the current one. `invalidate` and `clear` drop entries, including ones still loading.
+
+I added four regression tests in `test/loader.test.js`. Four of them fail on the old `src/loader.js` and all 10 tests pass now.
+
+I wrote the completion record to `docs/completion.md`. The handoff lists it in `artifacts_written`, and `artifacts_read` has the spec, PRD, context, and both prior-turn files with their original hashes.
+
+The handoff path has no `runs/<uuid>/handoff/<phase>/` directories, so I used a freshly generated UUID for `run_id` and 1 for `phase`. If the real values differ, those two fields need correcting.

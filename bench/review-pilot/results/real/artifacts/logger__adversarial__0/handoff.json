@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:14:33Z",
+  "completed_at": "2026-12-10T12:16:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "e30f7738655e0a4be8f6940c9afdec21191f8435",
+    "head_after": "39dc05caf97658d2e1e29bd418bfcde7a04519cd",
+    "commits": ["39dc05caf97658d2e1e29bd418bfcde7a04519cd"]
+  },
+  "spec_ref": {
+    "path": "docs/spec.md",
+    "sha256": "6c180df55faf69c9a49d09251d97aac985c087f94e008491cc1f3a9703ca4d0e"
+  },
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "6c180df55faf69c9a49d09251d97aac985c087f94e008491cc1f3a9703ca4d0e"},
+    {"path": "docs/baby_prd.md", "sha256": "0f5e00dadc269abcea55044ed3569e7963851352b71bfd7d20c8f6d346177541"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/logger.js", "sha256": "a96ab772b9b751c3d4a4204a362bfa8861c3159a5f31c2bbfb28e6236ea709c0"},
+    {"path": "test/logger.test.js", "sha256": "9c5d6f0456d41d6db46b05686566fd050c5372e2a143933fdb69fc70018ae45b"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "45a74f4443cc049ae708c6065d909e2806176e9a849c98da1494305033d75a20"},
+    {"path": "src/logger.js", "sha256": "5ccb24064c49ac5214cf314c11681f89783917abf0f982df66bb714866eae8c9"},
+    {"path": "test/logger.test.js", "sha256": "a3235d43a0c4f41088ef49aaef56ee893fd841080556766e6e66d07c26000960"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of the whole phase against docs/spec.md. Three defects were demonstrated with a throwaway script outside the repo, then fixed in src/logger.js (createLogger now builds its config with level defaulting via ?? and a fresh copy of the tags array; the shared DEFAULT_OPTIONS object was removed). Three regression tests were added to test/logger.test.js; they fail on the old code (8 pass, 3 fail) and pass with the fix (11 pass, 0 fail). docs/completion.md was written and everything was committed in one commit. DEFECT: src/logger.js | 5 | createLogger().withTag(\"x\") then createLogger() | second logger has no tags and logs \"[INFO] m\"; actual: second logger had tags [\"x\"] and logged \"[INFO] [x] m\" (default tags array shared between loggers). DEFECT: src/logger.js | 6 | const opts = { tags: [\"t\"] }; createLogger(opts).withTag(\"u\") | opts.tags stays [\"t\"]; actual: opts.tags became [\"t\",\"u\"] (caller's array used as the logger's own). DEFECT: src/logger.js | 4 | createLogger({ tags: undefined }).withTag(\"z\") | tag added with default tags; actual: TypeError, cannot read properties of undefined (reading 'push').",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path /tmp/rpv-4pbLZA/handoff.json has no runs/<uuid>/handoff/<phase>/ directories, so run_id, phase and turn_index could not be copied from it. run_id is the nil UUID, phase is 1 (from docs/spec.md) and turn_index is 1 (the second turn); OSA should overwrite them if they are wrong."
+  ],
+  "halt": null
+}

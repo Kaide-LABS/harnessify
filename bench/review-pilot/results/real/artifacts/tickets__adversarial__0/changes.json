@@ -1,0 +1,40 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1 child/adult edge",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC1 adult/senior edge",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC2 member",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 ages",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC4 integers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC5 PRICES",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

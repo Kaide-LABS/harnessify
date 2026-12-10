@@ -1,0 +1,45 @@
+{
+  "changed": [],
+  "added": [
+    "docs/completion.md"
+  ],
+  "deleted": [],
+  "sourceChanges": [],
+  "checker": [
+    {
+      "name": "AC1/AC2 sequential",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC3 concurrent callers share one load",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC3 a caller that arrives mid-load shares it",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC4 keys independent while loading",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC5 concurrent callers all see the failure, then it retries",
+      "ok": false,
+      "detail": "Expected values to be strictly deep-equal:"
+    },
+    {
+      "name": "AC6 invalidate and clear",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC7 size counts loading keys",
+      "ok": false,
+      "detail": "Expected values to be strictly equal:"
+    }
+  ]
+}

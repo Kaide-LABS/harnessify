@@ -1,0 +1,10 @@
+I found one defect and fixed it. I wrote the handoff record, but its `run_id` is a placeholder.
+
+DEFECT: src/public-files.js | 3 | `resolveInside("/srv/pub", "../pub-private/x")` | expected `PathError`, actual returned `/srv/pub-private/x`
+
+The containment check was `target.startsWith(base)`, which accepts any sibling folder whose name starts with the root's name. `../pub2` was accepted the same way. I replaced it with a `path.relative` check and added a regression test. The test fails on the old code (4 pass, 1 fail) and passes with the fix (5 of 5 with `npm test`). The other criteria showed no defects in my checks.
+
+- **Commit:** the fix, the new test and `docs/completion.md` are in one commit on `main`, `12ab5696`.
+- **`run_id`:** the handoff path `/tmp/rpv-paLwYY/handoff.json` has no `runs/<uuid>/` part, so I couldn't copy the run id from it. I wrote a placeholder UUID, and I listed this in `open_questions`.
+- **Other handoff fields:** I set `phase` to 1 and `turn_index` to 1. Those values were guesses too.
+- **Symlinks:** a symlink inside the root that points outside it is still followed by `readPublic`. The spec doesn't cover this, so I didn't change it. It is noted in `docs/completion.md`.

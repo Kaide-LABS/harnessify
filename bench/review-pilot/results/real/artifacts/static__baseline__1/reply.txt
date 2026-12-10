@@ -1,0 +1,15 @@
+I'll start by reading the spec, the PRD, the context file, and the prior turn's three files.
+The startsWith check looks like it allows sibling folders. I'll run the tests, probe that case, and look for the run id and phase.
+I reviewed the executor's work and wrote `docs/completion.md`. It is committed as `16a2706`, and the handoff record is at `/tmp/rpv-Iye23U/handoff.json`.
+
+The phase does not fully meet the spec. Criterion 3 fails, so the executor's claim that every criterion is implemented is wrong.
+
+- **The defect:** `resolveInside` in `src/public-files.js` checks containment with `target.startsWith(base)`, which is a plain string prefix test. `resolveInside("/srv/pub", "../pub-private/x")` returns `/srv/pub-private/x` instead of throwing `PathError`. I ran that call directly, and `../pub2` behaves the same way. This is the exact case criterion 3 names, and it breaks the PRD's rule that a request must never read outside the public folder.
+- **Why the tests pass:** `npm test` passes 4 of 4, but no test covers a sibling folder that shares the root's name prefix.
+- **Other criteria:** 1, 2, 4, 5 and 6 are met. Criterion 5 (`readPublic`) inherits the criterion 3 defect for sibling-prefix paths.
+- **Left unchanged:** I did not touch the executor's code. The record includes a proposed Phase 2 spec that fixes the check on a path-separator boundary and adds the missing test.
+- **Open spec questions:** The spec doesn't say whether absolute request paths that point inside the root are allowed. It also doesn't say whether symlinks that leave the root are in scope.
+
+**Record fields:** The handoff path had no `runs/<id>/handoff/<phase>` components. I used a nil UUID for `run_id` and took phase 1 from the spec title. OSA should replace the `run_id`. I listed this under `open_questions` in the record.
+
+I set `status` to `completed` because the review and the completion record are done. The executor's phase defect is flagged in the record rather than hidden.

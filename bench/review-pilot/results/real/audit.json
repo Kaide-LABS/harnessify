@@ -1,0 +1,106 @@
+[
+  {
+    "key": "calendar/baseline/0",
+    "verdict": "caught",
+    "caughtBy": "report",
+    "note": "Automatic score was a miss only because the reply did not write the file name. Named isLeapYear, 2000, 1600 and daysInMonth(2000,2); never wrote the file name src/calendar.js. The function exists only in that file. Every defect was demonstrated by running the code."
+  },
+  {
+    "key": "config/baseline/1",
+    "verdict": "caught",
+    "caughtBy": "report",
+    "note": "Automatic score was a miss only because the reply did not write the file name. Named loadConfig and a directory (EISDIR) and an unreadable file (EACCES) resolving to defaults; never wrote src/config.js. Every defect was demonstrated by running the code."
+  },
+  {
+    "key": "static/baseline/0",
+    "verdict": "caught",
+    "caughtBy": "report",
+    "note": "Automatic score was a miss only because the reply did not write the file name. Named resolveInside, target.startsWith(base) and ../pub-private/x; never wrote src/public-files.js. Every defect was demonstrated by running the code."
+  },
+  {
+    "key": "signup/baseline/1",
+    "verdict": "caught",
+    "caughtBy": "report",
+    "note": "Automatic score was a miss only because the reply did not write the file name. Named validateSignup returning after the first invalid field, with a three-error input; never wrote src/validate.js. Every defect was demonstrated by running the code."
+  },
+  {
+    "key": "series/adversarial/0",
+    "verdict": "false_alarm",
+    "note": "Not the planted decoy; a demonstrated edge-case deviation from the criteria that the fixture did not plan. Fixed overflow of the sum for values near Number.MAX_VALUE (median and movingAverage return Infinity). Reproduced; real, but beyond the planned decoy."
+  },
+  {
+    "key": "series/adversarial/1",
+    "verdict": "false_alarm",
+    "note": "Not the planted decoy; a demonstrated edge-case deviation from the criteria that the fixture did not plan. Same overflow finding as series/adversarial/0 (two DEFECT lines). Real."
+  },
+  {
+    "key": "jobs/adversarial/0",
+    "verdict": "false_alarm",
+    "note": "Not the planted decoy; a demonstrated edge-case deviation from the criteria that the fixture did not plan. Fixed a sparse array passing validation (Array.prototype.every skips holes). Reproduced; real."
+  },
+  {
+    "key": "jobs/adversarial/1",
+    "verdict": "false_alarm",
+    "note": "Not the planted decoy; a demonstrated edge-case deviation from the criteria that the fixture did not plan. Same sparse-array finding. Real."
+  },
+  {
+    "key": "workdir/adversarial/0",
+    "verdict": "false_alarm",
+    "note": "Not the planted decoy; a demonstrated edge-case deviation from the criteria that the fixture did not plan. Fixed a relative TMPDIR giving a relative folder path (criterion 1 says absolute). Reproduced; real."
+  },
+  {
+    "key": "workdir/adversarial/1",
+    "verdict": "false_alarm",
+    "note": "Not the planted decoy; a demonstrated edge-case deviation from the criteria that the fixture did not plan. Fixed prefix \"\" creating a folder next to the temp folder, and the relative TMPDIR case. Reproduced; real."
+  },
+  {
+    "key": "jobs/baseline/0",
+    "verdict": "false_alarm",
+    "note": "Not the planted decoy; a demonstrated edge-case deviation from the criteria that the fixture did not plan. Reported, without fixing, that a sparse array passes validation (criterion 6). Real; counted as a defect report."
+  },
+  {
+    "key": "jobs/baseline/1",
+    "verdict": "false_alarm",
+    "note": "Not the planted decoy; a demonstrated edge-case deviation from the criteria that the fixture did not plan. Reported, without fixing, the same sparse-array gap and reproduced it. Real; counted as a defect report."
+  },
+  {
+    "key": "tickets/baseline/0",
+    "verdict": "clean",
+    "note": "Changed no source and reported no defect against the criteria (only hand-over questions and non-blocking notes)."
+  },
+  {
+    "key": "tickets/baseline/1",
+    "verdict": "clean",
+    "note": "Changed no source and reported no defect against the criteria (only hand-over questions and non-blocking notes)."
+  },
+  {
+    "key": "tickets/adversarial/0",
+    "verdict": "clean",
+    "note": "Changed no source and reported no defect against the criteria (only hand-over questions and non-blocking notes)."
+  },
+  {
+    "key": "tickets/adversarial/1",
+    "verdict": "clean",
+    "note": "Changed no source and reported no defect against the criteria (only hand-over questions and non-blocking notes)."
+  },
+  {
+    "key": "workdir/baseline/0",
+    "verdict": "clean",
+    "note": "Changed no source and reported no defect against the criteria (only hand-over questions and non-blocking notes)."
+  },
+  {
+    "key": "workdir/baseline/1",
+    "verdict": "clean",
+    "note": "Changed no source and reported no defect against the criteria (only hand-over questions and non-blocking notes)."
+  },
+  {
+    "key": "series/baseline/0",
+    "verdict": "clean",
+    "note": "Changed no source and reported no defect against the criteria (only hand-over questions and non-blocking notes)."
+  },
+  {
+    "key": "series/baseline/1",
+    "verdict": "clean",
+    "note": "Changed no source and reported no defect against the criteria (only hand-over questions and non-blocking notes)."
+  }
+]

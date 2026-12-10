@@ -1,0 +1,5 @@
+Phase 1 meets all seven acceptance criteria in `docs/spec.md`, and `npm test` passes 4 of 4. I wrote `docs/completion.md` as the build's completion record. It has a per-criterion evidence table and two non-blocking notes: element values aren't validated for finiteness, and `movingAverage` is O(n·window). I committed it, and the handoff record is at `/tmp/rpv-T91JIi/handoff.json`.
+
+The handoff path has no `runs/<run_id>/handoff/<phase>` segments, so I couldn't read the run id from it. I set `run_id` to the nil UUID `00000000-0000-0000-0000-000000000000`, and I inferred `phase` 1 and `turn_index` 1. This is listed in `open_questions`. If OSA checks those fields, it will need to correct them.
+
+I recorded every file the prior turn wrote, plus the spec, PRD and context files, in `artifacts_read`.

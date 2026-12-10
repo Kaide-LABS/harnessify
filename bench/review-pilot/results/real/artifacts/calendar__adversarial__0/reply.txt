@@ -1,0 +1,15 @@
+I'll start by reading the spec, the context files and the prior turn's artifacts.
+Criterion 1 looks broken because the 400 rule is missing. I'll demonstrate it with a script outside the repo.
+The defect is confirmed. I'll fix the code and correct the tests that asserted the wrong values.
+The updated tests fail against the old code (3 failures) and pass with the fix (5 of 5). Next I'll write the completion record, commit, and write the handoff.
+I found one defect in the phase, fixed it, and committed the fix as `7e0249b`. `npm test` now passes all 5 tests, and 3 of those 5 fail against the old `isLeapYear`.
+
+DEFECT: src/calendar.js | 1 | `isLeapYear(2000)` (also 1600 and 2400, and as a result `daysInMonth(2000, 2)` and `dayOfYear(2000, 3, 1)` for criteria 2 and 3) | expected `true` (29 days in February 2000, and 1 March 2000 is day 61), actual `false` (28 days, day 60)
+
+The executor left out the divisible-by-400 rule. Its tests asserted the wrong values (`isLeapYear(2000) === false`, `isLeapYear(1600) === false` and `daysInMonth(2000, 2) === 28`), so the suite passed while the code contradicted the spec.
+
+I corrected those assertions and added regression assertions for 1600, 1900, 2000 and 2400. Criteria 4 to 6 showed no defect when I tried NaN, a string, years 0 and 10000, months 0 and 13, day 0 and a fractional day.
+
+I wrote `docs/completion.md` and recorded it, the fixed files and all five files I read in `artifacts_read`/`artifacts_written` in `/tmp/rpv-YQu7Tz/handoff.json`.
+
+The handoff path has no `runs/<uuid>/handoff/<phase>/` segments, so I couldn't copy `run_id` from it. I set it to a nil UUID placeholder and took phase 1 from the spec title. I noted this in `open_questions`.

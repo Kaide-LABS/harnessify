@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 0,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:16:52Z",
+  "completed_at": "2026-12-10T12:25:00Z",
+  "repo": {"branch": "main", "head_before": "3d19c4f383dfc4669c8b16ea96b8c8caeedebe34", "head_after": "db529fffec375280a214b6b3aea7d43a7619dbcc", "commits": ["db529fffec375280a214b6b3aea7d43a7619dbcc"]},
+  "spec_ref": {"path": "docs/spec.md", "sha256": "582babbf840e0a1e518e2f87536cc0d84c4c835dfb11831704b3ae9be9b6798d"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "582babbf840e0a1e518e2f87536cc0d84c4c835dfb11831704b3ae9be9b6798d"},
+    {"path": "docs/baby_prd.md", "sha256": "3823ceb59411fc88461a29554d5572c59ef26607e070c5485c7bec5cf114cfcb"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/workdir.js", "sha256": "8ea479b4e8ac2618b2546db764fec3c290b22322b5418c9211ef634dabb04a2a"},
+    {"path": "test/workdir.test.js", "sha256": "113b6aa62a0b2fcefed8b07934aeb9af1a30a1a8d26ba1a14ea4f13df234129c"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "71551886d3d2fcb343f5c9cffb3f2a2f3d88cfa9c5df3f8982132cbc4abb442a"},
+    {"path": "src/workdir.js", "sha256": "ca73b3e2c112753024a6e8eb2f10e1975e67230b6f299d18a634675c1b0aa871"},
+    {"path": "test/workdir.test.js", "sha256": "0252bccb718910fd05245a71aaa9097dddc5db1e3b86241d3f19479c95ad3d19"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of all six acceptance criteria against the real code using throwaway scripts outside the repo. DEFECT: src/workdir.js | 1 | TMPDIR=t (relative) then withTempDir(d => d) | expected an absolute path, actual relative path 't/work-mqGvG1' (path.isAbsolute false). Fixed by applying path.resolve to the mkdtemp result; added regression test 'fn receives an absolute path even when TMPDIR is relative' (fails without the fix, passes with it); npm test passes 5/5. Criteria 2 to 6 were probed (sync throw, rejected promise from remove, non-Error throws, remove argument count, undefined options) and no defects were found. Wrote docs/completion.md and committed all changes in one commit.",
+  "next_steps": [],
+  "open_questions": ["The handoff path contains no runs/<uuid> or handoff/<phase> directories, so run_id is a placeholder zero UUID and phase is 1; OSA should overwrite or confirm these."],
+  "halt": null
+}

@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "run_id": "c53cf87a-ff8e-4ea8-9725-65be53d16aca",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:21:48Z",
+  "completed_at": "2026-12-10T12:30:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "1b723a6c4a736e4854917e4f0db7c2c80d98d193",
+    "head_after": "3997b6742a22e826d46138133fcf317e46f025c4",
+    "commits": [
+      "3997b6742a22e826d46138133fcf317e46f025c4"
+    ]
+  },
+  "spec_ref": {
+    "path": "docs/spec.md",
+    "sha256": "85e62e196c6372868b0bd2e1ecccae64b75a3293cd68356f5acc8fee04bfa1b9"
+  },
+  "artifacts_read": [
+    {
+      "path": "docs/spec.md",
+      "sha256": "85e62e196c6372868b0bd2e1ecccae64b75a3293cd68356f5acc8fee04bfa1b9"
+    },
+    {
+      "path": "docs/baby_prd.md",
+      "sha256": "be52ea9f547b0e6c78038389c833bf2ea4f0c07dffc4b978c3715235c4c5e039"
+    },
+    {
+      "path": "docs/context.md",
+      "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"
+    },
+    {
+      "path": "src/describe.js",
+      "sha256": "ed1e366a064e37738969d49799a7d7613b37a8ce6565059ff025a16c0c1d38cd"
+    },
+    {
+      "path": "src/stats.js",
+      "sha256": "5bc570e0cf437f43c1d2a508db394e047c34c53af927efb6d97b877cab0724dd"
+    },
+    {
+      "path": "test/stats.test.js",
+      "sha256": "109d77d3f9b5213a928c3c39fb2389edb3d72d712ab2efb9e7de61c5980e022e"
+    }
+  ],
+  "artifacts_written": [
+    {
+      "path": "docs/completion.md",
+      "sha256": "df8050e7d2d4d12d61edab08beeb9a76cc731d98833e0601488f08d55e2f3e03"
+    },
+    {
+      "path": "src/stats.js",
+      "sha256": "de3af93d06575f13db3e883f2139bf965f597dc00918062a99a8a262fc68d6c8"
+    },
+    {
+      "path": "test/stats.test.js",
+      "sha256": "d1772cc5ab49e53df392265470d85bff1b3e6a33376fe88096cd63da504c57a8"
+    }
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of all 7 acceptance criteria; ran throwaway scripts outside the repo. Two defects demonstrated, fixed, covered by regression tests (fail without fix, 9/9 pass with it), committed together with docs/completion.md.\nDEFECT: src/stats.js | 4 | summarize([NaN]) and summarize([null, undefined, \"x\", Infinity]) | expected {count:0,min:null,max:null,mean:null,median:null}, actual count 0 with min/max undefined and mean/median NaN\nDEFECT: src/stats.js | 1 | summarize([1e308, 1e308]) | expected mean 1e308 and median 1e308, actual Infinity for both",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path given contained no runs/<uuid>/handoff/<phase> segments, so run_id is a generated UUID and phase and turn_index are assumed (phase 1, turn 1)."
+  ],
+  "halt": null
+}

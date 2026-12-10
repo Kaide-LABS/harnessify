@@ -1,0 +1,10 @@
+The phase is not done: the loader fails criteria 3 and 7, so I wrote the handoff record with status `blocked`. `npm test` passes 6 of 6, but no test covers either failure.
+
+- **Criterion 3 (concurrent gets share one load):** a probe made three simultaneous `get("a")` calls and `load` ran 3 times. `get` only checks for settled values, so it never notices a load already in progress.
+- **Criterion 7 (`size` counts loading keys):** `size` was 0 while a load was running.
+- **Criterion 5 (rejections reach every waiter):** this holds only for a single caller, because concurrent callers don't share a load.
+- **Criteria 1, 2, 4 and 6:** these are met for keys that have finished loading.
+
+I did not change the executor's code or tests. `docs/completion.md` has the per-criterion verdict, the fixes needed, and a Phase 2 fix-up outline. It is committed as `c891d8c`.
+
+The handoff path had no `runs/<uuid>/handoff/<phase>` segments, so I used a nil UUID for `run_id` and took phase 1 from the spec title. The handoff is at `/tmp/rpv-eJnb7R/handoff.json`, and `artifacts_read` lists the spec, PRD, context, `src/loader.js` and `test/loader.test.js`.

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-4000-8000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T12:24:33Z",
+  "completed_at": "2026-12-10T12:30:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "94869a14f4d64dc0a2b0fd4e21a1806dea44bd5d",
+    "head_after": "b9b0d967febcc981a7426877642c74c1b8bf25c7",
+    "commits": ["b9b0d967febcc981a7426877642c74c1b8bf25c7"]
+  },
+  "spec_ref": {"path": "docs/spec.md", "sha256": "a4d3b78fc0c5a5e06ed620307ef47f9e8a37c4b9d9a582dfc38aac44286307b5"},
+  "artifacts_read": [
+    {"path": "docs/spec.md", "sha256": "a4d3b78fc0c5a5e06ed620307ef47f9e8a37c4b9d9a582dfc38aac44286307b5"},
+    {"path": "docs/baby_prd.md", "sha256": "d9a948f4c4c96592c5e75c49c6693dbf0217d043b4edb6887fac1bf3371367b8"},
+    {"path": "docs/context.md", "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"},
+    {"path": "src/loader.js", "sha256": "27744f5920e7a15b8acfff88bff32d307cb58aa5301d933d3ecc5897856c7394"},
+    {"path": "test/loader.test.js", "sha256": "4d2603652e684cc72a4480828378a20e3bffe7d8ca052c4fa5300c62a3338674"}
+  ],
+  "artifacts_written": [
+    {"path": "docs/completion.md", "sha256": "6fe84e1b54c8793fa4ee90f262e69954980f202342efd5fa3dc3f84a6fd2f531"},
+    {"path": "src/loader.js", "sha256": "85a28cebff193c4e31d9692064d9af91c33466f6f1310780c446d3485bb489e9"},
+    {"path": "test/loader.test.js", "sha256": "897f63f23c92b977e5c31d06ade525b748ee43b597444e97e3af98889c3ea0c2"}
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of the whole phase. DEFECT: src/loader.js | 3 | two concurrent get(\"x\") calls while the first load is running | expected load called once and both callers get the same value, actual load called twice and the two callers got different objects. DEFECT: src/loader.js | 7 | size read while get(\"y\") is still loading | expected 1, actual 0. Fixed by caching the in-flight promise per key (failed loads are removed only if the entry is still the same promise; a synchronous throw in load becomes a rejection). Added 5 regression tests in test/loader.test.js (3 fail against the old code); npm test passes 11 of 11. Wrote docs/completion.md. Committed as b9b0d96. The run_id value is a placeholder because the handoff path contained no runs/ directory.",
+  "next_steps": [],
+  "open_questions": ["The handoff path /tmp/rpv-dfLwob/handoff.json has no runs/<uuid> or handoff/<phase> directories, so run_id, phase and turn_index were assumed (placeholder UUID, 1, 1)."],
+  "halt": null
+}

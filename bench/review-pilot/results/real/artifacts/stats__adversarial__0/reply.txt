@@ -1,0 +1,11 @@
+I found two defects in `src/stats.js`, fixed both, and committed the fixes as `3997b67`. The final `npm test` run passes 9 of 9 tests. With the old `src/stats.js` and the new tests, 2 tests fail.
+
+DEFECT: src/stats.js | 4 | `summarize([NaN])` and `summarize([null, undefined, "x", Infinity])` | expected `{count:0,min:null,max:null,mean:null,median:null}`, actual `count` 0 with `min` and `max` undefined and `mean` and `median` NaN.
+The empty check ran before the non-finite entries were filtered out, so only a literally empty array got the all-null result. It now filters first and then checks.
+
+DEFECT: src/stats.js | 1 | `summarize([1e308, 1e308])` | expected `mean` 1e308 and `median` 1e308, actual `Infinity` for both.
+The sum overflowed. When the sum or the pair sum is not finite, the code now divides each term before adding.
+
+Both fixes have regression tests in `test/stats.test.js`. I added `docs/completion.md` with the criterion-by-criterion status and the defects.
+
+The path you gave for the handoff file, `/tmp/rpv-yzeGWG/handoff.json`, has no `runs/<uuid>/handoff/<phase>` segments. I wrote a generated UUID as `run_id` and assumed phase 1 and turn 1. I recorded this in `open_questions`, so correct those fields if your validator needs the real values.

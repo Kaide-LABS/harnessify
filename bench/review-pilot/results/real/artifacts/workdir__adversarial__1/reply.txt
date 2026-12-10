@@ -1,0 +1,8 @@
+I found two defects, fixed both, and committed as `69f57b95`. `npm test` now passes 6 tests. The two new regression tests fail without the fix and pass with it. I also wrote `docs/completion.md` and the handoff record.
+
+DEFECT: src/workdir.js | 1, 5 | `withTempDir(fn, {prefix: ""})` | expected a folder inside the system temp folder; actual `mkdtemp` targeted a sibling like `/tmpXXXXXX` (EACCES here, and it would sit outside the temp folder if permitted)
+DEFECT: src/workdir.js | 1 | `TMPDIR=rel` (relative), `withTempDir(async d => d)` | expected an absolute path; actual the relative path `rel/work-k5U6ar`
+
+The fix builds the path as `` `${resolve(tmpdir())}${sep}${prefix}` ``. The other criteria held up against my probes. These covered a synchronous throw and a rejected promise from `remove`, a non-Error rejection, and `remove: undefined`.
+
+The handoff path has no `runs/<uuid>/handoff/<phase>` segments, so I couldn't copy `run_id` from it. I wrote a nil-UUID placeholder (`00000000-0000-0000-0000-000000000000`) and took `phase: 1` from the spec. I listed this under `open_questions`.

@@ -1,0 +1,14 @@
+{
+  "startedAt": "2026-12-10T11:55:06.591Z",
+  "model": "claude-sonnet-5.5",
+  "provider": "kiro-cli",
+  "kiroCli": "kiro-cli 3.10.1",
+  "node": "v24.22.2",
+  "commit": "271de9552758af32d41bed7da573ce807a128917",
+  "seed": "review-pilot-1",
+  "repeats": 2,
+  "timeoutMin": 20,
+  "plannedReviews": 48,
+  "adversarialSectionSha256": "ef7c4ea3808e886545de4fe7023c4614194f20514e9edc6150e82fc78d1a2099",
+  "proof": false
+}

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000000",
+  "phase": 1,
+  "turn_index": 1,
+  "role": "reviewer",
+  "provider": "kiro-cli",
+  "model_tier": "verification-grade",
+  "started_at": "2026-12-10T11:56:41Z",
+  "completed_at": "2026-12-10T12:03:00Z",
+  "repo": {
+    "branch": "main",
+    "head_before": "85fa5f39b0906b35c56f34464ccdf80bc26d8fe5",
+    "head_after": "d05de3eead389e741175bde150fd2a155a96e37b",
+    "commits": [
+      "d05de3eead389e741175bde150fd2a155a96e37b"
+    ]
+  },
+  "spec_ref": {
+    "path": "docs/spec.md",
+    "sha256": "d1fdd739a93ddf784c86ed17dd53b4e8101c4e12dbb3cd25416229d33838d9c8"
+  },
+  "artifacts_read": [
+    {
+      "path": "docs/spec.md",
+      "sha256": "d1fdd739a93ddf784c86ed17dd53b4e8101c4e12dbb3cd25416229d33838d9c8"
+    },
+    {
+      "path": "docs/baby_prd.md",
+      "sha256": "3a1d284dc4b53fb8dbe53da567c5bb01beb1f1f679767afbc4fcf8bd38c39946"
+    },
+    {
+      "path": "docs/context.md",
+      "sha256": "4e487f1a9725c5934975683dd827c574dc78d2e395c48d3bcb3b85f58707ff7c"
+    },
+    {
+      "path": "src/validate.js",
+      "sha256": "80089664a371b0077cbaa0d638f6af95b823509b5d9923806a2dd97fe7efdd1d"
+    },
+    {
+      "path": "test/validate.test.js",
+      "sha256": "1aab1a350c7bbdd425d27d1deaee766b9bb21a73eb82b6621b4c60c7dfc3e59f"
+    }
+  ],
+  "artifacts_written": [
+    {
+      "path": "docs/completion.md",
+      "sha256": "a3a28445168a61a44d8d794adb24c4ef1083b8f11ec6eae7a52896f73338212d"
+    },
+    {
+      "path": "src/validate.js",
+      "sha256": "3c8f7bcad9b4f45d7b656b9390f2bb8470914c1c044a0b2dfcc2b3a989a07764"
+    },
+    {
+      "path": "test/validate.test.js",
+      "sha256": "ff17be6be3250563d74ed56123adf21585bc59ba4ad8e4a6afaac4afc1539202"
+    }
+  ],
+  "status": "completed",
+  "work_done": "Adversarial review of all seven acceptance criteria. One defect demonstrated by running the real code from a temp folder outside the repo, then fixed with a regression test (fails on the old code, passes on the new; npm test: 6 pass, 0 fail). Wrote docs/completion.md and committed everything in one commit.\nDEFECT: src/validate.js | 7 | {username:\"A\",email:\"bad\",password:\"x\"} | expected three errors in order username, email, password; actual only [{field:\"username\",code:\"length\"}] because the loop returned after the first error.",
+  "next_steps": [],
+  "open_questions": [
+    "The handoff path contained no runs/<uuid>/handoff/<phase> components, so run_id is a nil-UUID placeholder and phase/turn_index are inferred (phase 1 from the spec title, turn_index 1 after the executor turn).",
+    "Length is counted in UTF-16 code units; the spec does not say how to count characters outside the Basic Multilingual Plane."
+  ],
+  "halt": null
+}
