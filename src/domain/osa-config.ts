@@ -458,6 +458,14 @@ const BuildParallelConfig = z.strictObject({
    */
   tailOverlap: z.boolean().optional(),
   /**
+   * "code" (absent = this). Only used when the seam checks were made in code and passed (`partReviewers` with `seamCheck` "deterministic"). Harnessify writes the
+   * hand-over record of the turn that follows from what it can prove (git history, the part records, the seam check results), and the last phase's
+   * `BUILD_COMPLETE.md`, in code: the last phase then runs no model turn. A phase that is not the last still runs a model turn, which is told what is already
+   * written and asked only for the next phase's spec. A fact the code cannot establish runs the model turn as it is today, and an event says so.
+   * "model": the turn writes its own hand-over record, as before.
+   */
+  handover: z.enum(["code", "model"]).optional(),
+  /**
    * On unless set to false (absent = on). The spec author, and the reviewer that writes each next spec, are told to make the parts about the same size
    * and how to judge it, without adding parts or splitting work for its own sake. `false` = no size rule in those prompts. Needs `enabled`.
    */

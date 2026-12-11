@@ -464,7 +464,7 @@ test("a pass through the whole phase: the real combined review runs the suite be
   assert.equal(events[1]?.[1]["rerun"], false);
   assert.deepEqual(await attemptStates(h), ["passed"]);
   const prompt = tl.requests[0]?.prompt ?? "";
-  assert.match(prompt, /running on this exact commit beside this turn/);
+  assert.match(prompt, /running on (this exact commit|the merge commit) beside this turn/);
 });
 
 test("a kill in the middle of the concurrent tail, before the turn committed: nothing is committed and the suite is stopped, and the resume runs the tail again as a fresh attempt and passes", async (t) => {

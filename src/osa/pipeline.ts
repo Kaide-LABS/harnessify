@@ -2328,6 +2328,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         ...(partReviewers ? { partReviewers: true } : {}),
         ...(partReviewers && config.build.parallel.seamCheck !== undefined ? { seamCheck: config.build.parallel.seamCheck } : {}),
         tailOverlap: config.build.parallel.tailOverlap !== false,
+        handover: config.build.parallel.handover === "model" ? "model" : "code",
         concurrentWorktrees: config.build.parallel.concurrentWorktrees !== false,
         sharedInstall: config.build.parallel.sharedInstall !== false,
         ...(config.build.parallel.partSpecFocus === true ? { partSpecFocus: true } : {}),

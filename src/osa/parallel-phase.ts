@@ -33,6 +33,8 @@ import type { PartReviewOutcome } from "../dispatch/part-reviewer.ts";
 import type { SeamCheck } from "../dispatch/prompt.ts";
 import { runSeamChecks, type SeamChecksOutcome } from "../dispatch/seam-check.ts";
 import { turnPlanProblem } from "../dispatch/parts-run.ts";
+import { gatherHandoverFacts, type CodeTurnHooks, type HandoverFacts } from "../dispatch/handover.ts";
+import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import { runParts, type PartsRunPart, type PartsRunResult } from "../dispatch/parts-swarm.ts";
 import { runCombinedReview } from "../dispatch/parts-review.ts";
 import type { RunDispatchDeps, RunResult, TurnAttemptSummary } from "../dispatch/run-loop.ts";
@@ -71,6 +73,12 @@ export interface ParallelPhaseInput {
    * runs first, as before.
    */
   readonly tailOverlap?: boolean;
+  /**
+   * `build.parallel.handover`. Absent = "code". After a deterministic seam check whose checks passed, Harnessify writes the hand-over record of the turn that
+   * follows from the facts it can prove (and, in the last phase, `BUILD_COMPLETE.md` too, with no model turn); any other phase's turn is asked for the next
+   * spec only. A fact it cannot establish runs the turn as it is today, with an event. "model" = the turn writes its own record, as before.
+   */
+  readonly handover?: "code" | "model";
   /** `build.parallel.concurrentWorktrees`. Absent = on; the pipeline sets it from the config. `false` = one whole worktree creation at a time. */
   readonly concurrentWorktrees?: boolean;
   /** `build.parallel.sharedInstall`. Absent = on. With `installCommand` of a Node package manager, one install is copied to the other parts. */
@@ -107,6 +115,8 @@ export interface ParallelPhaseDeps {
   readonly afterCommit?: () => void | Promise<void>;
   /** Tests only: runs once the combine record is sealed and before the review attempt is started. */
   readonly afterSeal?: () => void | Promise<void>;
+  /** Tests only: hooks inside the turn Harnessify does itself in the last phase (a kill before or after its commit). */
+  readonly handoverHooks?: CodeTurnHooks;
 }
 
 const ReviewAttempts = z.strictObject({
@@ -418,12 +428,72 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
     }
   }
   if (seamCheck !== undefined && seamCheck.verified === undefined) await input.events.emit("seam_check_started", { phase, parts: ids.map((p) => p.letter) });
-  const reviewDeps =
+
+  // `build.parallel.handover`: after a seam check made in code, the turn that follows only writes the next artifact and the hand-over record. Harnessify
+  // establishes the facts of the record now, before the turn; a fact it cannot establish leaves the turn as it was (and the event says why).
+  const handoverSetting = input.handover ?? "code";
+  const handoverApplies = seamCheck?.verified !== undefined;
+  let handoverFacts: HandoverFacts | null = null;
+  let handoverFactsMs: number | null = null;
+  let handoverFallback: string | null = null;
+  let handoverTurn: Readonly<Record<string, unknown>> | null = null;
+  if (handoverApplies && handoverSetting === "code") {
+    const factsStartedAt = Date.now();
+    const gathered = await gatherHandoverFacts({
+      repoDir: input.repoDir,
+      osaRunId: input.osaRunId,
+      phase,
+      isFinalPhase: input.runConfig.is_final_phase,
+      artifactPath: nextPhaseSpecPath(input.runConfig.spec_path, phase, input.runConfig.is_final_phase),
+      specPath: input.runConfig.spec_path,
+      babyPrdPath: input.runConfig.baby_prd_path,
+      contextPath: input.runConfig.context_path,
+      combine: record,
+      parts: input.parts.map((declared) => {
+        const outcome = built.parts.find((p) => p.letter === declared.letter);
+        return {
+          letter: declared.letter,
+          files: declared.files,
+          worktreePath: outcome?.worktreePath ?? null,
+          phaseRunId: ids.find((p) => p.letter === declared.letter)?.phaseRunId ?? "",
+          builders: (outcome?.runResult?.turns ?? []).filter((t) => t.archetype === "executor").map((t) => t.provider),
+        };
+      }),
+      partReviews: built.partReviews ?? [],
+      seam: { verified: seamCheck?.verified ?? [], suiteDeferred: overlapped },
+    });
+    handoverFactsMs = Date.now() - factsStartedAt;
+    if (gathered.ok) {
+      handoverFacts = gathered.facts;
+      await input.events.emit("handover_facts", {
+        phase,
+        facts_ms: handoverFactsMs,
+        mode: input.runConfig.is_final_phase ? "code" : "record",
+        parts: gathered.facts.parts.length,
+        commits: gathered.facts.commitCount,
+        files: gathered.facts.changed.length,
+        model_turn: !input.runConfig.is_final_phase,
+      });
+    } else {
+      handoverFallback = gathered.reason;
+      await input.events.emit("handover_fallback", { phase, stage: "facts", facts_ms: handoverFactsMs, reason: gathered.reason });
+    }
+  }
+  const onHandover = async (event: "handover_fallback" | "handover_turn", data: Readonly<Record<string, unknown>>): Promise<void> => {
+    if (event === "handover_turn") handoverTurn = data;
+    else handoverFallback = typeof data["reason"] === "string" ? data["reason"] : "the code-made turn could not be done";
+    await input.events.emit(event, data);
+  };
+
+  const baseReviewDeps =
     perPart !== null
       ? { ...input.review.dispatchDeps, combinedReviewNote: perPart.note, ...(seamCheck !== undefined ? { seamCheck } : {}), ...(overlapped ? { tailOverlap: true } : {}) }
       : earlyNote === null
         ? input.review.dispatchDeps
         : { ...input.review.dispatchDeps, combinedReviewNote: earlyNote };
+  const reviewDeps = handoverApplies
+    ? { ...baseReviewDeps, onHandover, ...(handoverFacts !== null ? { handover: { facts: handoverFacts } } : {}), ...(deps.handoverHooks !== undefined ? { handoverHooks: deps.handoverHooks } : {}) }
+    : baseReviewDeps;
   const extraWriterProviders = await partWriterProviders(input.osaRunId, built, ids, partTurns);
   let review: Awaited<ReturnType<typeof runCombinedReview>>;
   const reviewStartedAt = Date.now();
@@ -456,6 +526,25 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
     last_part: lastPartOf(built),
     ok: review.ok,
   });
+  // What the hand-over turn was: one line for a benchmark. `code_ms` is the time spent in the code path (the facts, and the whole turn when it was done
+  // in code); `model_turn` and `turn_ms` say whether a provider was called and for how long; `prompt_chars` is the length of what it was sent.
+  if (handoverApplies) {
+    const turn = handoverTurn as Readonly<Record<string, unknown>> | null;
+    const turnMs = typeof turn?.["turn_ms"] === "number" ? turn["turn_ms"] : null;
+    await input.events.emit("handover_done", {
+      phase,
+      setting: handoverSetting,
+      final_phase: input.runConfig.is_final_phase,
+      kind: turn?.["kind"] ?? null,
+      model_turn: turn?.["model_turn"] ?? null,
+      turn_ms: turnMs,
+      prompt_chars: turn?.["prompt_chars"] ?? null,
+      facts_ms: handoverFactsMs,
+      code_ms: (handoverFactsMs ?? 0) + (turn?.["kind"] === "code" && turnMs !== null ? turnMs : 0),
+      fallback: handoverFallback,
+      ok: review.ok,
+    });
+  }
   if (review.ok && review.review !== null) deps.onCombined?.(combineBaseOf(record), attempt.runId);
   await input.events.emit("combined_review_done", { phase, ok: review.ok, fixTurnUsed: review.fixTurnUsed });
   const turns = [...partTurns, ...(review.review?.turns ?? [])];

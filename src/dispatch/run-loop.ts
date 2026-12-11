@@ -61,13 +61,15 @@ import type { VerifiedPartRecord } from "./part-seed.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, reviewerStyleSection, sanitizeProjectRolePrompt, specHasPartSplit, specPartCount as specPartCountOf, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
+import { buildExecutorPrompt, buildHandoverSpecPrompt, buildReviewerPrompt, reviewerStyleSection, sanitizeProjectRolePrompt, specHasPartSplit, specPartCount as specPartCountOf, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
 import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
 import { firstLine, liveEmit } from "./live-turn.ts";
 import { parseReviewFindings } from "./review-style.ts";
 import { runTurn } from "./turn.ts";
+import { HandoverFallbackError } from "./code-turn.ts";
+import { codeTurnFor, renderFactsForPrompt, type CodeTurnHooks, type HandoverFacts, type HandoverMode, type HandoverPlan } from "./handover.ts";
 import { TokenAccountant } from "../osa/tokens.ts";
 
 /**
@@ -303,6 +305,17 @@ export interface RunDispatchDeps {
    * turn has ended, by the rules `build.reviewDuringSuite` uses. Absent = the suite runs before the turn, as before.
    */
   readonly tailOverlap?: boolean;
+  /**
+   * `build.parallel.handover: "code"`, combined review only, with a `seamCheck` that is `verified`: the facts Harnessify established before the turn
+   * (`gatherHandoverFacts`). The hand-over record of the turn is then written in code. In the last phase the whole turn is done in code and no provider is
+   * called; in any other phase the provider is asked for the next spec only. A fact or a commit that fails makes the turn run as it did before, and
+   * `onHandover` says so. Absent = the turn writes its own record, as before.
+   */
+  readonly handover?: HandoverPlan;
+  /** What a benchmark reads about the hand-over turn: `handover_fallback` (why the code gave up) and `handover_turn` (which kind of turn ran, how long, how long its prompt). Absent = nothing is reported. */
+  readonly onHandover?: (event: "handover_fallback" | "handover_turn", data: Readonly<Record<string, unknown>>) => Promise<void>;
+  /** Tests only: hooks inside the code-made turn (a kill before or after its commit). */
+  readonly handoverHooks?: CodeTurnHooks;
 }
 
 /**
@@ -598,6 +611,8 @@ interface DispatchOneAttemptInput {
   readonly partReviewerFiles?: readonly string[];
   /** `build.parallel.partReviewers`: this attempt is the short seam check of a combined review (see `RunDispatchDeps.seamCheck`). */
   readonly seamCheck?: SeamCheck;
+  /** `build.parallel.handover: "code"`: this attempt's hand-over record is written in code (see `RunDispatchDeps.handover`). */
+  readonly handover?: { readonly mode: HandoverMode; readonly facts: HandoverFacts; readonly hooks?: CodeTurnHooks };
   /** `build.parallel.overlapReview`: the paragraph the combined review is told about the parts already reviewed (see `RunDispatchDeps.combinedReviewNote`). */
   readonly combinedReviewNote?: string;
 }
@@ -757,6 +772,9 @@ async function rejectedSessionMadeNoWork(repoDir: string, headBefore: string, fi
   });
 }
 
+/** What the ledger-side request of a turn Harnessify does itself carries as its prompt: nothing is sent anywhere. */
+const HANDOVER_CODE_TURN_PROMPT = "No provider is called for this turn: Harnessify writes BUILD_COMPLETE.md and the hand-over record itself, from the git history and the parts' own records (build.parallel.handover).";
+
 async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const { config, slot, turnIndex } = input;
   const resolved = resolveTurnLimits({ timeoutMs: config.turn_timeout_ms, stallMs: config.turn_stall_ms });
@@ -771,7 +789,32 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const handoffAbsPath = handoffPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider);
   // A light phase has one builder turn (a part's worktree is never light), so that turn is assigned the whole phase, on retries and fixes too.
   const sole = config.process_level === "light" && input.part === undefined;
-  const prompt = buildPromptForSlot({
+  const handoverCode = input.handover?.mode === "code";
+  const nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced"> = {
+    parts: config.next_phase_single_part === true ? 1 : 2,
+    requireFiles: config.next_phase_files_required === true,
+    ...(config.next_phase_max_parts !== undefined && config.next_phase_single_part !== true ? { maxParts: config.next_phase_max_parts } : {}),
+    ...(config.next_phase_balanced === true && config.next_phase_files_required === true && config.next_phase_single_part !== true ? { balanced: true } : {}),
+  };
+  const handoverPrompt: string | null =
+    input.handover?.mode === "code"
+      ? HANDOVER_CODE_TURN_PROMPT
+      : input.handover?.mode === "record" && input.seamCheck !== undefined
+        ? buildHandoverSpecPrompt({
+            specRepoRelPath: config.spec_path,
+            babyPrdRepoRelPath: config.baby_prd_path,
+            contextRepoRelPath: config.context_path,
+            expectedArtifactPath: input.nextArtifactPath,
+            nextPhaseShape,
+            roleTaskInstructions: input.roleTaskInstructions,
+            seamCheck: input.seamCheck,
+            written: renderFactsForPrompt(input.handover.facts),
+            retryNote: input.retryNote,
+          })
+        : null;
+  const prompt =
+    handoverPrompt ??
+    buildPromptForSlot({
     slot,
     specRepoRelPath: config.spec_path,
     handoffAbsPath,
@@ -803,14 +846,9 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     runId: config.run_id,
     assignment: { sole, partSplit: input.specPartSplit, ...(input.specPartCount > 2 ? { partCount: input.specPartCount } : {}) },
-    nextPhaseShape: {
-      parts: config.next_phase_single_part === true ? 1 : 2,
-      requireFiles: config.next_phase_files_required === true,
-      ...(config.next_phase_max_parts !== undefined && config.next_phase_single_part !== true ? { maxParts: config.next_phase_max_parts } : {}),
-      ...(config.next_phase_balanced === true && config.next_phase_files_required === true && config.next_phase_single_part !== true ? { balanced: true } : {}),
-    },
+    nextPhaseShape,
     reviewerStyle: reviewerStyleOf(config),
-  });
+    });
   const req: TurnRequest = {
     runId: config.run_id,
     phase: config.phase,
@@ -843,7 +881,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const session: TurnSession | undefined =
     input.reopenSession !== undefined
       ? { id: input.reopenSession.id, mode: "reopen" }
-      : support.kind === "caller-chosen" && support.idFormat !== null && input.noSession !== true
+      : support.kind === "caller-chosen" && support.idFormat !== null && input.noSession !== true && !handoverCode
         ? { id: (input.sessionIdFn ?? newSessionId)(support.idFormat), mode: "create" }
         : undefined;
   const ledgerRunId = config.ledger_run_id ?? config.run_id;
@@ -890,7 +928,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   let result: Awaited<ReturnType<typeof runTurn>>;
   let lease: Lease | undefined;
   try {
-    lease = input.scheduler === undefined ? undefined : await input.scheduler.acquire(slot.provider);
+    // A turn Harnessify does itself calls no provider, so it takes no provider slot.
+    lease = input.scheduler === undefined || handoverCode ? undefined : await input.scheduler.acquire(slot.provider);
     if (lease !== undefined && input.refuseAfterAcquire !== undefined) {
       try {
         input.refuseAfterAcquire();
@@ -900,7 +939,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
         throw capErr;
       }
     }
-    result = await runTurn(sessionReq, input.partName !== undefined ? { ...turnDeps, livePart: input.partName } : turnDeps);
+    const codeTurn = input.handover !== undefined ? codeTurnFor(input.handover.facts, input.handover.mode, input.handover.hooks) : undefined;
+    result = await runTurn(sessionReq, { ...turnDeps, ...(input.partName !== undefined ? { livePart: input.partName } : {}), ...(codeTurn !== undefined ? { codeTurn } : {}) });
   } catch (err) {
     try {
       // A turn refused after its slot was granted never ran: it is `stopped` with no session, so a resume starts it in a new one.
@@ -923,7 +963,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     lease?.release();
   }
   // The turn's usage is recorded once it has ended, whatever its outcome. An estimate that was not measured is never recorded as a number.
-  if (input.tokenWarnings !== undefined && input.scheduler !== undefined) {
+  if (input.tokenWarnings !== undefined && input.scheduler !== undefined && !handoverCode) {
     const measured = turnTokens.breakdown();
     if (measured.calls > 0) input.scheduler.recordUsage(measured.total);
     else input.tokenWarnings.push(`Token usage for turn ${String(turnIndex)} could not be measured, so the run token cap may not hold.`);
@@ -1176,6 +1216,16 @@ async function runTurnLoop(
   let reviewedVerdict: GateVerdictOtherThanFailure | null = null;
   // `build.parallel.tailOverlap`: set while the suite runs beside the narrowed turn, for the timings `applyParallelSuite` reports.
   let tailOverlapRun: { readonly turnStartedAt: number } | null = null;
+  // `build.parallel.handover: "code"`: set once the code-made turn could not be done, so the model turn runs as it did before.
+  let handoverGaveUp = false;
+  const handoverFacts = deps?.handover?.facts;
+  /** The kind of hand-over turn this slot gets, or null for the turn as it was: only the reviewer of a combined review after a seam check made in code. */
+  const handoverModeFor = (slot: TurnPlan): HandoverMode | null =>
+    handoverFacts !== undefined && !handoverGaveUp && slot.archetype === "reviewer" && combineSeed !== null && deps?.seamCheck?.verified !== undefined && handoverFacts.phase === config.phase && handoverFacts.isFinalPhase === config.is_final_phase
+      ? config.is_final_phase
+        ? "code"
+        : "record"
+      : null;
 
   const notPassedResult = (verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunResult => ({
     ok: false,
@@ -1729,6 +1779,7 @@ async function runTurnLoop(
     attemptCounter += 1;
     const roleInstructions = slot.archetype === "executor" ? roleTaskInstructions.executor : roleTaskInstructions.reviewer;
     let slotNoSession = false;
+    const handoverMode = (): HandoverMode | null => handoverModeFor(slot);
     const attempt = (index: number, retryNote: string | null, reopenSession?: TurnSession) => {
       refuseIfCapReached(index);
       return dispatchOneAttempt({
@@ -1743,6 +1794,7 @@ async function runTurnLoop(
         ...(deps?.partReview !== undefined ? { partReviewLetter: deps.partReview.letter } : {}),
         ...(deps?.partReview?.files !== undefined ? { partReviewerFiles: deps.partReview.files } : {}),
         ...(deps?.seamCheck !== undefined && combineSeed !== null ? { seamCheck: deps.seamCheck } : {}),
+        ...(handoverMode() !== null && handoverFacts !== undefined ? { handover: { mode: handoverMode() as HandoverMode, facts: handoverFacts, ...(deps?.handoverHooks !== undefined ? { hooks: deps.handoverHooks } : {}) } } : {}),
         ...(deps?.combinedReviewNote !== undefined && combineSeed !== null ? { combinedReviewNote: deps.combinedReviewNote } : {}),
         ...(slotNoSession ? { noSession: true } : {}),
         ...(reopenSession !== undefined ? { reopenSession } : {}),
@@ -1765,8 +1817,24 @@ async function runTurnLoop(
 
     const resumeNoteKind = resumedTurn !== null ? resumeNoteKindFor(resumedTurn) : null;
     let slotNote = resumedTurn !== null && resumeNoteKind !== null ? buildResumeNote(resumeNoteKind, resumedTurn) : null;
+    const handoverStartedAt = Date.now();
+    let handoverUsed: HandoverMode | null = handoverMode();
     let { req: sentReq, result, sessionRejected, sessionMode } = await attempt(turnIndex, slotNote, resumedTurn?.reopen ?? undefined);
     warnings.push(...result.chatLogWarnings);
+
+    // The turn Harnessify did itself could not be done (git refused its commit): nothing it did is left, so the turn runs as it did before, with the
+    // model writing the artifact and the record. The code-made attempt stays in the ledger as failed.
+    if (handoverMode() !== null && !result.outcome.ok && result.outcome.failure instanceof HandoverFallbackError) {
+      turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
+      handoverGaveUp = true;
+      handoverUsed = null;
+      await deps?.onHandover?.("handover_fallback", { phase: config.phase, stage: "write", reason: result.outcome.failure.message });
+      refuseIfCapReached(attemptCounter);
+      turnIndex = attemptCounter;
+      attemptCounter += 1;
+      ({ req: sentReq, result } = await attempt(turnIndex, slotNote));
+      warnings.push(...result.chatLogWarnings);
+    }
 
     // The provider could not find the recorded conversation and did nothing: only this turn runs again, in a new session, with a note saying so.
     // The refused id is named in the note and the warning, and stays in the ledger entry of the refused attempt (a person can give it again as session_id).
@@ -1827,8 +1895,9 @@ async function runTurnLoop(
     // is not recoverable by asking again and still ends the run below.
     let retriedForMissingHandoff = false;
     // A record that was written but failed validation (a missing `halt`, a bad id) gets the same single re-ask, with the validator's message in the note.
-    const invalidRecord = !result.outcome.ok && result.outcome.failure instanceof RelaySchemaError;
-    if (!result.outcome.ok && (result.outcome.failure instanceof MissingHandoffError || invalidRecord)) {
+    // A record Harnessify wrote itself is never asked of the model again: a rejection of it is a fault of the code, and is reported as it is.
+    const invalidRecord = !result.outcome.ok && result.outcome.failure instanceof RelaySchemaError && handoverUsed === null;
+    if (!result.outcome.ok && handoverUsed === null && (result.outcome.failure instanceof MissingHandoffError || invalidRecord)) {
       const failureNote = result.outcome.failure instanceof RelaySchemaError ? buildInvalidHandoffNote(result.outcome.failure.message) : buildMissingHandoffNote();
       turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
       refuseIfCapReached(attemptCounter);
@@ -1886,11 +1955,23 @@ async function runTurnLoop(
     // clear that: the attempt it replaced still wrote the work, so the warning covers every provider that ran there.
     // A combined review's reviewer also counts as reviewing its own work when its provider wrote a part (`extraWriterProviders`).
     const ownWorkSeat = slot.reviewerReviewedOwnWork || (deps?.extraWriterProviders ?? []).includes(slot.provider);
-    if (slot.archetype === "reviewer" && ownWorkSeat && (await reviewedWriterProviders(slotIndex)).has(slot.provider)) {
+    if (slot.archetype === "reviewer" && ownWorkSeat && handoverUsed !== "code" && (await reviewedWriterProviders(slotIndex)).has(slot.provider)) {
       warnings.push(
         `Turn ${String(firstTurnIndex)} (reviewer/${slot.provider}) is reviewing its own prior work: ` +
           `the reviewer seat and the seat whose diff it reviews are the same provider and the same model (role_pins left no other seat eligible, or no second model was set).`,
       );
+    }
+
+    // What the hand-over turn was and cost, for a benchmark: a turn done in code, a model turn that wrote the next spec only, or the turn as it was.
+    if (slot.archetype === "reviewer" && combineSeed !== null && deps?.seamCheck?.verified !== undefined) {
+      await deps?.onHandover?.("handover_turn", {
+        phase: config.phase,
+        kind: handoverUsed === "code" ? "code" : handoverUsed === "record" ? "spec_only" : "model",
+        model_turn: handoverUsed !== "code",
+        turn_ms: Date.now() - handoverStartedAt,
+        prompt_chars: handoverUsed === "code" ? 0 : sentReq.prompt.length,
+        ok: result.outcome.ok,
+      });
     }
 
     if (!result.outcome.ok) {

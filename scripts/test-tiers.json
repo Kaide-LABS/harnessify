@@ -408,6 +408,11 @@
       "seconds": 0.15,
       "reason": "measured"
     },
+    "src/dispatch/handover.test.ts": {
+      "tier": "fast",
+      "seconds": 0.44,
+      "reason": "measured"
+    },
     "src/dispatch/install-command.test.ts": {
       "tier": "fast",
       "seconds": 4.15,
@@ -906,6 +911,11 @@
     "src/osa/global-capture.test.ts": {
       "tier": "fast",
       "seconds": 2.05,
+      "reason": "measured"
+    },
+    "src/osa/handover-code.test.ts": {
+      "tier": "slow",
+      "seconds": 14.33,
       "reason": "measured"
     },
     "src/osa/injection-fixtures.test.ts": {

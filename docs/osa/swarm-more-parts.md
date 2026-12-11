@@ -214,3 +214,23 @@ What it cannot do: the next spec is still a model turn in every phase but the la
 ### 7.4 Where it runs
 
 The facts are read in `runParallelPhase` right after the seam checks pass, before the review is started. If the phase is the last: the review is run with a plan for no model turn (`handover.mode "code"`), and the run loop writes the artifact, commits it, and takes the rest through `runTurn`. If not: the review is run with the plan for a smaller turn (`handover.mode "record"`): the provider is asked to write the next spec only, and `runTurn` builds the record from the facts when the provider's process has ended. The suite beside the turn (`tailOverlap`) is started and applied exactly as before.
+
+### 7.5 What was built, and how a later benchmark reads it
+
+`src/dispatch/handover.ts` (facts, record draft, `BUILD_COMPLETE.md`, the code-made turn), `src/dispatch/code-turn.ts` (the seam into `runTurn`), `buildHandoverSpecPrompt` in `src/dispatch/prompt.ts`, `finishTurn` split out of `runTurn` in `src/dispatch/turn.ts` (the steps after the provider are one path for a model-written and a code-made record), the plan in `runTurnLoop`, and the wiring in `runParallelPhase`. Setting: `build.parallel.handover` (`"code"` when absent, or `"model"`).
+
+| Question | Events (`events.jsonl`) |
+|---|---|
+| How many seconds are spent in code? | `handover_done`: `code_ms` = `facts_ms` plus, when the whole turn was done in code, `turn_ms`. `handover_facts`: `facts_ms`, `mode`, parts, commits, files |
+| Did a model turn run, and how long? | `handover_turn`: `kind` (`code`, `spec_only`, `model`), `model_turn`, `turn_ms`, `prompt_chars` (0 for `code`). Also in `"model"` mode (kind `model`), so the two settings can be compared |
+| Did the code give up? | `handover_fallback`: `stage` (`facts` or `write`), `reason`; `handover_done.fallback` |
+| Did the tail get shorter? | `parallel_tail.parts_end_to_review_end_ms` and `tail_overlap_done` as before |
+
+Tests (fake providers, real git, real combine, real run loop; nothing calls a model): `src/osa/handover-code.test.ts` (today's turn against the recorded prompt and record, both phases; the code-made turn in the last phase and the spec-only turn; the same validators; a spec that was not written; a turn that also changed code; a part record that cannot be read; a commit refused by a `commit-msg` hook; a kill before and after the code-made commit and a kill during the spec turn, each with its resume; hostile text in a commit subject, a note, a file name), `src/dispatch/handover.test.ts` (text from outside, the draft record, the 4000-character limit, the refusal for too many files, the smaller prompt, the setting). `src/osa/tail-overlap-resume.test.ts` changed in one line (the narrowed turn's prompt wording). `src/osa/parallel-off-baseline.test.ts` is unchanged and passes.
+
+### 7.6 What is not done, and what is not verified
+
+- The next spec is still written by a model after the merge. Writing it while the parts are still being built would hide most of N_n behind the builders (up to N_n minus S per phase), but it needs the spec author to name what the parts will produce before they exist, so it changes what the spec says, not only when it is written. It is the larger saving and a separate decision.
+- The saving is estimated, not measured; no real provider was run.
+- The code-made turn writes no chat-log entry and takes no provider slot, and its record carries the reviewer seat's provider name without a model having run.
+- The `parallel` pipeline wiring (`config.build.parallel.handover` to `runParallelPhase`) is covered by the type checker and the setting's own test, not by a full pipeline run with part reviewers.

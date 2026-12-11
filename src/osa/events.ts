@@ -115,6 +115,10 @@ export const OSA_EVENT_NAMES = [
   "part_spec_focus",
   "reviewer_defects",
   "reviewer_scratch_set_aside",
+  "handover_facts",
+  "handover_fallback",
+  "handover_turn",
+  "handover_done",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */
