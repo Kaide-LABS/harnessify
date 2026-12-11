@@ -18,6 +18,7 @@ import type { ChatLogEntry } from "../domain/chat-log.ts";
 import { CHAT_LOG_SCHEMA_VERSION } from "../domain/chat-log.ts";
 import { InternalError } from "../domain/errors.ts";
 import { chatLogGitignorePath } from "../util/paths.ts";
+import { redactJson, redactSecrets } from "../util/redact.ts";
 
 /**
  * Narrows `TurnRequest.archetype` (the five-member `Archetype` union) to `ChatLogEntry.role`'s
@@ -55,21 +56,12 @@ export const CHAT_LOG_GITIGNORE_CONTENT: string = [
 ].join("\n");
 
 /**
- * The credential-shaped-content pattern, copied verbatim (non-global form, correct for `.test()`)
- * from this project's own existing use in `src/adapters/conformance.ts` -- reused, not reinvented.
- * Deliberately **not** the `/g`-flagged variant in `src/cli/doctor.ts`: a global regex carries
- * `lastIndex` state across `.test()` calls and would produce alternating false negatives.
- */
-const CREDENTIAL_LOOKING_PATTERN = /(sk-|ghp_|xoxb-)[A-Za-z0-9_-]+/;
-
-/**
- * [DET] `true` iff any non-null text in `texts` contains a credential-shaped token this project's
- * existing pattern recognises (`sk-`, `ghp_`, `xoxb-` prefixed). Pure. This is a flag only: it never
- * alters, redacts, masks, elides, or withholds one byte of the texts it inspects (PRD §9 FM17
- * layer 2). Implements PHASE_10_SPEC.md §6.7.
+ * [DET] `true` iff any non-null text in `texts` contains credential-shaped text the project's one redactor ({@link redactSecrets}, `src/util/redact.ts`)
+ * recognises: API keys, tokens, bearer headers, `password=`-style assignments, private key blocks, connection strings with passwords. Pure. This is a
+ * flag only; it does not alter the texts it inspects. The log file itself is redacted when the entry is serialised ({@link serialiseChatLogEntry}).
  */
 export function detectCredentialShapedContent(texts: readonly (string | null)[]): boolean {
-  return texts.some((t) => t !== null && CREDENTIAL_LOOKING_PATTERN.test(t));
+  return texts.some((t) => t !== null && redactSecrets(t, { keepIdentifiers: true }).redactions.length > 0);
 }
 
 /** Input to {@link buildPromptEntry}. */
@@ -151,23 +143,22 @@ export function buildResponseEntry(input: BuildResponseEntryInput): ChatLogEntry
 }
 
 /**
- * [DET] Serialises one {@link ChatLogEntry} as a single JSONL line: `JSON.stringify(entry)` plus a
- * trailing `"\n"`. No pretty-printing (would break the one-object-per-line contract) and no key
+ * [DET] Serialises one {@link ChatLogEntry} as a single JSONL line: `JSON.stringify` of the entry with every string value redacted
+ * ({@link redactJson}: keys and structure are untouched, so the line is always valid JSON), plus a trailing `"\n"`. No pretty-printing (would break the one-object-per-line contract) and no key
  * reordering pass (unlike `serialiseHandoffRecord`, this log is never diffed for stability, and
  * `JSON.stringify` on an object literal already preserves insertion order). Implements
  * PHASE_10_SPEC.md §6.8.
  */
 export function serialiseChatLogEntry(entry: ChatLogEntry): string {
-  return JSON.stringify(entry) + "\n";
+  return JSON.stringify(redactJson(entry)) + "\n";
 }
 
 /**
  * [DET] Returns a human-readable warning naming the phase, turn index, role, provider and
- * `entry_kind` when `entry.credential_shaped_content_detected` is `true`, stating that the log was
- * written verbatim and nothing was redacted -- and, when `gitignored === false`, adding explicitly
- * that the override means this content is committable and should be reviewed first. Returns `null`
- * when the flag is `false`. The payload is never altered by this function or any other in this
- * module (PRD §9 FM17 layer 2). Implements PHASE_10_SPEC.md §6.7.
+ * `entry_kind` when `entry.credential_shaped_content_detected` is `true`, stating that the
+ * credential-shaped text was redacted in the log file -- and, when `gitignored === false`, adding that the override means
+ * the (redacted) log is committable and should still be reviewed first. Returns `null` when the
+ * flag is `false`. Implements PHASE_10_SPEC.md §6.7.
  */
 export function credentialWarningFor(entry: ChatLogEntry, gitignored: boolean): string | null {
   if (!entry.credential_shaped_content_detected) {
@@ -175,13 +166,13 @@ export function credentialWarningFor(entry: ChatLogEntry, gitignored: boolean): 
   }
   const base =
     `chat log: credential-shaped content detected in phase ${String(entry.phase)} turn ` +
-    `${String(entry.turn_index)} (${entry.role}/${entry.provider}, ${entry.entry_kind} entry). The log was ` +
-    "written verbatim -- nothing was redacted, masked, or altered.";
+    `${String(entry.turn_index)} (${entry.role}/${entry.provider}, ${entry.entry_kind} entry). The matching text ` +
+    "was replaced with a [redacted:...] marker in the log file.";
   if (!gitignored) {
     return (
       base +
-      " The chat-log ignore has been overridden (chat_log_gitignored: false), so this content is " +
-      "committable -- review it before committing."
+      " The chat-log ignore has been overridden (chat_log_gitignored: false), so this log is " +
+      "committable -- the redaction is pattern-based, so review the log before committing."
     );
   }
   return base;

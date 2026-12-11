@@ -525,11 +525,12 @@ See `docs/osa/ANTIGRAVITY.md` for the status of Antigravity dispatch.
 
 ### Persistent chat log
 
-Every `harnessify run` / `harnessify drive` invocation appends a verbatim log of each prompt and response to
+Every `harnessify run` / `harnessify drive` invocation appends a log of each prompt and response to
 `.osa/chat-log/<id>.jsonl` in the target repo (failed, halted and timed-out turns included), gitignored by
-default via a managed `.gitignore`. Set `"chat_log_gitignored": false` in a `run`/`drive` config to make it trackable --
-but it is a verbatim record of everything the providers emitted and a known credential-leakage channel; Harnessify flags
-credential-shaped content (`sk-`, `ghp_`, `xoxb-`) as a warning only. Read a log before you make it trackable.
+default via a managed `.gitignore`. Secret-shaped text (API keys, tokens, bearer headers, `password=` assignments, private
+keys, connection strings with passwords) is replaced with `[redacted:<reason>]` before it is written, and Harnessify warns when it
+did so. The match is by pattern, so it is not a guarantee: read a log before you set `"chat_log_gitignored": false` in a
+`run`/`drive` config to make it trackable.
 
 ## Documentation
 

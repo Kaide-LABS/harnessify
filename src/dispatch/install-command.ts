@@ -173,8 +173,9 @@ async function outputTailOf(raw: RawInvocationResult, load: LoadRedaction): Prom
   }
   const { redactSecrets, stillHasSecret } = redaction;
   const masked = redactSecrets(raw.stdout + raw.stderr).text;
-  const safe = stillHasSecret(masked) ? WITHHELD : masked;
-  return safe.slice(-INSTALL_OUTPUT_TAIL_CHARS);
+  // The final gate looks at the tail that is kept, not at the whole output (up to 2 MB): `findSecret` is not linear on long runs of `a-a-a-...`, and nothing outside the tail is returned.
+  const tail = masked.slice(-INSTALL_OUTPUT_TAIL_CHARS);
+  return stillHasSecret(tail) ? WITHHELD : tail;
 }
 
 /**

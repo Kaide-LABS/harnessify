@@ -933,6 +933,11 @@
       "seconds": 0.98,
       "reason": "measured"
     },
+    "src/osa/log-redaction.test.ts": {
+      "tier": "fast",
+      "seconds": 0.62,
+      "reason": "measured"
+    },
     "src/osa/measurements-compat.test.ts": {
       "tier": "fast",
       "seconds": 0.39,
@@ -1491,6 +1496,16 @@
     "src/util/process-tree.test.ts": {
       "tier": "fast",
       "seconds": 0.13,
+      "reason": "measured"
+    },
+    "src/util/redact-fixtures.test.ts": {
+      "tier": "fast",
+      "seconds": 0.17,
+      "reason": "measured"
+    },
+    "src/util/redact.test.ts": {
+      "tier": "fast",
+      "seconds": 0.53,
       "reason": "measured"
     },
     "src/util/repo-template.test.ts": {

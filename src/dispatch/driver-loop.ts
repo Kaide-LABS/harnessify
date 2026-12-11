@@ -31,6 +31,7 @@ import type { PhaseSpecCheck } from "./spec-check-types.ts";
 import type { PhaseRiskCheck } from "./risk-check-types.ts";
 import type { DriverDecision, DriverDecisionContext, DriverStepInput } from "./driver-state.ts";
 import { checkDriverStartCoherence, classifyDriverState, decideDriverStep } from "./driver-state.ts";
+import { redactJson } from "../util/redact.ts";
 
 /**
  * Narrows an unknown catch value to a Node.js `ErrnoException` -- the same shape and name
@@ -201,9 +202,9 @@ function buildLogEntry(input: BuildLogEntryInput): DriverLogEntry {
  * parallelism is out of scope entirely (§9). Implements PHASE_6_SPEC.md §6.7, baby_prd.md
  * acceptance criterion 7.
  */
-async function appendDriverLog(logPath: string, entry: DriverLogEntry): Promise<void> {
+export async function appendDriverLog(logPath: string, entry: DriverLogEntry): Promise<void> {
   await mkdir(dirname(logPath), { recursive: true });
-  await appendFile(logPath, JSON.stringify(entry) + "\n", "utf8");
+  await appendFile(logPath, JSON.stringify(redactJson(entry)) + "\n", "utf8");
 }
 
 /**

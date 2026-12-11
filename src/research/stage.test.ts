@@ -237,3 +237,30 @@ test("an item that cannot be completed is reported as not researched; the others
   assert.match(result.reportMd, /## Not researched[\s\S]*node-cli-conventions/);
   assert.ok(result.warnings.some((w) => /node-cli-conventions/.test(w)));
 });
+
+test("REDACTION: a secret in a research item's result or in the prior-art summary is redacted in the results files and in report.md; the files still parse", async () => {
+  const gh = "ghp_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789";
+  const pw = "password=" + "hunter2hunter2";
+  const inner = fakeModel();
+  const taint = (text: string): string => `${text} (page said ${pw} and ${gh})`;
+  const call: TextCall = async (provider, req, purpose) => {
+    const res = await inner.call(provider, req, purpose);
+    if (!res.outcome.ok || res.outcome.text === null) return res;
+    if (purpose.startsWith("research:")) return { ...res, outcome: { ...res.outcome, text: res.outcome.text.replace(/"summary":"([^"]*)"/, (_m, s: string) => `"summary":${JSON.stringify(taint(s))}`) } };
+    if (purpose === "github-lookup-summary") return { ...res, outcome: { ...res.outcome, text: taint(res.outcome.text) } };
+    return res;
+  };
+  const { repoDir } = await run({ call, log: inner.log });
+  const dir = `${repoDir}/runs/33333333-3333-4333-8333-333333333333/research`;
+  const texts: string[] = [await readFile(`${dir}/report.md`, "utf8")];
+  for (const f of await readdir(`${dir}/results`)) {
+    const text = await readFile(`${dir}/results/${f}`, "utf8");
+    assert.doesNotThrow(() => JSON.parse(text), f);
+    texts.push(text);
+  }
+  const all = texts.join("\n");
+  assert.equal(all.includes("hunter2hunter2"), false);
+  assert.equal(all.includes("aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"), false);
+  assert.ok(all.includes("[redacted:"), "the secret was in the data, so a marker is expected");
+  assert.match(texts[0] ?? "", /## Documentation sources[\s\S]*example\.org\/docs-node-js/, "the report's sources are intact");
+});

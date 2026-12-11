@@ -684,3 +684,21 @@ Four settings are on unless set to `false`, one is off unless set to `true`. All
 - **New behaviour**: with `true`, a part's builder prompt also names the line ranges of the other parts' sections (their headings and `Files:` lines stay readable, and so do the shared sections, its own part and the contract). The spec file is not changed: every turn still lists its path and real hash in `artifacts_read`. A spec this cannot read with certainty gets no note. The event `part_spec_focus` records the bytes shown and skipped.
 - **Justification**: estimated under 1% of a builder turn's tokens, so it is off until a measurement says otherwise.
 - **Opt-out**: leave it unset.
+
+## Spec stage: the one re-ask now names the mapping fix and is logged
+
+### A spec reply that is rejected is re-asked once, with a `spec_reasked` event
+
+- **Previous behaviour**: a spec reply that failed a check (for example `context.md does not list these acceptance criteria in its mapping section: AC2, AC3`) was already sent back once with the exact problem. The retry was silent in `events.jsonl`, and its note only said to reply again with all four sections.
+- **New behaviour**: the re-ask logs a `spec_reasked` event with the problem text. When the problem is a missing or unmapped acceptance criterion, the note also says to keep the rest of the reply and complete the mapping section for the ids it names. The code never writes a mapping row itself. The re-ask is a normal text call, so it counts toward `providers.maxRunTokens`. If the second reply is still invalid, the stage fails with the same exit code and message as before. The checks themselves are unchanged.
+- **Justification**: a real run stopped with exit 23 when the retry also left ids unmapped. A shorter, more specific note gives the planner a better chance to fix only the mapping, and the event shows when it happened.
+- **Opt-out**: none. A valid first reply makes no extra call.
+
+## Secrets in logs
+
+### Secret-shaped text is redacted before logs, records and terminal output are written
+
+- **Previous behaviour**: the chat log under `.osa/chat-log/` held every prompt and provider reply verbatim, and only raised a warning for `sk-`, `ghp_` and `xoxb-` prefixes. Events, hand-over records, the suite output log, the step 14 handoff, executor context and summary, the run summary, the research report and results, the application and pre-mortem reports, `mcp-result.json`, `cli-result.json`, the resume state, the spec-swarm notes and the terminal output could all carry a key a model or command printed. Several of these are committed under `runs/`.
+- **New behaviour**: one redactor (`src/util/redact.ts`, the one global memory already used) now runs at each of those writing points and replaces each secret-shaped span with `[redacted:<reason>]`. It covers API keys and tokens of the common providers, bearer and basic credentials, `Authorization` headers, `password=`/`token=`/`secret=` assignments, private key blocks, webhook URLs, cloud account keys and connection strings with passwords. JSON files are redacted value by value, so they stay valid and keep their keys. Commit ids, sha-256 digests, run ids, file paths, token counts and code such as `token: string` are left alone (a bare 40- or 64-digit hex string is kept in logs unless a key word sits just before it). The chat log's `credential_shaped_content_detected` flag and warning now use the same redactor, and the warning says the text was redacted. Not redacted, because the exact text matters: the locked PRD, spec and context files, the plan record and the user's assumption corrections (replayed on a carry-on), the combine record and its sidecar hash, the test command pin, spec-gate and other hash records, git diffs and file contents. The patterns are shared with global memory, so it also rejects the new formats.
+- **Justification**: a secret on disk can be copied, attached to a bug report, committed from `runs/`, or read by a later model turn. Redaction is pattern-based and cannot catch every secret, so the chat log is still not safe to commit unread.
+- **Opt-out**: none.

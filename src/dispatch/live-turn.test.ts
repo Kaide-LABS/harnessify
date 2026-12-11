@@ -139,3 +139,19 @@ test("firstLine keeps only the first non-empty line, short", () => {
   assert.equal(firstLine("\n\nboom: bad\nstack line"), "boom: bad");
   assert.ok(firstLine("x".repeat(500)).length <= 160);
 });
+
+test("a provider event name that carries a secret is redacted in the live file (a second guard behind the summaries)", async () => {
+  const s = await setup();
+  const h = startLiveTurn(s.ctx, { ...INFO, provider: "claude-code" });
+  const gh = "ghp_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789";
+  h.onStdout(J({ type: `password=${"hunter2hunter2"} ${gh}` }));
+  await flush();
+  await flushLiveTurns();
+  const text = await readFile(liveTurnsPath(s.dir, "run-x"), "utf8");
+  assert.equal(text.includes("hunter2hunter2"), false);
+  assert.equal(text.includes("aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"), false);
+  const turns = (JSON.parse(text) as { turns: { turn_id: string; tool_calls: number }[] }).turns;
+  assert.equal(turns[0]?.turn_id, "p1/t0", "the file is still valid JSON with its ids");
+  h.finish();
+  await s.done();
+});
