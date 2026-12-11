@@ -5,7 +5,7 @@
 
 import type { RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
-import { readHandoffRecord, writeHandoffRecord } from "../domain/relay.ts";
+import { readHandoffRecord, redactHandoffText, writeHandoffRecord } from "../domain/relay.ts";
 import { InternalError, IsolationLeakError, MissingHandoffError, RelaySchemaError } from "../domain/errors.ts";
 import type { ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
@@ -365,6 +365,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     await assertNeutralCommits(req.repoDir, reconciled.repo.commits);
   }
 
-  await writeHandoffRecord(path, reconciled);
+  // The agent wrote this record's text; what is kept on disk has secret-shaped text redacted (ids, paths and hashes are untouched).
+  await writeHandoffRecord(path, redactHandoffText(reconciled));
   return { outcome, record: reconciled, chatLogWarnings };
 }

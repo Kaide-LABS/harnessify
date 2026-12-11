@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
+import { readResumeState, writeResumeState } from "./resume-state.ts";
 import { writeSpecGate } from "./spec-gate.ts";
 import {
   mergeAssumptionLists,
@@ -230,4 +231,28 @@ test("readApprovedSpecAssumptions: an old run that saved an empty list and whose
   const read = await readApprovedSpecAssumptions(repoDir, runId, []);
   assert.equal(read.kind, "ok", JSON.stringify(read));
   if (read.kind === "ok") assert.deepEqual([read.value.risky, read.value.items, read.value.safeOrDefaulted], [[], [], 0]);
+});
+
+test("readApprovedSpecAssumptions: a risky item with secret-shaped text still matches after the resume state saved it redacted (a carry-on was refused)", async () => {
+  const item = ["Seed the staging database with ", "pass", "word=", "hunter2hunter2", " from the config"].join("");
+  const spec = `# Phase 1\n\nBuild it.\n\n## Spec assumptions\n\n${INTRO}\n\n- [risky] ${item}\n- [safe] Lines end with a newline.\n`;
+  const { repoDir, runId } = await gatedRepo(spec);
+  await writeResumeState(repoDir, {
+    schema_version: 1,
+    run_id: runId,
+    spec: { specPath: `runs/${runId}/spec/PHASE_1_SPEC.md`, contextPath: `runs/${runId}/spec/context.md`, totalPhases: 1, specAssumptions: [`[risky] ${item}`, "[safe] Lines end with a newline."] },
+    research: { skipped: true, items: 0, docSources: 0, papers: 0, repos: 0, crossChecked: false, degradedCheck: false, flaggedClaims: [], failedItems: [] },
+    architecture: null,
+    implications: null,
+    tldr: ["x"],
+    created_at: new Date().toISOString(),
+  });
+  const saved = (await readResumeState(repoDir, runId))?.spec.specAssumptions ?? [];
+  assert.match(saved[0] ?? "", /\[redacted:/, "the saved copy is redacted");
+  assert.equal(saved[0]?.includes("hunter2"), false);
+  const read = await readApprovedSpecAssumptions(repoDir, runId, saved);
+  assert.equal(read.kind, "ok", JSON.stringify(read));
+  // A saved risky item that is neither in the file nor its redacted form is still refused.
+  const other = await readApprovedSpecAssumptions(repoDir, runId, ["[risky] Something the file never said."]);
+  assert.equal(other.kind, "unreadable");
 });

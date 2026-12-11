@@ -11,6 +11,7 @@ import { writeDurably } from "../dispatch/turn-ledger.ts";
 import { buildWindowsCmdRelaunch, currentRunCancelled, runProcess } from "../util/exec.ts";
 import { testCommandEnv } from "../util/safe-env.ts";
 import { suiteOutputPath, suiteRunsPath } from "../util/paths.ts";
+import { redactText } from "../util/redact.ts";
 import { revParse, uncommittedPaths } from "../verify/git.ts";
 import { SUITE_RESULTS, type SuiteRunResult } from "./suite-results.ts";
 import type { TestCommandPin } from "./test-command.ts";
@@ -224,7 +225,8 @@ export async function ensureSuiteOutputIgnore(outputDir: string): Promise<void> 
 }
 
 function outputTail(raw: RawInvocationResult): string {
-  const bytes = Buffer.from(raw.stdout + raw.stderr, "utf8");
+  // Redacted BEFORE the tail is cut: a key cut in half is too short for any rule to recognise. The failed-test names are read from the raw output, not from this file.
+  const bytes = Buffer.from(redactText(raw.stdout + raw.stderr), "utf8");
   return bytes.subarray(Math.max(0, bytes.length - OUTPUT_TAIL_BYTES)).toString("utf8");
 }
 

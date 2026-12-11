@@ -994,3 +994,37 @@ test("runTurn: a reconcileFrom that is not in HEAD's history is refused before a
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test("runTurn: a secret in the agent's work_done is redacted in the stored record and a secret in its output is redacted in the chat log; the in-memory record is untouched", async () => {
+  const dir = await freshRepo();
+  try {
+    await commitFile(dir, "foo.txt", "v0\n", "initial");
+    const artifacts = await writeLooprArtifacts(dir);
+    const req = baseReq({ repoDir: dir, chatLogId: "redact-run" });
+    const path = handoffPath(dir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
+    const gh = "ghp_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789";
+    const pw = "password=" + "hunter2hunter2";
+    const fakeRunProcess: typeof runProcess = async () => {
+      await commitFile(dir, "foo.txt", "v1\n", "agent's turn");
+      const draft = draftFor(req, { branch: "main", head_before: "1".repeat(40), head_after: "2".repeat(40), commits: ["2".repeat(40)] }, { artifactsRead: [artifacts.babyPrd, artifacts.context, artifacts.spec] });
+      await writeHandoffRecord(path, { ...draft, work_done: `Done. It needed ${pw}.`, next_steps: [`Rotate ${gh}`] });
+      return { exitCode: 0, signal: null, stdout: `the agent printed ${gh}`, stderr: "", durationMs: 1, timedOut: false };
+    };
+    const result = await runTurn(req, { adapter: new FakeAdapter(), runProcessFn: fakeRunProcess });
+    assert.equal(result.outcome.ok, true);
+    assert.equal(result.record?.work_done.includes("hunter2hunter2"), true, "the record the run goes on with is the real one");
+    const stored = await readFile(path, "utf8");
+    assert.equal(stored.includes("hunter2hunter2"), false);
+    assert.equal(stored.includes("aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"), false);
+    const parsed = JSON.parse(stored) as { run_id: string; repo: { head_after: string }; work_done: string };
+    assert.equal(parsed.run_id, req.runId);
+    assert.equal(parsed.repo.head_after, result.record?.repo.head_after, "the commit id is as recorded");
+    assert.match(parsed.work_done, /^Done\. It needed /);
+    const log = await readFile(chatLogPath(dir, "redact-run"), "utf8");
+    assert.equal(log.includes("aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"), false);
+    assert.ok(log.includes("[redacted:"));
+    assert.ok(result.chatLogWarnings.some((w) => /redacted/.test(w)));
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

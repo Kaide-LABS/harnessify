@@ -100,3 +100,11 @@ test("DOCUMENTED LIMITS: obfuscated secrets are NOT caught by a pattern filter (
   process.stdout.write(`[secrets-corpus] documented limits -- obfuscations that still evade the filter: ${evaded.map(([n]) => n).filter((n) => !caught.includes(n)).join(" | ")}\n`);
   assert.ok(evaded.length - caught.length >= 3, "if the filter learns to catch these, update the report's limits section and this test");
 });
+
+test("an Authorization line whose value is only lowercase words and hyphens is prose, not a header (it was newly rejected); a real token value still is", () => {
+  for (const fact of ["Endpoint requires authorization: admin-role-required", "authorization: the-user-must-be-authenticated-first", "x-authorization: not-yet-defined-in-config"]) {
+    assert.equal(findSecret(fact), null, fact);
+  }
+  assert.equal(findSecret("Authorization: " + ["abcd1234", "efgh5678", "ijkl"].join("")), "an Authorization header");
+  assert.equal(findSecret("Authorization: " + ["Token ", "abcdefgh", "ijklmnop", "qr/st="].join("")), "an Authorization header");
+});

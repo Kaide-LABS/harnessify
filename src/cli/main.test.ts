@@ -311,3 +311,22 @@ test("the one-shot flags: --accept-risky needs --yes, and --from-spec is refused
   assert.match(help.stdout, /--yes \[--accept-risky\]/);
   assert.doesNotMatch(help.stdout, /--from-spec/);
 });
+
+test("an error message that carries a secret is redacted before it reaches stderr, and the exit code and the rest of the message are unchanged", async () => {
+  const gh = "ghp_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789";
+  const { exitCode, stderr } = await runMain([`bogus-${gh}`]);
+  assert.equal(exitCode, 2);
+  assert.match(stderr, /^Unknown command: /);
+  assert.equal(stderr.includes("aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"), false);
+  assert.ok(stderr.includes("[redacted:"));
+});
+
+test("doctor's boundary excerpt keeps its old marker for sk-/ghp_/xoxb- tokens, also redacts the other secret shapes, and stays within 200 characters", async () => {
+  const { redactExcerpt } = await import("./doctor.ts");
+  const out = redactExcerpt("const k = 'sk-" + "abcdefghijklmnop'; const db = 'postgres://" + "admin:S3cr3tPass" + "@db.internal/app'; password=" + "hunter2hunter2");
+  assert.ok(out.includes("***REDACTED***"));
+  assert.equal(out.includes("S3cr3tPass"), false);
+  assert.equal(out.includes("hunter2hunter2"), false);
+  assert.ok(redactExcerpt("x".repeat(500)).length <= 200);
+  assert.equal(redactExcerpt("import { a } from './b.ts'; // commit 4b8f0c2d9e7a1b3c5d6e7f8091a2b3c4d5e6f708"), "import { a } from './b.ts'; // commit 4b8f0c2d9e7a1b3c5d6e7f8091a2b3c4d5e6f708");
+});

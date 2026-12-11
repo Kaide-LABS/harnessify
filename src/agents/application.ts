@@ -21,6 +21,7 @@ import type { EventSink } from "../osa/events.ts";
 import { extractJsonObject } from "../osa/intake.ts";
 import { runProcess } from "../util/exec.ts";
 import { repoRelToAbs } from "../util/paths.ts";
+import { redactJson, redactText } from "../util/redact.ts";
 
 /** One acceptance criterion to exercise. `AC<n>` come from the locked PRD, `S<n>` from the spec's implications. */
 export interface Criterion {
@@ -270,7 +271,7 @@ export function applicationNotes(v: ApplicationVerdict): string[] {
 export async function writeApplicationReport(repoDir: string, runId: string, v: ApplicationVerdict): Promise<string> {
   const rel = `runs/${runId}/application`;
   await mkdir(repoRelToAbs(repoDir, rel), { recursive: true });
-  await writeFile(repoRelToAbs(repoDir, `${rel}/evidence.json`), JSON.stringify(v, null, 2) + "\n", "utf8");
+  await writeFile(repoRelToAbs(repoDir, `${rel}/evidence.json`), JSON.stringify(redactJson(v), null, 2) + "\n", "utf8");
   const md = [
     "# Application check",
     "",
@@ -279,6 +280,6 @@ export async function writeApplicationReport(repoDir: string, runId: string, v: 
     ...v.results.flatMap((r) => [`## ${r.id}: ${r.text}`, `Status: **${r.status}**${r.reason !== null ? ` (${r.reason})` : ""}`, "", r.summary, "", ...r.evidence.map((e) => `- \`${e.command}\`${e.exit_code !== undefined && e.exit_code !== null ? ` (exit ${String(e.exit_code)})` : ""}\n\n  \`\`\`\n  ${e.output_excerpt.split("\n").join("\n  ")}\n  \`\`\``), ""]),
     ...(v.notes !== "" ? ["## Notes", "", v.notes, ""] : []),
   ].join("\n");
-  await writeFile(repoRelToAbs(repoDir, `${rel}/report.md`), md, "utf8");
+  await writeFile(repoRelToAbs(repoDir, `${rel}/report.md`), redactText(md), "utf8");
   return rel;
 }

@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { repoRelToAbs } from "../util/paths.ts";
+import { redactText } from "../util/redact.ts";
 import { FROM_SPEC_DISPLAY } from "./assumptions.ts";
 import { SpecGateRecord, specGateRecordPath } from "./spec-gate.ts";
 
@@ -277,7 +278,9 @@ export async function readApprovedSpecAssumptions(repoDir: string, runId: string
     for (const s of saved) {
       const a = splitAssumption(s);
       if (!isRisky(a)) continue;
-      if (!risky.includes(a.text)) {
+      // The saved list is written to resume-state.json with secret-shaped text redacted (the spec file keeps its own text, which the gate hashed), so a saved item matches
+      // a spec item either as it is or as the same redactor would write it.
+      if (!risky.includes(a.text) && !risky.some((r) => redactText(r) === a.text)) {
         return { kind: "unreadable", reason: `the approved spec file ${entry.path} no longer lists the risky assumption "${a.text}" that the run saved, so its list cannot be trusted` };
       }
     }

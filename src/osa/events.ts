@@ -6,6 +6,7 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { osaDir } from "../util/paths.ts";
+import { redactJson } from "../util/redact.ts";
 
 /** The stable event names. The directive's required set first, then the pipeline's own additions. */
 export const OSA_EVENT_NAMES = [
@@ -141,7 +142,8 @@ export class FileEventSink implements EventSink {
   }
 
   async emit(event: OsaEventName, data: Readonly<Record<string, unknown>> = {}): Promise<void> {
-    const line: OsaEvent = { schema_version: 1, at: new Date().toISOString(), run_id: this.runId, event, data };
+    // Secret-shaped text in an event (an error message, a reason, a claim) is redacted before it is written; the keys and the shape are kept.
+    const line: OsaEvent = { schema_version: 1, at: new Date().toISOString(), run_id: this.runId, event, data: redactJson(data) };
     try {
       await mkdir(dirname(this.path), { recursive: true });
       await appendFile(this.path, JSON.stringify(line) + "\n", "utf8");

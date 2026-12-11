@@ -15,6 +15,7 @@ import { LineSplitter, applyLiveEvent, liveParserFor, newCounters } from "../ada
 import type { ProviderId } from "../domain/run.ts";
 import type { EventSink, OsaEventName } from "../osa/events.ts";
 import { osaDir } from "../util/paths.ts";
+import { redactJson } from "../util/redact.ts";
 
 /** The file of the running turns of one OSA run, inside its run folder. */
 export const LIVE_TURNS_FILE = "live-turns.json";
@@ -86,7 +87,8 @@ interface Registry {
 const registries = new Map<string, Registry>();
 
 async function writeRegistry(reg: Registry): Promise<void> {
-  const body = JSON.stringify({ schema_version: 1, updated_at: new Date().toISOString(), turns: [...reg.turns.values()] });
+  // The record is built from counters and short summaries; redaction here is a second guard in case a summary ever carries provider text.
+  const body = JSON.stringify(redactJson({ schema_version: 1, updated_at: new Date().toISOString(), turns: [...reg.turns.values()] }));
   try {
     await mkdir(dirname(reg.path), { recursive: true });
     const tmp = `${reg.path}.${String(process.pid)}.tmp`;

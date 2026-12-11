@@ -334,3 +334,21 @@ for (const declared of [false, true]) {
     assert.equal(plan.parallel, declared, plan.parallel ? "" : plan.reason);
   });
 }
+
+test("REDACTION: a secret in a critic's finding is redacted in the committed spec-swarm notes (they still parse); the run goes on", async () => {
+  const pw = "password=" + "hunter2hunter2";
+  const repoDir = await tempGitRepo();
+  const finding = JSON.stringify({ findings: [{ kind: "missing", requirement: "Count words", detail: `The request quoted ${pw}, which the spec does not handle.` }] });
+  const model = swarmModel({ fidelity: finding });
+  const report = await runOsaCommand({ prompt: PROMPT, files: [], repoDir, yes: true, json: false, build: false }, deps({ config: poolConfig(), textCall: model.call, events: new MemoryEventSink(RUN_ID) }));
+  assert.equal(report.ok, true, report.problems.join(" | "));
+  const notes = `${repoDir}/runs/${RUN_ID}/spec-swarm`;
+  let sawMarker = false;
+  for (const f of ["fidelity.json", "architecture.json", "implication.json", "merge.json", "fidelity-dispositions.json"]) {
+    const text = await readFile(`${notes}/${f}`, "utf8");
+    assert.doesNotThrow(() => JSON.parse(text), f);
+    assert.equal(text.includes("hunter2hunter2"), false, `${f} holds the secret`);
+    if (text.includes("[redacted:")) sawMarker = true;
+  }
+  assert.ok(sawMarker, "the finding was written with a marker where the secret was");
+});

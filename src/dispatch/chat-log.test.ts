@@ -83,7 +83,7 @@ function fakeOutcome(overrides: Partial<TurnOutcome> = {}): TurnOutcome {
 
 test("detectCredentialShapedContent detects sk-, ghp_, xoxb- prefixed tokens", () => {
   assert.equal(detectCredentialShapedContent(["contains sk-AAAABBBBCCCC1234 here"]), true);
-  assert.equal(detectCredentialShapedContent(["contains ghp_AAAABBBBCCCC1234 here"]), true);
+  assert.equal(detectCredentialShapedContent(["contains ghp_" + "AAAABBBBCCCC1234AAAA here"]), true);
   assert.equal(detectCredentialShapedContent(["contains xoxb-AAAABBBBCCCC1234 here"]), true);
 });
 
@@ -312,4 +312,64 @@ test("ensureChatLogGitignore(dir, false) leaves a pre-existing non-matching file
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+// ---- redaction: the log file is written with secret-shaped text replaced (src/util/redact.ts) ----
+
+test("appendChatLogEntry writes the prompt, stdout, stderr and failure message with secrets redacted; every line is valid JSON and ids, commit ids and paths are kept", async () => {
+  const dir = await mktempDir();
+  try {
+    const path = chatLogPath(dir, "run-redact");
+    const sha = "4b8f0c2d9e7a1b3c5d6e7f8091a2b3c4d5e6f708";
+    const gh = "ghp_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789";
+    const key = "-----BEGIN RSA " + "PRIVATE KEY-----\nMIIEowIBAAKCAQEAfakefakefakefake\n-----END RSA " + "PRIVATE KEY-----";
+    const pw = "password=" + "hunter2hunter2";
+    const req = baseReq({ prompt: `Use ${gh} to fetch commit ${sha} in src/dispatch/chat-log.ts\n${pw}` });
+    const promptEntry = buildPromptEntry({ req });
+    const raw = fakeRaw({ stdout: `reply\n${key}\nrun ${req.runId}`, stderr: `fatal: bad token Bearer ${"abcdEFGH1234ijklMNOP5678qrstUVWX"}`, exitCode: 1 });
+    const responseEntry = buildResponseEntry({ req, raw, outcome: fakeOutcome({ ok: false, failure: new Error(`provider failed: ${pw}`) as never }) });
+    assert.equal(promptEntry.credential_shaped_content_detected, true);
+    assert.equal(responseEntry.credential_shaped_content_detected, true);
+    assert.equal(await appendChatLogEntry(path, promptEntry), null);
+    assert.equal(await appendChatLogEntry(path, responseEntry), null);
+    const content = await readFile(path, "utf8");
+    for (const secret of ["aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789", "MIIEowIBAAKCAQEA", "hunter2hunter2", "abcdEFGH1234ijklMNOP5678qrstUVWX"]) {
+      assert.equal(content.includes(secret), false, `${secret} was written to the log`);
+    }
+    const lines = content.split("\n").filter((l) => l.length > 0);
+    assert.equal(lines.length, 2, "one line per entry");
+    const p = JSON.parse(lines[0] as string) as ChatLogEntryShape;
+    const r = JSON.parse(lines[1] as string) as ChatLogEntryShape;
+    assert.match(p.transcript.prompt ?? "", /^Use \[redacted:/);
+    assert.ok((p.transcript.prompt ?? "").includes(`commit ${sha} in src/dispatch/chat-log.ts`));
+    assert.equal(p.run_id, req.runId);
+    assert.equal(r.outcome?.exit_code, 1);
+    assert.match(r.outcome?.failure_message ?? "", /^provider failed: /);
+    assert.ok((r.transcript.stdout ?? "").includes(`run ${req.runId}`));
+    assert.ok((r.transcript.stdout ?? "").includes("[redacted:a private key block]"));
+    assert.equal(promptEntry.transcript.prompt?.includes(gh), true, "the in-memory entry is not altered, only what is written");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+interface ChatLogEntryShape {
+  readonly run_id: string;
+  readonly transcript: { readonly prompt: string | null; readonly stdout: string | null; readonly stderr: string | null };
+  readonly outcome: { readonly exit_code: number | null; readonly failure_message: string | null } | null;
+}
+
+test("a log entry with nothing secret-shaped is written byte-for-byte as before (commit ids, run ids, paths, code)", () => {
+  const text = "Fixed src/a.ts in commit 4b8f0c2d9e7a1b3c5d6e7f8091a2b3c4d5e6f708\nfunction f(token: string, password: string): void {}\ntokens: 4096";
+  const entry = buildResponseEntry({ req: baseReq(), raw: fakeRaw({ stdout: text, stderr: "" }), outcome: fakeOutcome() });
+  assert.equal(serialiseChatLogEntry(entry), JSON.stringify(entry) + "\n");
+  assert.equal(entry.credential_shaped_content_detected, false);
+});
+
+test("the credential warning says the text was redacted, not written verbatim", () => {
+  const entry = buildPromptEntry({ req: baseReq({ prompt: "password=" + "hunter2hunter2" }) });
+  const warning = credentialWarningFor(entry, true) ?? "";
+  assert.match(warning, /redacted/);
+  assert.doesNotMatch(warning, /verbatim|nothing was redacted/);
+  assert.match(credentialWarningFor(entry, false) ?? "", /committable/);
 });
