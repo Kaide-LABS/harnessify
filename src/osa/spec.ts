@@ -12,6 +12,7 @@ import { StageError } from "../domain/errors.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
 import { checkCoverage, contextListedIds, criterionIds, type CoverageResult } from "./criteria-map.ts";
 import { plannerSeatOf } from "./seats.ts";
+import type { Seat } from "../domain/independence.ts";
 import type { TextCall } from "../ports/text-provider.ts";
 import type { DocsReport } from "../research/docs.ts";
 import { repoRelToAbs } from "../util/paths.ts";
@@ -49,6 +50,8 @@ export interface SpecStageInput {
   readonly maxPhases?: number;
   /** How many builder turns and parts the build will run for the phase. Absent = two parts, no `Files:` requirement. Never inferred from `maxPhases`. */
   readonly shape?: PhaseShape;
+  /** The seat of the author. Absent = the planner's seat (`plannerSeatOf`), as always. Set only by the spec discussion, whose writer may sit elsewhere. */
+  readonly seat?: Seat;
   readonly config: OsaConfig;
   readonly textCall: TextCall;
   readonly events: EventSink;
@@ -73,7 +76,8 @@ export interface ParsedSpecReply {
   readonly specMd: string;
 }
 
-const MARKERS = ["TOTAL_PHASES", "SPEC_ASSUMPTIONS", "CONTEXT.MD", "PHASE_1_SPEC.MD"] as const;
+/** The section markers of the author's reply. A `=== NAME ===` line with any other name is not a section (see `parseSpecReply`). */
+export const MARKERS = ["TOTAL_PHASES", "SPEC_ASSUMPTIONS", "CONTEXT.MD", "PHASE_1_SPEC.MD"] as const;
 
 /** Directory (repo-relative) holding a run's spec artifacts. */
 export function specDirRel(runId: string): string {
@@ -360,6 +364,11 @@ export async function validateSpecReply(text: string, input: Pick<SpecStageInput
   return parsed;
 }
 
+/** The seat the author's calls run on: the input's own, else the planner's. */
+function authorSeat(input: Pick<SpecStageInput, "seat" | "config">): Seat {
+  return input.seat ?? plannerSeatOf(input.config);
+}
+
 /**
  * With parallel parts on, a spec whose declaration was refused for a reason the author can fix (see `fixableDeclarationProblem`) is sent back ONCE with the
  * exact reason, like the shape retry of a light run; the corrected reply replaces the draft only if it passes every check the draft passed. When the
@@ -371,14 +380,14 @@ async function reaskDeclaration(input: SpecStageInput, draft: ParsedSpecReply): 
   if (problem === null) return draft;
   await input.events.emit("spec_declaration_reasked", { problem });
   const call = await input.textCall(
-    plannerSeatOf(input.config).provider,
+    authorSeat(input).provider,
     {
       prompt: `${buildSpecPrompt(input)}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\nThe parts cannot be built at the same time: ${problem}\nFix only the parts' 'Files:' declaration (or its reason), or add the missing contract section, keep everything else as it was, and reply again with all four sections exactly as specified.`,
       cwd: input.repoDir,
       timeoutMs: input.config.providers.textTimeoutMs,
       tier: "research-grade",
       webSearch: false,
-      modelOverride: plannerSeatOf(input.config).model,
+      modelOverride: authorSeat(input).model,
     },
     "spec",
   );
@@ -409,14 +418,14 @@ export async function runSpecStage(input: SpecStageInput): Promise<SpecStageResu
     if (attempt === 2 && note !== null) await input.events.emit("spec_reasked", { problem: note, attempt });
     const base = buildSpecPrompt(input);
     const call = await input.textCall(
-      plannerSeatOf(input.config).provider,
+      authorSeat(input).provider,
       {
         prompt: note === null ? base : `${base}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\n${note}${noteHint}\nReply again with all four sections exactly as specified.`,
         cwd: input.repoDir,
         timeoutMs: input.config.providers.textTimeoutMs,
         tier: "research-grade",
         webSearch: false,
-        modelOverride: plannerSeatOf(input.config).model,
+        modelOverride: authorSeat(input).model,
       },
       "spec",
     );

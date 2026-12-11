@@ -1148,6 +1148,41 @@
       "seconds": 0.82,
       "reason": "measured"
     },
+    "src/osa/spec-discussion-config.test.ts": {
+      "tier": "fast",
+      "seconds": 0.57,
+      "reason": "measured"
+    },
+    "src/osa/spec-discussion-fixtures.test.ts": {
+      "tier": "fast",
+      "seconds": 0.7,
+      "reason": "measured"
+    },
+    "src/osa/spec-discussion-pipeline.test.ts": {
+      "tier": "fast",
+      "seconds": 3.31,
+      "reason": "measured"
+    },
+    "src/osa/spec-discussion-rules.test.ts": {
+      "tier": "fast",
+      "seconds": 0.84,
+      "reason": "measured"
+    },
+    "src/osa/spec-discussion-schemas.test.ts": {
+      "tier": "fast",
+      "seconds": 0.72,
+      "reason": "measured"
+    },
+    "src/osa/spec-discussion-status.test.ts": {
+      "tier": "fast",
+      "seconds": 0.78,
+      "reason": "measured"
+    },
+    "src/osa/spec-discussion.test.ts": {
+      "tier": "fast",
+      "seconds": 3.4,
+      "reason": "measured"
+    },
     "src/osa/spec-gate.test.ts": {
       "tier": "fast",
       "seconds": 0.43,
