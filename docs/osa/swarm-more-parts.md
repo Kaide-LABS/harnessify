@@ -158,3 +158,59 @@ All in `.osa/runs/<run>/events.jsonl`:
 | Is the slowest part the problem? | `parts_balance`: per part lines, wall, setup and reviewer ms; `lines_ratio`, `wall_ratio`, `imbalance_ms` |
 | What does a part's cold start cost? | `part_setup`: `worktree_ms`, `install` (`ran` / `copied` / `fallback` / `none`), `install_ms`, `setup_ms`; `install_step` as before |
 | Do spec excerpts matter? | `part_spec_focus`: `spec_bytes`, `shown_bytes`, `skipped_parts` |
+
+## 7. The hand-over note in code (`feat/code-handover`): paper analysis, written before the code
+
+Nothing here was run with a real provider. A benchmark of the swarm on a larger task gave a parallel build time of 79.5% of the sequential one (target 75% or less). With the default `seamCheck: "deterministic"`, the cheap seam checks are made in code, but after them a narrow model turn still runs to write the next phase's spec (or `BUILD_COMPLETE.md` in the last phase) and the turn's hand-over record, and everything waits for it. This section sorts what that turn writes into what code can state and what needs a model, and estimates the seconds.
+
+### 7.1 What the narrow turn writes today
+
+Source: `buildReviewerPrompt` with `seamCheck.verified` (`src/dispatch/prompt.ts`), `runTurn` (`src/dispatch/turn.ts`), `reconcileHandoffRecord` (`src/dispatch/record.ts`).
+
+| Item | Who decides it today | Sort |
+|---|---|---|
+| `run_id`, `phase`, `turn_index`, `role` | replaced by Harnessify from the turn request (`groundTurnIdentity`) | (a) facts |
+| `repo` (branch, `head_before`, `head_after`, `commits`) | replaced from git (`reconcileHandoffRecord`) | (a) |
+| `spec_ref` | replaced with the hash Harnessify took | (a) |
+| `artifacts_read` | the model lists paths; Harnessify re-hashes them at `head_before` and drops any path that does not exist there. Every turn must list `baby_prd.md`, `context.md` and the spec (`assertLooprArtifactsReferenced`), and the next turn's check C5 needs every path the combine record wrote, with its hash | (a): the paths are the three required ones plus the combine record's files |
+| `artifacts_written` | the model lists paths; hashes are re-made from disk. The next artifact must be in it (`assertNextPhaseSpecProduced`) | (a): the paths the turn changed, from git |
+| `provider`, `model_tier`, `started_at`, `completed_at` | copied by the model from the prompt or its clock | (a): the seat's provider and tier, and the turn's own clock |
+| `status`, `halt` | the model; here always `completed` and `null` (the narrowed turn is told it is not a review and cannot block on code) | (a): `completed` is provable when the facts below hold and the artifact is committed |
+| `work_done` (up to 4000 characters) | the model, told to say that Harnessify did the seam check and that it changed no code | (a): built from the files changed per part, the commits, the part reviewers' outcomes, the seam check results, the suite status, and the parts' own recorded notes. No sentence of it needs judgment |
+| `next_steps`, `open_questions` | the model | (a): the parts' own recorded `next_steps` and `open_questions` and the part reviewers' open findings, merged, de-duplicated, clipped |
+| The commit of the artifact | the model runs `git add` and `git commit` with a neutral message (Harnessify's leftover capture commits it if the model does not) | (a): a Harnessify commit with a fixed neutral message |
+| The next phase's spec, `PHASE_<N+1>_SPEC.md` (non-final phase) | the model: behaviour, interfaces, constraints, edge cases, tests, the acceptance-criteria mapping, the part split and `Files:` lines, the contract between parts | (b) judgment. Nothing in the repository writes it earlier: `assertNextPhaseSpecProduced` requires the file to be touched by this turn's own commits, so a spec that existed beforehand is refused |
+| `BUILD_COMPLETE.md` (final phase): "this build's completion record" | the model | (a) as a record of facts: what was built per part, the files and commits, the checks made, what the parts left open. The marker's job is its existence (the driver reads only that); the summary for the user is made by step 14 and the summary stage, not by this turn |
+
+Nothing else is written. The turn also costs a cold provider session, the reading of the spec, the baby PRD, the context file and the combine record, and a prompt of the protocol text (the 18 record fields and the commit rules).
+
+Result of the sort:
+
+- Non-final phase: (a) is the whole record and the commit; (b) is the next spec only. The model turn stays, but it no longer writes, validates or repairs a record, reads no protocol text about one, and is told what Harnessify already wrote.
+- Final phase: everything is (a). There is no (b), so the turn is not run. The fallback is the turn as it is today.
+- A model-written record is never "better" than the facts: its narrative is a restatement of what the turn did, which for this turn is a file write and a commit.
+
+### 7.2 Estimated seconds
+
+Assumptions (the repository holds no run record, so these are from section 6.0, not measured): a model turn that writes about 15 KB of spec, N_n = 90 to 240 s in total (cold session, reading, writing, committing); of that, the record, its protocol text, and the commit cost 15 to 30 s (2 to 3 KB of JSON in 18 fields, one tool call each for the write and the commit, and the reading of about 4 KB of protocol text). A last-phase turn that writes a short completion record: N_f = 45 to 90 s. A rejected record gets one repair re-ask, which is a whole second turn: assumed in 2 to 5% of turns (the code carries four fixes for live-run record faults), so about 2 to 8 s expected per turn. Suite S = 20 to 90 s, as in 6.0.
+
+| Change | Without `tailOverlap` (no test command, or off) | With `tailOverlap` (the default when a test command is pinned) |
+|---|---|---|
+| Record and commit in code, non-final phase | saves 15 to 30 s plus about 5 s expected repair, so 20 to 35 s per phase | the tail is max(S, N). N_n is above S in most of the range, so the same 20 to 35 s, less when S is the larger (then 0) |
+| Turn dropped, final phase | saves N_f: 45 to 90 s | saves max(0, N_f - S) plus about 2 s of code time: 0 to 70 s. At the middle of both ranges (N_f 65 s, S 55 s) it is about 8 s; with a 20 s suite it is about 45 s |
+| Code time that is added | facts from git: about 8 `git` calls and a few file reads, 0.1 to 1 s; the commit about 0.1 s; measured in the new event | the same |
+
+What it can reach. For a build of P phases, the saving is about (P - 1) x a + b, with a = 20 to 35 s and b as in the table. To go from 79.5% to 75% the parallel build must be 4.5 points of the sequential time shorter: 54 s when the sequential build takes 20 minutes, 108 s when it takes 40. Worked for P = 3 with a = 27 and b = 8 to 45: 62 to 99 s. That is 5.2 to 8.3 points on a 20-minute sequential build (the target is reached) and 2.6 to 4.1 points on a 40-minute one (it is not). So the estimate is that this change alone gets a small build to the target and only part of the way for a large one, and that it counts only the part of the turn that is not already hidden behind the suite. The numbers that decide it (the sequential time, P, and S against N) are not in the repository; the benchmark events in 7.5 give them.
+
+What it cannot do: the next spec is still a model turn in every phase but the last, so the tail of a non-final phase stays N_n minus about a quarter. Writing the next spec while the parts are still being built is the larger saving (up to N_n minus S per phase) but it reads a spec before the code it follows exists, and it is not done here; see 7.6.
+
+### 7.3 Rules the code follows
+
+- Code states only what it can prove from git, the ledger or the part records. It does not infer. A fact it cannot establish makes it fall back to the model turn exactly as it is today, with the event `handover_fallback` and the reason.
+- Every check stays: the record is validated by the same schema (R1 to R3), reconciled against git, checked for the three required reads and the next artifact (`assertLooprArtifactsReferenced`, `assertNextPhaseSpecProduced`), the commits for neutrality (`assertNeutralCommits`), and continued from the combine record (`verifyContinuation`, C1 to C5). The code path goes through `runTurn`'s own steps for all of that. Only the spawn and the reading of the draft are replaced.
+- Text from commit messages and part notes is data. It is cut to one line, stripped of control characters, redacted, clipped, and only then joined. The joined text is redacted again by the same `redactHandoffText` that every record goes through.
+- `build.parallel.handover: "model"` gives today's turn: the same prompt, the same record, no new check and no new step. A test compares it with the recorded text of today's prompt and record.
+
+### 7.4 Where it runs
+
+The facts are read in `runParallelPhase` right after the seam checks pass, before the review is started. If the phase is the last: the review is run with a plan for no model turn (`handover.mode "code"`), and the run loop writes the artifact, commits it, and takes the rest through `runTurn`. If not: the review is run with the plan for a smaller turn (`handover.mode "record"`): the provider is asked to write the next spec only, and `runTurn` builds the record from the facts when the provider's process has ended. The suite beside the turn (`tailOverlap`) is started and applied exactly as before.
