@@ -9,6 +9,7 @@ import { oneLine, splitAssumption, standardAssumption } from "./spec-risky.ts";
 import {
   MIN_EVIDENCE_CHARS,
   POINTS,
+  UNSAFE_FILE_ENTRY,
   RISK_CLASSES,
   type AnswerKind,
   type ContractItem,
@@ -166,7 +167,10 @@ function declaredSpec(files: { readonly A: readonly string[]; readonly B: readon
 
 /** Whether a P1 proposal gives a split that planPartSplit accepts for parts built at the same time. Pure. */
 export function splitIsAccepted(p: Proposal): boolean {
-  return p.files !== undefined && planPartSplit(declaredSpec(p.files)).parallel;
+  if (p.files === undefined) return false;
+  // An entry with a line break or a separator would be read as more than the one path it is (a second line is ignored by the reader, so an overlap could hide in it).
+  if ([...p.files.A, ...p.files.B].some((f) => UNSAFE_FILE_ENTRY.test(f))) return false;
+  return planPartSplit(declaredSpec(p.files)).parallel;
 }
 
 /**

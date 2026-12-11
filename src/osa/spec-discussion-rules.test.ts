@@ -30,7 +30,7 @@ import {
   type AttackRecord,
   type DebaterBoard,
 } from "./spec-discussion-rules.ts";
-import { BrainstormSchema, DefendSchema, type Proposal } from "./spec-discussion-schemas.ts";
+import { BrainstormSchema, DefendSchema, ProposalSchema, type Proposal } from "./spec-discussion-schemas.ts";
 import { brainstormJson, type PlanOptions } from "./spec-discussion-fixtures.test.ts";
 
 function board(debater: number, plan: PlanOptions = {}): DebaterBoard {
@@ -339,4 +339,19 @@ test("seats: the pool in order, used again from the start when there are more de
   const explicit = chooseDebaterSeats({ count: 2, explicit: [{ provider: "codex-cli", model: "m" }, { provider: "kiro-cli", model: null }], pool, allowSingleProvider: false });
   assert.deepEqual(explicit.seats.map((s) => s.provider), ["codex-cli", "kiro-cli"]);
   assert.match(chooseDebaterSeats({ count: 2, pool: [], allowSingleProvider: true }).refusal ?? "", /no seat/);
+});
+
+test("a file entry with a line break, comma or semicolon is not one path: the schema refuses it and a split built from it is never accepted, so it cannot hide an overlap and beat a not-independent claim", () => {
+  const p1 = (files: { A: string[]; B: string[] }): unknown => ({ ...(JSON.parse(brainstormJson()) as { proposals: object[] }).proposals[0], files });
+  const hidden = { A: ["src/a.js\nsrc/b.js"], B: ["src/b.js"] };
+  assert.equal(ProposalSchema.safeParse(p1(hidden)).success, false, "refused by the schema");
+  for (const bad of ["src/a.js\nsrc/b.js", "src/a.js, src/b.js", "src/a.js;src/b.js", "src/a.js\u2028src/b.js", "src/a.js\tx"]) {
+    assert.equal(ProposalSchema.safeParse(p1({ A: [bad], B: ["src/z.js"] })).success, false, JSON.stringify(bad));
+  }
+  // The same hidden overlap handed straight to the rule (a file written by an older run) is still not an accepted split.
+  const forged = { ...board(1).proposals.P1, files: hidden } as Proposal;
+  assert.equal(splitIsAccepted(forged), false);
+  assert.equal(splitIsAccepted(board(1).proposals.P1), true, "an honest split is accepted");
+  const settled = settlePoint("P1", [board(0, { notIndependent: true }), { ...board(1), proposals: { ...board(1).proposals, P1: forged } }], []);
+  assert.equal(settled.notIndependent?.by, 0, "not independent stands");
 });

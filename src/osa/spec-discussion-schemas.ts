@@ -25,6 +25,10 @@ export type DebatePart = z.infer<typeof PartLetter2>;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
+/** One path of a `Files:` line. It is joined into a `Files:` line that code and the writer read, so it must be one entry on one line: no line break or other control character, no comma or semicolon (those separate entries). */
+export const UNSAFE_FILE_ENTRY = /[\p{Cc}\u2028\u2029,;]/u;
+const filePath = z.string().trim().min(1).max(200).refine((f) => !UNSAFE_FILE_ENTRY.test(f), { message: "a file path is one entry on one line: no line break, comma or semicolon in it" });
+
 /** One shared item: a name, its shape, which part provides it and which part uses it. */
 export const ContractItemSchema = z
   .strictObject({
@@ -55,7 +59,7 @@ export const ProposalSchema = z
     /** The sharpest way it could fail. */
     risk: text(300),
     parts: PerPart(600).optional(),
-    files: z.strictObject({ A: z.array(text(200)).min(1).max(20), B: z.array(text(200)).min(1).max(20) }).optional(),
+    files: z.strictObject({ A: z.array(filePath).min(1).max(20), B: z.array(filePath).min(1).max(20) }).optional(),
     notIndependent: z.strictObject({ reason: text(300) }).optional(),
     contract: z.array(ContractItemSchema).max(30).optional(),
     tests: PerPart(600).optional(),

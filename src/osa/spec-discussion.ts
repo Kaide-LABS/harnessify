@@ -22,6 +22,7 @@ import { repoRelToAbs } from "../util/paths.ts";
 import { redactJson, redactText } from "../util/redact.ts";
 import { readFile, writeFile } from "node:fs/promises";
 import { plannerSeatOf, seatKey } from "./seats.ts";
+import { findSpecDirectives } from "./untrusted.ts";
 import { MARKERS, appendSpecAssumptions, runSpecStage } from "./spec.ts";
 import type { SpecStageInput, SpecStageResult } from "./spec.ts";
 import type { SwarmScheduler } from "./spec-swarm.ts";
@@ -242,6 +243,8 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
         timer = setTimeout(() => resolve("timeout"), cfg.callTimeoutMs + (i.hardGraceMs ?? 5000));
       });
       const raced = await Promise.race([pending, limit]).finally(() => clearTimeout(timer));
+      // A call that was running when the run was cancelled comes back as a failed result (its process was killed), not as a thrown error: it is the cancel, not a failed debater.
+      if (currentRunCancelled()) throw cancelled();
       if (raced === "timeout") return { ok: false, reason: `no answer within ${String(cfg.callTimeoutMs)} ms (it timed out)` };
       if (!raced.outcome.ok || raced.outcome.text === null) return { ok: false, reason: raced.outcome.failure?.message ?? "the provider returned no text" };
       return { ok: true, text: raced.outcome.text, durationMs: raced.durationMs };
@@ -298,6 +301,7 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
     const callsBefore = stats.calls;
     const replayedBefore = stats.replayed;
     const settled = await Promise.allSettled(jobs.map((j) => j.call()));
+    if (currentRunCancelled()) throw cancelled();
     const out = new Map<number, Called<T>>();
     settled.forEach((s, n) => {
       const debater = (jobs[n] as { debater: number }).debater;
@@ -456,7 +460,11 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
     debaters: active.map(debaterLabel),
     points: Object.fromEntries(POINTS.map((p) => [p, { winner: settlements[p].winner === null ? null : debaterLabel(settlements[p].winner), tied: settlements[p].tied.map(debaterLabel), rule: settlements[p].rule, not_independent: settlements[p].notIndependent !== null }])),
   });
-  const merged = mergeDebaterAssumptions(finalBoards);
+  // What code puts into the spec on its own (the debaters' assumptions, below) is not covered by the spec stage's directive scan, which only reads the writer's reply: scan it here.
+  const mergedAll = mergeDebaterAssumptions(finalBoards);
+  const merged = mergedAll.filter((m) => findSpecDirectives(m.text, i.prdMarkdown).length === 0);
+  const refusedAssumptions = mergedAll.filter((m) => !merged.includes(m)).map((m) => m.text);
+  if (refusedAssumptions.length > 0) warnings.push(`${String(refusedAssumptions.length)} assumption(s) from the debaters held a directive that no legitimate spec holds, so they were left out of the spec.`);
   const sections = buildWriterSections({ runId: i.runId, boards: finalBoards, settlements, assumptions: merged, shape: ctx.shape });
 
   // ---- the writer: one call through the existing spec stage ----
@@ -481,6 +489,7 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
     } finally {
       lease.release();
     }
+    if (currentRunCancelled()) throw cancelled();
     if (!result.outcome.ok || result.outcome.text === null) return result;
     const { text, cut } = cutUnknownSections(result.outcome.text);
     if (cut.length > 0) warnings.push(`The spec writer added section(s) the spec stage does not read (${cut.join(", ")}); they were removed and are not in the spec.`);
@@ -531,7 +540,7 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
     points: Object.fromEntries(POINTS.map((p) => [p, ledgerPoint(settlements[p])])),
     attacks,
     criteria: { lines: criteria.lines, risks: criteria.risks.map((r) => ({ id: r.attack.id, point: r.attack.point, severity: r.attack.severity, why: r.why, scenario: r.attack.scenario, test: r.attack.test })) },
-    assumptions: { fromDebaters: merged, added, downgraded: capped.downgraded },
+    assumptions: { fromDebaters: merged, refused: refusedAssumptions, added, downgraded: capped.downgraded },
     checks,
     tokens: { total: tokensTotal, steps: stepLog, estimate },
     calls: stats.calls,
