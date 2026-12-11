@@ -16,7 +16,8 @@ import type { LockChoice, LockIO } from "./lock.ts";
 import { rm } from "node:fs/promises";
 import { readProgress } from "./progress.ts";
 import { resumeStatePath } from "./resume-state.ts";
-import { fakeModel, fakeSpecReply, researchFetch, samplePrd, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
+import { FAKE_SPEC_REPLY, fakeModel, fakeSpecReply, researchFetch, samplePrd, scriptedTextCall, tempGitRepo } from "./fixtures.test.ts";
+import { createScheduler } from "../dispatch/scheduler.ts";
 import type { GateIO } from "./lock.ts";
 
 function io(choices: LockChoice[]): LockIO {
@@ -465,4 +466,45 @@ test("the approved spec file loses its Spec assumptions section while the CLI wa
   assert.equal(report.exit_code, ExitCode.PRD_LOCK_REFUSED);
   assert.equal(report.build, null);
   assert.match(report.problems.join("\n"), /changed after it was shown|cannot be read/);
+});
+
+test("the re-ask of a rejected spec counts toward providers.maxRunTokens: its tokens reach the scheduler once, through the run's capped text call; a valid first spec makes no re-ask", async () => {
+  // Every text call of a capped run is recorded on the scheduler as it ends (capGuardedTextCall). A record is tagged with the call that started last; this holds for the spec stage, whose calls run one after the other.
+  const run = async (firstSpec: string, tokenCap: number): Promise<{ records: { tag: string; tokens: number }[]; capReached: boolean }> => {
+    const model = fakeModel();
+    let specCalls = 0;
+    let tag = "";
+    const textCall: OsaDeps["textCall"] = (provider, req, purpose) => {
+      tag = purpose;
+      if (purpose === "spec") {
+        specCalls += 1;
+        tag = `spec call ${String(specCalls)}`;
+        if (specCalls === 1) return Promise.resolve({ provider, outcome: { ok: true as const, text: firstSpec, failure: null }, durationMs: 1 });
+      }
+      return model.call(provider, req, purpose);
+    };
+    const inner = createScheduler({ limits: {}, tokenCap });
+    const records: { tag: string; tokens: number }[] = [];
+    const scheduler = { ...inner, recordUsage: (t: number) => { records.push({ tag, tokens: t }); inner.recordUsage(t); } };
+    const config = defaultOsaConfig();
+    await runOsaCommand({ prompt: "make me a word counter", files: [], repoDir: await tempGitRepo(), yes: true, json: false, build: false }, deps({ textCall, scheduler, config: { ...config, providers: { ...config.providers, maxRunTokens: tokenCap } } }));
+    return { records, capReached: scheduler.capReached() };
+  };
+  const rejected = FAKE_SPEC_REPLY.replace("| AC2 | 1 |\n", "");
+
+  // A cap far above the run measures what each stage records.
+  const measured = await run(rejected, 100_000_000);
+  assert.equal(measured.capReached, false);
+  const reask = measured.records.filter((r) => r.tag === "spec call 2");
+  assert.equal(reask.length, 1, "the re-ask is recorded once (not once by the text call and again by the spec stage)");
+  assert.ok((reask[0]?.tokens ?? 0) > 0, "the re-ask's own tokens are recorded");
+  assert.equal(measured.records.filter((r) => r.tag === "spec call 1").length, 1, "the first spec call is recorded once, by the same text call");
+
+  // A cap one token above everything up to and including the first spec reply: only the re-ask can reach it.
+  const firstSpec = measured.records.findIndex((r) => r.tag === "spec call 1");
+  const cap = measured.records.slice(0, firstSpec + 1).reduce((n, r) => n + r.tokens, 0) + 1;
+  const reasked = await run(rejected, cap);
+  assert.equal(reasked.capReached, true, "the re-ask's tokens took the run to the cap");
+  const valid = await run(FAKE_SPEC_REPLY, 100_000_000);
+  assert.deepEqual(valid.records.filter((r) => r.tag === "spec call 2"), [], "a valid first spec makes no second call");
 });
