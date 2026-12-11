@@ -27,6 +27,8 @@ export function toTableRows(rows: readonly RunRow[]): TableRow[] {
 
 const sec = (ms: number | null): string => (ms === null ? "n/a" : (ms / 1000).toFixed(1));
 const int = (n: number | null): string => (n === null ? "n/a" : String(Math.round(n)));
+/** A number from a run that ended in an error is not an ordinary timing or count: say so next to it. */
+const flag = (text: string, errored: boolean): string => (errored && text !== "n/a" ? `${text} (error)` : text);
 
 export function renderTable(rows: readonly RunRow[]): string {
   const head = ["task", "variant", "run", "build wall s", "total wall s", "tokens", "token source", "turns", "parts overlapped", "tests pass/fail", "acceptance", "extra defects", "error"];
@@ -37,9 +39,9 @@ export function renderTable(rows: readonly RunRow[]): string {
         r.task,
         r.variant,
         String(r.repeat + 1),
-        sec(r.build_wall_ms),
-        sec(r.total_wall_ms),
-        int(r.tokens),
+        flag(sec(r.build_wall_ms), r.error !== null),
+        flag(sec(r.total_wall_ms), r.error !== null),
+        flag(int(r.tokens), r.error !== null),
         r.token_source,
         String(r.turns),
         r.variant === "swarm" ? (r.parallel_engaged ? "yes" : "no") : "-",

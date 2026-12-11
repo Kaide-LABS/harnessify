@@ -8,6 +8,11 @@
       "seconds": 5.94,
       "reason": "measured"
     },
+    "bench/lib/resume.test.ts": {
+      "tier": "slow",
+      "seconds": 5.04,
+      "reason": "measured"
+    },
     "src/adapters/antigravity-cli.test.ts": {
       "tier": "fast",
       "seconds": 0.28,
