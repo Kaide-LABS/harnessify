@@ -307,3 +307,8 @@ test("helpers: remote URL to repo, log prefix stripping, secret redaction", () =
   assert.equal(stripGhLogPrefix("job\tstep\t2026-01-01T00:00:00.0000000Z \u001b[31mnot ok 1 - a\u001b[0m"), "not ok 1 - a");
   assert.equal(redactSecrets("push https://user:ghp_aaaaaaaaaaaaaaaaaaaaaa@github.com/x failed"), "push https://[redacted]@github.com/x failed");
 });
+
+test("redactSecrets leaves prose that mentions a token, a bearer scheme or authorization alone", () => {
+  for (const text of ["The token expired after 5 minutes", "Bearer authentication is required", "authorization failed for user bob"]) assert.equal(redactSecrets(text), text);
+  assert.match(redactSecrets("Authorization: Bearer " + ["abcd1234", "efgh5678", "ijkl9012"].join("")), /\[redacted/);
+});

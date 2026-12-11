@@ -20,6 +20,7 @@ import { findSecret } from "../memory/secrets.ts";
 import { runProcess } from "../util/exec.ts";
 import { filteredProcessEnv, withoutCredentials } from "../util/safe-env.ts";
 import { repoRelToAbs } from "../util/paths.ts";
+import { redactJson, redactText } from "../util/redact.ts";
 
 /** What a secret-looking piece of text is replaced with everywhere it would be written (reports, handoffs, fix specs). */
 export const WITHHELD = "[withheld: looks like a secret]";
@@ -493,7 +494,7 @@ export async function writePremortemReport(repoDir: string, runId: string, v: Pr
   const dir = premortemDirRel(runId);
   await mkdir(repoRelToAbs(repoDir, dir), { recursive: true });
   const base = `${dir}/phase-${String(v.phase)}`;
-  await writeFile(repoRelToAbs(repoDir, `${base}.json`), `${JSON.stringify(v, null, 2)}\n`, "utf8");
+  await writeFile(repoRelToAbs(repoDir, `${base}.json`), `${JSON.stringify(redactJson(v), null, 2)}\n`, "utf8");
   const md = [
     `# Pre-mortem, phase ${String(v.phase)}`,
     "",
@@ -503,7 +504,7 @@ export async function writePremortemReport(repoDir: string, runId: string, v: Pr
     ...(v.open.length > 0 ? ["", "## Open findings", "", ...v.open.map(renderFinding)] : []),
     "",
   ].join("\n");
-  await writeFile(repoRelToAbs(repoDir, `${base}.md`), md, "utf8");
+  await writeFile(repoRelToAbs(repoDir, `${base}.md`), redactText(md), "utf8");
   return dir;
 }
 

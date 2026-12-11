@@ -6,6 +6,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import type { BabyPrd } from "../domain/intake.ts";
 import { repoRelToAbs } from "../util/paths.ts";
+import { redactText } from "../util/redact.ts";
 
 /** One stage's plain-language note (from step 14). */
 export interface StageNote {
@@ -127,6 +128,6 @@ export function renderRunSummary(i: RunSummaryInput): string {
 export async function writeRunSummary(repoDir: string, runId: string, input: RunSummaryInput, folder = "runs"): Promise<string> {
   const rel = `${folder}/${runId}/summary.md`;
   await mkdir(repoRelToAbs(repoDir, `${folder}/${runId}`), { recursive: true });
-  await writeFile(repoRelToAbs(repoDir, rel), renderRunSummary(input), "utf8");
+  await writeFile(repoRelToAbs(repoDir, rel), redactText(renderRunSummary(input)), "utf8");
   return rel;
 }

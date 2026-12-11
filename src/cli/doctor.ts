@@ -27,6 +27,7 @@ import { loadOsaConfig } from "../util/config-file.ts";
 import { checkRemoteTests, type RemoteDoctorInfo } from "../osa/remote-suite.ts";
 import { applyFeatureFlags, describeFeatures } from "../features/features.ts";
 import type { FeatureFlags } from "../features/features.ts";
+import { redactText } from "../util/redact.ts";
 
 const ToolCheckSchema = z.strictObject({
   found: z.boolean(),
@@ -155,8 +156,8 @@ export async function featureReport(repoRoot: string, flags: FeatureFlags): Prom
  */
 const CREDENTIAL_LOOKING_PATTERN = /(sk-|ghp_|xoxb-)[A-Za-z0-9_-]+/g;
 
-function redactExcerpt(excerpt: string): string {
-  const redacted = excerpt.replace(CREDENTIAL_LOOKING_PATTERN, "***REDACTED***");
+export function redactExcerpt(excerpt: string): string {
+  const redacted = redactText(excerpt.replace(CREDENTIAL_LOOKING_PATTERN, "***REDACTED***"));
   return redacted.length > 200 ? redacted.slice(0, 200) : redacted;
 }
 

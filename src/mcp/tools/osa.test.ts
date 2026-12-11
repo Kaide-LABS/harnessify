@@ -2032,3 +2032,29 @@ test("a build that errored in phase 1 and is carried on: nothing is asked again 
   assert.ok(!("refusal" in done) && done.state === "finished", JSON.stringify(done));
   assert.ok(!("refusal" in done) && (done.summary_markdown ?? "").includes(`- (you confirmed this risky one, from the spec) ${SPEC_WORD_LIST}`), !("refusal" in done) ? String(done.summary_markdown) : "");
 });
+
+test("REDACTION: mcp-gate.json (the approval TL;DR) and mcp-result.json (the report of an errored build) are written with secrets redacted, and both still parse", async () => {
+  const repoDir = await tempGitRepo();
+  const pw = "password=" + "hunter2hunter2";
+  const gh = "ghp_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789";
+  const base = realDeps(false);
+  const prd = { ...samplePrd({ risky: false }), tldr: [`A small command-line tool that counts words; the brief had ${pw} in it.`, "You run it on a file and it prints the count.", "You will know it works when the counts match."] };
+  const model = fakeModel({ prd });
+  const runDispatchFn = (() => Promise.resolve({ ok: false, exitCode: 1, turns: [], halt: null, problems: [`provider output: ${gh}`], warnings: [] })) as never;
+  const deps: OsaToolDeps = { pipeline: { ...(base.pipeline ?? {}), textCall: model.call, drive: { runDispatchFn } } };
+  const plan = await planOsaRun({ repo_dir: repoDir, prompt: "make a word counter", files: [], answers: {} }, deps);
+  await startOsaSpec({ repo_dir: repoDir, run_id: plan.run_id, plan_sha256: plan.plan_sha256, decision: "go" }, deps);
+  const gate = await awaitingGate(repoDir, plan.run_id);
+  const gateText = await readFile(`${repoDir}/.osa/runs/${plan.run_id}/mcp-gate.json`, "utf8");
+  assert.equal(gateText.includes("hunter2hunter2"), false);
+  assert.ok((JSON.parse(gateText) as { tldr: string[] }).tldr.some((l) => l.includes("[redacted:")));
+  await startOsaBuild({ repo_dir: repoDir, run_id: plan.run_id, spec_sha256: gate.spec_sha256 as string, decision: "lock", accept_risky_assumptions: false }, deps);
+  await waitForJobs();
+  const resultText = await readFile(`${repoDir}/.osa/runs/${plan.run_id}/mcp-result.json`, "utf8");
+  const result = JSON.parse(resultText) as { cancelled: boolean; report: OsaRunReport };
+  assert.equal(result.cancelled, false);
+  assert.equal(result.report.ok, false);
+  assert.equal(resultText.includes("aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"), false);
+  assert.equal(resultText.includes("hunter2hunter2"), false);
+  assert.equal(result.report.run_id, plan.run_id, "the run id is kept");
+});

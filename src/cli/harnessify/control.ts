@@ -12,6 +12,7 @@ import type { NotifyMessage } from "./notify.ts";
 import { recordRunLocation } from "./run-index.ts";
 import type { OsaToolDeps } from "../../mcp/tools/osa.ts";
 import { backfillPlanRequest } from "../../osa/plan-request.ts";
+import { redactJson } from "../../util/redact.ts";
 
 export interface CancelRequest { runId: string; requestedAt: string }
 export interface ForegroundRecord { runId: string; pid: number; host: string; startedAt: string }
@@ -129,7 +130,7 @@ export async function runForeground<R>(input: ForegroundInput<R>): Promise<R> {
   const cancelled = abort.signal.aborted;
   try {
     const body = { finished_at: input.now().toISOString(), report: cancelled ? null : report, error: cancelled ? null : error, cancelled };
-    await writeFile(join(folder, CLI_FINAL_STATE), JSON.stringify(body, null, 2) + "\n", "utf8");
+    await writeFile(join(folder, CLI_FINAL_STATE), JSON.stringify(redactJson(body), null, 2) + "\n", "utf8");
   } catch (e) {
     input.err.write(`warning: could not write ${CLI_FINAL_STATE}: ${e instanceof Error ? e.message : String(e)}\n`);
   }

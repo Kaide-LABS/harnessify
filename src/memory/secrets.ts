@@ -22,12 +22,21 @@ export function entropy(s: string): number {
 
 const re = (pattern: RegExp): ((t: string) => boolean) => (t) => pattern.test(t);
 
-/** Vendor tokens with a fixed prefix; the global redactor in memory/global/redact.ts builds its span rule from this same source. */
-export const VENDOR_TOKEN_SOURCE = String.raw`\b(?:glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{30,}|shp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}|dop_v1_[a-f0-9]{64}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,})`;
+/** Vendor tokens with a fixed prefix (GitLab, Hugging Face, npm, Shopify, DigitalOcean, SendGrid, Google OAuth, Stripe webhook, Twilio, Mailgun, age); the global redactor in memory/global/redact.ts builds its span rule from this same source. */
+export const VENDOR_TOKEN_SOURCE = String.raw`\b(?:glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{30,}|shp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}|dop_v1_[a-f0-9]{64}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|ya29\.[A-Za-z0-9_-]{20,}|1\/\/0[A-Za-z0-9_-]{40,}|whsec_[A-Za-z0-9]{20,}|SK[0-9a-f]{32}|key-[0-9a-f]{32}|AGE-SECRET-KEY-1[A-Z0-9]{20,})`;
 const VENDOR_TOKEN = new RegExp(VENDOR_TOKEN_SOURCE);
 
+/** Incoming-webhook URLs: the URL itself is the credential. Shared with the span rule in util/redact.ts. */
+export const WEBHOOK_URL_SOURCE = String.raw`\bhttps:\/\/(?:hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{20,}|(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{20,})`;
+/** Azure-style connection-string keys (`AccountKey=...;`, `SharedAccessKey=...`). */
+export const CLOUD_KEY_SOURCE = String.raw`\b(?:AccountKey|SharedAccessKey|SharedAccessSignature)\s*=\s*[^\s;"']{12,}`;
+/** An Authorization header carrying a credential (any scheme); the value must be 16+ credential characters, so "Authorization: required" is not one, and it must hold a digit or one of `._~+/=` (a real token does), so "authorization: admin-role-required" is not one either. */
+export const AUTH_HEADER_SOURCE = String.raw`\b(?:proxy-)?authorization["']?\s*:\s*["']?(?:(?:bearer|basic|token|digest)\s+)?(?=[A-Za-z0-9._~+/=-]*[0-9._~+/=])[A-Za-z0-9._~+/=-]{16,}`;
+/** Names that make `name=value` a credential assignment. Shared with the span rule in util/redact.ts. */
+export const CREDENTIAL_NAME_SOURCE = String.raw`(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token|credential|private[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|account[_-]?key)`;
+
 const RULES: readonly Rule[] = [
-  { reason: "a private key block", test: re(/-----BEGIN [A-Z ]*PRIVATE KEY-----/) },
+  { reason: "a private key block", test: re(/-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/) },
   { reason: "an API key (sk-/pk-/rk- style)", test: re(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}/) },
   { reason: "a Stripe-style key (sk_live_/rk_test_/...)", test: re(/\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/) },
   { reason: "an Anthropic key", test: re(/\bsk-ant-[A-Za-z0-9_-]{10,}/) },
@@ -40,11 +49,14 @@ const RULES: readonly Rule[] = [
   { reason: "a Discord bot token", test: re(/\b[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}\b/) },
   { reason: "a bearer token", test: re(/\bBearer\s+[A-Za-z0-9._~+/-]{20,}/i) },
   { reason: "an HTTP Basic credential", test: re(/\bBasic\s+[A-Za-z0-9+/]{16,}={0,2}/) },
+  { reason: "an Authorization header", test: re(new RegExp(AUTH_HEADER_SOURCE, "i")) },
+  { reason: "a webhook URL", test: re(new RegExp(WEBHOOK_URL_SOURCE)) },
+  { reason: "a cloud account key (AccountKey=/SharedAccessKey=)", test: re(new RegExp(CLOUD_KEY_SOURCE, "i")) },
   // Env-style names carry a prefix (HEROKU_API_KEY, DB_PASSWORD, GITHUB_TOKEN): "api key" must match inside "HEROKU_API_KEY".
-  { reason: "a credential assignment (password=/secret=/api_key=/token=...)", test: re(/(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token|credential)s?(?:[_-][A-Za-z0-9_-]*)?["']?\s*[:=]\s*["']?[^\s"']{6,}/i) },
+  { reason: "a credential assignment (password=/secret=/api_key=/token=...)", test: re(new RegExp(String.raw`${CREDENTIAL_NAME_SOURCE}s?(?:[_-][A-Za-z0-9_-]*)?["']?\s*[:=]\s*["']?[^\s"']{6,}`, "i")) },
   // "the password is hunter2": no '=' or ':', so require the value to look like one (it contains a digit).
   { reason: "a credential stated in a sentence (password is ...)", test: re(/\b(?:password|passcode|passphrase|passwd|secret|api[ _-]?key|token|credentials?)\s+(?:is|was|are|=|:)\s+["']?[^\s"']*\d[^\s"']{5,}/i) },
-  { reason: "a connection string with embedded credentials", test: re(/\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i) },
+  { reason: "a connection string with embedded credentials", test: re(/\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:[^\s/@]+@/i) },
   {
     reason: "a long random-looking token",
     test: (t) =>

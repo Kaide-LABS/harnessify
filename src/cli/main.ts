@@ -41,6 +41,7 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 
 import { PRODUCT_TAGLINE } from "../domain/brand.ts";
+import { redactJson, redactText } from "../util/redact.ts";
 
 const USAGE_TEXT = `Usage: harnessify <command> [options]
 
@@ -867,6 +868,11 @@ async function loadNotifyConfig(dir: string, err: { write(chunk: string): void }
   }
 }
 
+/** A report as pretty JSON for the terminal, with secret-shaped text in its string values redacted (the structure is unchanged). */
+function safeJson(value: unknown): string {
+  return JSON.stringify(redactJson(value), null, 2) + "\n";
+}
+
 /**
  * Writes `text` to `stream` and resolves only once the underlying write is actually flushed (Node's
  * write callback), never merely queued. Used so output is fully flushed before the process may end, and can never be truncated by a
@@ -932,7 +938,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       }
       case "run": {
         const { report, exitCode } = await runRunCommand({ configPath: command.configPath, json: command.json });
-        await writeFlushed(process.stdout, command.json ? JSON.stringify(report, null, 2) + "\n" : renderRunHumanReport(report));
+        await writeFlushed(process.stdout, command.json ? safeJson(report) : redactText(renderRunHumanReport(report)));
         return exitCode;
       }
       case "evidence": {
@@ -947,7 +953,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       }
       case "drive": {
         const { report, exitCode } = await runDriveCommand({ configPath: command.configPath, json: command.json });
-        await writeFlushed(process.stdout, command.json ? JSON.stringify(report, null, 2) + "\n" : renderDriveHumanReport(report));
+        await writeFlushed(process.stdout, command.json ? safeJson(report) : redactText(renderDriveHumanReport(report)));
         return exitCode;
       }
       case "mcp": {
@@ -995,7 +1001,7 @@ export async function main(argv: readonly string[]): Promise<number> {
           err: process.stderr,
           now: () => new Date(),
           run: (abort) => runCancelScope(abort.signal, () => runOsaCommand(command, { runId })),
-          print: async (r) => writeFlushed(process.stdout, command.json ? JSON.stringify(r, null, 2) + "\n" : renderOsaRunReport(r, await readTestsState(join(command.repoDir, ".osa", "runs", runId)))),
+          print: async (r) => writeFlushed(process.stdout, command.json ? safeJson(r) : redactText(renderOsaRunReport(r, await readTestsState(join(command.repoDir, ".osa", "runs", runId))))),
           notifyEnabled: async () => notifyFlag || (await loadNotifyConfig(command.repoDir, process.stderr)),
           notifier: realNotifier(),
         });
@@ -1022,7 +1028,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       err instanceof OsaError
         ? `${err.message}\n`
         : `${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`;
-    await writeFlushed(process.stderr, message);
+    await writeFlushed(process.stderr, redactText(message));
     return exitCode;
   }
 }

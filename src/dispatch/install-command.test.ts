@@ -402,3 +402,12 @@ test("runPart with no installCommand runs no install and emits no event, as befo
   assert.equal(out.worktreePath !== null && existsSync(join(out.worktreePath, MARKER)), false);
   assert.deepEqual(events.events, []);
 });
+
+test("a large install output of the shape that makes secret scanning slow is masked in linear time (2 MB of 'a-a-a-' was minutes)", async (t) => {
+  const dir = await worktree(t);
+  const started = Date.now();
+  const out = await runInstallStep(input(dir, [process.execPath, "-e", "process.stdout.write('a-'.repeat(1_000_000))"]));
+  assert.equal(out.ok, true);
+  assert.equal(out.outputTail.length, 2000);
+  assert.ok(Date.now() - started < 20_000, `took ${String(Date.now() - started)} ms`);
+});

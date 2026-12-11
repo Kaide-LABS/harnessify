@@ -15,6 +15,7 @@ import { isTextCapable } from "../ports/text-provider.ts";
 import type { EventSink } from "../osa/events.ts";
 import { commitPaths } from "../verify/git.ts";
 import { repoRelToAbs } from "../util/paths.ts";
+import { redactJson, redactText } from "../util/redact.ts";
 import { runAcademicSearch } from "./academic.ts";
 import type { AcademicResult } from "./academic.ts";
 import { runAllItems } from "./agent.ts";
@@ -178,7 +179,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
       ...(input.http !== undefined ? { http: input.http } : {}),
       ...(input.arxivLimiter !== undefined ? { arxivLimiter: input.arxivLimiter } : {}),
     });
-    await writeFile(`${resultsDir}/academic-papers.json`, JSON.stringify(academic, null, 2) + "\n", "utf8");
+    await writeFile(`${resultsDir}/academic-papers.json`, JSON.stringify(redactJson(academic), null, 2) + "\n", "utf8");
   }
 
   const modelOverride = researcherSeat.model;
@@ -191,7 +192,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
       ...(input.http !== undefined ? { http: input.http } : {}),
       summariser: { textCall: input.textCall, provider: routing.researcher, model: modelOverride, cwd: repoDir, timeoutMs: config.providers.textTimeoutMs, prdBrief: briefOf(prd) },
     });
-    await writeFile(`${resultsDir}/prior-art.json`, JSON.stringify(priorArt, null, 2) + "\n", "utf8");
+    await writeFile(`${resultsDir}/prior-art.json`, JSON.stringify(redactJson(priorArt), null, 2) + "\n", "utf8");
   }
 
   // ---- 2b. documentation reuse: load reusable prior-run results with ONE database open (dynamic import, only when enabled) ----
@@ -312,7 +313,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
   // ---- 5. report (written before the check, so artifacts survive a check failure) ----
   let reportMd = compileReport({ outline, outcomes, docs, academic, priorArt, generatedAt: nowIso(), researcher: researchedBy.length > 0 ? joinProviderNames(researchedBy) : routing.researcher });
   reportMd = await screenUntrusted({ text: reportMd, kind: "research report", source: "report.md", events, grow: false });
-  await writeFile(`${researchDir}/report.md`, reportMd, "utf8");
+  await writeFile(`${researchDir}/report.md`, redactText(reportMd), "utf8");
   await assertDocsPresent(docs, config.research.docsRequired, events);
 
   // ---- 6. cross-provider check ----
@@ -342,7 +343,7 @@ export async function runResearchStage(input: ResearchStageInput): Promise<Resea
     reportMd = appendCrosscheck(reportMd, "## Independent check\n\n_Skipped: research.crossProviderCheck is false in the configuration. This report was NOT independently checked._");
     warnings.push("The independent research check was disabled by configuration (research.crossProviderCheck); the research report was not independently checked.");
   }
-  await writeFile(`${researchDir}/report.md`, reportMd, "utf8");
+  await writeFile(`${researchDir}/report.md`, redactText(reportMd), "utf8");
 
   // ---- 6b. remember: store freshly-researched documentation items, only when the independent check ran and flagged nothing ----
   // The gate is strict on purpose (accuracy first): the check must have been a FULL one (the reviewer could open the sources, not a consistency-only read),

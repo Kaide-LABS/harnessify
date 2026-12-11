@@ -311,3 +311,20 @@ test("Windows: a bare program name that resolves to a .cmd shim runs the shim, w
   assert.ok(log.includes("OSA-SHIM-MARKER-OK"), log);
   assert.equal(outcome.entry.result, "passed", log);
 });
+
+test("output: secrets in the test output are redacted in the local log, and the tail is cut after redaction", async (t) => {
+  const dir = await repo(t);
+  const key = "-----BEGIN RSA " + "PRIVATE KEY-----\\nMIIEowIBAAKCAQEAfakefakefake\\n-----END RSA " + "PRIVATE KEY-----";
+  const script = await writeScript(
+    dir,
+    "leaky.mjs",
+    `console.log("start commit 4b8f0c2d9e7a1b3c5d6e7f8091a2b3c4d5e6f708 in src/a.ts"); console.log("DB_PASSWORD=" + "hunter2hunter2"); console.log("ghp_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"); console.log(${JSON.stringify(key)}.replaceAll("\\\\n", "\\n")); console.error("done");\n`,
+  );
+  const outcome = await runTestSuite({ repoDir: dir, osaRunId: RUN_ID, pin: pinFor([process.execPath, script]), kind: "phase", phase: 1, phaseRunId: null });
+  assert.ok(outcome.entry.output_log !== null);
+  const log = await readFile(join(dir, outcome.entry.output_log ?? ""), "utf8");
+  for (const secret of ["hunter2hunter2", "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789", "MIIEowIBAAKCAQEA"]) assert.equal(log.includes(secret), false, secret);
+  assert.ok(log.includes("[redacted:"));
+  assert.ok(log.includes("commit 4b8f0c2d9e7a1b3c5d6e7f8091a2b3c4d5e6f708 in src/a.ts"), "commit ids and paths are kept");
+  assert.ok(log.includes("done"));
+});

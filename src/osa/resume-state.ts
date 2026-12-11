@@ -10,6 +10,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { osaDir } from "../util/paths.ts";
+import { redactJson, redactText } from "../util/redact.ts";
 
 export const ResumeState = z.strictObject({
   schema_version: z.literal(1),
@@ -49,7 +50,15 @@ export function resumeStatePath(repoDir: string, runId: string): string {
 export async function writeResumeState(repoDir: string, state: ResumeState): Promise<void> {
   const path = resumeStatePath(repoDir, state.run_id);
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, JSON.stringify(state, null, 2) + "\n", "utf8");
+  // Only the text a model wrote is redacted; the paths and ids a carry-on depends on are written as they are.
+  const safe: ResumeState = {
+    ...state,
+    spec: { ...state.spec, specAssumptions: redactJson(state.spec.specAssumptions) },
+    research: { ...state.research, flaggedClaims: redactJson(state.research.flaggedClaims), failedItems: state.research.failedItems.map((f) => ({ slug: f.slug, problem: redactText(f.problem) })) },
+    architecture: state.architecture === null ? null : redactJson(state.architecture),
+    tldr: redactJson(state.tldr),
+  };
+  await writeFile(path, JSON.stringify(safe, null, 2) + "\n", "utf8");
 }
 
 /** The saved state, or null when there is none for this run or it cannot be read. */
