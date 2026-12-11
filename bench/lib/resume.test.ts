@@ -122,6 +122,24 @@ test("writeAtomic leaves the old file whole when it fails, and no temporary file
   });
 });
 
+test("writeResults redacts a secret in a run's error text, keeps the file valid and the run readable by --resume, and changes nothing else in the row", async () => {
+  await inTempDir(async (dir) => {
+    const key = "sk-ant-api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v2W3x4Y5z6";
+    const rows = [row("slug", "sequential"), row("slug", "swarm", { error: `osa exited 1: request failed for token=${key}`, osa_run_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6" })];
+    const progress = { done: 2, planned: 2 };
+    await writeResults(dir, rows, buildReport(rows, "t", [], progress), { ...SETTINGS, tasks: ["slug"] }, progress);
+    const text = await readFile(join(dir, "results.json"), "utf8");
+    assert.ok(!text.includes(key), "the key is not on disk");
+    assert.ok(!(await readFile(join(dir, "results.md"), "utf8")).includes(key));
+    const parsed = JSON.parse(text) as { rows: RunRow[] };
+    assert.match(parsed.rows[1]?.error ?? "", /^osa exited 1: request failed for /);
+    assert.match(parsed.rows[1]?.error ?? "", /\[redacted:/);
+    assert.deepEqual({ ...parsed.rows[1], error: null }, { ...rows[1], error: null }, "the run id and the numbers are as they were");
+    const resumed = await loadResumable(dir, { ...SETTINGS, tasks: ["slug"] });
+    assert.equal(resumed.failed, 1, "a redacted error still counts as an error");
+  });
+});
+
 test("an injected failure of the runner part-way leaves a readable partial report that says it is partial", async () => {
   const tasks = (await loadAllTasks()).filter((t) => ["slug", "wordcount"].includes(t.id));
   await inTempDir(async (dir) => {

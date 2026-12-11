@@ -8,6 +8,7 @@
 // results.json and results.md in --out are rewritten after every run, so a stopped benchmark leaves a readable partial report.
 // Larger tasks live in bench/tasks-large and run only when named, e.g. --tasks exprlang.
 import { parseArgs } from "node:util";
+import { redactText } from "../src/util/redact.ts";
 import { join } from "node:path";
 import { BENCH_DIR, LARGE_TASKS_DIR, loadAllTasks, smallestTask } from "./lib/tasks.ts";
 import { FAKE_PROFILES } from "./lib/fake.ts";
@@ -151,7 +152,7 @@ try {
     },
   });
 } catch (err) {
-  process.stderr.write(`the benchmark stopped: ${err instanceof Error ? err.message : String(err)}\nRuns finished before this are saved in ${out}; continue with the same options plus --resume.\n`);
+  process.stderr.write(`the benchmark stopped: ${redactText(err instanceof Error ? err.message : String(err))}\nRuns finished before this are saved in ${out}; continue with the same options plus --resume.\n`);
   process.exit(1);
 }
 const report = await save(rows, { done: rows.length, planned });

@@ -6,6 +6,7 @@ import { mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { BenchReport } from "./runner.ts";
 import type { Progress } from "./compare.ts";
+import { redactText } from "../../src/util/redact.ts";
 import type { RunRow, Variant } from "./types.ts";
 
 /** Everything that changes what a run measures. Two result files may be combined only when these are equal. */
@@ -78,9 +79,11 @@ async function removeStaleTemporaries(outDir: string): Promise<void> {
 /** Writes results.json, then results.md. results.json is the record that --resume reads; results.md is for people. */
 export async function writeResults(outDir: string, rows: readonly RunRow[], report: BenchReport, settings: BenchSettings, progress: Progress): Promise<void> {
   await mkdir(outDir, { recursive: true });
-  const file: ResultsFile = { schema_version: 1, settings, status: { complete: progress.done >= progress.planned, runs_done: progress.done, runs_planned: progress.planned }, rows };
+  // A run's error text can be the last line of a provider's stderr, so it goes through the same redactor as the product's logs. Nothing else in a row is text.
+  const safeRows = rows.map((row) => (row.error === null ? row : { ...row, error: redactText(row.error) }));
+  const file: ResultsFile = { schema_version: 1, settings, status: { complete: progress.done >= progress.planned, runs_done: progress.done, runs_planned: progress.planned }, rows: safeRows };
   await writeAtomic(join(outDir, "results.json"), JSON.stringify(file, null, 2));
-  await writeAtomic(join(outDir, "results.md"), report.markdown);
+  await writeAtomic(join(outDir, "results.md"), redactText(report.markdown));
 }
 
 /** Names of the settings that differ between `recorded` and `now`, with both values. Empty when they are the same. */

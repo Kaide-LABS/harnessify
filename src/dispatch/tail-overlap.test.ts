@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode, InternalError, RunCancelledError, TurnTimeoutError } from "../domain/errors.ts";
@@ -19,6 +19,10 @@ import { combineHashPath, combinePath, handoffPath } from "../util/paths.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { commitsBetween } from "../verify/git.ts";
 import { runCombinedReview, type CombinedReviewInput } from "./parts-review.ts";
+import { FileEventSink, MemoryEventSink, eventsPath } from "../osa/events.ts";
+import { withLiveContext } from "./live-turn.ts";
+import { ADVERSARIAL_SECTION, seamCheckAdversarialNote } from "./review-style.ts";
+import { reviewerScratchDir } from "./scratch-guard.ts";
 import type { SeamCheck } from "./prompt.ts";
 import type { RunDispatchDeps } from "./run-loop.ts";
 import type { PhaseSuiteGate, SuiteVerdict } from "./suite-gate-types.ts";
@@ -77,7 +81,7 @@ async function commitFile(dir: string, relPath: string, content: string, message
   await git(dir, ["commit", "--quiet", "-m", message]);
 }
 
-function draft(runId: string, overrides: { readonly role?: "executor" | "reviewer"; readonly artifactsRead?: readonly FileRef[]; readonly artifactsWritten?: readonly FileRef[] }): HandoffRecord {
+function draft(runId: string, overrides: { readonly role?: "executor" | "reviewer"; readonly artifactsRead?: readonly FileRef[]; readonly artifactsWritten?: readonly FileRef[]; readonly workDone?: string }): HandoffRecord {
   return {
     schema_version: 1,
     run_id: runId,
@@ -93,7 +97,7 @@ function draft(runId: string, overrides: { readonly role?: "executor" | "reviewe
     artifacts_read: [...(overrides.artifactsRead ?? [])],
     artifacts_written: [...(overrides.artifactsWritten ?? [])],
     status: "completed",
-    work_done: "did work",
+    work_done: overrides.workDone ?? "did work",
     next_steps: [],
     open_questions: [],
     halt: null,
@@ -178,8 +182,12 @@ type Step = "narrowed" | "fix";
 interface StepOptions {
   /** Runs inside the narrowed turn's provider call, before it writes anything. May wait. */
   readonly onNarrowed?: () => Promise<void>;
-  /** The narrowed turn also commits this file (a change to the code, which it was told not to make). */
-  readonly alsoCommits?: string;
+  /** The narrowed turn also commits this file, or these files (a change to the code, which it was told not to make). */
+  readonly alsoCommits?: string | readonly string[];
+  /** The narrowed turn also leaves these new files in the working tree without committing them. */
+  readonly alsoLeaves?: readonly string[];
+  /** What the turn writes in work_done. */
+  readonly workDone?: string;
   readonly runId?: string;
 }
 
@@ -192,12 +200,14 @@ function steps(f: Fixture, order: readonly Step[], opts: StepOptions = {}, first
     call += 1;
     if (step === "narrowed") {
       await opts.onNarrowed?.();
-      if (opts.alsoCommits !== undefined) await commitFile(f.dir, opts.alsoCommits, "changed by the turn\n", "code change");
+      for (const file of [opts.alsoCommits ?? []].flat()) await commitFile(f.dir, file, "changed by the turn\n", "code change");
+      for (const file of opts.alsoLeaves ?? []) await writeFile(join(f.dir, file), "left by the turn\n", "utf8");
       await commitFile(f.dir, NEXT_SPEC, `phase 2 spec ${String(turnIndex)}\n`, "next spec");
       await writeHandoffRecord(
         handoffPath(f.dir, runId, 1, turnIndex, "reviewer", "claude-code"),
         draft(runId, {
           role: "reviewer",
+          ...(opts.workDone !== undefined ? { workDone: opts.workDone } : {}),
           artifactsRead: [f.artifacts.babyPrd, f.artifacts.context, f.artifacts.spec, ...f.parts],
           artifactsWritten: [{ path: NEXT_SPEC, sha256: await sha256File(join(f.dir, NEXT_SPEC)) }],
         }),
@@ -536,5 +546,155 @@ test("overlap, the run is cancelled while the suite and the turn both run: both 
     assert.deepEqual(again.runs, [f.merge], "the suite ran again, on the merge");
     assert.deepEqual(second.events.map(([name]) => name), ["tail_overlap_started", "tail_overlap_done"]);
     assert.notEqual(await git(f.dir, ["rev-parse", "HEAD"]), f.merge, "the one narrowed turn committed its artifact");
+  });
+});
+
+// ---- the adversarial reviewer (the default style) beside the suite ---------------------------------------------------------------------------------
+//
+// `agents.reviewer.style` defaults to "adversarial", so the reviewer turns of these tests (their config names no style) are adversarial ones. What matters
+// here is which of them is asked to hunt for defects and change code, what the suite does about it, and what the run records.
+
+const DEFECT_LINE = "DEFECT: src/a.ts | AC2 | an empty list | expected 0, actual NaN";
+
+/** The seam check of a phase whose cheap checks did not pass: no `verified`, so the model does the check, and the suite is asked for first. */
+function modelSeam(): SeamCheck {
+  return { parts: [{ letter: "A", files: ["a.txt"] }, { letter: "B", files: ["b.txt"] }] };
+}
+
+/** Runs the combined review inside a live context, so `reviewer_defects` and `reviewer_scratch_set_aside` (logged through it) are seen. */
+async function reviewed(f: Fixture, run: Run, gate: FakeGate, runner: typeof runProcess, extra: Partial<RunDispatchDeps> = {}, sink: MemoryEventSink | FileEventSink = new MemoryEventSink(RUN_ID)) {
+  const built = deps(run, gate, runner, extra);
+  const result = await withLiveContext({ repoDir: f.dir, osaRunId: RUN_ID, events: sink, stallSeconds: 120, noTimers: true }, () => runCombinedReview(input(f), built));
+  await new Promise((resolve) => setImmediate(resolve));
+  return { result, sink };
+}
+
+function withoutOverlap(extra: Partial<RunDispatchDeps>): Partial<RunDispatchDeps> {
+  return { seamCheck: modelSeam(), ...extra, tailOverlap: false };
+}
+
+test("adversarial default: the narrowed turn beside the suite is not asked to hunt for defects, and no reviewer_defects event is logged for it", async () => {
+  await withFixture(async (f, run) => {
+    const { result, sink } = await reviewed(f, run, fakeGate(f.dir), steps(f, ["narrowed"]));
+    assert.equal(result.ok, true, result.reason ?? "");
+    const prompt = (run.claude.seenRequests[0] as TurnRequest).prompt;
+    assert.ok(!prompt.includes("ADVERSARIAL REVIEW MODE"), "a turn that must not read or change code gets no adversarial section");
+    assert.ok(!prompt.includes(ADVERSARIAL_SECTION));
+    assert.ok(!prompt.includes("DEFECT:"), "and is not told the DEFECT line form");
+    assert.match(prompt, /running on this exact commit beside this turn/);
+    assert.deepEqual(
+      (sink as MemoryEventSink).names().filter((n) => n === "reviewer_defects"),
+      [],
+      "a turn that was never asked for DEFECT lines would be logged as 'unreported', which reads as a reviewer that ignored the format",
+    );
+  });
+});
+
+test("adversarial default: the same cheap-check pass without the overlap (the suite ran first) also gets no section and no reviewer_defects event", async () => {
+  await withFixture(async (f, run) => {
+    const { result, sink } = await reviewed(f, run, fakeGate(f.dir), steps(f, ["narrowed"]), { seamCheck: seamFor({ deferred: false }), tailOverlap: false });
+    assert.equal(result.ok, true, result.reason ?? "");
+    assert.ok(!(run.claude.seenRequests[0] as TurnRequest).prompt.includes("ADVERSARIAL REVIEW MODE"));
+    assert.deepEqual((sink as MemoryEventSink).names().filter((n) => n === "reviewer_defects"), []);
+  });
+});
+
+test("adversarial default: the model seam check (a cheap check failed, so no overlap) is asked to hunt at the seams and is read for its DEFECT lines", async () => {
+  await withFixture(async (f, run) => {
+    const { result, sink } = await reviewed(f, run, fakeGate(f.dir), steps(f, ["narrowed"], { workDone: DEFECT_LINE }), withoutOverlap({}));
+    assert.equal(result.ok, true, result.reason ?? "");
+    const prompt = (run.claude.seenRequests[0] as TurnRequest).prompt;
+    assert.ok(prompt.endsWith(`${ADVERSARIAL_SECTION}\n\n${seamCheckAdversarialNote()}`), "the section and the seam note are the end of the prompt");
+    const events = (sink as MemoryEventSink).events.filter((e) => e.event === "reviewer_defects");
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.data["verdict"], "defects");
+    assert.deepEqual(events[0]?.data["files"], ["src/a.ts"]);
+    assert.deepEqual(run.events, [], "no overlap event: the suite ran before the turn");
+  });
+});
+
+test('"standard" keeps the narrowed turn, the model seam check and the events as they were: no section, no reviewer_defects event, no scratch guard', async () => {
+  await withFixture(async (f, run) => {
+    const built = deps(run, fakeGate(f.dir), steps(f, ["narrowed"], { workDone: DEFECT_LINE, alsoLeaves: ["repro.mjs"] }), withoutOverlap({}));
+    const sink = new MemoryEventSink(RUN_ID);
+    const result = await withLiveContext({ repoDir: f.dir, osaRunId: RUN_ID, events: sink, stallSeconds: 120, noTimers: true }, () => runCombinedReview(input(f, { config: { ...config(f.dir), reviewer_style: "standard" } }), built));
+    assert.equal(result.ok, true, result.reason ?? "");
+    assert.ok(!(run.claude.seenRequests[0] as TurnRequest).prompt.includes("ADVERSARIAL REVIEW MODE"));
+    assert.deepEqual(sink.names(), []);
+    assert.equal(await git(f.dir, ["ls-files", "repro.mjs"]), "repro.mjs", "as before, what the turn left is committed with the turn's work");
+  });
+});
+
+test("model seam check, adversarial: a fix and its regression test the reviewer commits make the suite run again on the final HEAD, and the pass is for that code", async () => {
+  await withFixture(async (f, run) => {
+    const gate = fakeGate(f.dir);
+    const { result } = await reviewed(f, run, gate, steps(f, ["narrowed"], { alsoCommits: ["fix.txt", "fix.regression.txt"] }), withoutOverlap({}));
+    assert.equal(result.ok, true, result.reason ?? "");
+    const head = await git(f.dir, ["rev-parse", "HEAD"]);
+    assert.deepEqual(gate.runs, [f.merge, head], "once before the review, once on the code the reviewer left");
+    assert.equal(result.review?.tests?.commit, head, "the recorded pass is for the final HEAD");
+    assert.ok(result.review?.warnings.some((w) => /after the tests ran on/.test(w) && w.includes("fix.txt") && w.includes("fix.regression.txt")));
+  });
+});
+
+test("model seam check, adversarial: when the suite then fails on the reviewer's fix, the phase is not accepted and the fix stays", async () => {
+  await withFixture(async (f, run) => {
+    const gate = fakeGate(f.dir, { acceptance: "fail" });
+    const { result } = await reviewed(f, run, gate, steps(f, ["narrowed"], { alsoCommits: ["fix.txt", "fix.regression.txt"] }), withoutOverlap({}));
+    assert.equal(result.ok, false);
+    assert.equal(result.review?.exitCode, ExitCode.TESTS_NOT_PASSED);
+    assert.equal(await git(f.dir, ["show", "HEAD:fix.txt"]), "changed by the turn");
+  });
+});
+
+test("overlap: a narrowed turn that leaves code loose in the working tree is committed by Harnessify and the suite runs again on that commit (the run does not pass on the pass for the merge)", async () => {
+  await withFixture(async (f, run) => {
+    const gate = fakeGate(f.dir);
+    const { result } = await reviewed(f, run, gate, steps(f, ["narrowed"], { alsoLeaves: ["qux.txt"] }));
+    assert.equal(result.ok, true, result.reason ?? "");
+    const head = await git(f.dir, ["rev-parse", "HEAD"]);
+    assert.equal(await git(f.dir, ["show", "HEAD:qux.txt"]), "left by the turn");
+    assert.deepEqual(gate.runs, [f.merge, head]);
+    assert.equal(result.review?.tests?.commit, head);
+    const done = run.events.find(([name]) => name === "tail_overlap_done")?.[1] ?? {};
+    assert.equal(done["rerun"], true);
+    assert.equal(done["saved_ms"], 0);
+    assert.ok(run.events.some(([name]) => name === "combined_review_suite_rerun"));
+  });
+});
+
+test("overlap: a throwaway script the narrowed turn leaves is set aside, not committed, and the suite pass for the merge stands (no second run)", async () => {
+  await withFixture(async (f, run) => {
+    const gate = fakeGate(f.dir);
+    const { result, sink } = await reviewed(f, run, gate, steps(f, ["narrowed"], { alsoLeaves: ["repro.mjs"] }));
+    assert.equal(result.ok, true, result.reason ?? "");
+    assert.equal(await git(f.dir, ["ls-files", "repro.mjs"]), "", "not committed");
+    assert.equal(await readFile(join(reviewerScratchDir(f.dir, RUN_ID), "repro.mjs"), "utf8"), "left by the turn\n", "kept under .osa/");
+    assert.deepEqual(gate.runs, [f.merge], "moving a file out of the tree leaves the code the suite tested as it was");
+    assert.equal(run.events.find(([name]) => name === "tail_overlap_done")?.[1]["rerun"], false);
+    assert.ok(!run.events.some(([name]) => name === "combined_review_suite_rerun"));
+    assert.deepEqual((sink as MemoryEventSink).events.filter((e) => e.event === "reviewer_scratch_set_aside").map((e) => e.data["files"]), [["repro.mjs"]]);
+  });
+});
+
+test("redaction: what the new events carry (a defect's file, a set-aside file, a suite or overlap record) is redacted by the file event sink, and the log stays valid JSON lines", async () => {
+  await withFixture(async (f, run) => {
+    const key = "sk-ant-api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v2W3x4Y5z6";
+    const sink = new FileEventSink(f.dir, RUN_ID);
+    const secretDefect = `DEFECT: ${key} | AC2 | an empty list | expected 0, actual NaN`;
+    // Model seam check turn: logs reviewer_defects. Its leftover scratch file has a key in its name: logs reviewer_scratch_set_aside.
+    const { result } = await reviewed(f, run, fakeGate(f.dir), steps(f, ["narrowed"], { workDone: secretDefect, alsoLeaves: [`repro-${key}.mjs`] }), withoutOverlap({}), sink);
+    assert.equal(result.ok, true, result.reason ?? "");
+    const text = await readFile(eventsPath(f.dir, RUN_ID), "utf8");
+    const lines = text.trim().split("\n").map((l) => JSON.parse(l) as { event: string; data: Record<string, unknown> });
+    assert.ok(lines.some((l) => l.event === "reviewer_defects"), "the event was written");
+    assert.ok(lines.some((l) => l.event === "reviewer_scratch_set_aside"), "the event was written");
+    assert.ok(!text.includes(key), "no part of the key is in the log");
+    assert.match(text, /\[redacted:/);
+    // The same sink takes the overlap events as the pipeline wires them (`onReviewDuringSuite` is `events.emit`).
+    await sink.emit("tail_overlap_done", { phase: 1, suite_result: "failed", tested_commit: f.merge, reason: `token=${key}` });
+    const after = await readFile(eventsPath(f.dir, RUN_ID), "utf8");
+    assert.ok(!after.includes(key));
+    assert.ok(after.includes(f.merge), "a commit id is kept");
   });
 });

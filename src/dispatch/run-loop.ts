@@ -61,7 +61,7 @@ import type { VerifiedPartRecord } from "./part-seed.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, specPartCount as specPartCountOf, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
+import { buildExecutorPrompt, buildReviewerPrompt, reviewerStyleSection, sanitizeProjectRolePrompt, specHasPartSplit, specPartCount as specPartCountOf, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
 import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
@@ -1921,7 +1921,17 @@ async function runTurnLoop(
       };
     }
 
-    if (slot.archetype === "reviewer" && reviewerStyleOf(config) === "adversarial") {
+    // Only a reviewer that was asked for DEFECT lines is read for them. The turn after a seam check made in code (the narrowed turn, which may run beside the
+    // suite) gets no adversarial section, and "unreported" for it would look like a reviewer that ignored the format.
+    if (
+      slot.archetype === "reviewer" &&
+      reviewerStyleSection({
+        reviewerStyle: reviewerStyleOf(config),
+        ...(deps?.partReview !== undefined ? { partReviewLetter: deps.partReview.letter } : {}),
+        ...(deps?.partReview?.files !== undefined ? { partReviewer: { letter: deps.partReview.letter, files: deps.partReview.files } } : {}),
+        ...(deps?.seamCheck !== undefined && combineSeed !== null ? { seamCheck: deps.seamCheck } : {}),
+      }) !== null
+    ) {
       reportReviewerDefects(config, turnIndex, slot.provider, record, deps?.partReview?.letter);
     }
 

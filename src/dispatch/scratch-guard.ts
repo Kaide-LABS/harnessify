@@ -23,6 +23,9 @@ const TEST_DIR = /^(__tests__|tests?)$/i;
 export function looksLikeScratch(relPath: string): boolean {
   const parts = relPath.split("/");
   const base = parts[parts.length - 1] ?? "";
+  // An installed package is never a reviewer's script, whatever it is called (the npm packages `tmp`, `temp` and `debug` have files that match below). The
+  // install of a worktree is normally ignored and so never listed; this covers a project that does not ignore it, on a turn that took no snapshot (a resume).
+  if (parts.includes("node_modules")) return false;
   if (TEST_BASE.test(base) || parts.slice(0, -1).some((dir) => TEST_DIR.test(dir))) return false;
   if (parts.slice(0, -1).some((dir) => SCRATCH_DIR.test(dir))) return true;
   return SCRATCH_STEM.test(base);

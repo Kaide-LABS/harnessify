@@ -598,6 +598,11 @@
       "seconds": 0.17,
       "reason": "measured"
     },
+    "src/dispatch/scratch-guard-parts.test.ts": {
+      "tier": "fast",
+      "seconds": 0.71,
+      "reason": "measured"
+    },
     "src/dispatch/session-ledger.test.ts": {
       "tier": "fast",
       "seconds": 3.19,
