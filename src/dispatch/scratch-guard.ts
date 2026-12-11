@@ -3,6 +3,7 @@
 
 import { access, mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { runProcess } from "../util/exec.ts";
 import { OSA_DIR_NAME } from "../util/paths.ts";
 import { workingTreeChanges } from "../verify/git.ts";
 
@@ -32,17 +33,65 @@ export function reviewerScratchDir(repoDir: string, runId: string): string {
   return `${repoDir}/${OSA_DIR_NAME}/runs/${runId}/reviewer-scratch`;
 }
 
+/** What {@link setAsideScratchFiles} is told about the turn. */
+export interface SetAsideOptions {
+  /** The untracked paths that were already in the working tree before the turn started: the user's own files, never touched. */
+  readonly untrackedBefore?: ReadonlySet<string>;
+  /** HEAD where the turn started: a file the reviewer ADDED in a commit of its own since then, and that looks like scratch, is taken out of the working tree too. */
+  readonly sinceCommit?: string;
+}
+
+const GIT_TIMEOUT_MS = 120_000;
+
+function escapeEre(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+}
+
 /**
- * Moves every new, uncommitted file that {@link looksLikeScratch} out of the working tree into {@link reviewerScratchDir}, and returns the repo-relative
- * paths it moved. Only files git does not track and does not ignore are looked at, so nothing the project has committed can be moved, and nothing is deleted.
- * `failed` lists files that looked like scratch but could not be moved (they stay in place). Call it before the commit of a turn's leftovers.
+ * The candidates that another file of the repository refers to (an import, a path in package.json, a mention of `./name`): a file something else needs is a
+ * real file, whatever its name looks like, and is kept. Only files that are not candidates themselves are searched. Any git error keeps the file (fails safe).
  */
-export async function setAsideScratchFiles(repoDir: string, runId: string): Promise<{ readonly moved: string[]; readonly failed: string[] }> {
+async function referencedCandidates(repoDir: string, candidates: readonly string[]): Promise<Set<string>> {
+  const referenced = new Set<string>();
+  const excludes = candidates.map((c) => `:(exclude,literal)${c}`);
+  for (const rel of candidates) {
+    const base = rel.split("/").pop() ?? rel;
+    const stem = base.replace(/\.[^.]*$/, "") || base;
+    const pattern = `[/'"\`]${escapeEre(stem)}(\\.[A-Za-z0-9]+)?(['"\`) ;,]|$)`;
+    const result = await runProcess({
+      command: "git",
+      args: ["grep", "-l", "-I", "-E", "--untracked", "-e", pattern, "--", ".", ":(exclude).osa", ...excludes],
+      cwd: repoDir,
+      timeoutMs: GIT_TIMEOUT_MS,
+    });
+    if (result.exitCode !== 1) referenced.add(rel); // 0 = found; any other code = could not tell, so keep the file
+  }
+  return referenced;
+}
+
+async function addedSince(repoDir: string, sinceCommit: string): Promise<string[]> {
+  const result = await runProcess({ command: "git", args: ["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", `${sinceCommit}..HEAD`], cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS });
+  if (result.exitCode !== 0) return [];
+  return result.stdout.split("\0").filter((p) => p !== "");
+}
+
+/**
+ * Moves every file that {@link looksLikeScratch} and that the turn itself created out of the working tree into {@link reviewerScratchDir}, and returns the
+ * repo-relative paths it moved. Two kinds of file: new untracked files (not ignored, and not already there before the turn), and files the reviewer added in a
+ * commit of its own since `sinceCommit` (the commit that follows then records their removal). A file that another file of the repository refers to is never moved,
+ * and nothing is deleted. `failed` lists files that looked like scratch but could not be moved (they stay in place). Call it before the commit of a turn's leftovers.
+ */
+export async function setAsideScratchFiles(repoDir: string, runId: string, options: SetAsideOptions = {}): Promise<{ readonly moved: string[]; readonly failed: string[] }> {
   const { untracked } = await workingTreeChanges(repoDir, [OSA_DIR_NAME]);
+  const before = options.untrackedBefore ?? new Set<string>();
+  const found = new Set(untracked.filter((p) => looksLikeScratch(p) && !before.has(p)));
+  if (options.sinceCommit !== undefined) for (const p of await addedSince(repoDir, options.sinceCommit)) if (looksLikeScratch(p) && (await exists(join(repoDir, p)))) found.add(p);
+  const candidates = [...found];
+  const kept = candidates.length === 0 ? new Set<string>() : await referencedCandidates(repoDir, candidates);
   const moved: string[] = [];
   const failed: string[] = [];
   const root = reviewerScratchDir(repoDir, runId);
-  for (const rel of untracked.filter(looksLikeScratch)) {
+  for (const rel of candidates.filter((c) => !kept.has(c))) {
     try {
       let target = join(root, rel);
       for (let n = 1; await exists(target); n += 1) target = join(root, `${rel}.${String(n)}`);

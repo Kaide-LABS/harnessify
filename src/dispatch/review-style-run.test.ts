@@ -354,7 +354,7 @@ test("the reviewer's DEFECT lines and NO DEFECTS FOUND become one reviewer_defec
   assert.ok(event !== undefined);
   assert.deepEqual(
     { ...event.data, run_id: undefined },
-    { phase: 1, run_id: undefined, turn_index: 1, provider: "claude-code", verdict: "defects", defects: 3, malformed: 1, no_defects_found: false, files: ["src/a.ts", "src/b.ts", "broken line"], criteria: ["AC2", "AC3"] },
+    { phase: 1, run_id: undefined, turn_index: 1, provider: "claude-code", verdict: "defects", defects: 3, malformed: 1, no_defects_found: false, files: ["src/a.ts", "src/b.ts"], criteria: ["AC2", "AC3"] },
   );
   assert.ok(!JSON.stringify(event.data).includes("SECRET-INPUT-1"), "the failing input stays in the record, not the event");
 
@@ -365,6 +365,14 @@ test("the reviewer's DEFECT lines and NO DEFECTS FOUND become one reviewer_defec
 
   const silent = await eventsOf({}, {});
   assert.equal(silent.events.find((e) => e.event === "reviewer_defects")?.data["verdict"], "unreported");
+});
+
+test("a malformed DEFECT line never puts its text, the failing input included, into the event", async () => {
+  const found = await eventsOf({}, { reviewerWorkDone: "DEFECT: src/a.ts | LEAK-INPUT-1 | expected 1, actual 2\nDEFECT: LEAK-INPUT-2 is the input\nDEFECT: LEAK-INPUT-3|1|x|e\nDEFECT: src/c.ts | 4 | LEAK-INPUT-4 | LEAK-5 |" });
+  const event = found.events.find((e) => e.event === "reviewer_defects");
+  assert.ok(event !== undefined);
+  assert.ok(!JSON.stringify(event.data).includes("LEAK"), JSON.stringify(event.data));
+  assert.equal(event.data["defects"], 4);
 });
 
 test('with "standard" no reviewer_defects event is logged, whatever the reviewer wrote', async () => {

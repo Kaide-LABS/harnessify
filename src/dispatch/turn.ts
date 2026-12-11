@@ -156,11 +156,11 @@ export function buildAuditMarkerCommitMessage(req: TurnRequest): string {
  * causes are operator-environment defects (no `user.email`, a rejecting pre-commit hook), and
  * silently continuing would leave the turn to fail R3 later with a misleading diagnosis.
  */
-async function captureTurnLeftovers(req: TurnRequest, notes: string[]): Promise<string | null> {
+async function captureTurnLeftovers(req: TurnRequest, notes: string[], scratch: { readonly untrackedBefore: ReadonlySet<string>; readonly sinceCommit: string }): Promise<string | null> {
   // An adversarial reviewer is told to keep its throwaway scripts outside the repository. One that left a script here anyway must not have it committed
   // under the project's name by the commit below, so it is moved under .osa/ first (kept, not deleted) and named in a warning and an event.
   if (req.setAsideScratch === true) {
-    const { moved, failed } = await setAsideScratchFiles(req.repoDir, req.runId);
+    const { moved, failed } = await setAsideScratchFiles(req.repoDir, req.runId, scratch);
     if (failed.length > 0) notes.push(`The reviewer left ${failed.join(", ")} in the repository, which looks like a throwaway script, but it could not be moved out, so it will be committed with the turn's other changes.`);
     if (moved.length > 0) {
       notes.push(`The reviewer left ${moved.join(", ")} in the repository. It looked like a throwaway script, so it was moved to ${reviewerScratchDir(req.repoDir, req.runId)} and not committed.`);
@@ -248,6 +248,10 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     });
   }
   const ground = { branch: captured.branch, headBefore: req.reconcileFrom ?? captured.headBefore };
+  // The untracked files that were here before the turn are the user's (or a cut-off attempt's, on a resumed turn, whose tree is the turn's own): the scratch
+  // guard only looks at what the turn adds. A resumed turn takes no snapshot, so a script an earlier attempt left is still set aside.
+  const untrackedBeforeTurn: ReadonlySet<string> =
+    req.setAsideScratch === true && req.reconcileFrom === undefined ? new Set((await workingTreeChanges(req.repoDir, LEFTOVER_SCAN_EXCLUDES)).untracked) : new Set();
   const invocation = await isolateInvocation(deps.adapter.id, deps.adapter.buildInvocation(req));
   const env = { ...withoutOsaSecrets(filteredProcessEnv()), ...invocation.env };
   const spawn = deps.runProcessFn ?? runProcess;
@@ -304,7 +308,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     return { outcome, record: null, chatLogWarnings };
   }
 
-  const leftovers = await captureTurnLeftovers(req, chatLogWarnings);
+  const leftovers = await captureTurnLeftovers(req, chatLogWarnings, { untrackedBefore: untrackedBeforeTurn, sinceCommit: ground.headBefore });
 
   const path = handoffPath(req.repoDir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
 

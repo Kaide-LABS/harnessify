@@ -479,8 +479,10 @@ function reportReviewerDefects(config: RunConfig, turnIndex: number, provider: P
       defects: found.defects.length,
       malformed: found.defects.filter((d) => !d.wellFormed).length,
       no_defects_found: found.noDefectsFound,
-      files: unique(found.defects.map((d) => d.file)),
-      criteria: unique(found.defects.map((d) => d.criterion)),
+      // A field goes into the event only when the line had all four fields and the field looks like what it should be (a path without spaces, a short
+      // criterion number such as `3` or `AC3`). A malformed line puts other text, perhaps the failing input, in these fields, so none of it is logged.
+      files: unique(found.defects.filter((d) => d.wellFormed && /^[^\s|`"'<>*]{1,200}$/.test(d.file)).map((d) => d.file)),
+      criteria: unique(found.defects.filter((d) => d.wellFormed && /^[A-Za-z]{0,3}-?\d{1,4}$/.test(d.criterion)).map((d) => d.criterion)),
     });
   } catch {
     // reading the reviewer's wording never breaks a run

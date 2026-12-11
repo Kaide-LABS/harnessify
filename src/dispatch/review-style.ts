@@ -58,6 +58,17 @@ export function partReviewerAdversarialNote(letter: string): string {
   ].join("\n");
 }
 
+/**
+ * Added after {@link ADVERSARIAL_SECTION} for the model seam check that follows a combine in which every part had its own reviewer. That turn may fix a problem
+ * at a seam, so it gets the section; the note keeps its criteria to the seams.
+ */
+export function seamCheckAdversarialNote(): string {
+  return [
+    `This turn is the seam check of a combined build whose parts were each reviewed already. The criteria to go through are the ones that concern how the parts fit together: the "## Contract between parts" section of the spec and the acceptance criteria that need both parts. Do not re-review the inside of a part.`,
+    `Fix a defect you demonstrate at a seam, with its regression test, and commit; the test suite then runs again on the new code.`,
+  ].join("\n");
+}
+
 /** One `DEFECT:` line, read back. A field that is missing is the empty string. */
 export interface ParsedDefect {
   readonly file: string;
@@ -75,22 +86,42 @@ export interface ReviewFindings {
   readonly noDefectsFound: boolean;
 }
 
-const DEFECT_LINE = /^[\s>*\-+•]*`*\s*DEFECT:\s*(.*?)\s*`*\s*$/;
+/** Leading list or quote marks and emphasis a model puts before or around the word: `- `, `> `, `* `, `1. `, `1) `, `**`, a backtick. */
+const LINE_MARKS = /^(?:(?:[>*+\-\u2022`]|\d{1,3}[.)])\s*)*/;
 const NO_DEFECTS = /\bNO DEFECTS FOUND\b/;
+const FIELD_SEPARATOR = /\s\|\s/;
+
+/**
+ * The text after `DEFECT:` when the line is a defect line, else null. Linear in the length of the line (no nested or overlapping quantifier), because the line
+ * is the reviewer's text and may be hostile: a regular expression with `\s*` beside `.*?` took seconds on a line of 50 000 spaces.
+ */
+function defectBody(line: string): string | null {
+  const trimmed = line.trimStart();
+  const rest = trimmed.slice(LINE_MARKS.exec(trimmed)?.[0].length ?? 0);
+  if (!rest.startsWith("DEFECT:")) return null;
+  const body = rest.slice("DEFECT:".length);
+  // emphasis closed right after the colon (`**DEFECT:** a.ts | ...`) and at the end of the line (backticks, `**`); found by index, not by repeated slicing
+  const isMark = (ch: string | undefined): boolean => ch === "*" || ch === "`" || (ch !== undefined && ch.trim() === "");
+  let from = 0;
+  let to = body.length;
+  while (from < to && isMark(body[from])) from += 1;
+  while (to > from && isMark(body[to - 1])) to -= 1;
+  return body.slice(from, to);
+}
 
 /**
  * Reads the `DEFECT:` lines and the `NO DEFECTS FOUND` sentence out of the texts a reviewer wrote (work_done, and each open_questions entry). Pure. A line
- * may sit behind a bullet or inside backticks. The failing input may itself contain ` | `: the first two fields are cut off the front and the outcome
- * from the end, so what is left in the middle is the input.
+ * may sit behind a bullet, a number or a quote mark, and inside backticks or bold. The failing input may itself contain ` | `: the first two fields are cut
+ * off the front and the outcome from the end, so what is left in the middle is the input.
  */
 export function parseReviewFindings(texts: readonly string[]): ReviewFindings {
   const defects: ParsedDefect[] = [];
   let noDefectsFound = false;
   for (const text of texts) {
     for (const line of text.split(/\r?\n/)) {
-      const match = DEFECT_LINE.exec(line);
-      if (match !== null) {
-        const fields = (match[1] ?? "").split(" | ").map((f) => f.trim());
+      const body = defectBody(line);
+      if (body !== null) {
+        const fields = body.split(FIELD_SEPARATOR).map((f) => f.trim());
         const wellFormed = fields.length >= 4 && fields.every((f) => f !== "");
         const [file = "", criterion = ""] = fields;
         const outcome = fields.length >= 3 ? (fields[fields.length - 1] ?? "") : "";

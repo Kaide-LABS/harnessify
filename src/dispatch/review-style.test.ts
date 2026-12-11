@@ -18,7 +18,7 @@ import { MemoryEventSink } from "../osa/events.ts";
 import { changedPaths } from "../verify/git.ts";
 import { buildReviewerPrompt, reviewerStyleSection } from "./prompt.ts";
 import { withLiveContext } from "./live-turn.ts";
-import { ADVERSARIAL_REPORT_SECTION, ADVERSARIAL_SECTION, parseReviewFindings, partReviewerAdversarialNote } from "./review-style.ts";
+import { ADVERSARIAL_REPORT_SECTION, ADVERSARIAL_SECTION, parseReviewFindings, partReviewerAdversarialNote, seamCheckAdversarialNote } from "./review-style.ts";
 import { looksLikeScratch, setAsideScratchFiles } from "./scratch-guard.ts";
 import { runTurn } from "./turn.ts";
 import { REVIEWER_PROMPT_CASES } from "./reviewer-prompt-cases.test.ts";
@@ -92,11 +92,12 @@ test("adversarial: the early review of a part, which must not edit, gets the sam
   assert.doesNotMatch(got, /ADVERSARIAL REVIEW MODE\n[\s\S]*fix the code/);
 });
 
-test("adversarial: the seam check (model or in code) keeps its own limited prompt, because the section contradicts it", () => {
-  for (const name of ["seam_check_model", "seam_check_deterministic"]) {
-    assert.equal(style(name, "adversarial"), GOLDEN[name], name);
-    assert.equal(reviewerStyleSection({ reviewerStyle: "adversarial", seamCheck: { parts: [] } }), null);
-  }
+test("adversarial: the model seam check may fix a seam, so it gets the section as it is plus a note for the seams; the check made in code gets nothing", () => {
+  assert.equal(style("seam_check_model", "adversarial"), `${GOLDEN["seam_check_model"] as string}\n\n${PILOT_SECTION}\n\n${seamCheckAdversarialNote()}`);
+  assert.match(GOLDEN["seam_check_model"] as string, /fix it, commit/, "the model seam check is allowed to change code");
+  assert.equal(style("seam_check_deterministic", "adversarial"), GOLDEN["seam_check_deterministic"]);
+  assert.equal(reviewerStyleSection({ reviewerStyle: "adversarial", seamCheck: { parts: [], verified: ["x"] } }), null);
+  assert.equal(reviewerStyleSection({ reviewerStyle: "standard", seamCheck: { parts: [] } }), null);
 });
 
 test("reviewerStyleSection: standard or omitted adds nothing to any kind of reviewer", () => {
@@ -125,6 +126,24 @@ test("parseReviewFindings reads DEFECT lines in the asked form, behind bullets o
   assert.deepEqual(parseReviewFindings(["Reviewed every criterion. NO DEFECTS FOUND"]), { defects: [], noDefectsFound: true });
   assert.deepEqual(parseReviewFindings(["nothing to say"]), { defects: [], noDefectsFound: false });
   assert.deepEqual(parseReviewFindings([]), { defects: [], noDefectsFound: false });
+});
+
+test("parseReviewFindings: bold and numbered lines are read whole, and a field of a malformed line is not mistaken for another", () => {
+  const found = parseReviewFindings(["**DEFECT:** a.ts | 1 | x | e", "1. DEFECT: b.ts | 2 | y | f", "`**DEFECT:** c.ts | 3 | z | g`", "DEFECT: a.ts | | x | e"]);
+  assert.deepEqual(found.defects.slice(0, 3).map((d) => [d.file, d.criterion, d.input, d.outcome, d.wellFormed]), [
+    ["a.ts", "1", "x", "e", true],
+    ["b.ts", "2", "y", "f", true],
+    ["c.ts", "3", "z", "g", true],
+  ]);
+  assert.equal(found.defects[3]?.wellFormed, false);
+});
+
+test("parseReviewFindings: a hostile line of spaces is read in linear time", () => {
+  const started = Date.now();
+  for (const line of [" ".repeat(200_000) + "x", `DEFECT:${" ".repeat(200_000)}x`, `DEFECT: a | 1 | ${" ".repeat(200_000)} | e x`, `${"* ".repeat(100_000)}DEFECT:`, `DEFECT: ${"`".repeat(200_000)}`]) {
+    parseReviewFindings([line]);
+  }
+  assert.ok(Date.now() - started < 3000, `took ${String(Date.now() - started)} ms`);
 });
 
 test("looksLikeScratch: throwaway names and folders yes; source, test and ordinary files no", () => {
@@ -183,6 +202,40 @@ test("setAsideScratchFiles moves a new throwaway script under .osa/ and leaves t
     assert.equal(await readFile(`${dir}/src/fix.ts`, "utf8"), "export const fix = 1;\n");
     assert.equal(await readFile(`${dir}/poc.log`, "utf8"), "ignored\n");
     await assert.rejects(readFile(`${dir}/repro.mjs`, "utf8"));
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("setAsideScratchFiles never moves a source file that other files import, nor a file that was in the tree before the turn", async () => {
+  const dir = await repo();
+  try {
+    await mkdir(`${dir}/src`, { recursive: true });
+    await writeFile(`${dir}/src/debug.ts`, "export const debug = 1;\n", "utf8");
+    await writeFile(`${dir}/src/index.ts`, "import { debug } from './debug.ts';\nconsole.log(debug);\n", "utf8");
+    await writeFile(`${dir}/demo.md`, "the user's own notes, untracked before the turn\n", "utf8");
+    await writeFile(`${dir}/repro.mjs`, "console.log(1)\n", "utf8");
+    const { moved } = await setAsideScratchFiles(dir, RUN_ID, { untrackedBefore: new Set(["demo.md"]) });
+    assert.deepEqual(moved, ["repro.mjs"]);
+    assert.equal(await readFile(`${dir}/src/debug.ts`, "utf8"), "export const debug = 1;\n");
+    assert.equal(await readFile(`${dir}/demo.md`, "utf8"), "the user's own notes, untracked before the turn\n");
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("setAsideScratchFiles takes a throwaway script the reviewer committed itself out of the working tree, and keeps it under .osa/", async () => {
+  const dir = await repo();
+  try {
+    const base = (await git(dir, ["rev-parse", "HEAD"])).trim();
+    await writeFile(`${dir}/repro.mjs`, "console.log(1)\n", "utf8");
+    await writeFile(`${dir}/foo.txt`, "v1\n", "utf8");
+    await git(dir, ["add", "-A"]);
+    await git(dir, ["commit", "--quiet", "-m", "fix"]);
+    const { moved } = await setAsideScratchFiles(dir, RUN_ID, { sinceCommit: base });
+    assert.deepEqual(moved, ["repro.mjs"]);
+    assert.equal(await readFile(`${dir}/.osa/runs/${RUN_ID}/reviewer-scratch/repro.mjs`, "utf8"), "console.log(1)\n");
+    assert.equal(await readFile(`${dir}/foo.txt`, "utf8"), "v1\n", "the real fix stays");
   } finally {
     await cleanup(dir);
   }
