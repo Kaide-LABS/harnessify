@@ -9,8 +9,8 @@
 // A copy is made inside the worktree's `.osa/` folder and renamed into place only when complete, so a part killed during it never has a half folder where
 // `node_modules` belongs; its marker is written last, so a resume runs the command again for it. The side folder is removed when the parts run ends.
 
-import { cp, lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { cp, lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm } from "node:fs/promises";
+import { posix, win32, join } from "node:path";
 import { constants } from "node:fs";
 import type { EventSink } from "../osa/events.ts";
 import { runProcess } from "../util/exec.ts";
@@ -21,10 +21,12 @@ import { writeInstallMarker, type InstallStepResult } from "./install-command.ts
 const GIT_TIMEOUT_MS = 60_000;
 /** The folder under the run's worktree root that holds the one warm copy. Never a worktree. */
 export const WARM_DIR_NAME = ".osa-warm-install";
-const NODE_INSTALLERS: ReadonlySet<string> = new Set(["npm", "pnpm", "yarn", "bun"]);
+const NODE_INSTALLERS: ReadonlySet<string> = new Set(["npm"]);
+/** The largest file read for a worktree path; a larger one cannot be proved free of it, so the install is not shared. */
+const MAX_SCANNED_FILE_BYTES = 64 * 1024 * 1024;
 const NODE_MODULES = "node_modules";
 
-/** True when `argv` is a Node package manager's command, which is what a copy of `node_modules` can stand in for. Pure. */
+/** True when `argv` is an npm command, the one package manager whose `node_modules` this file knows is a plain tree a copy can stand in for. pnpm, yarn and bun run the command in every part. Pure. */
 export function isNodeInstaller(argv: readonly string[]): boolean {
   const program = (argv[0] ?? "").split(/[\\/]/).pop()?.toLowerCase().replace(/\.(cmd|exe|bat)$/, "") ?? "";
   return NODE_INSTALLERS.has(program);
@@ -122,6 +124,40 @@ async function fingerprint(modulesDir: string): Promise<{ readonly entries: numb
   return { entries, lockSha };
 }
 
+/**
+ * Why `dir` (an installed `node_modules`) holds something tied to the worktree it was installed in, or null when it holds nothing of the kind: a symbolic
+ * link with an absolute target, or a file that contains the worktree's own path. Such a copy would point at, or name, another part's folder. A file too large
+ * to read is not proved free of the path. Reads only.
+ */
+export async function bindingToWorktree(dir: string, worktreeDir: string): Promise<string | null> {
+  const needles = new Set<string>([worktreeDir]);
+  try {
+    needles.add(await realpath(worktreeDir));
+  } catch {
+    // the plain path is still checked
+  }
+  const buffers = [...needles].map((n) => Buffer.from(n, "utf8"));
+  const walk = async (current: string): Promise<string | null> => {
+    for (const entry of await readdir(current, { withFileTypes: true })) {
+      const path = join(current, entry.name);
+      if (entry.isSymbolicLink()) {
+        const target = await readlink(path);
+        if (posix.isAbsolute(target) || win32.isAbsolute(target)) return `${path} is a link with an absolute target (${target})`;
+      } else if (entry.isDirectory()) {
+        const inner = await walk(path);
+        if (inner !== null) return inner;
+      } else if (entry.isFile()) {
+        const info = await lstat(path);
+        if (info.size > MAX_SCANNED_FILE_BYTES) return `${path} is too large to check for the worktree's path`;
+        const content = await readFile(path);
+        if (buffers.some((b) => content.includes(b))) return `${path} contains the worktree's path`;
+      }
+    }
+    return null;
+  };
+  return walk(dir);
+}
+
 async function defaultCopyDir(from: string, to: string): Promise<void> {
   // Copy-on-write where the file system has it, a plain copy where it does not; links are kept as they are (relative links stay relative).
   await cp(from, to, { recursive: true, verbatimSymlinks: true, force: false, errorOnExist: true, mode: constants.COPYFILE_FICLONE });
@@ -143,6 +179,8 @@ export function createInstallShare(input: InstallShareInput): InstallShare | nul
       if (problem !== null) return { reason: problem };
       const source = join(worktreeDir, NODE_MODULES);
       if (!(await isRealDir(source))) return { reason: `${NODE_MODULES} is not a folder in the worktree` };
+      const bound = await bindingToWorktree(source, worktreeDir);
+      if (bound !== null) return { reason: `the installed ${NODE_MODULES} is tied to its own worktree: ${bound}` };
       await rm(warmRoot, { recursive: true, force: true });
       await mkdir(warmRoot, { recursive: true });
       const target = join(warmRoot, NODE_MODULES);

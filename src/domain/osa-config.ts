@@ -458,7 +458,7 @@ const BuildParallelConfig = z.strictObject({
    */
   concurrentWorktrees: z.boolean().optional(),
   /**
-   * On unless set to false (absent = on). With `installCommand` of an npm, pnpm, yarn or bun command, the first part runs it; when it leaves exactly one new
+   * On unless set to false (absent = on). With `installCommand` of an npm command (pnpm, yarn and bun run it in every part), the first part runs it; when it leaves exactly one new
    * ignored folder, `node_modules`, that folder is copied into the other parts' worktrees instead of running the command again. Any other result, or any
    * mismatch, runs the command in that worktree as before. `false` = every part runs the command.
    */

@@ -84,11 +84,11 @@ function runner(s: Setup, counter: Counter, share: InstallShare, extra?: (dir: s
     });
 }
 
-test("isNodeInstaller: npm, pnpm, yarn and bun (also as a Windows shim or a path) share; anything else does not", () => {
-  for (const argv of [["npm", "ci"], ["pnpm", "install", "--frozen-lockfile"], ["yarn"], ["bun", "install"], ["/usr/bin/npm", "ci"], ["npm.cmd", "ci"], ["C:\\tools\\yarn.exe"]]) {
+test("isNodeInstaller: only npm (also as a Windows shim or a path) shares; pnpm, yarn, bun and anything else run the command in every part", () => {
+  for (const argv of [["npm", "ci"], ["/usr/bin/npm", "ci"], ["npm.cmd", "ci"]]) {
     assert.equal(isNodeInstaller(argv), true, argv.join(" "));
   }
-  for (const argv of [["pip", "install", "-r", "requirements.txt"], ["python", "-m", "venv", ".venv"], ["make", "deps"], ["npx", "something"], ["node", "install.js"], []]) {
+  for (const argv of [["pip", "install", "-r", "requirements.txt"], ["python", "-m", "venv", ".venv"], ["make", "deps"], ["pnpm", "install", "--frozen-lockfile"], ["yarn"], ["bun", "install"], ["C:\\tools\\yarn.exe"], ["npx", "something"], ["node", "install.js"], []]) {
     assert.equal(isNodeInstaller(argv), false, argv.join(" "));
   }
   assert.equal(createInstallShare({ installCommand: ["pip", "install", "x"], root: "/nowhere", baseSha: "a".repeat(40) }), null, "a command it cannot stand in for gets no share: every part runs it");
@@ -132,6 +132,23 @@ test("the install changed more than node_modules: nothing is copied, and every p
   assert.match(out.find((o) => o.how === "fallback")?.reason ?? "", /ignored paths other than node_modules/);
   assert.equal(existsSync(join(s.root, WARM_DIR_NAME, "node_modules")), false);
   await share.dispose();
+});
+
+test("a node_modules tied to its own worktree is not copied: an absolute link, or a file holding the worktree's path, makes every other part run the command", async (t) => {
+  const tie: [string, (dir: string) => Promise<void>][] = [
+    ["absolute link", async (dir) => symlink(join(dir, "package.json"), join(dir, "node_modules", "tied"))],
+    ["file with the worktree path", async (dir) => writeFile(join(dir, "node_modules", "left-pad", "config.gypi"), `{"build_dir":"${dir}/build"}\n`, "utf8")],
+  ];
+  for (const [label, extra] of tie) {
+    const s = await setup(t);
+    const counter: Counter = { installs: [] };
+    const share = createInstallShare({ installCommand: NPM_CI, root: s.root, baseSha: s.base }) as InstallShare;
+    const out = await Promise.all(s.dirs.map(runner(s, counter, share, extra)));
+    assert.equal(counter.installs.length, 3, label);
+    assert.deepEqual(out.map((o) => o.how).sort(), ["fallback", "fallback", "ran"], label);
+    assert.match(out.find((o) => o.how === "fallback")?.reason ?? "", /tied to its own worktree/, label);
+    await share.dispose();
+  }
 });
 
 test("the install changed a tracked file, or left a file git does not ignore: the same fallback", async (t) => {
