@@ -518,6 +518,21 @@
       "seconds": 7.85,
       "reason": "measured"
     },
+    "src/dispatch/review-style-run.test.ts": {
+      "tier": "slow",
+      "seconds": 5.38,
+      "reason": "measured"
+    },
+    "src/dispatch/review-style.test.ts": {
+      "tier": "fast",
+      "seconds": 1.21,
+      "reason": "measured"
+    },
+    "src/dispatch/reviewer-prompt-cases.test.ts": {
+      "tier": "fast",
+      "seconds": 0.23,
+      "reason": "measured"
+    },
     "src/dispatch/run-loop-cancel-commit.test.ts": {
       "tier": "fast",
       "seconds": 0.7,
@@ -661,6 +676,11 @@
     "src/domain/osa-config-review-during-suite.test.ts": {
       "tier": "fast",
       "seconds": 0.32,
+      "reason": "measured"
+    },
+    "src/domain/osa-config-reviewer-style.test.ts": {
+      "tier": "fast",
+      "seconds": 0.59,
       "reason": "measured"
     },
     "src/domain/osa-config-test-scope.test.ts": {
@@ -1091,6 +1111,11 @@
     "src/osa/review-during-suite.test.ts": {
       "tier": "fast",
       "seconds": 0.2,
+      "reason": "measured"
+    },
+    "src/osa/reviewer-style-pipeline.test.ts": {
+      "tier": "fast",
+      "seconds": 2.62,
       "reason": "measured"
     },
     "src/osa/roles.test.ts": {

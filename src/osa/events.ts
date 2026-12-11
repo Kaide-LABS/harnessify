@@ -113,6 +113,8 @@ export const OSA_EVENT_NAMES = [
   "parts_balance",
   "part_setup",
   "part_spec_focus",
+  "reviewer_defects",
+  "reviewer_scratch_set_aside",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

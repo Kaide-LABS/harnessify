@@ -1929,6 +1929,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     ...(config.providers.modelOverrides !== undefined ? { model_overrides: config.providers.modelOverrides } : {}),
     ...(opts.stopAfterPhase !== undefined ? { stop_after_phase: opts.stopAfterPhase } : {}),
     ...(processLevel === "light" ? { process_level: "light" as const } : {}),
+    reviewer_style: config.agents.reviewer.style,
   };
   const slotPlan = (): readonly TurnPlan[] =>
     planTurnSequence(

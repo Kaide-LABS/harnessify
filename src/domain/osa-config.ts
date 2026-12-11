@@ -3,7 +3,7 @@
 // is a loud error rather than a silently ignored setting. Pure: no I/O (see src/util/config-file.ts).
 
 import { z } from "zod";
-import { ProviderIdSchema, RolePinSchema, SecondPass, TestScope } from "./run.ts";
+import { DEFAULT_REVIEWER_STYLE, ProviderIdSchema, ReviewerStyle, RolePinSchema, SecondPass, TestScope } from "./run.ts";
 import type { ProviderId, RolePin } from "./run.ts";
 import { UsageError } from "./errors.ts";
 import { MAX_PARTS } from "./part-limits.ts";
@@ -190,6 +190,16 @@ const AgentsConfig = z.strictObject({
   applicationProvider: ProviderRefSchema.optional(),
   /** The model for the application agent. Absent = the model of the seat that provider holds (`providers.seatModels`), else that provider's default. */
   applicationModel: z.string().min(1).optional(),
+  /** The code reviewers of the build (the phase review, the combined review, each part's reviewer and the early review of a part). */
+  reviewer: z
+    .strictObject({
+      /**
+       * "adversarial" (default): the reviewer is told to assume the code is broken, to prove a defect with a script before reporting it, and (where it may
+       * edit) to fix it with a regression test; a reviewer that must not edit reports instead. "standard": the reviewer prompt as it was before this mode.
+       */
+      style: ReviewerStyle.default(DEFAULT_REVIEWER_STYLE),
+    })
+    .prefault({}),
 });
 
 const IndexConfig = z.strictObject({
