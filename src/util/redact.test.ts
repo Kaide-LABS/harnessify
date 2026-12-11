@@ -235,3 +235,49 @@ test("redaction is idempotent: redacting redacted text changes nothing (the resu
   const once = redactText(text);
   assert.equal(redactText(once), once);
 });
+
+// A macOS temp directory is `/var/folders/<2 chars>/<30 random chars>/T/...` (`/private/var/...` once resolved). Joined with its neighbours by the base64 rule's `/` it made a 40+
+// character mixed-case-and-digit run, and the log redactor replaced the directory of every prompt that named one.
+const PATH_SHAPES: Readonly<Record<string, string>> = {
+  "macOS temp": "/var/folders/xy/abc123random/T/osa-xyz",
+  "macOS temp, 30 random characters": "/var/folders/q9/4kqv7z1n5c2b0y0xk8w9m3h40000gn/T",
+  "macOS temp, mixed case": "/var/folders/Zk/Qm3xR7vB2nL9pD4sH8wT1yJ6cF0gA/T/osa-AbC123xYz/work",
+  "macOS temp, resolved": "/private/var/folders/q9/4kqv7z1n5c2b0y0xk8w9m3h40000gn/T/osa-run-loop-token-cap-test-aB3dE7",
+  "macOS temp, random last segment": "/private/var/folders/q9/4kqv7z1n5c2b0y0xk8w9m3h40000gn/T/Zk3Qm7xR2vB9nL4pD8sH1wT6yJ0cF5gA",
+  "macOS home": "/Users/runner/work/harnessify/harnessify/src/dispatch/run-loop-token-cap.test.ts",
+  "tilde": "~/Library/Caches/com.example.app/Zk3Qm7xR2vB9nL4pD8sH1wT6yJ0cF5gA/db",
+  "Linux temp": "/tmp/osa-run-loop-token-cap-test-Zk3Qm7/state/Zk3Qm7xR2vB9nL4pD8sH1wT6yJ0cF5gA1",
+  "Linux home": "/home/codespace/cr/.harnessify/runs/0a1b2c3d4e5f60718293a4b5c6d7e8f901234567/log.jsonl",
+  "Windows temp": String.raw`C:\Users\runneradmin\AppData\Local\Temp\osa-test-1a2B3c4D5e`,
+  "Windows temp, random directory": String.raw`C:\Users\RUNNER~1\AppData\Local\Temp\Zk3Qm7xR2vB9nL4pD8sH1wT6yJ0cF5gA1\work\out.txt`,
+  "Windows temp, random last segment": String.raw`C:\Users\runneradmin\AppData\Local\Temp\Zk3Qm7xR2vB9nL4pD8sH1wT6yJ0cF5gA1`,
+  "Windows, forward slashes": "C:/Users/runneradmin/AppData/Local/Temp/Zk3Qm7xR2vB9nL4pD8sH1wT6yJ0cF5gA1/x",
+  "Windows UNC": String.raw`\\build-host\share\Zk3Qm7xR2vB9nL4pD8sH1wT6yJ0cF5gA1\x`,
+};
+
+test("file paths of every OS are never redacted, bare or inside a sentence, a quote or JSON", () => {
+  for (const [name, path] of Object.entries(PATH_SHAPES)) {
+    for (const text of [path, `Worktree: ${path}`, `cd "${path}" && ls`, `${path}:12:5 error`, `(${path})\nnext line`, `cwd=${path}`]) {
+      assert.equal(redactText(text), text, `${name}: changed in ${JSON.stringify(text)}`);
+      assert.equal(detectsNothing(text), true, `${name}: reported as credential-shaped in ${JSON.stringify(text)}`);
+    }
+    const value = { cwd: path, list: [`in ${path}`] };
+    assert.deepEqual(redactJson(value), value, `${name}: changed inside JSON`);
+  }
+});
+
+function detectsNothing(text: string): boolean {
+  return redactSecrets(text, { keepIdentifiers: true }).redactions.length === 0;
+}
+
+test("a key beside or after a path is still redacted, and so is a key that only looks like a path", () => {
+  const random = "Zk3Qm7xR2vB9nL4pD8sH1wT6yJ0cF5gA1bC";
+  const base64 = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY0123";
+  assert.equal(redactText(`/var/folders/xy/abc/T/x and then ${random}`).includes(random), false);
+  assert.equal(redactText(`C:\\Temp\\x and then ${base64}`).includes(base64), false);
+  assert.equal(redactText(`GET https://api.example.com/v1/${random}`).includes(random), false);
+  assert.equal(redactText(`https://host/var/folders/${random}`).includes(random), false);
+  assert.equal(redactText(`key ${base64}`).includes(base64), false);
+  const leading = "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT";
+  assert.equal(redactText(`image ${leading}`).includes("4AAQSkZJRgABAQEAYABgAAD"), false);
+});

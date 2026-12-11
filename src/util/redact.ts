@@ -150,20 +150,38 @@ function isCamelCaseName(tok: string): boolean {
   return words.length <= tok.length / 3.5 && (tok.match(/[A-Z]/g)?.length ?? 0) <= tok.length / 4;
 }
 
+// File paths of every OS. A path is made of directory names, and some are random (macOS: `/var/folders/9f/4kqv7z1n5c2b0y0xk8w9m3h40000gn/T`, which joins with its neighbours
+// into a 40+ character run that looks like a base64 key). Log profile only: a token inside one of these ranges is not a key. A path is recognised by its shape, never by a
+// list of directories:
+//  - POSIX: starts at `~` or at a `/` followed by a word of letters (`/var/`, `/Users/`, `/tmp/`), has at least one more segment, and does not follow a word character, `/`, `:`
+//    (so `https://host/x` is a URL, not a path: a key in a URL path is still a key) or `.`. A first segment with a digit or `+` (`/9j/4AAQ...`) is not a directory name.
+//  - Windows: a drive (`C:\` or `C:/`) or a UNC share (`\\host\`) followed by segments.
+const POSIX_PATH = /(?<![\w/\\:.@+~-])(?:~|(?=\/[A-Za-z][A-Za-z._-]*\/))(?:\/[\w.@+~=,%-]+)+\/?/g;
+const WINDOWS_PATH = /(?<![\w\\])(?:[A-Za-z]:[\\/]|\\\\[^\s\\/:*?"<>|]+\\)(?:[^\s\\/:*?"<>|]+[\\/])*[^\s\\/:*?"<>|]*/g;
+
+/** The `[start, end)` ranges of `text` that are file paths of any OS (see above). */
+function pathRanges(text: string): [number, number][] {
+  const out: [number, number][] = [];
+  for (const re of [POSIX_PATH, WINDOWS_PATH]) for (const m of text.matchAll(re)) out.push([m.index, m.index + m[0].length]);
+  return out;
+}
+
 /** Collects spans for the two entropy rules (long random-looking tokens and base64-style keys), skipping bare UUIDs and named commit hashes. */
 function entropySpans(text: string, keepIdentifiers: boolean): Span[] {
   const out: Span[] = [];
+  const paths = keepIdentifiers ? pathRanges(text) : [];
+  const inPath = (start: number, end: number): boolean => paths.some(([s, e]) => start >= s && end <= e);
   for (const m of text.matchAll(/\b[A-Za-z0-9_-]{32,}\b/g)) {
     const tok = m[0];
     if (UUID_RE.test(tok)) continue; // a bare UUID is a run id, not a secret
     if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(tok) && COMMIT_CONTEXT.test(text.slice(Math.max(0, m.index - 20), m.index))) continue;
-    if (keepIdentifiers && looksLikeIdentifier(text, m.index, tok)) continue;
+    if (keepIdentifiers && (inPath(m.index, m.index + tok.length) || looksLikeIdentifier(text, m.index, tok))) continue;
     if (/[A-Za-z]/.test(tok) && /\d/.test(tok) && entropy(tok) >= 3.6) out.push({ start: m.index, end: m.index + tok.length, reason: "a long random-looking token" });
   }
   for (const m of text.matchAll(/[A-Za-z0-9+/]{40,}={0,2}/g)) {
     const tok = m[0];
     if (/[A-Z]/.test(tok) && /[a-z]/.test(tok) && /\d/.test(tok) && entropy(tok) >= 4.0 && !/^[A-Za-z0-9]+(?:\/[A-Za-z0-9._-]+){3,}$/.test(tok)) {
-      if (keepIdentifiers && looksLikeIdentifier(text, m.index, tok)) continue;
+      if (keepIdentifiers && (inPath(m.index, m.index + tok.length) || looksLikeIdentifier(text, m.index, tok))) continue;
       out.push({ start: m.index, end: m.index + tok.length, reason: "a long base64-style key" });
     }
   }
