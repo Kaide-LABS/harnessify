@@ -645,3 +645,42 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **New behaviour**: at plan time, and in the approval lines, a warning names each such provider and suggests `providers.pool` `maxConcurrent` 2.
 - **Justification**: the setting silently did nothing useful at the default limit.
 - **Opt-out**: set `maxConcurrent` to 2 for the provider, or leave `partReviewers` off.
+
+## Swarm speed: the tail, part size and cold start (`build.parallel`)
+
+Four settings are on unless set to `false`, one is off unless set to `true`. All need `build.parallel.enabled`, so a build with parallel parts off is unchanged (`src/osa/parallel-off-baseline.test.ts`), and so is `maxParts: 2` with parallel parts off. Paper estimates and risks are in `docs/osa/swarm-more-parts.md` section 6; none has been measured with a real provider. New events for a benchmark: `tail_overlap_started`, `tail_overlap_done`, `parallel_tail`, `parts_balance`, `part_setup`, `part_spec_focus`.
+
+### The suite runs beside the narrowed turn (`build.parallel.tailOverlap`, on)
+
+- **Previous behaviour**: with `partReviewers` and the deterministic seam check, the full suite on the merge was the last seam check and ran to its end before the model turn that writes the next phase's spec. A failed suite sent the phase to the model seam check, with one fix turn, and the phase could pass in the same run.
+- **New behaviour**: only when `partReviewers` is on, `seamCheck` is `"deterministic"` (or absent), every part had a completed reviewer, the three cheap checks (part reviews, declared files, contract names) pass, and an approved test command is pinned. The suite then starts on the merge commit beside the narrowed turn, and its result is applied after the turn ends, by the rules `build.reviewDuringSuite` uses: a pass counts only for the code it tested, so a turn that commits or leaves anything but its own next-phase spec makes the suite run again on the new HEAD before the phase is accepted (`combined_review_suite_rerun`). The turn is told the suite is running, and that it must still not review, read or change code. If the suite fails, the one fix turn runs and then the suite again, and the phase stops as NOT accepted in this run (exit code 26), as with `reviewDuringSuite`. A resume then finds that a combined-review attempt committed and is refused with the existing message, so a person decides. A flaky suite is carried on with the gate's flaky warning instead of sending the phase to the model seam check. When a cheap check fails, `seamCheck` is `"model"`, a part reviewer did not complete, or no approved test command is pinned, nothing changes. The event `seam_check_deterministic` gains `suite_deferred` and its suite check is `skipped`; `tail_overlap_done` records `suite_ms`, `turn_ms`, `overlap_ms`, `saved_ms`, `suite_result` and `rerun`.
+- **Justification**: the narrowed turn does not read the suite result, so the two were waiting for each other for no reason. Paper saving: the shorter of the two, about the suite time.
+- **Opt-out**: `build.parallel.tailOverlap: false`.
+
+### Parts of similar size (`build.parallel.similarSizedParts`, on)
+
+- **Previous behaviour**: nothing asked the spec author for parts of equal size, so the build took as long as the larger part.
+- **New behaviour**: the spec author's prompt and the reviewer's next-spec prompt gain a "PART SIZE" rule: judge a part as its files plus its lines of code and tests, move a whole file, function or test group from a part more than about 1.3 times the smallest only if each part keeps its own files and tests and the contract does not grow, and otherwise keep the uneven split; never add a part or invent work to even them out. A new optional `next_phase_balanced` field in the run and drive configs carries it to later phases. The event `parts_balance` records each part's files, lines added and deleted, wall time, setup time and reviewer time, the ratios, and `imbalance_ms`.
+- **Justification**: wall time is the slowest part. Paper saving up to 0.2 of a builder's time for a 60/40 split, expected half of that.
+- **Opt-out**: `build.parallel.similarSizedParts: false`. The record is always written.
+
+### Worktrees created at the same time (`build.parallel.concurrentWorktrees`, on)
+
+- **Previous behaviour**: the worktrees of the parts were created one whole creation at a time.
+- **New behaviour**: only the registry reads and writes go through the gate; `git worktree add` runs at the same time for every part. `part_setup` records `worktree_ms` and `setup_ms` per part.
+- **Justification**: the last part no longer waits for the checkouts of the others. A small saving (about a second per part).
+- **Opt-out**: `build.parallel.concurrentWorktrees: false`.
+
+### One install, copied to the other parts (`build.parallel.sharedInstall`, on)
+
+- **Previous behaviour**: `installCommand` ran in every part's worktree.
+- **New behaviour**: only when `installCommand` is an npm, pnpm, yarn or bun command. The first part runs it. When that leaves nothing but an ignored `node_modules` (no changed tracked file, no other ignored path), the folder is copied once into `<worktreeRoot>/.osa-warm-install`, and every other part copies it into its worktree (staged under `.osa/`, renamed into place, entry count and `node_modules/.package-lock.json` checked) and gets the same install marker, with `copied_from`. Any other case runs the command in that worktree as before, with the reason in `part_setup`. The side folder is removed when the parts run ends.
+- **Justification**: concurrent installs compete for CPU and network. Paper saving about 10 s for two parts, more for more parts, 0 with no `installCommand`.
+- **Opt-out**: `build.parallel.sharedInstall: false`.
+
+### A builder is told which spec lines it can skip (`build.parallel.partSpecFocus`, off)
+
+- **Previous behaviour**: every builder was told to read the whole spec.
+- **New behaviour**: with `true`, a part's builder prompt also names the line ranges of the other parts' sections (their headings and `Files:` lines stay readable, and so do the shared sections, its own part and the contract). The spec file is not changed: every turn still lists its path and real hash in `artifacts_read`. A spec this cannot read with certainty gets no note. The event `part_spec_focus` records the bytes shown and skipped.
+- **Justification**: estimated under 1% of a builder turn's tokens, so it is off until a measurement says otherwise.
+- **Opt-out**: leave it unset.

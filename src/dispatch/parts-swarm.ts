@@ -15,6 +15,7 @@ import { runCancelScope } from "../util/exec.ts";
 import { MAX_PARTS, type PartLetter, partName, readPartsIndex, upsertPart } from "./parts-index.ts";
 import { partTurnPlan, runPart, type PartRunInput, type PartRunResult, type PartState } from "./parts-run.ts";
 import { runDispatch, type RunDispatchDeps, type RunResult } from "./run-loop.ts";
+import { createInstallShare, type InstallShare } from "./install-share.ts";
 import { createScheduler, type Lease, type ProviderHealth, type Scheduler } from "./scheduler.ts";
 import { readWorktreeRegistry } from "./worktree-registry.ts";
 import type { EventSink } from "../osa/events.ts";
@@ -60,6 +61,18 @@ export interface PartsRunInput {
    * part reviewer. Wins over `overlapReview` when both are set. The outcomes are in `PartsRunResult.partReviews`.
    */
   readonly partReviewers?: boolean;
+  /**
+   * `build.parallel.concurrentWorktrees`: the parts' worktrees are made at the same time, with only the registry reads and writes one at a time (see
+   * `PartRunInput.concurrentWorktrees`). Absent or false = one whole creation at a time, as before.
+   */
+  readonly concurrentWorktrees?: boolean;
+  /**
+   * `build.parallel.sharedInstall`: with an `installCommand` of a Node package manager, the first part runs it and the others copy its `node_modules`
+   * (see `install-share.ts`). Absent or false = every part runs the command, as before.
+   */
+  readonly sharedInstall?: boolean;
+  /** `build.parallel.partSpecFocus`: see `PartRunInput.specFocus`. Absent or false = every builder is told to read the whole spec, as before. */
+  readonly partSpecFocus?: boolean;
 }
 
 export interface PartsRunDeps {
@@ -89,6 +102,11 @@ export interface PartOutcome {
   readonly reason: string | null;
   /** Set when the part failed once for a cause worth another go and was run again in its kept worktree (once, never more). */
   readonly retry?: { readonly cause: string; readonly firstFailure: string; readonly recovered: boolean };
+  /** Epoch ms when this process started the part (before its worktree was made) and when its builder run ended. Absent when the part was not run here. */
+  readonly startedAt?: number;
+  readonly endedAt?: number;
+  /** Epoch ms of the part's first builder dispatch; null when none was made in this process (a part built earlier, or one that never got that far). */
+  readonly builderStartedAt?: number | null;
 }
 
 export interface PartsTokenReport {
@@ -247,8 +265,13 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
   const inner = createScheduler({ limits: deps.limits, ...(deps.maxRunTokens !== undefined ? { tokenCap: deps.maxRunTokens } : {}), signal });
   const { scheduler, counts } = metered(inner, signal);
   const serialize = inOrder();
+  const installShare: InstallShare | null =
+    input.sharedInstall === true && input.installCommand !== undefined ? createInstallShare({ installCommand: input.installCommand, root: input.worktreeRoot, baseSha: input.baseSha }) : null;
+  // The epoch ms of each part's first builder dispatch in this process: the end of its setup (worktree, install, any wait for a slot).
+  const firstDispatch = new Map<string, number>();
 
   const dispatchPart = async (config: RunConfig, name: string, extra: RunDispatchDeps | undefined): Promise<RunResult> => {
+    if (!firstDispatch.has(name)) firstDispatch.set(name, Date.now());
     const partDeps: RunDispatchDeps = {
       ...(deps.dispatchDeps ?? {}),
       ...(extra ?? {}),
@@ -280,6 +303,9 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
     ...(input.installTimeoutMs !== undefined ? { installTimeoutMs: input.installTimeoutMs } : {}),
     ...(part.files !== undefined ? { files: part.files } : {}),
     ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
+    ...(input.concurrentWorktrees === true ? { concurrentWorktrees: true } : {}),
+    ...(installShare !== null ? { installShare } : {}),
+    ...(input.partSpecFocus === true ? { specFocus: true } : {}),
   });
 
   const runOnce = async (part: PartsRunPart, name: string): Promise<PartOutcome> => {
@@ -305,23 +331,25 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
   /** One part, with at most ONE retry of a failed part in its kept worktree (it resumes from its own ledger, the machinery a stopped part uses). */
   const runOne = async (part: PartsRunPart): Promise<PartOutcome> => {
     const name = partName(input.phase, part.letter);
+    const startedAt = Date.now();
+    const timed = (outcome: PartOutcome): PartOutcome => ({ ...outcome, startedAt, endedAt: Date.now(), builderStartedAt: firstDispatch.get(name) ?? null });
     const first = await runOnce(part, name);
     const cause = retryableCause(first);
-    if (cause === null || signal.aborted || inner.capReached()) return first;
+    if (cause === null || signal.aborted || inner.capReached()) return timed(first);
     const firstFailure = clause(first.reason ?? "no reason was recorded");
     try {
       const recorded = (await readPartsIndex(input.repoDir, input.osaRunId))?.entries.find((e) => e.name === name);
-      if (recorded === undefined) return first;
+      if (recorded === undefined) return timed(first);
       await upsertPart(input.repoDir, input.osaRunId, { ...recorded, state: "stopped", updated_at: new Date().toISOString() });
       await deps.events?.emit("part_retried", { part: name, cause, reason: firstFailure });
     } catch {
-      return first;
+      return timed(first);
     }
     const second = await runOnce(part, name);
     const retry = { cause, firstFailure, recovered: second.state === "built" };
-    if (second.state === "built") return { ...second, retry };
-    if (second.state === "stopped") return { ...second, retry };
-    return { ...second, reason: `${clause(second.reason ?? "no reason was recorded")} (it had already failed once and was run again: ${firstFailure})`, retry };
+    if (second.state === "built") return timed({ ...second, retry });
+    if (second.state === "stopped") return timed({ ...second, retry });
+    return timed({ ...second, reason: `${clause(second.reason ?? "no reason was recorded")} (it had already failed once and was run again: ${firstFailure})`, retry });
   };
 
   // `build.parallel.overlapReview`: a part built while another is still running is reviewed at once, beside that other part's builder. Every started
@@ -416,7 +444,13 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
     }
     return outcome;
   };
-  const parts = await Promise.all(input.parts.map((part) => runWithOverlap(part)));
+  let parts: PartOutcome[];
+  try {
+    parts = await Promise.all(input.parts.map((part) => runWithOverlap(part)));
+  } finally {
+    // The side folder of the shared install is scratch: removed whether the parts built, stopped or threw.
+    await installShare?.dispose();
+  }
   const partReviews = input.partReviewers === true ? await Promise.all(input.parts.flatMap((part) => (partRuns.has(part.letter) ? [partRuns.get(part.letter) as Promise<PartReviewOutcome>] : []))) : undefined;
   const earlyReviews = input.overlapReview === true && input.partReviewers !== true ? await Promise.all(earlyRuns) : undefined;
   const earlyOverlapMs = earlyReviews?.reduce((sum, e) => {

@@ -7,6 +7,7 @@ import type { ProviderId } from "../domain/run.ts";
 import { neutralizeInstructions } from "../osa/untrusted.ts";
 import { OSA_DIR_NAME } from "../util/paths.ts";
 import { changedPaths, commitSummaries, commitsBetween, isOsaPath, revParse, uncommittedPaths } from "../verify/git.ts";
+import type { SpecFocus } from "./spec-focus.ts";
 
 export const TAKEOVER_NOTE_MAX_CHARS = 2000;
 export const TAKEOVER_SENTENCE = "Their work is still in the working tree. Check it before you keep it, then finish your own part.";
@@ -46,6 +47,8 @@ export interface PartLabel {
   /** The part's letter and its declared files, when known: the builder prompt then says this worktree builds that part only. The note ignores them. */
   readonly letter?: string;
   readonly files?: readonly string[];
+  /** `build.parallel.partSpecFocus`: the builder prompt also names the lines of the spec this part does not need (`src/dispatch/spec-focus.ts`). The note ignores it. */
+  readonly specFocus?: SpecFocus;
 }
 
 const PART_LABEL_MAX_CHARS = 300;

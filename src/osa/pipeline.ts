@@ -1371,7 +1371,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     void measurements.startStage("spec");
     const prdMarkdown = await readFile(prdAbs, "utf8");
     const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
-    const shape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts });
+    const shape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts, balanced: config.build.parallel.similarSizedParts !== false });
     const spec: SpecStageResult = await runSpecStage({
       shape,
       repoDir: opts.repoDir,
@@ -1906,11 +1906,12 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // A build carried on after an interruption keeps the context the finished phases already handed on; only a new build starts it.
   // The settings every phase of the drive shares; the slot plan for a turn-level resume is built from exactly these.
   // The next phase spec the reviewer writes describes a phase built at the level of the rest of the build (not of a resumed phase).
-  const nextShape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts });
+  const nextShape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts, balanced: config.build.parallel.similarSizedParts !== false });
   const sharedDriveSettings = {
     ...(nextShape.parts === 1 ? { next_phase_single_part: true as const } : {}),
     ...(nextShape.requireFiles ? { next_phase_files_required: true as const } : {}),
     ...(nextShape.maxParts !== undefined ? { next_phase_max_parts: nextShape.maxParts } : {}),
+    ...(nextShape.balanced === true && nextShape.requireFiles ? { next_phase_balanced: true as const } : {}),
     repo_dir: opts.repoDir,
     baby_prd_path: prdPath,
     context_path: carried.spec.contextPath,
@@ -2325,6 +2326,10 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         ...(config.build.parallel.overlapReview && !partReviewers ? { overlapReview: true } : {}),
         ...(partReviewers ? { partReviewers: true } : {}),
         ...(partReviewers && config.build.parallel.seamCheck !== undefined ? { seamCheck: config.build.parallel.seamCheck } : {}),
+        tailOverlap: config.build.parallel.tailOverlap !== false,
+        concurrentWorktrees: config.build.parallel.concurrentWorktrees !== false,
+        sharedInstall: config.build.parallel.sharedInstall !== false,
+        ...(config.build.parallel.partSpecFocus === true ? { partSpecFocus: true } : {}),
         ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
         partDeps,
         review: { suiteGate, dispatchDeps: reviewDeps },

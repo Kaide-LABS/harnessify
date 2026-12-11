@@ -13,6 +13,7 @@ import { MODEL_TIERS } from "../domain/tiers.ts";
 import type { SecondPass, TestScope } from "../domain/run.ts";
 import { forPartWorktree, forSoleBuilder } from "./turn-rules-lines.ts";
 import { DEFAULT_PHASE_SHAPE, nextPhasePartLines, type PhaseShape } from "./phase-shape.ts";
+import { specFocusParagraph, type SpecFocus } from "./spec-focus.ts";
 
 function quotedList(values: readonly string[]): string {
   return values.map((v) => `"${v}"`).join(", ");
@@ -181,6 +182,8 @@ export interface BuilderPart {
   readonly files: readonly string[];
   /** The part's second-pass mode. Absent or "always" = two builder turns, worded as such. */
   readonly secondPass?: SecondPass;
+  /** `build.parallel.partSpecFocus`: the lines of the spec this builder does not need. Absent = the builder is told to read the whole spec, as before. */
+  readonly specFocus?: SpecFocus;
 }
 
 /** Parameters for {@link buildProtocolInstructions}. */
@@ -283,7 +286,8 @@ function partWorktreeParagraph(part: BuilderPart, position: "first" | "second"):
     `Your place in this phase: this worktree builds Part ${L} of the spec ONLY (the "## Part ${L}" section), and every builder turn in it, yours included, works on Part ${L} and nothing else. ${turn}${filesSentence} ` +
     `The other parts' sections of the spec belong to other builders in other worktrees: do not build them, even if the spec lists them, and do not touch their files. ` +
     `Build Part ${L} as if you were the only builder, against the spec's "## Contract between parts" section exactly: use the names, signatures, exports, file formats, flags and data shapes it gives, as it gives them. Do not edit the other parts' files. If the contract is wrong or leaves out something you need, do not guess: build what the contract says and record the problem in your hand-over record's open_questions. ` +
-    `If anything in your context describes a build by two agents in sequence with the parts split between them, ignore that here: Part ${L} is your part${twoTurns ? ", whichever turn you are" : ""}.`
+    `If anything in your context describes a build by two agents in sequence with the parts split between them, ignore that here: Part ${L} is your part${twoTurns ? ", whichever turn you are" : ""}.` +
+    (part.specFocus !== undefined ? ` ${specFocusParagraph(L, part.specFocus)}` : "")
   );
 }
 
@@ -742,7 +746,7 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
 export function buildArtifactProductionInstructions(
   expectedArtifactPath: string,
   isFinalPhase: boolean,
-  nextShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts"> = DEFAULT_PHASE_SHAPE,
+  nextShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced"> = DEFAULT_PHASE_SHAPE,
 ): string {
   const contentDescription = isFinalPhase
     ? "this build's completion record"
@@ -822,7 +826,7 @@ export interface BuildReviewerPromptParams {
   /** How the phase under review was assigned. Omitted = the prompt does not say. */
   readonly assignment?: ReviewedAssignment;
   /** The shape of the NEXT phase, whose spec this turn writes. Omitted = two parts, no `Files:` requirement. */
-  readonly nextPhaseShape?: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts">;
+  readonly nextPhaseShape?: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced">;
 }
 
 /** How the reviewed phase was assigned: whether it had a single builder turn, and whether its spec splits into Part A and Part B. */
@@ -864,6 +868,11 @@ export interface SeamCheck {
    * NOT a review: it only writes the next phase's artifact and its hand-over record. Absent = the model does the seam check.
    */
   readonly verified?: readonly string[];
+  /**
+   * `build.parallel.tailOverlap`, with `verified`: the full suite on the merge was NOT yet run when the cheap checks passed. It runs beside this turn and
+   * Harnessify applies its result, so the turn is told that instead of "already recorded". Absent = the suite result was already recorded.
+   */
+  readonly suiteDeferred?: boolean;
 }
 
 /** Told to the reviewer of ONE part under `build.parallel.partReviewers`. It may fix its part; the seams are checked later, on the merged work. */
@@ -884,9 +893,13 @@ const SEAM_CHECK_PARAGRAPH_HEAD =
 export function seamCheckParagraph(seam: SeamCheck): string {
   if (seam.verified !== undefined) {
     return [
-      "SEAM CHECK ALREADY DONE: each part of this phase was reviewed by its own reviewer, and Harnessify then checked the seams in code, without a model. Every check passed:",
+      seam.suiteDeferred === true
+        ? "SEAM CHECK ALREADY DONE, EXCEPT THE SUITE: each part of this phase was reviewed by its own reviewer, and Harnessify then checked the seams in code, without a model. Every check made so far passed:"
+        : "SEAM CHECK ALREADY DONE: each part of this phase was reviewed by its own reviewer, and Harnessify then checked the seams in code, without a model. Every check passed:",
       ...seam.verified.map((line) => `- ${line}`),
-      "This is NOT a review. Do NOT review, read or change any part's code, and do not run the test suite: its result for this exact commit is already recorded. Your job in this turn is only the artifact and the hand-over record described above: write and commit the artifact, then write the hand-over record (say in work_done that the seam check was done by Harnessify and that you changed no code).",
+      seam.suiteDeferred === true
+        ? "The full test suite is running on this exact commit beside this turn, and Harnessify applies its result. This is NOT a review. Do NOT review, read or change any part's code, and do not run the test suite yourself. Your job in this turn is only the artifact and the hand-over record described above: write and commit the artifact, then write the hand-over record (say in work_done that the seam check was done by Harnessify and that you changed no code)."
+        : "This is NOT a review. Do NOT review, read or change any part's code, and do not run the test suite: its result for this exact commit is already recorded. Your job in this turn is only the artifact and the hand-over record described above: write and commit the artifact, then write the hand-over record (say in work_done that the seam check was done by Harnessify and that you changed no code).",
       "If you change anything other than that artifact, the test suite runs again on it, so do not.",
     ].join("\n");
   }
@@ -1009,10 +1022,12 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
       ? `Merged work: the diff runs from the base commit to the merge commit (git diff <base> <merge>). It is not copied here; read the files at the seams.`
       : `Diff under review (${params.specRepoRelPath}'s executor turns):\n${truncateDiff(params.diff)}`,
   );
-  if (params.suiteResult !== undefined) {
+  // A turn told the suite runs beside it (`seamCheck.suiteDeferred`) is told so by the seam paragraph, and is not asked to review or to run tests.
+  const suiteDeferred = params.seamCheck?.suiteDeferred === true;
+  if (params.suiteResult !== undefined && !suiteDeferred) {
     parts.push(suiteReviewParagraph(params.suiteResult));
   }
-  if (params.testScope === "touched") parts.push(params.suiteResult?.kind === "running_in_parallel" ? REVIEWER_SCOPED_TESTS_PARALLEL_NOTE : params.suiteResult !== undefined ? REVIEWER_SCOPED_TESTS_NOTE : REVIEWER_SCOPED_TESTS_NO_SUITE_NOTE);
+  if (params.testScope === "touched" && !suiteDeferred) parts.push(params.suiteResult?.kind === "running_in_parallel" ? REVIEWER_SCOPED_TESTS_PARALLEL_NOTE : params.suiteResult !== undefined ? REVIEWER_SCOPED_TESTS_NOTE : REVIEWER_SCOPED_TESTS_NO_SUITE_NOTE);
   if (params.retryNote !== null) {
     parts.push(params.retryNote);
   }

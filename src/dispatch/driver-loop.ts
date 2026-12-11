@@ -107,7 +107,10 @@ export interface DriveDispatchDeps {
   /** `build.reviewDuringSuite` for a phase, kept per phase across a resume. Absent = `DriveConfig.review_during_suite`. */
   readonly reviewDuringSuiteFor?: (phase: number) => Promise<boolean>;
   /** Told when a phase's review and suite run together, and when a stale suite result is run again. Forwarded to `runDispatch`. */
-  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun" | "combined_review_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
+  readonly onReviewDuringSuite?: (
+    event: "review_during_suite_started" | "review_during_suite_rerun" | "combined_review_suite_rerun" | "tail_overlap_started" | "tail_overlap_done",
+    data: Readonly<Record<string, unknown>>,
+  ) => Promise<void>;
   readonly adapters?: Readonly<Partial<AdapterRegistry>>;
   readonly runProcessFn?: typeof runProcess;
   readonly preflightFn?: typeof runPreflight;
@@ -243,6 +246,7 @@ export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath
     ...(config.next_phase_single_part !== undefined ? { next_phase_single_part: config.next_phase_single_part } : {}),
     ...(config.next_phase_files_required !== undefined ? { next_phase_files_required: config.next_phase_files_required } : {}),
     ...(config.next_phase_max_parts !== undefined ? { next_phase_max_parts: config.next_phase_max_parts } : {}),
+    ...(config.next_phase_balanced === true ? { next_phase_balanced: true as const } : {}),
     ...(config.test_scope !== undefined ? { test_scope: config.test_scope } : {}),
     ...(config.review_during_suite === true ? { review_during_suite: true } : {}),
   };

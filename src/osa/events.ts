@@ -105,6 +105,12 @@ export const OSA_EVENT_NAMES = [
   "turn_failed",
   "turn_retried",
   "seam_check_deterministic",
+  "tail_overlap_started",
+  "tail_overlap_done",
+  "parallel_tail",
+  "parts_balance",
+  "part_setup",
+  "part_spec_focus",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

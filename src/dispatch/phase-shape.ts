@@ -13,12 +13,23 @@ export interface PhaseShape {
   readonly maxParts?: number;
   /** Parallel parts are enabled and the level is not light: the spec must declare each part's files, or say the parts are not independent. */
   readonly requireFiles: boolean;
+  /**
+   * `build.parallel.similarSizedParts` (on unless set false), only with `requireFiles`: the author is told to make the parts about the same size and how to
+   * judge that (see {@link balanceLines}). Absent = the rules are exactly what they were.
+   */
+  readonly balanced?: boolean;
 }
 
-export function phaseShape(input: { level: "light" | "full"; parallelEnabled: boolean; maxParts?: number }): PhaseShape {
+export function phaseShape(input: { level: "light" | "full"; parallelEnabled: boolean; maxParts?: number; balanced?: boolean }): PhaseShape {
   if (input.level === "light") return { builderTurns: 1, parts: 1, requireFiles: false };
   const many = input.parallelEnabled && input.maxParts !== undefined && input.maxParts > 2 ? Math.min(input.maxParts, MAX_PARTS) : null;
-  return { builderTurns: 2, parts: 2, requireFiles: input.parallelEnabled, ...(many !== null ? { maxParts: many } : {}) };
+  return {
+    builderTurns: 2,
+    parts: 2,
+    requireFiles: input.parallelEnabled,
+    ...(many !== null ? { maxParts: many } : {}),
+    ...(input.parallelEnabled && input.balanced === true ? { balanced: true } : {}),
+  };
 }
 
 /** The shape a caller that says nothing gets: two parts and no `Files:` requirement. */
@@ -76,23 +87,37 @@ export function manyPartsLines(shape: Pick<PhaseShape, "maxParts">): readonly st
 }
 
 /**
+ * The size rule for the parts of a spec (`build.parallel.similarSizedParts`). The build takes as long as its slowest part, so unequal parts waste the time of
+ * the others; the rule says how to judge size, what to move, and when to stop, so that it never makes the author invent work or break independence.
+ */
+export function balanceLines(): readonly string[] {
+  return [
+    "- PART SIZE: the build takes as long as its slowest part, so make the parts about the same size. Judge a part's size as the number of files it creates or changes plus the lines of code and",
+    "  tests it needs (a rough count is enough). When the largest part is more than about 1.3 times the smallest, move a whole file, function or group of tests from the larger part to the smaller",
+    "  one, but ONLY if that keeps every part's own 'Files:' and own tests, adds nothing to the contract, and needs no file that both parts change. If it cannot be done that way, keep the uneven split:",
+    "  never add a part, split one file in two, or invent work just to even the parts out, and never turn independent parts into 'Parts are not independent.' for this reason.",
+  ];
+}
+
+/**
  * {@link FILES_DECLARATION_RULES} for a shape: the same rules, worded for "the parts" instead of "the two parts" when the spec may have more than two,
  * followed by {@link manyPartsLines}. For any other shape it is the constant itself. Empty when the shape needs no `Files:` declaration.
  */
-export function declarationRules(shape: Pick<PhaseShape, "requireFiles" | "maxParts">): readonly string[] {
+export function declarationRules(shape: Pick<PhaseShape, "requireFiles" | "maxParts" | "balanced">): readonly string[] {
   if (!shape.requireFiles) return [];
   const many = manyPartsLines(shape);
-  if (many.length === 0) return FILES_DECLARATION_RULES;
+  const balance = shape.balanced === true ? balanceLines() : [];
+  if (many.length === 0) return balance.length === 0 ? FILES_DECLARATION_RULES : [...FILES_DECLARATION_RULES, ...balance];
   const reword = (line: string): string =>
     line
       .replace("the two parts may be built", "the parts may be built")
       .replace("path of the other part (letter case", "path of any other part (letter case")
       .replace("that one part provides and the other part uses", "that one part provides and another part uses");
-  return [...FILES_DECLARATION_RULES.map(reword), ...many];
+  return [...FILES_DECLARATION_RULES.map(reword), ...many, ...balance];
 }
 
 /** What the reviewer is told about the next phase's spec. */
-export function nextPhasePartLines(shape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts">): readonly string[] {
+export function nextPhasePartLines(shape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced">): readonly string[] {
   if (shape.parts === 1) {
     return [
       "The next phase is built by ONE builder turn: write its spec as exactly one part that describes the whole phase, with its own deliverables " +

@@ -49,6 +49,11 @@ export interface SeamChecksInput {
   readonly partReviews: readonly PartReviewOutcome[];
   /** The suite gate's answer for the merge. Called once, last, and only when every cheaper check passed. */
   readonly verifySuite: () => Promise<SuiteVerdict>;
+  /**
+   * `build.parallel.tailOverlap`: the suite is not asked for here. It starts beside the turn that follows, which applies its result, so the check is
+   * recorded "skipped" with that reason and `ok` means only that the cheaper checks passed. Absent = the suite is asked for, last, as before.
+   */
+  readonly deferSuite?: boolean;
 }
 
 export interface ContractNames {
@@ -157,6 +162,10 @@ export async function runSeamChecks(input: SeamChecksInput): Promise<SeamChecksO
   );
   if (!done().ok) return done();
 
+  if (input.deferSuite === true) {
+    checks.push({ name: "suite", result: "skipped", ms: 0, detail: "the full suite runs on the merge beside the next turn (build.parallel.tailOverlap), and its result is applied after that turn" });
+    return done();
+  }
   checks.push(
     await timed("suite", async () => {
       const verdict = await input.verifySuite();

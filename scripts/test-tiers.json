@@ -408,9 +408,19 @@
       "seconds": 4.15,
       "reason": "measured"
     },
+    "src/dispatch/install-share.test.ts": {
+      "tier": "fast",
+      "seconds": 3.26,
+      "reason": "measured"
+    },
     "src/dispatch/live-turn.test.ts": {
       "tier": "fast",
       "seconds": 3.44,
+      "reason": "measured"
+    },
+    "src/dispatch/part-balance.test.ts": {
+      "tier": "fast",
+      "seconds": 0.52,
       "reason": "measured"
     },
     "src/dispatch/part-early-review.test.ts": {
@@ -461,6 +471,11 @@
     "src/dispatch/parts-run.test.ts": {
       "tier": "fast",
       "seconds": 3.48,
+      "reason": "measured"
+    },
+    "src/dispatch/parts-setup.test.ts": {
+      "tier": "slow",
+      "seconds": 7.09,
       "reason": "measured"
     },
     "src/dispatch/plan.test.ts": {
@@ -566,6 +581,16 @@
     "src/dispatch/session-ledger.test.ts": {
       "tier": "fast",
       "seconds": 3.19,
+      "reason": "measured"
+    },
+    "src/dispatch/spec-focus.test.ts": {
+      "tier": "fast",
+      "seconds": 0.3,
+      "reason": "measured"
+    },
+    "src/dispatch/tail-overlap.test.ts": {
+      "tier": "slow",
+      "seconds": 7.44,
       "reason": "measured"
     },
     "src/dispatch/test-scope-prompts.test.ts": {
@@ -1078,6 +1103,11 @@
       "seconds": 0.27,
       "reason": "measured"
     },
+    "src/osa/similar-parts.test.ts": {
+      "tier": "fast",
+      "seconds": 0.82,
+      "reason": "measured"
+    },
     "src/osa/spec-gate.test.ts": {
       "tier": "fast",
       "seconds": 0.43,
@@ -1166,6 +1196,11 @@
     "src/osa/summary.test.ts": {
       "tier": "fast",
       "seconds": 0.24,
+      "reason": "measured"
+    },
+    "src/osa/tail-overlap-resume.test.ts": {
+      "tier": "slow",
+      "seconds": 38.3,
       "reason": "measured"
     },
     "src/osa/test-command-e2e.test.ts": {

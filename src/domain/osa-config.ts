@@ -439,6 +439,35 @@ const BuildParallelConfig = z.strictObject({
    * next phase's artifact and hand-over record; it does not review. When any check fails, the model seam check runs as before. "model": always the model seam check.
    */
   seamCheck: z.enum(["deterministic", "model"]).optional(),
+  /**
+   * On unless set to false (absent = on). Only used with `partReviewers` and `seamCheck` "deterministic". When the cheap seam checks pass, the full suite on
+   * the merge runs BESIDE the narrowed turn that writes the next phase's spec, instead of before it, and its result is applied after the turn: a phase is
+   * never accepted without a pass for its final code, and a turn that changes anything but its own artifact makes the suite run again. When the suite fails,
+   * the one fix turn runs and the phase stops as not accepted in this run (the old order ran the model seam check and could pass in the same run). Not used
+   * when no approved test command is pinned. `false` = the suite runs first, as before.
+   */
+  tailOverlap: z.boolean().optional(),
+  /**
+   * On unless set to false (absent = on). The spec author, and the reviewer that writes each next spec, are told to make the parts about the same size
+   * and how to judge it, without adding parts or splitting work for its own sake. `false` = no size rule in those prompts. Needs `enabled`.
+   */
+  similarSizedParts: z.boolean().optional(),
+  /**
+   * On unless set to false (absent = on). The parts' worktrees are created at the same time: only the registry updates are taken one at a time, not the
+   * whole `git worktree add`. `false` = one whole creation at a time, as before.
+   */
+  concurrentWorktrees: z.boolean().optional(),
+  /**
+   * On unless set to false (absent = on). With `installCommand` of an npm, pnpm, yarn or bun command, the first part runs it; when it leaves exactly one new
+   * ignored folder, `node_modules`, that folder is copied into the other parts' worktrees instead of running the command again. Any other result, or any
+   * mismatch, runs the command in that worktree as before. `false` = every part runs the command.
+   */
+  sharedInstall: z.boolean().optional(),
+  /**
+   * Off by default (absent = off). A part's builder is told which lines of the spec it does not need (the other parts' sections; the shared sections, its
+   * own section and the contract stay) and may skip them. The spec file itself is not changed. Estimated to save under 1% of a builder turn's tokens.
+   */
+  partSpecFocus: z.boolean().optional(),
 });
 
 const BuildConfig = z.strictObject({

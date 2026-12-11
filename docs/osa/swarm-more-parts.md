@@ -84,3 +84,77 @@ Not ranked, because the code cannot show it: provider-side throttling when two s
 Cause: `processTreeProbe` (`src/dispatch/activity.ts`) returned `busy` on every poll while the provider had any running descendant, and `busy` is credited as activity, so the stall clock was reset on every round. A child that only sits there (a test watcher, a dev server, an open prompt, a helper server the provider started) kept the turn alive until `providers.turnTimeoutMs` (2 hours). The message "Last sign of life: running child process (3 running child process(es))" is that.
 
 Rule now: a child is a sign of life only when it shows progress (a descendant that was not there before, the last descendants just ended (a command finished; without this a child that waited longer than the stall window would get the turn stopped in the round right after it ended), or at least 5% of one core and at least 1 s of CPU since the last progress). Children without progress are idle. With idle children and no other sign of life, the stall window is 3 times `providers.turnStallMs` (30 minutes by default). Why this rule: a test run, a build or an install uses CPU or starts commands, so it is never idle by this test; a watcher or a server waiting for input uses about 0%. The extra window covers honest waits (a download, a sleep) that use no CPU, and 3 windows keeps the hang to 30 minutes against 120. Where the platform gives no CPU figure, children count as busy as before. Details and tests: `src/dispatch/activity-idle-children.test.ts`. Not verified: that the 3 children in the benchmark run were idle processes; the run record is not in the repository.
+
+## 6. Speed work (`feat/swarm-speed`): paper estimates and risks, written before the code
+
+Nothing here was run with a real provider. Every saving below is an estimate from the code and from the model in section 4, not a measurement. Each change adds event fields so a benchmark can replace the estimate with a number (section 6.6).
+
+### 6.0 The yardstick
+
+Section 4 models the benchmark as (W + C) / (2W + C) = 87%, where W is one builder's time and C the part that is the same in both runs, which gives C of about 5.5 W. Reaching 75% on that model needs the parallel run to be 0.9 W shorter than it was. W is not in the repository (no run record), so savings are given in W and in seconds under a stated assumption: W of 3 to 5 minutes for about 400 lines, a suite S of 20 to 90 s, and the model turn that writes the next spec, N, of 1.5 to 4 minutes (a cold session writing about 15 KB).
+
+| Change | Setting (default) | Paper saving | Where it goes wrong |
+|---|---|---|---|
+| 1. Suite beside the narrowed turn | `build.parallel.tailOverlap` (on) | min(S, N), which is S here: 0.1 to 0.5 W, about 0.3 W | A suite failure is found after the turn, not before it (6.1) |
+| 2. Parts of similar size | `build.parallel.similarSizedParts` (on) | up to 0.2 W for a 60/40 split, expected 0.1 W; 0 for a spec that was already balanced | The planner contorts a split, or a part grows a seam (6.2) |
+| 3a. Worktrees made concurrently | `build.parallel.concurrentWorktrees` (on) | (n-1) x 0.3 to 3 s: 0.01 W | A registry race (6.3) |
+| 3b. One install, copied | `build.parallel.sharedInstall` (on) | 0.3 x I x (n-1) minus one copy, for an install I of 30 to 90 s and n=2: about 10 s, 0.04 W; 0 with no `installCommand` | A copied `node_modules` that is not the installed one (6.3) |
+| 3c. A builder reads its own part | `build.parallel.partSpecFocus` (off) | tokens: other parts' sections are about 30% of an 8 to 15 KB spec, so 1 to 1.5k tokens of a builder turn that costs well over 100k: under 1%, time about 0 | A builder skips something it needed (6.4) |
+
+The sum of the expected savings is about 0.45 W against the 0.9 W the yardstick asks for. These three causes, fixed as approved, are not expected to reach 75% on their own, and 3c will not move the 114.5% tokens at all (the extra 14.5 points are the part reviewers, the seam turn and the cold sessions, which this branch does not touch). The remaining tail is the narrowed turn itself (N, 0.4 to 0.8 W) and the last part's reviewer; both are model turns and stay in series after the builders. 3c is off by default for that reason: a risk with no saving worth the risk.
+
+### 6.1 Suite beside the narrowed turn
+
+Before: builders, part reviewers, merge, seam checks (the last of them the full suite on the merge), then the narrowed turn that only writes the next phase's spec. After a pass of the three cheap checks (no open part-reviewer problem, every part inside its declared files, contract names present), the suite and the narrowed turn start together on the merge commit. The turn is told the suite is running and that Harnessify applies its result; it was already forbidden to read or change code and to run the suite.
+
+Kept as before: nothing is accepted without a suite result for the code at the end. The reviewDuringSuite rules are reused: the suite result is read after the turn; a turn that changed anything but its artifact (committed or loose) makes the suite run again on the new HEAD before acceptance (`combined_review_suite_rerun`); cancel stops both; a continuity retry resets the tree and restarts the suite beside the retry. Nothing changes when a cheap check fails, when `seamCheck` is `"model"`, when the part reviewers did not all complete, or when there is no approved test command (then the suite check fails as before and the model seam check runs).
+
+Risk, the one real difference. When the suite fails on the merge, the old order was: failed seam check, then the model seam check with one fix turn, then the phase could pass in the same run. Now the narrowed turn has already run and committed the next spec. The fix turn runs, the suite runs again, and the phase stops as not accepted in this run, like `build.reviewDuringSuite` (all work kept). A resume then finds that a combined-review attempt committed and is refused with the existing message, so a person decides. Cost of that path: a person's time, in the share of phases whose merged suite fails after every part reviewer and every cheap check passed. I guess that is a few percent; it is not measured. A flaky suite used to send the phase to the model seam check; now it is carried on with the suite gate's flaky warning, as in the sequential path. Set `tailOverlap: false` to get the old order back.
+
+Resume after a kill in the concurrent tail: the combined-review attempt is the unit, as before. A kill before the turn committed gives a fresh attempt (new run id, new ledger) that runs the tail again; a kill after it committed is refused. Tested with fake providers.
+
+### 6.2 Parts of similar size
+
+The spec author and the reviewer that writes the next spec get one more rule: estimate each part as the number of files plus the lines of code and tests it needs, and when the largest part is more than about 1.3 times the smallest, move a whole file, function or test group from the larger to the smaller part, but only when that keeps each part's own files and tests and adds nothing to the contract. When it cannot be done without a shared file, a new name in the contract, or a part with nothing of its own, keep the uneven split (or the existing `Parts are not independent.` line); never add a part or invent work to even them out.
+
+Recorded: the new event `parts_balance` holds, per part, the files and lines changed on its branch from the base (`git diff --numstat`), its wall time from start to end, its setup time (start to its first builder turn), its reviewer time, the largest-to-smallest ratio of lines and of time, and `imbalance_ms` = longest part minus the mean part, which is what perfect balance would have saved at most.
+
+Risk: the model is asked to estimate, so the rule may do nothing, or may tilt the split toward a worse seam. The record shows which. The cost is two lines of prompt text, the same tokens on every spec.
+
+### 6.3 Cold start
+
+Concurrent worktrees. Parts started after the first waited for the gate that creates every worktree one at a time (the gate protects the registry, which is read and written without a lock). Now `git worktree add`, the slow step, runs outside the gate and only the registry reads and writes inside it, so part k no longer waits k-1 checkouts. Creating worktrees earlier is not possible: the base is the previous phase's step 14 commit, which does not exist until that phase ends. Risk: two `git worktree add` calls at once in one repository (git does this safely, with a lock per ref and per worktree directory; tested with 5 real worktrees at once). The saving is small (about 1 s per part on a repository of a few thousand files) and is only measurable with the new `part_setup` event.
+
+Shared install. The first part to reach the install step runs `installCommand`; when it succeeds and left exactly one new ignored path, `node_modules`, in an npm, pnpm, yarn or bun project, the directory is copied once to a side folder under the worktree root, and each other part copies it into its own worktree (into `.osa/` first, then renamed into place) and writes the same install marker instead of installing. Anything else runs the command in every worktree as before: another program, any new path besides `node_modules`, a changed tracked file, a different base commit, a failed or missing copy. The side folder is removed when the parts run ends. Risk: a package that wrote an absolute path into `node_modules` (a native build output, for example) runs from a different folder; a bad copy then looks like a code failure in a builder. Guards: the whitelist above, a count check of the top-level entries and of `node_modules/.package-lock.json` after the copy, and the fallback to a real install on any mismatch. `part_setup` records `install: "ran" | "copied" | "fallback"` and the reason.
+
+Builder reads its own part (off by default). A builder may not be given a different spec file: every turn must list the spec's own path in `artifacts_read` with its real hash (`assertLooprArtifactsReferenced`), so a trimmed copy would either fail that check or need it weakened. What can be done is a prompt line giving the line ranges of the shared sections, its own part and the contract, naming the other parts' sections as not needed unless the contract leaves out something the builder must use. That keeps the declared files of every part and the whole contract in view. The event `part_spec_focus` records the bytes shown against the bytes skipped.
+
+### 6.4 What is not done
+
+- The last part's reviewer is not started before its builder has finished (the first draft of the fix list in section 4 suggested it). A reviewer must read committed work, and a builder still testing may commit again; starting early would review code that then changes.
+- The suite is not started on a merge of the builders' tips beside the last reviewer. It would need a throwaway worktree with its own install and a second rule for what happens when the reviewer then changes code. The saving would be about S again, on top of change 1 only when the reviewer is slower than the suite.
+- `balanceParts` (a faster provider takes the larger part) stays as `swarm-balance-notes.md` left it.
+
+### 6.5 Tests
+
+All with fake providers, fake suite gates or fake install commands; no real model runs.
+
+| Change | File |
+|---|---|
+| 1, the run loop (overlap proved by each side waiting for the other, rerun, suite failure and fix, cancel then a fresh attempt) | `src/dispatch/tail-overlap.test.ts` |
+| 1, the phase (when it applies, the events, a real kill during the concurrent tail and the resume, a kill after the turn committed) | `src/osa/tail-overlap-resume.test.ts` |
+| 2 | `src/osa/similar-parts.test.ts`, `src/dispatch/part-balance.test.ts` |
+| 3a, 3b, 3c and `part_setup` | `src/dispatch/parts-setup.test.ts`, `src/dispatch/install-share.test.ts`, `src/dispatch/spec-focus.test.ts` |
+
+Existing tests changed only for the new events and the new run-config key (`parallel-phase.test.ts`, `install-command.test.ts`, `parallel-fallback-pipeline.test.ts`). `src/osa/parallel-off-baseline.test.ts` is unchanged and passes.
+
+### 6.6 How a later benchmark reads the effect
+
+All in `.osa/runs/<run>/events.jsonl`:
+
+| Question | Events and fields |
+|---|---|
+| Did the tail get shorter? | `parallel_tail`: `parts_end_to_review_end_ms`, `combine_ms`, `seam_cheap_ms`, `review_ms`; `tail_overlap_done`: `suite_ms`, `turn_ms`, `overlap_ms`, `suite_result`, `rerun` |
+| Is the slowest part the problem? | `parts_balance`: per part lines, wall, setup and reviewer ms; `lines_ratio`, `wall_ratio`, `imbalance_ms` |
+| What does a part's cold start cost? | `part_setup`: `worktree_ms`, `install` (`ran` / `copied` / `fallback` / `none`), `install_ms`, `setup_ms`; `install_step` as before |
+| Do spec excerpts matter? | `part_spec_focus`: `spec_bytes`, `shown_bytes`, `skipped_parts` |

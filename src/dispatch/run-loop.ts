@@ -234,7 +234,10 @@ export interface RunDispatchDeps {
    * Told when a phase with `review_during_suite` starts its suite and review together, and when the suite result no longer applies after the
    * review and the suite runs again. Absent = nothing is reported.
    */
-  readonly onReviewDuringSuite?: (event: "review_during_suite_started" | "review_during_suite_rerun" | "combined_review_suite_rerun", data: Readonly<Record<string, unknown>>) => Promise<void>;
+  readonly onReviewDuringSuite?: (
+    event: "review_during_suite_started" | "review_during_suite_rerun" | "combined_review_suite_rerun" | "tail_overlap_started" | "tail_overlap_done",
+    data: Readonly<Record<string, unknown>>,
+  ) => Promise<void>;
   /**
    * Checks the next phase spec against the locked acceptance criteria once the reviewer's record is CONTINUED. Absent means no check, as before.
    */
@@ -292,6 +295,12 @@ export interface RunDispatchDeps {
    * and what the combined review must still cover. Absent = the prompt is as before.
    */
   readonly combinedReviewNote?: string;
+  /**
+   * `build.parallel.tailOverlap`, combined review only, with a `seamCheck` that is `verified` and `suiteDeferred`: the turn is the narrowed one (it writes
+   * the next phase's spec and its hand-over record and reads no code), so the suite gate starts on the merge beside it and its result is applied once the
+   * turn has ended, by the rules `build.reviewDuringSuite` uses. Absent = the suite runs before the turn, as before.
+   */
+  readonly tailOverlap?: boolean;
 }
 
 /**
@@ -447,7 +456,7 @@ interface BuildPromptInput {
   /** How the phase was assigned, for the reviewer; unused for an executor slot. */
   readonly assignment: ReviewedAssignment;
   /** The next phase's shape, for the reviewer's next-spec instructions; unused for an executor slot. */
-  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts">;
+  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced">;
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -657,7 +666,7 @@ async function specFixRan(config: RunConfig): Promise<boolean> {
 
 /** The part the builder prompt names: only when the label carries both the part's letter and its declared files (SW5 parts). Never set for a sequential run. */
 function builderPartOf(label: PartLabel | undefined): BuilderPart | undefined {
-  return label?.letter !== undefined && label.files !== undefined ? { letter: label.letter, files: label.files } : undefined;
+  return label?.letter !== undefined && label.files !== undefined ? { letter: label.letter, files: label.files, ...(label.specFocus !== undefined ? { specFocus: label.specFocus } : {}) } : undefined;
 }
 
 function failureKindOf(err: unknown): string | null {
@@ -758,6 +767,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
       parts: config.next_phase_single_part === true ? 1 : 2,
       requireFiles: config.next_phase_files_required === true,
       ...(config.next_phase_max_parts !== undefined && config.next_phase_single_part !== true ? { maxParts: config.next_phase_max_parts } : {}),
+      ...(config.next_phase_balanced === true && config.next_phase_files_required === true && config.next_phase_single_part !== true ? { balanced: true } : {}),
     },
   });
   const req: TurnRequest = {
@@ -1050,7 +1060,10 @@ async function commitReviewerLeftovers(repoDir: string): Promise<string[]> {
 
 /** The suite gate started beside a review (`build.reviewDuringSuite`): its result once it ends, and a way to stop it and wait for it. */
 interface ParallelSuite {
-  readonly settled: Promise<{ readonly ok: true; readonly verdict: SuiteVerdict } | { readonly ok: false; readonly error: unknown }>;
+  readonly settled: Promise<
+    | { readonly ok: true; readonly verdict: SuiteVerdict; readonly startedAt: number; readonly endedAt: number }
+    | { readonly ok: false; readonly error: unknown; readonly startedAt: number; readonly endedAt: number }
+  >;
   stop(): Promise<void>;
 }
 interface ParallelSuiteHolder {
@@ -1064,9 +1077,10 @@ function startParallelSuite(verify: () => Promise<SuiteVerdict>): ParallelSuite 
   const follow = (): void => own.abort();
   if (parent?.aborted === true) own.abort();
   else parent?.addEventListener("abort", follow, { once: true });
+  const startedAt = Date.now();
   const settled = runCancelScope(own.signal, verify).then(
-    (verdict) => ({ ok: true as const, verdict }),
-    (error: unknown) => ({ ok: false as const, error }),
+    (verdict) => ({ ok: true as const, verdict, startedAt, endedAt: Date.now() }),
+    (error: unknown) => ({ ok: false as const, error, startedAt, endedAt: Date.now() }),
   );
   void settled.finally(() => parent?.removeEventListener("abort", follow));
   return {
@@ -1118,6 +1132,8 @@ async function runTurnLoop(
   const continuityRetried = await continuityRetriesSpent(config);
   let reviewerSuiteReview: SuiteReview | null = null;
   let reviewedVerdict: GateVerdictOtherThanFailure | null = null;
+  // `build.parallel.tailOverlap`: set while the suite runs beside the narrowed turn, for the timings `applyParallelSuite` reports.
+  let tailOverlapRun: { readonly turnStartedAt: number } | null = null;
 
   const notPassedResult = (verdict: Extract<SuiteVerdict, { kind: "not_passed" }>): RunResult => ({
     ok: false,
@@ -1531,10 +1547,38 @@ async function runTurnLoop(
   const applyParallelSuite = async (): Promise<RunResult | null> => {
     const running = parallel.current;
     if (running === null || gate === undefined) return null;
+    const turnEndedAt = Date.now();
     const outcome = await running.settled;
     parallel.current = null;
     if (!outcome.ok) throw outcome.error;
     const verdict = outcome.verdict;
+    const overlap = tailOverlapRun;
+    if (overlap !== null) {
+      // `build.parallel.tailOverlap`: what ran side by side, for the run record. `rerun` says the suite will run again on the new HEAD (the turn changed
+      // something other than its own artifact), in which case this overlap saved nothing.
+      tailOverlapRun = null;
+      const tested = verdict.kind === "passed" || verdict.kind === "flaky" ? verdict.testedCommit : verdict.kind === "not_passed" ? verdict.testedCommit : null;
+      const headNow = await revParse(config.repo_dir, "HEAD");
+      const stray = tested === null ? [] : (await changedPathsNoRenames(config.repo_dir, tested, headNow)).filter((path) => path !== nextArtifactPath);
+      const overlapMs = Math.max(0, Math.min(turnEndedAt, outcome.endedAt) - Math.max(overlap.turnStartedAt, outcome.startedAt));
+      await deps?.onReviewDuringSuite?.("tail_overlap_done", {
+        phase: config.phase,
+        suite_result: verdict.kind === "not_passed" ? verdict.result : verdict.kind,
+        tested_commit: tested,
+        suite_ms: outcome.endedAt - outcome.startedAt,
+        turn_ms: turnEndedAt - overlap.turnStartedAt,
+        overlap_ms: overlapMs,
+        saved_ms: stray.length === 0 && (verdict.kind === "passed" || verdict.kind === "flaky") ? overlapMs : 0,
+        rerun: (verdict.kind === "passed" || verdict.kind === "flaky") && stray.length > 0,
+        suite_ended_after_turn: outcome.endedAt > turnEndedAt,
+      });
+    }
+    if (combineSeed !== null && (verdict.kind === "passed" || verdict.kind === "flaky")) {
+      // A combined review applies a pass the way a combined review that ran the suite first does: `acceptAndFinish` accepts it when the turn changed
+      // nothing but its own next-phase spec, and runs the suite again on the new HEAD (with an event) for anything else.
+      reviewedVerdict = verdict;
+      return null;
+    }
     if (verdict.kind === "passed" || verdict.kind === "flaky") {
       const head = await revParse(config.repo_dir, "HEAD");
       const same = verdict.testedCommit === head || (gate.sameCodeState !== undefined && (await gate.sameCodeState(verdict.testedCommit, head)));
@@ -1558,9 +1602,9 @@ async function runTurnLoop(
       turns,
       halt: null,
       problems: [
-        `Phase ${String(config.phase)}: the tests failed while the reviewer was reviewing (${verdict.result}${verdict.testedCommit !== null ? ` at ${verdict.testedCommit.slice(0, 12)}` : ""}). ` +
-          `${fixed.fixRan ? "The fix turn ran, and the tests now pass on the fixed code, but the reviewer read the code before the fix, so the phase was not accepted in this run. " : ""}` +
-          "The reviewer's verdict is recorded. All work is kept and the phase can be carried on.",
+        `Phase ${String(config.phase)}: the tests failed while the ${combineSeed !== null ? "turn that writes the next phase's spec was running" : "reviewer was reviewing"} (${verdict.result}${verdict.testedCommit !== null ? ` at ${verdict.testedCommit.slice(0, 12)}` : ""}). ` +
+          `${fixed.fixRan ? `The fix turn ran, and the tests now pass on the fixed code, but ${combineSeed !== null ? "the next phase's spec was written before the fix" : "the reviewer read the code before the fix"}, so the phase was not accepted in this run. ` : ""}` +
+          `${combineSeed !== null ? "The turn's record is kept." : "The reviewer's verdict is recorded."} All work is kept and the phase can be carried on.`,
       ],
       warnings: [...warnings],
       tests: notPassedTests(verdict),
@@ -1586,13 +1630,20 @@ async function runTurnLoop(
 
     let suiteReview: SuiteReview | null = null;
     const reviewTogether = gate !== undefined && slot.archetype === "reviewer" && config.review_during_suite === true && combineSeed === null;
-    if (reviewTogether) {
+    // `build.parallel.tailOverlap`: the narrowed turn after a deterministic seam check reads no code, so the suite on the merge runs beside it.
+    const overlapTail = gate !== undefined && slot.archetype === "reviewer" && combineSeed !== null && deps?.tailOverlap === true && deps.seamCheck?.verified !== undefined && deps.seamCheck.suiteDeferred === true;
+    if (reviewTogether || overlapTail) {
       // `build.reviewDuringSuite`: the suite starts now, on the code the reviewer is about to read, and runs beside the review. Its verdict is applied
       // once the review has ended (`applyParallelSuite`). The reviewer is told the suite is running, not a result.
       suiteReview = { kind: "running_in_parallel" };
       reviewerSuiteReview = suiteReview;
       const startedAtHead = await revParse(config.repo_dir, "HEAD");
-      await deps?.onReviewDuringSuite?.("review_during_suite_started", { phase: config.phase, head: startedAtHead });
+      if (overlapTail) {
+        tailOverlapRun = { turnStartedAt: Date.now() };
+        await deps?.onReviewDuringSuite?.("tail_overlap_started", { phase: config.phase, head: startedAtHead });
+      } else {
+        await deps?.onReviewDuringSuite?.("review_during_suite_started", { phase: config.phase, head: startedAtHead });
+      }
       parallel.current = startParallelSuite(() => (gate as PhaseSuiteGate).verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" }));
     } else if (gate !== undefined && slot.archetype === "reviewer") {
       let verdict: SuiteVerdict = await gate.verify({ phase: config.phase, phaseRunId: config.run_id, point: "before_review" });

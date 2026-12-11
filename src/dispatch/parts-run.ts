@@ -11,18 +11,20 @@
 // runDispatch marks the part failed and is rethrown, so a part never stays recorded as running.
 
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ExitCode, InternalError, LockHeldError, RunCancelledError } from "../domain/errors.ts";
 import { RunConfig, type SecondPass } from "../domain/run.ts";
 import type { EventSink } from "../osa/events.ts";
 import { acquireLockAt, reclaimIfStaleOrThrow, releaseLockAt } from "../util/lock.ts";
-import { partLockPath } from "../util/paths.ts";
+import { partLockPath, repoRelToAbs } from "../util/paths.ts";
 import { currentBranch, isAncestor, revParse } from "../verify/git.ts";
 import { createPartWorktree } from "../verify/worktree.ts";
-import { DEFAULT_INSTALL_TIMEOUT_MS, runInstallStep } from "./install-command.ts";
+import { DEFAULT_INSTALL_TIMEOUT_MS, runInstallStep, type InstallStepResult } from "./install-command.ts";
+import type { InstallHow, InstallShare } from "./install-share.ts";
 import { planTurnSequence, type TurnPlan } from "./plan.ts";
 import { PART_LETTERS, partName, readPartsIndex, upsertPart, type PartLetter, type PartsIndexEntry } from "./parts-index.ts";
+import { specFocusFor, type SpecFocus } from "./spec-focus.ts";
 import { planPartsResume } from "./turn-resume-parts.ts";
 import { runDispatch, type RunDispatchDeps, type RunResult } from "./run-loop.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
@@ -53,6 +55,15 @@ export interface PartRunInput {
   readonly files?: readonly string[];
   /** `build.parallel.secondPass` for a part not yet recorded; a recorded part keeps its own. Absent = "when-blocked". */
   readonly secondPass?: SecondPass;
+  /**
+   * `build.parallel.concurrentWorktrees`: only the registry reads and writes of the worktree creation go through `serializeWorktrees`, so this part's
+   * `git worktree add` runs at the same time as another part's. Absent or false = the whole creation goes through the gate, as before.
+   */
+  readonly concurrentWorktrees?: boolean;
+  /** `build.parallel.sharedInstall`: the parts of one run share this, so only the first part runs the install command (see `install-share.ts`). Absent = every part runs it, as before. */
+  readonly installShare?: InstallShare;
+  /** `build.parallel.partSpecFocus`: this part's builder turns are told which lines of the spec they do not need (`spec-focus.ts`). Absent or false = as before. */
+  readonly specFocus?: boolean;
 }
 
 export interface PartRunDeps {
@@ -69,6 +80,15 @@ export interface PartRunDeps {
   readonly serializeWorktrees?: <T>(fn: () => Promise<T>) => Promise<T>;
   /** Tests only: `afterIntent` runs after the creation is recorded `intended` and before git runs. */
   readonly worktreeHooks?: { readonly afterIntent?: () => Promise<void> };
+}
+
+/** The spec as the part's worktree holds it, and what its builder may skip; null when the file cannot be read or no focus is safe. */
+async function specFocusOf(worktreeDir: string, specPath: string, letter: PartLetter): Promise<SpecFocus | null> {
+  try {
+    return specFocusFor(await readFile(repoRelToAbs(worktreeDir, specPath), "utf8"), letter);
+  } catch {
+    return null;
+  }
 }
 
 function runDirectly<T>(fn: () => Promise<T>): Promise<T> {
@@ -242,6 +262,8 @@ export async function runPart(input: PartRunInput, deps: PartRunDeps = {}): Prom
  */
 async function runPartLocked(input: PartRunInput, deps: PartRunDeps, earlier: PartsIndexEntry | undefined, name: string, lockPath: string, held: { value: boolean }): Promise<PartRunResult> {
   const gate = deps.serializeWorktrees ?? runDirectly;
+  const setupStartedAt = Date.now();
+  let worktreeMs: number | null = null;
   // A recorded part follows the mode it was recorded with, never the current config.
   const secondPass = earlier?.turn_plan?.second_pass ?? input.secondPass ?? "when-blocked";
   const takeLock = async (): Promise<string | null> => {
@@ -252,7 +274,12 @@ async function runPartLocked(input: PartRunInput, deps: PartRunDeps, earlier: Pa
   let worktree: { readonly path: string; readonly branch: string };
   let turnResume: TurnResumeStart | undefined;
   if (earlier === undefined) {
-    const created = await gate(() => createPartWorktree({ repoDir: input.repoDir, root: input.worktreeRoot, runId: input.osaRunId, part: name, baseSha: input.baseSha }, deps.worktreeHooks ?? {}));
+    const createInput = { repoDir: input.repoDir, root: input.worktreeRoot, runId: input.osaRunId, part: name, baseSha: input.baseSha };
+    const created =
+      input.concurrentWorktrees === true && deps.serializeWorktrees !== undefined
+        ? await createPartWorktree(createInput, { ...(deps.worktreeHooks ?? {}), serialize: deps.serializeWorktrees })
+        : await gate(() => createPartWorktree(createInput, deps.worktreeHooks ?? {}));
+    worktreeMs = Date.now() - setupStartedAt;
     if (!created.created) {
       return { state: created.cancelled === true ? "stopped" : "failed", worktreePath: null, branch: null, runResult: null, reason: created.reason };
     }
@@ -275,20 +302,58 @@ async function runPartLocked(input: PartRunInput, deps: PartRunDeps, earlier: Pa
 
   // A part interrupted before any of its turns finished may have stopped in the install step, so the install runs again for it.
   const interrupted = earlier !== undefined && (earlier.state === "running" || earlier.state === "pending") && (turnResume?.completed.length ?? 0) === 0;
+  let installHow: InstallHow | "none" = "none";
+  let installReason: string | null = null;
+  let installMs: number | null = null;
+  let copyMs: number | null = null;
   if ((earlier === undefined || interrupted) && input.installCommand !== undefined) {
-    const install = await runInstallStep(
-      { worktreeDir: worktree.path, partName: name, installCommand: input.installCommand, timeoutMs: input.installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS },
-      deps.events !== undefined ? { events: deps.events } : {},
-    );
+    const command = input.installCommand;
+    const installStartedAt = Date.now();
+    const realInstall = (): Promise<InstallStepResult> =>
+      runInstallStep(
+        { worktreeDir: worktree.path, partName: name, installCommand: command, timeoutMs: input.installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS },
+        deps.events !== undefined ? { events: deps.events } : {},
+      );
+    // A part that is resumed runs the command itself: the warm copy belongs to the process that made it.
+    const shared = earlier === undefined && input.installShare !== undefined ? await input.installShare.run({ partName: name, worktreeDir: worktree.path, install: realInstall }) : null;
+    const install = shared === null ? await realInstall() : shared.result;
+    installHow = shared === null ? "ran" : shared.how;
+    installReason = shared?.reason ?? null;
+    copyMs = shared?.copyMs ?? null;
+    installMs = Date.now() - installStartedAt;
     if (!install.ok) {
       await upsertPart(input.repoDir, input.osaRunId, { ...entry, state: "failed", updated_at: new Date().toISOString() });
       return { state: "failed", worktreePath: worktree.path, branch: worktree.branch, runResult: null, reason: install.reason };
     }
   }
+  // What this part's start cost, for a benchmark: the worktree, the install (ran, copied from the first part's, or the command run after a copy was
+  // refused) and the time until its builder is about to start.
+  await deps.events?.emit("part_setup", {
+    part: name,
+    resumed: earlier !== undefined,
+    worktree_ms: worktreeMs,
+    install: installHow,
+    install_ms: installMs,
+    install_copy_ms: copyMs,
+    install_reason: installReason,
+    concurrent_worktrees: input.concurrentWorktrees === true,
+    setup_ms: Date.now() - setupStartedAt,
+  });
 
   const partConfig = partConfigFor(input, worktree.path, secondPass);
   const runDispatchFn = deps.runDispatchFn ?? runDispatch;
-  const partLabel = input.files !== undefined ? { name, worktree: worktree.path, letter: input.letter, files: input.files } : undefined;
+  const focus = input.specFocus === true && input.files !== undefined ? await specFocusOf(worktree.path, input.baseConfig.spec_path, input.letter) : null;
+  if (focus !== null) {
+    await deps.events?.emit("part_spec_focus", {
+      part: name,
+      spec_bytes: focus.totalBytes,
+      shown_bytes: focus.totalBytes - focus.skippedBytes,
+      skipped_bytes: focus.skippedBytes,
+      skipped_parts: focus.otherParts,
+      skipped_ranges: focus.skipped.length,
+    });
+  }
+  const partLabel = input.files !== undefined ? { name, worktree: worktree.path, letter: input.letter, files: input.files, ...(focus !== null ? { specFocus: focus } : {}) } : undefined;
   const withLabel = partLabel === undefined ? deps.dispatchDeps : { ...(deps.dispatchDeps ?? {}), partLabel };
   const dispatchDeps = turnResume === undefined ? withLabel : { ...(withLabel ?? {}), turnResume };
   let runResult: RunResult;

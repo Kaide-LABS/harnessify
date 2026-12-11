@@ -271,7 +271,7 @@ test("a two-part phase: both parts are built, combined into the main repository,
   assert.equal(f.reviewCalls[0]?.mergeSha, head);
   assert.equal(f.reviewCalls[0]?.runId, REVIEW_RUN);
   assert.deepEqual(f.reviewCalls[0]?.writers, ["codex-cli"]);
-  assert.deepEqual(sink.names(), ["parts_started", "parts_finished", "combine_done", "combined_review_done"]);
+  assert.deepEqual(sink.names(), ["parts_started", "parts_finished", "parts_balance", "combine_done", "parallel_tail", "combined_review_done"]);
   assert.deepEqual(sink.events[1]?.data, { phase: 1, states: { [partName(1, "A")]: "built", [partName(1, "B")]: "built" }, overshoot: 0 });
   assert.equal(result.turns.length, 3, "two part turns and the review turn");
 });
@@ -294,7 +294,7 @@ test("a part that is not built stops the phase: nothing is combined, every part 
   assert.equal(f.partsCalls.length, 1, "the parts ran once");
   assert.equal(existsSync(h.worktrees.A.path) && existsSync(h.worktrees.B.path), true, "every worktree is kept");
   assert.equal(git(h.repo, "rev-parse", "--verify", "--quiet", `refs/heads/${h.worktrees.A.branch}`).length, 40, "every branch is kept");
-  assert.deepEqual(sink.names(), ["parts_started", "parts_finished"]);
+  assert.deepEqual(sink.names(), ["parts_started", "parts_finished", "parts_balance"]);
 });
 
 test("a part stopped by the token cap stops the phase as a halt that can be resumed", async (t) => {
@@ -322,7 +322,7 @@ test("a part that changed a file outside its declared set is refused by the comb
   assert.equal(git(h.repo, "rev-parse", "HEAD"), h.base, "no merge was made");
   assert.equal(existsSync(combinePath(h.repo, OSA_RUN, 1)), false);
   assert.equal(f.reviewCalls.length, 0);
-  assert.deepEqual(sink.names(), ["parts_started", "parts_finished", "combine_stopped"]);
+  assert.deepEqual(sink.names(), ["parts_started", "parts_finished", "parts_balance", "combine_stopped"]);
   assert.equal(existsSync(h.worktrees.B.path), true);
 });
 
@@ -1089,8 +1089,8 @@ test("a part's record that is unreadable at combine time gets one second ask nam
   assert.equal(f.asked[0]?.letter, "B");
   assert.equal(f.asked[0]?.name, "000-executor-codex-cli.json");
   assert.match(f.asked[0]?.problem ?? "", /at halt/);
-  assert.deepEqual(sink.names(), ["parts_started", "parts_finished", "part_record_repaired", "combine_done", "combined_review_done"]);
-  assert.deepEqual(sink.events[2]?.data, { phase: 1, part: "B", file: "000-executor-codex-cli.json", field: "halt" });
+  assert.deepEqual(sink.names(), ["parts_started", "parts_finished", "parts_balance", "part_record_repaired", "combine_done", "parallel_tail", "combined_review_done"]);
+  assert.deepEqual(sink.events[3]?.data, { phase: 1, part: "B", file: "000-executor-codex-cli.json", field: "halt" });
   assert.equal(existsSync(combinePath(h.repo, OSA_RUN, 1)), true);
   const copied = JSON.parse(await readFile(join(h.repo, ".osa", "runs", OSA_RUN, "parts", partName(1, "B"), "handoff", "1", "000-executor-codex-cli.json"), "utf8")) as { halt: unknown };
   assert.equal(copied.halt, null, "the kept copy of the part's record is the repaired one");
