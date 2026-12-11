@@ -636,6 +636,7 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **New behaviour**: at plan time, and in the approval lines, a warning names each such provider and suggests `providers.pool` `maxConcurrent` 2.
 - **Justification**: the setting silently did nothing useful at the default limit.
 - **Opt-out**: set `maxConcurrent` to 2 for the provider, or leave `partReviewers` off.
+
 ## Spec stage: the one re-ask now names the mapping fix and is logged
 
 ### A spec reply that is rejected is re-asked once, with a `spec_reasked` event
