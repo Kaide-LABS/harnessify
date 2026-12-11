@@ -35,7 +35,7 @@ const NAME_SUFFIX_MAX = 80;
 
 // Ordered span-finding rules mirroring the detection rules in src/memory/secrets.ts. Specific keys come before generic
 // ones so the most precise reason wins when spans overlap. Every regex carries the global flag.
-const PATTERNS: readonly { readonly reason: string; readonly re: RegExp; readonly logRe?: RegExp; readonly logOnly?: boolean; readonly logAccept?: (match: string) => boolean }[] = [
+const PATTERNS: readonly { readonly reason: string; readonly re: RegExp; readonly logRe?: RegExp; readonly logOnly?: boolean; readonly logAccept?: (match: string, text: string, start: number) => boolean }[] = [
   { reason: "a private key block", re: /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g },
   // A key pasted by hand is often wrapped: one optional break (a newline or a space) followed by a long tail is part of the key.
   { reason: "an Anthropic key", re: /\bsk-ant-[A-Za-z0-9_-]{10,}(?:\s{1,2}[A-Za-z0-9_-]{8,})?/g },
@@ -55,7 +55,7 @@ const PATTERNS: readonly { readonly reason: string; readonly re: RegExp; readonl
   { reason: "an Authorization header", re: new RegExp(AUTH_HEADER_SOURCE, "gi") },
   { reason: "a webhook URL", re: new RegExp(WEBHOOK_URL_SOURCE, "g") },
   { reason: "a cloud account key", re: new RegExp(CLOUD_KEY_SOURCE, "gi") },
-  { reason: "a credential assignment", re: new RegExp(String.raw`${CREDENTIAL_NAME_SOURCE}s?(?:[_-][A-Za-z0-9_-]{0,${String(NAME_SUFFIX_MAX)}})?["']?\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|["']?[^\s"']{6,})`, "gi"), logAccept: plausibleSecretValue },
+  { reason: "a credential assignment", re: new RegExp(String.raw`${CREDENTIAL_NAME_SOURCE}s?(?:[_-][A-Za-z0-9_-]{0,${String(NAME_SUFFIX_MAX)}})?["']?\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|["']?[^\s"']{6,})`, "gi"), logAccept: (match, text, start) => plausibleSecretValue(match, text.slice(Math.max(0, start - NAME_SUFFIX_MAX), start)) },
   // `mysql --password hunter2x`, `docker login --token abc123def`: a long option followed by its value, with a space instead of `=`. Log profile only (global memory keeps its rule set): the value must not be a placeholder or a plain lowercase word.
   { reason: "a credential passed as an option", re: /(?<![\w-])--(?:password|passwd|pass|pwd|token|secret|api[_-]?key|auth[_-]?token|access[_-]?key|client[_-]?secret)[ \t]+(?:"[^"\n]*"|'[^'\n]*'|[^\s"'-][^\s"']{5,})/gi, logOnly: true, logAccept: plausibleOptionValue },
   { reason: "a credential stated in a sentence", re: /\b(?:password|passcode|passphrase|passwd|secret|api[ _-]?key|token|credentials?)\s+(?:is|was|are|=|:)\s+["']?[^\s"']*\d[^\s"']{5,}/gi },
@@ -82,12 +82,26 @@ function plausibleOptionValue(match: string): boolean {
 
 const TYPE_WORD = /^(?:string|number|boolean|bigint|symbol|any|unknown|never|void|null|undefined|object|str|int|float|bool|none|true|false)[\]>|?,;):=]*$/i;
 
+// A measured quantity: a plain number, a decimal, a percentage, a size (`12 MB`), a duration (`30s`), a multiplier (`1.5k`), a ratio or a range of these (`4096/8192`, `1500/s`, `100-200`).
+const COUNT_UNIT = "(?:%|ms|us|ns|sec|secs|s|min|mins|h|hr|hrs|d|[kmgtb]i?b|bytes?|tokens?|[kmbgt])";
+const COUNT_NUMBER = String.raw`[~+-]?\d[\d_,]*(?:\.\d+)?(?:e[+-]?\d+)?(?:[ ]?${COUNT_UNIT})?`;
+const COUNT_VALUE = new RegExp(String.raw`^${COUNT_NUMBER}(?:(?:/|-|\.\.)${COUNT_NUMBER}|/${COUNT_UNIT})?[,;.)\]}]*$`, "i");
+/** The old, looser rule for a bare number: digits with `_`, `.` and `,` (`1_000`, `1.2.3`). Kept so nothing that was accepted before is redacted now. */
+const BARE_NUMBER = /^[\d_.,]+$/;
+/** A name that carries a real secret word, even when it also says `token` (`auth_token`, `secretToken`, `DB_PASSWORD_TOKEN`). `author` and `authority` are not one. Separators are ignored (`api_key` = `apiKey`). */
+const SECRET_NAME = /password|passwd|pwd|secret|apikey|accesskey|privatekey|signingkey|masterkey|encryptionkey|accountkey|credential|bearer|auth(?!or(?!ization))/;
+/** `token_source`, `token_type`: a label about a token count or kind, whose value is a plain lowercase word (`estimated`, `bearer`). */
+const TOKEN_LABEL_NAME = /^tokens?[_-](?:source|type|kind|mode|status)$/;
+
 /**
- * Log profile only: whether the value of a `name: value` / `name = value` match can be a credential. A token COUNT (`tokens: 4096`), a code fragment
+ * Log profile only: whether the value of a `name: value` / `name = value` match can be a credential. A token COUNT (`tokens: 4096`, `tokens: 102.2%`, `max_tokens: 1.5k`,
+ * `token_ttl: 30s`), a token label (`token_source: estimated`), a code fragment
  * (`token: string`, `tokens = hits.reduce(...)`, `token: randomToken()`), a placeholder (`<token>`, `${TOKEN}`, `***`) and a value of under six characters
  * are the ordinary text a transcript is full of; a real password or key is none of those. Quoted values are judged on what is inside the quotes.
+ * A number is a count ONLY after a counting word: `token` is one (unless the name also holds a secret word, as in `auth_token`); `password`, `secret`, `api_key`, `auth` and
+ * `credential` never are, so `password=123456` is redacted. `before` is the text just before the match, to see a prefix such as `auth_` or `secret`.
  */
-function plausibleSecretValue(match: string): boolean {
+function plausibleSecretValue(match: string, before = ""): boolean {
   const m = /^([^:=]*?)["']?\s*([:=])\s*([\s\S]*)$/.exec(match);
   if (m === null) return true;
   const name = (m[1] ?? "").toLowerCase();
@@ -96,7 +110,13 @@ function plausibleSecretValue(match: string): boolean {
   const quoted = /^["']/.test(raw);
   const v = raw.replace(/^["']/, "").replace(/["']$/, "");
   if (v.length < 6) return false;
-  if (/token/.test(name) && /^[\d_.,]+$/.test(v)) return false; // a token count
+  if (/token/.test(name)) {
+    const fullName = (/[A-Za-z0-9_.-]*$/.exec(before)?.[0] ?? "").toLowerCase() + name;
+    if (!SECRET_NAME.test(fullName.replace(/[_.-]/g, ""))) {
+      if (COUNT_VALUE.test(v) || BARE_NUMBER.test(v)) return false; // a token count
+      if (TOKEN_LABEL_NAME.test(name) && /^[a-z][a-z_-]{0,19}$/.test(v)) return false; // `token_source: estimated`
+    }
+  }
   if (/^[<$*{%[`]/.test(v)) return false; // a placeholder, a template, an array or object literal
   if (!quoted) {
     if (/[(<]/.test(v)) return false; // a call or a generic type
@@ -216,7 +236,7 @@ export function redactSecrets(text: string, options: RedactOptions = {}): Redact
     if (logOnly === true && !keep) continue;
     const re = keep && logRe !== undefined ? logRe : fullRe;
     for (const m of text.matchAll(re)) {
-      if (keep && logAccept !== undefined && !logAccept(m[0])) continue;
+      if (keep && logAccept !== undefined && !logAccept(m[0], text, m.index)) continue;
       spans.push({ start: m.index, end: m.index + m[0].length, reason });
     }
   }

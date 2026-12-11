@@ -99,5 +99,11 @@ export const ORDINARY: Readonly<Record<string, string>> = {
   placeholder: "Set API_KEY=<your key> or TOKEN=${TOKEN} before you run it",
   basicProse: "Basic internationalization of the strings is out of scope",
   authorizationProse: "Authorization: required for the admin routes",
+  tokenPercent: "PASS    tokens: 102.2% (limit: swarm <= 115.0% of sequential)",
+  tokenPercentBare: "tokens: 107.5%",
+  tokenSource: '      "token_source": "estimated",',
+  tokenForms: "tokens: 1.5k, tokens: 30s, max_tokens: 4096/8192, token_count: 102.2%, token_ttl: 86400s, tokens=-12.5%, \"tokens\": \"12 MB\"",
+  tokenLabel: "token_type: bearer",
+  wordsNearCredentialWords: "key: 5\nsecret santa\nauthor: x\nauthority: 1234567\ntoken ring\nToken bucket: 10/s\npassword length: 12\nsecrets: 3 found",
   prose: "The tokenizer splits the text; a password manager is recommended for the secrets stored elsewhere.",
 };
