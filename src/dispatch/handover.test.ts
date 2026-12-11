@@ -69,6 +69,22 @@ test("oneLine: outside text becomes one clean line; a secret is redacted BEFORE 
   assert.equal(oneLine("", 10), "");
 });
 
+test("oneLine: a secret that holds a backtick or an angle bracket is redacted before those characters are changed to an apostrophe (which would end the value and leave it readable)", () => {
+  for (const secret of ["password=ab`cd`efg12345", "fix: set secret=Zx`9qLmpw3 for ci", "api_key=Qw`Er8Ty!Ui0Op"]) {
+    const out = oneLine(secret, 200);
+    assert.match(out, /\[redacted:/, secret);
+    assert.ok(!/ab'cd|Zx'9q|Qw'Er|efg12345|Lmpw3|Ui0Op/.test(out), `no part of the secret is left: ${out}`);
+  }
+});
+
+test("a deleted file is counted and listed: the combine record cannot attest it, so the facts carry it apart", () => {
+  const f = facts({ isFinalPhase: true, artifactPath: "BUILD_COMPLETE.md", removed: ["src/old.ts\n# Injected"] });
+  assert.match(renderWorkDone(f, { mode: "code", changed: [] }), /3 file\(s\) changed \(1 deleted\)/);
+  const text = renderBuildComplete(f);
+  assert.match(text, /- Files changed in the phase: 3 \(1 deleted\)/);
+  assert.match(text, /^- src\/old\.ts # Injected \(deleted\)$/m);
+});
+
 test("the draft record is a valid hand-over record for a model-free turn, in both modes, and has the shape of a model-written one", () => {
   for (const mode of ["code", "record"] as const) {
     const draft = draftRecordOf(facts(), mode, CTX, ["runs/x/spec/PHASE_3_SPEC.md"]);

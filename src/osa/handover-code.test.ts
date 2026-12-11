@@ -66,6 +66,8 @@ interface PartSpec {
   readonly nextSteps: readonly string[];
   readonly openQuestions: readonly string[];
   readonly commitMessage: string;
+  /** The part deletes its file (which the base holds) instead of writing it. */
+  readonly removes?: boolean;
 }
 
 const DEFAULT_PARTS: Record<PartLetter, PartSpec> = {
@@ -84,7 +86,7 @@ interface Harness {
   readonly parts: Record<PartLetter, PartSpec>;
 }
 
-async function harness(t: { after: (fn: () => Promise<void>) => void }, parts: Partial<Record<PartLetter, Partial<PartSpec>>> = {}): Promise<Harness> {
+async function harness(t: { after: (fn: () => Promise<void>) => void }, parts: Partial<Record<PartLetter, Partial<PartSpec>>> = {}, baseFiles: Readonly<Record<string, string>> = {}): Promise<Harness> {
   const repo = await mkdtemp(join(tmpdir(), "osa-ho-repo-"));
   const root = await mkdtemp(join(tmpdir(), "osa-ho-root-"));
   t.after(async () => {
@@ -95,6 +97,10 @@ async function harness(t: { after: (fn: () => Promise<void>) => void }, parts: P
   await mkdir(join(repo, "runs", "x", "spec"), { recursive: true });
   await mkdir(join(repo, "runs", OSA_RUN, "spec"), { recursive: true });
   await writeFile(join(repo, "README.md"), "# fixture\n", "utf8");
+  for (const [name, text] of Object.entries(baseFiles)) {
+    await mkdir(dirname(join(repo, name)), { recursive: true });
+    await writeFile(join(repo, name), text, "utf8");
+  }
   await writeFile(join(repo, PRD), "baby prd\n", "utf8");
   await writeFile(join(repo, CONTEXT), "context\n", "utf8");
   await writeFile(join(repo, SPEC), "# Phase 1\n\n## Part A\nFiles: src/a.ts\n\n## Part B\nFiles: src/b.ts\n", "utf8");
@@ -115,8 +121,12 @@ async function buildPart(h: Harness, letter: PartLetter, phaseRunId: string): Pr
   const spec = h.parts[letter];
   const file = letter === "A" ? "src/a.ts" : "src/b.ts";
   await mkdir(join(wt, "src"), { recursive: true });
-  await writeFile(join(wt, file), `export const ${file.replace(/[^a-z]/g, "")} = 1;\n`, "utf8");
-  git(wt, "add", "--", file);
+  if (spec.removes === true) {
+    await rm(join(wt, file));
+  } else {
+    await writeFile(join(wt, file), `export const ${file.replace(/[^a-z]/g, "")} = 1;\n`, "utf8");
+  }
+  git(wt, "add", "-A", "--", file);
   git(wt, "commit", "-q", "-m", spec.commitMessage);
   const tip = git(wt, "rev-parse", "HEAD");
   const record: HandoffRecord = {
@@ -132,7 +142,7 @@ async function buildPart(h: Harness, letter: PartLetter, phaseRunId: string): Pr
     repo: { branch: h.worktrees[letter].branch, head_before: h.base, head_after: tip, commits: [tip] },
     spec_ref: { path: SPEC, sha256: await sha256File(join(wt, SPEC)) },
     artifacts_read: [],
-    artifacts_written: [{ path: file, sha256: sha256String(await readFile(join(wt, file), "utf8")) }],
+    artifacts_written: spec.removes === true ? [] : [{ path: file, sha256: sha256String(await readFile(join(wt, file), "utf8")) }],
     status: "completed",
     work_done: spec.note,
     next_steps: [...spec.nextSteps],
@@ -837,6 +847,19 @@ test("hostile text in a commit message and in a part's notes cannot corrupt the 
   const onDisk = (await reviewerRecords(h, k)).at(-1) as HandoffRecord;
   assert.deepEqual(redactHandoffText(onDisk), onDisk);
   assert.ok(!JSON.stringify(onDisk).includes("sk-ant-api03"));
+});
+
+test("a part that deletes a file: the record and BUILD_COMPLETE.md count it, though the combine record cannot attest a file that no longer exists", async (t) => {
+  const h = await harness(t, { B: { removes: true } }, { "src/b.ts": "export const old = 1;\n" });
+  const k = kit(h, "model", { final: true });
+  const tail = await runTail(h, k, fakeParts(h, [done("A"), done("B")]), { final: true });
+  assert.equal(tail.result.ok, true, tail.result.problems.join("; "));
+  assert.equal(only(tail.sink, "handover_turn")["kind"], "code");
+  const record = await lastRecord(h, k);
+  assert.match(record.work_done, /2 file\(s\) changed \(1 deleted\)/);
+  const text = await readFile(join(h.repo, COMPLETE), "utf8");
+  assert.match(text, /- Files changed in the phase: 2 \(1 deleted\)/);
+  assert.match(text, /^- src\/b\.ts \(deleted\)$/m);
 });
 
 test("hostile text in BUILD_COMPLETE.md: no heading or list item can be started from outside text, and no secret is written", async (t) => {

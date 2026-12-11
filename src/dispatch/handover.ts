@@ -73,8 +73,10 @@ export interface HandoverFacts {
   /** The newest commits of the combine, up to {@link SHOWN_COMMITS}. */
   readonly commits: readonly { readonly id: string; readonly subject: string }[];
   readonly commitCount: number;
-  /** Every file the combine record attests, with its hash at the merge. */
+  /** Every file the combine record attests, with its hash at the merge. A file a part deleted has no hash and is not here: see `removed`. */
   readonly changed: readonly FileRef[];
+  /** The files the phase deleted (git lists them between the base and the merge, the combine record cannot attest them). Absent = none. */
+  readonly removed?: readonly string[];
   /** The seam checks Harnessify made, one line each (the lines the turn is told). */
   readonly seamLines: readonly string[];
   /** The suite runs beside the turn (`tailOverlap`): the turn cannot say it passed. */
@@ -99,9 +101,10 @@ export function oneLine(text: string, max: number): string {
   const flat = text
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .replace(/[`<>]/g, "'");
-  const clean = redactText(flat);
+    .trim();
+  // Redacted on the text as it was written first: a secret that holds a backtick or an angle bracket (`password=ab\`cd\`efg123`) no longer matches once those
+  // characters are changed to an apostrophe, which ends an unquoted value. The markup characters are replaced after that, and the result is checked once more.
+  const clean = redactText(redactText(flat).replace(/[`<>]/g, "'"));
   return clean.length <= max ? clean : `${clean.slice(0, Math.max(0, max - 1))}\u2026`;
 }
 
@@ -199,6 +202,10 @@ export async function gatherHandoverFacts(input: HandoverGatherInput): Promise<G
         review: { reviewer: review.reviewer, fixed: review.fixed.map((f) => oneLine(f, 200)), findings: review.findings.map((f) => oneLine(f, LIST_ITEM_MAX)) },
       });
     }
+    // The combine record attests only files that exist at the merge: a deleted file is a change git knows and the record does not. Counting from the record
+    // alone would state fewer changed files than the phase made.
+    const attested = new Set(combine.artifacts_written.map((f) => f.path));
+    const removed = (await changedPathsNoRenames(input.repoDir, combine.repo.head_before, combine.repo.head_after)).filter((p) => !attested.has(p)).sort();
     const shown = combine.repo.commits.slice(0, SHOWN_COMMITS);
     const commits = (await commitSummaries(input.repoDir, shown)).map((c) => ({ id: c.id, subject: oneLine(c.subject, 160) }));
     const facts: HandoverFacts = {
@@ -214,6 +221,7 @@ export async function gatherHandoverFacts(input: HandoverGatherInput): Promise<G
       commits,
       commitCount: combine.repo.commits.length,
       changed: combine.artifacts_written.map((f) => ({ path: f.path, sha256: f.sha256 })),
+      ...(removed.length > 0 ? { removed: removed.map((p) => oneLine(p, 200)) } : {}),
       seamLines: input.seam.verified.map((l) => oneLine(l, 400)),
       suiteDeferred: input.seam.suiteDeferred,
     };
@@ -265,6 +273,12 @@ function partSentence(p: HandoverPart, noteMax: number): string {
   return `Part ${p.letter} (${listOrNone(p.files, "no declared files")}): ${builders}${reviewer}; ${fixed}; ${String(p.review.findings.length)} open problem(s).${note}`;
 }
 
+/** "N file(s) changed", with how many of them were deleted when any were. */
+function filesChangedText(f: HandoverFacts): string {
+  const removed = f.removed?.length ?? 0;
+  return `${String(f.changed.length + removed)} file(s) changed${removed > 0 ? ` (${String(removed)} deleted)` : ""}`;
+}
+
 function suiteSentence(f: HandoverFacts): string {
   return f.suiteDeferred
     ? `The full suite on ${short(f.mergeSha)} runs beside this turn, and Harnessify applies its result before the phase is accepted.`
@@ -285,7 +299,7 @@ function closing(f: HandoverFacts, view: TurnView): string {
 /** The facts as one block of text (without the closing sentence): what the model turn is told, and the body of `work_done`. */
 function factsText(f: HandoverFacts, noteMax: number, commitMax: number): string {
   const lines: string[] = [
-    `Phase ${String(f.phase)} was built in ${String(f.parts.length)} part(s) (${f.parts.map((p) => p.letter).join(", ")}) and combined into ${short(f.mergeSha)} (base ${short(f.baseSha)}): ${String(f.commitCount)} commit(s), ${String(f.changed.length)} file(s) changed.`,
+    `Phase ${String(f.phase)} was built in ${String(f.parts.length)} part(s) (${f.parts.map((p) => p.letter).join(", ")}) and combined into ${short(f.mergeSha)} (base ${short(f.baseSha)}): ${String(f.commitCount)} commit(s), ${filesChangedText(f)}.`,
     `Seam check, made in code before this turn: ${f.seamLines.map((l) => oneLine(l, 220)).join("; ")}.`,
     suiteSentence(f),
     ...f.parts.map((p) => partSentence(p, noteMax)),
@@ -374,7 +388,7 @@ export function renderBuildComplete(f: HandoverFacts): string {
     `- Merge commit: ${f.mergeSha} (base ${f.baseSha})`,
     `- Parts: ${f.parts.map((p) => p.letter).join(", ")}`,
     `- Commits in the phase: ${String(f.commitCount)}`,
-    `- Files changed in the phase: ${String(f.changed.length)}`,
+    `- Files changed in the phase: ${String(f.changed.length + (f.removed?.length ?? 0))}${(f.removed?.length ?? 0) > 0 ? ` (${String(f.removed?.length ?? 0)} deleted)` : ""}`,
     "",
     "## Parts",
   ];
@@ -387,8 +401,9 @@ export function renderBuildComplete(f: HandoverFacts): string {
   }
   L.push("", "## Checks Harnessify made before this file", ...f.seamLines.map((l) => `- ${l}`));
   L.push("", "## Test suite", `- ${suiteSentence(f)}`);
-  L.push("", "## Files changed in the phase", ...f.changed.slice(0, 100).map((c) => `- ${oneLine(c.path, 200)}`));
-  if (f.changed.length > 100) L.push(`- and ${String(f.changed.length - 100)} more`);
+  const listed = [...f.changed.map((c) => `- ${oneLine(c.path, 200)}`), ...(f.removed ?? []).map((p) => `- ${oneLine(p, 200)} (deleted)`)];
+  L.push("", "## Files changed in the phase", ...listed.slice(0, 100));
+  if (listed.length > 100) L.push(`- and ${String(listed.length - 100)} more`);
   L.push("", "## Commits", ...f.commits.map((c) => `- ${c.id} ${c.subject}`));
   if (f.commitCount > f.commits.length) L.push(`- and ${String(f.commitCount - f.commits.length)} more`);
   const steps = f.parts.flatMap((p) => prefixed(p.letter, p.nextSteps));
