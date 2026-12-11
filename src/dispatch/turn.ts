@@ -17,7 +17,8 @@ import { assertNeutralCommits } from "../verify/commits.ts";
 import { commitEmpty, isAncestor, revParse, stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
 import { withoutOsaSecrets } from "../util/safe-env.ts";
 import { labelFailure } from "./failure-kind.ts";
-import { startLiveTurnFromContext } from "./live-turn.ts";
+import { liveEmit, startLiveTurnFromContext } from "./live-turn.ts";
+import { reviewerScratchDir, setAsideScratchFiles } from "./scratch-guard.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
 import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
@@ -155,7 +156,17 @@ export function buildAuditMarkerCommitMessage(req: TurnRequest): string {
  * causes are operator-environment defects (no `user.email`, a rejecting pre-commit hook), and
  * silently continuing would leave the turn to fail R3 later with a misleading diagnosis.
  */
-async function captureTurnLeftovers(req: TurnRequest): Promise<string | null> {
+async function captureTurnLeftovers(req: TurnRequest, notes: string[]): Promise<string | null> {
+  // An adversarial reviewer is told to keep its throwaway scripts outside the repository. One that left a script here anyway must not have it committed
+  // under the project's name by the commit below, so it is moved under .osa/ first (kept, not deleted) and named in a warning and an event.
+  if (req.setAsideScratch === true) {
+    const { moved, failed } = await setAsideScratchFiles(req.repoDir, req.runId);
+    if (failed.length > 0) notes.push(`The reviewer left ${failed.join(", ")} in the repository, which looks like a throwaway script, but it could not be moved out, so it will be committed with the turn's other changes.`);
+    if (moved.length > 0) {
+      notes.push(`The reviewer left ${moved.join(", ")} in the repository. It looked like a throwaway script, so it was moved to ${reviewerScratchDir(req.repoDir, req.runId)} and not committed.`);
+      liveEmit("reviewer_scratch_set_aside", { phase: req.phase, run_id: req.runId, turn_index: req.turnIndex, files: moved.slice(0, 20), count: moved.length });
+    }
+  }
   const changes = await workingTreeChanges(req.repoDir, LEFTOVER_SCAN_EXCLUDES);
   if (!changes.hasAny) {
     return null;
@@ -293,7 +304,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     return { outcome, record: null, chatLogWarnings };
   }
 
-  const leftovers = await captureTurnLeftovers(req);
+  const leftovers = await captureTurnLeftovers(req, chatLogWarnings);
 
   const path = handoffPath(req.repoDir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
 

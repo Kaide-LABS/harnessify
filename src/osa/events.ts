@@ -104,6 +104,8 @@ export const OSA_EVENT_NAMES = [
   "turn_failed",
   "turn_retried",
   "seam_check_deterministic",
+  "reviewer_defects",
+  "reviewer_scratch_set_aside",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

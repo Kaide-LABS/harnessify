@@ -140,7 +140,8 @@ Every key is optional; these are the defaults. A typo'd key is an error, not sil
                 "semanticScholar": false, "githubLookup": true, "crossProviderCheck": true,
                 "maxItems": 8, "batchSize": 4 },
   "trim":     { "enabled": false, "engine": "trim1", "binaryPath": "", "point": "balanced", "budgetTokens": 6000 },
-  "agents":   { "implication": true, "lateralArchitecture": true, "application": true },
+  "agents":   { "implication": true, "lateralArchitecture": true, "application": true,
+                "reviewer": { "style": "adversarial" } },   // "adversarial" | "standard"; see "Adversarial review"
   // optional: "lateralArchitectureProvider" + "lateralArchitectureModel" (default: Harnessify picks the most independent model)
   "index":    { "enabled": true, "embedder": "local", "topK": 8, "engine": "lexical",   // "lexical" | "hybrid" (semantic) | "cbm"
                 "semantic": { "baseUrl": "", "model": "", "apiKeyEnv": "OSA_EMBEDDINGS_API_KEY", "candidateLimit": 300 },
@@ -479,6 +480,10 @@ At the approval gate, `osa_build` with `level` switches the build's level: resea
 `build.testScope` is `"touched"` by default: the builder and fix agents run only the test files that cover the files they changed, and Harnessify runs the project's full test suite once at the end of each phase (the suite gate), giving the reviewer the result. Set `"build": { "testScope": "full" }` to let agents run the whole suite as before. A phase keeps the value it started with when a build is resumed. See `docs/osa/DEFAULT_CHANGES.md`.
 
 `build.reviewDuringSuite` is `false` by default (opt-in). Set `"build": { "reviewDuringSuite": true }` to run a phase's full suite and its reviewer turn at the same time instead of one after the other; a phase takes about the longer of the two. The reviewer is told the suite is running and Harnessify applies its result; a failed suite still gets the fix turn and the phase is not accepted, and a reviewer that commits code makes the suite run again on the new HEAD before acceptance. See `docs/osa/DEFAULT_CHANGES.md`.
+
+### Adversarial review
+
+`agents.reviewer.style` is `"adversarial"` by default. Every code reviewer (the phase review, the combined review of parallel parts, each part's own reviewer, and the early review of a part) is told to assume the code is broken and the tests pass anyway, to take the acceptance criteria one by one, and to report a defect only after it has run a throwaway script that shows it. A reviewer that may edit code fixes each demonstrated defect with a regression test that fails without the fix, then commits; the suite then runs again on the new code before the phase can pass. A reviewer that must not edit (the early review) reports its defects instead. Each defect is one `DEFECT: <file> | <criterion> | <failing input> | <expected, then actual>` line in the reviewer's hand-over record, and `NO DEFECTS FOUND` says none was demonstrated; Harnessify logs the counts in a `reviewer_defects` event. The model seam check that follows a combine where every part had its own reviewer keeps its own limited prompt. Scripts are written outside the repository, and a new throwaway-looking file a reviewer leaves inside it is moved under `.osa/` instead of being committed. Set `"agents": { "reviewer": { "style": "standard" } }` to get the earlier reviewer prompt exactly. See `docs/osa/DEFAULT_CHANGES.md`.
 
 ### Parallel parts
 

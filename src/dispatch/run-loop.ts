@@ -22,7 +22,8 @@
 import type { AdapterRegistry, ProviderAdapter } from "../ports/provider-adapter.ts";
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import type { FileRef, HaltSignal, HandoffRecord } from "../domain/relay.ts";
-import type { ProviderId, RunConfig, TestScope, TurnRequest } from "../domain/run.ts";
+import { DEFAULT_REVIEWER_STYLE } from "../domain/run.ts";
+import type { ProviderId, ReviewerStyle, RunConfig, TestScope, TurnRequest } from "../domain/run.ts";
 import { ExitCode, InternalError, LockHeldError, MissingHandoffError, RelaySchemaError, exitCodeFor } from "../domain/errors.ts";
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
@@ -65,6 +66,7 @@ import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
 import { firstLine, liveEmit } from "./live-turn.ts";
+import { parseReviewFindings } from "./review-style.ts";
 import { runTurn } from "./turn.ts";
 import { TokenAccountant } from "../osa/tokens.ts";
 
@@ -448,6 +450,41 @@ interface BuildPromptInput {
   readonly assignment: ReviewedAssignment;
   /** The next phase's shape, for the reviewer's next-spec instructions; unused for an executor slot. */
   readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles">;
+  /** `agents.reviewer.style` of the phase; unused for an executor slot. */
+  readonly reviewerStyle: ReviewerStyle;
+}
+
+/** The reviewer style of a phase: the one the run was given, else the default ("adversarial"). */
+function reviewerStyleOf(config: RunConfig): ReviewerStyle {
+  return config.reviewer_style ?? DEFAULT_REVIEWER_STYLE;
+}
+
+/**
+ * Reads the `DEFECT:` lines and `NO DEFECTS FOUND` out of an adversarial reviewer's record and logs one `reviewer_defects` event. Counts, files and criterion
+ * numbers only: the failing inputs stay in the record's own text (work_done, open_questions), which is unchanged. Never affects the run.
+ */
+function reportReviewerDefects(config: RunConfig, turnIndex: number, provider: ProviderId, record: HandoffRecord, partLetter: string | undefined): void {
+  try {
+    const found = parseReviewFindings([record.work_done, ...record.open_questions]);
+    const clean = (text: string): string => text.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200);
+    const unique = (values: readonly string[]): string[] => [...new Set(values.filter((v) => v !== "").map(clean))].slice(0, 20);
+    const verdict = found.defects.length > 0 ? "defects" : found.noDefectsFound ? "none" : "unreported";
+    liveEmit("reviewer_defects", {
+      phase: config.phase,
+      run_id: config.run_id,
+      turn_index: turnIndex,
+      provider,
+      ...(partLetter !== undefined ? { part: partLetter } : {}),
+      verdict,
+      defects: found.defects.length,
+      malformed: found.defects.filter((d) => !d.wellFormed).length,
+      no_defects_found: found.noDefectsFound,
+      files: unique(found.defects.map((d) => d.file)),
+      criteria: unique(found.defects.map((d) => d.criterion)),
+    });
+  } catch {
+    // reading the reviewer's wording never breaks a run
+  }
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -490,6 +527,7 @@ function buildPromptForSlot(input: BuildPromptInput): string {
     ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     assignment: input.assignment,
     nextPhaseShape: input.nextPhaseShape,
+    reviewerStyle: input.reviewerStyle,
   });
 }
 
@@ -752,6 +790,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     runId: config.run_id,
     assignment: { sole, partSplit: input.specPartSplit },
     nextPhaseShape: { parts: config.next_phase_single_part === true ? 1 : 2, requireFiles: config.next_phase_files_required === true },
+    reviewerStyle: reviewerStyleOf(config),
   });
   const req: TurnRequest = {
     runId: config.run_id,
@@ -776,6 +815,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     chatLogId: config.chat_log_id ?? config.run_id,
     chatLogGitignored: config.chat_log_gitignored,
     ...(input.reconcileFrom !== undefined ? { reconcileFrom: input.reconcileFrom } : {}),
+    ...(slot.archetype === "reviewer" && reviewerStyleOf(config) === "adversarial" ? { setAsideScratch: true } : {}),
   };
 
   // The turn is recorded, flushed to disk, BEFORE its provider is spawned, so a crash at any later point leaves its slot, session id and
@@ -1815,6 +1855,10 @@ async function runTurnLoop(
         problems: [record.halt?.message ?? `turn reported status "${record.status}"`],
         warnings: [...warnings],
       };
+    }
+
+    if (slot.archetype === "reviewer" && reviewerStyleOf(config) === "adversarial") {
+      reportReviewerDefects(config, turnIndex, slot.provider, record, deps?.partReview?.letter);
     }
 
     if (slotIndex === 0 && combineSeed === null) {

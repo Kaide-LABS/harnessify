@@ -87,6 +87,15 @@ export const TestScope = z.enum(["touched", "full"]);
 export type TestScope = z.infer<typeof TestScope>;
 
 /**
+ * How a code reviewer works (`agents.reviewer.style`). "adversarial" (the default) adds the adversarial review section to the reviewer prompt: assume the
+ * code is broken, demonstrate a defect with a script before reporting it, fix it with a regression test. "standard" is the reviewer prompt as it was before.
+ */
+export const ReviewerStyle = z.enum(["adversarial", "standard"]);
+export type ReviewerStyle = z.infer<typeof ReviewerStyle>;
+/** The style of a run that does not say. */
+export const DEFAULT_REVIEWER_STYLE: ReviewerStyle = "adversarial";
+
+/**
  * Operator-supplied run configuration. Phase 1 defines and validates it; Phase 3's dispatch loop
  * is its only consumer.
  */
@@ -123,6 +132,8 @@ const RunConfigShape = z.strictObject({
   test_scope: TestScope.optional(),
   /** `build.reviewDuringSuite` as this phase started with it: the suite gate and the reviewer turn run at the same time. Absent or false = one after the other, as before. */
   review_during_suite: z.boolean().optional(),
+  /** `agents.reviewer.style`. Absent = {@link DEFAULT_REVIEWER_STYLE} ("adversarial"). */
+  reviewer_style: ReviewerStyle.optional(),
   /**
    * When `true`, the run plans builder turns only and no reviewer turn, in both full and light mode (`planTurnSequence`). Absent or `false` is
    * today's plan. The SW5 part runner sets it on every part (`src/dispatch/parts-run.ts`).
@@ -327,6 +338,11 @@ export interface TurnRequest {
    * those commits were shown to belong to the turn or a person accepted them (`src/dispatch/cut-off-work.ts`). A ProviderAdapter must never read it.
    */
   readonly reconcileFrom?: string;
+  /**
+   * A reviewer turn of the adversarial style: a new, uncommitted file that looks like a throwaway script is moved under `.osa/` before Harnessify commits
+   * what the turn left (`src/dispatch/review-style.ts`). A ProviderAdapter must never read this field.
+   */
+  readonly setAsideScratch?: boolean;
 }
 
 /** The raw result of spawning a child process, before any provider-specific interpretation. */

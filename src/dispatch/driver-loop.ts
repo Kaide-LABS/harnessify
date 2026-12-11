@@ -244,6 +244,7 @@ export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath
     ...(config.next_phase_files_required !== undefined ? { next_phase_files_required: config.next_phase_files_required } : {}),
     ...(config.test_scope !== undefined ? { test_scope: config.test_scope } : {}),
     ...(config.review_during_suite === true ? { review_during_suite: true } : {}),
+    ...(config.reviewer_style !== undefined ? { reviewer_style: config.reviewer_style } : {}),
   };
 }
 

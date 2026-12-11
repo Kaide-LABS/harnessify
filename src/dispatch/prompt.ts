@@ -8,6 +8,8 @@
 import type { HandoffRecord } from "../domain/relay.ts";
 import { RELAY_SCHEMA_VERSION } from "../domain/relay.ts";
 import { getRole } from "../domain/roles.ts";
+import type { ReviewerStyle } from "../domain/run.ts";
+import { ADVERSARIAL_REPORT_SECTION, ADVERSARIAL_SECTION, partReviewerAdversarialNote } from "./review-style.ts";
 import { PROVIDER_IDS } from "../domain/run.ts";
 import { MODEL_TIERS } from "../domain/tiers.ts";
 import type { SecondPass, TestScope } from "../domain/run.ts";
@@ -764,6 +766,12 @@ export interface BuildReviewerPromptParams {
   readonly assignment?: ReviewedAssignment;
   /** The shape of the NEXT phase, whose spec this turn writes. Omitted = two parts, no `Files:` requirement. */
   readonly nextPhaseShape?: Pick<PhaseShape, "parts" | "requireFiles">;
+  /**
+   * `agents.reviewer.style`. "adversarial" ends the prompt with the adversarial review section (see {@link reviewerStyleSection}); "standard" or omitted adds
+   * nothing, so the prompt is exactly what it was before the mode existed. The run loop always passes it (`RunConfig.reviewer_style`, default "adversarial");
+   * this pure builder leaves an omitted value as "standard" so a caller that does not know about the mode gets the old prompt.
+   */
+  readonly reviewerStyle?: ReviewerStyle;
 }
 
 /** How the reviewed phase was assigned: whether it had a single builder turn, and whether its spec splits into Part A and Part B. */
@@ -916,6 +924,22 @@ export function suiteReviewParagraph(review: SuiteReview): string {
   return `OSA did not run the project's tests for this phase: ${review.reason}. Treat the tests as unverified.`;
 }
 
+/**
+ * What the adversarial style adds to the END of a reviewer prompt, or null when it adds nothing. Which section a reviewer gets follows what it may do:
+ *  - the reviewer of one part (`partReviewer`): the section, plus the note that its fix and regression test go only into the part's files;
+ *  - the early review of one part (`partReviewLetter` without `partReviewer`): it must not edit, so the report-only section;
+ *  - the short seam check that follows a combine in which every part had its own reviewer (`seamCheck`): none. Its prompt limits it to the seams and tells it not
+ *    to re-review any part, which the section contradicts, and the parts were each reviewed by their own reviewer;
+ *  - every other review (a phase, a light phase, the combined review): the section.
+ */
+export function reviewerStyleSection(params: Pick<BuildReviewerPromptParams, "reviewerStyle" | "partReviewLetter" | "partReviewer" | "seamCheck">): string | null {
+  if (params.reviewerStyle !== "adversarial") return null;
+  if (params.seamCheck !== undefined) return null;
+  if (params.partReviewer !== undefined) return `${ADVERSARIAL_SECTION}\n\n${partReviewerAdversarialNote(params.partReviewer.letter)}`;
+  if (params.partReviewLetter !== undefined) return ADVERSARIAL_REPORT_SECTION;
+  return ADVERSARIAL_SECTION;
+}
+
 export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
   const parts: string[] = [getRole("reviewer").profileSummary];
   if (params.roleTaskInstructions !== null && params.roleTaskInstructions !== undefined) {
@@ -952,5 +976,7 @@ export function buildReviewerPrompt(params: BuildReviewerPromptParams): string {
   if (params.retryNote !== null) {
     parts.push(params.retryNote);
   }
+  const style = reviewerStyleSection(params);
+  if (style !== null) parts.push(style);
   return parts.join("\n\n");
 }
