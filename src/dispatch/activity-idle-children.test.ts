@@ -99,6 +99,45 @@ test("processTreeProbe: low CPU is added up over time, so a slow honest task is 
   assert.ok(r !== null && "busy" in r);
 });
 
+test("processTreeProbe: a command that ends while an idle child stays is progress (an ending process is work, not only the last one)", async () => {
+  const clock = { now: 0 };
+  let children = [{ pid: 200, cpuMs: 10 }, { pid: 201, cpuMs: 10 }];
+  const probe = scripted(() => children, clock);
+  await probe.sample(ctx());
+  for (let t = 5_000; t <= 600_000; t += 5_000) {
+    clock.now = t;
+    assert.ok("idle" in ((await probe.sample(ctx())) as object), "both are idle while nothing happens");
+  }
+  children = [{ pid: 200, cpuMs: 10 }];
+  clock.now = 605_000;
+  const r = await probe.sample(ctx());
+  assert.ok(r !== null && "busy" in r && /1 child process\(es\) ended/.test(r.detail), JSON.stringify(r));
+  clock.now = 610_000;
+  assert.ok("idle" in ((await probe.sample(ctx())) as object), "the window restarts at the end: the remaining child is idle again");
+});
+
+test("processTreeProbe: a child that was idle for a long time and then uses 20% of a core is work, not judged against the whole idle time", async () => {
+  const clock = { now: 0 };
+  let cpu = 1000;
+  const probe = scripted(() => [{ pid: 200, cpuMs: cpu }], clock);
+  await probe.sample(ctx());
+  // 25 minutes idle, polled every 5 s.
+  for (let t = 5_000; t <= 25 * 60_000; t += 5_000) {
+    clock.now = t;
+    assert.ok("idle" in ((await probe.sample(ctx())) as object));
+  }
+  // Then 20% of a core (whole CPU seconds, as `ps` reports them). It must count within a few minutes, long before the idle window of 30 minutes ends.
+  const start = clock.now;
+  let creditedAfter: number | null = null;
+  for (let t = 5_000; t <= 10 * 60_000 && creditedAfter === null; t += 5_000) {
+    clock.now = start + t;
+    cpu = 1000 + Math.floor((t * 0.2) / 1000) * 1000;
+    const r = await probe.sample(ctx());
+    if (r !== null && "busy" in r) creditedAfter = t;
+  }
+  assert.ok(creditedAfter !== null && creditedAfter <= 4 * 60_000, `credited after ${String(creditedAfter)} ms of 20% CPU`);
+});
+
 test("processTreeProbe: a descendant that was not there before is progress, even when the others are idle", async () => {
   const clock = { now: 0 };
   let children = [{ pid: 200, cpuMs: 10 }];

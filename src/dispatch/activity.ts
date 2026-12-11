@@ -261,6 +261,11 @@ export function sessionLogTargets(input: ActivityProbeInput): readonly WatchTarg
 export const CHILD_CPU_SHARE = 0.05;
 /** The least CPU, in ms, that counts as progress: `ps` reports whole seconds, so less than that cannot be told from rounding. */
 export const CHILD_CPU_MIN_MS = 1000;
+/**
+ * The CPU share is measured over about this much time (the latest rounds), not since the last progress: a child that sat idle for 25 minutes and then
+ * works at 20% of a core would otherwise be judged against all 25 minutes and stay "idle" until the stall window had run out on it.
+ */
+export const CHILD_CPU_WINDOW_MS = 120_000;
 
 function pidList(pids: readonly number[]): string {
   return pids.slice(0, MAX_LISTED_PIDS).map(String).join(", ");
@@ -270,8 +275,9 @@ function pidList(pids: readonly number[]): string {
  * Running descendants of the provider process. A long silent command (a test suite, a build, an install) is work, but a child that is merely
  * still there is not: a test watcher, a dev server or an open prompt left running by the agent stays for hours and used to keep the turn alive
  * until the hard ceiling. A round counts as a sign of life only when it shows progress:
- *   - a descendant that was not there in the previous round (a command was started), or the last descendants have just ended (a command finished), or
- *   - the descendants together used at least {@link CHILD_CPU_SHARE} of one core since the last round that showed progress, and at least
+ *   - a descendant that was not there in the previous round (a command was started), or any descendant has just ended (a command finished), or
+ *   - the descendants together used at least {@link CHILD_CPU_SHARE} of one core over the last {@link CHILD_CPU_WINDOW_MS} (or since the last progress, if that is
+ *     shorter), and at least
  *     {@link CHILD_CPU_MIN_MS} ms of CPU (an idle watcher polling now and then stays below it).
  * Children with neither are reported `idle`: no sign of life, and the watchdog then waits a longer stall window (see `idleChildMs`) before it
  * stops the turn. When the process table gives no CPU figure at all (an unsupported platform), nothing can be told, so the children are reported
@@ -281,7 +287,8 @@ function pidList(pids: readonly number[]): string {
 export function processTreeProbe(list: typeof listProcessTable = listProcessTable, now: () => number = Date.now): ActivityProbe {
   let tracked: readonly number[] = [];
   let seen = new Set<number>();
-  let baseline: { readonly at: number; readonly cpu: ReadonlyMap<number, number> } | null = null;
+  // CPU samples of the latest rounds since the last progress, oldest first; the first one is the reference of the CPU share (see CHILD_CPU_WINDOW_MS).
+  let history: { readonly at: number; readonly cpu: ReadonlyMap<number, number> }[] = [];
   let idleNote: string | null = null;
   return trustTrackedPids({
     kind: "child_process",
@@ -297,7 +304,7 @@ export function processTreeProbe(list: typeof listProcessTable = listProcessTabl
         // turn stopped in the round right after it ended, before the provider has had a chance to react to it.
         const ended = seen.size;
         seen = new Set();
-        baseline = null;
+        history = [];
         idleNote = null;
         return ended > 0 ? { busy: true, detail: `${String(ended)} child process(es) ended` } : null;
       }
@@ -305,6 +312,8 @@ export function processTreeProbe(list: typeof listProcessTable = listProcessTabl
       const at = now();
       const pids = working.map((d) => d.pid);
       const started = pids.filter((pid) => !seen.has(pid));
+      // A command that finished while others keep running is progress too, whatever the others do.
+      const finished = [...seen].filter((pid) => !pids.includes(pid));
       seen = new Set(pids);
       const cpu = new Map(pids.flatMap((pid) => (cpuOf.has(pid) ? [[pid, cpuOf.get(pid) as number] as const] : [])));
       const count = `${String(working.length)} running child process(es) (pids ${pidList(pids)})`;
@@ -314,11 +323,15 @@ export function processTreeProbe(list: typeof listProcessTable = listProcessTabl
         return { busy: true, detail: count };
       }
       const progress = (): { busy: true; detail: string } => {
-        baseline = { at, cpu };
+        history = [{ at, cpu }];
         idleNote = null;
-        return { busy: true, detail: started.length > 0 ? `${String(started.length)} new child process(es) started; ${count}` : `${count}, using CPU` };
+        const changes = [...(started.length > 0 ? [`${String(started.length)} new child process(es) started`] : []), ...(finished.length > 0 ? [`${String(finished.length)} child process(es) ended`] : [])];
+        return { busy: true, detail: changes.length > 0 ? `${changes.join("; ")}; ${count}` : `${count}, using CPU` };
       };
-      if (started.length > 0 || baseline === null) return progress();
+      if (started.length > 0 || finished.length > 0 || history.length === 0) return progress();
+      history.push({ at, cpu });
+      while (history.length > 2 && (history[1] as { at: number }).at <= at - CHILD_CPU_WINDOW_MS) history.shift();
+      const baseline = history[0] as { readonly at: number; readonly cpu: ReadonlyMap<number, number> };
       let gained = 0;
       for (const [pid, ms] of cpu) gained += Math.max(0, ms - (baseline.cpu.get(pid) ?? ms));
       const elapsed = Math.max(1, at - baseline.at);
