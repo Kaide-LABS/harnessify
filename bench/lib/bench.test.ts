@@ -177,7 +177,7 @@ test("the table has one line per run, with counts, extra defects only on swarm r
   assert.equal(lines.length, 2 + rows.length);
   assert.match(lines[2] as string, /\| t \| sequential \| 1 \| 100\.0 \| 130\.0 \| 100000 \| reported \| 3 \| - \| 6\/0 \| 2\/2 \| - \| {2}\|$/);
   assert.match(lines[3] as string, /\| swarm \| 1 \| 100\.0 .*\| yes \| 6\/1 \| 1\/2 \| 1 \|/);
-  assert.match(lines[4] as string, /\| n\/a \| 130\.0 \| n\/a \| none .* \| boom \|$/);
+  assert.match(lines[4] as string, /\| n\/a \| 130\.0 \(error\) \| n\/a \| none .* \| boom \|$/);
 });
 
 // ---- comparison and thresholds

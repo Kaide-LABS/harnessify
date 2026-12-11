@@ -4,6 +4,8 @@
 //                                           real mode: prints an estimate, then refuses to start unless --confirm-spend is given
 // Options: --tasks a,b  --repeats N  --out DIR  --seed TEXT  --fake-profile typical|token-heavy|defect|no-engage
 //          --usd-per-mtok N  --timeout-min N (per OSA build, default 60; raise it for the larger tasks)  --proof (only the smallest task, once)
+//          --resume (continue the results already in --out: only the missing runs are done, and the settings must match)
+// results.json and results.md in --out are rewritten after every run, so a stopped benchmark leaves a readable partial report.
 // Larger tasks live in bench/tasks-large and run only when named, e.g. --tasks exprlang.
 import { parseArgs } from "node:util";
 import { join } from "node:path";
@@ -11,7 +13,10 @@ import { BENCH_DIR, LARGE_TASKS_DIR, loadAllTasks, smallestTask } from "./lib/ta
 import { FAKE_PROFILES } from "./lib/fake.ts";
 import type { FakeProfile } from "./lib/fake.ts";
 import { DEFAULT_USD_PER_MTOK, estimateSpend, parseProviders, renderEstimate } from "./lib/real.ts";
-import { buildReport, runBench, writeResults } from "./lib/runner.ts";
+import { buildReport, runBench } from "./lib/runner.ts";
+import { ResumeError, assertNoPartialResults, loadResumable, writeResults } from "./lib/results.ts";
+import type { BenchSettings } from "./lib/results.ts";
+import type { RunRow } from "./lib/types.ts";
 
 const { values: v } = parseArgs({
   options: {
@@ -32,6 +37,7 @@ const { values: v } = parseArgs({
     "part-reviewers": { type: "boolean", default: false },
     seats: { type: "string", default: "1" },
     model: { type: "string" },
+    resume: { type: "boolean", default: false },
   },
 });
 
@@ -76,17 +82,42 @@ if (mode === "real") {
   process.stderr.write("note: --providers and --confirm-spend are ignored in fake mode\n");
 }
 
-const rows = await runBench({
+const timeoutMin = Number(v["timeout-min"]);
+const layers = { research: v.research, premortem: v.premortem, overlapReview: v["overlap-review"], partReviewers: v["part-reviewers"], seats: Number(v.seats), ...(v.model !== undefined ? { providerModel: v.model } : {}) };
+const settings: BenchSettings = {
   mode,
-  tasks,
-  repeats: runs,
-  seed: v.seed,
-  fakeProfile: profile,
   providers,
-  timeoutMs: Number(v["timeout-min"]) * 60_000,
-  layers: { research: v.research, premortem: v.premortem, overlapReview: v["overlap-review"], partReviewers: v["part-reviewers"], seats: Number(v.seats), ...(v.model !== undefined ? { providerModel: v.model } : {}) },
-  onProgress: (l) => process.stderr.write(`running ${l}\n`),
-});
+  seats: layers.seats,
+  model: v.model ?? null,
+  tasks: tasks.map((t) => t.id),
+  repeats: runs,
+  timeout_min: timeoutMin,
+  research: v.research,
+  premortem: v.premortem,
+  overlap_review: v["overlap-review"],
+  part_reviewers: v["part-reviewers"],
+  fake_profile: profile,
+  seed: v.seed,
+};
+const out = v.out ?? join(BENCH_DIR, "results", mode);
+const planned = tasks.length * runs * 2;
+
+let doneRows: RunRow[] = [];
+try {
+  if (v.resume) {
+    const resumed = await loadResumable(out, settings);
+    doneRows = resumed.rows;
+    if (doneRows.length === 0) process.stderr.write(`--resume: no recorded runs in ${out}; starting from the beginning\n`);
+    else {
+      process.stderr.write(`--resume: keeping ${String(doneRows.length)} finished run(s) from ${out}${resumed.failed > 0 ? `, ${String(resumed.failed)} of them failed and stay as failed (they are not redone)` : ""}; ${String(planned - doneRows.length)} of ${String(planned)} left to do\n`);
+    }
+  } else {
+    await assertNoPartialResults(out);
+  }
+} catch (err) {
+  fail(err instanceof ResumeError ? err.message : `cannot read ${out}: ${err instanceof Error ? err.message : String(err)}`);
+}
+
 const notes =
   mode === "fake"
     ? ["FAKE MODE: no model was called. Wall times and tokens are synthetic and say nothing about the swarm; this output only shows the harness works."]
@@ -95,8 +126,36 @@ const notes =
         `Stages around the build: research ${v.research ? "ON" : "OFF"}, pre-mortem ${v.premortem ? "ON" : "OFF"} (default off: the swarm is a build-layer feature, and the pre-mortem's fix phases run one after another).`,
         `${String(runs)} run(s) per variant per task. Fewer than 3 repeats is not enough for a claim (docs/osa/MEASURING.md).`,
       ];
-const report = buildReport(rows, mode === "fake" ? "Swarm benchmark (fake mode)" : "Swarm benchmark (real providers)", notes);
-const out = v.out ?? join(BENCH_DIR, "results", mode);
-await writeResults(out, rows, report);
+const title = mode === "fake" ? "Swarm benchmark (fake mode)" : "Swarm benchmark (real providers)";
+const save = async (rows: readonly RunRow[], progress: { done: number; planned: number }): Promise<ReturnType<typeof buildReport>> => {
+  const report = buildReport(rows, title, notes, progress);
+  await writeResults(out, rows, report, settings, progress);
+  return report;
+};
+
+let rows: RunRow[];
+try {
+  rows = await runBench({
+    mode,
+    tasks,
+    repeats: runs,
+    seed: v.seed,
+    fakeProfile: profile,
+    providers,
+    timeoutMs: timeoutMin * 60_000,
+    layers,
+    doneRows,
+    onProgress: (l) => process.stderr.write(`running ${l}\n`),
+    onRun: async (r, p) => {
+      await save(r, p);
+    },
+  });
+} catch (err) {
+  process.stderr.write(`the benchmark stopped: ${err instanceof Error ? err.message : String(err)}\nRuns finished before this are saved in ${out}; continue with the same options plus --resume.\n`);
+  process.exit(1);
+}
+const report = await save(rows, { done: rows.length, planned });
+const errored = report.comparison.erroredSequential + report.comparison.erroredSwarm;
 process.stdout.write(`${report.markdown}\nWrote ${join(out, "results.md")} and results.json\n`);
-process.exitCode = report.comparison.overall === "PASS" ? 0 : 1;
+// An overall PASS that includes runs which ended in an error is not a clean pass: exit 1 for it too.
+process.exitCode = report.comparison.overall === "PASS" && errored === 0 && rows.length === planned ? 0 : 1;

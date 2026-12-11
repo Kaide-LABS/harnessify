@@ -14,9 +14,9 @@ Measures whether the build swarm (`build.parallel.enabled`, off by default) meet
 
 - `tasks/<id>/`: five tiny tasks (`wordcount`, `slug`, `csv2json`, `dateparse`, `lru`). Each has `task.json` (the goal given to OSA, the two parts, a token budget used only for the spend estimate), `fixture/` (the starting repository), `reference/` (a known-good solution, used by fake mode and to prove the checks are right), and `acceptance.mjs` (8 to 10 named checks; `node acceptance.mjs <repoDir>` prints JSON). Every task is two independent modules with their own tests, so the spec can declare one `Files:` line per part.
 - `tasks-large/<id>/`: larger tasks in the same format, kept out of the default run. `exprlang` (an expression language: lexer and parser for part A, evaluator and built-ins for part B; about 410 lines of reference source, 37 acceptance checks) runs only when named: `node bench/run.ts --tasks exprlang`. A real build of it takes much longer than the 60 minute default `--timeout-min` may allow, so set that explicitly (for example `--timeout-min 180`).
-- `lib/`: the harness. `measure.ts` reads a run's record, `table.ts` builds the results table, `compare.ts` applies the thresholds, `fake.ts` and `real.ts` are the two executors, `runner.ts` ties them together.
+- `lib/`: the harness. `measure.ts` reads a run's record, `table.ts` builds the results table, `compare.ts` applies the thresholds, `fake.ts` and `real.ts` are the two executors, `runner.ts` ties them together, `results.ts` saves and resumes the results files.
 - `run.ts`: the runner. `report.ts`: prints the comparison from a saved `results.json`.
-- `lib/bench.test.ts`: tests with fake measurement records (part of `npm test`).
+- `lib/bench.test.ts`, `lib/resume.test.ts`: tests with fake measurement records and the fake executor (part of `npm test`). `resume.test.ts` includes a SIGKILL of a running benchmark.
 
 ## Running
 
@@ -31,9 +31,38 @@ node bench/run.ts --mode real --providers codex-cli,claude-code --confirm-spend 
 node bench/run.ts --mode real --providers codex-cli,claude-code --confirm-spend --proof   # smallest task, once
 ```
 
-Options: `--tasks a,b`, `--repeats N` (1 to 20, default 1), `--out DIR` (default `bench/results/<mode>/`, git-ignored), `--seed`, `--usd-per-mtok N` (the price used in the estimate; the default is a placeholder, not a quote), `--timeout-min N` (per OSA build, default 60). Exit code: 0 on an overall PASS, 1 otherwise, 2 on a refused or invalid start.
+Options: `--resume` (see below), `--tasks a,b`, `--repeats N` (1 to 20, default 1), `--out DIR` (default `bench/results/<mode>/`, git-ignored), `--seed`, `--usd-per-mtok N` (the price used in the estimate; the default is a placeholder, not a quote), `--timeout-min N` (per OSA build, default 60). Exit code: 0 on an overall PASS with every run finished and none errored, 1 otherwise, 2 on a refused or invalid start.
 
 For each task and repeat the runner builds the sequential variant, then the swarm variant (interleaved, so machine load spreads over both). Real mode builds in a fresh temporary git repository per run, kept afterwards so the result can be inspected. The only difference between the two configs is `build.parallel.enabled`.
+
+## Saving results, and resuming
+
+Runs can take hours, so `results.json` and `results.md` in `--out` are rewritten after **every** run, whether it succeeded or failed. Each file is written to a temporary file in the same folder, flushed, and renamed over the old one, so a kill or a power cut leaves the previous complete file or the new complete file, never half of one. `results.json` is written first and is the record `--resume` reads; `results.md` may be one run behind it if the process dies between the two renames, and is rewritten on the next start.
+
+A report with fewer runs than planned is **partial** and says so. `results.md` opens with `PARTIAL REPORT: N of M runs done`, the threshold lines are labelled `so far PASS` or `so far FAIL`, and the last line is `OVERALL NOT FINAL: N of M runs done` instead of a verdict. `results.json` has `status: { complete, runs_done, runs_planned }` and the `settings` of the run. `node bench/report.ts <results.json>` prints the same partial text and exits 1.
+
+```
+node bench/run.ts --out DIR ...            # stopped or killed after some runs
+node bench/run.ts --out DIR ... --resume   # same options: does only the runs that are not recorded
+```
+
+`--resume` reads the finished runs in `--out/results.json`, keeps them as they are, and runs only the missing ones. Rules:
+
+- The settings must match what was recorded: mode, providers, seats, model, tasks (and so `--proof`), repeats, `--timeout-min`, `--research`, `--premortem`, `--overlap-review`, `--part-reviewers`, and in fake mode `--fake-profile` and `--seed`. If any differ, it exits 2 and names them. Nothing is written. A file written before this feature has no settings and cannot be resumed.
+- A run that ended in an error is a finished run. It is kept as failed and is **not** redone. To redo it, use a new `--out` (or accept the failure in the report).
+- A run that was in progress when the process died was never recorded, so it runs again. In real mode its build folder is left in the temporary directory.
+- With no `results.json` in `--out`, `--resume` starts from the beginning.
+- Real mode still needs `--confirm-spend`. The estimate it prints is for the whole plan, not only the runs left; the line starting `--resume:` says how many are left.
+- Without `--resume`, a start whose `--out` holds a partial report is refused (exit 2), so it cannot bury unfinished work. A complete report in `--out` is replaced once the first new run finishes, as before.
+- Do not run two benchmarks into one `--out`.
+
+## Runs that ended in an error
+
+A run that ended in an error (a build that exited non-zero, a missing measurement record) still has whatever numbers could be read, and those numbers are still counted: medians, ratios and extra defects are computed exactly as before. They are no longer presented as ordinary timings:
+
+- In the runs table, the build wall, total wall and tokens of an errored run read `12.3 (error)`; the `error` column has the cause.
+- In the comparison, a column `errored runs seq/swarm` gives the count per task, and a `WARNING` line gives the totals per variant.
+- The `OVERALL` line, partial or final, ends with `(WITH ERRORED RUNS: sequential N, swarm M)`. The verdict word is not changed, but a `PASS` with errored runs exits 1.
 
 ## What is measured, and from where
 
