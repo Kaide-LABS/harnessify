@@ -130,6 +130,83 @@ test("a token count, a type annotation, a call and a placeholder are not credent
   assert.equal(redactText("DB_PASSWORD=" + "letmein99"), "DB_[redacted:a credential assignment]");
 });
 
+test("a number after a counting word is not a credential: a percentage, a decimal, a size, a duration, a ratio (a real benchmark report lost `tokens: 107.2%`)", () => {
+  for (const text of [
+    "PASS    tokens: 102.2% (limit: swarm <= 115.0% of sequential)",
+    "tokens: 107.5%",
+    "Tokens: 102.2%",
+    "tokens=102.2% over",
+    "tokens: 1.5k",
+    "tokens: 30s",
+    "tokens: 12345ms",
+    "tokens: 2.5M",
+    "tokens: 4096/8192",
+    "tokens: 1500/s",
+    "tokens: 4096-8192",
+    "tokens: 1,234,567",
+    "tokens: -12.5%",
+    "max_tokens: 100000",
+    "token_count: 102.2%",
+    "token_ttl: 86400s",
+    "token_budget: 120000",
+    'tokens: "12 MB"',
+    '"tokens": "102.2%"',
+    "tokens used: 102.2%",
+    '      "token_source": "estimated",',
+    "token_type: bearer",
+  ]) {
+    assert.equal(redactText(text), text);
+  }
+});
+
+test("a number after a real secret word is still redacted, in every spelling", () => {
+  for (const text of [
+    "password=123456",
+    "password: 123456789",
+    "PASSWORD = 1234567",
+    "passwd=1234567",
+    "secret: 123456",
+    "client_secret=1234567",
+    "api_key=1234567",
+    "API-KEY: 12345678",
+    "apikey: 12345678",
+    "credential: 1234567",
+    "credentials=12345678",
+    "auth_token: 1234567",
+    "authToken=1234567",
+    "secretToken: 1234567",
+    "secret_token = 102.2%",
+    "DB_PASSWORD_TOKEN=1234567",
+    "password: 102.2%",
+    "password: 100000ms",
+    "secret: 1500000.5k",
+    "secrets: 300000 found",
+    '{"password": "123456"}',
+    "password: '12 MB 1234'",
+  ]) {
+    assert.match(redactText(text), /\[redacted:/, text);
+    assert.equal(redactText(text).includes("1234"), false, text);
+  }
+  assert.equal(redactText("password=123456"), "[redacted:a credential assignment]");
+  assert.equal(redactText("the password is 1234567"), "the [redacted:a credential stated in a sentence]");
+  assert.equal(redactText("tokens: 4096 and password=123456"), "tokens: 4096 and [redacted:a credential assignment]");
+});
+
+test("a token name with a value that is not a count or a label is still redacted", () => {
+  for (const kind of ["tokenEquals", "secretEquals", "passwordEquals"]) assert.match(redactText(FAKE_SECRETS[kind] as string), /\[redacted:/);
+  assert.match(redactText("token_source: " + "Zx9Qw8Er7Ty6Ui5Op"), /\[redacted:/);
+  assert.match(redactText("token_type: " + "abcd1234efgh5678"), /\[redacted:/);
+  assert.match(redactText("tokens: " + "12abcdef34"), /\[redacted:/);
+  assert.match(redactText("token: " + "1234567" + "Zx"), /\[redacted:/);
+});
+
+test("global memory keeps its stricter rule: the same lines are still redacted and still found by findSecret", () => {
+  for (const text of ["tokens: 107.5%", "token_source: estimated", "token_ttl: 86400s"]) {
+    assert.deepEqual(redactSecrets(text).redactions, ["a credential assignment"], text);
+    assert.notEqual(findSecret(text), null, text);
+  }
+});
+
 test("redaction is idempotent and what it leaves does not trip the project's secret check", () => {
   for (const [kind, secret] of Object.entries(FAKE_SECRETS)) {
     const once = redactText(`x ${secret} y`);
