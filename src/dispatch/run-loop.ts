@@ -60,7 +60,7 @@ import type { VerifiedPartRecord } from "./part-seed.ts";
 import type { TurnPlan } from "./plan.ts";
 import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
-import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
+import { buildExecutorPrompt, buildReviewerPrompt, sanitizeProjectRolePrompt, specHasPartSplit, specPartCount as specPartCountOf, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
 import type { PhaseShape } from "./phase-shape.ts";
 import { resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
@@ -447,7 +447,7 @@ interface BuildPromptInput {
   /** How the phase was assigned, for the reviewer; unused for an executor slot. */
   readonly assignment: ReviewedAssignment;
   /** The next phase's shape, for the reviewer's next-spec instructions; unused for an executor slot. */
-  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles">;
+  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts">;
 }
 
 function buildPromptForSlot(input: BuildPromptInput): string {
@@ -516,6 +516,8 @@ interface DispatchOneAttemptInput {
   readonly slotIndex: number;
   /** Whether the phase spec splits the work into a Part A and a Part B, read once per run. */
   readonly specPartSplit: boolean;
+  /** How many parts the phase spec has, read once per run. Only used above 2, to hand every part to one of the two sequential builders. */
+  readonly specPartCount: number;
   /** {@link RunDispatchDeps.sessionIdFn}, threaded through. */
   readonly sessionIdFn?: RunDispatchDeps["sessionIdFn"];
   /** Run this attempt without a provider session (the slot's provider rejected a caller-chosen id earlier). */
@@ -735,6 +737,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     builder: {
       position: input.slotIndex === 0 ? "first" : "second",
       partSplit: input.specPartSplit,
+      ...(input.specPartCount > 2 ? { partCount: input.specPartCount } : {}),
       ...(sole ? { sole: true } : {}),
       ...(input.part !== undefined
         ? { part: { ...input.part, ...(config.part_plan !== undefined ? { secondPass: config.part_plan.second_pass } : {}) } }
@@ -750,8 +753,12 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     ...(input.seamCheck !== undefined ? { seamCheck: input.seamCheck } : {}),
     ...(input.combinedReviewNote !== undefined ? { combinedReviewNote: input.combinedReviewNote } : {}),
     runId: config.run_id,
-    assignment: { sole, partSplit: input.specPartSplit },
-    nextPhaseShape: { parts: config.next_phase_single_part === true ? 1 : 2, requireFiles: config.next_phase_files_required === true },
+    assignment: { sole, partSplit: input.specPartSplit, ...(input.specPartCount > 2 ? { partCount: input.specPartCount } : {}) },
+    nextPhaseShape: {
+      parts: config.next_phase_single_part === true ? 1 : 2,
+      requireFiles: config.next_phase_files_required === true,
+      ...(config.next_phase_max_parts !== undefined && config.next_phase_single_part !== true ? { maxParts: config.next_phase_max_parts } : {}),
+    },
   });
   const req: TurnRequest = {
     runId: config.run_id,
@@ -1082,7 +1089,9 @@ async function runTurnLoop(
 
   const specSha256 = await sha256File(repoRelToAbs(config.repo_dir, config.spec_path));
   const specRef: FileRef = { path: config.spec_path, sha256: specSha256 };
-  const specPartSplit = specHasPartSplit(await readFile(repoRelToAbs(config.repo_dir, config.spec_path), "utf8"));
+  const specText = await readFile(repoRelToAbs(config.repo_dir, config.spec_path), "utf8");
+  const specPartSplit = specHasPartSplit(specText);
+  const specPartCount = specPartSplit ? specPartCountOf(specText) : 0;
   const nextArtifactPath = nextPhaseSpecPath(config.spec_path, config.phase, config.is_final_phase);
   const roleTaskInstructions = await readRoleTaskInstructions(config);
 
@@ -1169,6 +1178,7 @@ async function runTurnLoop(
       ...(args.purpose !== undefined ? { purpose: args.purpose } : {}),
       slotIndex: args.slotIndex,
       specPartSplit,
+      specPartCount,
       slot: args.slot,
       turnIndex: args.index,
       specRef,
@@ -1647,6 +1657,7 @@ async function runTurnLoop(
         ...(resumedTurn?.purpose !== undefined ? { purpose: resumedTurn.purpose } : {}),
         slotIndex,
         specPartSplit,
+        specPartCount,
         slot,
         turnIndex: index,
         specRef,

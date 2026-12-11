@@ -105,7 +105,7 @@ export function parseDeclaredFiles(specMd: string): DeclaredFilesReading {
     const heading = PART_HEADING.exec(lines[i] ?? "");
     if (heading === null) continue;
     const letter = (heading[2] ?? "").toUpperCase();
-    if (!(PART_LETTERS as readonly string[]).includes(letter)) return refuse(`Part ${letter} is beyond Part D: a phase has at most ${String(PART_LETTERS.length)} parts.`);
+    if (!(PART_LETTERS as readonly string[]).includes(letter)) return refuse(`Part ${letter} is beyond Part ${PART_LETTERS[PART_LETTERS.length - 1] ?? ""}: a phase has at most ${String(PART_LETTERS.length)} parts.`);
     const part = letter as PartLetter;
     if (seen.has(part)) return refuse(`Part ${part} appears twice in the spec.`);
     const files = sectionFiles(sectionBody(lines, i, (heading[1] ?? "").length), part);
@@ -193,6 +193,35 @@ export function hasContractSection(specMd: string): boolean {
 /** The reason a parallel spec without a contract section cannot be built at once. */
 export const CONTRACT_MISSING_REASON = `The spec has no '${CONTRACT_HEADING}' section that says what the parts share, so the parts are built one after another.`;
 
+/** One pair of parts that declare overlapping paths, with the first overlapping path of each. */
+export interface PartOverlap {
+  readonly first: PartLetter;
+  readonly second: PartLetter;
+  readonly a: string;
+  readonly b: string;
+}
+
+/** Every pair of parts (in letter order) whose declared paths overlap, one entry per pair. Pure. */
+export function overlappingPairs(parts: readonly { readonly letter: PartLetter; readonly files: readonly string[] }[]): readonly PartOverlap[] {
+  const found: PartOverlap[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 1; j < parts.length; j++) {
+      const first = parts[i];
+      const second = parts[j];
+      if (first === undefined || second === undefined) continue;
+      const hit = first.files.flatMap((a) => second.files.filter((b) => pathsOverlap(a, b)).map((b) => ({ a, b }))).at(0);
+      if (hit !== undefined) found.push({ first: first.letter, second: second.letter, ...hit });
+    }
+  }
+  return found;
+}
+
+/** The sentence for the overlaps found: one pair reads as it always did; several name every pair. `ending` follows the last pair, for example "so the parts are built one after another". Pure. */
+export function overlapReason(overlaps: readonly PartOverlap[], ending: string): string {
+  const pairs = overlaps.map((o) => `Parts ${o.first} and ${o.second} overlap on ${o.a} and ${o.b}`);
+  return pairs.length === 1 ? `${pairs[0] ?? ""}, ${ending}.` : `${pairs.join("; ")}, ${ending}.`;
+}
+
 /**
  * Decides whether a spec's parts may be built at once. Any refusal, overlap or shared file gives a sequential plan with the reason.
  * It never gives a parallel plan that a later check would have to undo. Pure.
@@ -209,18 +238,8 @@ export function planPartSplit(specMd: string): PartSplitPlan {
     const shared = part.files.find(isSharedFile);
     if (shared !== undefined) return { parallel: false, reason: `Part ${part.letter} names a shared file (${shared}), so the parts are built one after another.` };
   }
-  for (let i = 0; i < parts.length; i++) {
-    for (let j = i + 1; j < parts.length; j++) {
-      const first = parts[i];
-      const second = parts[j];
-      if (first === undefined || second === undefined) continue;
-      for (const a of first.files) {
-        for (const b of second.files) {
-          if (pathsOverlap(a, b)) return { parallel: false, reason: `Parts ${first.letter} and ${second.letter} overlap on ${a} and ${b}, so the parts are built one after another.` };
-        }
-      }
-    }
-  }
+  const overlaps = overlappingPairs(parts);
+  if (overlaps.length > 0) return { parallel: false, reason: overlapReason(overlaps, "so the parts are built one after another") };
   return { parallel: true, parts };
 }
 

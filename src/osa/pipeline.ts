@@ -1049,6 +1049,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // `build.parallel.partReviewers` needs a provider with room for a second turn beside a running builder, or a part's review is skipped.
   const poolWarning = config.build.parallel.enabled ? partReviewersPoolWarning(config.build.parallel.partReviewers === true, limits) : null;
   if (poolWarning !== null) warnings.push(poolWarning);
+  const partsPoolWarning = config.build.parallel.enabled ? maxPartsPoolWarning(config.build.parallel.maxParts, config.providers.pair, limits) : null;
+  if (partsPoolWarning !== null) warnings.push(partsPoolWarning);
   track.warnings = warnings;
   const interactive = deps.interactive ?? (process.stdin.isTTY && process.stdout.isTTY);
   const measurements = await openMeasurements(opts, runId, config, warnings, events, deps.measurements);
@@ -1369,7 +1371,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     void measurements.startStage("spec");
     const prdMarkdown = await readFile(prdAbs, "utf8");
     const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
-    const shape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled });
+    const shape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts });
     const spec: SpecStageResult = await runSpecStage({
       shape,
       repoDir: opts.repoDir,
@@ -1904,10 +1906,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // A build carried on after an interruption keeps the context the finished phases already handed on; only a new build starts it.
   // The settings every phase of the drive shares; the slot plan for a turn-level resume is built from exactly these.
   // The next phase spec the reviewer writes describes a phase built at the level of the rest of the build (not of a resumed phase).
-  const nextShape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled });
+  const nextShape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts });
   const sharedDriveSettings = {
     ...(nextShape.parts === 1 ? { next_phase_single_part: true as const } : {}),
     ...(nextShape.requireFiles ? { next_phase_files_required: true as const } : {}),
+    ...(nextShape.maxParts !== undefined ? { next_phase_max_parts: nextShape.maxParts } : {}),
     repo_dir: opts.repoDir,
     baby_prd_path: prdPath,
     context_path: carried.spec.contextPath,
@@ -2301,6 +2304,11 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       return stopInParts(phase, `Phase ${String(phase)} cannot be built in parts: the worktree root or the test-suite gate is not available, so the build stops with every part kept.`);
     }
     for (const w of recorded.warnings) if (!warnings.includes(w)) warnings.push(w);
+    // More parts than the providers' slots let run together: the limit holds, the extra parts wait for a slot, and the person is told once per phase.
+    if (decision.warning !== undefined) {
+      if (!warnings.includes(decision.warning)) warnings.push(decision.warning);
+      await events.emit("parallel_parts_queued", { phase, parts: decision.parts.length, message: decision.warning });
+    }
     const base: RunDispatchDeps = phaseDeps ?? {};
     const { suiteGate: _suite, scheduler: _sched, maxRunTokens: _cap, fallback: _fallback, partLabel: _label, turnResume: _resume, combineSeed: _seed, extraWriterProviders: _writers, specCheck: _spec, riskCheck: _risk, ...partDeps } = base;
     const { suiteGate: _reviewSuite, combineSeed: _reviewSeed, extraWriterProviders: _reviewWriters, turnResume: _reviewResume, ...reviewDeps } = base;
@@ -2493,6 +2501,20 @@ export function partReviewersPoolWarning(partReviewers: boolean, limits: Partial
   const tight = (Object.entries(limits) as [ProviderId, number][]).filter(([, n]) => n < 2).map(([provider]) => provider);
   if (tight.length === 0) return null;
   return `build.parallel.partReviewers is on, but ${tight.join(", ")} ${tight.length === 1 ? "allows" : "allow"} only 1 turn at a time (providers.pool maxConcurrent), so a part's review will be skipped whenever that provider is still building. Set providers.pool maxConcurrent to 2 for ${tight.length === 1 ? "it" : "them"} to let the part reviews run beside the builders.`;
+}
+
+/**
+ * With `build.parallel.maxParts` above 2, the parts that can run at once are limited by the slots (`providers.pool` `maxConcurrent`) of the providers on the
+ * two building seats. When `maxParts` is more than those slots, a phase with that many parts has parts that wait for a free slot; this says so at plan time.
+ * Null when maxParts is 2 or less or the slots cover it. Pure.
+ */
+export function maxPartsPoolWarning(maxParts: number, pair: readonly ProviderId[], limits: Partial<Record<ProviderId, number>>): string | null {
+  if (maxParts <= 2) return null;
+  const providers = [...new Set(pair)];
+  const slots = providers.reduce((sum, provider) => sum + (limits[provider] ?? 1), 0);
+  if (slots >= maxParts) return null;
+  const detail = providers.map((provider) => `${provider}: ${String(limits[provider] ?? 1)}`).join(", ");
+  return `build.parallel.maxParts is ${String(maxParts)}, but the building providers allow only ${String(slots)} turn${slots === 1 ? "" : "s"} at once (providers.pool maxConcurrent: ${detail}). A phase with more parts than that builds the rest as slots free up, one after another. Raise maxConcurrent in providers.pool to run more parts together.`;
 }
 
 export function sequentialBuildWarning(reason: string): string {

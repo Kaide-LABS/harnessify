@@ -13,6 +13,8 @@ const RUN_1 = "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d";
 const RUN_2 = "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e";
 const RUN_3 = "3c4d5e6f-7a8b-4c3d-8e4f-5a6b7c8d9e0f";
 const RUN_4 = "4d5e6f7a-8b9c-4d4e-8f5a-6b7c8d9e0f1a";
+const RUN_5 = "5e6f7a8b-9c0d-4e5f-8a6b-7c8d9e0f1a2b";
+const RUN_6 = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
 
 function entry(overrides: Partial<PartsIndexEntry> = {}): PartsIndexEntry {
   return {
@@ -51,10 +53,10 @@ test("every part name is accepted by the worktree registry's name rule", () => {
   }
 });
 
-test("only parts A to D exist, and at most four per phase", () => {
-  assert.deepEqual([...PART_LETTERS], ["A", "B", "C", "D"]);
-  assert.equal(MAX_PARTS, 4);
-  assert.throws(() => partName(1, "E" as never), InternalError);
+test("only parts A to E exist, and at most five per phase", () => {
+  assert.deepEqual([...PART_LETTERS], ["A", "B", "C", "D", "E"]);
+  assert.equal(MAX_PARTS, 5);
+  assert.throws(() => partName(1, "F" as never), InternalError);
   assert.throws(() => partName(0, "A"), InternalError);
   assert.throws(() => partName(1.5, "A"), InternalError);
 });
@@ -135,7 +137,7 @@ test("a parts.json that belongs to another run is refused", async () => {
 test("the schema refuses a part name that does not match its phase and letter", () => {
   assert.equal(PartsIndex.safeParse({ schema_version: 1, osa_run_id: OSA_RUN, entries: [entry({ name: "p2-a" })] }).success, false);
   assert.equal(PartsIndex.safeParse({ schema_version: 1, osa_run_id: OSA_RUN, entries: [entry({ name: "p1-b" })] }).success, false);
-  assert.equal(PartsIndex.safeParse({ schema_version: 1, osa_run_id: OSA_RUN, entries: [entry({ part: "E" as never, name: "p1-e" })] }).success, false);
+  assert.equal(PartsIndex.safeParse({ schema_version: 1, osa_run_id: OSA_RUN, entries: [entry({ part: "F" as never, name: "p1-f" })] }).success, false);
 });
 
 test("the schema refuses two entries with the same name or the same phase run id", () => {
@@ -160,25 +162,23 @@ test("a write leaves no temporary file behind", async () => {
   });
 });
 
-test("four parts of one phase are accepted; a fifth is not possible", async () => {
+test("five parts of one phase are accepted; a sixth is not possible", async () => {
   await withRepo(async (dir) => {
     for (const [i, letter] of PART_LETTERS.entries()) {
-      await upsertPart(dir, OSA_RUN, entry({ part: letter, name: partName(1, letter), phase_run_id: [RUN_1, RUN_2, RUN_3, RUN_4][i] as string }));
+      await upsertPart(dir, OSA_RUN, entry({ part: letter, name: partName(1, letter), phase_run_id: [RUN_1, RUN_2, RUN_3, RUN_4, RUN_5][i] as string }));
     }
     const index = await readPartsIndex(dir, OSA_RUN);
-    assert.equal(index?.entries.length, 4);
+    assert.equal(index?.entries.length, 5);
   });
 });
 
-const RUN_5 = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
-
-test("a fifth part of a phase is refused, and the four already recorded are kept", async () => {
+test("a sixth part of a phase is refused, and the five already recorded are kept", async () => {
   await withRepo(async (dir) => {
     for (const [i, letter] of PART_LETTERS.entries()) {
-      await upsertPart(dir, OSA_RUN, entry({ part: letter, name: partName(1, letter), phase_run_id: [RUN_1, RUN_2, RUN_3, RUN_4][i] as string }));
+      await upsertPart(dir, OSA_RUN, entry({ part: letter, name: partName(1, letter), phase_run_id: [RUN_1, RUN_2, RUN_3, RUN_4, RUN_5][i] as string }));
     }
     const before = await readFile(partsIndexPath(dir, OSA_RUN), "utf8");
-    await assert.rejects(upsertPart(dir, OSA_RUN, entry({ part: "E" as never, name: "p1-e", phase_run_id: RUN_5 })), InternalError);
+    await assert.rejects(upsertPart(dir, OSA_RUN, entry({ part: "F" as never, name: "p1-f", phase_run_id: RUN_6 })), InternalError);
     await assert.rejects(upsertPart(dir, OSA_RUN, entry({ phase_run_id: RUN_5 })), InternalError, "a part keeps the phase run id it was given");
     assert.equal(await readFile(partsIndexPath(dir, OSA_RUN), "utf8"), before);
   });

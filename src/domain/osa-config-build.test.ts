@@ -11,8 +11,9 @@ test("an existing config without a build section parses with parallel parts off 
   assert.equal(defaultOsaConfig().build.parallel.maxParts, 2);
 });
 
-test("maxParts above 2, below 1, and a relative worktreeRoot are refused", () => {
-  assert.throws(() => OsaConfig.parse({ build: { parallel: { maxParts: 3 } } }));
+test("maxParts 1 to 5 are accepted (the default stays 2); above 5, below 1, and a relative worktreeRoot are refused", () => {
+  for (const n of [1, 2, 3, 4, 5]) assert.equal(OsaConfig.parse({ build: { parallel: { maxParts: n } } }).build.parallel.maxParts, n);
+  assert.throws(() => OsaConfig.parse({ build: { parallel: { maxParts: 6 } } }));
   assert.throws(() => OsaConfig.parse({ build: { parallel: { maxParts: 0 } } }));
   assert.throws(() => OsaConfig.parse({ build: { parallel: { worktreeRoot: "wt" } } }));
   assert.throws(() => OsaConfig.parse({ build: { parallel: { worktreeRoot: "./wt" } } }));

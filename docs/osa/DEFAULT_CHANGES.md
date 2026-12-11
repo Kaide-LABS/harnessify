@@ -607,6 +607,15 @@ Paper estimate and limits (not a behaviour change, so not a numbered entry):
 - **Justification**: moves most of the review work to the time the other part is still being built, so the review at the end is short. Whether it saves wall time or tokens is to be measured with real providers (`bench` has a `--part-reviewers` flag). It adds one reviewer turn per part.
 - **Opt-out**: leave `build.parallel.partReviewers` at `false` (the default), or set it to `false`. Nothing changes for a build that does not set it. `overlapReview` is still available, but `partReviewers` replaces it when both are set.
 
+## Build turn stall monitor
+
+### Idle child processes no longer keep a build turn alive until the hard ceiling
+
+- **Previous behaviour**: any running descendant of the provider was a sign of life on every poll. A child that only sat there (a test watcher, a dev server, an interactive prompt left open, a helper server the provider started) kept a silent turn alive until `providers.turnTimeoutMs` (2 hours). A parallel benchmark run ended that way: "hit the hard ceiling of 2h 0m 0s ... Last sign of life: running child process (3 running child process(es))".
+- **New behaviour**: a child counts as a sign of life only when it shows progress: a descendant that was not there in the previous poll (a command was started), the last descendants having just ended (a command finished), or the descendants together used at least 5% of one CPU core and at least 1 s of CPU since the last progress. Children with neither are idle. While idle children are the only sign of life, the stall window is 3 x `providers.turnStallMs` (30 minutes with the default 10) instead of unlimited. The stall message says so and names the children. A stall is still never declared while the process table cannot be read, and on a platform that gives no CPU figures the children count as busy as before.
+- **Justification**: a turn that does honest long work (a test suite, a build, an install) uses CPU or starts commands and is not stopped. A turn that waits on an idle child is stopped in at most 30 minutes, not 2 hours, with its work kept and resumable like any stalled turn.
+- **Opt-out**: raise `providers.turnStallMs` (the idle window follows it, up to the 2-hour ceiling).
+
 ## Live view of running turns
 
 ### Watch and status show what each running agent is doing

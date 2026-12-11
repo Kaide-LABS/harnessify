@@ -17,7 +17,8 @@ import type { DocsReport } from "../research/docs.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import type { EventSink } from "./events.ts";
 import { fixableDeclarationProblem } from "../dispatch/part-split.ts";
-import { DEFAULT_PHASE_SHAPE, FILES_DECLARATION_RULES, NOT_INDEPENDENT_LINE, type PhaseShape } from "../dispatch/phase-shape.ts";
+import { DEFAULT_PHASE_SHAPE, declarationRules, NOT_INDEPENDENT_LINE, type PhaseShape } from "../dispatch/phase-shape.ts";
+import { PART_LETTERS } from "../domain/part-limits.ts";
 import { UNTRUSTED_RULES, findSpecDirectives, safeExcerpt, wrapUntrusted } from "./untrusted.ts";
 import { SPEC_ASSUMPTIONS_HEADING, SPEC_TAG_RULES, assumptionsHeadingProblem, mergeAssumptionLists, oneLine, renderAssumptionsSection, splitAssumption, standardAssumption, stripAssumptionsSections, tagUntagged } from "./spec-risky.ts";
 
@@ -88,13 +89,22 @@ function executionModelLines(shape: PhaseShape): readonly string[] {
       "  (core implementation, edge cases, error handling, README/usage docs). Do NOT write '## Part A' or '## Part B' headings.",
     ];
   }
+  if (shape.requireFiles && shape.maxParts !== undefined && shape.maxParts > 2) {
+    return [
+      "- EXECUTION MODEL: each build phase is carried out by coding agents that cannot talk to each other: one agent per part, all at the same time in separate",
+      "  copies of the repository (or, when the parts are not independent, in sequence), and then reviewed by a further pass. EVERY agent must finish with at least one",
+      `  real commit, so the Phase 1 spec MUST be split into at least '## Part A (first agent)' and '## Part B (second agent)' and at most ${String(shape.maxParts)} parts, each with its own`,
+      "  concrete deliverables and tests. Even for a tiny project, Part B must contain genuinely separate work.",
+      ...declarationRules(shape),
+    ];
+  }
   if (shape.requireFiles) {
     return [
       "- EXECUTION MODEL: each build phase is carried out by TWO coding agents (they cannot talk to each other), either at the same time, one",
       "  part each, or in sequence (the second continues from the first's commits), and then reviewed by a third pass. EVERY agent must finish",
       "  with at least one real commit, so the Phase 1 spec MUST be split into '## Part A (first agent)' and '## Part B (second agent)', each with",
       "  its own concrete deliverables and tests. Even for a tiny project, Part B must contain genuinely separate work.",
-      ...FILES_DECLARATION_RULES,
+      ...declarationRules(shape),
     ];
   }
   return [
@@ -110,6 +120,9 @@ function executionModelLines(shape: PhaseShape): readonly string[] {
 function partsOutline(shape: PhaseShape): string {
   if (shape.parts === 1) return "the whole phase as one part (files, interfaces and behaviour, edge cases and tests), with no '## Part A' or '## Part B' headings";
   const two = "'## Part A (first agent)' and '## Part B (second agent)' (each: files, interfaces and behaviour, edge cases and tests)";
+  if (shape.maxParts !== undefined && shape.maxParts > 2) {
+    return `${two}, and only where they are worth it up to ${String(shape.maxParts)} parts in all ('## Part C', ...), each with its one 'Files:' line unless the spec says '${NOT_INDEPENDENT_LINE}'`;
+  }
   return shape.requireFiles ? `${two}, each with its one 'Files:' line unless the spec says '${NOT_INDEPENDENT_LINE}'` : two;
 }
 
@@ -202,6 +215,25 @@ export function assertTwoParts(specMd: string): void {
   }
 }
 
+/**
+ * For a spec that may have more than two parts: the part headings (outside code fences) are the letters A, B, C, ... in order with no gap, and there are at
+ * most `maxParts` of them. Pure.
+ */
+export function assertPartLetters(specMd: string, maxParts: number): void {
+  const found = new Set<string>();
+  for (const line of linesOutsideFences(specMd)) {
+    const m = /^ {0,3}#{1,4}[ \t]*Part[ \t]+([A-Za-z])\b/i.exec(line);
+    if (m !== null) found.add((m[1] ?? "").toUpperCase());
+  }
+  const letters = [...found].sort();
+  if (letters.length > maxParts) {
+    throw new StageError(`The Phase 1 spec has ${String(letters.length)} parts (${letters.join(", ")}), but at most ${String(maxParts)} are allowed (build.parallel.maxParts). Use fewer parts: put work that belongs together in one part.`);
+  }
+  if (letters.some((letter, i) => letter !== PART_LETTERS[i])) {
+    throw new StageError(`The spec's parts must be lettered in order from Part A with no gaps and no repeats; found ${letters.join(", ")}.`);
+  }
+}
+
 function assertContextListsAll(contextMd: string, criteriaCount: number): void {
   const listed = contextListedIds(contextMd);
   const missing = criterionIds(criteriaCount).filter((_, i) => !listed.has(i + 1));
@@ -290,7 +322,11 @@ function linesOutsideFences(specMd: string): string[] {
  * outside code fences, because the single builder turn builds one part. `Files:` declarations are never checked here. Pure.
  */
 export function assertPartCount(specMd: string, shape: PhaseShape = DEFAULT_PHASE_SHAPE): void {
-  if (shape.parts === 2) return assertTwoParts(specMd);
+  if (shape.parts === 2) {
+    assertTwoParts(specMd);
+    if (shape.maxParts !== undefined && shape.maxParts > 2) assertPartLetters(specMd, shape.maxParts);
+    return;
+  }
   if (linesOutsideFences(specMd).some((line) => /^ {0,3}##[ \t]+Part[ \t]+[AB]\b/i.test(line))) {
     throw new StageError("This phase has a single builder turn: the Phase 1 spec must describe exactly one part, with no '## Part A' or '## Part B' headings.");
   }
@@ -475,9 +511,11 @@ export function buildDecisionPrompt(i: Pick<ArchitectureDecisionInput, "prdMarkd
     shape.parts === 1
       ? "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the spec as exactly one part with no '## Part A' or '## Part B' headings (one agent builds each phase and must commit real work)."
       : shape.requireFiles
-        ? "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the '## Part A (first agent)' / '## Part B (second agent)' structure (two agents build each phase, at the same time or in sequence; each must commit real work)."
+        ? shape.maxParts !== undefined && shape.maxParts > 2
+          ? `The locked PRD is immutable. Keep every documentation URL already in the spec, and keep its parts ('## Part A (first agent)', '## Part B (second agent)' and any further part, at most ${String(shape.maxParts)} in all); each part's agent must commit real work.`
+          : "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the '## Part A (first agent)' / '## Part B (second agent)' structure (two agents build each phase, at the same time or in sequence; each must commit real work)."
         : "The locked PRD is immutable. Keep every documentation URL already in the spec, and keep the '## Part A (first agent)' / '## Part B (second agent)' structure (two agents build each phase in sequence; each must commit real work).",
-    ...(shape.requireFiles ? FILES_DECLARATION_RULES : []),
+    ...declarationRules(shape),
     "The spec's '## Spec assumptions' section is kept by OSA: never remove or retag an item in it. If your revision makes a new decision, add it as a bullet in that section. " + SPEC_TAG_RULES,
     "",
     "=== LOCKED BABY PRD ===",

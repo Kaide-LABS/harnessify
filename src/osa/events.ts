@@ -85,6 +85,7 @@ export const OSA_EVENT_NAMES = [
   "spec_swarm_skipped",
   "install_step",
   "parallel_decided",
+  "parallel_parts_queued",
   "spec_declaration_reasked",
   "parts_started",
   "part_retried",

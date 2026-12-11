@@ -179,6 +179,12 @@ export type ProbeSample =
   | { readonly fingerprint: string; readonly detail: string }
   /** Activity on every round it is returned. */
   | { readonly busy: true; readonly detail: string }
+  /**
+   * Evidence that something is still there but no sign that it is working (child processes that used no CPU and started nothing new). It is not
+   * activity, but while it is returned a stall is declared only after `idleChildMs` of silence instead of `stallMs`: an honest wait gets a longer
+   * window, and a process left idle (a test watcher, a dev server, an open prompt) can no longer keep a turn alive until the hard ceiling.
+   */
+  | { readonly idle: true; readonly detail: string }
   /** No evidence; the text is kept for the failure message. */
   | { readonly error: string }
   /** No evidence. */
@@ -208,6 +214,11 @@ export function trustTrackedPids<T extends ActivityProbe>(probe: T): T {
 /** Options of the activity watchdog ({@link RunProcessOptions.activity}). */
 export interface ActivityMonitorOptions {
   readonly stallMs: number;
+  /**
+   * The stall window used while a probe reports idle child processes (see {@link ProbeSample}). Default {@link IDLE_CHILD_STALL_FACTOR} x `stallMs`;
+   * never shorter than `stallMs`.
+   */
+  readonly idleChildMs?: number;
   readonly pollMs: number;
   readonly probes: readonly ActivityProbe[];
   /** Default `Date.now`. */
@@ -225,6 +236,9 @@ function notifyStdout(listener: ((chunk: Buffer) => void) | undefined, chunk: Bu
     // a monitor must never break a run
   }
 }
+
+/** With idle child processes and no other sign of life, a turn gets this many stall windows before it is stopped as stalled. */
+export const IDLE_CHILD_STALL_FACTOR = 3;
 
 const DEFAULT_MAX_OUTPUT_BYTES = 10_000_000;
 const DEFAULT_KILL_DRAIN_MS = 5000;
@@ -704,6 +718,9 @@ function spawnMonitored(
     // OSA cannot tell a silent test run from a stall, so no stall is declared and the silence is counted from the first round that can tell.
     let lastBlindAt: number | null = null;
     let stallHeldBack = false;
+    // The longer window that applies while the latest round found idle child processes (see ProbeSample): never shorter than the stall window.
+    const idleChildMs = Math.max(a.stallMs, a.idleChildMs ?? a.stallMs * IDLE_CHILD_STALL_FACTOR);
+    let idleChildren = false;
     const probeErrors: string[] = [];
     const fingerprints = new Map<number, string>();
     let pollTimer: NodeJS.Timeout | undefined;
@@ -810,6 +827,7 @@ function spawnMonitored(
         lastActivity,
         probeErrors: [...probeErrors],
         ...(stallHeldBack && reason === "ceiling" ? { stallHeldBack: true as const } : {}),
+        ...(idleChildren && reason === "stall" ? { idleChildMs } : {}),
         ...(notes.length > 0 ? { notes } : {}),
       };
       timedOut = true;
@@ -855,6 +873,7 @@ function spawnMonitored(
       // otherwise a first round slower than the stall window (PowerShell on Windows) would stop a process that is changing files.
       let baselineTaken = false;
       let blind = false;
+      idleChildren = false;
       results.forEach((r, i) => {
         const probe = a.probes[i] as ActivityProbe;
         if (r === null) return;
@@ -865,6 +884,8 @@ function spawnMonitored(
           fingerprints.set(i, r.fingerprint);
         } else if ("busy" in r) {
           recordActivity({ kind: probe.kind, at: now(), detail: r.detail });
+        } else if ("idle" in r) {
+          idleChildren = true;
         } else {
           if (probe.kind === "child_process") blind = true;
           if (!probeErrors.includes(r.error) && probeErrors.length < MAX_PROBE_ERRORS) probeErrors.push(r.error);
@@ -873,7 +894,7 @@ function spawnMonitored(
       if (blind) {
         lastBlindAt = now();
         if (lastBlindAt - lastActivityAt >= a.stallMs) stallHeldBack = true;
-      } else if (!baselineTaken && now() - Math.max(lastActivityAt, lastBlindAt ?? 0) >= a.stallMs) {
+      } else if (!baselineTaken && now() - Math.max(lastActivityAt, lastBlindAt ?? 0) >= (idleChildren ? idleChildMs : a.stallMs)) {
         stopProcess("stall");
         return;
       }

@@ -551,10 +551,10 @@ test("two parts in the same folder, whatever the case, refuse the whole run", { 
   assert.match(refusedBy(await planParts(f, [a, { ...b, dir: upper }])), /shares its worktree folder with another part/);
 });
 
-test("a fifth part of a phase is refused, whichever part it would be", { timeout: 20_000 }, async () => {
+test("a sixth part of a phase is refused, whichever part it would be", { timeout: 20_000 }, async () => {
   const f = await fixture();
   const [a, b, c, d] = [await addLane(f, 0), await addLane(f, 1), await addLane(f, 2), await addLane(f, 3)] as const;
-  assert.match(refusedBy(await planParts(f, [a, b, c, d, { ...a, name: "p1-e", runId: OTHER_RUN }])), /1 to 4 parts; 5 were given/);
+  assert.match(refusedBy(await planParts(f, [a, b, c, d, { ...a, name: "p1-e", runId: OTHER_RUN }, { ...a, name: "p1-f", runId: OTHER_RUN }])), /1 to 5 parts; 6 were given/);
 });
 
 // ---- one planned turn, and a second one only after "blocked" ----

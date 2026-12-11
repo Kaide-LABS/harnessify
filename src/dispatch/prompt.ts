@@ -78,6 +78,30 @@ export function specHasPartSplit(specText: string): boolean {
   return /^#{1,4}\s*Part A\b/im.test(specText) && /^#{1,4}\s*Part B\b/im.test(specText);
 }
 
+/**
+ * How many parts a spec has: the `## Part X` headings counted from A while the letters run on in order (A, B, C, ...). 0 when it has no Part A. Pure.
+ * A spec of up to `build.parallel.maxParts` parts that is built one builder after another needs this to hand every part to one of the two builders.
+ */
+export function specPartCount(specText: string): number {
+  const letters = new Set([...specText.matchAll(/^#{1,4}\s*Part ([A-Za-z])\b/gim)].map((m) => (m[1] ?? "").toUpperCase()));
+  let n = 0;
+  while (letters.has(String.fromCharCode(65 + n))) n += 1;
+  return n;
+}
+
+/** Which part letters each of the two sequential builders owns when the spec has `count` parts: the first takes the first half (rounded up), the second the rest. */
+function sequentialLetters(position: "first" | "second", count: number): readonly string[] {
+  const all = Array.from({ length: count }, (_, i) => String.fromCharCode(65 + i));
+  const firstCount = Math.ceil(count / 2);
+  return position === "first" ? all.slice(0, firstCount) : all.slice(firstCount);
+}
+
+/** "Part A", "Parts A and B", "Parts C, D and E". */
+function partsLabel(letters: readonly string[]): string {
+  if (letters.length === 1) return `Part ${letters[0] ?? ""}`;
+  return `Parts ${letters.slice(0, -1).join(", ")} and ${letters[letters.length - 1] ?? ""}`;
+}
+
 /** A very large diff would make an invocation's `stdin` payload unboundedly large; capped here. */
 const DIFF_CAP_CHARS = 20_000;
 
@@ -128,6 +152,11 @@ export function sanitizeProjectRolePrompt(raw: string): string {
 export interface BuilderAssignment {
   readonly position: "first" | "second";
   readonly partSplit: boolean;
+  /**
+   * How many parts the spec has when it has more than two and is built one builder after another: the first builder owns the first half of them and the
+   * second the rest. Absent (or 2 or less) = Part A and Part B, as before. Not used for a builder in a part's worktree or a sole builder.
+   */
+  readonly partCount?: number;
   /**
    * The unfinished items a first builder that ended "blocked" handed on, for the second builder to finish as part of its own assignment. Absent
    * when the first builder finished its part.
@@ -204,6 +233,17 @@ function ownPartParagraph(b: BuilderAssignment): string {
       (b.position === "first" ? " The second builder follows you." : " The first builder has already worked on it: your job is to continue its real work, not to restart it, and to finish what is still undone.")
     );
   }
+  if (b.partCount !== undefined && b.partCount > 2) {
+    const mine = sequentialLetters(b.position, b.partCount);
+    const theirs = sequentialLetters(b.position === "first" ? "second" : "first", b.partCount);
+    const headings = mine.map((l) => `"## Part ${l}"`).join(", ");
+    const otherMany = b.position === "first" ? ` ${partsLabel(theirs)} ${theirs.length === 1 ? "is" : "are"} the second builder's and ${theirs.length === 1 ? "is" : "are"} done after you; leave ${theirs.length === 1 ? "it" : "them"} to them.` : "";
+    const carryMany = b.position === "second" ? ` ${partsLabel(theirs)} ${theirs.length === 1 ? "was" : "were"} the first builder's: your job is to continue its real work, not to restart it.` : "";
+    return (
+      `Your place in this phase: you are ${turn}. This spec has ${String(b.partCount)} parts and two builders. Your own ${mine.length === 1 ? "part" : "parts"} of the spec ${mine.length === 1 ? "is" : "are"} ${partsLabel(mine)} (the ${headings} ${mine.length === 1 ? "section" : "sections"}): ` +
+      `every item, deliverable and test the spec lists under ${mine.length === 1 ? "it" : "them"}, including any carried-over fix listed there.${otherMany}${carryMany}`
+    );
+  }
   const own = b.position === "first" ? "Part A" : "Part B";
   const heading = b.position === "first" ? "## Part A (first agent)" : "## Part B (second agent)";
   const other = b.position === "first" ? " Part B is the second builder's part and is done after you; leave it to them." : "";
@@ -268,6 +308,8 @@ function carriedOverParagraph(b: BuilderAssignment | undefined): string | null {
   const items = sanitizeCarriedOver(b.carriedOver);
   const lead = b.part !== undefined
     ? `The first builder ended "blocked" before its work on Part ${b.part.letter} was finished, so the first builder's unfinished items are Part ${b.part.letter} work, which is yours to finish`
+    : b.partSplit && b.partCount !== undefined && b.partCount > 2
+    ? `The first builder ended "blocked" before its ${partsLabel(sequentialLetters("first", b.partCount))} ${sequentialLetters("first", b.partCount).length === 1 ? "was" : "were"} finished, so the first builder's unfinished items are ${partsLabel(sequentialLetters("first", b.partCount))} work, which is yours to finish`
     : b.partSplit
     ? `The first builder ended "blocked" before its Part A was finished, so the first builder's unfinished items are Part A work, which is yours to finish`
     : `The first builder ended "blocked" before its work was finished, so the first builder's unfinished items are yours to finish`;
@@ -302,6 +344,19 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined, testScope?
     completed =
       'For you, status: "completed" means that your own work, the whole phase, is done: every item the spec lists, including carried-over ' +
       "fixes and tests, is finished and committed.";
+  } else if (b.partCount !== undefined && b.partCount > 2) {
+    const mine = sequentialLetters(b.position, b.partCount);
+    const own = partsLabel(mine);
+    const other = partsLabel(sequentialLetters(b.position === "first" ? "second" : "first", b.partCount));
+    const handedOnItems = b.position === "second" && b.carriedOver !== undefined;
+    const reason = handedOnItems
+      ? ""
+      : b.position === "first"
+        ? ` ${other} being unfinished is expected (it is the second builder's work, still to come) and is never a reason to report status: "blocked" or "halted".`
+        : ` ${other} being unfinished is never a reason to report status: "blocked" or "halted" either: name any such gap in open_questions and carry on with ${own}.`;
+    completed =
+      `For you, status: "completed" means that your own ${mine.length === 1 ? "part" : "parts"}, ${own}, ${mine.length === 1 ? "is" : "are"} done: every item the spec assigns to ${own}, including carried-over ` +
+      `fixes and tests listed under ${mine.length === 1 ? "it" : "them"}, is finished and committed.${reason}`;
   } else {
     const own = b.position === "first" ? "Part A" : "Part B";
     const other = b.position === "first" ? "Part B" : "Part A";
@@ -323,9 +378,13 @@ function builderCompletionParagraph(b: BuilderAssignment | undefined, testScope?
         : `Part ${b.part.letter}`
       : b !== undefined && (b.sole === true || !b.partSplit)
         ? "your assigned work"
-        : handedOn !== null
-          ? "your own part and the items handed on to you"
-          : "your own part";
+        : b !== undefined && b.partCount !== undefined && b.partCount > 2
+          ? handedOn !== null
+            ? "your own parts and the items handed on to you"
+            : "your own parts"
+          : handedOn !== null
+            ? "your own part and the items handed on to you"
+            : "your own part";
   return [
     completed,
     ...(handedOn !== null ? [`For you, status: "completed" also means that the items the first builder left unfinished are finished and committed.`] : []),
@@ -683,7 +742,7 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
 export function buildArtifactProductionInstructions(
   expectedArtifactPath: string,
   isFinalPhase: boolean,
-  nextShape: Pick<PhaseShape, "parts" | "requireFiles"> = DEFAULT_PHASE_SHAPE,
+  nextShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts"> = DEFAULT_PHASE_SHAPE,
 ): string {
   const contentDescription = isFinalPhase
     ? "this build's completion record"
@@ -763,13 +822,15 @@ export interface BuildReviewerPromptParams {
   /** How the phase under review was assigned. Omitted = the prompt does not say. */
   readonly assignment?: ReviewedAssignment;
   /** The shape of the NEXT phase, whose spec this turn writes. Omitted = two parts, no `Files:` requirement. */
-  readonly nextPhaseShape?: Pick<PhaseShape, "parts" | "requireFiles">;
+  readonly nextPhaseShape?: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts">;
 }
 
 /** How the reviewed phase was assigned: whether it had a single builder turn, and whether its spec splits into Part A and Part B. */
 export interface ReviewedAssignment {
   readonly sole: boolean;
   readonly partSplit: boolean;
+  /** The spec's part count when it is more than two (see {@link BuilderAssignment.partCount}). Absent = two parts. */
+  readonly partCount?: number;
 }
 
 /** The reviewer's statement of the part count and of which builder turns were assigned which work. Pure. */
@@ -783,6 +844,9 @@ function assignmentParagraph(a: ReviewedAssignment, combined: boolean): string {
       "Assignment: this phase had ONE builder, so it is one part. That sole builder was assigned the whole phase, including every part " +
       `section the spec has, so no part counts as unassigned.${judge}`
     );
+  }
+  if (a.partSplit && a.partCount !== undefined && a.partCount > 2) {
+    return `Assignment: this phase has ${String(a.partCount)} parts and two builders. The first builder was assigned ${partsLabel(sequentialLetters("first", a.partCount))} and the second ${partsLabel(sequentialLetters("second", a.partCount))}.${judge}`;
   }
   return a.partSplit
     ? `Assignment: this phase has two parts and two builders. The first builder was assigned Part A and the second Part B.${judge}`

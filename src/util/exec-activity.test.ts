@@ -134,10 +134,12 @@ test("AC4: new commits keep a silent provider alive; without the probe it stalls
   });
 });
 
-test("AC5: a silent child process that outlives the stall window keeps the provider alive; without the probe it stalls", { timeout: STRETCHED_TEST_MS }, async () => {
+// The child here is idle (it only waits), so it earns the longer idle-child window of 3 stall windows, not an unlimited one (see
+// `activity-idle-children.test.ts` for the stop at the end of it, and for children that use CPU).
+test("AC5: a silent child process that outlives the stall window but not the idle-child window keeps the provider alive; without the probe it stalls", { timeout: STRETCHED_TEST_MS }, async () => {
   const { k } = await measureLoad();
   await withTmp(async (dir) => {
-    const script = await writeScript(dir, "child.mjs", silentChild(1500 * k));
+    const script = await writeScript(dir, "child.mjs", silentChild(900 * k));
     const r = await monitored(script, dir, [processTreeProbe()], 10_000 * k, k);
     assert.equal(r.exitCode, 0, `stderr: ${r.stderr}; stop: ${JSON.stringify(r.stop)}`);
     assert.equal(r.stop, undefined);

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ProviderIdSchema, RolePinSchema, SecondPass, TestScope } from "./run.ts";
 import type { ProviderId, RolePin } from "./run.ts";
 import { UsageError } from "./errors.ts";
+import { MAX_PARTS } from "./part-limits.ts";
 
 /** Short aliases accepted in config (the directive writes `"codex"`), normalised to canonical ids. */
 const PROVIDER_ALIASES: Readonly<Record<string, ProviderId>> = {
@@ -401,8 +402,11 @@ const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
 const BuildParallelConfig = z.strictObject({
   /** Off by default. In this version `true` only adds a warning: the build still runs sequentially. */
   enabled: z.boolean().default(false),
-  /** How many parts may run at once when parallel parts ship (integer 1 to 2 in this version). */
-  maxParts: z.number().int().min(1).max(2).default(2),
+  /**
+   * The most parts one phase may be split into and built at the same time (integer 1 to 5; default 2). The planner may use fewer and is told not to
+   * split work for its own sake. Parts beyond what `providers.pool` `maxConcurrent` lets run together wait for a free slot, and the run warns.
+   */
+  maxParts: z.number().int().min(1).max(MAX_PARTS).default(2),
   /**
    * Whether a part gets a second builder turn: "when-blocked" (only after a first turn that ended "blocked"), "never", or "always" (two turns per
    * part, as before). A part keeps the value it started with.

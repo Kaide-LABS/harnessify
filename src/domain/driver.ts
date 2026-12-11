@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { ProviderIdSchema, RolePinSchema, TestScope } from "./run.ts";
 import { IsoUtc, RepoRelPath } from "./relay.ts";
+import { MAX_PARTS } from "./part-limits.ts";
 
 /**
  * Operator-supplied driver configuration. One `DriveConfig` describes one driver invocation, which
@@ -88,6 +89,7 @@ const DriveConfigShape = z.strictObject({
   /** Threaded into every phase's `RunConfig` unchanged (see there). Absent = the next phase spec has two parts and needs no `Files:` lines. */
   next_phase_single_part: z.literal(true).optional(),
   next_phase_files_required: z.literal(true).optional(),
+  next_phase_max_parts: z.number().int().min(3).max(MAX_PARTS).optional(),
   /** Threaded into every phase's `RunConfig.test_scope` by `buildPhaseRunConfig`; absent means "full". */
   test_scope: TestScope.optional(),
   /** Threaded into every phase's `RunConfig.review_during_suite` by `buildPhaseRunConfig`; absent means false. */
