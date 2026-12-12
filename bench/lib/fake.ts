@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NOT_OBSERVABLE, MeasurementRecord } from "../../src/osa/measurements.ts";
+import { taskUnits } from "./tasks.ts";
 import type { TaskDef, Variant } from "./types.ts";
 
 export const FAKE_PROFILES = ["typical", "token-heavy", "defect", "no-engage"] as const;
@@ -43,6 +44,8 @@ export interface FakeRunOptions {
   readonly profile: FakeProfile;
   readonly seed: string;
   readonly repoDir: string;
+  /** The swarm's part limit (build.parallel.maxParts); default 2. The fake swarm makes as many parts as that, up to the task's independent units. */
+  readonly maxParts?: number;
 }
 
 /** Fills `repoDir` with the fixture plus the reference solution, and writes the run's record and events. Returns the run id. */
@@ -56,23 +59,25 @@ export async function fakeBuild(o: FakeRunOptions): Promise<string> {
     if (lost !== undefined) await rm(join(repoDir, lost), { force: true });
   }
   const t = fakeTimes(task, o.repeat, o.seed);
-  const swarmRuns = variant === "swarm" && profile !== "no-engage";
+  const nParts = variant === "swarm" && profile !== "no-engage" ? Math.min(o.maxParts ?? 2, taskUnits(task).length) : 0;
+  const swarmRuns = nParts >= 2;
   const setup = 3_000;
   const combine = 5_000;
   const [wa, wb] = t.builderMs;
   const stagesBefore = 35_000;
   const buildStart = stagesBefore;
-  let a: [number, number];
-  let b: [number, number];
+  // Builder spans: two for a sequential build (one after the other) and for a two-part swarm (side by side); more parts share the same total work.
+  const partMs = (i: number): number => (nParts === 2 ? (i === 0 ? wa : wb) : Math.round(((wa + wb) / nParts) * (0.9 + 0.2 * seeded(`${o.seed}|${task.id}|${String(o.repeat)}|part${String(i)}`))));
+  let builders: [number, number][];
   let r: [number, number];
   if (swarmRuns) {
-    a = [buildStart + setup, buildStart + setup + wa];
-    b = [buildStart + setup, buildStart + setup + wb];
-    const joined = Math.max(a[1], b[1]) + combine;
+    builders = Array.from({ length: nParts }, (_, i) => [buildStart + setup, buildStart + setup + partMs(i)] as [number, number]);
+    const joined = Math.max(...builders.map((x) => x[1])) + combine;
     r = [joined, joined + t.reviewMs];
   } else {
-    a = [buildStart, buildStart + wa];
-    b = [a[1], a[1] + wb];
+    const a: [number, number] = [buildStart, buildStart + wa];
+    const b: [number, number] = [a[1], a[1] + wb];
+    builders = [a, b];
     r = [b[1], b[1] + t.reviewMs];
   }
   const buildEnd = r[1];
@@ -106,7 +111,7 @@ export async function fakeBuild(o: FakeRunOptions): Promise<string> {
     osa_process: { level: "full", per_phase_full_suite: true, parallel_parts: variant === "swarm" },
     stages: [stage("intake", 0, 5_000), stage("research", 5_000, 15_000), stage("spec", 15_000, stagesBefore), stage("build", buildStart, buildEnd), stage("summary", buildEnd, buildEnd + 3_000)],
     phases: [{ phase: 1, phase_run_id: phaseRun, resumed: false, started_at: iso(buildStart), dispatch_ended_at: iso(buildEnd), dispatch_wall_ms: buildEnd - buildStart, ended_at: iso(buildEnd), wall_ms: buildEnd - buildStart, ok: true, exit_code: 0 }],
-    turns: [turn(0, "executor", "codex-cli", a), turn(1, "executor", "claude-code", b), turn(2, "reviewer", "claude-code", r)],
+    turns: [...builders.map((span, i) => turn(i, "executor", i % 2 === 0 ? "codex-cli" : "claude-code", span)), turn(builders.length, "reviewer", "claude-code", r)],
     osa_suite_runs: [],
     agent_test_reports: [],
     agent_reported_test_runs: [],
@@ -117,5 +122,20 @@ export async function fakeBuild(o: FakeRunOptions): Promise<string> {
   await writeFile(join(runDir, "measurements.json"), JSON.stringify(record, null, 2));
   const event = { schema_version: 1, at: iso(buildEnd), run_id: runId, event: "token_breakdown", data: { scope: "run", total: tokens, reported: { inputTokens: Math.round(tokens * 0.8), outputTokens: Math.round(tokens * 0.2), cacheReadTokens: 0, cacheCreationTokens: 0 } } };
   await writeFile(join(runDir, "events.jsonl"), `${JSON.stringify(event)}\n`);
+  if (swarmRuns) await writePartRecords(runDir, runId, phaseRun, builders);
   return runId;
+}
+
+/** The parts index and each part's executor hand-over record, in the shape a real swarm run leaves them (`parts.json`, `parts/<name>/handoff/1/`). */
+async function writePartRecords(runDir: string, runId: string, phaseRun: string, builders: readonly [number, number][]): Promise<void> {
+  const entries = builders.map((_, i) => {
+    const letter = String.fromCharCode(65 + i);
+    return { phase: 1, part: letter, name: `p1-${letter.toLowerCase()}`, phase_run_id: i === 0 ? phaseRun : randomUUID(), state: "built", updated_at: iso(builders[i]?.[1] ?? 0) };
+  });
+  await writeFile(join(runDir, "parts.json"), JSON.stringify({ schema_version: 1, osa_run_id: runId, entries }, null, 2));
+  for (const [i, span] of builders.entries()) {
+    const dir = join(runDir, "parts", entries[i]?.name ?? "", "handoff", "1");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "000-executor-fake.json"), JSON.stringify({ role: "executor", started_at: iso(span[0]), completed_at: iso(span[1]) }));
+  }
 }

@@ -14,9 +14,10 @@ Measures whether the build swarm (`build.parallel.enabled`, off by default) meet
 
 - `tasks/<id>/`: five tiny tasks (`wordcount`, `slug`, `csv2json`, `dateparse`, `lru`). Each has `task.json` (the goal given to OSA, the two parts, a token budget used only for the spend estimate), `fixture/` (the starting repository), `reference/` (a known-good solution, used by fake mode and to prove the checks are right), and `acceptance.mjs` (8 to 10 named checks; `node acceptance.mjs <repoDir>` prints JSON). Every task is two independent modules with their own tests, so the spec can declare one `Files:` line per part.
 - `tasks-large/<id>/`: larger tasks in the same format, kept out of the default run. `exprlang` (an expression language: lexer and parser for part A, evaluator and built-ins for part B; about 410 lines of reference source, 37 acceptance checks) runs only when named: `node bench/run.ts --tasks exprlang`. A real build of it takes much longer than the 60 minute default `--timeout-min` may allow, so set that explicitly (for example `--timeout-min 180`).
+- `tasks-large/fourmods`: a task made of four modules that never import each other (`src/csv.js`, `src/markdown.js`, `src/recur.js`, `src/limits.js`, each with its own tests) plus a `src/index.js` that re-exports them; about 500 lines of reference source and 40 acceptance checks, named `csv: ...`, `markdown: ...`, `recur: ...`, `limits: ...` and `index: ...` so a result shows which module failed. Its goal gives every signature and says nothing about how to divide the work. Its `task.json` has the usual two-way `parts` (the shape the older tooling and the test of the large tasks expect) and a `modules` list with the four real units. Run it with the swarm allowed four parts: `node bench/run.ts --tasks fourmods --max-parts 4 ...` (see "Many parts" below).
 - `lib/`: the harness. `measure.ts` reads a run's record, `table.ts` builds the results table, `compare.ts` applies the thresholds, `fake.ts` and `real.ts` are the two executors, `runner.ts` ties them together, `results.ts` saves and resumes the results files.
 - `run.ts`: the runner. `report.ts`: prints the comparison from a saved `results.json`.
-- `lib/bench.test.ts`, `lib/resume.test.ts`: tests with fake measurement records and the fake executor (part of `npm test`). `resume.test.ts` includes a SIGKILL of a running benchmark.
+- `lib/bench.test.ts`, `lib/resume.test.ts`, `lib/manypart.test.ts`: tests with fake measurement records and the fake executor (part of `npm test`). `resume.test.ts` includes a SIGKILL of a running benchmark.
 
 ## Running
 
@@ -31,9 +32,33 @@ node bench/run.ts --mode real --providers codex-cli,claude-code --confirm-spend 
 node bench/run.ts --mode real --providers codex-cli,claude-code --confirm-spend --proof   # smallest task, once
 ```
 
-Options: `--resume` (see below), `--tasks a,b`, `--repeats N` (1 to 20, default 1), `--out DIR` (default `bench/results/<mode>/`, git-ignored), `--seed`, `--usd-per-mtok N` (the price used in the estimate; the default is a placeholder, not a quote), `--timeout-min N` (per OSA build, default 60). Exit code: 0 on an overall PASS with every run finished and none errored, 1 otherwise, 2 on a refused or invalid start.
+Options: `--max-parts N` (see "Many parts"), `--seats N`, `--resume` (see below), `--tasks a,b`, `--repeats N` (1 to 20, default 1), `--out DIR` (default `bench/results/<mode>/`, git-ignored), `--seed`, `--usd-per-mtok N` (the price used in the estimate; the default is a placeholder, not a quote), `--timeout-min N` (per OSA build, default 60). Exit code: 0 on an overall PASS with every run finished and none errored, 1 otherwise, 2 on a refused or invalid start.
 
 For each task and repeat the runner builds the sequential variant, then the swarm variant (interleaved, so machine load spreads over both). Real mode builds in a fresh temporary git repository per run, kept afterwards so the result can be inspected. The only difference between the two configs is `build.parallel.enabled`.
+
+## Many parts
+
+`--max-parts N` (1 to 5) sets `build.parallel.maxParts` in the config of both variants (without it the benchmark keeps using 2). It is a ceiling: the planner decides how many parts it makes, and the report says how many it made.
+
+It does not change how many turns a provider may run at once. That is `--seats N` (`providers.pool` `maxConcurrent`, 1 to 4, applied to each provider). With one provider on both seats and no pool, the scheduler gives that provider one slot and a swarm cannot start at all; with `--providers kiro-cli --seats 4` the config gets one pool entry for kiro-cli with `maxConcurrent: 4`, so four part builders can run together. If `--max-parts` is above `--seats`, the run prints a warning and the report notes it: the parts beyond the slots wait and do not overlap. The pool allows at most 4 per provider, so a fifth part always waits. With `--part-reviewers`, the part reviews also need a slot and are skipped while four builders hold all four.
+
+```
+# four parts allowed, four turns at once, kiro-cli on both seats (spends money: add --confirm-spend yourself)
+node bench/run.ts --mode real --providers kiro-cli --seats 4 --max-parts 4 --tasks fourmods --timeout-min 180 --repeats 3
+# the two-part swarm on the same task, for comparison (the default limit is 2)
+node bench/run.ts --mode real --providers kiro-cli --seats 2 --tasks fourmods --timeout-min 180 --repeats 3
+```
+
+Each command also builds the task once per repeat with the swarm off (the sequential variant), so every benchmark has its own sequential baseline. Add `--model <name>` to name the one model both seats run.
+
+With `--max-parts` the report gains, and only then:
+
+- Runs table: `parts made` (parts in the busiest phase of the run's `parts.json`; 0 when the swarm did not split) and `builders at once` (the most executor turns in flight at the same moment, read from the part hand-over records and the turn times).
+- Comparison: a `parts made` column (a range such as `2-4` when repeats differ) and, for a swarm run that made fewer than 3 parts when 3 or more were allowed, a line `NOTE    did not split: ...`. The flag does not change the verdict.
+- When some acceptance check failed: a section `Failed checks by module` that counts failures per `<module>: ` prefix of the check names.
+- `results.json`: `parts_made`, `builders_overlapped` and `max_parts` on every row, and `max_parts` in the settings (a resume must use the same value).
+
+In fake mode the fake swarm makes as many parts as `--max-parts` allows, up to the task's modules (a task of two parts never makes more than two), so the new columns can be checked without a model.
 
 ## Saving results, and resuming
 
@@ -48,7 +73,7 @@ node bench/run.ts --out DIR ... --resume   # same options: does only the runs th
 
 `--resume` reads the finished runs in `--out/results.json`, keeps them as they are, and runs only the missing ones. Rules:
 
-- The settings must match what was recorded: mode, providers, seats, model, tasks (and so `--proof`), repeats, `--timeout-min`, `--research`, `--premortem`, `--overlap-review`, `--part-reviewers`, and in fake mode `--fake-profile` and `--seed`. If any differ, it exits 2 and names them. Nothing is written. A file written before this feature has no settings and cannot be resumed.
+- The settings must match what was recorded: mode, providers, seats, model, tasks (and so `--proof`), repeats, `--timeout-min`, `--research`, `--premortem`, `--overlap-review`, `--part-reviewers`, `--max-parts`, and in fake mode `--fake-profile` and `--seed`. If any differ, it exits 2 and names them. Nothing is written. A file written before this feature has no settings and cannot be resumed.
 - A run that ended in an error is a finished run. It is kept as failed and is **not** redone. To redo it, use a new `--out` (or accept the failure in the report).
 - A run that was in progress when the process died was never recorded, so it runs again. In real mode its build folder is left in the temporary directory.
 - With no `results.json` in `--out`, `--resume` starts from the beginning.

@@ -1,0 +1,302 @@
+// Tests of the many-part benchmark: the fourmods task (its checks, its independence), --max-parts, and the parts columns and "did not split" flag.
+// Fake mode only: no model is called and nothing is spent.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { compareRuns, renderComparison } from "./compare.ts";
+import { runAcceptance } from "./evaluate.ts";
+import { fakeBuild } from "./fake.ts";
+import { collectRun, maxConcurrent, partsMade } from "./measure.ts";
+import { realConfig } from "./real.ts";
+import { settingsDifferences } from "./results.ts";
+import type { BenchSettings } from "./results.ts";
+import { buildReport } from "./runner.ts";
+import { checkModule, failedByModule, renderTable } from "./table.ts";
+import { BENCH_DIR, LARGE_TASKS_DIR, loadTask, taskUnits } from "./tasks.ts";
+import type { RunRow, TaskDef, Variant } from "./types.ts";
+
+const MODULES = ["csv", "markdown", "recur", "limits"] as const;
+const CHECKS_PER_GROUP = { csv: 9, markdown: 10, recur: 10, limits: 9, index: 2 };
+
+const rm1 = (dir: string): Promise<void> => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+async function inTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "osa-bench-manypart-")));
+  try {
+    await fn(dir);
+  } finally {
+    await rm1(dir);
+  }
+}
+
+const fourmods = (): Promise<TaskDef> => loadTask("fourmods", LARGE_TASKS_DIR);
+
+function row(variant: Variant, o: Partial<RunRow> = {}): RunRow {
+  return {
+    task: "fourmods",
+    variant,
+    repeat: 0,
+    source: "fake",
+    build_wall_ms: 100_000,
+    total_wall_ms: 130_000,
+    tokens: 100_000,
+    token_source: "reported",
+    turns: 3,
+    parallel_engaged: variant === "swarm",
+    tests_pass: 6,
+    tests_fail: 0,
+    checks: [{ name: "csv: a", pass: true }],
+    osa_run_id: null,
+    error: null,
+    ...o,
+  };
+}
+
+function runCli(args: readonly string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== "NODE_TEST_CONTEXT") env[k] = v;
+  return new Promise((resolve) => {
+    execFile(process.execPath, [join(BENCH_DIR, "run.ts"), ...args], { env, timeout: 120_000, windowsHide: true }, (err, stdout, stderr) => {
+      resolve({ code: err === null ? 0 : typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1, stdout, stderr });
+    });
+  });
+}
+
+// ---- the task
+
+test("fourmods: four independent modules are declared, the two-way grouping stays, and the goal gives every signature without saying how to split", async () => {
+  const t = await fourmods();
+  assert.equal(t.parts.length, 2);
+  assert.deepEqual(taskUnits(t).map((m) => m.name), [...MODULES]);
+  for (const m of taskUnits(t)) assert.deepEqual(m.files, [`src/${m.name}.js`, `test/${m.name}.test.js`]);
+  const grouped = t.parts.flatMap((p) => p.files).sort();
+  assert.deepEqual(grouped, taskUnits(t).flatMap((m) => m.files).sort(), "the two-way grouping covers the same files");
+  for (const name of ["parseCsv(text, { delimiter", "writeCsv(rows, { delimiter", "CsvError", "markdownToHtml(source)", "nextOccurrences(rule, from, count)", "new LruCache({ capacity", "new TokenBucket({ capacity", "src/index.js"]) {
+    assert.ok(t.goal.includes(name), `the goal states ${name}`);
+  }
+  assert.doesNotMatch(t.goal, /\b(part [A-E]|builders?|parallel|swarm|split|worktree)\b/i, "the goal says nothing about how to divide the work");
+  assert.ok(t.estimate.sequentialTokens > 450_000, "larger than exprlang");
+});
+
+test("fourmods: no module imports another; only the index imports, and it imports all four", async () => {
+  const t = await fourmods();
+  const importsOf = async (rel: string): Promise<string[]> =>
+    (await readFile(join(t.dir, "reference", rel), "utf8")).split(/\r?\n/).flatMap((l) => (/^\s*(import|export)\b.*\bfrom\b\s*["']([^"']+)["']/.exec(l)?.[2] ?? []));
+  for (const m of MODULES) {
+    assert.deepEqual(await importsOf(`src/${m}.js`), [], `src/${m}.js imports nothing`);
+    assert.deepEqual(await importsOf(`test/${m}.test.js`), ["node:test", "node:assert/strict", `../src/${m}.js`], `test/${m}.test.js imports only its own module`);
+  }
+  assert.deepEqual((await importsOf("src/index.js")).sort(), MODULES.map((m) => `./${m}.js`).sort());
+  const size = (await Promise.all([...MODULES.map((m) => `src/${m}.js`), "src/index.js"].map(async (f) => (await readFile(join(t.dir, "reference", f), "utf8")).split(/\r?\n/).length))).reduce((a, b) => a + b, 0);
+  assert.ok(size >= 400 && size <= 600, `reference source is 400 to 600 lines (is ${String(size)})`);
+});
+
+test("fourmods: 40 checks named by module; the reference passes all, an empty repository fails all, and a missing module fails only its own group (and the index)", async () => {
+  const t = await fourmods();
+  await inTempDir(async (dir) => {
+    const full = join(dir, "full");
+    await cp(join(t.dir, "fixture"), full, { recursive: true });
+    await cp(join(t.dir, "reference"), full, { recursive: true });
+    const ok = await runAcceptance(t, full);
+    assert.ok(ok !== null);
+    assert.equal(ok.length, 40);
+    assert.deepEqual(ok.filter((c) => !c.pass).map((c) => c.name), []);
+    const groups: Record<string, number> = {};
+    for (const c of ok) groups[checkModule(c.name) ?? "?"] = (groups[checkModule(c.name) ?? "?"] ?? 0) + 1;
+    assert.deepEqual(groups, CHECKS_PER_GROUP);
+    assert.equal(new Set(ok.map((c) => c.name)).size, 40, "names are unique");
+
+    const empty = join(dir, "empty");
+    await mkdir(empty);
+    const none = await runAcceptance(t, empty);
+    assert.ok(none !== null && none.length === 40 && none.every((c) => !c.pass), "an empty repository fails every check");
+
+    for (const m of MODULES) {
+      const broken = join(dir, `without-${m}`);
+      await cp(full, broken, { recursive: true });
+      await rm(join(broken, "src", `${m}.js`));
+      const got = await runAcceptance(t, broken);
+      assert.ok(got !== null);
+      const failed = new Set(got.filter((c) => !c.pass).map((c) => checkModule(c.name)));
+      assert.deepEqual([...failed].sort(), [m, "index"].sort(), `without ${m}.js only ${m} and index fail`);
+      assert.equal(got.filter((c) => !c.pass).length, CHECKS_PER_GROUP[m] + CHECKS_PER_GROUP.index);
+    }
+  });
+});
+
+// ---- measuring parts
+
+test("maxConcurrent counts distinct builders in flight; touching spans do not overlap and one key counts once", () => {
+  assert.equal(maxConcurrent([]), 0);
+  assert.equal(maxConcurrent([{ from: 0, to: 10 }, { from: 10, to: 20 }]), 1);
+  assert.equal(maxConcurrent([{ from: 0, to: 10 }, { from: 5, to: 15 }, { from: 8, to: 9 }]), 3);
+  assert.equal(maxConcurrent([{ key: "a", from: 0, to: 10 }, { key: "a", from: 5, to: 15 }]), 1, "two spans of one part are one builder");
+  assert.equal(maxConcurrent([{ key: "a", from: 0, to: 10 }, { key: "b", from: 5, to: 15 }, { key: "c", from: 20, to: 30 }]), 2);
+});
+
+test("partsMade is the most parts of any one phase in parts.json, and 0 when the file is missing or unreadable", async () => {
+  await inTempDir(async (dir) => {
+    assert.equal(await partsMade(dir), 0);
+    await writeFile(join(dir, "parts.json"), "{ not json", "utf8");
+    assert.equal(await partsMade(dir), 0);
+    const e = (phase: number, letter: string) => ({ phase, part: letter.toUpperCase(), name: `p${String(phase)}-${letter}`, state: "built" });
+    await writeFile(join(dir, "parts.json"), JSON.stringify({ schema_version: 1, entries: [e(1, "a"), e(1, "b"), e(2, "a"), e(2, "b"), e(2, "c"), e(2, "c")] }), "utf8");
+    assert.equal(await partsMade(dir), 3, "phase 2 has three distinct parts");
+  });
+});
+
+test("the fake executor makes as many parts as the limit allows, up to the task's modules, and reads back the same way a real run is read", async () => {
+  const t = await fourmods();
+  const read = async (variant: Variant, maxParts: number | undefined, profile: "typical" | "no-engage" = "typical"): Promise<{ parts: number; builders: number } | null> => {
+    let out: { parts: number; builders: number } | null = null;
+    await inTempDir(async (dir) => {
+      await fakeBuild({ task: t, variant, repeat: 0, profile, seed: "s", repoDir: dir, ...(maxParts !== undefined ? { maxParts } : {}) });
+      const got = await collectRun(dir);
+      out = got === null ? null : { parts: got.partInfo.parts_made, builders: got.partInfo.builders_overlapped };
+    });
+    return out;
+  };
+  assert.deepEqual(await read("swarm", 4), { parts: 4, builders: 4 });
+  assert.deepEqual(await read("swarm", 3), { parts: 3, builders: 3 });
+  assert.deepEqual(await read("swarm", 5), { parts: 4, builders: 4 }, "a limit above the number of modules makes one part per module");
+  assert.deepEqual(await read("swarm", undefined), { parts: 2, builders: 2 }, "the default limit is 2, as before");
+  assert.deepEqual(await read("swarm", 4, "no-engage"), { parts: 0, builders: 1 });
+  assert.deepEqual(await read("sequential", 4), { parts: 0, builders: 1 });
+});
+
+// ---- the report
+
+test("the runs table has the parts columns only when a run carries part data; sequential rows show a dash", () => {
+  const plain = renderTable([row("sequential"), row("swarm")]);
+  assert.doesNotMatch(plain, /parts made|builders at once/);
+  const rows = [row("sequential", { parts_made: 0, builders_overlapped: 1, max_parts: 4 }), row("swarm", { parts_made: 4, builders_overlapped: 3, max_parts: 4 })];
+  const lines = renderTable(rows).split("\n");
+  assert.match(lines[0] as string, /\| parts overlapped \| parts made \| builders at once \| tests pass\/fail \|/);
+  assert.match(lines[2] as string, /\| - \| - \| - \| 6\/0 \|/);
+  assert.match(lines[3] as string, /\| yes \| 4 \| 3 \| 6\/0 \|/);
+  assert.equal(lines[0]?.split("|").length, lines[3]?.split("|").length, "every line has the same number of cells");
+});
+
+test("the comparison has a parts column, and flags a swarm run that made fewer than 3 parts when 3 or more were allowed", () => {
+  const pair = (parts: number | undefined, maxParts: number | undefined, repeat = 0): RunRow[] => [
+    row("sequential", { repeat, ...(parts === undefined ? {} : { parts_made: 0, builders_overlapped: 1 }) }),
+    row("swarm", { repeat, build_wall_ms: 60_000, ...(parts === undefined ? {} : { parts_made: parts, builders_overlapped: parts }), ...(maxParts === undefined ? {} : { max_parts: maxParts }) }),
+  ];
+  const flagged = (rows: RunRow[]): string => renderComparison(compareRuns(rows));
+  assert.match(flagged(pair(2, 4)), /\| swarm engaged \| parts made \| errored runs seq\/swarm \|/);
+  assert.match(flagged(pair(2, 4)), /NOTE {4}did not split: fourmods, the planner made fewer than 3 parts \(run 1 made 2\)/);
+  assert.match(flagged(pair(0, 4)), /did not split: fourmods.*run 1 made 0/);
+  assert.match(flagged(pair(2, undefined)), /did not split/, "a run that does not record its limit is flagged on the parts alone");
+  assert.doesNotMatch(flagged(pair(3, 4)), /did not split/);
+  assert.doesNotMatch(flagged(pair(4, 4)), /did not split/);
+  assert.doesNotMatch(flagged(pair(2, 2)), /did not split/, "a limit of 2 was met by 2 parts");
+  assert.doesNotMatch(flagged(pair(undefined, undefined)), /did not split|parts made/, "without part data the output is the old one");
+  const many = [...pair(4, 4, 0), ...pair(2, 4, 1)];
+  const c = compareRuns(many);
+  assert.deepEqual(c.didNotSplit, [{ task: "fourmods", run: 2, parts: 2 }]);
+  assert.equal(c.tasks[0]?.partsMin, 2);
+  assert.equal(c.tasks[0]?.partsMax, 4);
+  assert.match(renderComparison(c), /\| 2-4 \| 0\/0 \|/, "a range when the runs differ");
+  assert.equal(c.overall, "PASS", "the flag does not change the verdict");
+});
+
+test("failed checks are listed by module, only for runs that failed some, and only in a report with part data", () => {
+  const checks = [
+    { name: "csv: one", pass: true },
+    { name: "recur: one", pass: false },
+    { name: "recur: two", pass: false },
+    { name: "recur: three", pass: true },
+    { name: "no module prefix", pass: false },
+  ];
+  assert.equal(checkModule("recur: two"), "recur");
+  assert.equal(checkModule("plain"), null);
+  assert.deepEqual(failedByModule([row("swarm", { checks })]), ["- fourmods swarm run 1: recur 2/3 failed"]);
+  assert.deepEqual(failedByModule([row("sequential")]), []);
+  const withData = buildReport([row("sequential"), row("swarm", { checks, parts_made: 4, builders_overlapped: 4, max_parts: 4 })], "t", []);
+  assert.match(withData.markdown, /## Failed checks by module\n\n- fourmods swarm run 1: recur 2\/3 failed/);
+  assert.doesNotMatch(buildReport([row("sequential"), row("swarm", { checks })], "t", []).markdown, /Failed checks by module/);
+});
+
+// ---- the option
+
+test("--max-parts reaches the config of both variants; without it the benchmark's setting of 2 is unchanged", () => {
+  const providers = ["kiro-cli", "kiro-cli"] as const;
+  const base = { research: false, premortem: false, seats: 4, providerModel: "m" } as const;
+  for (const variant of ["sequential", "swarm"] as const) {
+    assert.equal(realConfig(variant, providers, { ...base, maxParts: 4 }).build.parallel.maxParts, 4);
+    assert.equal(realConfig(variant, providers, base).build.parallel.maxParts, 2);
+    assert.equal(realConfig(variant, providers).build.parallel.maxParts, 2);
+  }
+  const four = realConfig("swarm", providers, { ...base, maxParts: 4 });
+  assert.equal(four.build.parallel.enabled, true);
+  assert.deepEqual(four.providers.pool, [{ provider: "kiro-cli", model: "m", maxConcurrent: 4 }], "one pool entry for the one provider, four turns at a time");
+  assert.deepEqual(four.providers.pair, ["kiro-cli", "kiro-cli"]);
+  const seq = realConfig("sequential", providers, { ...base, maxParts: 4 });
+  assert.deepEqual({ ...four, build: { ...four.build, parallel: { ...four.build.parallel, enabled: false } } }, seq, "the variants still differ only in build.parallel.enabled");
+  assert.throws(() => realConfig("swarm", providers, { ...base, maxParts: 6 }));
+});
+
+test("settings: --max-parts is a setting a resume must match, in both directions, and an old file without it matches a run without it", () => {
+  const base: BenchSettings = { mode: "fake", providers: null, seats: 1, model: null, tasks: ["fourmods"], repeats: 1, timeout_min: 60, research: false, premortem: false, overlap_review: false, part_reviewers: false, fake_profile: "typical", seed: "bench-1" };
+  assert.deepEqual(settingsDifferences(base, { ...base }), []);
+  assert.deepEqual(settingsDifferences(base, { ...base, max_parts: 4 }), ["max_parts: recorded null, now 4"]);
+  assert.deepEqual(settingsDifferences({ ...base, max_parts: 4 }, base), ["max_parts: recorded 4, now null"]);
+  assert.deepEqual(settingsDifferences({ ...base, max_parts: 4 }, { ...base, max_parts: 4 }), []);
+});
+
+test("--max-parts from the command line: refused outside 1 to 5; fake runs record parts, builders and the limit; the report flags a run that did not split", async () => {
+  for (const bad of ["0", "6", "2.5", "x"]) {
+    const r = await runCli(["--max-parts", bad]);
+    assert.equal(r.code, 2, `--max-parts ${JSON.stringify(bad)}`);
+    assert.match(r.stderr, /--max-parts must be an integer from 1 to 5/);
+    assert.doesNotMatch(r.stderr, /^running /m);
+  }
+  await inTempDir(async (dir) => {
+    const out = join(dir, "four");
+    const r = await runCli(["--tasks", "fourmods", "--max-parts", "4", "--out", out]);
+    assert.equal(r.code, 0, r.stderr);
+    const saved = JSON.parse(await readFile(join(out, "results.json"), "utf8")) as { settings: BenchSettings; rows: RunRow[] };
+    assert.equal(saved.settings.max_parts, 4);
+    const [seq, swarm] = saved.rows;
+    assert.deepEqual([seq?.parts_made, seq?.builders_overlapped, seq?.max_parts], [0, 1, 4]);
+    assert.deepEqual([swarm?.parts_made, swarm?.builders_overlapped, swarm?.max_parts], [4, 4, 4]);
+    assert.ok(swarm?.checks.length === 40 && swarm.checks.every((c) => c.pass));
+    const md = await readFile(join(out, "results.md"), "utf8");
+    assert.match(md, /\| parts made \| builders at once \|/);
+    assert.match(md, /\| yes \| 4 \| 4 \|/);
+    assert.match(md, /build\.parallel\.maxParts is 4/);
+    assert.doesNotMatch(md, /did not split|Failed checks by module/);
+
+    const lost = join(dir, "lost");
+    const d = await runCli(["--tasks", "fourmods", "--max-parts", "4", "--fake-profile", "defect", "--out", lost]);
+    assert.equal(d.code, 1, d.stderr);
+    const dmd = await readFile(join(lost, "results.md"), "utf8");
+    assert.match(dmd, /## Failed checks by module\n\n- fourmods swarm run 1: recur 10\/10 failed, index 2\/2 failed\n/);
+
+    const flat = join(dir, "flat");
+    const n = await runCli(["--tasks", "fourmods", "--max-parts", "4", "--fake-profile", "no-engage", "--out", flat]);
+    assert.equal(n.code, 1, n.stderr);
+    assert.match(await readFile(join(flat, "results.md"), "utf8"), /NOTE {4}did not split: fourmods, the planner made fewer than 3 parts \(run 1 made 0\)/);
+
+    // A resume with another limit is refused and writes nothing.
+    const other = await runCli(["--tasks", "fourmods", "--max-parts", "3", "--out", out, "--resume"]);
+    assert.equal(other.code, 2);
+    assert.match(other.stderr, /different settings[\s\S]*max_parts: recorded 4, now 3/);
+    assert.deepEqual((await readdir(out)).sort(), ["results.json", "results.md"]);
+  });
+});
+
+test("without --max-parts a fake run records no part data: rows, settings and the report carry nothing new", async () => {
+  await inTempDir(async (dir) => {
+    const r = await runCli(["--tasks", "fourmods", "--out", dir]);
+    assert.equal(r.code, 0, r.stderr);
+    const saved = JSON.parse(await readFile(join(dir, "results.json"), "utf8")) as { settings: Record<string, unknown>; rows: Record<string, unknown>[] };
+    assert.ok(!("max_parts" in saved.settings));
+    for (const x of saved.rows) assert.ok(!("parts_made" in x) && !("builders_overlapped" in x) && !("max_parts" in x));
+    const md = await readFile(join(dir, "results.md"), "utf8");
+    assert.doesNotMatch(md, /parts made|builders at once|did not split|maxParts/);
+  });
+});

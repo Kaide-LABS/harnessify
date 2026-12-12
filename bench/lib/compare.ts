@@ -1,7 +1,7 @@
 // The owner's three objectives, applied to a set of run rows: swarm wall time at most 75% of sequential, swarm tokens at most 115% of sequential,
 // zero extra defects (acceptance checks failing in the swarm run that pass in the paired sequential run).
 
-import { extraDefects } from "./table.ts";
+import { extraDefects, hasPartData } from "./table.ts";
 import type { RunRow } from "./types.ts";
 
 export const THRESHOLDS = { wallRatioMax: 0.75, tokenRatioMax: 1.15, extraDefectsMax: 0 } as const;
@@ -30,6 +30,9 @@ export interface TaskComparison {
   /** Runs of each variant that ended in an error. Their numbers are still in the medians above; this only says how many there were. */
   readonly erroredSequential: number;
   readonly erroredSwarm: number;
+  /** Fewest and most parts the planner made over this task's swarm runs; null when no run recorded it (no --max-parts). */
+  readonly partsMin: number | null;
+  readonly partsMax: number | null;
 }
 
 /** How far a benchmark got: runs recorded out of runs planned. A report with done < planned is partial and has no final verdict. */
@@ -51,7 +54,14 @@ export interface Comparison {
   /** Runs that ended in an error, per variant, over all tasks. Added next to the counts above; nothing above excludes them. */
   readonly erroredSequential: number;
   readonly erroredSwarm: number;
+  /** True when the runs say how many parts the planner made (a benchmark started with --max-parts); the parts column and the flag below exist only then. */
+  readonly hasParts: boolean;
+  /** Swarm runs where the planner made fewer than 3 parts although 3 or more were allowed ("did not split"). Empty without --max-parts. */
+  readonly didNotSplit: readonly { readonly task: string; readonly run: number; readonly parts: number }[];
 }
+
+/** A swarm run "did not split" when the planner made fewer than this many parts. */
+export const SPLIT_MIN_PARTS = 3;
 
 export function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
@@ -64,6 +74,8 @@ const nums = (xs: readonly (number | null)[]): number[] => xs.filter((x): x is n
 const ratio = (a: number | null, b: number | null): number | null => (a === null || b === null || b <= 0 ? null : a / b);
 const pct = (r: number | null): string => (r === null ? "n/a" : `${(r * 100).toFixed(1)}%`);
 
+const partCounts = (rows: readonly RunRow[]): number[] => rows.flatMap((r) => (r.parts_made === undefined ? [] : [r.parts_made]));
+
 export function compareRuns(rows: readonly RunRow[]): Comparison {
   const ids = [...new Set(rows.map((r) => r.task))];
   const tasks: TaskComparison[] = ids.map((task) => {
@@ -71,6 +83,7 @@ export function compareRuns(rows: readonly RunRow[]): Comparison {
     const swarm = rows.filter((r) => r.task === task && r.variant === "swarm");
     const seqWall = median(nums(seq.map((r) => r.build_wall_ms)));
     const swarmWall = median(nums(swarm.map((r) => r.build_wall_ms)));
+    const parts = partCounts(swarm);
     const seqTok = median(nums(seq.map((r) => r.tokens)));
     const swarmTok = median(nums(swarm.map((r) => r.tokens)));
     let defects = 0;
@@ -91,6 +104,8 @@ export function compareRuns(rows: readonly RunRow[]): Comparison {
       engagedRuns: swarm.filter((r) => r.parallel_engaged).length,
       erroredSequential: seq.filter((r) => r.error !== null).length,
       erroredSwarm: swarm.filter((r) => r.error !== null).length,
+      partsMin: parts.length === 0 ? null : Math.min(...parts),
+      partsMax: parts.length === 0 ? null : Math.max(...parts),
     };
   });
   // Overall ratios use the sum of the per-task medians, so a long task weighs more than a short one.
@@ -114,7 +129,9 @@ export function compareRuns(rows: readonly RunRow[]): Comparison {
   const overall = anyFail ? "FAIL" : anyNoData || notEngaged.length > 0 ? "INCONCLUSIVE" : "PASS";
   const erroredSequential = tasks.reduce((n, t) => n + t.erroredSequential, 0);
   const erroredSwarm = tasks.reduce((n, t) => n + t.erroredSwarm, 0);
-  return { tasks, wallRatio, tokenRatio, extraDefects: extra, thresholds, notEngaged, overall, erroredSequential, erroredSwarm };
+  // Flagged only when 3 or more parts were allowed: with a limit of 2 (or 1) a run of 2 parts did what it was asked to.
+  const didNotSplit = rows.flatMap((r) => (r.variant === "swarm" && r.parts_made !== undefined && r.parts_made < SPLIT_MIN_PARTS && (r.max_parts === undefined || r.max_parts >= SPLIT_MIN_PARTS) ? [{ task: r.task, run: r.repeat + 1, parts: r.parts_made }] : []));
+  return { tasks, wallRatio, tokenRatio, extraDefects: extra, thresholds, notEngaged, overall, erroredSequential, erroredSwarm, hasParts: hasPartData(rows), didNotSplit };
 }
 
 const s1 = (ms: number | null): string => (ms === null ? "n/a" : (ms / 1000).toFixed(1));
@@ -131,14 +148,20 @@ export function renderComparison(c: Comparison, progress?: Progress): string {
   const partial = isPartial(progress);
   const out: string[] = [];
   if (partial) out.push(`PARTIAL: ${String(progress.done)} of ${String(progress.planned)} runs done. Nothing below is a final verdict.`, "");
-  out.push("| task | runs | seq build s | swarm build s | wall ratio | seq tokens | swarm tokens | token ratio | extra defects | swarm engaged | errored runs seq/swarm |");
-  out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+  const head = ["task", "runs", "seq build s", "swarm build s", "wall ratio", "seq tokens", "swarm tokens", "token ratio", "extra defects", "swarm engaged", ...(c.hasParts ? ["parts made"] : []), "errored runs seq/swarm"];
+  out.push(`| ${head.join(" | ")} |`);
+  out.push(`| ${head.map(() => "---").join(" | ")} |`);
   for (const t of c.tasks) {
-    out.push(`| ${[t.task, String(t.runs), s1(t.seqWallMs), s1(t.swarmWallMs), pct(t.wallRatio), n0(t.seqTokens), n0(t.swarmTokens), pct(t.tokenRatio), String(t.extraDefects), `${String(t.engagedRuns)}/${String(t.runs)}`, `${String(t.erroredSequential)}/${String(t.erroredSwarm)}`].join(" | ")} |`);
+    const parts = t.partsMin === null || t.partsMax === null ? "n/a" : t.partsMin === t.partsMax ? String(t.partsMin) : `${String(t.partsMin)}-${String(t.partsMax)}`;
+    out.push(`| ${[t.task, String(t.runs), s1(t.seqWallMs), s1(t.swarmWallMs), pct(t.wallRatio), n0(t.seqTokens), n0(t.swarmTokens), pct(t.tokenRatio), String(t.extraDefects), `${String(t.engagedRuns)}/${String(t.runs)}`, ...(c.hasParts ? [parts] : []), `${String(t.erroredSequential)}/${String(t.erroredSwarm)}`].join(" | ")} |`);
   }
   out.push("");
   for (const t of c.thresholds) out.push(`${(partial ? `so far ${t.verdict}` : t.verdict).padEnd(7)} ${t.name}: ${t.measured} (limit: ${t.limit})`);
   if (c.notEngaged.length > 0) out.push(`NOTE    the swarm never ran two parts at once on: ${c.notEngaged.join(", ")}; those numbers do not measure the swarm.`);
+  for (const task of [...new Set(c.didNotSplit.map((d) => d.task))]) {
+    const runs = c.didNotSplit.filter((d) => d.task === task).map((d) => `run ${String(d.run)} made ${String(d.parts)}`);
+    out.push(`NOTE    did not split: ${task}, the planner made fewer than ${String(SPLIT_MIN_PARTS)} parts (${runs.join(", ")}); a many-part swarm was not measured on it.`);
+  }
   const errored = c.erroredSequential + c.erroredSwarm;
   if (errored > 0) {
     out.push(`WARNING ${String(errored)} run(s) ended in an error (sequential ${String(c.erroredSequential)}, swarm ${String(c.erroredSwarm)}). Their numbers are counted above as recorded and may not be real timings; read the error column of the runs table.`);
