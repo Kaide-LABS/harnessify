@@ -622,9 +622,14 @@ export function fixableInterfaceProblem(specMd: string): string | null {
   return checked.ok ? null : `${checked.reason} Write every interface block completely (Provider, Consumer, File, 'Relies on: signature only', and one backticked 'export ...' declaration per name with typed parameters, a return type and 'throws:'), or write '${NOT_INDEPENDENT_LINE}' with a 'Reason:' line.`;
 }
 
-/** Names across interfaces, for counts. */
+/**
+ * Names declared across interfaces, for the events' `exports` figure. A block with two consumers is read as one interface per consumer, each holding the same
+ * names; a name is counted once per providing file, not once per consumer.
+ */
 export function exportCount(interfaces: readonly PartInterface[]): number {
-  return interfaces.reduce((sum, i) => sum + i.exports.length, 0);
+  const names = new Set<string>();
+  for (const i of interfaces) for (const e of i.exports) names.add(`${i.provider}|${i.file.toLowerCase()}|${e.name}`);
+  return names.size;
 }
 
 export interface BriefItem {

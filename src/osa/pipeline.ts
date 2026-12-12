@@ -140,6 +140,7 @@ import { createSuiteGate } from "./suite-gate.ts";
 import { describeRemoteTests, selectSuiteRunner, type RemoteSuiteOptions } from "./remote-suite.ts";
 import type { SuiteGate } from "./suite-gate.ts";
 import type { SuiteRunEntry, SuiteRunStore } from "./test-runner.ts";
+import { exportCount } from "../dispatch/part-interfaces.ts";
 
 /** Flags of `osa "<prompt>"`. */
 export interface OsaCommandOptions {
@@ -2303,7 +2304,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         accepted: decision.parallel,
         parts: decision.parallel ? decision.parts.length : null,
         interfaces: decision.parallel ? (decision.interfaces?.length ?? 0) : null,
-        exports: decision.parallel ? (decision.interfaces ?? []).reduce((sum, i) => sum + i.exports.length, 0) : null,
+        exports: decision.parallel ? exportCount(decision.interfaces ?? []) : null,
         reason: decision.parallel ? null : decision.reason,
       });
     }

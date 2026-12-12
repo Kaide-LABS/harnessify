@@ -26,7 +26,7 @@ import { abortMerge, checkParts, combineParts, mergeInProgress, type CombineDeps
 import { repairPartRecord, missingFieldOf, type RepairPartRecordInput, type RepairPartRecordResult } from "../dispatch/part-record-repair.ts";
 import { commitCombine, copyPartRecords, neutralCommitProblem, restoreCombineSidecar, sealCombineSeed, writeCombineRecord, type CombineRecordPart } from "../dispatch/combine-record.ts";
 import type { PartDeclaration } from "../dispatch/part-split.ts";
-import { checkInterfaceSplit, mismatchNote, type PartInterface } from "../dispatch/part-interfaces.ts";
+import { checkInterfaceSplit, exportCount, mismatchNote, type PartInterface } from "../dispatch/part-interfaces.ts";
 import { checkInterfaces, mismatchLines, type InterfaceCheckResult } from "../dispatch/interface-check.ts";
 import { balanceReport, partSizeOf } from "../dispatch/part-balance.ts";
 import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
@@ -680,7 +680,7 @@ async function interfaceSplitDone(input: ParallelPhaseInput, iface: InterfaceSta
   await input.events.emit("interface_split_done", {
     phase,
     interfaces: iface.interfaces.length,
-    exports: iface.interfaces.reduce((sum, i) => sum + i.exports.length, 0),
+    exports: exportCount(iface.interfaces),
     mismatches: found,
     // The review turn that was handed the broken promises is one repair turn (it may fix at the seam); the executor fix turn after a failing suite is a second.
     repair_turns: found > 0 ? 1 + (fixTurnUsed ? 1 : 0) : 0,

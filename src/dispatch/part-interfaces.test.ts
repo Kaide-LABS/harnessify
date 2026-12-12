@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkInterfaceSplit, findCycle, fixableInterfaceProblem, interfaceParagraph, parseExportDeclaration, parseInterfaces, partInterfaceBrief } from "./part-interfaces.ts";
+import { checkInterfaceSplit, exportCount, findCycle, fixableInterfaceProblem, interfaceParagraph, parseExportDeclaration, parseInterfaces, partInterfaceBrief } from "./part-interfaces.ts";
 import { planPartSplit } from "./part-split.ts";
 import { declarationRules, FILES_DECLARATION_RULES, interfaceLines, phaseShape } from "./phase-shape.ts";
 
@@ -343,4 +343,11 @@ test("a pointer or a trailing ellipsis in the text after the declaration is vagu
     assert.equal(out.ok, false, `"${tail}" must be refused`);
   }
   assert.ok(checked(block(["- `export function load(...parts: string[]): string` throws: none"])).ok, "a rest parameter is not an ellipsis");
+});
+
+test("one block with two consumers declares its names once: the exports figure counts names, not names per consumer", () => {
+  const fan = checked(fixture("complete-3-fan"));
+  assert.ok(fan.ok);
+  assert.equal(fan.interfaces.length, 2);
+  assert.equal(exportCount(fan.interfaces), 2);
 });
