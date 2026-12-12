@@ -252,3 +252,95 @@ test("the planner rules: with the setting the prompt allows an interface split a
   assert.match(many, /INTERFACES \(c\)/);
   assert.match(many, /the parts may be built at the same time/, "the more-than-two wording still applies");
 });
+
+// Review fixes: hostile text and long input (criterion 3), vague types in disguise (criterion 2), and the exports figure of an event.
+const GOOD_BLOCK = ["### Interface: Part A provides to Part B", "Provider: Part A", "Consumer: Part B", "File: src/a.js", "Relies on: signature only", "Exports:", "- `export function load(p: string): string` throws: none"];
+function withContract(lines: readonly string[]): string {
+  return ["# Phase 1", "## Part A (first agent)", "Files: src/a.js, test/a.test.js", "## Part B (second agent)", "Files: src/b.js, test/b.test.js", "## Contract between parts", ...lines, ""].join("\n");
+}
+
+test("a '#' line inside a code fence in the contract does not end the section, so the block after it is still read", () => {
+  const out = checked(withContract(["Install with:", "```sh", "# install the dependencies", "npm install", "```", "", ...GOOD_BLOCK]));
+  assert.ok(out.ok);
+  assert.deepEqual(out.interfaces.map((i) => `${i.provider}->${i.consumer}`), ["A->B"]);
+});
+
+test("a block written inside a code fence is a quoted example, not the plan: neither a complete one adds an interface nor an incomplete one refuses the split", () => {
+  const complete = checked(withContract(["Example of a block:", "```", ...GOOD_BLOCK, "```"]));
+  assert.ok(complete.ok);
+  assert.equal(complete.interfaces.length, 0);
+  const incomplete = checked(withContract(["Do not write a block like this:", "~~~", "### Interface: Part A provides to Part B", "Provider: Part A", "~~~"]));
+  assert.ok(incomplete.ok);
+  // A line that looks like a closing fence but has an info string, or is shorter, does not close it.
+  const notClosed = checked(withContract(["````", "```js", ...GOOD_BLOCK, "````"]));
+  assert.ok(notClosed.ok);
+  assert.equal(notClosed.interfaces.length, 0);
+  // Fences inside a real block's text are skipped too: a File: line in an example does not count as a second File: line.
+  const inside = checked(withContract([...GOOD_BLOCK, "Example of a wrong line:", "```", "File: src/other.js", "```"]));
+  assert.ok(inside.ok);
+  assert.equal(inside.interfaces.length, 1);
+});
+
+test("a code fence in the contract that is never closed refuses the split instead of hiding the blocks after it", () => {
+  assert.match(reason(withContract(["```", ...GOOD_BLOCK])), /never closed/);
+});
+
+test("a very long Provider or Consumer line does not take quadratic time", () => {
+  for (const key of ["Provider", "Consumer"]) {
+    const lines = GOOD_BLOCK.map((l) => (l.startsWith(`${key}:`) ? `${key}: ${"(".repeat(200_000)}` : l));
+    const started = Date.now();
+    const out = checked(withContract(lines));
+    assert.equal(out.ok, false);
+    assert.ok(Date.now() - started < 3000, `took ${String(Date.now() - started)} ms`);
+  }
+});
+
+test("many 'Contract between parts' headings, many exports and many blocks are read in near linear time", () => {
+  const head = ["# Phase 1", "## Part A (first agent)", "Files: src/a.js", "## Part B (second agent)", "Files: src/b.js"].join("\n");
+  const started = Date.now();
+  assert.equal(planPartSplit(`${head}\n${"## Contract between parts\n".repeat(150_000)}`).parallel, true);
+  assert.equal(fixableInterfaceProblem(`${head}\n${"## Contract between parts\n".repeat(150_000)}`), null);
+  const exportsMany = Array.from({ length: 30_000 }, (_, i) => `- \`export function f${String(i)}(p: string): string\` throws: none`);
+  assert.ok(checked(withContract([...GOOD_BLOCK.slice(0, 6), ...exportsMany])).ok);
+  const blocks = Array.from({ length: 30_000 }, () => GOOD_BLOCK).flat();
+  assert.ok(checked(withContract(blocks)).ok);
+  assert.ok(Date.now() - started < 8000, `took ${String(Date.now() - started)} ms`);
+});
+
+test("a cycle is found among many blocks without copying the edges again and again", () => {
+  const edges = Array.from({ length: 300_000 }, () => ({ provider: "A", consumer: "B" }));
+  const started = Date.now();
+  assert.equal(findCycle(edges), null);
+  assert.ok(Date.now() - started < 2000);
+});
+
+test("a type that promises nothing is refused however it is spelled: '{ }', nested object or {}, any in a type parameter, brackets, full-width letters", () => {
+  const refused = [
+    "export function f(p: { }): string",
+    "export function f(p: string): {   }",
+    "export function f(p: string): Promise<{}>",
+    "export function f(p: string): Promise<object>",
+    "export function f(p: object | undefined): string",
+    "export function f(p: ({})): string",
+    "export function f(p: (object)): string",
+    "export function f(p: string): ( unknown )",
+    "export function f<T = any>(p: T): string",
+    "export function f<T extends any>(p: T): string",
+    "export function f(p: ａｎｙ): string",
+    "export type X = { }",
+  ];
+  for (const declaration of refused) {
+    const out = parseExportDeclaration(declaration);
+    assert.equal(out.ok, false, `${declaration} must be refused`);
+  }
+  // A property that is merely called `object` or `any` is a name, not a type.
+  assert.equal(parseExportDeclaration("export function f(p: { object: string, any: number }): string").ok, true);
+});
+
+test("a pointer or a trailing ellipsis in the text after the declaration is vague whatever the spacing, case or width", () => {
+  for (const tail of ["throws: see  Part A", "throws: see\u00a0Part A", "throws: rejects with tbd", "throws: none ...more", "throws: none ...(more)", "throws: none \u2026", "throws: none, ｅｔｃ"]) {
+    const out = checked(block([`- \`export function load(p: string): string\` ${tail}`]));
+    assert.equal(out.ok, false, `"${tail}" must be refused`);
+  }
+  assert.ok(checked(block(["- `export function load(...parts: string[]): string` throws: none"])).ok, "a rest parameter is not an ellipsis");
+});

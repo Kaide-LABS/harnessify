@@ -64,8 +64,8 @@ const VAGUE_PHRASES: readonly RegExp[] = [
   /\band so on\b/i,
   /\band the like\b/i,
   /\bas needed\b/i,
-  /\bTBD\b/,
-  /\bTODO\b/,
+  /\bTBD\b/i,
+  /\bTODO\b/i,
   /\bto be (?:decided|defined|determined|agreed)\b/i,
   /\bsee (?:part|the (?:part|spec|code|other))/i,
   /\bas (?:described|above|below|in part|specified elsewhere)\b/i,
@@ -79,23 +79,46 @@ const VAGUE_PHRASES: readonly RegExp[] = [
   /(^|[^.\w$])\.\.\.(?![\w$.{[(])/,
 ];
 
-/** The first vague phrase in `text`, or null. */
-function vaguePhrase(text: string): string | null {
+/** The text as a reader sees it: full-width and other look-alike letters folded to plain ones, every kind of white space (a no-break space too) as one space. */
+function plain(text: string): string {
+  return text.normalize("NFKC").replace(/\s+/g, " ");
+}
+
+/**
+ * The first vague phrase in `text`, or null. `outside` is the part of a line that is not inside a backticked declaration (its lead and its tail): there a `...`
+ * is always a trailing off, while inside a declaration it may be a rest parameter.
+ */
+function vaguePhrase(text: string, outside = ""): string | null {
+  const seen = plain(text);
   for (const re of VAGUE_PHRASES) {
-    const found = re.exec(text);
+    const found = re.exec(seen);
     if (found !== null) return found[0].trim() === "" ? "..." : found[0].trim();
   }
-  return null;
+  return plain(outside).includes("...") ? "..." : null;
 }
 
 const VAGUE_WHOLE_TYPES = new Set(["any", "unknown", "object", "Object", "Function", "{}", "*", "mixed"]);
 
-/** True for a type that promises nothing: `any` anywhere, or a bare `unknown`, `object`, `Function`, `{}`. */
+/** `(T)` as `T`, repeatedly, when the one pair of parentheses encloses all of the text. */
+function unwrapParens(type: string): string {
+  let t = type.trim();
+  while (t.startsWith("(") && t.endsWith(")") && closing(t, 0) === t.length - 1) t = t.slice(1, -1).trim();
+  return t;
+}
+
+/** True for a type that promises nothing: `any` anywhere, `object` or an empty `{}` anywhere, or a bare `unknown`, `Function`, in any spelling (spacing, brackets, full-width letters). */
 function isVagueType(type: string): boolean {
-  const t = type.trim();
+  const t = plain(type).trim();
   if (t === "") return true;
-  if (VAGUE_WHOLE_TYPES.has(t)) return true;
-  return /(^|[^\w$.])any([^\w$]|$)/.test(t);
+  // A word followed by ':' is a property name in an object type, not a type.
+  if (/(^|[^\w$.])(?:any|object)(?![\w$])(?!\s*\??:)/.test(t)) return true;
+  if (/\{\s*\}/.test(t)) return true;
+  for (const member of splitTop(splitTop(unwrapParens(t), "|").join("&"), "&")) {
+    const m = unwrapParens(member);
+    if (VAGUE_WHOLE_TYPES.has(m)) return true;
+    if (m !== member.trim() && isVagueType(m)) return true;
+  }
+  return false;
 }
 
 const VAGUE_THROWS = /^(?:various|some|errors?|exceptions?|maybe|\?+|tbd|unknown|n\/a|depends)$/i;
@@ -220,11 +243,15 @@ function memberProblems(body: string, owner: string): string[] {
 
 type DeclarationReading = { readonly ok: true; readonly name: string; readonly kind: ExportKind } | { readonly ok: false; readonly problems: readonly string[] };
 
+/** A longer declaration is refused instead of read, so that no parse of one line can take long. */
+const MAX_DECLARATION_LENGTH = 8000;
+
 const DECLARATION_HEAD = /^export\s+(?:declare\s+)?(?:async\s+)?(function\*?|abstract\s+class|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/;
 
 /** Reads one backticked export declaration and says what is missing from it. Pure. */
 export function parseExportDeclaration(declaration: string): DeclarationReading {
   const text = declaration.trim();
+  if (text.length > MAX_DECLARATION_LENGTH) return { ok: false, problems: [`"${text.slice(0, 50)}..." is longer than ${String(MAX_DECLARATION_LENGTH)} characters, which is too long to be one signature`] };
   if (/^export\s+default\b/.test(text)) return { ok: false, problems: [`"${text.slice(0, 50)}" is a default export; write a named export so consumers can be checked by name`] };
   const head = DECLARATION_HEAD.exec(text);
   if (head === null) return { ok: false, problems: [`"${text.slice(0, 50)}" is not an export declaration (it must begin with 'export function', 'export class', 'export const' and so on, then the name)`] };
@@ -232,7 +259,11 @@ export function parseExportDeclaration(declaration: string): DeclarationReading 
   const name = head[2] as string;
   let rest = text.slice(head[0].length).trim();
   const generics = rest.startsWith("<") ? closing(rest, 0) : -1;
-  if (generics > 0) rest = rest.slice(generics + 1).trim();
+  if (generics > 0) {
+    const typeParameters = rest.slice(1, generics);
+    if (/(^|[^\w$.])any(?![\w$])/.test(plain(typeParameters))) return { ok: false, problems: [`'${name}' has the type parameter "${typeParameters.trim().slice(0, 40)}", which promises nothing`] };
+    rest = rest.slice(generics + 1).trim();
+  }
   const owner = `'${name}'`;
   if (kindWord === "function") {
     const problems = callableProblems(rest, owner, true);
@@ -278,37 +309,89 @@ function indexTopBrace(text: string): number {
   return -1;
 }
 
-/** The lines of the '## Contract between parts' section (code fences are skipped when finding the heading), or [] when there is none. */
-function contractLines(specMd: string): string[] {
-  const lines = specMd.split(/\r?\n/);
-  let fence: string | null = null;
+/**
+ * Which lines are inside a fenced code block (the fence lines too), as in Markdown: a fence opens with three or more backticks or tildes and closes with a line of
+ * the same character, at least as long, and nothing after it (a line with an info string, or a shorter one, does not close). `unclosedAt` is the index of a fence
+ * that never closes, or -1.
+ */
+function fencedLines(lines: readonly string[]): { readonly fenced: boolean[]; readonly unclosedAt: number } {
+  const fenced: boolean[] = [];
+  let open: { readonly char: string; readonly length: number; readonly at: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (mark !== null) {
-      const ticks = mark[1] as string;
-      if (fence === null) fence = ticks;
-      else if (ticks.startsWith(fence)) fence = null;
+    const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (open === null) {
+      // A backtick fence's info string holds no backtick: "```js code```" is inline code, not a fence.
+      if (mark !== null && !((mark[1] as string).startsWith("`") && (mark[2] ?? "").includes("`"))) {
+        open = { char: (mark[1] as string)[0] as string, length: (mark[1] as string).length, at: i };
+        fenced.push(true);
+        continue;
+      }
+      fenced.push(false);
       continue;
     }
-    if (fence !== null) continue;
-    const found = CONTRACT_LINE.exec(line.trim());
+    fenced.push(true);
+    if (mark !== null && (mark[1] as string)[0] === open.char && (mark[1] as string).length >= open.length && (mark[2] ?? "").trim() === "") open = null;
+  }
+  return { fenced, unclosedAt: open === null ? -1 : open.at };
+}
+
+interface ContractSection {
+  /** The lines of the section; a line inside a code fence is blank, so that an example written in the spec is read neither as a heading nor as a block. */
+  readonly lines: string[];
+  /** Why the section cannot be read, or null. */
+  readonly problem: string | null;
+}
+
+/** The '## Contract between parts' section (headings inside code fences are skipped when finding it, and lines inside fences are blanked), or no lines when there is none. */
+function contractLines(specMd: string): ContractSection {
+  const lines = specMd.split(/\r?\n/);
+  const { fenced, unclosedAt } = fencedLines(lines);
+  const never = (at: number): string => `a code fence opened at line ${String(at + 1)} of the spec is never closed, so everything after it is quoted text and the interface blocks cannot be read (close it with a line of the same backticks or tildes)`;
+  for (let i = 0; i < lines.length; i++) {
+    if (fenced[i] === true) continue;
+    const found = CONTRACT_LINE.exec((lines[i] ?? "").trim());
     if (found === null) continue;
     const level = (found[1] ?? "").length;
     const out: string[] = [];
-    for (const next of lines.slice(i + 1)) {
+    for (let j = i + 1; j < lines.length; j++) {
+      if (fenced[j] === true) {
+        out.push("");
+        continue;
+      }
+      const next = lines[j] ?? "";
       const h = HEADING.exec(next);
       if (h !== null && (h[1] ?? "").length <= level) break;
       out.push(next);
     }
-    return out;
+    return { lines: out, problem: unclosedAt > i ? never(unclosedAt) : null };
   }
-  return [];
+  // An unclosed fence before the heading can hide it: when a line that looks like the heading is inside the fence, say so.
+  if (unclosedAt >= 0 && lines.some((l, k) => k > unclosedAt && CONTRACT_LINE.test(l.trim()))) return { lines: [], problem: never(unclosedAt) };
+  return { lines: [], problem: null };
+}
+
+const MAX_PARTS_VALUE_LENGTH = 300;
+
+/** `text` without its parenthesised notes ("Part A (the parser)"), in one pass; an unclosed '(' keeps the rest as it is. */
+function withoutParentheses(text: string): string {
+  let out = "";
+  let depthStart = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    if (depthStart < 0) {
+      if (ch === "(") depthStart = i;
+      else out += ch;
+    } else if (ch === ")") depthStart = -1;
+  }
+  return depthStart < 0 ? out : out + text.slice(depthStart);
 }
 
 /** Parts named in a Provider: or Consumer: value ("Part A", "A", "Part B, Part C", "Part B and Part C"). Null for any token that is not a part. */
 function lettersOf(value: string): PartLetter[] | null {
-  const tokens = value.split(/,|;|&|\band\b/i).map((t) => t.replace(/\([^)]*\)/g, "").replace(/[`*]/g, "").trim()).filter((t) => t !== "");
+  // A name is a letter or "Part X": a longer value is no list of parts, and is not scanned (an unclosed '(' repeated must not take quadratic time).
+  if (value.length > MAX_PARTS_VALUE_LENGTH) return null;
+  const tokens = value.split(/,|;|&|\band\b/i).map((t) => withoutParentheses(t).replace(/[`*]/g, "").trim()).filter((t) => t !== "");
   if (tokens.length === 0) return null;
   const letters: PartLetter[] = [];
   for (const token of tokens) {
@@ -357,9 +440,10 @@ function problemSentence(problems: readonly string[]): string {
  * before). Any block that is not written down completely gives `ok: false` with the problems, named by block and line. Pure.
  */
 export function parseInterfaces(specMd: string): InterfaceReading {
-  const blocks = blocksOf(contractLines(specMd));
+  const section = contractLines(specMd);
+  const blocks = blocksOf(section.lines);
   const interfaces: PartInterface[] = [];
-  const problems: string[] = [];
+  const problems: string[] = section.problem === null ? [] : [section.problem];
   const seen = new Map<string, string>();
   for (const block of blocks) {
     const where = `'${block.label}'`;
@@ -407,6 +491,7 @@ export function parseInterfaces(specMd: string): InterfaceReading {
     }
     if (exportLines.length === 0) problems.push(`${where} lists no exports`);
     const exports: InterfaceExport[] = [];
+    const exportNames = new Set<string>();
     for (const text of exportLines) {
       const span = /`([^`\n]+)`/.exec(text);
       const shown = text.length > 60 ? `${text.slice(0, 60)}...` : text;
@@ -417,7 +502,7 @@ export function parseInterfaces(specMd: string): InterfaceReading {
       }
       const declaration = (span[1] ?? "").replace(/\s+/g, " ").trim();
       const tail = text.slice((span.index ?? 0) + span[0].length);
-      const phrase = vaguePhrase(text);
+      const phrase = vaguePhrase(text, text.slice(0, span.index ?? 0) + " " + tail);
       if (phrase !== null) problems.push(`${where} line "${shown}" says "${phrase}", which leaves the interface open`);
       const reading = parseExportDeclaration(declaration);
       if (!reading.ok) {
@@ -434,10 +519,11 @@ export function parseInterfaces(specMd: string): InterfaceReading {
         problems.push(`${where}: '${reading.name}' says it throws "${throwsText}", which names no error`);
         continue;
       }
-      if (exports.some((e) => e.name === reading.name)) {
+      if (exportNames.has(reading.name)) {
         problems.push(`${where} declares '${reading.name}' twice`);
         continue;
       }
+      exportNames.add(reading.name);
       exports.push({ name: reading.name, kind: reading.kind, declaration, throws: throwsText });
     }
     if (problems.length > before || providerLetters === null || consumerLetters === null || file === null) continue;
@@ -461,7 +547,11 @@ export type InterfaceCheck = { readonly ok: true; readonly interfaces: readonly 
 /** The cycle among `edges` (provider to consumer), as a path that ends where it starts, or null. */
 export function findCycle(edges: readonly { readonly provider: string; readonly consumer: string }[]): string[] | null {
   const next = new Map<string, string[]>();
-  for (const e of edges) next.set(e.provider, [...(next.get(e.provider) ?? []), e.consumer]);
+  for (const e of edges) {
+    const list = next.get(e.provider);
+    if (list === undefined) next.set(e.provider, [e.consumer]);
+    else list.push(e.consumer);
+  }
   const state = new Map<string, 1 | 2>();
   const path: string[] = [];
   const visit = (node: string): string[] | null => {
