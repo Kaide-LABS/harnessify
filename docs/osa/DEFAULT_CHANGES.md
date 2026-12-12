@@ -717,6 +717,13 @@ Four settings are on unless set to `false`, one is off unless set to `true`. All
 - **Justification**: a secret on disk can be copied, attached to a bug report, committed from `runs/`, or read by a later model turn. Redaction is pattern-based and cannot catch every secret, so the chat log is still not safe to commit unread.
 - **Opt-out**: none.
 
+### A number after a counting word is no longer redacted as a credential (`tokens: 102.2%`)
+
+- **Previous behaviour**: the log redactor treated `tokens: 102.2%`, `token_count: 107.5%`, `token_ttl: 86400s`, `tokens: 4096/8192` and `"token_source": "estimated"` as `token=<secret>` assignments and wrote `[redacted:a credential assignment]` in their place. Only a bare number (`tokens: 4096`) was kept. A real benchmark report lost the token ratio on its `PASS tokens: ...` line, and its results file lost the `token_source` line of every run.
+- **New behaviour**: after `token` or `tokens` (also as part of `max_tokens`, `token_count`, `token_ttl`), a plain number, decimal, percentage, size, duration, multiplier, ratio or range (`4096`, `102.2%`, `1.5k`, `30s`, `12 MB`, `4096/8192`, `1500/s`) is kept, and so is a lowercase label after `token_source`, `token_type`, `token_kind`, `token_mode` or `token_status` (`estimated`, `bearer`). A name that also holds a secret word (`auth_token`, `secretToken`, `DB_PASSWORD_TOKEN`) is no longer treated as a counter, so `auth_token: 1234567` is now redacted (it was kept). A number after `password`, `passwd`, `secret`, `api_key`, `credential` or `auth_token` is redacted as before (`password=123456`). Global memory (`findSecret` and `redactSecrets` without `keepIdentifiers`) is unchanged and still rejects or redacts these lines. Only the log profile changed.
+- **Justification**: nothing leaked, but reports and logs lost real numbers. A count, a ratio or a duration is not a credential, and a word such as `token` in a metric name does not make it one. The secret words stay strict because a numeric password is a real leak.
+- **Opt-out**: none.
+
 ## The reviewer is adversarial by default
 
 ### Code reviewers assume the code is broken and prove a defect before reporting it (`agents.reviewer.style`)
