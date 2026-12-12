@@ -935,14 +935,14 @@ function spawnMonitored(
         return;
       } else if (!baselineTaken && childRound !== null) {
         // The children are the only thing keeping the turn alive. Only real progress (or, for the CPU window, a command starting or ending) restarts
-        // the clock they are measured on.
+        // the clock they are measured on. With the CPU window off (0) a round of children that only use CPU is not bounded by the churn window either.
         const at = now();
         const cpuSince = at - Math.max(lastHardAt, lastChildChurnAt);
         const anySince = at - lastHardAt;
         const stopped: Pick<NoProgressStop, "cause" | "setting" | "windowMs" | "sinceMs"> | null =
           busyChildMs !== null && childRound === "cpu" && cpuSince >= busyChildMs
             ? { cause: "cpu", setting: "providers.turnBusyChildMs", windowMs: busyChildMs, sinceMs: cpuSince }
-            : churnChildMs !== null && anySince >= churnChildMs
+            : churnChildMs !== null && anySince >= churnChildMs && (childRound === "churn" || busyChildMs !== null)
               ? { cause: childRound === "cpu" ? "cpu" : "child_activity", setting: "providers.turnChildChurnMs", windowMs: churnChildMs, sinceMs: anySince }
               : null;
         if (stopped !== null) {

@@ -165,6 +165,20 @@ test("both windows off (0 or absent): the busy child holds the turn to the hard 
   });
 });
 
+test("the CPU window off (0) with the churn window on: a child that only uses CPU and starts and ends nothing is kept to the hard ceiling, as before; a launching loop is still stopped", { timeout: STRETCHED_TEST_MS }, async () => {
+  const k = await loadScale();
+  await withTmp(async (dir) => {
+    const script = await writeScript(dir, "silent.mjs", silentAfterHello(120_000));
+    const stallMs = 300 * k;
+    const cpuOnly = await run({ script, cwd: dir, stallMs, ceilingMs: 3000 * k, busyChildMs: 0, churnChildMs: 1000 * k, probes: [fakeTreeProbe(BUSY_CHILD)] });
+    assert.equal(cpuOnly.stop?.reason, "ceiling", JSON.stringify(cpuOnly.stop));
+    assert.equal(cpuOnly.stop?.noProgress, undefined);
+    const launching = (elapsed: number): readonly Child[] => [{ pid: 9000 + Math.floor(elapsed / (400 * k)), cpuMs: 0 }];
+    const loop = await run({ script, cwd: dir, stallMs, ceilingMs: 60_000 * k, busyChildMs: 0, churnChildMs: 1500 * k, probes: [fakeTreeProbe(launching)] });
+    assert.equal(loop.stop?.noProgress?.cause, "child_activity", JSON.stringify(loop.stop));
+  });
+});
+
 test("a probe that is not the process-tree probe and says busy is real progress, whatever the windows", { timeout: STRETCHED_TEST_MS }, async () => {
   const k = await loadScale();
   await withTmp(async (dir) => {
