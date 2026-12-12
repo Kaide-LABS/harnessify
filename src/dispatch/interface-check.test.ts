@@ -230,3 +230,20 @@ test("a path with brackets or a short-name look in the merge is read as it is an
   const out = await checkInterfaces({ repoDir: repo, commit: "HEAD", parts: PARTS, interfaces: interfaces() });
   assert.deepEqual(out.mismatches, []);
 });
+
+// Review fixes (criteria 3 and 5): inputs on which the scans gave a false result.
+const names = (source: string): string[] => [...scanExports(source).names].sort();
+
+test("an import written inside a string or template literal is not an import; a dynamic import of a plain template is one", () => {
+  assert.deepEqual(scanImports("const s = \"import { z } from './a'\";\nconst t = `import q from \"./b\"`;"), []);
+  assert.deepEqual(scanImports("const s = `require(\"./b\")`;"), []);
+  assert.deepEqual(scanImports("import(`./a`);"), [{ specifier: "./a", names: ["*"] }]);
+});
+
+test("a Windows separator in a relative import, and a trailing slash, resolve like the same path with '/'", () => {
+  const tree = new Map([["src/a.ts", "src/a.ts"], ["src/dir/index.ts", "src/dir/index.ts"], ["x.ts", "x.ts"]]);
+  assert.equal(resolveRelativeImport("src/b.ts", ".\\a", tree), "src/a.ts");
+  assert.equal(resolveRelativeImport("src/sub/b.ts", "..\\a", tree), "src/a.ts");
+  assert.equal(resolveRelativeImport("src/b.ts", "..\\x", tree), "x.ts");
+  assert.equal(resolveRelativeImport("src/b.ts", "./dir/", tree), "src/dir/index.ts");
+});

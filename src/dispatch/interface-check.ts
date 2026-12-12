@@ -221,21 +221,47 @@ function clauseNames(clause: string): string[] {
   return names;
 }
 
-/** Every import of a JavaScript or TypeScript source: `import ... from`, `import "x"`, `export ... from`, `import("x")` and `require("x")`. */
+/**
+ * Every import of a JavaScript or TypeScript source: `import ... from`, `import "x"`, `export ... from`, `import("x")` and `require("x")`. Structure is read from the
+ * text with comments and the insides of strings blanked, so an import written in a comment or inside a string is not one; the specifier is read from the same offsets
+ * of the text with its strings kept. Every pattern is bounded (a clause stops at the next `import`, a brace list holds no brace), so the scan is linear.
+ */
 export function scanImports(source: string): ImportRef[] {
-  const text = stripComments(source);
+  const text = stripComments(source, true);
+  const kept = stripComments(source);
   const refs: ImportRef[] = [];
-  for (const m of text.matchAll(/\bimport\s+(?:type\s+)?([^'";()]+?)\s+from\s*['"]([^'"]+)['"]/g)) refs.push({ specifier: m[2] as string, names: clauseNames(m[1] ?? "") });
-  for (const m of text.matchAll(/\bimport\s*['"]([^'"]+)['"]/g)) refs.push({ specifier: m[1] as string, names: [] });
-  for (const m of text.matchAll(/\bexport\s*(?:type\s+)?(\*|\{[^}]*\})(?:\s*as\s+[A-Za-z_$][\w$]*)?\s*from\s*['"]([^'"]+)['"]/g)) {
-    refs.push({ specifier: m[2] as string, names: m[1] === "*" ? ["*"] : clauseNames(m[1] ?? "") });
+  // The specifier is a quoted string whose blanked insides are spaces; `index` of its group is where to read it from `kept`.
+  const specifierOf = (m: RegExpMatchArray, group: number): string | null => {
+    const at = m.indices?.[group];
+    if (at === undefined) return null;
+    const value = kept.slice(at[0], at[1]);
+    return value.includes("${") || value.includes("\n") ? null : value;
+  };
+  const re = (pattern: string): RegExp => new RegExp(pattern, "dg");
+  for (const m of text.matchAll(re("\\bimport(?![\\w$])((?:(?!\\bimport(?![\\w$]))[^'\"`;()])*?)(?<![\\w$])from(?![\\w$])\\s*(['\"])([ ]*)\\2"))) {
+    const specifier = specifierOf(m, 3);
+    if (specifier !== null) refs.push({ specifier, names: clauseNames(m[1] ?? "") });
   }
-  for (const m of text.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) refs.push({ specifier: m[1] as string, names: ["*"] });
-  for (const m of text.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+  for (const m of text.matchAll(re("\\bimport(?![\\w$])\\s*(['\"])([ ]*)\\1"))) {
+    const specifier = specifierOf(m, 2);
+    if (specifier !== null) refs.push({ specifier, names: [] });
+  }
+  for (const m of text.matchAll(re("\\bexport(?![\\w$])\\s*(?:type(?![\\w$])\\s*)?(\\*|\\{[^{}]*\\})(?:\\s*as\\s+[A-Za-z_$][\\w$]*)?\\s*from\\s*(['\"])([ ]*)\\2"))) {
+    const specifier = specifierOf(m, 3);
+    if (specifier !== null) refs.push({ specifier, names: m[1] === "*" ? ["*"] : clauseNames(m[1] ?? "") });
+  }
+  // `import("x")` and `import("x", { with: ... })`; a template without a substitution counts as a string.
+  for (const m of text.matchAll(re("\\bimport\\s*\\(\\s*(['\"`])([ \\n]*)\\1\\s*[,)]"))) {
+    const specifier = specifierOf(m, 2);
+    if (specifier !== null) refs.push({ specifier, names: ["*"] });
+  }
+  for (const m of text.matchAll(re("\\brequire\\s*\\(\\s*(['\"`])([ \\n]*)\\1\\s*\\)"))) {
+    const specifier = specifierOf(m, 2);
+    if (specifier === null) continue;
     const before = text.slice(Math.max(0, (m.index ?? 0) - 400), m.index ?? 0);
     const destructured = /(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+)?$/.exec(before);
     refs.push({
-      specifier: m[1] as string,
+      specifier,
       names: destructured === null ? ["*"] : (destructured[1] ?? "").split(",").map((e) => e.trim().replace(/\s*[:=].*$/, "")).filter((e) => e !== ""),
     });
   }
@@ -248,7 +274,8 @@ const BARE_EXTENSIONS: readonly string[] = [".js", ".mjs", ".cjs", ".ts", ".mts"
 /** The repo-relative path a relative import of `fromFile` refers to, found in `tree` (lower-case path to real path), or null (a package, a built-in, a missing file). */
 export function resolveRelativeImport(fromFile: string, specifier: string, tree: ReadonlyMap<string, string>): string | null {
   if (!specifier.startsWith(".")) return null;
-  const joined = posix.normalize(posix.join(posix.dirname(fromFile), specifier));
+  // A Windows separator in a relative specifier ('.\\a', '..\\x') is read as '/', and a trailing '/' names the folder's index.
+  const joined = posix.normalize(posix.join(posix.dirname(fromFile), specifier.replace(/\\/g, "/"))).replace(/\/+$/, "");
   if (joined.startsWith("../") || joined === "..") return null;
   const ext = posix.extname(joined).toLowerCase();
   const candidates = [joined, ...(SOURCE_SWAPS[ext] ?? []).map((e) => joined.slice(0, -ext.length) + e), ...BARE_EXTENSIONS.map((e) => joined + e), ...BARE_EXTENSIONS.map((e) => `${joined}/index${e}`)];
