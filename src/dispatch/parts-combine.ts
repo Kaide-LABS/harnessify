@@ -18,7 +18,7 @@ import { RunCancelledError } from "../domain/errors.ts";
 import { currentRunCancelled, runCancelScope, runProcess } from "../util/exec.ts";
 import { OSA_DIR_NAME } from "../util/paths.ts";
 import { workingTreeChanges, type WorkingTreeChanges } from "../verify/git.ts";
-import { isSharedFile, normaliseDeclaredPath, pathsOverlap } from "./part-split.ts";
+import { isSharedFile, normaliseDeclaredPath, overlapReason, overlappingPairs } from "./part-split.ts";
 import type { PartLetter } from "./parts-index.ts";
 import type { WorktreeEntry } from "./worktree-registry.ts";
 
@@ -105,19 +105,8 @@ function declaredProblem(parts: readonly CombinePart[]): string | null {
     const shared = part.declaredFiles.find(isSharedFile);
     if (shared !== undefined) return `Part ${part.letter} declares a shared file (${shared}), so the parts are not combined.`;
   }
-  for (let i = 0; i < parts.length; i++) {
-    for (let j = i + 1; j < parts.length; j++) {
-      const first = parts[i];
-      const second = parts[j];
-      if (first === undefined || second === undefined) continue;
-      for (const a of first.declaredFiles) {
-        for (const b of second.declaredFiles) {
-          if (pathsOverlap(a, b)) return `Parts ${first.letter} and ${second.letter} overlap on ${a} and ${b}, so the parts are not combined.`;
-        }
-      }
-    }
-  }
-  return null;
+  const overlaps = overlappingPairs(parts.map((part) => ({ letter: part.letter, files: part.declaredFiles })));
+  return overlaps.length > 0 ? overlapReason(overlaps, "so the parts are not combined") : null;
 }
 
 /** True when the changed file is one of the declared files, or sits under a declared folder. Compared case-insensitively, as part-split does. */

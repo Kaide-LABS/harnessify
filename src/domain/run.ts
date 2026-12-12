@@ -18,6 +18,8 @@ import type { FileRef, HandoffRecord } from "./relay.ts";
 import type { OsaError } from "./errors.ts";
 import type { TurnSession } from "./session.ts";
 import { isSafeRepoRelPath } from "../util/paths.ts";
+import { MAX_PARTS } from "./part-limits.ts";
+import { NoProgressWindow } from "./turn-limits.ts";
 
 /**
  * A repo-relative POSIX path, declared locally rather than imported from `./relay.ts`'s
@@ -87,6 +89,15 @@ export const TestScope = z.enum(["touched", "full"]);
 export type TestScope = z.infer<typeof TestScope>;
 
 /**
+ * How a code reviewer works (`agents.reviewer.style`). "adversarial" (the default) adds the adversarial review section to the reviewer prompt: assume the
+ * code is broken, demonstrate a defect with a script before reporting it, fix it with a regression test. "standard" is the reviewer prompt as it was before.
+ */
+export const ReviewerStyle = z.enum(["adversarial", "standard"]);
+export type ReviewerStyle = z.infer<typeof ReviewerStyle>;
+/** The style of a run that does not say. */
+export const DEFAULT_REVIEWER_STYLE: ReviewerStyle = "adversarial";
+
+/**
  * Operator-supplied run configuration. Phase 1 defines and validates it; Phase 3's dispatch loop
  * is its only consumer.
  */
@@ -119,10 +130,16 @@ const RunConfigShape = z.strictObject({
   next_phase_single_part: z.literal(true).optional(),
   /** The NEXT phase may be built in parallel parts, so the reviewer's next spec must declare `Files:` or that the parts are not independent. */
   next_phase_files_required: z.literal(true).optional(),
+  /** The NEXT phase may be written with up to this many parts (`build.parallel.maxParts`, only above 2). Absent = two parts. */
+  next_phase_max_parts: z.number().int().min(3).max(MAX_PARTS).optional(),
+  /** The NEXT phase's spec is also asked for parts of similar size (`build.parallel.similarSizedParts`). Absent = no size rule, as before. */
+  next_phase_balanced: z.literal(true).optional(),
   /** `build.testScope` as this phase started with it. Absent = "full": the builder and fix prompts are worded as before. */
   test_scope: TestScope.optional(),
   /** `build.reviewDuringSuite` as this phase started with it: the suite gate and the reviewer turn run at the same time. Absent or false = one after the other, as before. */
   review_during_suite: z.boolean().optional(),
+  /** `agents.reviewer.style`. Absent = {@link DEFAULT_REVIEWER_STYLE} ("adversarial"). */
+  reviewer_style: ReviewerStyle.optional(),
   /**
    * When `true`, the run plans builder turns only and no reviewer turn, in both full and light mode (`planTurnSequence`). Absent or `false` is
    * today's plan. The SW5 part runner sets it on every part (`src/dispatch/parts-run.ts`).
@@ -132,7 +149,7 @@ const RunConfigShape = z.strictObject({
    * The turn plan of ONE part of a phase built in parts: which part it is (0 = A) and whether it gets a second builder turn. Set by the SW5 part
    * runner only; valid only with `builder_only` and not on a light run (`planTurnSequence`).
    */
-  part_plan: z.strictObject({ letter_index: z.number().int().min(0).max(3), second_pass: SecondPass }).optional(),
+  part_plan: z.strictObject({ letter_index: z.number().int().min(0).max(MAX_PARTS - 1), second_pass: SecondPass }).optional(),
   /**
    * When `true`, the run plans the reviewer turn only: the combined review of SW5's parts (`src/dispatch/parts-review.ts`). It needs a combine
    * record (`RunDispatchDeps.combineSeed`). Absent or `false` is today's plan. Cannot be combined with `builder_only`.
@@ -142,6 +159,10 @@ const RunConfigShape = z.strictObject({
   turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
   /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
   turn_stall_ms: z.number().int().min(1000).max(7_200_000).optional(),
+  /** `providers.turnBusyChildMs`: 0 = off, absent = DEFAULT_TURN_BUSY_CHILD_MS (`src/domain/turn-limits.ts`). */
+  turn_busy_child_ms: NoProgressWindow.optional(),
+  /** `providers.turnChildChurnMs`: 0 = off, absent = DEFAULT_TURN_CHURN_CHILD_MS (`src/domain/turn-limits.ts`). */
+  turn_churn_child_ms: NoProgressWindow.optional(),
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   /** Which loopr phase this run dispatches (PHASE_3_SPEC.md §1.3). */
   phase: z.number().int().min(1),
@@ -327,6 +348,11 @@ export interface TurnRequest {
    * those commits were shown to belong to the turn or a person accepted them (`src/dispatch/cut-off-work.ts`). A ProviderAdapter must never read it.
    */
   readonly reconcileFrom?: string;
+  /**
+   * A reviewer turn of the adversarial style: a new, uncommitted file that looks like a throwaway script is moved under `.osa/` before Harnessify commits
+   * what the turn left (`src/dispatch/review-style.ts`). A ProviderAdapter must never read this field.
+   */
+  readonly setAsideScratch?: boolean;
 }
 
 /** The raw result of spawning a child process, before any provider-specific interpretation. */
@@ -366,13 +392,39 @@ export interface ProcessStop {
   readonly probeErrors: readonly string[];
   /** Set when the silence reached the stall window but no stall was declared because the process-table check could not run (so OSA could not tell whether a child was working); only the ceiling then stopped the turn. */
   readonly stallHeldBack?: true;
+  /** Set on a stall that was decided under the longer window for idle child processes: that window in ms. Absent when the plain stall window applied. */
+  readonly idleChildMs?: number;
   /** At most 3 remarks from the probes (for example that no provider session log was found); absent when there are none. */
   readonly notes?: readonly string[];
+  /** Set when a no-progress window ended the turn (`providers.turnBusyChildMs`, `providers.turnChildChurnMs`): child processes were the only sign of life for that long. `reason` is then `"stall"`. */
+  readonly noProgress?: NoProgressStop;
 }
-/** Build-turn monitoring parameters; the hard ceiling is TurnRequest.timeoutMs. */
+/**
+ * What a no-progress stop was: the child processes of the turn were the only sign of life (they used CPU, or kept starting and ending) while nothing
+ * else changed (no output, commit, file change or session-log growth) for a whole window.
+ */
+export interface NoProgressStop {
+  /** `"cpu"`: the children used CPU and nothing else happened ({@link NoProgressStop.setting} is `providers.turnBusyChildMs`). `"child_activity"`: they also started or ended commands, and still nothing else changed. */
+  readonly cause: "cpu" | "child_activity";
+  readonly setting: "providers.turnBusyChildMs" | "providers.turnChildChurnMs";
+  /** The window that ran out, in ms. */
+  readonly windowMs: number;
+  /** How long the turn had gone without the kind of progress this window counts, in ms. */
+  readonly sinceMs: number;
+  /** The last real progress (output, commit, file change, session-log growth); `null` = none since the turn started. */
+  readonly lastProgress: ActivityEvent | null;
+  /** The descendants of the provider the process table showed in its last snapshot (at most 10); they are killed with the turn's process group. */
+  readonly pids: readonly number[];
+}
+/**
+ * Build-turn monitoring parameters; the hard ceiling is TurnRequest.timeoutMs. The two no-progress windows are set only when the run's config sets
+ * them (0 = off); absent = the default of `src/domain/turn-limits.ts`.
+ */
 export interface TurnMonitor {
   readonly stallMs: number;
   readonly pollMs: number;
+  readonly busyChildMs?: number;
+  readonly churnChildMs?: number;
 }
 
 /** The result of interpreting a turn: either a valid handoff record, or a modelled failure. */

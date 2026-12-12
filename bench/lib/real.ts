@@ -40,9 +40,10 @@ export function renderEstimate(e: SpendEstimate): string {
 export function parseProviders(text: string): [ProviderId, ProviderId] {
   const ids = text.split(",").map((s) => s.trim());
   const valid = (s: string | undefined): s is ProviderId => (PROVIDER_IDS as readonly string[]).includes(s ?? "");
+  // One id means one provider on both seats (the engine allows it: one subscription can fill both). The swarm then needs `--seats 2` or more.
+  if (ids.length === 1 && valid(ids[0])) return [ids[0], ids[0]];
   const [a, b] = ids;
-  if (ids.length !== 2 || !valid(a) || !valid(b)) throw new Error(`--providers needs exactly two provider ids from: ${PROVIDER_IDS.join(", ")}`);
-  if (a === b) throw new Error("--providers needs two DIFFERENT providers: the swarm only runs when two different building providers each have a free slot");
+  if (ids.length !== 2 || !valid(a) || !valid(b)) throw new Error(`--providers needs one or two provider ids from: ${PROVIDER_IDS.join(", ")}`);
   return [a, b];
 }
 
@@ -60,6 +61,8 @@ export interface BenchLayers {
   readonly partReviewers?: boolean;
   /** Both variants: turns each provider may run at once (providers.pool maxConcurrent). Absent or 1 = no pool (one at a time). */
   readonly seats?: number;
+  /** One provider on both seats: the one model both seats run (providers.pool allows one model per provider). Names it in the pool and in the seat plan. */
+  readonly providerModel?: string;
 }
 
 export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
@@ -67,7 +70,13 @@ export const BUILD_ONLY: BenchLayers = { research: false, premortem: false };
 /** The osa.config.json of one run. Same for both variants except `build.parallel.enabled`. */
 export function realConfig(variant: Variant, providers: readonly [ProviderId, ProviderId], layers: BenchLayers = BUILD_ONLY): OsaConfig {
   return OsaConfig.parse({
-    providers: { pair: [...providers], ...((layers.seats ?? 1) > 1 ? { pool: providers.map((provider) => ({ provider, maxConcurrent: layers.seats })) } : {}) },
+    providers: {
+      pair: [...providers],
+      ...(layers.providerModel !== undefined && providers[0] === providers[1] ? { seatModels: [layers.providerModel, layers.providerModel] } : {}),
+      ...((layers.seats ?? 1) > 1
+        ? { pool: [...new Set(providers)].map((provider) => ({ provider, ...(layers.providerModel !== undefined && providers[0] === providers[1] ? { model: layers.providerModel } : {}), maxConcurrent: layers.seats })) }
+        : {}),
+    },
     research: { enabled: layers.research },
     premortem: { mode: layers.premortem ? "on" : "off" },
     agents: { application: false },

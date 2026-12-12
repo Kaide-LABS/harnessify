@@ -11,7 +11,7 @@
 
 import type { HandoffRecord } from "../domain/relay.ts";
 import { readHandoffRecord } from "../domain/relay.ts";
-import type { ProviderId, RunConfig } from "../domain/run.ts";
+import type { NoProgressStop, ProviderId, RunConfig } from "../domain/run.ts";
 import { combinePath } from "../util/paths.ts";
 import { revParse } from "../verify/git.ts";
 import { sealCombineSeed, type VerifiedCombineRecord } from "./combine-record.ts";
@@ -55,6 +55,8 @@ export interface CombinedReviewResult {
   readonly review: RunResult | null;
   /** Why the run did not pass, or null when it did. */
   readonly reason: string | null;
+  /** Set when a turn of the review was stopped by a no-progress window (see `RunResult.noProgress`). */
+  readonly noProgress?: NoProgressStop;
 }
 
 export async function runCombinedReview(input: CombinedReviewInput, deps: CombinedReviewDeps): Promise<CombinedReviewResult> {
@@ -106,5 +108,6 @@ export async function runCombinedReview(input: CombinedReviewInput, deps: Combin
     fixTurnUsed: result.turns.some((turn) => turn.archetype === "executor"),
     review: result.turns.some((turn) => turn.archetype === "reviewer") ? result : null,
     reason: result.ok ? null : result.problems.join(" "),
+    ...(result.noProgress !== undefined ? { noProgress: result.noProgress } : {}),
   };
 }

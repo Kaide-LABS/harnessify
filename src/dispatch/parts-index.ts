@@ -1,7 +1,7 @@
 // The index of the parts one OSA run builds at once: `.osa/runs/<osa-run-id>/parts.json` (SW5 build plan, step 1).
 //
 // A part is one builder working in its own worktree on one phase. Its name carries the phase (`p<phase>-<letter>`, e.g. `p1-a`), so a name is
-// unique across phases and passes the worktree registry's name rule. A phase has at most MAX_PARTS (four) parts, lettered A to D, and every
+// unique across phases and passes the worktree registry's name rule. A phase has at most MAX_PARTS (five) parts, lettered A to E, and every
 // part has its own phase run id.
 //
 // The file is written with `writeDurably` (temp file, fsync, rename), so a crash leaves the old file or the new one. One that exists but does
@@ -16,9 +16,9 @@ import { ProviderIdSchema, SecondPass } from "../domain/run.ts";
 import { partsIndexPath } from "../util/paths.ts";
 import { writeDurably } from "./turn-ledger.ts";
 
-export const MAX_PARTS = 4;
-export const PART_LETTERS = ["A", "B", "C", "D"] as const;
-export type PartLetter = (typeof PART_LETTERS)[number];
+import { MAX_PARTS, PART_LETTERS, type PartLetter } from "../domain/part-limits.ts";
+
+export { MAX_PARTS, PART_LETTERS, type PartLetter };
 
 export const PART_STATES = ["pending", "running", "built", "stopped", "failed"] as const;
 export type PartState = (typeof PART_STATES)[number];

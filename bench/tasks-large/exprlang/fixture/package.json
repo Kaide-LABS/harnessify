@@ -1,0 +1,6 @@
+{
+  "name": "bench-exprlang",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

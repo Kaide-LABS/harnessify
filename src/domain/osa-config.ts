@@ -3,9 +3,11 @@
 // is a loud error rather than a silently ignored setting. Pure: no I/O (see src/util/config-file.ts).
 
 import { z } from "zod";
-import { ProviderIdSchema, RolePinSchema, SecondPass, TestScope } from "./run.ts";
+import { DEFAULT_REVIEWER_STYLE, ProviderIdSchema, ReviewerStyle, RolePinSchema, SecondPass, TestScope } from "./run.ts";
 import type { ProviderId, RolePin } from "./run.ts";
 import { UsageError } from "./errors.ts";
+import { MAX_PARTS } from "./part-limits.ts";
+import { DEFAULT_TURN_BUSY_CHILD_MS, DEFAULT_TURN_CHURN_CHILD_MS, NoProgressWindow } from "./turn-limits.ts";
 
 /** Short aliases accepted in config (the directive writes `"codex"`), normalised to canonical ids. */
 const PROVIDER_ALIASES: Readonly<Record<string, ProviderId>> = {
@@ -189,6 +191,16 @@ const AgentsConfig = z.strictObject({
   applicationProvider: ProviderRefSchema.optional(),
   /** The model for the application agent. Absent = the model of the seat that provider holds (`providers.seatModels`), else that provider's default. */
   applicationModel: z.string().min(1).optional(),
+  /** The code reviewers of the build (the phase review, the combined review, each part's reviewer and the early review of a part). */
+  reviewer: z
+    .strictObject({
+      /**
+       * "adversarial" (default): the reviewer is told to assume the code is broken, to prove a defect with a script before reporting it, and (where it may
+       * edit) to fix it with a regression test; a reviewer that must not edit reports instead. "standard": the reviewer prompt as it was before this mode.
+       */
+      style: ReviewerStyle.default(DEFAULT_REVIEWER_STYLE),
+    })
+    .prefault({}),
 });
 
 const IndexConfig = z.strictObject({
@@ -333,6 +345,17 @@ const ProvidersConfig = z.strictObject({
   turnTimeoutMs: z.number().int().min(1000).max(7_200_000).default(7_200_000),
   /** Build-turn stall window: stopped after this long with no sign of life. */
   turnStallMs: z.number().int().min(1000).max(7_200_000).default(600_000),
+  /**
+   * No-progress window for child processes that only use CPU. A build turn whose only sign of life is its child processes using CPU, with no output,
+   * commit, file change or session-log growth for this long, is stopped (and its processes killed), long before the hard ceiling. Never shorter than
+   * `turnStallMs`. 0 switches it off: such a turn is then kept alive until the hard ceiling, as before this setting existed.
+   */
+  turnBusyChildMs: NoProgressWindow.default(DEFAULT_TURN_BUSY_CHILD_MS),
+  /**
+   * The same when the child processes also start and end commands, which do not restart this window (a loop that keeps launching short commands).
+   * Never shorter than `turnStallMs`. 0 switches it off.
+   */
+  turnChildChurnMs: NoProgressWindow.default(DEFAULT_TURN_CHURN_CHILD_MS),
   /** Timeout for intake / research / agent text calls. */
   textTimeoutMs: z.number().int().min(1000).max(7_200_000).default(900_000),
   /**
@@ -401,8 +424,11 @@ const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
 const BuildParallelConfig = z.strictObject({
   /** Off by default. In this version `true` only adds a warning: the build still runs sequentially. */
   enabled: z.boolean().default(false),
-  /** How many parts may run at once when parallel parts ship (integer 1 to 2 in this version). */
-  maxParts: z.number().int().min(1).max(2).default(2),
+  /**
+   * The most parts one phase may be split into and built at the same time (integer 1 to 5; default 2). The planner may use fewer and is told not to
+   * split work for its own sake. Parts beyond what `providers.pool` `maxConcurrent` lets run together wait for a free slot, and the run warns.
+   */
+  maxParts: z.number().int().min(1).max(MAX_PARTS).default(2),
   /**
    * Whether a part gets a second builder turn: "when-blocked" (only after a first turn that ended "blocked"), "never", or "always" (two turns per
    * part, as before). A part keeps the value it started with.
@@ -435,6 +461,43 @@ const BuildParallelConfig = z.strictObject({
    * next phase's artifact and hand-over record; it does not review. When any check fails, the model seam check runs as before. "model": always the model seam check.
    */
   seamCheck: z.enum(["deterministic", "model"]).optional(),
+  /**
+   * On unless set to false (absent = on). Only used with `partReviewers` and `seamCheck` "deterministic". When the cheap seam checks pass, the full suite on
+   * the merge runs BESIDE the narrowed turn that writes the next phase's spec, instead of before it, and its result is applied after the turn: a phase is
+   * never accepted without a pass for its final code, and a turn that changes anything but its own artifact makes the suite run again. When the suite fails,
+   * the one fix turn runs and the phase stops as not accepted in this run (the old order ran the model seam check and could pass in the same run). Not used
+   * when no approved test command is pinned. `false` = the suite runs first, as before.
+   */
+  tailOverlap: z.boolean().optional(),
+  /**
+   * "code" (absent = this). Only used when the seam checks were made in code and passed (`partReviewers` with `seamCheck` "deterministic"). Harnessify writes the
+   * hand-over record of the turn that follows from what it can prove (git history, the part records, the seam check results), and the last phase's
+   * `BUILD_COMPLETE.md`, in code: the last phase then runs no model turn. A phase that is not the last still runs a model turn, which is told what is already
+   * written and asked only for the next phase's spec. A fact the code cannot establish runs the model turn as it is today, and an event says so.
+   * "model": the turn writes its own hand-over record, as before.
+   */
+  handover: z.enum(["code", "model"]).optional(),
+  /**
+   * On unless set to false (absent = on). The spec author, and the reviewer that writes each next spec, are told to make the parts about the same size
+   * and how to judge it, without adding parts or splitting work for its own sake. `false` = no size rule in those prompts. Needs `enabled`.
+   */
+  similarSizedParts: z.boolean().optional(),
+  /**
+   * On unless set to false (absent = on). The parts' worktrees are created at the same time: only the registry updates are taken one at a time, not the
+   * whole `git worktree add`. `false` = one whole creation at a time, as before.
+   */
+  concurrentWorktrees: z.boolean().optional(),
+  /**
+   * On unless set to false (absent = on). With `installCommand` of an npm command (pnpm, yarn and bun run it in every part), the first part runs it; when it leaves exactly one new
+   * ignored folder, `node_modules`, that folder is copied into the other parts' worktrees instead of running the command again. Any other result, or any
+   * mismatch, runs the command in that worktree as before. `false` = every part runs the command.
+   */
+  sharedInstall: z.boolean().optional(),
+  /**
+   * Off by default (absent = off). A part's builder is told which lines of the spec it does not need (the other parts' sections; the shared sections, its
+   * own section and the contract stay) and may skip them. The spec file itself is not changed. Estimated to save under 1% of a builder turn's tokens.
+   */
+  partSpecFocus: z.boolean().optional(),
 });
 
 const BuildConfig = z.strictObject({

@@ -26,13 +26,17 @@ import { abortMerge, checkParts, combineParts, mergeInProgress, type CombineDeps
 import { repairPartRecord, missingFieldOf, type RepairPartRecordInput, type RepairPartRecordResult } from "../dispatch/part-record-repair.ts";
 import { commitCombine, copyPartRecords, neutralCommitProblem, restoreCombineSidecar, sealCombineSeed, writeCombineRecord, type CombineRecordPart } from "../dispatch/combine-record.ts";
 import type { PartDeclaration } from "../dispatch/part-split.ts";
+import { balanceReport, partSizeOf } from "../dispatch/part-balance.ts";
 import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
 import type { EarlyReviewOutcome } from "../dispatch/part-early-review.ts";
 import type { PartReviewOutcome } from "../dispatch/part-reviewer.ts";
 import type { SeamCheck } from "../dispatch/prompt.ts";
 import { runSeamChecks, type SeamChecksOutcome } from "../dispatch/seam-check.ts";
 import { turnPlanProblem } from "../dispatch/parts-run.ts";
+import { gatherHandoverFacts, type CodeTurnHooks, type HandoverFacts } from "../dispatch/handover.ts";
+import { nextPhaseSpecPath } from "../dispatch/artifacts.ts";
 import { runParts, type PartsRunPart, type PartsRunResult } from "../dispatch/parts-swarm.ts";
+import { noProgressEventData, noProgressNote } from "../dispatch/no-progress.ts";
 import { runCombinedReview } from "../dispatch/parts-review.ts";
 import type { RunDispatchDeps, RunResult, TurnAttemptSummary } from "../dispatch/run-loop.ts";
 import { readTurnLedger, writeDurably } from "../dispatch/turn-ledger.ts";
@@ -64,6 +68,24 @@ export interface ParallelPhaseInput {
   readonly partReviewers?: boolean;
   /** `build.parallel.seamCheck`. Absent = "deterministic". Only used when every part had its own completed reviewer. */
   readonly seamCheck?: "deterministic" | "model";
+  /**
+   * `build.parallel.tailOverlap`. Absent = on. After a deterministic seam check whose cheap checks passed, the suite on the merge runs beside the narrowed
+   * turn instead of before it (see `RunDispatchDeps.tailOverlap`). Only when the suite gate says it would run the suite (`willRun`). `false` = the suite
+   * runs first, as before.
+   */
+  readonly tailOverlap?: boolean;
+  /**
+   * `build.parallel.handover`. Absent = "code". After a deterministic seam check whose checks passed, Harnessify writes the hand-over record of the turn that
+   * follows from the facts it can prove (and, in the last phase, `BUILD_COMPLETE.md` too, with no model turn); any other phase's turn is asked for the next
+   * spec only. A fact it cannot establish runs the turn as it is today, with an event. "model" = the turn writes its own record, as before.
+   */
+  readonly handover?: "code" | "model";
+  /** `build.parallel.concurrentWorktrees`. Absent = on; the pipeline sets it from the config. `false` = one whole worktree creation at a time. */
+  readonly concurrentWorktrees?: boolean;
+  /** `build.parallel.sharedInstall`. Absent = on. With `installCommand` of a Node package manager, one install is copied to the other parts. */
+  readonly sharedInstall?: boolean;
+  /** `build.parallel.partSpecFocus`. Absent = off. */
+  readonly partSpecFocus?: boolean;
   /** Dispatch deps for part turns. The parts runner sets the suite gate, scheduler, cap, fallback and label itself. */
   readonly partDeps: Omit<RunDispatchDeps, "suiteGate" | "scheduler" | "maxRunTokens" | "fallback" | "partLabel">;
   /** Dispatch deps for the combined review, with the phase's suite gate. */
@@ -94,6 +116,8 @@ export interface ParallelPhaseDeps {
   readonly afterCommit?: () => void | Promise<void>;
   /** Tests only: runs once the combine record is sealed and before the review attempt is started. */
   readonly afterSeal?: () => void | Promise<void>;
+  /** Tests only: hooks inside the turn Harnessify does itself in the last phase (a kill before or after its commit). */
+  readonly handoverHooks?: CodeTurnHooks;
 }
 
 const ReviewAttempts = z.strictObject({
@@ -317,6 +341,9 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
       ...(input.secondPass !== undefined ? { secondPass: input.secondPass } : {}),
       ...(input.overlapReview === true ? { overlapReview: true } : {}),
       ...(input.partReviewers === true ? { partReviewers: true } : {}),
+      ...(input.concurrentWorktrees !== false ? { concurrentWorktrees: true } : {}),
+      ...(input.sharedInstall !== false ? { sharedInstall: true } : {}),
+      ...(input.partSpecFocus === true ? { partSpecFocus: true } : {}),
     },
     {
       limits: input.limits,
@@ -326,6 +353,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
       events: input.events,
     },
   );
+  const partsEndedAt = Date.now();
   const partTurns = built.parts.flatMap((p) => p.runResult?.turns ?? []);
   const partWarnings = built.parts.flatMap((p) => p.runResult?.warnings ?? []);
   const states: Record<string, string> = {};
@@ -337,6 +365,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
     ...(built.earlyReviews !== undefined ? { early_reviews: built.earlyReviews.map((e) => ({ part: e.part, state: e.kind === "skipped" ? "skipped" : e.complete ? "complete" : "incomplete" })), early_review_overlap_estimate_ms: built.earlyOverlapMs ?? 0 } : {}),
     ...(built.partReviews !== undefined ? { part_reviews: built.partReviews.map((r) => ({ part: r.part, state: r.kind === "skipped" ? "skipped" : r.complete ? "complete" : "incomplete", ...(r.kind === "done" ? { fixed: r.fixed.length } : {}) })) } : {}),
   });
+  await emitPartsBalance(input, built, baseSha);
   if (built.halted) {
     const cancelled = signal?.aborted === true;
     const reason = `Phase ${String(phase)} was built in parts and not every part finished, so the build stopped with every part kept and nothing combined. ${built.reason ?? ""}${built.resumable ? " The unfinished part resumes from its own record when the build is carried on." : ""}`;
@@ -344,11 +373,14 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   }
 
   let record: HandoffRecord;
+  let combineMs: number | null = null;
   if (stored !== null) {
     record = stored;
   } else {
     const registry = (await readWorktreeRegistry(input.repoDir, input.osaRunId))?.entries ?? [];
+    const combineStartedAt = Date.now();
     const combined = await combineAndRecord(input, built, baseSha, ids, registry, deps);
+    combineMs = Date.now() - combineStartedAt;
     if ("stop" in combined) {
       await input.events.emit("combine_stopped", { phase, reason: combined.stop });
       return stop(combined.stop, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
@@ -366,60 +398,184 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   }
   await deps.afterSeal?.();
 
-  const attempt = await startReviewAttempt(input, record);
-  if ("refused" in attempt) return stop(attempt.refused, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
-  const earlyNote = combinedReviewNoteFor(built.earlyReviews ?? []);
-  const perPart = built.partReviews !== undefined ? partReviewersReviewFor(built.partReviews, ids) : null;
-  let seamCheck = perPart?.seamCheck;
-  if (seamCheck !== undefined && input.seamCheck !== "model") {
-    const checked = await deterministicSeamChecks(input, built, baseSha, ids, record.repo.head_after, attempt.runId);
-    await input.events.emit("seam_check_deterministic", {
-      phase,
-      ok: checked.ok,
-      failed: checked.failed,
-      // A pass runs no review: the one model turn that follows only writes the next phase's artifact and the hand-over record. A failure runs the model seam check.
-      model_turn: checked.ok ? "narrow" : "seam_check",
-      total_ms: checked.checks.reduce((sum, c) => sum + c.ms, 0),
-      checks: checked.checks.map((c) => ({ name: c.name, result: c.result, ms: c.ms, detail: c.detail })),
-    });
-    if (checked.ok) seamCheck = { ...seamCheck, verified: checked.checks.map((c) => `${c.name}: ${c.result} - ${c.detail}`) };
-  }
-  if (seamCheck !== undefined && seamCheck.verified === undefined) await input.events.emit("seam_check_started", { phase, parts: ids.map((p) => p.letter) });
-  const reviewDeps =
-    perPart !== null
-      ? { ...input.review.dispatchDeps, combinedReviewNote: perPart.note, ...(seamCheck !== undefined ? { seamCheck } : {}) }
-      : earlyNote === null
-        ? input.review.dispatchDeps
-        : { ...input.review.dispatchDeps, combinedReviewNote: earlyNote };
-  const extraWriterProviders = await partWriterProviders(input.osaRunId, built, ids, partTurns);
-  let review: Awaited<ReturnType<typeof runCombinedReview>>;
-  try {
-    review = await (deps.runCombinedReviewFn ?? runCombinedReview)(
-      { config: { ...input.runConfig, run_id: attempt.runId }, osaRunId: input.osaRunId, baseSha, mergeSha: record.repo.head_after, extraWriterProviders, attemptRunIds: attempt.runIds },
-      { suiteGate: input.review.suiteGate, dispatchDeps: reviewDeps },
-    );
-  } catch (error) {
-    // A build outcome is a result, never a throw: the attempt is marked failed, the merge and every part are kept, and the build halts.
-    const why = error instanceof Error ? error.message : String(error);
-    let settleNote = "";
-    try {
-      await settleReviewAttempt(input, attempt.runId, "failed");
-    } catch (settleError) {
-      settleNote = ` The attempt could not be marked failed: ${settleError instanceof Error ? settleError.message : String(settleError)}`;
+  // A review that was stopped because its children were the only sign of life for a whole window (`providers.turnBusyChildMs`) gets ONE more attempt: a fresh
+  // attempt of its own (`startReviewAttempt`, the one a carry-on would start), told why the last one was stopped. It is refused, and the run stops as it did
+  // before, when the stopped turn committed (main is no longer the merge). The earlier attempts' turns and warnings stay in the result.
+  let retryNote: string | null = null;
+  let earlierStop: string | null = null;
+  const earlierTurns: TurnAttemptSummary[] = [];
+  const earlierWarnings: string[] = [];
+  for (let tries = 0; ; tries += 1) {
+    const attempt = await startReviewAttempt(input, record);
+    if ("refused" in attempt) {
+      const why = earlierStop === null ? attempt.refused : `${earlierStop} The review was not run again: ${attempt.refused}`;
+      return stop(why, haltCode(ExitCode.RUN_HALTED), [...partTurns, ...earlierTurns], [...partWarnings, ...earlierWarnings]);
     }
-    return stop(`The combined review of phase ${String(phase)} stopped with an error (${why}), so the build stopped with the merge and every part kept.${settleNote}`, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
+    const earlyNote = combinedReviewNoteFor(built.earlyReviews ?? []);
+    const perPart = built.partReviews !== undefined ? partReviewersReviewFor(built.partReviews, ids) : null;
+    let seamCheck = perPart?.seamCheck;
+    // `build.parallel.tailOverlap`: the suite is left for the narrowed turn's side, only when it would really run (an approved test command is pinned).
+    const overlapSuite = input.tailOverlap !== false && input.review.suiteGate.willRun?.() === true;
+    let overlapped = false;
+    const seamStartedAt = Date.now();
+    let seamCheapMs: number | null = null;
+    if (seamCheck !== undefined && input.seamCheck !== "model") {
+      const checked = await deterministicSeamChecks(input, built, baseSha, ids, record.repo.head_after, attempt.runId, overlapSuite);
+      seamCheapMs = Date.now() - seamStartedAt;
+      overlapped = checked.ok && overlapSuite;
+      await input.events.emit("seam_check_deterministic", {
+        phase,
+        ok: checked.ok,
+        failed: checked.failed,
+        // A pass runs no review: the one model turn that follows only writes the next phase's artifact and the hand-over record. A failure runs the model seam check.
+        model_turn: checked.ok ? "narrow" : "seam_check",
+        total_ms: checked.checks.reduce((sum, c) => sum + c.ms, 0),
+        ...(overlapSuite ? { suite_deferred: checked.ok } : {}),
+        checks: checked.checks.map((c) => ({ name: c.name, result: c.result, ms: c.ms, detail: c.detail })),
+      });
+      if (checked.ok) {
+        // With the suite deferred its line is not "passed": the turn is told the suite runs beside it (`suiteDeferred`), not that it already passed.
+        const lines = checked.checks.filter((c) => !(overlapped && c.name === "suite")).map((c) => `${c.name}: ${c.result} - ${c.detail}`);
+        seamCheck = { ...seamCheck, verified: lines, ...(overlapped ? { suiteDeferred: true } : {}) };
+      }
+    }
+    if (seamCheck !== undefined && seamCheck.verified === undefined) await input.events.emit("seam_check_started", { phase, parts: ids.map((p) => p.letter) });
+
+    // `build.parallel.handover`: after a seam check made in code, the turn that follows only writes the next artifact and the hand-over record. Harnessify
+    // establishes the facts of the record now, before the turn; a fact it cannot establish leaves the turn as it was (and the event says why).
+    const handoverSetting = input.handover ?? "code";
+    const handoverApplies = seamCheck?.verified !== undefined;
+    let handoverFacts: HandoverFacts | null = null;
+    let handoverFactsMs: number | null = null;
+    let handoverFallback: string | null = null;
+    let handoverTurn: Readonly<Record<string, unknown>> | null = null;
+    if (handoverApplies && handoverSetting === "code") {
+      const factsStartedAt = Date.now();
+      const gathered = await gatherHandoverFacts({
+        repoDir: input.repoDir,
+        osaRunId: input.osaRunId,
+        phase,
+        isFinalPhase: input.runConfig.is_final_phase,
+        artifactPath: nextPhaseSpecPath(input.runConfig.spec_path, phase, input.runConfig.is_final_phase),
+        specPath: input.runConfig.spec_path,
+        babyPrdPath: input.runConfig.baby_prd_path,
+        contextPath: input.runConfig.context_path,
+        combine: record,
+        parts: input.parts.map((declared) => {
+          const outcome = built.parts.find((p) => p.letter === declared.letter);
+          return {
+            letter: declared.letter,
+            files: declared.files,
+            worktreePath: outcome?.worktreePath ?? null,
+            phaseRunId: ids.find((p) => p.letter === declared.letter)?.phaseRunId ?? "",
+            builders: (outcome?.runResult?.turns ?? []).filter((t) => t.archetype === "executor").map((t) => t.provider),
+          };
+        }),
+        partReviews: built.partReviews ?? [],
+        seam: { verified: seamCheck?.verified ?? [], suiteDeferred: overlapped },
+      });
+      handoverFactsMs = Date.now() - factsStartedAt;
+      if (gathered.ok) {
+        handoverFacts = gathered.facts;
+        await input.events.emit("handover_facts", {
+          phase,
+          facts_ms: handoverFactsMs,
+          mode: input.runConfig.is_final_phase ? "code" : "record",
+          parts: gathered.facts.parts.length,
+          commits: gathered.facts.commitCount,
+          files: gathered.facts.changed.length,
+          model_turn: !input.runConfig.is_final_phase,
+        });
+      } else {
+        handoverFallback = gathered.reason;
+        await input.events.emit("handover_fallback", { phase, stage: "facts", facts_ms: handoverFactsMs, reason: gathered.reason });
+      }
+    }
+    const onHandover = async (event: "handover_fallback" | "handover_turn", data: Readonly<Record<string, unknown>>): Promise<void> => {
+      if (event === "handover_turn") handoverTurn = data;
+      else handoverFallback = typeof data["reason"] === "string" ? data["reason"] : "the code-made turn could not be done";
+      await input.events.emit(event, data);
+    };
+
+    const baseReviewDeps =
+      perPart !== null
+        ? { ...input.review.dispatchDeps, combinedReviewNote: perPart.note, ...(seamCheck !== undefined ? { seamCheck } : {}), ...(overlapped ? { tailOverlap: true } : {}) }
+        : earlyNote === null
+          ? input.review.dispatchDeps
+          : { ...input.review.dispatchDeps, combinedReviewNote: earlyNote };
+    const reviewDeps = handoverApplies
+      ? { ...baseReviewDeps, ...(retryNote !== null ? { turnNote: retryNote } : {}), onHandover, ...(handoverFacts !== null ? { handover: { facts: handoverFacts } } : {}), ...(deps.handoverHooks !== undefined ? { handoverHooks: deps.handoverHooks } : {}) }
+      : { ...baseReviewDeps, ...(retryNote !== null ? { turnNote: retryNote } : {}) };
+    const extraWriterProviders = await partWriterProviders(input.osaRunId, built, ids, partTurns);
+    let review: Awaited<ReturnType<typeof runCombinedReview>>;
+    const reviewStartedAt = Date.now();
+    try {
+      review = await (deps.runCombinedReviewFn ?? runCombinedReview)(
+        { config: { ...input.runConfig, run_id: attempt.runId }, osaRunId: input.osaRunId, baseSha, mergeSha: record.repo.head_after, extraWriterProviders, attemptRunIds: attempt.runIds },
+        { suiteGate: input.review.suiteGate, dispatchDeps: reviewDeps },
+      );
+    } catch (error) {
+      // A build outcome is a result, never a throw: the attempt is marked failed, the merge and every part are kept, and the build halts.
+      const why = error instanceof Error ? error.message : String(error);
+      let settleNote = "";
+      try {
+        await settleReviewAttempt(input, attempt.runId, "failed");
+      } catch (settleError) {
+        settleNote = ` The attempt could not be marked failed: ${settleError instanceof Error ? settleError.message : String(settleError)}`;
+      }
+      return stop(`The combined review of phase ${String(phase)} stopped with an error (${why}), so the build stopped with the merge and every part kept.${settleNote}`, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
+    }
+    const reviewEndedAt = Date.now();
+    await settleReviewAttempt(input, attempt.runId, review.ok ? "passed" : "failed");
+    if (!review.ok && review.noProgress !== undefined && tries === 0 && !currentRunCancelled()) {
+      earlierStop = review.reason ?? "The combined review did not pass.";
+      retryNote = noProgressNote(review.noProgress);
+      earlierTurns.push(...(review.review?.turns ?? []));
+      earlierWarnings.push(...(review.review?.warnings ?? []));
+      await input.events.emit("combined_review_retried", { phase, reason: earlierStop, ...noProgressEventData(review.noProgress) });
+      continue;
+    }
+    // The tail after the last part ended, split by stage, for a benchmark. `parts_end_to_review_end_ms` is the number the tail changes are meant to shorten.
+    await input.events.emit("parallel_tail", {
+      phase,
+      overlap: overlapped,
+      combine_ms: combineMs,
+      seam_cheap_ms: seamCheapMs,
+      review_ms: reviewEndedAt - reviewStartedAt,
+      parts_end_to_review_end_ms: reviewEndedAt - partsEndedAt,
+      last_part: lastPartOf(built),
+      ok: review.ok,
+    });
+    // What the hand-over turn was: one line for a benchmark. `code_ms` is the time spent in the code path (the facts, and the whole turn when it was done
+    // in code); `model_turn` and `turn_ms` say whether a provider was called and for how long; `prompt_chars` is the length of what it was sent.
+    if (handoverApplies) {
+      const turn = handoverTurn as Readonly<Record<string, unknown>> | null;
+      const turnMs = typeof turn?.["turn_ms"] === "number" ? turn["turn_ms"] : null;
+      await input.events.emit("handover_done", {
+        phase,
+        setting: handoverSetting,
+        final_phase: input.runConfig.is_final_phase,
+        kind: turn?.["kind"] ?? null,
+        model_turn: turn?.["model_turn"] ?? null,
+        turn_ms: turnMs,
+        prompt_chars: turn?.["prompt_chars"] ?? null,
+        facts_ms: handoverFactsMs,
+        code_ms: (handoverFactsMs ?? 0) + (turn?.["kind"] === "code" && turnMs !== null ? turnMs : 0),
+        fallback: handoverFallback,
+        ok: review.ok,
+      });
+    }
+    if (review.ok && review.review !== null) deps.onCombined?.(combineBaseOf(record), attempt.runId);
+    await input.events.emit("combined_review_done", { phase, ok: review.ok, fixTurnUsed: review.fixTurnUsed });
+    const turns = [...partTurns, ...earlierTurns, ...(review.review?.turns ?? [])];
+    const warnings = [...partWarnings, ...earlierWarnings, ...(review.review?.warnings ?? [])];
+    if (review.ok && review.review !== null) return { ...review.review, turns, warnings };
+    return stop(review.reason ?? "The combined review did not pass.", haltCode(review.review?.exitCode ?? ExitCode.RUN_HALTED), turns, warnings);
   }
-  await settleReviewAttempt(input, attempt.runId, review.ok ? "passed" : "failed");
-  if (review.ok && review.review !== null) deps.onCombined?.(combineBaseOf(record), attempt.runId);
-  await input.events.emit("combined_review_done", { phase, ok: review.ok, fixTurnUsed: review.fixTurnUsed });
-  const turns = [...partTurns, ...(review.review?.turns ?? [])];
-  const warnings = [...partWarnings, ...(review.review?.warnings ?? [])];
-  if (review.ok && review.review !== null) return { ...review.review, turns, warnings };
-  return stop(review.reason ?? "The combined review did not pass.", haltCode(review.review?.exitCode ?? ExitCode.RUN_HALTED), turns, warnings);
 }
 
 /** The deterministic seam checks of a phase whose every part had a completed reviewer (see `src/dispatch/seam-check.ts`). Runs no model. */
-async function deterministicSeamChecks(input: ParallelPhaseInput, built: PartsRunResult, baseSha: string, ids: readonly PartsRunPart[], mergeSha: string, reviewRunId: string): Promise<SeamChecksOutcome> {
+async function deterministicSeamChecks(input: ParallelPhaseInput, built: PartsRunResult, baseSha: string, ids: readonly PartsRunPart[], mergeSha: string, reviewRunId: string, deferSuite: boolean): Promise<SeamChecksOutcome> {
   const phase = input.runConfig.phase;
   const parts: CombinePart[] = [];
   for (const declared of input.parts) {
@@ -438,7 +594,38 @@ async function deterministicSeamChecks(input: ParallelPhaseInput, built: PartsRu
     combine: { repoDir: input.repoDir, baseSha, parts, registry },
     partReviews: built.partReviews ?? [],
     verifySuite: () => input.review.suiteGate.verify({ phase, phaseRunId: reviewRunId, point: "before_review" }),
+    ...(deferSuite ? { deferSuite: true } : {}),
   });
+}
+
+/** The part whose builder ended last (the one the tail waited for), or null when no part reports its timing. */
+function lastPartOf(built: PartsRunResult): string | null {
+  const ended = built.parts.flatMap((p) => (p.endedAt === undefined ? [] : [{ name: p.name, at: p.endedAt }]));
+  return ended.length === 0 ? null : (ended.reduce((a, b) => (b.at >= a.at ? b : a)).name);
+}
+
+/** Records how even the parts were: lines changed on each part's branch from the base, and each part's wall, setup and reviewer time. Never fails the phase. */
+async function emitPartsBalance(input: ParallelPhaseInput, built: PartsRunResult, baseSha: string): Promise<void> {
+  try {
+    const rows = await Promise.all(
+      built.parts.map(async (p) => {
+        const review = built.partReviews?.find((r) => r.letter === p.letter);
+        return {
+          part: p.name,
+          state: p.state,
+          size: p.branch !== null && p.state === "built" ? await partSizeOf(input.repoDir, baseSha, p.branch) : null,
+          startedAt: p.startedAt ?? null,
+          endedAt: p.endedAt ?? null,
+          builderStartedAt: p.builderStartedAt ?? null,
+          reviewMs: review?.kind === "done" ? Math.max(0, review.endedAt - review.startedAt) : null,
+        };
+      }),
+    );
+    const report = balanceReport(rows);
+    await input.events.emit("parts_balance", { phase: input.runConfig.phase, ...report });
+  } catch {
+    // The record is a measurement: failing to take it never changes the build.
+  }
 }
 
 /**

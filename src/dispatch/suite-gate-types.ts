@@ -48,4 +48,9 @@ export interface PhaseSuiteGate {
   verify(input: SuiteGateInput): Promise<SuiteVerdict>;
   /** True when two commits hold the same code (see `sameCodeState` in `src/osa/suite-gate.ts`). Used by `build.reviewDuringSuite` to tell whether a suite result still applies after the review. Absent: only equal commits count. */
   sameCodeState?(a: string, b: string): Promise<boolean>;
+  /**
+   * True when `verify` would run the suite (an approved test command is pinned) rather than answer "unverified". `build.parallel.tailOverlap` starts
+   * the suite beside a turn only when this is true, so a phase with no runnable suite keeps its old order. Absent: not known, so no overlap.
+   */
+  willRun?(): boolean;
 }

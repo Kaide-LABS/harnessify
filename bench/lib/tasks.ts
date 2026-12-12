@@ -14,6 +14,8 @@ const TaskFile = z.strictObject({
 
 export const BENCH_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const TASKS_DIR = join(BENCH_DIR, "tasks");
+/** Larger tasks. They are never part of the default run; `--tasks <id>` finds them here when the id is not in TASKS_DIR. */
+export const LARGE_TASKS_DIR = join(BENCH_DIR, "tasks-large");
 /** The task the proof run uses: the smallest by its estimated sequential tokens (ties by id). */
 export function smallestTask(tasks: readonly TaskDef[]): TaskDef {
   const sorted = [...tasks].sort((a, b) => a.estimate.sequentialTokens - b.estimate.sequentialTokens || a.id.localeCompare(b.id));

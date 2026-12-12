@@ -257,13 +257,41 @@ export function sessionLogTargets(input: ActivityProbeInput): readonly WatchTarg
   }
 }
 
+/** Child CPU at or above this share of one core, over the time it was measured, is progress. A test run, a build or an install is well above it. */
+export const CHILD_CPU_SHARE = 0.05;
+/** The least CPU, in ms, that counts as progress: `ps` reports whole seconds, so less than that cannot be told from rounding. */
+export const CHILD_CPU_MIN_MS = 1000;
 /**
- * Running descendants of the provider process: a silent long command (a test suite) is work, not a stall. Through the `cmd.exe` shim the
- * provider is itself a child of `cmd.exe`, so only depth 2 and below counts there. The PIDs seen in the latest snapshot are remembered so
- * the stop can kill any that outlive the tree kill.
+ * The CPU share is measured over about this much time (the latest rounds), not since the last progress: a child that sat idle for 25 minutes and then
+ * works at 20% of a core would otherwise be judged against all 25 minutes and stay "idle" until the stall window had run out on it.
  */
-export function processTreeProbe(list: typeof listProcessTable = listProcessTable): ActivityProbe {
+export const CHILD_CPU_WINDOW_MS = 120_000;
+
+function pidList(pids: readonly number[]): string {
+  return pids.slice(0, MAX_LISTED_PIDS).map(String).join(", ");
+}
+
+/**
+ * Running descendants of the provider process. A long silent command (a test suite, a build, an install) is work, but a child that is merely
+ * still there is not: a test watcher, a dev server or an open prompt left running by the agent stays for hours and used to keep the turn alive
+ * until the hard ceiling. A round counts as a sign of life only when it shows progress:
+ *   - a descendant that was not there in the previous round (a command was started), or any descendant has just ended (a command finished), or
+ *   - the descendants together used at least {@link CHILD_CPU_SHARE} of one core over the last {@link CHILD_CPU_WINDOW_MS} (or since the last progress, if that is
+ *     shorter), and at least
+ *     {@link CHILD_CPU_MIN_MS} ms of CPU (an idle watcher polling now and then stays below it).
+ * Every `busy` answer is marked `childOnly` (`cpu`, or `churn` when a command started or ended): children are evidence that something is still running, not
+ * that it gets anywhere, so the watchdog bounds how long they alone may keep a turn alive (`providers.turnBusyChildMs`, `providers.turnChildChurnMs`).
+ * Children with neither are reported `idle`: no sign of life, and the watchdog then waits a longer stall window (see `idleChildMs`) before it
+ * stops the turn. When the process table gives no CPU figure at all (an unsupported platform), nothing can be told, so the children are reported
+ * busy as before and only the ceiling bounds them. Through the `cmd.exe` shim the provider is itself a child of `cmd.exe`, so only depth 2 and
+ * below counts there. The PIDs seen in the latest snapshot are remembered so the stop can kill any that outlive the tree kill.
+ */
+export function processTreeProbe(list: typeof listProcessTable = listProcessTable, now: () => number = Date.now): ActivityProbe {
   let tracked: readonly number[] = [];
+  let seen = new Set<number>();
+  // CPU samples of the latest rounds since the last progress, oldest first; the first one is the reference of the CPU share (see CHILD_CPU_WINDOW_MS).
+  let history: { readonly at: number; readonly cpu: ReadonlyMap<number, number> }[] = [];
+  let idleNote: string | null = null;
   return trustTrackedPids({
     kind: "child_process",
     async sample(ctx): Promise<ProbeSample> {
@@ -273,11 +301,50 @@ export function processTreeProbe(list: typeof listProcessTable = listProcessTabl
       const all = descendantsOf(ctx.pid, snap.rows, 1);
       tracked = all.map((d) => d.pid).filter((pid) => pid !== process.pid);
       const working = all.filter((d) => d.depth >= (ctx.viaCmdShim ? 2 : 1));
-      if (working.length === 0) return null;
-      const pids = working.slice(0, MAX_LISTED_PIDS).map((d) => String(d.pid)).join(", ");
-      return { busy: true, detail: `${String(working.length)} running child process(es) (pids ${pids})` };
+      if (working.length === 0) {
+        // A command that was running has finished: that is progress too. Without it, a child that waited longer than the stall window would get the
+        // turn stopped in the round right after it ended, before the provider has had a chance to react to it.
+        const ended = seen.size;
+        seen = new Set();
+        history = [];
+        idleNote = null;
+        return ended > 0 ? { busy: true, detail: `${String(ended)} child process(es) ended`, childOnly: "churn" } : null;
+      }
+      const cpuOf = new Map(snap.rows.flatMap((r) => (r.cpuMs === undefined ? [] : [[r.pid, r.cpuMs] as const])));
+      const at = now();
+      const pids = working.map((d) => d.pid);
+      const started = pids.filter((pid) => !seen.has(pid));
+      // A command that finished while others keep running is progress too, whatever the others do.
+      const finished = [...seen].filter((pid) => !pids.includes(pid));
+      seen = new Set(pids);
+      const cpu = new Map(pids.flatMap((pid) => (cpuOf.has(pid) ? [[pid, cpuOf.get(pid) as number] as const] : [])));
+      const count = `${String(working.length)} running child process(es) (pids ${pidList(pids)})`;
+      if (cpu.size === 0) {
+        // No CPU figure for any child: cannot tell working from idle, so keep the earlier rule (busy while children exist).
+        idleNote = null;
+        // Left unmarked, as before: on a platform with no CPU figures nothing can tell work from waiting, so only the hard ceiling bounds these children.
+        return { busy: true, detail: count };
+      }
+      const progress = (): { busy: true; detail: string; childOnly: "cpu" | "churn" } => {
+        history = [{ at, cpu }];
+        idleNote = null;
+        const changes = [...(started.length > 0 ? [`${String(started.length)} new child process(es) started`] : []), ...(finished.length > 0 ? [`${String(finished.length)} child process(es) ended`] : [])];
+        // A command that started or ended is one kind of progress, CPU alone another: the watchdog bounds each by its own window (see `busyChildMs`).
+        return { busy: true, detail: changes.length > 0 ? `${changes.join("; ")}; ${count}` : `${count}, using CPU`, childOnly: changes.length > 0 ? "churn" : "cpu" };
+      };
+      if (started.length > 0 || finished.length > 0 || history.length === 0) return progress();
+      history.push({ at, cpu });
+      while (history.length > 2 && (history[1] as { at: number }).at <= at - CHILD_CPU_WINDOW_MS) history.shift();
+      const baseline = history[0] as { readonly at: number; readonly cpu: ReadonlyMap<number, number> };
+      let gained = 0;
+      for (const [pid, ms] of cpu) gained += Math.max(0, ms - (baseline.cpu.get(pid) ?? ms));
+      const elapsed = Math.max(1, at - baseline.at);
+      if (gained >= CHILD_CPU_MIN_MS && gained >= CHILD_CPU_SHARE * elapsed) return progress();
+      idleNote = `${count} were running, and in the last ${String(Math.round(elapsed / 1000))}s used ${String(Math.round(gained / 100) / 10)}s of CPU and started nothing new, so they were not counted as work (a test watcher, dev server or open prompt looks like this)`;
+      return { idle: true, detail: idleNote };
     },
     trackedPids: () => tracked,
+    summary: () => idleNote,
   });
 }
 

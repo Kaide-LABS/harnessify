@@ -1,12 +1,14 @@
 // Runs the benchmark: for each task and repeat, the sequential build and then the swarm build (interleaved so machine load spreads over both),
 // reads each run's record, evaluates the result, and returns the rows.
 
-import { mkdtemp, readdir, readFile, rm, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderId } from "../../src/domain/run.ts";
 import { compareRuns, renderComparison } from "./compare.ts";
-import type { Comparison } from "./compare.ts";
+import type { Comparison, Progress } from "./compare.ts";
+import { isPartial } from "./compare.ts";
+import { planKeys, runKey } from "./results.ts";
 import { runAcceptance, runRepoTests } from "./evaluate.ts";
 import { fakeBuild } from "./fake.ts";
 import type { FakeProfile } from "./fake.ts";
@@ -27,6 +29,12 @@ export interface BenchOptions {
   /** Real mode only: stages around the build that stay on. Default: none (build layer only). */
   readonly layers?: BenchLayers;
   readonly onProgress?: (line: string) => void;
+  /** Runs finished in an earlier start of the same benchmark (--resume). They are kept as they are and not run again, failed ones included. */
+  readonly doneRows?: readonly RunRow[];
+  /** Called after every run, with every run finished so far in plan order. results.json and results.md are written from here. */
+  readonly onRun?: (rows: readonly RunRow[], progress: Progress) => Promise<void>;
+  /** Replaces the executor of one run. For tests that need the runner itself to fail; real use leaves it out. */
+  readonly runOne?: (o: BenchOptions, task: TaskDef, variant: Variant, repeat: number) => Promise<RunRow>;
 }
 
 /** The first line of the first non-empty string in `list`, cut to 300 characters, or null. */
@@ -108,16 +116,19 @@ async function oneRun(o: BenchOptions, task: TaskDef, variant: Variant, repeat: 
 }
 
 export async function runBench(o: BenchOptions): Promise<RunRow[]> {
-  const rows: RunRow[] = [];
-  for (let repeat = 0; repeat < o.repeats; repeat++) {
-    for (const task of o.tasks) {
-      for (const variant of ["sequential", "swarm"] as const) {
-        o.onProgress?.(`${task.id} ${variant} run ${String(repeat + 1)}/${String(o.repeats)}`);
-        rows.push(await oneRun(o, task, variant, repeat));
-      }
-    }
+  const plan = planKeys(o.tasks.map((t) => t.id), o.repeats);
+  const done = new Map<string, RunRow>((o.doneRows ?? []).map((r) => [runKey(r.task, r.variant, r.repeat), r]));
+  const inPlanOrder = (): RunRow[] => plan.flatMap((p) => done.get(p.key) ?? []);
+  const execute = o.runOne ?? oneRun;
+  for (const p of plan) {
+    if (done.has(p.key)) continue;
+    const task = o.tasks.find((t) => t.id === p.task);
+    if (task === undefined) throw new Error(`task ${p.task} is not loaded`);
+    o.onProgress?.(`${p.task} ${p.variant} run ${String(p.repeat + 1)}/${String(o.repeats)} (${String(done.size + 1)} of ${String(plan.length)})`);
+    done.set(p.key, await execute(o, task, p.variant, p.repeat));
+    await o.onRun?.(inPlanOrder(), { done: done.size, planned: plan.length });
   }
-  return rows;
+  return inPlanOrder();
 }
 
 export interface BenchReport {
@@ -125,14 +136,10 @@ export interface BenchReport {
   readonly markdown: string;
 }
 
-export function buildReport(rows: readonly RunRow[], title: string, notes: readonly string[]): BenchReport {
+export function buildReport(rows: readonly RunRow[], title: string, notes: readonly string[], progress?: Progress): BenchReport {
   const comparison = compareRuns(rows);
-  const markdown = [`# ${title}`, "", ...notes.map((n) => `- ${n}`), "", "## Runs", "", renderTable(rows), "", "## Comparison against the objectives", "", "```", renderComparison(comparison), "```", ""].join("\n");
+  const partial = isPartial(progress) ? progress : null;
+  const banner = partial === null ? [] : [`**PARTIAL REPORT: ${String(partial.done)} of ${String(partial.planned)} runs done.** The benchmark has not finished (or was stopped). Nothing here is a final PASS or FAIL. Continue it with the same options plus --resume.`, ""];
+  const markdown = [`# ${title}`, "", ...banner, ...notes.map((n) => `- ${n}`), "", "## Runs", "", renderTable(rows), "", "## Comparison against the objectives", "", "```", renderComparison(comparison, progress), "```", ""].join("\n");
   return { comparison, markdown };
-}
-
-export async function writeResults(outDir: string, rows: readonly RunRow[], report: BenchReport): Promise<void> {
-  await mkdir(outDir, { recursive: true });
-  await writeFile(join(outDir, "results.json"), JSON.stringify({ schema_version: 1, rows }, null, 2));
-  await writeFile(join(outDir, "results.md"), report.markdown);
 }

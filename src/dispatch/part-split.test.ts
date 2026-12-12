@@ -76,15 +76,14 @@ test("up to four parts, A to D, are read", () => {
   if (parsed.ok) assert.deepEqual(parsed.parts.map((p) => p.letter), ["A", "B", "C", "D"]);
 });
 
-test("a fifth part (Part E) is refused, so the cap of four holds", () => {
-  const text = [
-    "## Part A", "Files: src/a.ts",
-    "## Part B", "Files: src/b.ts",
-    "## Part C", "Files: src/c.ts",
-    "## Part D", "Files: src/d.ts",
-    "## Part E", "Files: src/e.ts",
-  ].join("\n");
-  assert.equal(parseDeclaredFiles(text).ok, false);
+test("five parts (A to E) are read, and a sixth part (Part F) is refused, so the cap of five holds", () => {
+  const five = ["A", "B", "C", "D", "E"].flatMap((l) => [`## Part ${l}`, `Files: src/${l.toLowerCase()}.ts`]);
+  const reading = parseDeclaredFiles(five.join("\n"));
+  assert.equal(reading.ok, true);
+  assert.equal(reading.ok && reading.parts.length, 5);
+  const six = parseDeclaredFiles([...five, "## Part F", "Files: src/f.ts"].join("\n"));
+  assert.equal(six.ok, false);
+  assert.match(six.ok ? "" : six.reason, /beyond Part E/);
 });
 
 test("parts that skip a letter, or repeat one, are refused", () => {

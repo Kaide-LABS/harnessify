@@ -9,6 +9,8 @@ import { runProcess } from "./exec.ts";
 export interface ProcessRow {
   readonly pid: number;
   readonly ppid: number;
+  /** CPU time the process has used so far (user + system), in ms. Absent when the platform listing did not give one. */
+  readonly cpuMs?: number;
 }
 
 const LIST_TIMEOUT_MS = 15_000;
@@ -16,16 +18,33 @@ const LIST_TIMEOUT_MS = 15_000;
 // `conhost.exe` is left out: Windows attaches a console host to every console process it starts, as that process's child, so counting
 // it would make every provider look permanently busy and nothing would ever stall.
 const WINDOWS_PROCESS_SCRIPT =
-  "Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,Name | Where-Object { $_.Name -ne 'conhost.exe' } | " +
-  "ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.ParentProcessId }";
+  "Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,Name,UserModeTime,KernelModeTime | Where-Object { $_.Name -ne 'conhost.exe' } | " +
+  // UserModeTime and KernelModeTime are in units of 100 ns; the third column is the process's CPU time in ms.
+  "ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, [math]::Floor(([double]$_.UserModeTime + [double]$_.KernelModeTime) / 10000) }";
 
-/** Parses `<pid> <ppid>` lines, skipping any line that is not exactly two non-negative integers. */
-function parseRows(text: string): ProcessRow[] {
+/**
+ * Parses a `ps` CPU time: `[[dd-]hh:]mm:ss` (Linux) or `[hh:]mm:ss.cc` / `mm:ss.cc` (macOS), into ms. Null when it is none of these, so a
+ * platform whose `ps` prints something else gives no CPU figure rather than a wrong one. Pure.
+ */
+export function parseCpuTime(text: string): number | null {
+  const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(text);
+  if (m === null) return null;
+  const [, days, hours, minutes, seconds] = m;
+  return Math.round((Number(days ?? 0) * 86_400 + Number(hours ?? 0) * 3600 + Number(minutes) * 60 + Number(seconds)) * 1000);
+}
+
+/**
+ * Parses `<pid> <ppid>` lines, each with an optional third column of CPU time (`ps` time text, or whole ms on Windows). A line that is not two
+ * non-negative integers and at most one such column is skipped; an unreadable CPU column leaves `cpuMs` out and keeps the row.
+ */
+function parseRows(text: string, cpuColumn: "time" | "ms"): ProcessRow[] {
   const rows: ProcessRow[] = [];
   for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+    const m = /^\s*(\d+)\s+(\d+)(?:\s+(\S+))?\s*$/.exec(line);
     if (m === null) continue;
-    rows.push({ pid: Number(m[1]), ppid: Number(m[2]) });
+    const raw = m[3];
+    const cpuMs = raw === undefined ? null : cpuColumn === "ms" ? (/^\d+$/.test(raw) ? Number(raw) : null) : parseCpuTime(raw);
+    rows.push({ pid: Number(m[1]), ppid: Number(m[2]), ...(cpuMs !== null ? { cpuMs } : {}) });
   }
   return rows;
 }
@@ -34,7 +53,7 @@ function parseRows(text: string): ProcessRow[] {
 export async function listProcessTable(): Promise<{ readonly rows: readonly ProcessRow[] } | { readonly error: string }> {
   const win = process.platform === "win32";
   const command = win ? "powershell.exe" : "ps";
-  const args = win ? ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_PROCESS_SCRIPT] : ["-A", "-o", "pid=", "-o", "ppid="];
+  const args = win ? ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_PROCESS_SCRIPT] : ["-A", "-o", "pid=", "-o", "ppid=", "-o", "time="];
   try {
     const raw = await runProcess({ command, args, cwd: process.cwd(), timeoutMs: LIST_TIMEOUT_MS, noShellFallback: true });
     if (raw.timedOut) return { error: `${command}: timed out after ${String(LIST_TIMEOUT_MS)} ms` };
@@ -42,7 +61,7 @@ export async function listProcessTable(): Promise<{ readonly rows: readonly Proc
       const reason = raw.exitCode === null ? raw.stderr.trim() || "could not be started" : `exited ${String(raw.exitCode)}`;
       return { error: `${command}: ${reason}` };
     }
-    const rows = parseRows(raw.stdout);
+    const rows = parseRows(raw.stdout, win ? "ms" : "time");
     if (rows.length === 0) return { error: `${command}: no process rows parsed` };
     return { rows };
   } catch (err) {

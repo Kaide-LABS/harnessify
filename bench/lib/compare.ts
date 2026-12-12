@@ -27,6 +27,15 @@ export interface TaskComparison {
   readonly extraDefects: number;
   /** How many swarm runs had two parts overlap in time. */
   readonly engagedRuns: number;
+  /** Runs of each variant that ended in an error. Their numbers are still in the medians above; this only says how many there were. */
+  readonly erroredSequential: number;
+  readonly erroredSwarm: number;
+}
+
+/** How far a benchmark got: runs recorded out of runs planned. A report with done < planned is partial and has no final verdict. */
+export interface Progress {
+  readonly done: number;
+  readonly planned: number;
 }
 
 export interface Comparison {
@@ -39,6 +48,9 @@ export interface Comparison {
   readonly notEngaged: readonly string[];
   /** "PASS" only when every threshold passes and the swarm engaged on every task. */
   readonly overall: "PASS" | "FAIL" | "INCONCLUSIVE";
+  /** Runs that ended in an error, per variant, over all tasks. Added next to the counts above; nothing above excludes them. */
+  readonly erroredSequential: number;
+  readonly erroredSwarm: number;
 }
 
 export function median(values: readonly number[]): number | null {
@@ -77,6 +89,8 @@ export function compareRuns(rows: readonly RunRow[]): Comparison {
       tokenRatio: ratio(swarmTok, seqTok),
       extraDefects: defects,
       engagedRuns: swarm.filter((r) => r.parallel_engaged).length,
+      erroredSequential: seq.filter((r) => r.error !== null).length,
+      erroredSwarm: swarm.filter((r) => r.error !== null).length,
     };
   });
   // Overall ratios use the sum of the per-task medians, so a long task weighs more than a short one.
@@ -98,22 +112,38 @@ export function compareRuns(rows: readonly RunRow[]): Comparison {
   const anyFail = thresholds.some((t) => t.verdict === "FAIL");
   const anyNoData = thresholds.some((t) => t.verdict === "NO DATA");
   const overall = anyFail ? "FAIL" : anyNoData || notEngaged.length > 0 ? "INCONCLUSIVE" : "PASS";
-  return { tasks, wallRatio, tokenRatio, extraDefects: extra, thresholds, notEngaged, overall };
+  const erroredSequential = tasks.reduce((n, t) => n + t.erroredSequential, 0);
+  const erroredSwarm = tasks.reduce((n, t) => n + t.erroredSwarm, 0);
+  return { tasks, wallRatio, tokenRatio, extraDefects: extra, thresholds, notEngaged, overall, erroredSequential, erroredSwarm };
 }
 
 const s1 = (ms: number | null): string => (ms === null ? "n/a" : (ms / 1000).toFixed(1));
 const n0 = (n: number | null): string => (n === null ? "n/a" : String(Math.round(n)));
 
-export function renderComparison(c: Comparison): string {
+/** True when this comparison has fewer runs than planned. */
+export const isPartial = (p: Progress | undefined): p is Progress => p !== undefined && p.done < p.planned;
+
+/**
+ * The comparison as text. With `progress` showing fewer runs done than planned, the report is partial: threshold verdicts are labelled
+ * provisional and the last line says the result is not final instead of giving an overall verdict.
+ */
+export function renderComparison(c: Comparison, progress?: Progress): string {
+  const partial = isPartial(progress);
   const out: string[] = [];
-  out.push("| task | runs | seq build s | swarm build s | wall ratio | seq tokens | swarm tokens | token ratio | extra defects | swarm engaged |");
-  out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+  if (partial) out.push(`PARTIAL: ${String(progress.done)} of ${String(progress.planned)} runs done. Nothing below is a final verdict.`, "");
+  out.push("| task | runs | seq build s | swarm build s | wall ratio | seq tokens | swarm tokens | token ratio | extra defects | swarm engaged | errored runs seq/swarm |");
+  out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const t of c.tasks) {
-    out.push(`| ${[t.task, String(t.runs), s1(t.seqWallMs), s1(t.swarmWallMs), pct(t.wallRatio), n0(t.seqTokens), n0(t.swarmTokens), pct(t.tokenRatio), String(t.extraDefects), `${String(t.engagedRuns)}/${String(t.runs)}`].join(" | ")} |`);
+    out.push(`| ${[t.task, String(t.runs), s1(t.seqWallMs), s1(t.swarmWallMs), pct(t.wallRatio), n0(t.seqTokens), n0(t.swarmTokens), pct(t.tokenRatio), String(t.extraDefects), `${String(t.engagedRuns)}/${String(t.runs)}`, `${String(t.erroredSequential)}/${String(t.erroredSwarm)}`].join(" | ")} |`);
   }
   out.push("");
-  for (const t of c.thresholds) out.push(`${t.verdict.padEnd(7)} ${t.name}: ${t.measured} (limit: ${t.limit})`);
+  for (const t of c.thresholds) out.push(`${(partial ? `so far ${t.verdict}` : t.verdict).padEnd(7)} ${t.name}: ${t.measured} (limit: ${t.limit})`);
   if (c.notEngaged.length > 0) out.push(`NOTE    the swarm never ran two parts at once on: ${c.notEngaged.join(", ")}; those numbers do not measure the swarm.`);
-  out.push(`OVERALL ${c.overall}`);
+  const errored = c.erroredSequential + c.erroredSwarm;
+  if (errored > 0) {
+    out.push(`WARNING ${String(errored)} run(s) ended in an error (sequential ${String(c.erroredSequential)}, swarm ${String(c.erroredSwarm)}). Their numbers are counted above as recorded and may not be real timings; read the error column of the runs table.`);
+  }
+  const errNote = errored > 0 ? ` (WITH ERRORED RUNS: sequential ${String(c.erroredSequential)}, swarm ${String(c.erroredSwarm)})` : "";
+  out.push(partial ? `OVERALL NOT FINAL: ${String(progress.done)} of ${String(progress.planned)} runs done${errNote}` : `OVERALL ${c.overall}${errNote}`);
   return out.join("\n");
 }

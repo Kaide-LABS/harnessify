@@ -8,6 +8,11 @@
       "seconds": 5.94,
       "reason": "measured"
     },
+    "bench/lib/resume.test.ts": {
+      "tier": "slow",
+      "seconds": 5.04,
+      "reason": "measured"
+    },
     "src/adapters/antigravity-cli.test.ts": {
       "tier": "fast",
       "seconds": 0.28,
@@ -323,6 +328,11 @@
       "seconds": 5.2,
       "reason": "measured"
     },
+    "src/dispatch/activity-idle-children.test.ts": {
+      "tier": "slow",
+      "seconds": 11.29,
+      "reason": "measured"
+    },
     "src/dispatch/activity.test.ts": {
       "tier": "fast",
       "seconds": 0.43,
@@ -398,14 +408,44 @@
       "seconds": 0.15,
       "reason": "measured"
     },
+    "src/dispatch/handover.test.ts": {
+      "tier": "fast",
+      "seconds": 0.44,
+      "reason": "measured"
+    },
     "src/dispatch/install-command.test.ts": {
       "tier": "fast",
       "seconds": 4.15,
       "reason": "measured"
     },
+    "src/dispatch/install-share.test.ts": {
+      "tier": "fast",
+      "seconds": 3.26,
+      "reason": "measured"
+    },
     "src/dispatch/live-turn.test.ts": {
       "tier": "fast",
       "seconds": 3.44,
+      "reason": "measured"
+    },
+    "src/dispatch/no-progress-settings.test.ts": {
+      "tier": "fast",
+      "seconds": 1.54,
+      "reason": "measured"
+    },
+    "src/dispatch/no-progress-stop.test.ts": {
+      "tier": "slow",
+      "seconds": 34.58,
+      "reason": "measured"
+    },
+    "src/dispatch/no-progress-swarm.test.ts": {
+      "tier": "fast",
+      "seconds": 3.38,
+      "reason": "measured"
+    },
+    "src/dispatch/part-balance.test.ts": {
+      "tier": "fast",
+      "seconds": 0.52,
       "reason": "measured"
     },
     "src/dispatch/part-early-review.test.ts": {
@@ -458,6 +498,11 @@
       "seconds": 3.48,
       "reason": "measured"
     },
+    "src/dispatch/parts-setup.test.ts": {
+      "tier": "slow",
+      "seconds": 7.09,
+      "reason": "measured"
+    },
     "src/dispatch/plan.test.ts": {
       "tier": "fast",
       "seconds": 0.13,
@@ -491,6 +536,21 @@
     "src/dispatch/review-during-suite.test.ts": {
       "tier": "slow",
       "seconds": 7.85,
+      "reason": "measured"
+    },
+    "src/dispatch/review-style-run.test.ts": {
+      "tier": "slow",
+      "seconds": 5.38,
+      "reason": "measured"
+    },
+    "src/dispatch/review-style.test.ts": {
+      "tier": "fast",
+      "seconds": 1.21,
+      "reason": "measured"
+    },
+    "src/dispatch/reviewer-prompt-cases.test.ts": {
+      "tier": "fast",
+      "seconds": 0.23,
       "reason": "measured"
     },
     "src/dispatch/run-loop-cancel-commit.test.ts": {
@@ -558,9 +618,24 @@
       "seconds": 0.17,
       "reason": "measured"
     },
+    "src/dispatch/scratch-guard-parts.test.ts": {
+      "tier": "fast",
+      "seconds": 0.71,
+      "reason": "measured"
+    },
     "src/dispatch/session-ledger.test.ts": {
       "tier": "fast",
       "seconds": 3.19,
+      "reason": "measured"
+    },
+    "src/dispatch/spec-focus.test.ts": {
+      "tier": "fast",
+      "seconds": 0.3,
+      "reason": "measured"
+    },
+    "src/dispatch/tail-overlap.test.ts": {
+      "tier": "slow",
+      "seconds": 7.44,
       "reason": "measured"
     },
     "src/dispatch/test-scope-prompts.test.ts": {
@@ -626,6 +701,11 @@
     "src/domain/osa-config-review-during-suite.test.ts": {
       "tier": "fast",
       "seconds": 0.32,
+      "reason": "measured"
+    },
+    "src/domain/osa-config-reviewer-style.test.ts": {
+      "tier": "fast",
+      "seconds": 0.59,
       "reason": "measured"
     },
     "src/domain/osa-config-test-scope.test.ts": {
@@ -848,6 +928,11 @@
       "seconds": 2.05,
       "reason": "measured"
     },
+    "src/osa/handover-code.test.ts": {
+      "tier": "slow",
+      "seconds": 14.33,
+      "reason": "measured"
+    },
     "src/osa/injection-fixtures.test.ts": {
       "tier": "fast",
       "seconds": 0.13,
@@ -953,6 +1038,11 @@
       "seconds": 0.21,
       "reason": "measured"
     },
+    "src/osa/parallel-many-planning.test.ts": {
+      "tier": "fast",
+      "seconds": 0.84,
+      "reason": "measured"
+    },
     "src/osa/parallel-off-baseline.test.ts": {
       "tier": "slow",
       "seconds": 11.91,
@@ -961,6 +1051,16 @@
     "src/osa/parallel-parts-doc.test.ts": {
       "tier": "fast",
       "seconds": 0.15,
+      "reason": "measured"
+    },
+    "src/osa/parallel-phase-many.test.ts": {
+      "tier": "slow",
+      "seconds": 8.72,
+      "reason": "measured"
+    },
+    "src/osa/parallel-phase-no-progress.test.ts": {
+      "tier": "fast",
+      "seconds": 3.95,
       "reason": "measured"
     },
     "src/osa/parallel-phase.test.ts": {
@@ -1048,6 +1148,11 @@
       "seconds": 0.2,
       "reason": "measured"
     },
+    "src/osa/reviewer-style-pipeline.test.ts": {
+      "tier": "fast",
+      "seconds": 2.62,
+      "reason": "measured"
+    },
     "src/osa/roles.test.ts": {
       "tier": "fast",
       "seconds": 0.38,
@@ -1066,6 +1171,11 @@
     "src/osa/seats.test.ts": {
       "tier": "fast",
       "seconds": 0.27,
+      "reason": "measured"
+    },
+    "src/osa/similar-parts.test.ts": {
+      "tier": "fast",
+      "seconds": 0.82,
       "reason": "measured"
     },
     "src/osa/spec-gate.test.ts": {
@@ -1156,6 +1266,11 @@
     "src/osa/summary.test.ts": {
       "tier": "fast",
       "seconds": 0.24,
+      "reason": "measured"
+    },
+    "src/osa/tail-overlap-resume.test.ts": {
+      "tier": "slow",
+      "seconds": 38.3,
       "reason": "measured"
     },
     "src/osa/test-command-e2e.test.ts": {

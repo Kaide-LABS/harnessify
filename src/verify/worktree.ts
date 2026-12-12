@@ -141,17 +141,26 @@ export type CreateResult = { readonly created: true; readonly path: string; read
  */
 export async function createPartWorktree(
   input: { readonly repoDir: string; readonly root: string; readonly runId: string; readonly part: string; readonly baseSha: string; readonly tempDir?: string },
-  hooks: { readonly afterIntent?: () => Promise<void> } = {},
+  hooks: {
+    readonly afterIntent?: () => Promise<void>;
+    /**
+     * `build.parallel.concurrentWorktrees`: runs every read and write of the worktree registry (which has no lock of its own) through the caller's gate, so
+     * `git worktree add`, the slow step, can run at the same time as another part's. Absent = no gate: the caller either runs creations one after another
+     * itself or makes one at a time.
+     */
+    readonly serialize?: <T>(fn: () => Promise<T>) => Promise<T>;
+  } = {},
 ): Promise<CreateResult> {
+  const locked = hooks.serialize ?? (<T>(fn: () => Promise<T>): Promise<T> => fn());
   if (!PART_ID.test(input.part)) return { created: false, reason: `The part identifier "${input.part}" is refused: use lower-case letters, digits and hyphens, up to 32 characters.` };
   if (!COMMIT_ID.test(input.baseSha)) return { created: false, reason: "The base commit must be a full lower-case commit id." };
   const commit = await git(input.repoDir, ["cat-file", "-e", `${input.baseSha}^{commit}`]);
   if (commit.exitCode !== 0) return { created: false, reason: `The base commit ${input.baseSha} is not a commit in this repository.` };
-  const resolved = await resolveWorktreeRoot({ repoDir: input.repoDir, runId: input.runId, configuredRoot: input.root, ...(input.tempDir !== undefined ? { tempDir: input.tempDir } : {}) });
+  const resolved = await locked(() => resolveWorktreeRoot({ repoDir: input.repoDir, runId: input.runId, configuredRoot: input.root, ...(input.tempDir !== undefined ? { tempDir: input.tempDir } : {}) }));
   if (!resolved.ok) return { created: false, reason: resolved.reason };
   if (await repositoryHasSubmodules(input.repoDir, input.baseSha)) return { created: false, reason: "The repository has submodules; parallel parts are refused for it and the build runs sequentially." };
 
-  const registry = await readWorktreeRegistry(input.repoDir, input.runId);
+  const registry = await locked(() => readWorktreeRegistry(input.repoDir, input.runId));
   const earlier = registry?.entries.find((e) => e.part === input.part);
   if (earlier !== undefined && (earlier.state === "created" || earlier.state === "kept" || earlier.state === "removing")) {
     return { created: false, reason: `Part ${input.part} already has a worktree recorded as ${earlier.state}; it is not reused.` };
@@ -163,17 +172,17 @@ export async function createPartWorktree(
   if (branchCheck.exitCode === 0) return { created: false, reason: `The branch ${branch} already exists; it is not reused.` };
 
   await mkdir(resolved.root, { recursive: true });
-  await recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, "intended", null));
+  await locked(() => recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, "intended", null)));
   if (hooks.afterIntent !== undefined) await hooks.afterIntent();
   const added = await addWorktree(input.repoDir, branch, path, input.baseSha);
-  if (added.exitCode !== 0 && currentRunCancelled()) return recordCancelledCreation(input.repoDir, input.runId, input.part, path, branch, input.baseSha);
+  if (added.exitCode !== 0 && currentRunCancelled()) return locked(() => recordCancelledCreation(input.repoDir, input.runId, input.part, path, branch, input.baseSha));
   if (added.exitCode !== 0) {
     const reason = `git worktree add failed: ${gitErrorLine(added.stderr)}`;
     const state: WorktreeState = (await exists(path)) ? "kept" : "removed";
-    await recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, state, reason));
+    await locked(() => recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, state, reason)));
     return { created: false, reason };
   }
-  await recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, "created", null));
+  await locked(() => recordWorktreeEntry(input.repoDir, input.runId, entry(input.part, path, branch, input.baseSha, "created", null)));
   return { created: true, path, branch, warnings: resolved.warnings };
 }
 

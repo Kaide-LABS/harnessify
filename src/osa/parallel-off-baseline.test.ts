@@ -54,7 +54,9 @@ function git(repo: string, ...args: string[]): string {
 function configWith(tests: Record<string, unknown>): OsaConfig {
   return OsaConfig.parse({
     providers: { pair: ["codex-cli", "claude-code"] },
-    agents: { application: false },
+    // The baseline was recorded before the adversarial reviewer existed; "standard" is the earlier reviewer prompt exactly (src/dispatch/review-style.test.ts),
+    // so this test keeps proving that the sequential path is unchanged. The adversarial reviewer's own runs are in review-style-run.test.ts.
+    agents: { application: false, reviewer: { style: "standard" } },
     memory: { global: { capture: false, reuse: { enabled: false } } },
     build: { parallel: { enabled: false } },
     // The baseline was recorded before the pre-mortem existed; it compares runs in which nothing about the pre-mortem applies. The pre-mortem's own

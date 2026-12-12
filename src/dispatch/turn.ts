@@ -6,22 +6,25 @@
 import type { RawInvocationResult, TurnOutcome, TurnRequest } from "../domain/run.ts";
 import type { HandoffRecord } from "../domain/relay.ts";
 import { readHandoffRecord, redactHandoffText, writeHandoffRecord } from "../domain/relay.ts";
-import { InternalError, IsolationLeakError, MissingHandoffError, RelaySchemaError } from "../domain/errors.ts";
+import { InternalError, IsolationLeakError, MissingHandoffError, RelaySchemaError, RunCancelledError } from "../domain/errors.ts";
 import type { ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
 import type { ActivityProbe } from "../util/exec.ts";
 import type { ActivityProbeInput } from "./activity.ts";
+import { resolveNoProgressWindows } from "../domain/turn-limits.ts";
 import { defaultActivityProbes } from "./activity.ts";
 import { OSA_DIR_NAME, chatLogPath, handoffPath } from "../util/paths.ts";
 import { assertNeutralCommits } from "../verify/commits.ts";
 import { commitEmpty, isAncestor, revParse, stageAllAndCommit, workingTreeChanges } from "../verify/git.ts";
 import { withoutOsaSecrets } from "../util/safe-env.ts";
 import { labelFailure } from "./failure-kind.ts";
-import { startLiveTurnFromContext } from "./live-turn.ts";
+import { liveEmit, startLiveTurnFromContext } from "./live-turn.ts";
+import { reviewerScratchDir, setAsideScratchFiles } from "./scratch-guard.ts";
 import { isolateInvocation } from "./provider-isolation.ts";
 import { assertLooprArtifactsReferenced, assertNextPhaseSpecProduced } from "./artifacts.ts";
 import { appendChatLogEntry, buildPromptEntry, buildResponseEntry, credentialWarningFor } from "./chat-log.ts";
 import { acceptCommitOnlyBlock, captureGroundTruthBefore, groundTurnIdentity, reconcileHandoffRecord } from "./record.ts";
+import { HandoverFallbackError, type CodeTurn } from "./code-turn.ts";
 
 /** Dependencies {@link runTurn} needs beyond the pure `TurnRequest`. */
 export interface RunTurnDeps {
@@ -32,6 +35,12 @@ export interface RunTurnDeps {
   readonly activityProbesFn?: (input: ActivityProbeInput) => readonly ActivityProbe[];
   /** The part this turn builds, shown on its live line. Absent = no part. */
   readonly livePart?: string;
+  /**
+   * `build.parallel.handover: "code"`: Harnessify writes this turn's hand-over record itself (and, with `work`, the turn's whole work, so no provider is
+   * called). Every step after the draft is the same as for a model-written record: leftovers, identity, reconciliation against git, the required reads,
+   * the next artifact, commit neutrality and the redacted write. Absent = the provider writes the record, as before.
+   */
+  readonly codeTurn?: CodeTurn;
 }
 
 /** The result of {@link runTurn}. */
@@ -155,7 +164,17 @@ export function buildAuditMarkerCommitMessage(req: TurnRequest): string {
  * causes are operator-environment defects (no `user.email`, a rejecting pre-commit hook), and
  * silently continuing would leave the turn to fail R3 later with a misleading diagnosis.
  */
-async function captureTurnLeftovers(req: TurnRequest): Promise<string | null> {
+async function captureTurnLeftovers(req: TurnRequest, notes: string[], scratch: { readonly untrackedBefore: ReadonlySet<string>; readonly sinceCommit: string }): Promise<string | null> {
+  // An adversarial reviewer is told to keep its throwaway scripts outside the repository. One that left a script here anyway must not have it committed
+  // under the project's name by the commit below, so it is moved under .osa/ first (kept, not deleted) and named in a warning and an event.
+  if (req.setAsideScratch === true) {
+    const { moved, failed } = await setAsideScratchFiles(req.repoDir, req.runId, scratch);
+    if (failed.length > 0) notes.push(`The reviewer left ${failed.join(", ")} in the repository, which looks like a throwaway script, but it could not be moved out, so it will be committed with the turn's other changes.`);
+    if (moved.length > 0) {
+      notes.push(`The reviewer left ${moved.join(", ")} in the repository. It looked like a throwaway script, so it was moved to ${reviewerScratchDir(req.repoDir, req.runId)} and not committed.`);
+      liveEmit("reviewer_scratch_set_aside", { phase: req.phase, run_id: req.runId, turn_index: req.turnIndex, files: moved.slice(0, 20), count: moved.length });
+    }
+  }
   const changes = await workingTreeChanges(req.repoDir, LEFTOVER_SCAN_EXCLUDES);
   if (!changes.hasAny) {
     return null;
@@ -237,6 +256,22 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     });
   }
   const ground = { branch: captured.branch, headBefore: req.reconcileFrom ?? captured.headBefore };
+  // The untracked files that were here before the turn are the user's (or a cut-off attempt's, on a resumed turn, whose tree is the turn's own): the scratch
+  // guard only looks at what the turn adds. A resumed turn takes no snapshot, so a script an earlier attempt left is still set aside.
+  const untrackedBeforeTurn: ReadonlySet<string> =
+    req.setAsideScratch === true && req.reconcileFrom === undefined ? new Set((await workingTreeChanges(req.repoDir, LEFTOVER_SCAN_EXCLUDES)).untracked) : new Set();
+  const startedAt = new Date().toISOString();
+  // A turn Harnessify does itself (`build.parallel.handover: "code"`, the last phase): no provider is called and nothing is sent, so there is no prompt or
+  // reply to put in the chat log. The work, the draft and every check after it are the same code a provider's turn goes through (`finishTurn`).
+  if (deps.codeTurn?.work !== undefined) {
+    try {
+      await deps.codeTurn.work(req);
+    } catch (err) {
+      if (err instanceof HandoverFallbackError) return { outcome: { ok: false, record: null, failure: err }, record: null, chatLogWarnings };
+      throw err;
+    }
+    return finishTurn(req, deps, ground, { chatLogWarnings, untrackedBeforeTurn, startedAt, outcome: { ok: true, record: null, failure: null } });
+  }
   const invocation = await isolateInvocation(deps.adapter.id, deps.adapter.buildInvocation(req));
   const env = { ...withoutOsaSecrets(filteredProcessEnv()), ...invocation.env };
   const spawn = deps.runProcessFn ?? runProcess;
@@ -265,6 +300,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
             activity: {
               stallMs: req.monitor.stallMs,
               pollMs: req.monitor.pollMs,
+              ...resolveNoProgressWindows(req.monitor),
               probes: (deps.activityProbesFn ?? defaultActivityProbes)({
                 provider: deps.adapter.id,
                 repoDir: req.repoDir,
@@ -293,28 +329,57 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
     return { outcome, record: null, chatLogWarnings };
   }
 
-  const leftovers = await captureTurnLeftovers(req);
+  return finishTurn(req, deps, ground, { chatLogWarnings, untrackedBeforeTurn, startedAt, outcome });
+}
+
+/** What {@link finishTurn} needs from the part of the turn before it: the provider's outcome (or the code-made turn's), the warnings so far, and the starting state. */
+interface TurnTail {
+  readonly chatLogWarnings: string[];
+  readonly untrackedBeforeTurn: ReadonlySet<string>;
+  readonly startedAt: string;
+  readonly outcome: TurnOutcome;
+}
+
+/**
+ * Everything after the provider's process has ended (or the code-made work is done): the leftovers commit, the draft record (read from the provider's
+ * file, or built by `deps.codeTurn.record`), the identity, reconciliation, the guards, the neutral-commit check and the redacted write. One path for
+ * both, so a code-made record is held to every check a model-written one is.
+ */
+async function finishTurn(req: TurnRequest, deps: RunTurnDeps, ground: { readonly branch: string; readonly headBefore: string }, tail: TurnTail): Promise<RunTurnResult> {
+  const { chatLogWarnings, untrackedBeforeTurn, outcome } = tail;
+  const leftovers = await captureTurnLeftovers(req, chatLogWarnings, { untrackedBefore: untrackedBeforeTurn, sinceCommit: ground.headBefore });
 
   const path = handoffPath(req.repoDir, req.runId, req.phase, req.turnIndex, req.archetype, req.provider);
 
   let draft: HandoffRecord;
-  try {
-    draft = acceptCommitOnlyBlock(await readHandoffRecord(path, { draft: true }), leftovers !== null);
-  } catch (err) {
-    if (err instanceof RelaySchemaError || err instanceof IsolationLeakError) {
-      return { outcome: { ok: false, record: null, failure: err }, record: null, chatLogWarnings };
-    }
-    if (isFileNotFound(err)) {
-      const failure = new MissingHandoffError(
-        `The ${req.archetype} turn (${req.provider}) ended without writing its hand-over record at ${path}. ` +
-          `This usually means the agent stopped to wait on a command it had started in the background; ` +
-          `a headless session ends when the agent's turn ends. Check that the project's dependencies are installed ` +
-          `(for example node_modules) and run the phase again.`,
-        { path, archetype: req.archetype, provider: req.provider, phase: req.phase, turnIndex: req.turnIndex },
-      );
+  if (deps.codeTurn !== undefined) {
+    // Harnessify's own draft. Whatever goes wrong while it is made is reported as a rejected record with the reason, never as a missing one.
+    try {
+      draft = await deps.codeTurn.record({ req, branch: ground.branch, headBefore: ground.headBefore, headAfter: await revParse(req.repoDir, "HEAD"), startedAt: tail.startedAt, completedAt: new Date().toISOString() });
+    } catch (err) {
+      if (err instanceof RunCancelledError) throw err;
+      const failure = new RelaySchemaError(`Harnessify could not write this turn's hand-over record: ${err instanceof Error ? err.message : String(err)}`);
       return { outcome: { ok: false, record: null, failure }, record: null, chatLogWarnings };
     }
-    throw err;
+  } else {
+    try {
+      draft = acceptCommitOnlyBlock(await readHandoffRecord(path, { draft: true }), leftovers !== null);
+    } catch (err) {
+      if (err instanceof RelaySchemaError || err instanceof IsolationLeakError) {
+        return { outcome: { ok: false, record: null, failure: err }, record: null, chatLogWarnings };
+      }
+      if (isFileNotFound(err)) {
+        const failure = new MissingHandoffError(
+          `The ${req.archetype} turn (${req.provider}) ended without writing its hand-over record at ${path}. ` +
+            `This usually means the agent stopped to wait on a command it had started in the background; ` +
+            `a headless session ends when the agent's turn ends. Check that the project's dependencies are installed ` +
+            `(for example node_modules) and run the phase again.`,
+          { path, archetype: req.archetype, provider: req.provider, phase: req.phase, turnIndex: req.turnIndex },
+        );
+        return { outcome: { ok: false, record: null, failure }, record: null, chatLogWarnings };
+      }
+      throw err;
+    }
   }
 
   // An AUDIT turn: a LATER executor turn of a phase (turnIndex >= 1) that re-checked work the earlier turn already committed, found nothing to

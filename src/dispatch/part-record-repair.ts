@@ -12,7 +12,7 @@ import { getRole } from "../domain/roles.ts";
 import { sha256File } from "../util/hash.ts";
 import { handoffPath } from "../util/paths.ts";
 import { isAncestor, revParse } from "../verify/git.ts";
-import { resolveTurnLimits } from "../domain/turn-limits.ts";
+import { noProgressSettings, resolveTurnLimits } from "../domain/turn-limits.ts";
 import { buildExecutorPrompt } from "./prompt.ts";
 import { buildInvalidHandoffNote, type RunDispatchDeps } from "./run-loop.ts";
 import { runTurn } from "./turn.ts";
@@ -100,7 +100,7 @@ export async function repairPartRecord(input: RepairPartRecordInput, deps: RunDi
     priorRecord: null,
     prompt,
     timeoutMs: deps.monitorOverride?.ceilingMs ?? limits.ceilingMs,
-    monitor: { stallMs: deps.monitorOverride?.stallMs ?? limits.stallMs, pollMs: deps.monitorOverride?.pollMs ?? limits.pollMs },
+    monitor: { stallMs: deps.monitorOverride?.stallMs ?? limits.stallMs, pollMs: deps.monitorOverride?.pollMs ?? limits.pollMs, ...noProgressSettings(config, deps.monitorOverride) },
     babyPrdPath: config.baby_prd_path,
     contextPath: config.context_path,
     expectedArtifactPath: null,

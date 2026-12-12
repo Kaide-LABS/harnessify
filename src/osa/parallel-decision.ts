@@ -7,23 +7,41 @@ import { PART_LETTERS } from "../dispatch/parts-index.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { ParallelGateCheck } from "./parallel-gate.ts";
 
+/** "A", "A and B", "A, B and C". */
+function joinLetters(letters: readonly string[]): string {
+  if (letters.length <= 2) return letters.join(" and ");
+  return `${letters.slice(0, -1).join(", ")} and ${letters[letters.length - 1] ?? ""}`;
+}
+
 /**
- * Why the parts' first turns could not all run at once, or null when they can. No lease is held when a phase is decided (phases run one at a time),
- * so each provider's limit is free; extra pool providers and fallbacks add nothing.
+ * Whether the parts' first turns can run at once. Each part's first builder turn needs a slot of its provider (`providers.pool` `maxConcurrent`; no entry
+ * means 1). No lease is held when a phase is decided (phases run one at a time), so each provider's limit is free; extra pool providers and fallbacks add nothing.
+ * Fewer than two parts able to start together is a refusal: nothing would overlap. Otherwise the phase is built in parts, and when more parts are planned
+ * than can start together, `warning` names the parts that wait for a free slot (the scheduler queues them; no limit is ever exceeded).
  */
-function queueReason(parts: readonly PartDeclaration[], input: ParallelDecisionInput): string | null {
+function queueDecision(phase: number, parts: readonly PartDeclaration[], input: ParallelDecisionInput): { readonly reason: string | null; readonly warning: string | null } {
   const demand = new Map<ProviderId, string[]>();
   for (const part of parts) {
     const provider = input.partProviders[PART_LETTERS.indexOf(part.letter)];
-    if (provider === undefined) return `Parallel parts are not used because Part ${part.letter} has no planned provider.`;
+    if (provider === undefined) return { reason: `Parallel parts are not used because Part ${part.letter} has no planned provider.`, warning: null };
     demand.set(provider, [...(demand.get(provider) ?? []), part.letter]);
   }
-  for (const [provider, letters] of demand) {
+  let startable = 0;
+  for (const [provider, letters] of demand) startable += Math.min(letters.length, input.limits[provider] ?? 1);
+  const queued = [...demand].filter(([provider, letters]) => letters.length > (input.limits[provider] ?? 1));
+  if (queued.length === 0) return { reason: null, warning: null };
+  if (startable < 2) {
+    const [provider, letters] = queued[0] as [ProviderId, string[]];
     const slots = input.limits[provider] ?? 1;
-    if (letters.length <= slots) continue;
-    return `Parallel parts are not used because parts ${letters.join(" and ")} would queue: their first turns all need ${provider}, which has ${String(slots)} slot${slots === 1 ? "" : "s"}.`;
+    return { reason: `Parallel parts are not used because parts ${joinLetters(letters)} would queue: their first turns all need ${provider}, which has ${String(slots)} slot${slots === 1 ? "" : "s"}.`, warning: null };
   }
-  return null;
+  const waiting = [...demand].flatMap(([provider, letters]) => letters.slice(input.limits[provider] ?? 1)).sort();
+  const slotText = [...demand.keys()].map((provider) => `${provider}: ${String(input.limits[provider] ?? 1)} slot${(input.limits[provider] ?? 1) === 1 ? "" : "s"}`).join(", ");
+  const raise = queued.map(([provider]) => provider).join(" or ");
+  return {
+    reason: null,
+    warning: `Phase ${String(phase)} has ${String(parts.length)} parts but only ${String(startable)} can run at once (${slotText}, from providers.pool maxConcurrent). Part${waiting.length === 1 ? "" : "s"} ${joinLetters(waiting)} ${waiting.length === 1 ? "starts" : "start"} when an earlier turn ends. Raise maxConcurrent for ${raise} in providers.pool to run more at once.`,
+  };
 }
 
 export interface ParallelDecisionInput {
@@ -51,7 +69,7 @@ export interface ParallelDecisionInput {
   readonly tokenCap: boolean;
 }
 
-export type ParallelDecision = { readonly parallel: true; readonly parts: readonly PartDeclaration[] } | { readonly parallel: false; readonly reason: string };
+export type ParallelDecision = { readonly parallel: true; readonly parts: readonly PartDeclaration[]; /** Set when the pool limits stop some parts running at once (they wait for a slot). */ readonly warning?: string } | { readonly parallel: false; readonly reason: string };
 
 /** The decision for one phase. Pure. */
 export function decideParallel(input: ParallelDecisionInput): ParallelDecision {
@@ -64,12 +82,12 @@ export function decideParallel(input: ParallelDecisionInput): ParallelDecision {
   if (!split.parallel) return no(`Parallel parts are not used: ${split.reason}`);
   // Two parts built at once work from the spec's contract between parts alone; without one they are built one after another.
   if (!hasContractSection(input.specMd)) return no(`Parallel parts are not used: ${CONTRACT_MISSING_REASON}`);
-  const queued = queueReason(split.parts, input);
-  if (queued !== null) return no(queued);
+  const queue = queueDecision(input.phase, split.parts, input);
+  if (queue.reason !== null) return no(queue.reason);
   if (input.submodules) return no("Parallel parts are not used because the repository has submodules.");
   if (!input.worktreeRoot.ok) return no(`Parallel parts are not used: ${input.worktreeRoot.reason}`);
   if (split.parts.length > input.maxParts) return no(`The phase has ${String(split.parts.length)} parts, more than build.parallel.maxParts (${String(input.maxParts)}).`);
   if (!input.suiteGate) return no("Parallel parts are not used because the run has no test-suite gate to check the combined work.");
   if (input.tokenCap) return no("Parallel parts are not used on a run with a token cap, because the cap counts each part's turns only.");
-  return { parallel: true, parts: split.parts };
+  return { parallel: true, parts: split.parts, ...(queue.warning !== null ? { warning: queue.warning } : {}) };
 }

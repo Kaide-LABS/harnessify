@@ -185,13 +185,13 @@ test("a stalled provider's commits are not rolled back", { timeout: STRETCHED_TE
   });
 });
 
-test("AC5 (runTurn): a silent child process longer than the stall window does not stall the turn", { timeout: STRETCHED_TEST_MS }, async () => {
+test("AC5 (runTurn): a silent child process longer than the stall window but within the idle-child window does not stall the turn", { timeout: STRETCHED_TEST_MS }, async () => {
   // The one test here that runs the real process-tree probe: its rounds last a whole process-table snapshot, and the child must still be alive for one.
   const { k } = await measureLoad();
   await withRepo(async (root, repo) => {
-    const script = await writeScript(root, "child.mjs", silentChild(1500 * k));
+    const script = await writeScript(root, "child.mjs", silentChild(900 * k));
     const result = await runTurn(req(repo, 15_000, 400 * k), { adapter: new FakeCliAdapter(script) });
-    assert.ok(failureOf(result) instanceof MissingHandoffError);
+    assert.ok(failureOf(result) instanceof MissingHandoffError, failureOf(result).message);
   });
 });
 

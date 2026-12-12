@@ -367,7 +367,8 @@ test("runPart with installCommand runs the install before runDispatch, and the d
   const out = await runPart(partInput(repoDir, baseSha, rootDir, { installCommand: node("ok") }), { runDispatchFn: dispatchFn, events });
   assert.equal(out.state, "built");
   assert.deepEqual(seen, [{ installed: true, marker: true }]);
-  assert.deepEqual(events.names(), ["install_step"]);
+  assert.deepEqual(events.names(), ["install_step", "part_setup"], "the install event as before, then one record of what the part's start cost");
+  assert.equal(events.events[1]?.data.install, "ran");
   assert.equal(events.events[0]?.data.part, "p1-a");
 });
 
@@ -387,7 +388,7 @@ test("runPart whose install fails is failed with the install reason, and runDisp
   assert.equal((await readPartsIndex(repoDir, OSA_RUN))?.entries[0]?.state, "failed");
 });
 
-test("runPart with no installCommand runs no install and emits no event, as before", async (t) => {
+test("runPart with no installCommand runs no install and emits no install event, as before (only the part_setup record of its start)", async (t) => {
   const { repoDir, baseSha, rootDir } = await makeRepo(t);
   const events = new MemoryEventSink();
   let calls = 0;
@@ -400,7 +401,8 @@ test("runPart with no installCommand runs no install and emits no event, as befo
   assert.equal(calls, 1);
   assert.equal(out.worktreePath !== null && existsSync(join(out.worktreePath, "runs.log")), false);
   assert.equal(out.worktreePath !== null && existsSync(join(out.worktreePath, MARKER)), false);
-  assert.deepEqual(events.events, []);
+  assert.deepEqual(events.names(), ["part_setup"]);
+  assert.equal(events.events[0]?.data.install, "none");
 });
 
 test("a large install output of the shape that makes secret scanning slow is masked in linear time (2 MB of 'a-a-a-' was minutes)", async (t) => {

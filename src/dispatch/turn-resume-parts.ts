@@ -88,7 +88,7 @@ function folderKey(dir: string): string {
 function shapeProblem(input: PartsResumeInput): string | null {
   if (!Number.isInteger(input.phase) || input.phase < 1) return `A phase is numbered from 1; got ${String(input.phase)}`;
   if (input.parts.length < 1 || input.parts.length > MAX_PARTS) return `A phase has 1 to ${String(MAX_PARTS)} parts; ${String(input.parts.length)} were given`;
-  const nameShape = new RegExp(`^p${String(input.phase)}-[a-d]$`);
+  const nameShape = new RegExp(`^p${String(input.phase)}-[a-e]$`);
   const names = new Set<string>();
   const runs = new Set<string>();
   const folders = new Set<string>();

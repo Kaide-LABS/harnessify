@@ -34,6 +34,8 @@ const InstallMarker = z.strictObject({
   installed_at: Iso,
   duration_ms: z.number().nonnegative(),
   exit_code: z.literal(0),
+  /** Set when this worktree got its dependencies by copying another part's installed folder (`build.parallel.sharedInstall`) instead of running the command. */
+  copied_from: z.string().min(1).optional(),
 });
 
 export interface InstallStepInput {
@@ -174,6 +176,23 @@ async function outputTailOf(raw: RawInvocationResult, load: LoadRedaction): Prom
   // The final gate looks at the tail that is kept, not at the whole output (up to 2 MB): `findSecret` is not linear on long runs of `a-a-a-...`, and nothing outside the tail is returned.
   const tail = masked.slice(-INSTALL_OUTPUT_TAIL_CHARS);
   return stillHasSecret(tail) ? WITHHELD : tail;
+}
+
+/**
+ * Writes the marker that says `argv` is installed in `worktreeDir`, the same file a successful install writes. `copiedFrom` names the part whose installed
+ * folder was copied in (`install-share.ts`); the marker then makes a second call for this worktree a no-op exactly as an install does. Throws when it cannot write.
+ */
+export async function writeInstallMarker(worktreeDir: string, argv: readonly string[], durationMs: number, copiedFrom?: string): Promise<void> {
+  const record = {
+    schema_version: 1 as const,
+    command: argv.join(" "),
+    command_sha256: sha256String(identityOf(argv)),
+    installed_at: new Date().toISOString(),
+    duration_ms: durationMs,
+    exit_code: 0 as const,
+    ...(copiedFrom !== undefined ? { copied_from: copiedFrom } : {}),
+  };
+  await writeDurably(markerPath(worktreeDir), `${JSON.stringify(InstallMarker.parse(record), null, 2)}\n`);
 }
 
 /**
