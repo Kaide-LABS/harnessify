@@ -7,6 +7,7 @@ import { DEFAULT_REVIEWER_STYLE, ProviderIdSchema, ReviewerStyle, RolePinSchema,
 import type { ProviderId, RolePin } from "./run.ts";
 import { UsageError } from "./errors.ts";
 import { MAX_PARTS } from "./part-limits.ts";
+import { DEFAULT_TURN_BUSY_CHILD_MS, DEFAULT_TURN_CHURN_CHILD_MS, NoProgressWindow } from "./turn-limits.ts";
 
 /** Short aliases accepted in config (the directive writes `"codex"`), normalised to canonical ids. */
 const PROVIDER_ALIASES: Readonly<Record<string, ProviderId>> = {
@@ -344,6 +345,17 @@ const ProvidersConfig = z.strictObject({
   turnTimeoutMs: z.number().int().min(1000).max(7_200_000).default(7_200_000),
   /** Build-turn stall window: stopped after this long with no sign of life. */
   turnStallMs: z.number().int().min(1000).max(7_200_000).default(600_000),
+  /**
+   * No-progress window for child processes that only use CPU. A build turn whose only sign of life is its child processes using CPU, with no output,
+   * commit, file change or session-log growth for this long, is stopped (and its processes killed), long before the hard ceiling. Never shorter than
+   * `turnStallMs`. 0 switches it off: such a turn is then kept alive until the hard ceiling, as before this setting existed.
+   */
+  turnBusyChildMs: NoProgressWindow.default(DEFAULT_TURN_BUSY_CHILD_MS),
+  /**
+   * The same when the child processes also start and end commands, which do not restart this window (a loop that keeps launching short commands).
+   * Never shorter than `turnStallMs`. 0 switches it off.
+   */
+  turnChildChurnMs: NoProgressWindow.default(DEFAULT_TURN_CHURN_CHILD_MS),
   /** Timeout for intake / research / agent text calls. */
   textTimeoutMs: z.number().int().min(1000).max(7_200_000).default(900_000),
   /**

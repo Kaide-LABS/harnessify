@@ -16,6 +16,7 @@ import { MAX_PARTS, type PartLetter, partName, readPartsIndex, upsertPart } from
 import { partTurnPlan, runPart, type PartRunInput, type PartRunResult, type PartState } from "./parts-run.ts";
 import { runDispatch, type RunDispatchDeps, type RunResult } from "./run-loop.ts";
 import { createInstallShare, type InstallShare } from "./install-share.ts";
+import { noProgressCause, noProgressEventData, noProgressNote } from "./no-progress.ts";
 import { createScheduler, type Lease, type ProviderHealth, type Scheduler } from "./scheduler.ts";
 import { readWorktreeRegistry } from "./worktree-registry.ts";
 import type { EventSink } from "../osa/events.ts";
@@ -238,6 +239,8 @@ async function worktreeOf(input: PartsRunInput, name: string): Promise<{ readonl
  */
 export function retryableCause(outcome: { readonly state: PartState; readonly worktreePath: string | null; readonly runResult: RunResult | null }): string | null {
   if (outcome.state !== "failed" || outcome.worktreePath === null || outcome.runResult === null) return null;
+  // A turn stopped because its children were the only sign of life for a whole window (providers.turnBusyChildMs): the same retry, with its own cause.
+  if (outcome.runResult.exitCode === ExitCode.TURN_TIMEOUT && outcome.runResult.noProgress !== undefined) return noProgressCause(outcome.runResult.noProgress);
   switch (outcome.runResult.exitCode) {
     case ExitCode.RELAY_SCHEMA_INVALID:
       return "its hand-over record was missing or invalid";
@@ -269,12 +272,15 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
     input.sharedInstall === true && input.installCommand !== undefined ? createInstallShare({ installCommand: input.installCommand, root: input.worktreeRoot, baseSha: input.baseSha }) : null;
   // The epoch ms of each part's first builder dispatch in this process: the end of its setup (worktree, install, any wait for a slot).
   const firstDispatch = new Map<string, number>();
+  // The note a part's retry turn gets after a no-progress stop (see `no-progress.ts`); removed once that retry has run.
+  const retryNote = new Map<string, string>();
 
   const dispatchPart = async (config: RunConfig, name: string, extra: RunDispatchDeps | undefined): Promise<RunResult> => {
     if (!firstDispatch.has(name)) firstDispatch.set(name, Date.now());
     const partDeps: RunDispatchDeps = {
       ...(deps.dispatchDeps ?? {}),
       ...(extra ?? {}),
+      ...(retryNote.has(name) ? { turnNote: retryNote.get(name) as string } : {}),
       scheduler,
       ...(deps.maxRunTokens !== undefined ? { maxRunTokens: deps.maxRunTokens } : {}),
       ...(deps.fallback !== undefined ? { fallback: deps.fallback } : {}),
@@ -341,11 +347,14 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
       const recorded = (await readPartsIndex(input.repoDir, input.osaRunId))?.entries.find((e) => e.name === name);
       if (recorded === undefined) return timed(first);
       await upsertPart(input.repoDir, input.osaRunId, { ...recorded, state: "stopped", updated_at: new Date().toISOString() });
-      await deps.events?.emit("part_retried", { part: name, cause, reason: firstFailure });
+      const stopped = first.runResult?.noProgress;
+      if (stopped !== undefined) retryNote.set(name, noProgressNote(stopped));
+      await deps.events?.emit("part_retried", { part: name, cause, reason: firstFailure, ...(stopped !== undefined ? { no_progress: noProgressEventData(stopped) } : {}) });
     } catch {
       return timed(first);
     }
     const second = await runOnce(part, name);
+    retryNote.delete(name);
     const retry = { cause, firstFailure, recovered: second.state === "built" };
     if (second.state === "built") return timed({ ...second, retry });
     if (second.state === "stopped") return timed({ ...second, retry });

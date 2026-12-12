@@ -17,6 +17,7 @@ import { z } from "zod";
 import { ProviderIdSchema, ReviewerStyle, RolePinSchema, TestScope } from "./run.ts";
 import { IsoUtc, RepoRelPath } from "./relay.ts";
 import { MAX_PARTS } from "./part-limits.ts";
+import { NoProgressWindow } from "./turn-limits.ts";
 
 /**
  * Operator-supplied driver configuration. One `DriveConfig` describes one driver invocation, which
@@ -72,6 +73,9 @@ const DriveConfigShape = z.strictObject({
   turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
   /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
   turn_stall_ms: z.number().int().min(1000).max(7_200_000).optional(),
+  /** The no-progress windows (see {@link RunConfig.turn_busy_child_ms}); 0 = off, absent = the default. */
+  turn_busy_child_ms: NoProgressWindow.optional(),
+  turn_churn_child_ms: NoProgressWindow.optional(),
   /** The OSA run id whose `.osa/runs/<id>/build-turns.json` holds this build's turn ledger; absent = this phase's own `run_id`. */
   ledger_run_id: z.uuid().optional(),
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),

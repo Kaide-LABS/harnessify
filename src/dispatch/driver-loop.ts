@@ -242,6 +242,8 @@ export function buildPhaseRunConfig(config: DriveConfig, phase: number, specPath
     ...(config.builder_model !== undefined ? { builder_model: config.builder_model } : {}),
     ...(config.reviewer_model !== undefined ? { reviewer_model: config.reviewer_model } : {}),
     ...(config.turn_stall_ms !== undefined ? { turn_stall_ms: config.turn_stall_ms } : {}),
+    ...(config.turn_busy_child_ms !== undefined ? { turn_busy_child_ms: config.turn_busy_child_ms } : {}),
+    ...(config.turn_churn_child_ms !== undefined ? { turn_churn_child_ms: config.turn_churn_child_ms } : {}),
     ...(config.ledger_run_id !== undefined ? { ledger_run_id: config.ledger_run_id } : {}),
     ...(config.process_level !== undefined ? { process_level: config.process_level } : {}),
     ...(config.next_phase_single_part !== undefined ? { next_phase_single_part: config.next_phase_single_part } : {}),

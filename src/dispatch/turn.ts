@@ -11,6 +11,7 @@ import type { ProviderAdapter } from "../ports/provider-adapter.ts";
 import { runProcess } from "../util/exec.ts";
 import type { ActivityProbe } from "../util/exec.ts";
 import type { ActivityProbeInput } from "./activity.ts";
+import { resolveNoProgressWindows } from "../domain/turn-limits.ts";
 import { defaultActivityProbes } from "./activity.ts";
 import { OSA_DIR_NAME, chatLogPath, handoffPath } from "../util/paths.ts";
 import { assertNeutralCommits } from "../verify/commits.ts";
@@ -299,6 +300,7 @@ export async function runTurn(req: TurnRequest, deps: RunTurnDeps): Promise<RunT
             activity: {
               stallMs: req.monitor.stallMs,
               pollMs: req.monitor.pollMs,
+              ...resolveNoProgressWindows(req.monitor),
               probes: (deps.activityProbesFn ?? defaultActivityProbes)({
                 provider: deps.adapter.id,
                 repoDir: req.repoDir,

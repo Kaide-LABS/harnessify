@@ -279,6 +279,8 @@ function pidList(pids: readonly number[]): string {
  *   - the descendants together used at least {@link CHILD_CPU_SHARE} of one core over the last {@link CHILD_CPU_WINDOW_MS} (or since the last progress, if that is
  *     shorter), and at least
  *     {@link CHILD_CPU_MIN_MS} ms of CPU (an idle watcher polling now and then stays below it).
+ * Every `busy` answer is marked `childOnly` (`cpu`, or `churn` when a command started or ended): children are evidence that something is still running, not
+ * that it gets anywhere, so the watchdog bounds how long they alone may keep a turn alive (`providers.turnBusyChildMs`, `providers.turnChildChurnMs`).
  * Children with neither are reported `idle`: no sign of life, and the watchdog then waits a longer stall window (see `idleChildMs`) before it
  * stops the turn. When the process table gives no CPU figure at all (an unsupported platform), nothing can be told, so the children are reported
  * busy as before and only the ceiling bounds them. Through the `cmd.exe` shim the provider is itself a child of `cmd.exe`, so only depth 2 and
@@ -306,7 +308,7 @@ export function processTreeProbe(list: typeof listProcessTable = listProcessTabl
         seen = new Set();
         history = [];
         idleNote = null;
-        return ended > 0 ? { busy: true, detail: `${String(ended)} child process(es) ended` } : null;
+        return ended > 0 ? { busy: true, detail: `${String(ended)} child process(es) ended`, childOnly: "churn" } : null;
       }
       const cpuOf = new Map(snap.rows.flatMap((r) => (r.cpuMs === undefined ? [] : [[r.pid, r.cpuMs] as const])));
       const at = now();
@@ -320,13 +322,15 @@ export function processTreeProbe(list: typeof listProcessTable = listProcessTabl
       if (cpu.size === 0) {
         // No CPU figure for any child: cannot tell working from idle, so keep the earlier rule (busy while children exist).
         idleNote = null;
+        // Left unmarked, as before: on a platform with no CPU figures nothing can tell work from waiting, so only the hard ceiling bounds these children.
         return { busy: true, detail: count };
       }
-      const progress = (): { busy: true; detail: string } => {
+      const progress = (): { busy: true; detail: string; childOnly: "cpu" | "churn" } => {
         history = [{ at, cpu }];
         idleNote = null;
         const changes = [...(started.length > 0 ? [`${String(started.length)} new child process(es) started`] : []), ...(finished.length > 0 ? [`${String(finished.length)} child process(es) ended`] : [])];
-        return { busy: true, detail: changes.length > 0 ? `${changes.join("; ")}; ${count}` : `${count}, using CPU` };
+        // A command that started or ended is one kind of progress, CPU alone another: the watchdog bounds each by its own window (see `busyChildMs`).
+        return { busy: true, detail: changes.length > 0 ? `${changes.join("; ")}; ${count}` : `${count}, using CPU`, childOnly: changes.length > 0 ? "churn" : "cpu" };
       };
       if (started.length > 0 || finished.length > 0 || history.length === 0) return progress();
       history.push({ at, cpu });

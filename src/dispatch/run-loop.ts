@@ -23,7 +23,7 @@ import type { AdapterRegistry, ProviderAdapter } from "../ports/provider-adapter
 import { ADAPTER_REGISTRY } from "../adapters/registry.ts";
 import type { FileRef, HaltSignal, HandoffRecord } from "../domain/relay.ts";
 import { DEFAULT_REVIEWER_STYLE } from "../domain/run.ts";
-import type { ProviderId, ReviewerStyle, RunConfig, TestScope, TurnRequest } from "../domain/run.ts";
+import type { NoProgressStop, ProcessStop, ProviderId, ReviewerStyle, RunConfig, TestScope, TurnRequest } from "../domain/run.ts";
 import { ExitCode, InternalError, LockHeldError, MissingHandoffError, RelaySchemaError, exitCodeFor } from "../domain/errors.ts";
 import { getRole } from "../domain/roles.ts";
 import type { ContinuityVerdict, ContinuityVerdictLabel } from "../verify/continuity.ts";
@@ -63,7 +63,7 @@ import { planTurnSequence } from "./plan.ts";
 import type { BuilderAssignment, BuilderPart } from "./prompt.ts";
 import { buildExecutorPrompt, buildHandoverSpecPrompt, buildReviewerPrompt, reviewerStyleSection, sanitizeProjectRolePrompt, specHasPartSplit, specPartCount as specPartCountOf, type ReviewedAssignment, type SeamCheck, type SuiteReview } from "./prompt.ts";
 import type { PhaseShape } from "./phase-shape.ts";
-import { resolveTurnLimits } from "../domain/turn-limits.ts";
+import { noProgressSettings, resolveTurnLimits } from "../domain/turn-limits.ts";
 import type { RunTurnDeps } from "./turn.ts";
 import { firstLine, liveEmit } from "./live-turn.ts";
 import { parseReviewFindings } from "./review-style.ts";
@@ -114,6 +114,11 @@ export interface RunResult {
   readonly warnings: readonly string[];
   /** Present only for a run with a test-suite gate (PHASE_3_SPEC.md, B1b). Absent for every other run. */
   readonly tests?: RunTests;
+  /**
+   * Present only when the run ended because a turn was stopped by a no-progress window (`providers.turnBusyChildMs`, `providers.turnChildChurnMs`): its
+   * child processes were the only sign of life for that long. The turn's own ledger entry is `stopped`, so it can be run again.
+   */
+  readonly noProgress?: NoProgressStop;
 }
 
 /** The test-suite outcome of the phase as the run ended. `commit` is the commit the outcome belongs to. */
@@ -221,8 +226,13 @@ export interface RunDispatchDeps {
   readonly sleepFn?: (ms: number) => Promise<void>;
   /** Overrides the back-off before each network-outage re-run (its length is the re-run count). Defaults to {@link NETWORK_RETRY_DELAYS_MS}. */
   readonly networkRetryDelaysMs?: readonly number[];
+  /**
+   * A note added to the first turn this run runs, whether it resumes a cut-off turn or starts one (see `no-progress.ts`: why the earlier attempt was
+   * stopped). Absent = that turn's note is exactly what it was.
+   */
+  readonly turnNote?: string;
   /** Tests only: overrides the build-turn stall window, poll interval and hard ceiling resolved from the config. */
-  readonly monitorOverride?: { readonly stallMs?: number; readonly pollMs?: number; readonly ceilingMs?: number };
+  readonly monitorOverride?: { readonly stallMs?: number; readonly pollMs?: number; readonly ceilingMs?: number; readonly busyChildMs?: number; readonly churnChildMs?: number };
   /** Tests only: generates build-turn session ids instead of {@link newSessionId}. Used only for providers whose support is caller-chosen. */
   readonly sessionIdFn?: (format: "uuid" | "opencode") => string;
   /**
@@ -623,6 +633,12 @@ function finishedTurnState(failureKind: unknown, completed: boolean): TurnState 
   return failureKind === "stalled" || failureKind === "ceiling" ? "stopped" : "failed";
 }
 
+/** The no-progress stop a failed turn ended with, as a field to spread into a failed {@link RunResult}; nothing for any other failure. */
+function noProgressField(failure: unknown): { readonly noProgress?: NoProgressStop } {
+  const stop = (failure as { readonly details?: Record<string, unknown> } | null | undefined)?.details?.["stop"] as ProcessStop | undefined;
+  return stop?.noProgress !== undefined ? { noProgress: stop.noProgress } : {};
+}
+
 function lastExecutorBefore(plan: readonly TurnPlan[], slotIndex: number): number {
   for (let index = slotIndex - 1; index >= 0; index -= 1) {
     if (plan[index]?.archetype === "executor") return index;
@@ -784,6 +800,8 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     stallMs: o?.stallMs ?? resolved.stallMs,
     pollMs: o?.pollMs ?? resolved.pollMs,
   };
+  // Only a window the config (or a test) sets is passed on: absent, the turn resolves the default itself (see `resolveNoProgressWindows`).
+  const noProgress = noProgressSettings(config, o);
   const tier = getRole(slot.archetype).tier;
   const modelOverride = slot.model ?? config.model_overrides?.[slot.provider] ?? null;
   const handoffAbsPath = handoffPath(config.repo_dir, config.run_id, config.phase, turnIndex, slot.archetype, slot.provider);
@@ -862,7 +880,7 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
     priorRecord: input.prevRecord,
     prompt,
     timeoutMs: limits.ceilingMs,
-    monitor: { stallMs: limits.stallMs, pollMs: limits.pollMs },
+    monitor: { stallMs: limits.stallMs, pollMs: limits.pollMs, ...noProgress },
     babyPrdPath: config.baby_prd_path,
     contextPath: config.context_path,
     // An early review of one part writes no next-phase spec: the combined review does.
@@ -972,6 +990,23 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   const rejectedWithoutWork = !result.outcome.ok && retryableRefusal && (await rejectedSessionMadeNoWork(config.repo_dir, headBefore, fingerprintBefore, result.outcome.failure));
   // An ok outcome whose record says blocked/halted is a failed attempt with no error object; its record status names it.
   const failureKind = completed ? null : rejectedWithoutWork ? "session_rejected" : result.outcome.ok ? (result.record?.status ?? null) : failureKindOf(result.outcome.failure);
+  const stoppedForNoProgress = completed || result.outcome.ok ? undefined : noProgressField(result.outcome.failure).noProgress;
+  if (stoppedForNoProgress !== undefined) {
+    // The reason a turn was stopped although its children looked busy: logged on its own, with the window that ran out and the processes that were killed.
+    liveEmit("turn_no_progress", {
+      turn_index: turnIndex,
+      role: slot.archetype,
+      provider: slot.provider,
+      part: input.partName ?? null,
+      cause: stoppedForNoProgress.cause,
+      setting: stoppedForNoProgress.setting,
+      window_ms: stoppedForNoProgress.windowMs,
+      since_ms: stoppedForNoProgress.sinceMs,
+      killed_pids: stoppedForNoProgress.pids,
+      last_progress: stoppedForNoProgress.lastProgress === null ? null : { kind: stoppedForNoProgress.lastProgress.kind, at: new Date(stoppedForNoProgress.lastProgress.at).toISOString(), detail: firstLine(stoppedForNoProgress.lastProgress.detail) },
+      what: "the turn's process group and the descendants it had were killed; the turn is stopped and can be run again",
+    });
+  }
   if (!completed) liveEmit("turn_failed", { turn_index: turnIndex, role: slot.archetype, provider: slot.provider, reason: failureKind ?? "unknown", error: firstLine(result.outcome.failure?.message ?? `the turn's record said ${failureKind ?? "not completed"}`) });
   await upsertTurnLedgerEntry(config.repo_dir, ledgerRunId, {
     ...entry,
@@ -1424,6 +1459,7 @@ async function runTurnLoop(
         halt: null,
         problems: [fix.result.outcome.failure?.message ?? "turn failed with no further detail"],
         warnings: [...warnings],
+        ...noProgressField(fix.result.outcome.failure),
       };
     }
     const fixRecord = fix.result.record as HandoffRecord;
@@ -1583,6 +1619,7 @@ async function runTurnLoop(
           halt: null,
           problems: [fix.result.outcome.failure?.message ?? "turn failed with no further detail"],
           warnings: [...warnings],
+          ...noProgressField(fix.result.outcome.failure),
         };
       }
       const fixRecord = fix.result.record as HandoffRecord;
@@ -1703,6 +1740,7 @@ async function runTurnLoop(
     };
   };
 
+  let turnNoteGiven = false;
   for (const [slotIndex, plannedSlot] of plan.entries()) {
     let slot: TurnPlan = plannedSlot;
     if (openSnapshot !== null) {
@@ -1816,7 +1854,9 @@ async function runTurnLoop(
     };
 
     const resumeNoteKind = resumedTurn !== null ? resumeNoteKindFor(resumedTurn) : null;
-    let slotNote = resumedTurn !== null && resumeNoteKind !== null ? buildResumeNote(resumeNoteKind, resumedTurn) : null;
+    const firstTurnNote = turnNoteGiven ? null : (deps?.turnNote ?? null);
+    turnNoteGiven = true;
+    let slotNote = joinNotes(resumedTurn !== null && resumeNoteKind !== null ? buildResumeNote(resumeNoteKind, resumedTurn) : null, firstTurnNote);
     const handoverStartedAt = Date.now();
     let handoverUsed: HandoverMode | null = handoverMode();
     let { req: sentReq, result, sessionRejected, sessionMode } = await attempt(turnIndex, slotNote, resumedTurn?.reopen ?? undefined);
@@ -1841,7 +1881,7 @@ async function runTurnLoop(
     if (sessionRejected && sessionMode === "reopen" && resumedTurn !== null) {
       const refusedId = sentReq.session?.id ?? resumedTurn.reopen?.id ?? "(unknown)";
       turns.push(nonCompleteSummary(turnIndex, slot, "failed", false));
-      slotNote = buildResumeNote("cut_off_new_session", resumedTurn, reopenRefusedReason(refusedId));
+      slotNote = joinNotes(buildResumeNote("cut_off_new_session", resumedTurn, reopenRefusedReason(refusedId)), firstTurnNote);
       const refusedTurnIndex = turnIndex;
       turnIndex = attemptCounter;
       attemptCounter += 1;
@@ -1983,6 +2023,7 @@ async function runTurnLoop(
         halt: null,
         problems: [result.outcome.failure?.message ?? "turn failed with no further detail"],
         warnings: [...warnings],
+        ...noProgressField(result.outcome.failure),
       };
     }
 
@@ -2132,6 +2173,7 @@ async function runTurnLoop(
         halt: null,
         problems: [retryResult.outcome.failure?.message ?? "turn failed with no further detail"],
         warnings: [...warnings],
+        ...noProgressField(retryResult.outcome.failure),
       };
     }
 

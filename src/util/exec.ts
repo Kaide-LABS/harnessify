@@ -57,7 +57,7 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { RunCancelledError } from "../domain/errors.ts";
-import type { ActivityEvent, ActivityKind, ProcessStop, RawInvocationResult } from "../domain/run.ts";
+import type { ActivityEvent, ActivityKind, NoProgressStop, ProcessStop, RawInvocationResult } from "../domain/run.ts";
 
 // ---- cancellation ----------------------------------------------------------------------------------------------------------------
 // A run is cancelled from outside the pipeline (osa_cancel), and the pipeline has no signal parameter threaded through its dozens of call
@@ -177,8 +177,12 @@ export interface ProbeContext {
 export type ProbeSample =
   /** A change against the previous fingerprint is activity; the first one is only the baseline. */
   | { readonly fingerprint: string; readonly detail: string }
-  /** Activity on every round it is returned. */
-  | { readonly busy: true; readonly detail: string }
+  /**
+   * Activity on every round it is returned. `childOnly` marks activity that is only the provider's child processes (the process-tree probe): `"cpu"`
+   * when they just used CPU, `"churn"` when a command started or ended. Such activity keeps the turn alive, but only up to the no-progress windows
+   * ({@link ActivityMonitorOptions.busyChildMs}, {@link ActivityMonitorOptions.churnChildMs}); without the mark the activity is real progress.
+   */
+  | { readonly busy: true; readonly detail: string; readonly childOnly?: "cpu" | "churn" }
   /**
    * Evidence that something is still there but no sign that it is working (child processes that used no CPU and started nothing new). It is not
    * activity, but while it is returned a stall is declared only after `idleChildMs` of silence instead of `stallMs`: an honest wait gets a longer
@@ -220,6 +224,14 @@ export interface ActivityMonitorOptions {
    */
   readonly idleChildMs?: number;
   readonly pollMs: number;
+  /**
+   * The no-progress window for child processes that only use CPU: when the only sign of life for this long is a busy child (no output, commit, file
+   * change, session-log growth, and no command started or ended), the turn is stopped as a stall with `noProgress` set. Absent or 0 = off, and the
+   * watchdog behaves exactly as it did before the window existed.
+   */
+  readonly busyChildMs?: number;
+  /** The same window when children also started and ended commands: only output, a commit, a file change or session-log growth restarts it. Absent or 0 = off. */
+  readonly churnChildMs?: number;
   readonly probes: readonly ActivityProbe[];
   /** Default `Date.now`. */
   readonly now?: () => number;
@@ -245,6 +257,7 @@ const DEFAULT_KILL_DRAIN_MS = 5000;
 const TASKKILL_WAIT_MS = 10_000;
 const MAX_PROBE_ERRORS = 3;
 const MAX_PROBE_NOTES = 3;
+const MAX_NO_PROGRESS_PIDS = 10;
 const SIGKILL_GRACE_MS = 5000;
 
 interface AccumState {
@@ -646,8 +659,8 @@ function probeNotes(probes: readonly ActivityProbe[]): string[] {
   return notes;
 }
 
-/** Kills, one by one, the PIDs the probes last saw below the provider that are still alive after the tree kill. Errors are ignored. */
-async function killTrackedPids(probes: readonly ActivityProbe[]): Promise<void> {
+/** The PIDs the trusted probes last saw below the provider (never OSA's own). */
+function trackedPidsOf(probes: readonly ActivityProbe[]): Set<number> {
   const pids = new Set<number>();
   for (const p of probes) {
     if (!trackedPidProbes.has(p)) continue;
@@ -657,6 +670,12 @@ async function killTrackedPids(probes: readonly ActivityProbe[]): Promise<void> 
       // A probe that cannot report its PIDs has nothing to kill.
     }
   }
+  return pids;
+}
+
+/** Kills, one by one, the PIDs the probes last saw below the provider that are still alive after the tree kill. Errors are ignored. */
+async function killTrackedPids(probes: readonly ActivityProbe[]): Promise<void> {
+  const pids = trackedPidsOf(probes);
   for (const pid of pids) {
     if (pid === process.pid || pid <= 0 || !pidAlive(pid)) continue;
     if (process.platform === "win32") {
@@ -714,6 +733,13 @@ function spawnMonitored(
     let terminating = false;
     let lastActivity: ActivityEvent | null = null;
     let lastActivityAt = startedAt;
+    // The no-progress windows (see ActivityMonitorOptions.busyChildMs): `lastHard` is the last sign of life that is not the provider's children
+    // (output, a commit, a file change, session-log growth); `lastChildChurnAt` the last time a command of theirs started or ended.
+    const busyChildMs = a.busyChildMs !== undefined && a.busyChildMs > 0 ? a.busyChildMs : null;
+    const churnChildMs = a.churnChildMs !== undefined && a.churnChildMs > 0 ? a.churnChildMs : null;
+    let lastHard: ActivityEvent | null = null;
+    let lastHardAt = startedAt;
+    let lastChildChurnAt = startedAt;
     // The last round in which the process-table check could not run. Not a sign of life (it is never `lastActivity`), but while it cannot run
     // OSA cannot tell a silent test run from a stall, so no stall is declared and the silence is counted from the first round that can tell.
     let lastBlindAt: number | null = null;
@@ -735,9 +761,15 @@ function spawnMonitored(
     let stdoutState: AccumState = { bytes: 0, truncated: false };
     let stderrState: AccumState = { bytes: 0, truncated: false };
 
-    const recordActivity = (ev: ActivityEvent): void => {
+    const recordActivity = (ev: ActivityEvent, childOnly?: "cpu" | "churn"): void => {
       lastActivity = ev;
       lastActivityAt = ev.at;
+      if (childOnly === undefined) {
+        lastHard = ev;
+        lastHardAt = ev.at;
+      } else if (childOnly === "churn") {
+        lastChildChurnAt = ev.at;
+      }
     };
 
     child.stdout?.on("data", (chunk: Buffer) => {
@@ -815,7 +847,7 @@ function spawnMonitored(
         });
     };
 
-    const stopProcess = (reason: "stall" | "ceiling"): void => {
+    const stopProcess = (reason: "stall" | "ceiling", noProgress?: NoProgressStop): void => {
       if (settled || stop !== undefined) return;
       const notes = probeNotes(a.probes);
       stop = {
@@ -827,8 +859,9 @@ function spawnMonitored(
         lastActivity,
         probeErrors: [...probeErrors],
         ...(stallHeldBack && reason === "ceiling" ? { stallHeldBack: true as const } : {}),
-        ...(idleChildren && reason === "stall" ? { idleChildMs } : {}),
+        ...(idleChildren && reason === "stall" && noProgress === undefined ? { idleChildMs } : {}),
         ...(notes.length > 0 ? { notes } : {}),
+        ...(noProgress !== undefined ? { noProgress } : {}),
       };
       timedOut = true;
       clearTimers();
@@ -873,6 +906,8 @@ function spawnMonitored(
       // otherwise a first round slower than the stall window (PowerShell on Windows) would stop a process that is changing files.
       let baselineTaken = false;
       let blind = false;
+      // What this round's children showed, when they are the only thing a probe called busy: "churn" beats "cpu".
+      let childRound: "cpu" | "churn" | null = null;
       idleChildren = false;
       results.forEach((r, i) => {
         const probe = a.probes[i] as ActivityProbe;
@@ -883,7 +918,8 @@ function spawnMonitored(
           else if (prev !== r.fingerprint) recordActivity({ kind: probe.kind, at: now(), detail: r.detail });
           fingerprints.set(i, r.fingerprint);
         } else if ("busy" in r) {
-          recordActivity({ kind: probe.kind, at: now(), detail: r.detail });
+          recordActivity({ kind: probe.kind, at: now(), detail: r.detail }, r.childOnly);
+          if (r.childOnly === "churn" || (r.childOnly === "cpu" && childRound === null)) childRound = r.childOnly;
         } else if ("idle" in r) {
           idleChildren = true;
         } else {
@@ -897,6 +933,24 @@ function spawnMonitored(
       } else if (!baselineTaken && now() - Math.max(lastActivityAt, lastBlindAt ?? 0) >= (idleChildren ? idleChildMs : a.stallMs)) {
         stopProcess("stall");
         return;
+      } else if (!baselineTaken && childRound !== null) {
+        // The children are the only thing keeping the turn alive. Only real progress (or, for the CPU window, a command starting or ending) restarts
+        // the clock they are measured on.
+        const at = now();
+        const cpuSince = at - Math.max(lastHardAt, lastChildChurnAt);
+        const anySince = at - lastHardAt;
+        const stopped: Pick<NoProgressStop, "cause" | "setting" | "windowMs" | "sinceMs"> | null =
+          busyChildMs !== null && childRound === "cpu" && cpuSince >= busyChildMs
+            ? { cause: "cpu", setting: "providers.turnBusyChildMs", windowMs: busyChildMs, sinceMs: cpuSince }
+            : churnChildMs !== null && anySince >= churnChildMs
+              ? { cause: childRound === "cpu" ? "cpu" : "child_activity", setting: "providers.turnChildChurnMs", windowMs: churnChildMs, sinceMs: anySince }
+              : null;
+        if (stopped !== null) {
+          // Taken before the kill: the process table is read again by nothing after it.
+          const pids = [...trackedPidsOf(a.probes)].slice(0, MAX_NO_PROGRESS_PIDS);
+          stopProcess("stall", { ...stopped, lastProgress: lastHard, pids });
+          return;
+        }
       }
       schedule();
     };

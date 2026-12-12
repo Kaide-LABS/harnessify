@@ -5,7 +5,7 @@
 // not rate limits, and calling them that sends the operator off to wait for something that will never clear.
 
 import type { OsaError } from "../domain/errors.ts";
-import type { ActivityKind, ProcessStop, ProviderId, RawInvocationResult } from "../domain/run.ts";
+import type { ActivityKind, NoProgressStop, ProcessStop, ProviderId, RawInvocationResult } from "../domain/run.ts";
 
 export type FailureKind = "timeout" | "stalled" | "ceiling" | "cli_missing" | "auth" | "network" | "rate_limit" | "malformed_output" | "nonzero_exit";
 
@@ -29,8 +29,25 @@ export const ACTIVITY_KIND_LABELS: Readonly<Record<ActivityKind, string>> = {
   child_process: "running child process",
 };
 
+/** The plain message for a turn stopped by a no-progress window: what the children did, for how long, what the last real progress was, and the setting. */
+function describeNoProgress(stop: ProcessStop, np: NoProgressStop): string {
+  const what = np.cause === "cpu" ? "its child processes kept using CPU" : "its child processes kept starting and ending commands";
+  const pids = np.pids.length > 0 ? ` (pids ${np.pids.join(", ")})` : "";
+  const last = np.lastProgress;
+  const progress =
+    last === null
+      ? `Last real progress: none since the turn started at ${new Date(stop.startedAt).toISOString()}.`
+      : `Last real progress: ${ACTIVITY_KIND_LABELS[last.kind]} (${last.detail}) at ${new Date(last.at).toISOString()}.`;
+  const errors = stop.probeErrors.length > 0 ? ` Some activity checks could not run: ${stop.probeErrors.join("; ")}.` : "";
+  return (
+    `The build turn made no real progress: ${what}${pids} for ${formatDuration(np.sinceMs)}, but nothing else changed (no output, commit or file change), ` +
+    `so it was stopped after the limit of ${formatDuration(np.windowMs)} (${np.setting}) and its processes were killed. ${progress}${errors}`
+  );
+}
+
 /** The plain message for a turn the activity watchdog stopped: stalled or hit the ceiling, plus the last sign of life and its time. */
 export function describeStop(stop: ProcessStop): string {
+  if (stop.noProgress !== undefined) return describeNoProgress(stop, stop.noProgress);
   const last = stop.lastActivity;
   const clause =
     last === null

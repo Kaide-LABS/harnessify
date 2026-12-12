@@ -1920,6 +1920,8 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     seat_models: config.providers.seatModels,
     turn_timeout_ms: config.providers.turnTimeoutMs,
     turn_stall_ms: config.providers.turnStallMs,
+    turn_busy_child_ms: config.providers.turnBusyChildMs,
+    turn_churn_child_ms: config.providers.turnChildChurnMs,
     ledger_run_id: runId,
     executor_prompt_path: ctxRel,
     reviewer_prompt_path: ctxRel,

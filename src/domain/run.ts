@@ -19,6 +19,7 @@ import type { OsaError } from "./errors.ts";
 import type { TurnSession } from "./session.ts";
 import { isSafeRepoRelPath } from "../util/paths.ts";
 import { MAX_PARTS } from "./part-limits.ts";
+import { NoProgressWindow } from "./turn-limits.ts";
 
 /**
  * A repo-relative POSIX path, declared locally rather than imported from `./relay.ts`'s
@@ -158,6 +159,10 @@ const RunConfigShape = z.strictObject({
   turn_timeout_ms: z.number().int().min(1000).max(7_200_000).default(7_200_000),
   /** Stall window; absent = DEFAULT_TURN_STALL_MS (`src/domain/turn-limits.ts`). */
   turn_stall_ms: z.number().int().min(1000).max(7_200_000).optional(),
+  /** `providers.turnBusyChildMs`: 0 = off, absent = DEFAULT_TURN_BUSY_CHILD_MS (`src/domain/turn-limits.ts`). */
+  turn_busy_child_ms: NoProgressWindow.optional(),
+  /** `providers.turnChildChurnMs`: 0 = off, absent = DEFAULT_TURN_CHURN_CHILD_MS (`src/domain/turn-limits.ts`). */
+  turn_churn_child_ms: NoProgressWindow.optional(),
   model_overrides: z.partialRecord(ProviderIdSchema, z.string().min(1)).optional(),
   /** Which loopr phase this run dispatches (PHASE_3_SPEC.md §1.3). */
   phase: z.number().int().min(1),
@@ -391,11 +396,35 @@ export interface ProcessStop {
   readonly idleChildMs?: number;
   /** At most 3 remarks from the probes (for example that no provider session log was found); absent when there are none. */
   readonly notes?: readonly string[];
+  /** Set when a no-progress window ended the turn (`providers.turnBusyChildMs`, `providers.turnChildChurnMs`): child processes were the only sign of life for that long. `reason` is then `"stall"`. */
+  readonly noProgress?: NoProgressStop;
 }
-/** Build-turn monitoring parameters; the hard ceiling is TurnRequest.timeoutMs. */
+/**
+ * What a no-progress stop was: the child processes of the turn were the only sign of life (they used CPU, or kept starting and ending) while nothing
+ * else changed (no output, commit, file change or session-log growth) for a whole window.
+ */
+export interface NoProgressStop {
+  /** `"cpu"`: the children used CPU and nothing else happened ({@link NoProgressStop.setting} is `providers.turnBusyChildMs`). `"child_activity"`: they also started or ended commands, and still nothing else changed. */
+  readonly cause: "cpu" | "child_activity";
+  readonly setting: "providers.turnBusyChildMs" | "providers.turnChildChurnMs";
+  /** The window that ran out, in ms. */
+  readonly windowMs: number;
+  /** How long the turn had gone without the kind of progress this window counts, in ms. */
+  readonly sinceMs: number;
+  /** The last real progress (output, commit, file change, session-log growth); `null` = none since the turn started. */
+  readonly lastProgress: ActivityEvent | null;
+  /** The descendants of the provider the process table showed in its last snapshot (at most 10); they are killed with the turn's process group. */
+  readonly pids: readonly number[];
+}
+/**
+ * Build-turn monitoring parameters; the hard ceiling is TurnRequest.timeoutMs. The two no-progress windows are set only when the run's config sets
+ * them (0 = off); absent = the default of `src/domain/turn-limits.ts`.
+ */
 export interface TurnMonitor {
   readonly stallMs: number;
   readonly pollMs: number;
+  readonly busyChildMs?: number;
+  readonly churnChildMs?: number;
 }
 
 /** The result of interpreting a turn: either a valid handoff record, or a modelled failure. */
