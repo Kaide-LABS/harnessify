@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, basename, join, win32 } from "node:path";
 import { runProcess } from "../util/exec.ts";
 import { createPartWorktree } from "../verify/worktree.ts";
 import { runInstallStep, type InstallStepResult } from "./install-command.ts";
@@ -74,7 +74,7 @@ interface Counter {
 function runner(s: Setup, counter: Counter, share: InstallShare, extra?: (dir: string) => Promise<void>, fail = false) {
   return (dir: string) =>
     share.run({
-      partName: dir.split("/").at(-1) as string,
+      partName: basename(dir),
       worktreeDir: dir,
       install: async () => {
         counter.installs.push(dir);
@@ -104,7 +104,11 @@ test("three parts start together: the command runs once, the other two copy its 
   assert.ok(out.every((o) => o.result.ok));
   for (const dir of s.dirs) {
     assert.equal(await readFile(join(dir, "node_modules", "left-pad", "index.js"), "utf8"), "module.exports = (s) => s;\n");
-    assert.equal(await readlink(join(dir, "node_modules", ".bin", "left-pad")), "../left-pad/index.js", "a relative link stays relative");
+    // Windows reports a relative link with backslashes ("..\\left-pad\\index.js"), whatever separator it was made with. There the link must still be
+    // relative, and name the same place; elsewhere the text must be exactly what was made.
+    const link = await readlink(join(dir, "node_modules", ".bin", "left-pad"));
+    assert.equal(isAbsolute(link) || win32.isAbsolute(link), false, "a link is not made absolute by the copy");
+    assert.equal(process.platform === "win32" ? link.split("\\").join("/") : link, "../left-pad/index.js", "a relative link stays relative");
     assert.equal((await git(dir, ["status", "--porcelain"])).replace(/^\?\? \.osa\/$/m, ""), "", "the copy is ignored by git and changes no tracked file");
   }
   const copied = out.findIndex((o) => o.how === "copied");

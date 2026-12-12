@@ -30,7 +30,7 @@ import type { PhaseSuiteGate } from "../dispatch/suite-gate-types.ts";
 import type { PreflightSummary } from "../verify/preflight.ts";
 import { createPartWorktree } from "../verify/worktree.ts";
 import { currentRunSignal, runProcess } from "../util/exec.ts";
-import { sha256File, sha256String } from "../util/hash.ts";
+import { sha256Bytes, sha256File, sha256String } from "../util/hash.ts";
 import { buildTurnsPath, combinePath, combineReviewPath, handoffPath, partCopyDir } from "../util/paths.ts";
 import { MemoryEventSink } from "./events.ts";
 import { runParallelPhase, type ParallelPhaseDeps, type ParallelPhaseInput } from "./parallel-phase.ts";
@@ -45,6 +45,11 @@ const CONTEXT = "runs/x/spec/context.md";
 const GIT_TIMEOUT = 120_000;
 const GOLDEN = join(dirname(fileURLToPath(import.meta.url)), "handover-model.golden.json");
 const RECORDING = process.env["OSA_RECORD_HANDOVER_GOLDEN"] === "1";
+
+/** The bytes git stores for `rev:path`, unfiltered: what the validators attest a read file by (`reconcileReadFileRefs`), and what the combine record hashes. */
+function blobBytesAt(cwd: string, rev: string, path: string): Buffer {
+  return execFileSync("git", ["cat-file", "blob", `${rev}:${path}`], { cwd, stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIMEOUT });
+}
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" }, timeout: GIT_TIMEOUT }).trim();
@@ -509,7 +514,9 @@ for (const behaviour of ["artifact-only", "artifact-only-uncommitted"] as const)
     assert.deepEqual(record.artifacts_written, [{ path: NEXT_SPEC, sha256: await sha256File(join(h.repo, NEXT_SPEC)) }]);
     const read = record.artifacts_read.map((f) => f.path);
     for (const path of [PRD, CONTEXT, SPEC, "src/a.ts", "src/b.ts"]) assert.ok(read.includes(path), `${path} is attested as read`);
-    for (const f of record.artifacts_read) assert.equal(f.sha256, await sha256File(join(h.repo, f.path)).catch(() => f.sha256), `${f.path} carries its real hash`);
+    // A read is attested by the bytes git STORES at the commit the turn started from, not by the working copy: under core.autocrlf (the Git for Windows
+    // default) the merge's checkout writes CRLF while the blob keeps LF, and the validators hash the blob.
+    for (const f of record.artifacts_read) assert.equal(f.sha256, sha256Bytes(blobBytesAt(h.repo, record.repo.head_before, f.path)), `${f.path} carries its real hash`);
     assert.match(record.work_done, /^Harnessify wrote this record in code/);
     assert.match(record.work_done, /built part A: parser and its tests/);
     assert.match(record.work_done, /built part B: renderer and its tests/);

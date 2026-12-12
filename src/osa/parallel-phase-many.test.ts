@@ -189,7 +189,9 @@ function harness(script: Script = (_ctx, ok) => ok()): Harness {
     try {
       const ok: Ok = async () => {
         const file = `${part}-${String(n)}.txt`;
-        await commitFile(o.cwd, file, `${String(n)}\n`, `${part} turn ${String(n)}`);
+        // Each file has its own text: parts that commit at the same moment must not write the same blob into the shared object store at once (on Windows
+        // git can fail that race with exit 128, which says nothing about the code under test).
+        await commitFile(o.cwd, file, `${file} ${String(n)}\n`, `${part} turn ${String(n)}`);
         // The turn's prompt names the exact path its hand-over record must be written to (its turn index and its phase run id are the run loop's choice).
         const target = /exact path "([^"]+[\\/]handoff[\\/]\d+[\\/]\d{3}-executor-[a-z-]+\.json)"/.exec(o.stdin ?? "")?.[1];
         if (target === undefined) throw new Error("the prompt does not name the hand-over record path");
@@ -279,7 +281,13 @@ for (const [count, limits] of [
 test("5 parts on providers that allow one turn each: no more than two turns ever run at once, the other three wait their turn, and all five are built", { timeout: 120_000 }, async () => {
   const { repoDir, baseSha, rootDir } = await makeRepo();
   try {
+    // The first two turns (one per provider) meet before either ends, so both are in flight together however slow the machine is (a fixed 40 ms
+    // pause was shorter than a Windows runner's git calls, and the second provider's turn started after the first had ended). A third turn that started
+    // while they run would still show: every turn then also holds for 40 ms, and the peaks are read at the end.
+    const meet = barrier(2, 60_000);
     const h = harness(async (_ctx, ok) => {
+      meet.arrive();
+      await meet.wait();
       await sleep(40);
       return ok();
     });
@@ -527,12 +535,16 @@ test("5 parts, the run is killed while part D is still in its turn: the four fin
     await dStarted.wait();
     // The other four parts finish first: wait for their branches to carry a commit each.
     const deadline = Date.now() + 60_000;
+    // "Finished" is the part's entry in the parts index reading "built", written after its commit and its record. (The file existing in its worktree only
+    // says the commit has started, and on a slow runner the abort below then caught part E before it had finished.) A read that meets the index while it is
+    // being replaced is not an answer yet.
     const done = async (): Promise<boolean> => {
-      for (const letter of ["A", "B", "C", "E"] as const) {
-        const wt = join(rootDir, "worktrees", partName(1, letter));
-        if (!existsSync(join(wt, `${partName(1, letter)}-0.txt`))) return false;
+      try {
+        const entries = (await readPartsIndex(repoDir, OSA_RUN))?.entries ?? [];
+        return (["A", "B", "C", "E"] as const).every((letter) => entries.some((e) => e.name === partName(1, letter) && e.state === "built"));
+      } catch {
+        return false;
       }
-      return true;
     };
     while (!(await done())) {
       if (Date.now() > deadline) throw new Error("the other parts did not finish");

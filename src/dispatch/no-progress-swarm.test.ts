@@ -206,7 +206,7 @@ function harness(runIdOf: (part: string) => string, script: Script = (_ctx, ok) 
     try {
       const ok: Ok = async (stdout) => {
         const file = `${part}-${String(n)}.txt`;
-        await commitFile(o.cwd, file, `${String(n)}\n`, `${part} turn ${String(n)}`);
+        await commitFile(o.cwd, file, `${file} ${String(n)}\n`, `${part} turn ${String(n)}`);
         const written: FileRef = { path: file, sha256: "a".repeat(64) };
         const reads: FileRef[] = [
           { path: "baby_prd.md", sha256: await sha256File(join(o.cwd, "baby_prd.md")) },

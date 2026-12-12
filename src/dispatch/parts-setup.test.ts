@@ -151,7 +151,7 @@ function provider(runIdOf: (part: string) => string) {
     const prompt = o.stdin ?? "";
     seen.push({ part, prompt, hasNodeModules: existsSync(join(o.cwd, "node_modules")) });
     const file = `${part}.txt`;
-    await commitFile(o.cwd, file, "x\n", `${part} turn`);
+    await commitFile(o.cwd, file, `${file}\n`, `${part} turn`);
     const reads: FileRef[] = [
       { path: "baby_prd.md", sha256: await sha256File(join(o.cwd, "baby_prd.md")) },
       { path: "context.md", sha256: await sha256File(join(o.cwd, "context.md")) },

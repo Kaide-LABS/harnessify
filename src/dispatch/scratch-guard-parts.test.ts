@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { runProcess } from "../util/exec.ts";
 import { createPartWorktree } from "../verify/worktree.ts";
 import type { InstallStepResult } from "./install-command.ts";
@@ -94,7 +94,7 @@ test("three part reviewers leave a script each in their own worktree, at the sam
   const installs = await Promise.all(
     s.dirs.map((dir) =>
       share.run({
-        partName: dir.split("/").at(-1) as string,
+        partName: basename(dir),
         worktreeDir: dir,
         install: () => {
           counter.push(dir);
@@ -139,7 +139,7 @@ test("three part reviewers leave a script each in their own worktree, at the sam
 test("a project that does not ignore node_modules: every part installs for itself, and a resumed reviewer turn still never moves a package out of it", async (t) => {
   const s = await setup(t, "# nothing ignored\n");
   const share = createInstallShare({ installCommand: NPM_CI, root: s.root, baseSha: s.base }) as InstallShare;
-  const installs = await Promise.all(s.dirs.map((dir) => share.run({ partName: dir.split("/").at(-1) as string, worktreeDir: dir, install: () => fakeInstall(dir) })));
+  const installs = await Promise.all(s.dirs.map((dir) => share.run({ partName: basename(dir), worktreeDir: dir, install: () => fakeInstall(dir) })));
   assert.equal(installs.filter((i) => i.how === "copied").length, 0, "an install that leaves untracked files is not copied");
   const dir = s.dirs[1] as string;
   const before = await listFiles(join(dir, "node_modules"));
