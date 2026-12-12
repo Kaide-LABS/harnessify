@@ -234,3 +234,134 @@ Tests (fake providers, real git, real combine, real run loop; nothing calls a mo
 - The saving is estimated, not measured; no real provider was run.
 - The code-made turn writes no chat-log entry and takes no provider slot, and its record carries the reviewer seat's provider name without a model having run.
 - The `parallel` pipeline wiring (`config.build.parallel.handover` to `runParallelPhase`) is covered by the type checker and the setting's own test, not by a full pipeline run with part reviewers.
+
+## 8. Splitting a phase when the spec writes the interface down (`feat/interface-split`): paper analysis, written before the code
+
+Nothing here was run with a real provider. In the gap test (18 specs: 3 tasks, 6 runs each) 13 specs said "Parts are not independent.": t7notes 6 of 6, t8jobs 6 of 6, t6markup 1 of 6. The usual reason is that Part B imports a module Part A creates. This section finds where independence is decided, says what "the interface is written down" must mean so that code can check it, and what is promised to each builder. The setting is `build.parallel.interfaceSplit`, default `false`.
+
+### 8.1 Where independence is decided today
+
+The 13 refusals are not made by code. In every one of the 13 specs the model wrote the line `Parts are not independent.` and a `Reason:` itself, and the code respects that line (`planPartSplit`: "A spec that says ... on its own line is sequential whatever it declares"; `fixableDeclarationProblem` asks the author again only when the line has no reason). So there are two places to change: what the planner is told it may do, and what the code accepts when the planner does split.
+
+| Place | What it does | File |
+|---|---|---|
+| Planner prompt | `FILES_DECLARATION_RULES`: (a) independent parts, each with one `Files:` line, names they share in the contract; (b) otherwise `Parts are not independent.` plus a `Reason:`, "ONLY when one part truly needs the other's code or both must change the same file". The same lines go to the Phase 1 spec author (`buildSpecPrompt`), the spec merge, the spec swarm, and the reviewer that writes each next spec (`nextPhasePartLines`) | `src/dispatch/phase-shape.ts` |
+| Shape and plumbing | `PhaseShape` carries `requireFiles`, `maxParts`, `balanced` into those prompts; `next_phase_*` keys carry the same to the later phases' run config | `phase-shape.ts`, `src/domain/run.ts`, `src/domain/driver.ts`, `driver-loop.ts`, `run-loop.ts`, `pipeline.ts` |
+| Reading the declaration | `planPartSplit`: the not-independent line, one `Files:` line per part, no shared file (manifest, lockfile, tsconfig, `runs/`, `.osa/`), no overlap between any two parts (`overlappingPairs`: same file, or one inside the other's folder, case ignored) | `src/dispatch/part-split.ts` |
+| One re-ask | `fixableDeclarationProblem` and `reaskDeclaration`: a fixable problem (missing or repeated `Files:`, overlap, shared file, no contract section) is sent back to the author once | `part-split.ts`, `src/osa/spec.ts` |
+| The decision | `decideParallel`: setting, gate, light level, a phase already started sequentially, `planPartSplit`, contract section present, slots, submodules, worktree root, `maxParts`, suite gate, token cap. The first failing check gives the reason; `parallel_decided` records it | `src/osa/parallel-decision.ts`, `pipeline.ts` |
+| After the build | `checkParts` (each part changed only its declared files), then the combine, then `runSeamChecks`: part reviewers, part files, the contract's backticked `export ...` names found by `git grep -w` in the merge, and the suite. Any failed check runs the model seam check, which may fix once (`fixTurnUsed`) | `src/dispatch/parts-combine.ts`, `src/dispatch/seam-check.ts`, `src/osa/parallel-phase.ts` |
+
+There is no function called `splitIsAccepted`; `planPartSplit` plus `decideParallel` is that rule. There is no schema for the interface: the contract is free text, and the only part of it code reads is a backticked declaration that begins with `export function`, `const`, `class` and so on (`contractNamesOf`). Such a name passes when the word occurs anywhere in the merged tree, so a renamed export still passes while the consumer's import carries the old name.
+
+### 8.2 What "the interface is written down" means, so that code can check it
+
+A split with an interface is accepted only when every cross-part dependency is written as an interface block, inside the existing `## Contract between parts` section (so every prompt and check that already points at the contract still points at it). One block is one providing part, one file and one or more consuming parts:
+
+```
+### Interface: Part A provides to Part B
+Provider: Part A
+Consumer: Part B
+File: src/store.js
+Relies on: signature only
+Exports:
+- `export function load(filePath: string): Promise<{ nextId: number, notes: Note[] }>` throws: rejects with CorruptNotesError when the file is not valid notes JSON; rejects with the file system error otherwise
+```
+
+The code refuses the split, with a plain reason naming the block and the line, when any of these holds. Each one is a function of the text alone.
+
+1. **The block is incomplete.** No `Provider:`, `Consumer:` or `File:` line, no export line, or an export line without a `throws:` clause (`throws: none` is a complete answer; an empty one is not).
+2. **The providing or consuming part is not a declared part**, or they are the same part.
+3. **The file is not the provider's**: it must be one of the paths on the provider's `Files:` line or inside one of its folders, and not a shared file. This is also what makes "two parts claim the same file" visible in an interface: a file owned by one part cannot be the interface file of another.
+4. **The file's language cannot be checked afterwards.** Only `.js .mjs .cjs .jsx .ts .mts .cts .tsx` files are accepted, because the seam check reads their exports and imports in code (8.4). Anything else is refused rather than promised and left unchecked.
+5. **An export is not a complete signature.** It must be one backticked declaration that starts with `export` and one of `function`, `class`, `const`, `let`, `var`, `interface`, `type`, `enum`, followed by the name. A function needs a parenthesised parameter list in which every parameter has a type, and a return type. A `const`, `let` or `var` needs a type. A `class`, `interface` or `enum` needs its members in braces (an empty body is accepted only for a class that `extends` something, such as an error class), and each member method needs the same parameter and return types as a function. A `type` needs its definition. A default export is refused (consumers could not be checked by name).
+6. **A type or an error clause says nothing**: `any`, `unknown` alone, `object`, `Object`, `Function`, `{}`, `*`; a `throws:` of only "various", "errors", "exceptions", "maybe", "?".
+7. **The text defers or trails off**: "etc", "and so on", "as needed", "TBD", "TODO", "see Part A", "as described", "as above", "similar to", "or similar", "something like", a bare `...`. An interface that points elsewhere for its content is not written down.
+8. **The same name is declared twice** for one file.
+9. **The block does not promise signature only.** `Relies on:` must say `signature only`. Any other value (for example "the pause, resume and cancel transitions that Part A implements") means the consumer depends on behaviour that is not in the signature, so it cannot be built against the signature alone. The planner states this; code can only check that it said it. The prompt defines it: the consumer's code and tests must pass against a fake that returns anything the signature allows.
+10. **The graph has a cycle.** The edges are provider to consumer over all blocks. A to B and B to A, and any longer loop (A to B to C to A), are refused with the loop named. A chain A to B to C is accepted, and so is one provider with two consumers.
+
+What a vague interface looks like, as examples that are refused: `load(filePath)` with no types and no `throws:`; `save(filePath, data: any): any`; "the usual add, remove and mark functions, etc."; `throws: see Part A`; `Relies on: the transitions Part A implements`. The model sees the same list in the prompt, so a refusal costs the one re-ask that `fixableDeclarationProblem` already allows, and then the phase builds in sequence as today.
+
+What the text check cannot see: that a dependency is missing from the blocks. A consumer that imports something the spec never listed is found after the build (8.4), and a lie in `Relies on:` is found only if the suite then fails. Both are named in 8.6.
+
+### 8.3 What each builder is told
+
+Both texts are added to the builder prompt of a part's worktree only when the setting is on and that part has a block. They are derived from the blocks, not written by the model, so they say the same thing to both sides.
+
+The consuming part's builder is told:
+- the provider part, the file and every name with its signature and errors are a promise;
+- the provider's code is being built at the same time in another worktree and is NOT in this worktree;
+- build against exactly those signatures: import only the declared names from that file, with named imports (no namespace import, no whole-module `require`), and depend on nothing the signature does not say;
+- for its own tests, write a stub or fake that satisfies exactly those signatures. Put it under the part's own files. Do not create or edit the provider's file: it is not this part's file and a change to it makes the combine refuse the part. If the module's path has to exist for a test to run, a temporary stub there is allowed to run the test, but it must be deleted before the part's commit;
+- if the promise is wrong or incomplete, build what it says and write the problem in `open_questions`.
+
+The providing part's builder is told:
+- these names are promised to the named parts, which are being built right now against exactly this text;
+- export exactly these names from exactly this file with exactly these signatures (inputs, outputs, errors). Do not rename, remove or move one, and do not change a parameter or a return shape. More exports are allowed, and nobody may depend on them;
+- if it cannot provide one as written, stop at that name and write it in `open_questions` instead of changing it.
+
+The reviewer of a part and the seam check model turn are given the same list, so a review checks the promise and not only the part's own tests. The planner prompt gets rule (c), the format and the refusals above, and keeps rule (b) for the cases it names: the consumer's tests assert the provider's behaviour, a cycle, one file changed by both parts, or an interface that cannot be written with types.
+
+### 8.4 What the combine and the seam check verify afterwards
+
+After the parts are merged, with the setting on, the code reads the merged tree (never a model) and checks, for the parts the spec declares:
+1. **Every declared export exists.** For each block, the provider file must exist in the merge and export each declared name (`export function|class|const|...`, `export { a as b }`, `export * as x`, and for CommonJS `exports.x =` and `module.exports = { ... }`). A name that is missing is a mismatch, with the exports the file does have in the detail (a rename shows as one missing and one extra name). A file with `export *` from another module or a `module.exports` that is not an object literal cannot be listed; a name not found there is recorded as "not checked", never as a mismatch.
+2. **Consumers import only declared names.** Every file a part has in the merge is scanned for imports (`import ... from`, `export ... from`, `import()`, `require()`) whose relative path resolves to a file of another part. Each such import must be in a block from that part's provider, for that file, and every imported name must be one the block declares. A namespace import, a whole-module `require` or a dynamic import counts as importing every name and is a mismatch. An import of another part's file with no block at all is a mismatch too (an undeclared dependency). This also applies when the spec declared no interface: a cross-part import in "independent" parts is a seam defect, and today nothing finds it.
+3. **The suite passes on the merge**, by the existing suite check (it is the last one and runs only when the others passed).
+
+A mismatch is a seam defect and goes through the path that exists: the deterministic seam check fails (a new check named `interface`, between `contract` and `suite`), and the model seam check runs with the mismatches in its note; it is the one turn that may repair, once (`fixTurnUsed`), and the suite runs again on whatever it changed. The check is also made when `seamCheck` is `"model"` or part reviewers are off, so that the event exists on every path; there the mismatch list is added to the review note.
+
+After the review, the same check runs on the new HEAD, so the record shows whether the repair removed the mismatch. A mismatch that is still there is a warning on the result and is in the event; it does not stop the phase by itself (the suite and the review decide that, as before).
+
+### 8.5 Events, for a benchmark
+
+All in `.osa/runs/<run>/events.jsonl`, and only with the setting on:
+
+| Event | Fields | Question it answers |
+|---|---|---|
+| `interface_split` | `phase`, `accepted`, `interfaces`, `exports`, `parts`, `reason` | How many splits needed an interface, how many interfaces and names were declared, and why a split with an interface was refused |
+| `interface_mismatch` | `phase`, `kind` (`missing_file`, `missing_export`, `undeclared_name`, `undeclared_dependency`), `provider_part`, `consumer_part`, `file`, `names`, `detail`, `attempt` | How often a promise breaks, and which one |
+| `interface_split_done` | `phase`, `interfaces`, `exports`, `mismatches`, `repair_turns`, `mismatches_after`, `not_checked`, `ok` | Mismatches found per phase, repair turns spent on them, and whether the repair worked |
+
+`repair_turns` is 1 when the review's fix turn was used on a phase that had a mismatch, else 0. It cannot tell a fix turn spent on the mismatch from one spent on a failing suite; the mismatch list and `mismatches_after` show which it was in practice.
+
+### 8.6 Risks, and what this does not do
+
+| Risk | Why | Guard or what remains |
+|---|---|---|
+| The consumer's tests need the provider's behaviour | A consumer that is a command line over a store is usually tested through the real store | `Relies on: signature only` is refused otherwise. The gap-test specs are written that way (8.7), so the planner must change how it tests the consumer for a split to be offered. If it does not, it says `Parts are not independent.` as today |
+| A fake that is wrong | Both parts pass their own tests against different ideas of the interface; only the merged suite sees it | The seam check finds names and imports, not behaviour. A suite with no test through both parts passes. Not solved here. A phase that ends with a test of both parts together is the planner's job |
+| A temporary stub left in the consumer's worktree | A stub at the provider's path would be committed | The combine refuses a part that changed a file outside its declared files, and the consumer's prompt says to delete it; the cost is a stopped phase with every part kept |
+| `package.json` | 10 of the 13 gap-test specs have a part create `package.json`, which no part may name | Unchanged; 8.7 shows it is the larger blocker |
+| Only JS and TS | The checks read `export` and `import` statements | Other languages are refused at the interface, so they build as today |
+| The imports are read with regular expressions | A syntax the scanner misses is "not found", never a false mismatch for a name that is there; a name it reads wrongly is the one risk of a false mismatch | A false mismatch costs one seam turn, which finds nothing to fix |
+| Dependent parts start together | A part that waits for nothing runs while the provider is unfinished | That is the point. The cost is one more promise per pair, and the part's own tests against a fake |
+
+### 8.7 The 13 refused specs, on paper
+
+Read from `/workspaces/jobs/gap-test.tgz` (`run1/specs`). Nothing was run. For each spec, four questions: does the spec already give the information a block needs (names, parameter and return types, errors, file, consumer); does a part create or name `package.json` (a shared file, so the split is refused before the interface is looked at, and a file outside the part's declaration fails the combine); do the consumer's tests assert the provider's behaviour rather than its signature (then `Relies on: signature only` would be untrue); do both parts change one file.
+
+| Spec | Interface information in the spec | A part makes `package.json` | Consumer's tests need the real provider | Same file in both parts |
+|---|---|---|---|---|
+| t6markup-1 | parse's name and the document shape: yes | no | yes: the `render(parse(text))` checks are acceptance criteria | no |
+| t7notes-1 | store: names, types, errors: yes | yes (A) | yes: the CLI tests read the notes file | no |
+| t7notes-2 | readState, writeState: yes (types in prose) | yes (A, off the Files line) | yes | no |
+| t7notes-3 | store: typed signatures: yes | no | yes (CLI test "imports only ../src/cli.js" and reads fixture files) | no |
+| t7notes-4 | store: yes | yes (A) | yes | no |
+| t7notes-5 | store: yes | yes (A, on its Files line) | yes | no |
+| t7notes-6 | store: yes | yes (A) | yes | no |
+| t8jobs-1 | the `Job` class and transition table: yes | yes (A, off the Files line) | yes: Part B is only the pause, resume and cancel tests | no |
+| t8jobs-2 | yes | yes (A, off the Files line) | yes | no |
+| t8jobs-3 | yes | yes (A) | yes | no |
+| t8jobs-4 | yes | not named | yes | no |
+| t8jobs-5 | yes | yes (A) | yes | yes: Part B edits `src/job.js` |
+| t8jobs-6 | yes | yes (A) | yes | no |
+
+Result, as written: **0 of 13** would split with the new rule. Every one fails at least one of the last three columns, and eleven fail two or more. The information a block needs is in 13 of 13; that part of the problem is solved. The specs are not refused for lack of an interface. They are refused because the consumer's tests are written against the real provider, and (in 10 of the 13) because Part A creates `package.json`.
+
+What would have to change in the spec for a split, per group:
+- t7notes (6) and t6markup-1 (1): the consumer's tests must use a fake of the provider, and no part may name `package.json` (the existing prompt already says to use `.mjs` instead). Those 7 are the ceiling of what this change can unlock: one provider, one consumer, no shared file, a signature that is fully typed in the spec.
+- t8jobs (6): Part B is only the tests of Part A's `Job` methods, so its work is the provider's behaviour and no stub can stand in for it. t8jobs-5 also changes one file in both parts. These 6 stay sequential under the rule, and should: a split here has nothing to build in parallel.
+
+So the paper ceiling is 7 of 13 (54%), and the expected number is lower, because it needs the planner to do two things it did not do in 6 runs of each of these tasks: keep `package.json` out of the parts, and test the consumer against a fake. I would guess 2 to 4 of the 7, but that is a guess, not an estimate: no planner was run with the new prompt. The measure that replaces the guess is `interface_split` over a repeat of the gap test with `interfaceSplit: true`. The larger lever for these tasks is `package.json` (10 of 13), and it is not touched here.
