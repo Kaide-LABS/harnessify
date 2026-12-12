@@ -423,6 +423,16 @@
       "seconds": 3.26,
       "reason": "measured"
     },
+    "src/dispatch/interface-check.test.ts": {
+      "tier": "fast",
+      "seconds": 1.42,
+      "reason": "measured"
+    },
+    "src/dispatch/interface-split-prompts.test.ts": {
+      "tier": "fast",
+      "seconds": 4.04,
+      "reason": "measured"
+    },
     "src/dispatch/live-turn.test.ts": {
       "tier": "fast",
       "seconds": 3.44,
@@ -451,6 +461,11 @@
     "src/dispatch/part-early-review.test.ts": {
       "tier": "fast",
       "seconds": 4.81,
+      "reason": "measured"
+    },
+    "src/dispatch/part-interfaces.test.ts": {
+      "tier": "fast",
+      "seconds": 0.64,
       "reason": "measured"
     },
     "src/dispatch/part-record-repair.test.ts": {
@@ -941,6 +956,26 @@
     "src/osa/intake.test.ts": {
       "tier": "fast",
       "seconds": 0.32,
+      "reason": "measured"
+    },
+    "src/osa/interface-split-decision.test.ts": {
+      "tier": "fast",
+      "seconds": 1.15,
+      "reason": "measured"
+    },
+    "src/osa/interface-split-off.test.ts": {
+      "tier": "fast",
+      "seconds": 0.63,
+      "reason": "measured"
+    },
+    "src/osa/interface-split-phase.test.ts": {
+      "tier": "slow",
+      "seconds": 11.86,
+      "reason": "measured"
+    },
+    "src/osa/interface-split-pipeline.test.ts": {
+      "tier": "slow",
+      "seconds": 10.87,
       "reason": "measured"
     },
     "src/osa/legacy-run-e2e.test.ts": {

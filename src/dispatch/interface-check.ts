@@ -1,0 +1,404 @@
+// What the merged code must keep of the interfaces a spec wrote down (`build.parallel.interfaceSplit`). Runs in code, on the merge commit, with no model:
+//
+//   1. every declared export exists in the providing part's file under the declared name (a renamed or removed export is `missing_export`, a file that is not
+//      there is `missing_file`);
+//   2. every file of a part imports, from another part's files, only names that an interface from that part to this one declares for that file
+//      (`undeclared_name`), and only from a file an interface declares (`undeclared_dependency`). A namespace import, a whole-module `require` and a dynamic import
+//      count as importing every name.
+//
+// The suite on the merge is the third check and stays the suite gate's own. Exports and imports are read with regular expressions from JavaScript and TypeScript
+// files. A syntax the scan cannot read is never a mismatch: a file that re-exports `export * from ...` or assigns `module.exports` to something other than an
+// object literal cannot list its names, so a name not found there is reported as not checked. Pure functions first, then the git reader.
+
+import { posix } from "node:path";
+import type { PartDeclaration } from "./part-split.ts";
+import { isCheckablePath, type PartInterface } from "./part-interfaces.ts";
+import type { PartLetter } from "./parts-index.ts";
+import { runProcess } from "../util/exec.ts";
+
+export type InterfaceMismatchKind = "missing_file" | "missing_export" | "undeclared_name" | "undeclared_dependency";
+
+export interface InterfaceMismatch {
+  readonly kind: InterfaceMismatchKind;
+  readonly provider: PartLetter;
+  /** The consuming parts: the ones the spec declares for a missing export, the importing part for an undeclared import. */
+  readonly consumers: readonly PartLetter[];
+  readonly file: string;
+  readonly names: readonly string[];
+  readonly detail: string;
+}
+
+export interface InterfaceCheckResult {
+  readonly mismatches: readonly InterfaceMismatch[];
+  /** Things the scan could not decide (a file that re-exports everything, a file it could not read). They never fail the check. */
+  readonly notChecked: readonly string[];
+  readonly filesRead: number;
+}
+
+/**
+ * Comments replaced by spaces (same length). String and template literals are left alone, or, with `blankStrings`, have their contents replaced by spaces so
+ * that text inside a string is never read as code. Not a parser: a regular expression literal with a quote can confuse it.
+ */
+export function stripComments(source: string, blankStrings = false): string {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i] as string;
+    const next = source[i + 1];
+    if (ch === "/" && next === "/") {
+      while (i < source.length && source[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      out += "  ";
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        out += source[i] === "\n" ? "\n" : " ";
+        i += 1;
+      }
+      out += "  ";
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      const keep = (c: string): string => (blankStrings && c !== "\n" ? " " : c);
+      while (i < source.length && source[i] !== quote) {
+        if (source[i] === "\\") {
+          out += keep(source[i] as string);
+          i += 1;
+        }
+        if (i < source.length) out += keep(source[i] as string);
+        i += 1;
+        if (quote !== "`" && source[i] === "\n") break;
+      }
+      if (i < source.length) out += source[i] as string;
+      i += 1;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+export interface ExportScan {
+  readonly names: ReadonlySet<string>;
+  /** True when the file exports names the scan cannot list (`export * from`, `module.exports = something`). */
+  readonly opaque: boolean;
+}
+
+function entryNames(list: string): string[] {
+  return list
+    .split(",")
+    .map((entry) => entry.trim().replace(/^type\s+/, ""))
+    .filter((entry) => entry !== "")
+    .map((entry) => {
+      const as = /\bas\s+([A-Za-z_$][\w$]*)\s*$/.exec(entry);
+      return as !== null ? (as[1] as string) : entry.replace(/\s.*$/, "");
+    });
+}
+
+/** The names bound by the text after `export const`: each declarator of a comma list, and the names inside an object or array pattern. */
+function boundNames(declarators: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let current = "";
+  const parts: string[] = [];
+  for (const ch of declarators) {
+    if ("({[<".includes(ch)) depth += 1;
+    else if (")}]>".includes(ch)) depth = Math.max(0, depth - 1);
+    if (ch === "," && depth === 0) {
+      parts.push(current);
+      current = "";
+    } else current += ch;
+  }
+  parts.push(current);
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed === "") continue;
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      const close = trimmed.startsWith("{") ? trimmed.indexOf("}") : trimmed.indexOf("]");
+      for (const entry of trimmed.slice(1, close < 0 ? undefined : close).split(",")) {
+        const e = entry.trim().replace(/^\.\.\./, "");
+        const target = e.includes(":") ? e.slice(e.indexOf(":") + 1) : e;
+        const id = /^[\s{[]*([A-Za-z_$][\w$]*)/.exec(target.replace(/=.*$/, ""));
+        if (id !== null) out.push(id[1] as string);
+      }
+      continue;
+    }
+    const id = /^([A-Za-z_$][\w$]*)/.exec(trimmed);
+    if (id !== null) out.push(id[1] as string);
+  }
+  return out;
+}
+
+/** The names a JavaScript or TypeScript source exports. */
+export function scanExports(source: string): ExportScan {
+  const text = stripComments(source, true);
+  const withStrings = stripComments(source);
+  const names = new Set<string>();
+  let opaque = false;
+  for (const m of text.matchAll(/\bexport\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\s*\*?|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/g)) names.add(m[1] as string);
+  // `export const a = 1, b = 2;` and `export const { x, y: z } = obj;` export every name they bind.
+  for (const m of text.matchAll(/\bexport\s+(?:declare\s+)?(?:const|let|var)\s+([^;\n]*)/g)) for (const n of boundNames(m[1] ?? "")) names.add(n);
+  if (/\bexport\s+default\b/.test(text)) names.add("default");
+  for (const m of text.matchAll(/\bexport\s*(?:type\s+)?\{([^}]*)\}/g)) for (const n of entryNames(m[1] ?? "")) names.add(n);
+  for (const m of text.matchAll(/\bexport\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s+from/g)) names.add(m[1] as string);
+  if (/\bexport\s*\*\s*from/.test(text)) opaque = true;
+  for (const m of text.matchAll(/\b(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/g)) names.add(m[1] as string);
+  for (const m of withStrings.matchAll(/Object\.defineProperty\(\s*(?:module\.)?exports\s*,\s*['"]([^'"]+)['"]/g)) names.add(m[1] as string);
+  const assign = /\bmodule\.exports\s*=\s*(\{)?/.exec(text);
+  if (assign !== null) {
+    if (assign[1] === undefined) opaque = true;
+    else {
+      const start = assign.index + assign[0].length;
+      let depth = 1;
+      let end = start;
+      while (end < text.length && depth > 0) {
+        if (text[end] === "{") depth += 1;
+        else if (text[end] === "}") depth -= 1;
+        end += 1;
+      }
+      const body = withStrings.slice(start, end - 1);
+      let level = 0;
+      let current = "";
+      const entries: string[] = [];
+      for (const ch of body) {
+        if ("({[".includes(ch)) level += 1;
+        else if (")}]".includes(ch)) level -= 1;
+        if (ch === "," && level === 0) {
+          entries.push(current);
+          current = "";
+        } else current += ch;
+      }
+      entries.push(current);
+      for (const entry of entries) {
+        const trimmed = entry.trim();
+        if (trimmed === "") continue;
+        if (trimmed.startsWith("...")) {
+          opaque = true;
+          continue;
+        }
+        const key = /^(?:async\s+)?(?:get\s+|set\s+)?['"]?([A-Za-z_$][\w$]*)['"]?/.exec(trimmed);
+        if (key !== null) names.add(key[1] as string);
+      }
+    }
+  }
+  return { names, opaque };
+}
+
+export interface ImportRef {
+  readonly specifier: string;
+  /** Imported names. "*" = everything (namespace import, whole-module require, dynamic import); "default" = the default export. Empty = import for side effects. */
+  readonly names: readonly string[];
+}
+
+function clauseNames(clause: string): string[] {
+  const names: string[] = [];
+  let rest = clause.trim().replace(/^type\s+/, "");
+  const braces = /\{([^}]*)\}/.exec(rest);
+  if (braces !== null) {
+    names.push(
+      ...(braces[1] ?? "")
+        .split(",")
+        .map((e) => e.trim().replace(/^type\s+/, ""))
+        .filter((e) => e !== "")
+        .map((e) => e.replace(/\s+as\s+.*$/, "").trim()),
+    );
+    rest = rest.replace(braces[0], " ");
+  }
+  if (/\*\s*as\s+[A-Za-z_$][\w$]*/.test(rest)) {
+    names.push("*");
+    rest = rest.replace(/\*\s*as\s+[A-Za-z_$][\w$]*/, " ");
+  }
+  if (/[A-Za-z_$][\w$]*/.test(rest.replace(/,/g, " "))) names.push("default");
+  return names;
+}
+
+/** Every import of a JavaScript or TypeScript source: `import ... from`, `import "x"`, `export ... from`, `import("x")` and `require("x")`. */
+export function scanImports(source: string): ImportRef[] {
+  const text = stripComments(source);
+  const refs: ImportRef[] = [];
+  for (const m of text.matchAll(/\bimport\s+(?:type\s+)?([^'";()]+?)\s+from\s*['"]([^'"]+)['"]/g)) refs.push({ specifier: m[2] as string, names: clauseNames(m[1] ?? "") });
+  for (const m of text.matchAll(/\bimport\s*['"]([^'"]+)['"]/g)) refs.push({ specifier: m[1] as string, names: [] });
+  for (const m of text.matchAll(/\bexport\s*(?:type\s+)?(\*|\{[^}]*\})(?:\s*as\s+[A-Za-z_$][\w$]*)?\s*from\s*['"]([^'"]+)['"]/g)) {
+    refs.push({ specifier: m[2] as string, names: m[1] === "*" ? ["*"] : clauseNames(m[1] ?? "") });
+  }
+  for (const m of text.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) refs.push({ specifier: m[1] as string, names: ["*"] });
+  for (const m of text.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    const before = text.slice(Math.max(0, (m.index ?? 0) - 400), m.index ?? 0);
+    const destructured = /(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+)?$/.exec(before);
+    refs.push({
+      specifier: m[1] as string,
+      names: destructured === null ? ["*"] : (destructured[1] ?? "").split(",").map((e) => e.trim().replace(/\s*[:=].*$/, "")).filter((e) => e !== ""),
+    });
+  }
+  return refs;
+}
+
+const SOURCE_SWAPS: Readonly<Record<string, readonly string[]>> = { ".js": [".ts", ".tsx"], ".mjs": [".mts"], ".cjs": [".cts"], ".jsx": [".tsx"] };
+const BARE_EXTENSIONS: readonly string[] = [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx"];
+
+/** The repo-relative path a relative import of `fromFile` refers to, found in `tree` (lower-case path to real path), or null (a package, a built-in, a missing file). */
+export function resolveRelativeImport(fromFile: string, specifier: string, tree: ReadonlyMap<string, string>): string | null {
+  if (!specifier.startsWith(".")) return null;
+  const joined = posix.normalize(posix.join(posix.dirname(fromFile), specifier));
+  if (joined.startsWith("../") || joined === "..") return null;
+  const ext = posix.extname(joined).toLowerCase();
+  const candidates = [joined, ...(SOURCE_SWAPS[ext] ?? []).map((e) => joined.slice(0, -ext.length) + e), ...BARE_EXTENSIONS.map((e) => joined + e), ...BARE_EXTENSIONS.map((e) => `${joined}/index${e}`)];
+  for (const candidate of candidates) {
+    const real = tree.get(candidate.toLowerCase());
+    if (real !== undefined) return real;
+  }
+  return null;
+}
+
+/** The part that owns `path` (a path of the merged tree, compared as it is) by its declared files or folders, or null. */
+function ownerOf(path: string, parts: readonly PartDeclaration[]): PartLetter | null {
+  const x = path.normalize("NFC").toLowerCase();
+  return parts.find((p) => p.files.some((f) => x === f.toLowerCase() || x.startsWith(`${f.toLowerCase()}/`)))?.letter ?? null;
+}
+
+const GIT_TIMEOUT_MS = 60_000;
+const MAX_FILES = 400;
+const MAX_BYTES = 1_000_000;
+const READ_CONCURRENCY = 8;
+
+async function readBlob(repoDir: string, commit: string, path: string): Promise<string | null> {
+  const shown = await runProcess({ command: "git", args: ["show", `${commit}:${path}`], cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS, maxOutputBytes: MAX_BYTES });
+  return shown.exitCode === 0 ? shown.stdout : null;
+}
+
+async function inBatches<T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) out.push(...(await Promise.all(items.slice(i, i + size).map(run))));
+  return out;
+}
+
+function listed(names: readonly string[], limit = 12): string {
+  return names.length === 0 ? "nothing" : names.length > limit ? `${names.slice(0, limit).join(", ")} and ${String(names.length - limit)} more` : names.join(", ");
+}
+
+export interface InterfaceCheckInput {
+  readonly repoDir: string;
+  /** The merge commit (or any commit holding the combined tree). */
+  readonly commit: string;
+  readonly parts: readonly PartDeclaration[];
+  readonly interfaces: readonly PartInterface[];
+}
+
+/** Checks the merged tree against the interfaces. Throws when git cannot list or read the tree (the caller records that, and never fails the build for it). */
+export async function checkInterfaces(input: InterfaceCheckInput): Promise<InterfaceCheckResult> {
+  const mismatches: InterfaceMismatch[] = [];
+  const notChecked: string[] = [];
+  const listing = await runProcess({ command: "git", args: ["ls-tree", "-r", "--name-only", "-z", input.commit], cwd: input.repoDir, timeoutMs: GIT_TIMEOUT_MS });
+  if (listing.exitCode !== 0) throw new Error(`git ls-tree failed: ${listing.stderr.trim().split(/\r?\n/)[0] ?? ""}`);
+  const tree = new Map<string, string>();
+  for (const path of listing.stdout.split("\0")) if (path !== "") tree.set(path.toLowerCase(), path);
+
+  // 1. Every declared export exists, per providing file.
+  const byFile = new Map<string, { provider: PartLetter; file: string; names: Map<string, true>; consumers: Set<PartLetter> }>();
+  for (const i of input.interfaces) {
+    const key = `${i.provider}|${i.file.toLowerCase()}`;
+    const entry = byFile.get(key) ?? { provider: i.provider, file: i.file, names: new Map<string, true>(), consumers: new Set<PartLetter>() };
+    for (const e of i.exports) entry.names.set(e.name, true);
+    entry.consumers.add(i.consumer);
+    byFile.set(key, entry);
+  }
+  let filesRead = 0;
+  for (const entry of byFile.values()) {
+    const real = tree.get(entry.file.toLowerCase());
+    const declared = [...entry.names.keys()];
+    if (real === undefined) {
+      mismatches.push({ kind: "missing_file", provider: entry.provider, consumers: [...entry.consumers], file: entry.file, names: declared, detail: `Part ${entry.provider} was to provide ${listed(declared)} in ${entry.file}, and that file is not in the merged code` });
+      continue;
+    }
+    const source = await readBlob(input.repoDir, input.commit, real);
+    if (source === null) {
+      notChecked.push(`${real} could not be read from the merged code`);
+      continue;
+    }
+    filesRead += 1;
+    const scan = scanExports(source);
+    const missing = declared.filter((n) => !scan.names.has(n));
+    if (missing.length === 0) continue;
+    if (scan.opaque) {
+      notChecked.push(`${real} re-exports or assigns names the scan cannot list, so ${listed(missing)} could not be checked`);
+      continue;
+    }
+    mismatches.push({
+      kind: "missing_export",
+      provider: entry.provider,
+      consumers: [...entry.consumers],
+      file: real,
+      names: missing,
+      detail: `${real} (Part ${entry.provider}) does not export ${listed(missing)}, which the spec declares for Part ${[...entry.consumers].join(" and Part ")}. It exports: ${listed([...scan.names])}`,
+    });
+  }
+
+  // 2. Every part's source files import only declared names from another part's files.
+  const sources: { readonly path: string; readonly part: PartLetter }[] = [];
+  for (const real of tree.values()) {
+    const part = ownerOf(real, input.parts);
+    if (part !== null && isCheckablePath(real)) sources.push({ path: real, part });
+  }
+  if (sources.length > MAX_FILES) {
+    notChecked.push(`${String(sources.length)} source files are in the parts, so only the first ${String(MAX_FILES)} were scanned for imports`);
+    sources.length = MAX_FILES;
+  }
+  const found = new Map<string, InterfaceMismatch>();
+  const read = await inBatches(sources, READ_CONCURRENCY, async (s) => ({ ...s, text: await readBlob(input.repoDir, input.commit, s.path) }));
+  for (const file of read) {
+    if (file.text === null) {
+      notChecked.push(`${file.path} could not be read from the merged code`);
+      continue;
+    }
+    filesRead += 1;
+    for (const ref of scanImports(file.text)) {
+      const target = resolveRelativeImport(file.path, ref.specifier, tree);
+      if (target === null) continue;
+      const owner = ownerOf(target, input.parts);
+      if (owner === null || owner === file.part) continue;
+      const declared = input.interfaces.filter((i) => i.provider === owner && i.consumer === file.part && i.file.toLowerCase() === target.toLowerCase());
+      if (declared.length === 0) {
+        const key = `undeclared_dependency|${owner}|${file.part}|${target}`;
+        const earlier = found.get(key);
+        found.set(key, {
+          kind: "undeclared_dependency",
+          provider: owner,
+          consumers: [file.part],
+          file: target,
+          names: [...new Set([...(earlier?.names ?? []), ...ref.names])],
+          detail: earlier?.detail ?? `${file.path} (Part ${file.part}) imports ${target} (Part ${owner}), and the spec declares no interface from Part ${owner} to Part ${file.part} for that file`,
+        });
+        continue;
+      }
+      const allowed = new Set(declared.flatMap((d) => d.exports.map((e) => e.name)));
+      const extra = ref.names.filter((n) => !allowed.has(n));
+      if (extra.length === 0) continue;
+      const key = `undeclared_name|${owner}|${file.part}|${target}`;
+      const earlier = found.get(key);
+      found.set(key, {
+        kind: "undeclared_name",
+        provider: owner,
+        consumers: [file.part],
+        file: target,
+        names: [...new Set([...(earlier?.names ?? []), ...extra])],
+        detail: earlier?.detail ?? `${file.path} (Part ${file.part}) imports ${extra.map((n) => (n === "*" ? "everything (a namespace, whole-module or dynamic import)" : n)).join(", ")} from ${target} (Part ${owner}), but the spec declares only ${listed([...allowed])}`,
+      });
+    }
+  }
+  mismatches.push(...found.values());
+  return { mismatches, notChecked, filesRead };
+}
+
+/** One line per mismatch, for the model seam check's note and the result's warning. */
+export function mismatchLines(mismatches: readonly InterfaceMismatch[]): string[] {
+  return mismatches.map((m) => `${m.kind}: ${m.detail}`);
+}

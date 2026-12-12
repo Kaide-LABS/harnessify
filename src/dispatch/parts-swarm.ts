@@ -74,6 +74,8 @@ export interface PartsRunInput {
   readonly sharedInstall?: boolean;
   /** `build.parallel.partSpecFocus`: see `PartRunInput.specFocus`. Absent or false = every builder is told to read the whole spec, as before. */
   readonly partSpecFocus?: boolean;
+  /** `build.parallel.interfaceSplit`: see `PartRunInput.interfaces`. Absent or false = no builder is told an interface, as before. */
+  readonly interfaceSplit?: boolean;
 }
 
 export interface PartsRunDeps {
@@ -312,6 +314,7 @@ export async function runParts(input: PartsRunInput, deps: PartsRunDeps): Promis
     ...(input.concurrentWorktrees === true ? { concurrentWorktrees: true } : {}),
     ...(installShare !== null ? { installShare } : {}),
     ...(input.partSpecFocus === true ? { specFocus: true } : {}),
+    ...(input.interfaceSplit === true ? { interfaces: true } : {}),
   });
 
   const runOnce = async (part: PartsRunPart, name: string): Promise<PartOutcome> => {

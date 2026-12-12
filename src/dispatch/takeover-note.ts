@@ -7,6 +7,7 @@ import type { ProviderId } from "../domain/run.ts";
 import { neutralizeInstructions } from "../osa/untrusted.ts";
 import { OSA_DIR_NAME } from "../util/paths.ts";
 import { changedPaths, commitSummaries, commitsBetween, isOsaPath, revParse, uncommittedPaths } from "../verify/git.ts";
+import type { PartInterfaceBrief } from "./part-interfaces.ts";
 import type { SpecFocus } from "./spec-focus.ts";
 
 export const TAKEOVER_NOTE_MAX_CHARS = 2000;
@@ -49,6 +50,8 @@ export interface PartLabel {
   readonly files?: readonly string[];
   /** `build.parallel.partSpecFocus`: the builder prompt also names the lines of the spec this part does not need (`src/dispatch/spec-focus.ts`). The note ignores it. */
   readonly specFocus?: SpecFocus;
+  /** `build.parallel.interfaceSplit`: what this part promises other parts and is promised by them (`src/dispatch/part-interfaces.ts`). The note ignores it. */
+  readonly interfaces?: PartInterfaceBrief;
 }
 
 const PART_LABEL_MAX_CHARS = 300;

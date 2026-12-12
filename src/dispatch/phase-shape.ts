@@ -18,9 +18,14 @@ export interface PhaseShape {
    * judge that (see {@link balanceLines}). Absent = the rules are exactly what they were.
    */
   readonly balanced?: boolean;
+  /**
+   * `build.parallel.interfaceSplit` (off unless set true), only with `requireFiles`: the author may split dependent parts when the contract writes the interface
+   * down (see {@link interfaceLines}). Absent = the rules are exactly what they were.
+   */
+  readonly interfaces?: boolean;
 }
 
-export function phaseShape(input: { level: "light" | "full"; parallelEnabled: boolean; maxParts?: number; balanced?: boolean }): PhaseShape {
+export function phaseShape(input: { level: "light" | "full"; parallelEnabled: boolean; maxParts?: number; balanced?: boolean; interfaceSplit?: boolean }): PhaseShape {
   if (input.level === "light") return { builderTurns: 1, parts: 1, requireFiles: false };
   const many = input.parallelEnabled && input.maxParts !== undefined && input.maxParts > 2 ? Math.min(input.maxParts, MAX_PARTS) : null;
   return {
@@ -29,6 +34,7 @@ export function phaseShape(input: { level: "light" | "full"; parallelEnabled: bo
     requireFiles: input.parallelEnabled,
     ...(many !== null ? { maxParts: many } : {}),
     ...(input.parallelEnabled && input.balanced === true ? { balanced: true } : {}),
+    ...(input.parallelEnabled && input.interfaceSplit === true ? { interfaces: true } : {}),
   };
 }
 
@@ -100,24 +106,67 @@ export function balanceLines(): readonly string[] {
 }
 
 /**
+ * The rule that lets the author split dependent parts (`build.parallel.interfaceSplit`): rule (c), the exact format of an interface block, and what is refused.
+ * It is added after the other rules, and {@link INTERFACE_REWORDS} change the two lines of (b) that would contradict it.
+ */
+export function interfaceLines(): readonly string[] {
+  return [
+    "- INTERFACES (c): parts may also depend on each other, but ONLY when the spec writes the dependency down completely, so that the consuming part can be built and tested while the",
+    "  providing part is still being built, without its code. Put one block per providing part and file inside the '## Contract between parts' section (not inside a part), exactly like this:",
+    "      ### Interface: Part A provides to Part B",
+    "      Provider: Part A",
+    "      Consumer: Part B          (or 'Part B, Part C')",
+    "      File: src/store.js        (one file of the provider's own 'Files:' line)",
+    "      Relies on: signature only",
+    "      Exports:",
+    "      - `export function load(filePath: string): Promise<{ nextId: number, notes: Note[] }>` throws: rejects with CorruptNotesError when the file is not valid notes JSON; rejects with the file system error otherwise",
+    "  Every export is ONE backticked declaration that starts with 'export' and function, class, const, let, var, interface, type or enum, with the name; every parameter has a type, every function a return type, every",
+    "  const a type, every class or interface its members with the same kind of types (an error class may be 'export class X extends Error {}'), then 'throws:' and what it throws or rejects with ('throws: none' when nothing).",
+    "  The file must be a JavaScript or TypeScript file (.js .mjs .cjs .jsx .ts .mts .cts .tsx). Define any type you name (for example Note) in a line under the block.",
+    "  'Relies on: signature only' means the consuming part's code and its tests pass against a fake of the provider that does anything the signatures allow. If the consuming part's tests must assert what the providing",
+    "  part DOES (its behaviour, not its signature), the interface is not enough: use (b). Also use (b) when the parts depend on each other both ways (A uses B and B uses A: move the shared piece into one part), or",
+    "  when both parts must change one file. A chain is fine (B uses A, C uses B) and so is one provider with several consumers. Design the consumer's tests so that they use a stub or fake of the provider that lives in the",
+    "  consumer's own files, and say so in the consumer's section.",
+    "  An interface is REFUSED, and the parts are then built one after another, when a block lacks Provider, Consumer, File, 'Relies on: signature only' or exports; when a parameter, return value or constant has no type or the",
+    "  type is any, unknown, object, Function or {}; when an export has no 'throws:'; when the text says 'etc', 'and so on', 'as needed', 'TBD', 'see Part A', 'as described' or '...'; when the file is not the provider's own;",
+    "  or when the dependencies form a cycle. Nothing else is shared between parts than what these blocks list.",
+  ];
+}
+
+/** The lines of {@link FILES_DECLARATION_RULES} that contradict rule (c), and what they say instead when a spec may use interfaces. */
+const INTERFACE_REWORDS: readonly (readonly [string, string])[] = [
+  [
+    "  (b) otherwise, write this line on its own:",
+    "  (b) otherwise (also when no interface can be written down for what the parts share), write this line on its own:",
+  ],
+  [
+    "      Use (b) ONLY when one part truly needs the other's code or both must change the same file. Never use it just because the parts belong to one feature.",
+    "      Use (b) ONLY when one part truly needs the other's code beyond its signature, or both must change the same file, or the parts depend on each other both ways. Never use it just because the parts belong to one feature, and never when a complete interface (c) would let both be built at once.",
+  ],
+];
+
+/**
  * {@link FILES_DECLARATION_RULES} for a shape: the same rules, worded for "the parts" instead of "the two parts" when the spec may have more than two,
  * followed by {@link manyPartsLines}. For any other shape it is the constant itself. Empty when the shape needs no `Files:` declaration.
  */
-export function declarationRules(shape: Pick<PhaseShape, "requireFiles" | "maxParts" | "balanced">): readonly string[] {
+export function declarationRules(shape: Pick<PhaseShape, "requireFiles" | "maxParts" | "balanced" | "interfaces">): readonly string[] {
   if (!shape.requireFiles) return [];
   const many = manyPartsLines(shape);
   const balance = shape.balanced === true ? balanceLines() : [];
-  if (many.length === 0) return balance.length === 0 ? FILES_DECLARATION_RULES : [...FILES_DECLARATION_RULES, ...balance];
+  const interfaces = shape.interfaces === true;
+  if (many.length === 0 && !interfaces) return balance.length === 0 ? FILES_DECLARATION_RULES : [...FILES_DECLARATION_RULES, ...balance];
   const reword = (line: string): string =>
     line
       .replace("the two parts may be built", "the parts may be built")
       .replace("path of the other part (letter case", "path of any other part (letter case")
       .replace("that one part provides and the other part uses", "that one part provides and another part uses");
-  return [...FILES_DECLARATION_RULES.map(reword), ...many, ...balance];
+  const withInterfaces = (line: string): string => INTERFACE_REWORDS.reduce((text, [from, to]) => (text.startsWith(from) ? to + text.slice(from.length) : text), line);
+  const base = many.length === 0 ? FILES_DECLARATION_RULES : FILES_DECLARATION_RULES.map(reword);
+  return [...(interfaces ? base.map(withInterfaces) : base), ...many, ...(interfaces ? interfaceLines() : []), ...balance];
 }
 
 /** What the reviewer is told about the next phase's spec. */
-export function nextPhasePartLines(shape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced">): readonly string[] {
+export function nextPhasePartLines(shape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced" | "interfaces">): readonly string[] {
   if (shape.parts === 1) {
     return [
       "The next phase is built by ONE builder turn: write its spec as exactly one part that describes the whole phase, with its own deliverables " +

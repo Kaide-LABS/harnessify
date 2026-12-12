@@ -16,6 +16,7 @@ import type { SecondPass, TestScope } from "../domain/run.ts";
 import { forPartWorktree, forSoleBuilder } from "./turn-rules-lines.ts";
 import { DEFAULT_PHASE_SHAPE, nextPhasePartLines, type PhaseShape } from "./phase-shape.ts";
 import { specFocusParagraph, type SpecFocus } from "./spec-focus.ts";
+import { interfaceParagraph, type PartInterfaceBrief } from "./part-interfaces.ts";
 
 function quotedList(values: readonly string[]): string {
   return values.map((v) => `"${v}"`).join(", ");
@@ -186,6 +187,8 @@ export interface BuilderPart {
   readonly secondPass?: SecondPass;
   /** `build.parallel.partSpecFocus`: the lines of the spec this builder does not need. Absent = the builder is told to read the whole spec, as before. */
   readonly specFocus?: SpecFocus;
+  /** `build.parallel.interfaceSplit`: what this part promises other parts and is promised by them. Absent = the builder prompt is exactly what it was. */
+  readonly interfaces?: PartInterfaceBrief;
 }
 
 /** Parameters for {@link buildProtocolInstructions}. */
@@ -289,7 +292,8 @@ function partWorktreeParagraph(part: BuilderPart, position: "first" | "second"):
     `The other parts' sections of the spec belong to other builders in other worktrees: do not build them, even if the spec lists them, and do not touch their files. ` +
     `Build Part ${L} as if you were the only builder, against the spec's "## Contract between parts" section exactly: use the names, signatures, exports, file formats, flags and data shapes it gives, as it gives them. Do not edit the other parts' files. If the contract is wrong or leaves out something you need, do not guess: build what the contract says and record the problem in your hand-over record's open_questions. ` +
     `If anything in your context describes a build by two agents in sequence with the parts split between them, ignore that here: Part ${L} is your part${twoTurns ? ", whichever turn you are" : ""}.` +
-    (part.specFocus !== undefined ? ` ${specFocusParagraph(L, part.specFocus)}` : "")
+    (part.specFocus !== undefined ? ` ${specFocusParagraph(L, part.specFocus)}` : "") +
+    (part.interfaces !== undefined ? `\n\n${interfaceParagraph(L, part.interfaces)}` : "")
   );
 }
 
@@ -748,7 +752,7 @@ export function buildExecutorPrompt(params: BuildExecutorPromptParams): string {
 export function buildArtifactProductionInstructions(
   expectedArtifactPath: string,
   isFinalPhase: boolean,
-  nextShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced"> = DEFAULT_PHASE_SHAPE,
+  nextShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced" | "interfaces"> = DEFAULT_PHASE_SHAPE,
 ): string {
   const contentDescription = isFinalPhase
     ? "this build's completion record"
@@ -769,7 +773,7 @@ export function buildArtifactProductionInstructions(
 }
 
 /** What the next phase's spec must contain: the part split, the contents, the acceptance-criteria mapping, the test advice. Shared by the full reviewer prompt and the hand-over spec prompt. */
-function nextSpecContentLines(nextShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced">): readonly string[] {
+function nextSpecContentLines(nextShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced" | "interfaces">): readonly string[] {
   return [
     ...nextPhasePartLines(nextShape),
     "State behaviour, interfaces (signatures and data shapes), constraints, edge cases and tests. " +
@@ -831,7 +835,7 @@ export interface BuildReviewerPromptParams {
   /** How the phase under review was assigned. Omitted = the prompt does not say. */
   readonly assignment?: ReviewedAssignment;
   /** The shape of the NEXT phase, whose spec this turn writes. Omitted = two parts, no `Files:` requirement. */
-  readonly nextPhaseShape?: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced">;
+  readonly nextPhaseShape?: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced" | "interfaces">;
   /**
    * `agents.reviewer.style`. "adversarial" ends the prompt with the adversarial review section (see {@link reviewerStyleSection}); "standard" or omitted adds
    * nothing, so the prompt is exactly what it was before the mode existed. The run loop always passes it (`RunConfig.reviewer_style`, default "adversarial");
@@ -1071,7 +1075,7 @@ export interface BuildHandoverSpecPromptParams {
   readonly contextRepoRelPath: string;
   /** The next phase's spec path. */
   readonly expectedArtifactPath: string;
-  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced">;
+  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced" | "interfaces">;
   readonly roleTaskInstructions?: string | null;
   /** The seam check's lines (what Harnessify checked), and whether the suite runs beside this turn. */
   readonly seamCheck: SeamCheck;

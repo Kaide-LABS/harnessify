@@ -481,7 +481,7 @@ interface BuildPromptInput {
   /** How the phase was assigned, for the reviewer; unused for an executor slot. */
   readonly assignment: ReviewedAssignment;
   /** The next phase's shape, for the reviewer's next-spec instructions; unused for an executor slot. */
-  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced">;
+  readonly nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced" | "interfaces">;
   /** `agents.reviewer.style` of the phase; unused for an executor slot. */
   readonly reviewerStyle: ReviewerStyle;
 }
@@ -737,7 +737,7 @@ async function specFixRan(config: RunConfig): Promise<boolean> {
 
 /** The part the builder prompt names: only when the label carries both the part's letter and its declared files (SW5 parts). Never set for a sequential run. */
 function builderPartOf(label: PartLabel | undefined): BuilderPart | undefined {
-  return label?.letter !== undefined && label.files !== undefined ? { letter: label.letter, files: label.files, ...(label.specFocus !== undefined ? { specFocus: label.specFocus } : {}) } : undefined;
+  return label?.letter !== undefined && label.files !== undefined ? { letter: label.letter, files: label.files, ...(label.specFocus !== undefined ? { specFocus: label.specFocus } : {}), ...(label.interfaces !== undefined ? { interfaces: label.interfaces } : {}) } : undefined;
 }
 
 function failureKindOf(err: unknown): string | null {
@@ -808,11 +808,12 @@ async function dispatchOneAttempt(input: DispatchOneAttemptInput) {
   // A light phase has one builder turn (a part's worktree is never light), so that turn is assigned the whole phase, on retries and fixes too.
   const sole = config.process_level === "light" && input.part === undefined;
   const handoverCode = input.handover?.mode === "code";
-  const nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced"> = {
+  const nextPhaseShape: Pick<PhaseShape, "parts" | "requireFiles" | "maxParts" | "balanced" | "interfaces"> = {
     parts: config.next_phase_single_part === true ? 1 : 2,
     requireFiles: config.next_phase_files_required === true,
     ...(config.next_phase_max_parts !== undefined && config.next_phase_single_part !== true ? { maxParts: config.next_phase_max_parts } : {}),
     ...(config.next_phase_balanced === true && config.next_phase_files_required === true && config.next_phase_single_part !== true ? { balanced: true } : {}),
+    ...(config.next_phase_interfaces === true && config.next_phase_files_required === true && config.next_phase_single_part !== true ? { interfaces: true } : {}),
   };
   const handoverPrompt: string | null =
     input.handover?.mode === "code"

@@ -483,6 +483,14 @@ const BuildParallelConfig = z.strictObject({
    */
   similarSizedParts: z.boolean().optional(),
   /**
+   * Off unless set to true (absent = off). The spec author, and the reviewer that writes each next spec, may split a phase into parts that depend on each
+   * other when the spec's '## Contract between parts' section writes every dependency down as an interface (providing part, file, each export with typed
+   * parameters, return and errors, and the consuming part). Code refuses an incomplete interface, a cycle and two parts claiming one file, and after the
+   * combine checks that every declared export exists and that consumers import only declared names (a mismatch goes through the seam check's repair turn).
+   * `false` or absent = no change to any prompt or decision. Needs `enabled`.
+   */
+  interfaceSplit: z.boolean().optional(),
+  /**
    * On unless set to false (absent = on). The parts' worktrees are created at the same time: only the registry updates are taken one at a time, not the
    * whole `git worktree add`. `false` = one whole creation at a time, as before.
    */

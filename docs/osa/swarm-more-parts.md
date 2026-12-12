@@ -301,7 +301,7 @@ The providing part's builder is told:
 - export exactly these names from exactly this file with exactly these signatures (inputs, outputs, errors). Do not rename, remove or move one, and do not change a parameter or a return shape. More exports are allowed, and nobody may depend on them;
 - if it cannot provide one as written, stop at that name and write it in `open_questions` instead of changing it.
 
-The reviewer of a part and the seam check model turn are given the same list, so a review checks the promise and not only the part's own tests. The planner prompt gets rule (c), the format and the refusals above, and keeps rule (b) for the cases it names: the consumer's tests assert the provider's behaviour, a cycle, one file changed by both parts, or an interface that cannot be written with types.
+The reviewer of a part is not changed: its paragraph already says every name, signature and export of the part must match the spec's `## Contract between parts` section, and the interface blocks are inside it. The model seam check is handed the broken promises in its note (8.4). The planner prompt gets rule (c), the format and the refusals above, and keeps rule (b) for the cases it names: the consumer's tests assert the provider's behaviour, a cycle, one file changed by both parts, or an interface that cannot be written with types.
 
 ### 8.4 What the combine and the seam check verify afterwards
 
@@ -310,7 +310,7 @@ After the parts are merged, with the setting on, the code reads the merged tree 
 2. **Consumers import only declared names.** Every file a part has in the merge is scanned for imports (`import ... from`, `export ... from`, `import()`, `require()`) whose relative path resolves to a file of another part. Each such import must be in a block from that part's provider, for that file, and every imported name must be one the block declares. A namespace import, a whole-module `require` or a dynamic import counts as importing every name and is a mismatch. An import of another part's file with no block at all is a mismatch too (an undeclared dependency). This also applies when the spec declared no interface: a cross-part import in "independent" parts is a seam defect, and today nothing finds it.
 3. **The suite passes on the merge**, by the existing suite check (it is the last one and runs only when the others passed).
 
-A mismatch is a seam defect and goes through the path that exists: the deterministic seam check fails (a new check named `interface`, between `contract` and `suite`), and the model seam check runs with the mismatches in its note; it is the one turn that may repair, once (`fixTurnUsed`), and the suite runs again on whatever it changed. The check is also made when `seamCheck` is `"model"` or part reviewers are off, so that the event exists on every path; there the mismatch list is added to the review note.
+A mismatch is a seam defect and goes through the path that exists: the deterministic seam check fails (a new check named `interface`, between `contract` and `suite`), and the model seam check runs with the mismatches in its note. That turn may fix a problem at a seam (`seamCheckParagraph`), and the suite runs again on whatever it changes; if the suite then fails, the one executor fix turn that already exists runs (`fixTurnUsed`). The check is also made when `seamCheck` is `"model"` or part reviewers are off, so that the event exists on every path; there the mismatch list is added to the review note.
 
 After the review, the same check runs on the new HEAD, so the record shows whether the repair removed the mismatch. A mismatch that is still there is a warning on the result and is in the event; it does not stop the phase by itself (the suite and the review decide that, as before).
 
@@ -320,11 +320,11 @@ All in `.osa/runs/<run>/events.jsonl`, and only with the setting on:
 
 | Event | Fields | Question it answers |
 |---|---|---|
-| `interface_split` | `phase`, `accepted`, `interfaces`, `exports`, `parts`, `reason` | How many splits needed an interface, how many interfaces and names were declared, and why a split with an interface was refused |
-| `interface_mismatch` | `phase`, `kind` (`missing_file`, `missing_export`, `undeclared_name`, `undeclared_dependency`), `provider_part`, `consumer_part`, `file`, `names`, `detail`, `attempt` | How often a promise breaks, and which one |
-| `interface_split_done` | `phase`, `interfaces`, `exports`, `mismatches`, `repair_turns`, `mismatches_after`, `not_checked`, `ok` | Mismatches found per phase, repair turns spent on them, and whether the repair worked |
+| `interface_split` | `phase`, `accepted`, `parts`, `interfaces`, `exports`, `reason` | Sent for a phase that declared at least one interface, or whose split was refused because of its interface. Splits that needed an interface = the accepted ones; interfaces and names declared; why a refused one was refused |
+| `interface_mismatch` | `phase`, `kind` (`missing_file`, `missing_export`, `undeclared_name`, `undeclared_dependency`), `provider_part`, `consumer_parts`, `file`, `names`, `detail`, `resumed` | How often a promise breaks, and which one. One per broken promise; `resumed` is true when the check ran again after a stop |
+| `interface_split_done` | `phase`, `interfaces`, `exports`, `mismatches`, `repair_turns`, `seam_turn_told`, `fix_turn_used`, `mismatches_after`, `not_checked`, `check_error`, `ok` | Sent once per phase built in parts with the setting on, also when nothing broke. Mismatches found, repair turns spent, and whether the repair worked |
 
-`repair_turns` is 1 when the review's fix turn was used on a phase that had a mismatch, else 0. It cannot tell a fix turn spent on the mismatch from one spent on a failing suite; the mismatch list and `mismatches_after` show which it was in practice.
+`repair_turns` is 0 for a phase with no mismatch. With a mismatch it is 1 for the review turn that was handed the list (`seam_turn_told`; that turn may fix at the seam, and it is one turn whether or not it also had other work), plus 1 when the executor fix turn after a failing suite ran (`fix_turn_used`). It cannot tell a fix turn spent on the mismatch from one spent on something else; the mismatch list and `mismatches_after` (null when there was nothing to recheck or the review did not pass) show which it was in practice. `check_error` is set when the check could not be made (the spec's blocks no longer read, or git failed): the phase goes on and the seam check records the check as not checked.
 
 ### 8.6 Risks, and what this does not do
 
@@ -354,14 +354,28 @@ Read from `/workspaces/jobs/gap-test.tgz` (`run1/specs`). Nothing was run. For e
 | t8jobs-1 | the `Job` class and transition table: yes | yes (A, off the Files line) | yes: Part B is only the pause, resume and cancel tests | no |
 | t8jobs-2 | yes | yes (A, off the Files line) | yes | no |
 | t8jobs-3 | yes | yes (A) | yes | no |
-| t8jobs-4 | yes | not named | yes | no |
+| t8jobs-4 | yes | no (a precondition neither part owns) | yes | no |
 | t8jobs-5 | yes | yes (A) | yes | yes: Part B edits `src/job.js` |
 | t8jobs-6 | yes | yes (A) | yes | no |
 
-Result, as written: **0 of 13** would split with the new rule. Every one fails at least one of the last three columns, and eleven fail two or more. The information a block needs is in 13 of 13; that part of the problem is solved. The specs are not refused for lack of an interface. They are refused because the consumer's tests are written against the real provider, and (in 10 of the 13) because Part A creates `package.json`.
+Result, as written: **0 of 13** would split with the new rule. Every one fails at least one of the last three columns. Ten fail two or more; t6markup-1, t7notes-3 and t8jobs-4 fail only the consumer-tests column. The information a block needs is in 13 of 13; that part of the problem is solved. The specs are not refused for lack of an interface. They are refused because the consumer's tests are written against the real provider, and (in 10 of the 13) because Part A creates `package.json`.
 
 What would have to change in the spec for a split, per group:
 - t7notes (6) and t6markup-1 (1): the consumer's tests must use a fake of the provider, and no part may name `package.json` (the existing prompt already says to use `.mjs` instead). Those 7 are the ceiling of what this change can unlock: one provider, one consumer, no shared file, a signature that is fully typed in the spec.
 - t8jobs (6): Part B is only the tests of Part A's `Job` methods, so its work is the provider's behaviour and no stub can stand in for it. t8jobs-5 also changes one file in both parts. These 6 stay sequential under the rule, and should: a split here has nothing to build in parallel.
 
 So the paper ceiling is 7 of 13 (54%), and the expected number is lower, because it needs the planner to do two things it did not do in 6 runs of each of these tasks: keep `package.json` out of the parts, and test the consumer against a fake. I would guess 2 to 4 of the 7, but that is a guess, not an estimate: no planner was run with the new prompt. The measure that replaces the guess is `interface_split` over a repeat of the gap test with `interfaceSplit: true`. The larger lever for these tasks is `package.json` (10 of 13), and it is not touched here.
+
+### 8.8 What was built, and what was not verified
+
+Built, all behind `build.parallel.interfaceSplit` (default `false`): `src/dispatch/part-interfaces.ts` (the blocks, the refusals of 8.2, the builders' paragraph), `src/dispatch/interface-check.ts` (8.4), the planner rule in `phase-shape.ts` (`shape.interfaces`, carried to every phase as `next_phase_interfaces`), `decideParallel` (`interfaceSplit`, `interfaceRefused`), the one re-ask (`fixableInterfaceProblem`), the `interface` seam check, the check, the events and the repair note in `parallel-phase.ts`, and the part label that carries the brief to the builder. With the setting off no key, prompt or branch changes: `src/osa/interface-split-off.test.ts` against `interface-split-off.golden.json`, recorded on the commit before the setting existed.
+
+Tests, all with fake providers: `part-interfaces.test.ts` (each refusal), `interface-check.test.ts` (scanners, and the merged tree of a real commit), `interface-split-decision.test.ts` (the decision for the nine fixtures, the spec stage and its one re-ask, the run-config key), `interface-split-prompts.test.ts` (`runParts`: three dependent parts all in flight at once, each builder's paragraph), `interface-split-phase.test.ts` (real worktrees and combine: kept, a chain of three, a renamed export with its repair, a repair that fails, an undeclared name and dependency, every review path, a kill and a resume, a cancel, the setting off), `interface-split-pipeline.test.ts` (the whole pipeline with a fake provider: accepted, a broken promise, a vague interface refused, the setting false or absent, parallel off).
+
+Not verified:
+- No real provider was run, so nothing shows that a builder writes a usable stub, keeps its promise, or deletes a temporary stub before committing. A stub left at the provider's path is committed by a careless builder and the combine then refuses the part; the phase stops with every part kept.
+- The export and import scan reads text with regular expressions, not syntax. A pattern it does not know (a computed `module.exports` key, a generated export) is not found; for a name that is declared this can give a false `missing_export`, which costs one seam turn that finds nothing to fix. A file that re-exports everything is reported as not checked.
+- The spec author may never write an interface block, so the effect on the 13 refused specs is the paper figure of 8.7 and not a measurement.
+- The interface is the names and types, not behaviour. Two parts that pass their own tests against different ideas of what a name does are found only by a suite that tests both together.
+- Languages other than JavaScript and TypeScript are refused at the interface, not checked.
+- The repair turn count is by construction (8.5), not by what the turn did.

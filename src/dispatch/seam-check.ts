@@ -8,6 +8,8 @@
 //   part_reviews      no part reviewer left an open problem (an open problem is a finding a person or model must still judge)
 //   part_files        every part's changes are inside its declared files and pass every other check the combine made (`checkParts`, reused as is)
 //   contract          names the contract declares in an unambiguous form exist in the merged files; everything else is reported "not_checked"
+//   interface         (only with `build.parallel.interfaceSplit`) every declared export exists in its providing file under its name, and consumers import only
+//                     declared names (`interface-check.ts`); the result is made once by the caller and passed in
 //   suite             the full suite passed on the merge (the suite gate's own result; it is reused by the review turn that follows, never run twice)
 //
 // A check that cannot be made mechanically never fails the seam check: it is recorded as "not_checked". The contract is not parsed beyond one
@@ -20,7 +22,7 @@ import type { SuiteVerdict } from "./suite-gate-types.ts";
 import { runProcess } from "../util/exec.ts";
 import { CONTRACT_HEADING } from "./phase-shape.ts";
 
-export type SeamCheckName = "part_reviews" | "part_files" | "contract" | "suite";
+export type SeamCheckName = "part_reviews" | "part_files" | "contract" | "interface" | "suite";
 export type SeamCheckResultKind = "passed" | "failed" | "not_checked" | "skipped";
 
 export interface SeamCheckResult {
@@ -54,6 +56,11 @@ export interface SeamChecksInput {
    * recorded "skipped" with that reason and `ok` means only that the cheaper checks passed. Absent = the suite is asked for, last, as before.
    */
   readonly deferSuite?: boolean;
+  /**
+   * `build.parallel.interfaceSplit`: the result of `checkInterfaces` on the merge, made by the caller (which also records the mismatches in events). The
+   * check `interface` is added after `contract`: it fails when there is a mismatch and passes otherwise. Absent = no such check, and the checks are exactly what they were.
+   */
+  readonly interfaceCheck?: { readonly mismatches: readonly { readonly detail: string }[]; readonly notChecked: readonly string[]; readonly interfaces: number } | { readonly error: string };
 }
 
 export interface ContractNames {
@@ -161,6 +168,18 @@ export async function runSeamChecks(input: SeamChecksInput): Promise<SeamChecksO
     }),
   );
   if (!done().ok) return done();
+
+  if (input.interfaceCheck !== undefined) {
+    const result = input.interfaceCheck;
+    checks.push(
+      await timed("interface", async () => {
+        if ("error" in result) return { result: "not_checked", detail: `the interfaces could not be checked (${result.error})` };
+        if (result.mismatches.length > 0) return { result: "failed", detail: `${String(result.mismatches.length)} broken promise(s): ${result.mismatches.map((m) => m.detail).join(" | ").slice(0, 600)}` };
+        return { result: "passed", detail: `${String(result.interfaces)} declared interface(s) kept: every declared export exists and every cross-part import is declared${result.notChecked.length > 0 ? `; ${String(result.notChecked.length)} item(s) not checked` : ""}` };
+      }),
+    );
+    if (!done().ok) return done();
+  }
 
   if (input.deferSuite === true) {
     checks.push({ name: "suite", result: "skipped", ms: 0, detail: "the full suite runs on the merge beside the next turn (build.parallel.tailOverlap), and its result is applied after that turn" });

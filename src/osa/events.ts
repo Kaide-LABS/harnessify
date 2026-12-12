@@ -121,6 +121,9 @@ export const OSA_EVENT_NAMES = [
   "handover_fallback",
   "handover_turn",
   "handover_done",
+  "interface_split",
+  "interface_mismatch",
+  "interface_split_done",
 ] as const;
 
 /** A member of {@link OSA_EVENT_NAMES}. */

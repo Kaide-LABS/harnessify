@@ -26,6 +26,8 @@ import { abortMerge, checkParts, combineParts, mergeInProgress, type CombineDeps
 import { repairPartRecord, missingFieldOf, type RepairPartRecordInput, type RepairPartRecordResult } from "../dispatch/part-record-repair.ts";
 import { commitCombine, copyPartRecords, neutralCommitProblem, restoreCombineSidecar, sealCombineSeed, writeCombineRecord, type CombineRecordPart } from "../dispatch/combine-record.ts";
 import type { PartDeclaration } from "../dispatch/part-split.ts";
+import { checkInterfaceSplit, mismatchNote, type PartInterface } from "../dispatch/part-interfaces.ts";
+import { checkInterfaces, mismatchLines, type InterfaceCheckResult } from "../dispatch/interface-check.ts";
 import { balanceReport, partSizeOf } from "../dispatch/part-balance.ts";
 import { partName, readPartsIndex } from "../dispatch/parts-index.ts";
 import type { EarlyReviewOutcome } from "../dispatch/part-early-review.ts";
@@ -86,6 +88,12 @@ export interface ParallelPhaseInput {
   readonly sharedInstall?: boolean;
   /** `build.parallel.partSpecFocus`. Absent = off. */
   readonly partSpecFocus?: boolean;
+  /**
+   * `build.parallel.interfaceSplit`. Absent or false = nothing below happens. True: each part's builder is told the interfaces it provides and consumes, and after
+   * the combine the merged code is checked against the spec's interface blocks (every declared export exists, consumers import only declared names). A broken promise is
+   * an `interface_mismatch` event, fails the deterministic seam check (so the model seam check, with its one repair turn, runs) and is named in the review's note.
+   */
+  readonly interfaceSplit?: boolean;
   /** Dispatch deps for part turns. The parts runner sets the suite gate, scheduler, cap, fallback and label itself. */
   readonly partDeps: Omit<RunDispatchDeps, "suiteGate" | "scheduler" | "maxRunTokens" | "fallback" | "partLabel">;
   /** Dispatch deps for the combined review, with the phase's suite gate. */
@@ -344,6 +352,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
       ...(input.concurrentWorktrees !== false ? { concurrentWorktrees: true } : {}),
       ...(input.sharedInstall !== false ? { sharedInstall: true } : {}),
       ...(input.partSpecFocus === true ? { partSpecFocus: true } : {}),
+      ...(input.interfaceSplit === true ? { interfaceSplit: true } : {}),
     },
     {
       limits: input.limits,
@@ -398,6 +407,19 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
   }
   await deps.afterSeal?.();
 
+  // `build.parallel.interfaceSplit`: the merged code is checked against the interfaces the spec wrote down, once, before the review. Never fails the phase by itself.
+  let iface: InterfaceState | null = null;
+  if (input.interfaceSplit === true) {
+    try {
+      iface = await interfaceStateOf(input, record.repo.head_after, stored !== null);
+    } catch (err) {
+      if (err instanceof RunCancelledError) return stop("The run was cancelled while the interfaces between the parts were being checked. The merge is kept; a resume checks them again.", ExitCode.RUN_CANCELLED, partTurns, partWarnings);
+      throw err;
+    }
+  }
+  const ifaceMismatches = iface?.result?.mismatches ?? [];
+  const ifaceNote = ifaceMismatches.length > 0 ? mismatchNote(mismatchLines(ifaceMismatches)) : null;
+
   // A review that was stopped because its children were the only sign of life for a whole window (`providers.turnBusyChildMs`) gets ONE more attempt: a fresh
   // attempt of its own (`startReviewAttempt`, the one a carry-on would start), told why the last one was stopped. It is refused, and the run stops as it did
   // before, when the stopped turn committed (main is no longer the merge). The earlier attempts' turns and warnings stay in the result.
@@ -420,7 +442,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
     const seamStartedAt = Date.now();
     let seamCheapMs: number | null = null;
     if (seamCheck !== undefined && input.seamCheck !== "model") {
-      const checked = await deterministicSeamChecks(input, built, baseSha, ids, record.repo.head_after, attempt.runId, overlapSuite);
+      const checked = await deterministicSeamChecks(input, built, baseSha, ids, record.repo.head_after, attempt.runId, overlapSuite, iface);
       seamCheapMs = Date.now() - seamStartedAt;
       overlapped = checked.ok && overlapSuite;
       await input.events.emit("seam_check_deterministic", {
@@ -497,12 +519,14 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
       await input.events.emit(event, data);
     };
 
+    // The broken promises (when there are any) go into the note of whichever review runs, so the one turn that may repair is told exactly what to fix.
+    const noteWith = (note: string | null): string | null => (ifaceNote === null ? note : note === null ? ifaceNote : `${note}\n${ifaceNote}`);
     const baseReviewDeps =
       perPart !== null
-        ? { ...input.review.dispatchDeps, combinedReviewNote: perPart.note, ...(seamCheck !== undefined ? { seamCheck } : {}), ...(overlapped ? { tailOverlap: true } : {}) }
-        : earlyNote === null
+        ? { ...input.review.dispatchDeps, combinedReviewNote: noteWith(perPart.note) as string, ...(seamCheck !== undefined ? { seamCheck } : {}), ...(overlapped ? { tailOverlap: true } : {}) }
+        : noteWith(earlyNote) === null
           ? input.review.dispatchDeps
-          : { ...input.review.dispatchDeps, combinedReviewNote: earlyNote };
+          : { ...input.review.dispatchDeps, combinedReviewNote: noteWith(earlyNote) as string };
     const reviewDeps = handoverApplies
       ? { ...baseReviewDeps, ...(retryNote !== null ? { turnNote: retryNote } : {}), onHandover, ...(handoverFacts !== null ? { handover: { facts: handoverFacts } } : {}), ...(deps.handoverHooks !== undefined ? { handoverHooks: deps.handoverHooks } : {}) }
       : { ...baseReviewDeps, ...(retryNote !== null ? { turnNote: retryNote } : {}) };
@@ -523,6 +547,7 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
       } catch (settleError) {
         settleNote = ` The attempt could not be marked failed: ${settleError instanceof Error ? settleError.message : String(settleError)}`;
       }
+      if (iface !== null) await interfaceSplitDone(input, iface, false, false);
       return stop(`The combined review of phase ${String(phase)} stopped with an error (${why}), so the build stopped with the merge and every part kept.${settleNote}`, haltCode(ExitCode.RUN_HALTED), partTurns, partWarnings);
     }
     const reviewEndedAt = Date.now();
@@ -569,13 +594,14 @@ export async function runParallelPhase(input: ParallelPhaseInput, deps: Parallel
     await input.events.emit("combined_review_done", { phase, ok: review.ok, fixTurnUsed: review.fixTurnUsed });
     const turns = [...partTurns, ...earlierTurns, ...(review.review?.turns ?? [])];
     const warnings = [...partWarnings, ...earlierWarnings, ...(review.review?.warnings ?? [])];
+    if (iface !== null) warnings.push(...(await interfaceSplitDone(input, iface, review.ok, review.fixTurnUsed)));
     if (review.ok && review.review !== null) return { ...review.review, turns, warnings };
     return stop(review.reason ?? "The combined review did not pass.", haltCode(review.review?.exitCode ?? ExitCode.RUN_HALTED), turns, warnings);
   }
 }
 
 /** The deterministic seam checks of a phase whose every part had a completed reviewer (see `src/dispatch/seam-check.ts`). Runs no model. */
-async function deterministicSeamChecks(input: ParallelPhaseInput, built: PartsRunResult, baseSha: string, ids: readonly PartsRunPart[], mergeSha: string, reviewRunId: string, deferSuite: boolean): Promise<SeamChecksOutcome> {
+async function deterministicSeamChecks(input: ParallelPhaseInput, built: PartsRunResult, baseSha: string, ids: readonly PartsRunPart[], mergeSha: string, reviewRunId: string, deferSuite: boolean, iface: InterfaceState | null): Promise<SeamChecksOutcome> {
   const phase = input.runConfig.phase;
   const parts: CombinePart[] = [];
   for (const declared of input.parts) {
@@ -595,7 +621,77 @@ async function deterministicSeamChecks(input: ParallelPhaseInput, built: PartsRu
     partReviews: built.partReviews ?? [],
     verifySuite: () => input.review.suiteGate.verify({ phase, phaseRunId: reviewRunId, point: "before_review" }),
     ...(deferSuite ? { deferSuite: true } : {}),
+    ...(iface !== null ? { interfaceCheck: iface.result !== null ? { mismatches: iface.result.mismatches, notChecked: iface.result.notChecked, interfaces: iface.interfaces.length } : { error: iface.error ?? "not checked" } } : {}),
   });
+}
+
+/** What the interface check found on the merge (`build.parallel.interfaceSplit`). `result` is null when it could not be made (`error` says why). */
+interface InterfaceState {
+  readonly interfaces: readonly PartInterface[];
+  readonly parts: readonly PartDeclaration[];
+  readonly result: InterfaceCheckResult | null;
+  readonly error: string | null;
+}
+
+/** Reads the spec's interface blocks, checks the merge against them, and records each broken promise. A cancel is thrown; any other failure is recorded and never fails the phase. */
+async function interfaceStateOf(input: ParallelPhaseInput, mergeSha: string, resumed: boolean): Promise<InterfaceState> {
+  const phase = input.runConfig.phase;
+  const specMd = await readFile(repoRelToAbs(input.repoDir, input.runConfig.spec_path), "utf8").catch(() => "");
+  const declared = checkInterfaceSplit(specMd, input.parts);
+  if (!declared.ok) return { interfaces: [], parts: input.parts, result: null, error: declared.reason };
+  let result: InterfaceCheckResult;
+  try {
+    result = await checkInterfaces({ repoDir: input.repoDir, commit: mergeSha, parts: input.parts, interfaces: declared.interfaces });
+  } catch (err) {
+    if (err instanceof RunCancelledError) throw err;
+    return { interfaces: declared.interfaces, parts: input.parts, result: null, error: err instanceof Error ? err.message : String(err) };
+  }
+  for (const m of result.mismatches) {
+    await input.events.emit("interface_mismatch", {
+      phase,
+      kind: m.kind,
+      provider_part: partName(phase, m.provider),
+      consumer_parts: m.consumers.map((c) => partName(phase, c)),
+      file: m.file,
+      names: m.names,
+      detail: m.detail,
+      resumed,
+    });
+  }
+  return { interfaces: declared.interfaces, parts: input.parts, result, error: null };
+}
+
+/**
+ * The one line of numbers a benchmark reads for a phase built with `build.parallel.interfaceSplit`: how many interfaces and names were declared, how many promises
+ * were broken, which repair turns were spent (the review turn told the list, and the executor fix turn when the suite then failed), and how many were still broken after it (the check is made again on the new HEAD only when there was a
+ * mismatch and the review passed). Returns the warnings for a promise that is still broken. Never throws.
+ */
+async function interfaceSplitDone(input: ParallelPhaseInput, iface: InterfaceState, reviewOk: boolean, fixTurnUsed: boolean): Promise<string[]> {
+  const phase = input.runConfig.phase;
+  const found = iface.result?.mismatches.length ?? 0;
+  let after: InterfaceCheckResult | null = null;
+  if (reviewOk && found > 0) {
+    try {
+      after = await checkInterfaces({ repoDir: input.repoDir, commit: await revParse(input.repoDir, "HEAD"), parts: iface.parts, interfaces: iface.interfaces });
+    } catch {
+      after = null;
+    }
+  }
+  await input.events.emit("interface_split_done", {
+    phase,
+    interfaces: iface.interfaces.length,
+    exports: iface.interfaces.reduce((sum, i) => sum + i.exports.length, 0),
+    mismatches: found,
+    // The review turn that was handed the broken promises is one repair turn (it may fix at the seam); the executor fix turn after a failing suite is a second.
+    repair_turns: found > 0 ? 1 + (fixTurnUsed ? 1 : 0) : 0,
+    seam_turn_told: found > 0,
+    fix_turn_used: fixTurnUsed,
+    mismatches_after: after === null ? null : after.mismatches.length,
+    not_checked: iface.result?.notChecked.length ?? 0,
+    check_error: iface.error,
+    ok: reviewOk,
+  });
+  return after !== null && after.mismatches.length > 0 ? [`Phase ${String(phase)}: ${String(after.mismatches.length)} promise(s) between the parts are still broken after the review: ${mismatchLines(after.mismatches).join(" | ")}`] : [];
 }
 
 /** The part whose builder ended last (the one the tail waited for), or null when no part reports its timing. */

@@ -1371,7 +1371,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
     void measurements.startStage("spec");
     const prdMarkdown = await readFile(prdAbs, "utf8");
     const reportForSpec = await trimText("research-report", research.reportMd, briefOf(outcome.prd), trimDeps);
-    const shape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts, balanced: config.build.parallel.similarSizedParts !== false });
+    const shape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts, balanced: config.build.parallel.similarSizedParts !== false, interfaceSplit: config.build.parallel.interfaceSplit === true });
     const spec: SpecStageResult = await runSpecStage({
       shape,
       repoDir: opts.repoDir,
@@ -1906,12 +1906,13 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // A build carried on after an interruption keeps the context the finished phases already handed on; only a new build starts it.
   // The settings every phase of the drive shares; the slot plan for a turn-level resume is built from exactly these.
   // The next phase spec the reviewer writes describes a phase built at the level of the rest of the build (not of a resumed phase).
-  const nextShape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts, balanced: config.build.parallel.similarSizedParts !== false });
+  const nextShape = phaseShape({ level: processLevel, parallelEnabled: config.build.parallel.enabled, maxParts: config.build.parallel.maxParts, balanced: config.build.parallel.similarSizedParts !== false, interfaceSplit: config.build.parallel.interfaceSplit === true });
   const sharedDriveSettings = {
     ...(nextShape.parts === 1 ? { next_phase_single_part: true as const } : {}),
     ...(nextShape.requireFiles ? { next_phase_files_required: true as const } : {}),
     ...(nextShape.maxParts !== undefined ? { next_phase_max_parts: nextShape.maxParts } : {}),
     ...(nextShape.balanced === true && nextShape.requireFiles ? { next_phase_balanced: true as const } : {}),
+    ...(nextShape.interfaces === true && nextShape.requireFiles ? { next_phase_interfaces: true as const } : {}),
     repo_dir: opts.repoDir,
     baby_prd_path: prdPath,
     context_path: carried.spec.contextPath,
@@ -2267,6 +2268,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
   // One warning per run for a refusal: the startup refusal already named it, otherwise the first refused phase does.
   let parallelReasonWarned = parallelStartup !== null;
   const sequentialDispatch = deps.drive?.runDispatchFn ?? runDispatch;
+  const interfaceSplit = parallelEnabled && config.build.parallel.interfaceSplit === true;
   const gateForPhases: ParallelGateCheck = parallelGate ?? { allowed: false, reason: GATE_NOT_PASSED };
   const worktreeRootOf = (record: boolean): Promise<RootResolution> =>
     resolveWorktreeRoot({ repoDir: opts.repoDir, runId, ...(config.build.parallel.worktreeRoot !== undefined ? { configuredRoot: config.build.parallel.worktreeRoot } : {}), record }).catch((err: unknown) => ({
@@ -2291,8 +2293,20 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
       worktreeRoot: root.ok ? { ok: true } : { ok: false, reason: root.reason },
       suiteGate: suiteGate !== null,
       tokenCap: config.providers.maxRunTokens !== undefined,
+      ...(interfaceSplit ? { interfaceSplit: true } : {}),
     });
     await events.emit("parallel_decided", { phase, parallel: decision.parallel, reason: decision.parallel ? null : decision.reason });
+    // `build.parallel.interfaceSplit`: one line per phase that declared an interface, or whose interface was refused, for a benchmark.
+    if (interfaceSplit && (decision.parallel ? (decision.interfaces?.length ?? 0) > 0 : decision.interfaceRefused === true)) {
+      await events.emit("interface_split", {
+        phase,
+        accepted: decision.parallel,
+        parts: decision.parallel ? decision.parts.length : null,
+        interfaces: decision.parallel ? (decision.interfaces?.length ?? 0) : null,
+        exports: decision.parallel ? (decision.interfaces ?? []).reduce((sum, i) => sum + i.exports.length, 0) : null,
+        reason: decision.parallel ? null : decision.reason,
+      });
+    }
     if (!decision.parallel) {
       if (inParts) return stopInParts(phase, `Phase ${String(phase)} was built in parts, so it cannot go on one part at a time: ${decision.reason}`);
       if (!parallelReasonWarned) {
@@ -2334,6 +2348,7 @@ async function runOsaCommandInner(opts: OsaCommandOptions, deps: OsaDeps, track:
         concurrentWorktrees: config.build.parallel.concurrentWorktrees !== false,
         sharedInstall: config.build.parallel.sharedInstall !== false,
         ...(config.build.parallel.partSpecFocus === true ? { partSpecFocus: true } : {}),
+        ...(interfaceSplit ? { interfaceSplit: true } : {}),
         ...(config.build.parallel.installCommand !== undefined ? { installCommand: config.build.parallel.installCommand } : {}),
         partDeps,
         review: { suiteGate, dispatchDeps: reviewDeps },

@@ -25,6 +25,7 @@ import type { InstallHow, InstallShare } from "./install-share.ts";
 import { planTurnSequence, type TurnPlan } from "./plan.ts";
 import { PART_LETTERS, partName, readPartsIndex, upsertPart, type PartLetter, type PartsIndexEntry } from "./parts-index.ts";
 import { specFocusFor, type SpecFocus } from "./spec-focus.ts";
+import { parseInterfaces, partInterfaceBrief, type PartInterfaceBrief } from "./part-interfaces.ts";
 import { planPartsResume } from "./turn-resume-parts.ts";
 import { runDispatch, type RunDispatchDeps, type RunResult } from "./run-loop.ts";
 import type { TurnResumeStart } from "./turn-resume.ts";
@@ -64,6 +65,11 @@ export interface PartRunInput {
   readonly installShare?: InstallShare;
   /** `build.parallel.partSpecFocus`: this part's builder turns are told which lines of the spec they do not need (`spec-focus.ts`). Absent or false = as before. */
   readonly specFocus?: boolean;
+  /**
+   * `build.parallel.interfaceSplit`: the interface blocks of the spec's contract are read from the part's worktree, and this part's builder turns are told what
+   * the part provides to other parts (exactly) and what it consumes from them (a promise, with the provider's code not in the worktree). Absent or false = as before.
+   */
+  readonly interfaces?: boolean;
 }
 
 export interface PartRunDeps {
@@ -86,6 +92,16 @@ export interface PartRunDeps {
 async function specFocusOf(worktreeDir: string, specPath: string, letter: PartLetter): Promise<SpecFocus | null> {
   try {
     return specFocusFor(await readFile(repoRelToAbs(worktreeDir, specPath), "utf8"), letter);
+  } catch {
+    return null;
+  }
+}
+
+/** The part's interface brief from the spec as its worktree holds it; null when there is none or the blocks cannot be read (the decision already refused those). */
+async function interfaceBriefOf(worktreeDir: string, specPath: string, letter: PartLetter): Promise<PartInterfaceBrief | null> {
+  try {
+    const reading = parseInterfaces(await readFile(repoRelToAbs(worktreeDir, specPath), "utf8"));
+    return reading.ok ? partInterfaceBrief(reading.interfaces, letter) : null;
   } catch {
     return null;
   }
@@ -353,7 +369,11 @@ async function runPartLocked(input: PartRunInput, deps: PartRunDeps, earlier: Pa
       skipped_ranges: focus.skipped.length,
     });
   }
-  const partLabel = input.files !== undefined ? { name, worktree: worktree.path, letter: input.letter, files: input.files, ...(focus !== null ? { specFocus: focus } : {}) } : undefined;
+  const interfaces = input.interfaces === true && input.files !== undefined ? await interfaceBriefOf(worktree.path, input.baseConfig.spec_path, input.letter) : null;
+  const partLabel =
+    input.files !== undefined
+      ? { name, worktree: worktree.path, letter: input.letter, files: input.files, ...(focus !== null ? { specFocus: focus } : {}), ...(interfaces !== null ? { interfaces } : {}) }
+      : undefined;
   const withLabel = partLabel === undefined ? deps.dispatchDeps : { ...(deps.dispatchDeps ?? {}), partLabel };
   const dispatchDeps = turnResume === undefined ? withLabel : { ...(withLabel ?? {}), turnResume };
   let runResult: RunResult;

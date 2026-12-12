@@ -17,6 +17,7 @@ import type { DocsReport } from "../research/docs.ts";
 import { repoRelToAbs } from "../util/paths.ts";
 import type { EventSink } from "./events.ts";
 import { fixableDeclarationProblem } from "../dispatch/part-split.ts";
+import { fixableInterfaceProblem } from "../dispatch/part-interfaces.ts";
 import { DEFAULT_PHASE_SHAPE, declarationRules, NOT_INDEPENDENT_LINE, type PhaseShape } from "../dispatch/phase-shape.ts";
 import { PART_LETTERS } from "../domain/part-limits.ts";
 import { UNTRUSTED_RULES, findSpecDirectives, safeExcerpt, wrapUntrusted } from "./untrusted.ts";
@@ -367,13 +368,13 @@ export async function validateSpecReply(text: string, input: Pick<SpecStageInput
  */
 async function reaskDeclaration(input: SpecStageInput, draft: ParsedSpecReply): Promise<ParsedSpecReply> {
   if (input.shape?.requireFiles !== true) return draft;
-  const problem = fixableDeclarationProblem(draft.specMd);
+  const problem = fixableDeclarationProblem(draft.specMd) ?? (input.shape?.interfaces === true ? fixableInterfaceProblem(draft.specMd) : null);
   if (problem === null) return draft;
   await input.events.emit("spec_declaration_reasked", { problem });
   const call = await input.textCall(
     plannerSeatOf(input.config).provider,
     {
-      prompt: `${buildSpecPrompt(input)}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\nThe parts cannot be built at the same time: ${problem}\nFix only the parts' 'Files:' declaration (or its reason), or add the missing contract section, keep everything else as it was, and reply again with all four sections exactly as specified.`,
+      prompt: `${buildSpecPrompt(input)}\n\n=== YOUR PREVIOUS REPLY WAS REJECTED ===\nThe parts cannot be built at the same time: ${problem}\nFix only the parts' 'Files:' declaration (or its reason), or add the missing contract section${input.shape?.interfaces === true ? " or complete its interface blocks" : ""}, keep everything else as it was, and reply again with all four sections exactly as specified.`,
       cwd: input.repoDir,
       timeoutMs: input.config.providers.textTimeoutMs,
       tier: "research-grade",

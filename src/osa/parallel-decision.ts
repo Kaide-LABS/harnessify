@@ -3,6 +3,7 @@
 // the reason, as one plain sentence. Nothing is decided here that a later check would have to undo.
 
 import { CONTRACT_MISSING_REASON, hasContractSection, planPartSplit, type PartDeclaration } from "../dispatch/part-split.ts";
+import { checkInterfaceSplit, type PartInterface } from "../dispatch/part-interfaces.ts";
 import { PART_LETTERS } from "../dispatch/parts-index.ts";
 import type { ProviderId } from "../domain/run.ts";
 import type { ParallelGateCheck } from "./parallel-gate.ts";
@@ -67,9 +68,28 @@ export interface ParallelDecisionInput {
   readonly suiteGate: boolean;
   /** True when the run has a token cap. The cap counts only the turns of one part run, so parts are not used with it. */
   readonly tokenCap: boolean;
+  /**
+   * `build.parallel.interfaceSplit`. True: interface blocks in the spec's contract are read, and a split whose interface is incomplete, has a cycle or has two
+   * parts claiming one file is refused. Absent or false = the decision is exactly what it was, and the blocks are only text.
+   */
+  readonly interfaceSplit?: boolean;
 }
 
-export type ParallelDecision = { readonly parallel: true; readonly parts: readonly PartDeclaration[]; /** Set when the pool limits stop some parts running at once (they wait for a slot). */ readonly warning?: string } | { readonly parallel: false; readonly reason: string };
+export type ParallelDecision =
+  | {
+      readonly parallel: true;
+      readonly parts: readonly PartDeclaration[];
+      /** Set when the pool limits stop some parts running at once (they wait for a slot). */
+      readonly warning?: string;
+      /** Only with `interfaceSplit`: the interfaces the spec declared (empty for independent parts). */
+      readonly interfaces?: readonly PartInterface[];
+    }
+  | {
+      readonly parallel: false;
+      readonly reason: string;
+      /** Only with `interfaceSplit`: the split was refused because of its interface (incomplete, a cycle, a file two parts claim). */
+      readonly interfaceRefused?: true;
+    };
 
 /** The decision for one phase. Pure. */
 export function decideParallel(input: ParallelDecisionInput): ParallelDecision {
@@ -82,6 +102,12 @@ export function decideParallel(input: ParallelDecisionInput): ParallelDecision {
   if (!split.parallel) return no(`Parallel parts are not used: ${split.reason}`);
   // Two parts built at once work from the spec's contract between parts alone; without one they are built one after another.
   if (!hasContractSection(input.specMd)) return no(`Parallel parts are not used: ${CONTRACT_MISSING_REASON}`);
+  let interfaces: readonly PartInterface[] | undefined;
+  if (input.interfaceSplit === true) {
+    const checked = checkInterfaceSplit(input.specMd, split.parts);
+    if (!checked.ok) return { parallel: false, reason: `Parallel parts are not used: ${checked.reason}`, interfaceRefused: true };
+    interfaces = checked.interfaces;
+  }
   const queue = queueDecision(input.phase, split.parts, input);
   if (queue.reason !== null) return no(queue.reason);
   if (input.submodules) return no("Parallel parts are not used because the repository has submodules.");
@@ -89,5 +115,5 @@ export function decideParallel(input: ParallelDecisionInput): ParallelDecision {
   if (split.parts.length > input.maxParts) return no(`The phase has ${String(split.parts.length)} parts, more than build.parallel.maxParts (${String(input.maxParts)}).`);
   if (!input.suiteGate) return no("Parallel parts are not used because the run has no test-suite gate to check the combined work.");
   if (input.tokenCap) return no("Parallel parts are not used on a run with a token cap, because the cap counts each part's turns only.");
-  return { parallel: true, parts: split.parts, ...(queue.warning !== null ? { warning: queue.warning } : {}) };
+  return { parallel: true, parts: split.parts, ...(queue.warning !== null ? { warning: queue.warning } : {}), ...(interfaces !== undefined ? { interfaces } : {}) };
 }

@@ -134,6 +134,8 @@ const RunConfigShape = z.strictObject({
   next_phase_max_parts: z.number().int().min(3).max(MAX_PARTS).optional(),
   /** The NEXT phase's spec is also asked for parts of similar size (`build.parallel.similarSizedParts`). Absent = no size rule, as before. */
   next_phase_balanced: z.literal(true).optional(),
+  /** The NEXT phase's spec may split dependent parts when the contract writes the interface down (`build.parallel.interfaceSplit`). Absent = it may not, as before. */
+  next_phase_interfaces: z.literal(true).optional(),
   /** `build.testScope` as this phase started with it. Absent = "full": the builder and fix prompts are worded as before. */
   test_scope: TestScope.optional(),
   /** `build.reviewDuringSuite` as this phase started with it: the suite gate and the reviewer turn run at the same time. Absent or false = one after the other, as before. */
