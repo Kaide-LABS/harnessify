@@ -234,10 +234,59 @@ test("a path with brackets or a short-name look in the merge is read as it is an
 // Review fixes (criteria 3 and 5): inputs on which the scans gave a false result.
 const names = (source: string): string[] => [...scanExports(source).names].sort();
 
+test("a regular expression literal that holds a quote or a backtick does not open a string, so the exports after it are still found", () => {
+  assert.deepEqual(names("const re = /`/;\nexport const a = 1;\nexport function b(): void {}\nconst t = `y`;"), ["a", "b"]);
+  assert.deepEqual(names("const re = /'/g;\nexport const a = 1;\nexport function b(): void {}\nconst s = 'x';"), ["a", "b"]);
+  // The blanked text keeps every offset, so an import after the literal still reads its own specifier.
+  assert.deepEqual(scanImports('const re = /"/;\nimport { a } from "./a";'), [{ specifier: "./a", names: ["a"] }]);
+  assert.equal(stripComments('const re = /"/;\nimport { a } from "./a";', true).length, 'const re = /"/;\nimport { a } from "./a";'.length);
+  assert.deepEqual(names("const a = b / c; export const y = d / e;"), ["y"]);
+});
+
+test("a long line of opening slashes does not make the regular expression scan quadratic", () => {
+  for (const text of ["(/[".repeat(100_000), "= /[".repeat(100_000)]) {
+    const started = Date.now();
+    scanExports(text);
+    scanImports(text);
+    assert.ok(Date.now() - started < 3000, `took ${String(Date.now() - started)} ms`);
+  }
+});
+
+test("export const lists and initialisers that span lines, hold arrow functions or objects, or use a const enum are read to the end", () => {
+  assert.deepEqual(names("export const a = 1,\n  b = 2;"), ["a", "b"]);
+  assert.deepEqual(names("export const a = {\n x: 1\n}, b = 2;"), ["a", "b"]);
+  assert.deepEqual(names("export const f = (a: number) => { return a; }, g = 2;"), ["f", "g"]);
+  assert.deepEqual(names("export const a = () =>\n  1;\nexport const b = 2;"), ["a", "b"]);
+  assert.deepEqual(names("export const a = 1\nconst b = 2\nexport const c = 3"), ["a", "c"]);
+  assert.deepEqual(names("export const a = `x, y`, b = 2;"), ["a", "b"]);
+  assert.deepEqual(names("export const enum E { A }"), ["E"]);
+});
+
+test("exports written as export =, export import, exports['x'] or Object.assign(module.exports, ...) are not reported as missing", () => {
+  assert.deepEqual(scanExports("const x = 1;\nexport = x;"), { names: new Set(), opaque: true });
+  assert.deepEqual(names('export import a = require("./a");'), ["a"]);
+  assert.deepEqual(names('exports["foo"] = 1;'), ["foo"]);
+  assert.equal(scanExports("Object.assign(module.exports, { a: 1 });").opaque, true);
+});
+
+test("module.exports = { ... } reads every key when a value holds a brace or a comma inside a string, and no name from the inside of a string", () => {
+  assert.deepEqual(names('module.exports = { a: "}", b: 2 };'), ["a", "b"]);
+  assert.deepEqual(names('module.exports = { "k": 1, b: "x,y" };'), ["b", "k"]);
+});
+
 test("an import written inside a string or template literal is not an import; a dynamic import of a plain template is one", () => {
   assert.deepEqual(scanImports("const s = \"import { z } from './a'\";\nconst t = `import q from \"./b\"`;"), []);
   assert.deepEqual(scanImports("const s = `require(\"./b\")`;"), []);
   assert.deepEqual(scanImports("import(`./a`);"), [{ specifier: "./a", names: ["*"] }]);
+});
+
+test("a long run of 'import' or 'export {' words is scanned in near linear time", () => {
+  for (const text of ["import ".repeat(60_000), "import a from ".repeat(60_000), "import {".repeat(60_000), "export {".repeat(60_000)]) {
+    const started = Date.now();
+    scanExports(text);
+    scanImports(text);
+    assert.ok(Date.now() - started < 3000, `took ${String(Date.now() - started)} ms`);
+  }
 });
 
 test("a Windows separator in a relative import, and a trailing slash, resolve like the same path with '/'", () => {

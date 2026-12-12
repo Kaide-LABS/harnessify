@@ -35,6 +35,46 @@ export interface InterfaceCheckResult {
   readonly filesRead: number;
 }
 
+const REGEX_AFTER_WORDS = new Set(["return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "yield", "await", "instanceof"]);
+
+/** True when the `/` at `at` in `before` starts a regular expression literal and not a division, judged by what comes before it. */
+function startsRegex(before: string, at: number): boolean {
+  let k = at - 1;
+  while (k >= 0 && /\s/.test(before[k] as string)) k -= 1;
+  if (k < 0) return true;
+  const last = before[k] as string;
+  if (/[(,=:[!&|?{};+\-*%~^]/.test(last)) return true;
+  if (last === ">") return before[k - 1] === "=";
+  if (/[\w$]/.test(last)) {
+    let from = k;
+    while (from > 0 && /[\w$]/.test(before[from - 1] as string)) from -= 1;
+    return REGEX_AFTER_WORDS.has(before.slice(from, k + 1));
+  }
+  return false;
+}
+
+const MAX_REGEX_LENGTH = 1000;
+
+/** Index of the `/` that closes the regular expression literal opened at `start`, or -1 when the line has none (then it was a division). */
+function regexEnd(source: string, start: number): number {
+  let inClass = false;
+  // A literal longer than this is read as a division: a line of many opening slashes with no closing one must not be scanned to its end from each of them.
+  const limit = Math.min(source.length, start + 1 + MAX_REGEX_LENGTH);
+  for (let i = start + 1; i < limit; i++) {
+    const ch = source[i] as string;
+    if (ch === "\n" || ch === "\r") return -1;
+    if (ch === "\\") {
+      i += 1;
+      continue;
+    }
+    if (inClass) {
+      if (ch === "]") inClass = false;
+    } else if (ch === "[") inClass = true;
+    else if (ch === "/") return i;
+  }
+  return -1;
+}
+
 /**
  * Comments replaced by spaces (same length). String and template literals are left alone, or, with `blankStrings`, have their contents replaced by spaces so
  * that text inside a string is never read as code. Not a parser: a regular expression literal with a quote can confuse it.
@@ -62,6 +102,15 @@ export function stripComments(source: string, blankStrings = false): string {
       out += "  ";
       i += 2;
       continue;
+    }
+    if (ch === "/" && startsRegex(source, i)) {
+      const end = regexEnd(source, i);
+      if (end > 0) {
+        // The body of a regular expression literal is neither code nor a string: a quote or backtick inside it must not open one.
+        out += blankStrings ? "/" + " ".repeat(end - i - 1) + "/" : source.slice(i, end + 1).replace(/[`'"]/g, " ");
+        i = end + 1;
+        continue;
+      }
     }
     if (ch === '"' || ch === "'" || ch === "`") {
       const quote = ch;
@@ -104,38 +153,102 @@ function entryNames(list: string): string[] {
     });
 }
 
-/** The names bound by the text after `export const`: each declarator of a comma list, and the names inside an object or array pattern. */
-function boundNames(declarators: string): string[] {
+/** The names inside an object or array binding pattern (`{ x, y: z, ...rest }`, `[a, , b]`). */
+function patternNames(pattern: string): string[] {
   const out: string[] = [];
+  const close = pattern.startsWith("{") ? pattern.lastIndexOf("}") : pattern.lastIndexOf("]");
+  for (const entry of splitDepth0(pattern.slice(1, close < 0 ? undefined : close))) {
+    const e = entry.trim().replace(/^\.\.\./, "");
+    const target = e.includes(":") ? e.slice(e.indexOf(":") + 1) : e;
+    const id = /^[\s{[]*([A-Za-z_$][\w$]*)/.exec(target.replace(/=.*$/, ""));
+    if (id !== null) out.push(id[1] as string);
+  }
+  return out;
+}
+
+/** Splits at commas outside brackets. */
+function splitDepth0(text: string): string[] {
+  const parts: string[] = [];
   let depth = 0;
   let current = "";
-  const parts: string[] = [];
-  for (const ch of declarators) {
-    if ("({[<".includes(ch)) depth += 1;
-    else if (")}]>".includes(ch)) depth = Math.max(0, depth - 1);
+  for (const ch of text) {
+    if ("({[".includes(ch)) depth += 1;
+    else if (")}]".includes(ch)) depth = Math.max(0, depth - 1);
     if (ch === "," && depth === 0) {
       parts.push(current);
       current = "";
     } else current += ch;
   }
   parts.push(current);
-  for (const part of parts) {
-    const trimmed = part.trim();
-    if (trimmed === "") continue;
+  return parts;
+}
+
+/**
+ * The names bound by the declarators after `export const` (`text` has comments and strings blanked, `start` is just after the keyword): each declarator of a comma
+ * list, also over several lines and with arrow functions or objects in the initialisers, and the names inside a binding pattern. A statement ends at a `;` or a line
+ * end outside any bracket, unless the line goes on (it ends with an operator or a comma, or the next line begins with one).
+ */
+function declaredNames(text: string, start: number): string[] {
+  const names: string[] = [];
+  let depth = 0;
+  let declarator = "";
+  let inInit = false;
+  const flush = (): void => {
+    const trimmed = declarator.trim();
+    declarator = "";
+    inInit = false;
+    if (trimmed === "") return;
     if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-      const close = trimmed.startsWith("{") ? trimmed.indexOf("}") : trimmed.indexOf("]");
-      for (const entry of trimmed.slice(1, close < 0 ? undefined : close).split(",")) {
-        const e = entry.trim().replace(/^\.\.\./, "");
-        const target = e.includes(":") ? e.slice(e.indexOf(":") + 1) : e;
-        const id = /^[\s{[]*([A-Za-z_$][\w$]*)/.exec(target.replace(/=.*$/, ""));
-        if (id !== null) out.push(id[1] as string);
-      }
-      continue;
+      names.push(...patternNames(trimmed));
+      return;
     }
     const id = /^([A-Za-z_$][\w$]*)/.exec(trimmed);
-    if (id !== null) out.push(id[1] as string);
+    if (id !== null) names.push(id[1] as string);
+  };
+  let angle = 0;
+  // The first token of an initialiser may open type parameters (`<T, U>(x: T) => x`): their commas do not separate declarators.
+  let initStart = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i] as string;
+    if (ch === ";" && depth === 0) break;
+    // The next export statement ends this one, whatever is left open (so each statement is read once).
+    if (ch === "e" && text.startsWith("export", i) && !/[\w$]/.test(text[i - 1] ?? "") && !/[\w$]/.test(text[i + 6] ?? "")) break;
+    if (ch === "\n" && depth === 0) {
+      let p = i - 1;
+      while (p >= start && /\s/.test(text[p] as string)) p -= 1;
+      let n = i + 1;
+      while (n < text.length && /\s/.test(text[n] as string)) n += 1;
+      const before = p >= start ? (text[p] as string) : "";
+      const after = n < text.length ? (text[n] as string) : "";
+      const goesOn = /[,=+\-*/%&|^?:<(.[{!~]/.test(before) || (before === ">" && text[p - 1] === "=") || /[,.?:+\-*/%&|^=(\[`)\]}]/.test(after) || /^(?:in|instanceof)\b/.test(text.slice(n, n + 11));
+      if (p >= start && !goesOn) break;
+    }
+    if (ch === "=" && text[i + 1] === ">") {
+      declarator += "=>";
+      i += 1;
+      continue;
+    }
+    const opensAngle = ch === "<" && (!inInit || initStart);
+    if (initStart && !/\s/.test(ch)) initStart = false;
+    if ("({[".includes(ch) || opensAngle) {
+      if (ch === "<") angle += 1;
+      else depth += 1;
+    } else if (")}]".includes(ch)) depth = Math.max(0, depth - 1);
+    else if (ch === ">" && angle > 0) angle -= 1;
+    if (depth === 0 && angle === 0 && ch === "=" && !inInit) {
+      inInit = true;
+      initStart = true;
+      declarator += " ";
+      continue;
+    }
+    if (depth === 0 && angle === 0 && ch === "," ) {
+      flush();
+      continue;
+    }
+    if (!inInit) declarator += ch;
   }
-  return out;
+  flush();
+  return names;
 }
 
 /** The names a JavaScript or TypeScript source exports. */
@@ -144,15 +257,22 @@ export function scanExports(source: string): ExportScan {
   const withStrings = stripComments(source);
   const names = new Set<string>();
   let opaque = false;
-  for (const m of text.matchAll(/\bexport\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\s*\*?|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/g)) names.add(m[1] as string);
+  for (const m of text.matchAll(/\bexport\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function(?:\s*\*\s*|\s+)|class\s+|interface\s+|type\s+|(?:const\s+)?enum\s+|namespace\s+)([A-Za-z_$][\w$]*)/g)) names.add(m[1] as string);
   // `export const a = 1, b = 2;` and `export const { x, y: z } = obj;` export every name they bind.
-  for (const m of text.matchAll(/\bexport\s+(?:declare\s+)?(?:const|let|var)\s+([^;\n]*)/g)) for (const n of boundNames(m[1] ?? "")) names.add(n);
+  for (const m of text.matchAll(/\bexport\s+(?:declare\s+)?(?:const|let|var)\s+(?!enum\b)/g)) for (const n of declaredNames(text, (m.index ?? 0) + m[0].length)) names.add(n);
   if (/\bexport\s+default\b/.test(text)) names.add("default");
-  for (const m of text.matchAll(/\bexport\s*(?:type\s+)?\{([^}]*)\}/g)) for (const n of entryNames(m[1] ?? "")) names.add(n);
+  // `export { a, b as c }`: a list holds no braces, so a missing '}' cannot make the scan run on.
+  for (const m of text.matchAll(/\bexport\s*(?:type\s+)?\{([^{}]*)\}/g)) for (const n of entryNames(m[1] ?? "")) names.add(n);
   for (const m of text.matchAll(/\bexport\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s+from/g)) names.add(m[1] as string);
   if (/\bexport\s*\*\s*from/.test(text)) opaque = true;
+  // TypeScript's `export = x` and `export import a = require(...)`.
+  if (/\bexport\s*=(?!=)/.test(text)) opaque = true;
+  for (const m of text.matchAll(/\bexport\s+import\s+([A-Za-z_$][\w$]*)\s*=/g)) names.add(m[1] as string);
   for (const m of text.matchAll(/\b(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/g)) names.add(m[1] as string);
+  for (const m of withStrings.matchAll(/\b(?:module\.)?exports\s*\[\s*['"]([^'"]+)['"]\s*\]\s*=(?!=)/g)) names.add(m[1] as string);
   for (const m of withStrings.matchAll(/Object\.defineProperty\(\s*(?:module\.)?exports\s*,\s*['"]([^'"]+)['"]/g)) names.add(m[1] as string);
+  // Names added by a call (`Object.assign(module.exports, { a })`) are not listed by the scan.
+  if (/\bObject\s*\.\s*(?:assign|defineProperties)\s*\(\s*(?:module\s*\.\s*)?exports\b/.test(text)) opaque = true;
   const assign = /\bmodule\.exports\s*=\s*(\{)?/.exec(text);
   if (assign !== null) {
     if (assign[1] === undefined) opaque = true;
@@ -165,19 +285,20 @@ export function scanExports(source: string): ExportScan {
         else if (text[end] === "}") depth -= 1;
         end += 1;
       }
-      const body = withStrings.slice(start, end - 1);
+      // Brackets are counted on the text with its strings blanked (a '}' in a string value is not one), the keys are read from the same offsets of the text with its strings.
+      const body = text.slice(start, end - 1);
       let level = 0;
-      let current = "";
+      let from = 0;
       const entries: string[] = [];
-      for (const ch of body) {
-        if ("({[".includes(ch)) level += 1;
-        else if (")}]".includes(ch)) level -= 1;
-        if (ch === "," && level === 0) {
-          entries.push(current);
-          current = "";
-        } else current += ch;
+      for (let i = 0; i <= body.length; i++) {
+        const ch = body[i];
+        if (ch !== undefined && "({[".includes(ch)) level += 1;
+        else if (ch !== undefined && ")}]".includes(ch)) level -= 1;
+        if (i === body.length || (ch === "," && level === 0)) {
+          entries.push(withStrings.slice(start + from, start + i));
+          from = i + 1;
+        }
       }
-      entries.push(current);
       for (const entry of entries) {
         const trimmed = entry.trim();
         if (trimmed === "") continue;
