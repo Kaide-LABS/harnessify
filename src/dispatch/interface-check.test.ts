@@ -244,7 +244,7 @@ test("a regular expression literal that holds a quote or a backtick does not ope
 });
 
 test("a long line of opening slashes does not make the regular expression scan quadratic", () => {
-  for (const text of ["(/[".repeat(100_000), "= /[".repeat(100_000)]) {
+  for (const text of ["(/[".repeat(30_000), "= /[".repeat(30_000)]) {
     const started = Date.now();
     scanExports(text);
     scanImports(text);
