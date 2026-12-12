@@ -1,0 +1,324 @@
+{
+  "specPrompt": {
+    "default": "4e4dadfb24753e0de04a05e532f4e4958865f58e7e0b3060681f9cbe3780b104",
+    "full_parallel": "a6152e8bec44dedef2ae7ae21fe25d2892585e652130a2a49097cd4d689e9bea",
+    "full_parallel_many_balanced": "c86ed301d8444a575f1d237b9041e0224b4b0e2128f5c554341e6a278039804a",
+    "full_no_parallel": "4e4dadfb24753e0de04a05e532f4e4958865f58e7e0b3060681f9cbe3780b104",
+    "light": "4178e949d3213fc3dcca9e20234e1667d21a0aa8e3d63320cf624d1db430f049"
+  },
+  "nextSpec": {
+    "full_parallel": "ce0324319c988970ab32d4ec09eebffa15f5d1d575a8b08b2ac3cac3a81e2574",
+    "full_parallel_many_balanced": "764bfb10020fc1191b341ed39df54a72cc5a73f8745bb57f88cd2662dd102db7",
+    "full_no_parallel": "748dcf88ffd4ffe0ecaecb6d7bf9e1ab0fb936822b2251ca5d12178aa8bedb53",
+    "light": "ebd9c5f1410954b2397d3a3a37f98dbf251516fd1d03e5c165b1ef187f6cecb1"
+  },
+  "rules": {
+    "full_parallel": "1b8ce2de4f66e1aed9f1d189bb4d6495e85d9bea36531319fe395dceaaeb4da4",
+    "full_parallel_many_balanced": "eaede415acd1b5cb4288fb957fef9842b5fd3ddf03eee253be9f797255830158",
+    "full_no_parallel": "9f4ce53e57ad0f3c147ce3e74308945982a1e556532844c995fc8c065f0e6991",
+    "light": "5bbf15cfc04527e8b74dfc5e826906a1fc97431639d7ac2c80d10d87b22638e3"
+  },
+  "decisions": {
+    "complete-2": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/store.js",
+            "test/store.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/cli.js",
+            "test/cli.test.js"
+          ]
+        }
+      ],
+      "warning": null
+    },
+    "complete-2:maxParts2": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/store.js",
+            "test/store.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/cli.js",
+            "test/cli.test.js"
+          ]
+        }
+      ]
+    },
+    "complete-3-chain": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/store.js",
+            "test/store.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/service.js",
+            "test/service.test.js"
+          ]
+        },
+        {
+          "letter": "C",
+          "files": [
+            "src/cli.js",
+            "test/cli.test.js"
+          ]
+        }
+      ],
+      "warning": null
+    },
+    "complete-3-chain:maxParts2": {
+      "parallel": false,
+      "reason": "The phase has 3 parts, more than build.parallel.maxParts (2)."
+    },
+    "complete-3-fan": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/parse.js",
+            "test/parse.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/render.js",
+            "test/render.test.js"
+          ]
+        },
+        {
+          "letter": "C",
+          "files": [
+            "src/lint.js",
+            "test/lint.test.js"
+          ]
+        }
+      ],
+      "warning": null
+    },
+    "complete-3-fan:maxParts2": {
+      "parallel": false,
+      "reason": "The phase has 3 parts, more than build.parallel.maxParts (2)."
+    },
+    "vague": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/store.js",
+            "test/store.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/cli.js",
+            "test/cli.test.js"
+          ]
+        }
+      ],
+      "warning": null
+    },
+    "vague:maxParts2": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/store.js",
+            "test/store.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/cli.js",
+            "test/cli.test.js"
+          ]
+        }
+      ]
+    },
+    "cycle": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/a.js",
+            "test/a.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/b.js",
+            "test/b.test.js"
+          ]
+        }
+      ],
+      "warning": null
+    },
+    "cycle:maxParts2": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/a.js",
+            "test/a.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/b.js",
+            "test/b.test.js"
+          ]
+        }
+      ]
+    },
+    "same-file": {
+      "parallel": false,
+      "reason": "Parallel parts are not used: Parts A and B overlap on src/job.js and src/job.js, so the parts are built one after another."
+    },
+    "same-file:maxParts2": {
+      "parallel": false,
+      "reason": "Parallel parts are not used: Parts A and B overlap on src/job.js and src/job.js, so the parts are built one after another."
+    },
+    "behaviour": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/job.js",
+            "test/retry.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "test/pause.test.js"
+          ]
+        }
+      ],
+      "warning": null
+    },
+    "behaviour:maxParts2": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/job.js",
+            "test/retry.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "test/pause.test.js"
+          ]
+        }
+      ]
+    },
+    "independent": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/slug.js",
+            "test/slug.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/pad.js",
+            "test/pad.test.js"
+          ]
+        }
+      ],
+      "warning": null
+    },
+    "independent:maxParts2": {
+      "parallel": true,
+      "parts": [
+        {
+          "letter": "A",
+          "files": [
+            "src/slug.js",
+            "test/slug.test.js"
+          ]
+        },
+        {
+          "letter": "B",
+          "files": [
+            "src/pad.js",
+            "test/pad.test.js"
+          ]
+        }
+      ]
+    },
+    "not-independent": {
+      "parallel": false,
+      "reason": "Parallel parts are not used: The spec says the parts are not independent, so they are built one after another."
+    },
+    "not-independent:maxParts2": {
+      "parallel": false,
+      "reason": "Parallel parts are not used: The spec says the parts are not independent, so they are built one after another."
+    }
+  },
+  "fixable": {
+    "complete-2": null,
+    "complete-3-chain": null,
+    "complete-3-fan": null,
+    "vague": null,
+    "cycle": null,
+    "same-file": "Parts A and B overlap on src/job.js and src/job.js, so the parts are built one after another.",
+    "behaviour": null,
+    "independent": null,
+    "not-independent": null
+  },
+  "builder": {
+    "A:always:first": "8f0c3e097bd49a93218a13489e22b5729e8ec1940d807dea7d05533ec6d3556a",
+    "A:always:second": "f6313baeb833c254fd28bd56ce8f18d90dc43826e23c1cc03e10f642941f9e87",
+    "A:when-blocked:first": "97abcd861008ac7093e33c91403bb974166abeb3c72bf3f7a439fcc50e3798c4",
+    "A:when-blocked:second": "7408cf9256033adf78f96d389fe077734e0695a24b2bc483f2ba21fcd16372dc",
+    "A:never:first": "97abcd861008ac7093e33c91403bb974166abeb3c72bf3f7a439fcc50e3798c4",
+    "A:never:second": "7408cf9256033adf78f96d389fe077734e0695a24b2bc483f2ba21fcd16372dc",
+    "B:always:first": "0c7e797899ff8adada7ad53c1e2a4d58a4a17e2b73fc10dbee372a577fbdfc08",
+    "B:always:second": "f5fe48465e5e4765680606769c02da524eaac7bef0f1033b2343ea6aa4ae0be6",
+    "B:when-blocked:first": "50d77fc0cb0c955b49050f9e1a2e010516c300ca7c96ced4ab423d7bba65a011",
+    "B:when-blocked:second": "e9c08f92826f8869cd34ced7e93dfe7112fa66501173eee0c75fa8e1e2528edf",
+    "B:never:first": "50d77fc0cb0c955b49050f9e1a2e010516c300ca7c96ced4ab423d7bba65a011",
+    "B:never:second": "e9c08f92826f8869cd34ced7e93dfe7112fa66501173eee0c75fa8e1e2528edf"
+  },
+  "reviewer": {
+    "part": "13bc2918b2b76713e38aa43c734852447d174100928709f3811ac856f3190745",
+    "seam": "da76878cbdb5c8baedd3e9d5f25b232c35bcc74d18f20be177c17aef22d1f9f9",
+    "seam_verified": "e7e8789506a2c6769b34b836b5cfe86ffbe1ab6c0d5776a7c4b9c8a9cd7ddb75"
+  }
+}
