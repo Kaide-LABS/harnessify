@@ -10,7 +10,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { StageError } from "../domain/errors.ts";
 import type { OsaConfig } from "../domain/osa-config.ts";
-import { checkCoverage, contextListedIds, criterionIds, type CoverageResult } from "./criteria-map.ts";
+import { checkCoverage, contextListedIds, criterionIds, MAPPING_FORMAT_LINES, type CoverageResult } from "./criteria-map.ts";
 import { plannerSeatOf } from "./seats.ts";
 import type { Seat } from "../domain/independence.ts";
 import type { TextCall } from "../ports/text-provider.ts";
@@ -151,6 +151,7 @@ export function buildSpecPrompt(input: Pick<SpecStageInput, "prdMarkdown" | "acc
     "- The spec states behaviour, interfaces (signatures and data shapes), constraints, edge cases and tests. Do NOT write near-code: no function bodies, no step-by-step code. Code blocks only for interface or type declarations and data formats.",
     "- Keep every acceptance criterion, security constraint and cross-phase contract. Length is guidance only (aim for roughly 15 KB or less) and is never a reason to drop required content.",
     "- Map every acceptance criterion in the ACCEPTANCE CRITERIA list below to the phase that satisfies it: list each AC<n> ID in the spec's 'Acceptance-criteria mapping' section (a table row or a bullet such as '- AC3: ...'). OSA checks that every ID is mapped.",
+    ...MAPPING_FORMAT_LINES.map((l, i) => (i === 0 ? `- ${l}` : l)),
     "- Tell agents to run the tests relevant to the files they change, and the tests of code that depends on those files where that can be determined. Do not tell agents to run the whole test suite repeatedly: OSA runs it once per code state and gives the reviewer the result.",
     ...executionModelLines(shape),
     "",

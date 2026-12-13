@@ -32,6 +32,19 @@ export type CoverageResult =
       readonly missingSection: ("context" | number)[];
     };
 
+/**
+ * The exact format of the context.md mapping section, for every prompt that asks a writer for it. The first cell holds only the id and the second only the
+ * phase number; descriptions and notes belong in the spec's own sections.
+ */
+export const MAPPING_FORMAT_LINES: readonly string[] = [
+  "context.md's '## Acceptance-criteria mapping' section is a table. The first cell of each row holds ONLY the criterion id (AC1, or a range such as AC1-AC3) and the second cell holds ONLY the phase number. Put descriptions and notes in the spec's own sections, not in this table. Example for a project with 3 criteria and 2 phases:",
+  "  | Criterion | Phase |",
+  "  |---|---|",
+  "  | AC1 | 1 |",
+  "  | AC2 | 1 |",
+  "  | AC3 | 2 |",
+];
+
 export function criterionIds(count: number): string[] {
   return Array.from({ length: count }, (_, i) => `AC${String(i + 1)}`);
 }
