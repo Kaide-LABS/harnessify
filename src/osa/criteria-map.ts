@@ -90,7 +90,8 @@ function expandIds(text: string, into: number[], malformed: string[]): void {
 /**
  * Reads the id cell of a row. The strict reading (`AC1`, `AC1-AC3`, `AC1, AC2`, `1`, notes in brackets) is tried first and kept when every token in it is
  * readable. Otherwise a cell that begins with `AC<n>` followed by a colon, a dash and a space, whitespace or the end counts as that one id and the rest is
- * a description: the numbers inside the description are never ids. A range that is the wrong way round or too long (`AC5-AC2`) is not rescued this way.
+ * a description: the numbers inside the description are never ids. A cell that begins with a range that is the wrong way round or too long (`AC5 - AC2`)
+ * is not rescued this way.
  */
 function readIdCell(text: string, into: number[], malformed: string[]): void {
   const ids: number[] = [];
@@ -100,7 +101,9 @@ function readIdCell(text: string, into: number[], malformed: string[]): void {
     into.push(...ids);
     return;
   }
-  const lead = bad.some((t) => RANGE.test(t)) ? null : LEADING_ID.exec(text.trim());
+  // Only a range at the start of the cell blocks the rescue: a range inside the description (`AC4: port, 1-65535`) is description like any other number.
+  const firstToken = stripNotes(text).split(/[,;]|\band\b/i)[0]?.trim() ?? "";
+  const lead = RANGE.test(firstToken) ? null : LEADING_ID.exec(text.trim());
   if (lead?.[1] !== undefined) {
     into.push(Number(lead[1]));
     return;

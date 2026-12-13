@@ -200,6 +200,18 @@ test("only the leading id of a description is taken: numbers inside the descript
   assert.deepEqual(parsed.rows.map((r) => r.ids), [[3], [4], [5], [20]]);
 });
 
+test("a range inside the description does not hide the leading id", () => {
+  const spec = `## Acceptance-criteria mapping
+| Criterion | Phase |
+|---|---|
+| AC4: Valid port range, 1-65535 | 1 |
+| AC2: rejects a reversed range, 5-2 | 1 |
+`;
+  const parsed = parseMappingSection(spec, "context");
+  assert.deepEqual(parsed.rows.map((r) => r.ids), [[4], [2]]);
+  assert.equal(contextListedIds(spec).has(4), true);
+});
+
 test("the forms that read before still read the same", () => {
   const spec = `## Acceptance-criteria mapping
 | Criterion | Phase |
