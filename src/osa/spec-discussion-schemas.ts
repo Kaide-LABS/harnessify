@@ -29,10 +29,10 @@ export type DebatePart = z.infer<typeof PartLetter2>;
 /**
  * The length limits of the fields, in characters. The prompts print these same numbers, so the model and the check agree. They bound what later prompts carry
  * (every board is shown to the other debaters and the writer); a longer field is refused, never cut, because a cut signature or path would be silently wrong.
- * The first trial's 40 brainstorm replies ran up to 1715 characters in `approach`, 1313 in `tests`, 828 in `proof`, 550 in a contract `shape`.
+ * The first trial's 40 brainstorm replies ran up to 1715 characters in `approach`, 1313 in `tests`, 828 in `proof`, 550 in a contract `shape`; a revised proposal in a defence ran to 2161 in `approach`.
  */
 export const LIMITS = {
-  approach: 2000,
+  approach: 3000,
   why: 400,
   invariant: 400,
   proof: 600,

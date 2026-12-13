@@ -294,11 +294,13 @@ const DEFEND_EXAMPLE = JSON.stringify(
 export const DEFEND_FORMAT: readonly string[] = [
   "=== REPLY FORMAT (exact) ===",
   "Reply with ONE JSON object and nothing before or after it. It has exactly one field. Any other field is thrown away, and a field that tells the builders to do something makes the whole reply refused.",
-  '"answers": a list of at most 5 objects, one per attack you answer (each attack once). Each answer has these fields:',
-  '  "attack": the id exactly as given above (a letter, a number, a dash and a number), required',
+  '"answers": a list of at most 5 objects, one per attack you answer. Never answer the same attack id twice, and never leave out the "attack" field. Each answer has these fields:',
+  '  "attack": the id exactly as given above (a letter, a number, a dash and a number), required in EVERY answer',
   '  "answer": "accept", "rebut" or "split", required',
   `  "evidence": a string (${lim(LIMITS.evidence)}). For "accept" leave it out or write "". For "rebut" and "split" it is required: an AC quote, a repository fact or a counter-case.`,
-  '  "revised": the proposal as it now stands. Required on one answer for each point that has an accepted or split attack (several attacks on one point share it); leave it out otherwise. Do not write null.',
+  '  "revised": the proposal as it now stands. Required on ONE answer for each point that has an accepted or split attack; leave it out otherwise. Do not write null.',
+  '  Several attacks on one point: write one answer for each of them (each with its own "attack" id), and put "revised" on only one of those answers. The others are plain answers without "revised".',
+  "  A revised proposal must stay within the limits below: shorten what you can instead of making \"approach\" longer.",
   "A revised proposal has the same fields as a proposal in the brainstorm, and only the extra field of its own point:",
   ...PROPOSAL_FORMAT,
   "A field longer than its limit refuses the whole reply. There is no place for notes, comments or extra keys.",
@@ -332,6 +334,7 @@ export function buildDefendPrompt(prefix: string, runId: string, own: DebaterBoa
     ),
     "",
     "",
+    `The attacks on your plan have these ids: ${attacks.length === 0 ? "(none)" : attacks.map((a) => a.id).join(", ")}. Give at most one answer for each, and use only these ids.`,
     ...DEFEND_FORMAT,
   ].join("\n");
 }

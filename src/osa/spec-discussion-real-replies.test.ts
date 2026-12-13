@@ -121,7 +121,7 @@ test("kept rules: the strict checks on what is kept are unchanged", () => {
   refused((x) => delete x.proposals[2]?.["tests"], /P3 needs `tests`/);
   refused((x) => delete x.proposals[0]?.["parts"], /P1 needs `parts`/);
   refused((x) => (x.proposals[0]!["notIndependent"] = { reason: "r" }), /exactly one of `files`/);
-  refused((x) => (x.proposals[0]!["approach"] = "x".repeat(LIMITS.approach + 1)), /<=2000/);
+  refused((x) => (x.proposals[0]!["approach"] = "x".repeat(LIMITS.approach + 1)), /<=3000/);
   refused((x) => (x.proposals[2]!["proof"] = "x".repeat(LIMITS.proof + 1)), /<=600/);
   refused((x) => (x.assumptions = [{ text: "t", tag: "risky" }]), /needs a riskClass/);
   refused((x) => (x.assumptions = [{ text: "[safe] t" }]), /risky|safe|defaulted/);
@@ -198,4 +198,15 @@ test("when a reply is refused twice the ledger lists every fault of the last rep
   assert.deepEqual(ledger["refusals"].map((r: { attempt: number }) => r.attempt), [1, 2]);
   assert.ok(ledger["refusals"][0].reasons.length >= 2);
   assert.match(ledger["reason"], /Too big.*proposals\[2\]\.proof.*expected one of "risky"/);
+});
+
+test("real defence replies: an answer with no attack id, and one attack answered twice (6 answers), are still refused with their reasons; a longer revised approach now fits", () => {
+  const noId = parseReply(fixture("defend-answer-without-attack-id"), DefendSchema, { trustedText: "" });
+  assert.equal(noId.ok, false);
+  assert.deepEqual(noId.ok ? [] : refusalReasons(noId.error), ["✖ Invalid input: expected string, received undefined → at answers[1].attack", "✖ Invalid input: expected string, received undefined → at answers[2].attack"]);
+  const twice = parseReply(fixture("defend-same-attack-answered-twice"), DefendSchema, { trustedText: "" });
+  assert.equal(twice.ok, false);
+  assert.deepEqual(twice.ok ? [] : refusalReasons(twice.error), ["✖ Too big: expected array to have <=5 items → at answers", "✖ answer each attack once → at answers"]);
+  const long = JSON.stringify({ answers: [{ attack: "A1-1", answer: "accept", revised: { ...(JSON.parse(brainstormJson()).proposals[1] as object), approach: "x".repeat(2161) } }] });
+  assert.equal(parseReply(long, DefendSchema, { trustedText: "" }).ok, true, "2161 characters was refused when the limit was 2000");
 });
