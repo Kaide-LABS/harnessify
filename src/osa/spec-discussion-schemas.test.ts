@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ProposalSchema, AttackSchema, BrainstormSchema, DefendSchema, defenceProblem, parseReply } from "./spec-discussion-schemas.ts";
+import { LIMITS, ProposalSchema, AttackSchema, BrainstormSchema, DefendSchema, defenceProblem, parseReply } from "./spec-discussion-schemas.ts";
 import { buildAttackPrompt, buildBrainstormPrompt, buildDebatePrefix, buildDefendPrompt, buildWriterSections, lensOf, renderBoard, LENSES } from "./spec-discussion-prompts.ts";
 import { settleAll, type DebaterBoard, type AttackRecord } from "./spec-discussion-rules.ts";
 import { PARALLEL_SHAPE, SEQUENTIAL_SHAPE, DOCS, attackJson, brainstormJson } from "./spec-discussion-fixtures.test.ts";
@@ -28,12 +28,13 @@ test("a brainstorm reply must have exactly one proposal per point, each with the
   refuse((o) => delete o.proposals[0]?.["parts"], /P1 needs `parts`/);
   refuse((o) => { delete o.proposals[0]?.["files"]; }, /exactly one of `files`/);
   refuse((o) => (o.proposals[0]!["notIndependent"] = { reason: "x" }), /exactly one of `files`/);
-  refuse((o) => (o.proposals[1]!["tests"] = { A: "a", B: "b" }), /P2 carries `contract` only/);
+  // A field of another point is dropped by parseReply (spec-discussion-real-replies.test.ts); the strict schema underneath still refuses it.
+  assert.equal(ProposalSchema.safeParse({ ...(good.proposals[1] as object), tests: { A: "a", B: "b" } }).success, false);
   refuse((o) => delete o.proposals[1]?.["contract"], /P2 needs `contract`/);
   refuse((o) => delete o.proposals[2]?.["tests"], /P3 needs `tests`/);
-  refuse((o) => (o.proposals[1]!["contract"] = [{ name: "x", shape: "y", owner: "A", usedBy: "A" }]), /owner and usedBy must differ/);
-  refuse((o) => (o.proposals[0]!["surprise"] = 1), /Unrecognized key/);
-  refuse((o) => (o.proposals[0]!["approach"] = "x".repeat(1201)), /<=1200|too big|1200/i);
+  assert.equal(ProposalSchema.safeParse({ ...(good.proposals[1] as object), contract: [{ name: "x", shape: "y", owner: "A", usedBy: "A" }] }).success, false, "the strict schema refuses a same-part item; parseReply drops it first");
+  assert.equal(BrainstormSchema.safeParse({ ...good, proposals: good.proposals.map((p, n) => (n === 0 ? { ...p, surprise: 1 } : p)) }).success, false, "the strict schema refuses an unknown key; parseReply drops it first");
+  refuse((o) => (o.proposals[0]!["approach"] = "x".repeat(LIMITS.approach + 1)), /<=2000|too big/i);
   refuse((o) => (o.assumptions = [{ text: "t", tag: "risky" }]), /needs a riskClass/);
   refuse((o) => (o.assumptions = Array.from({ length: 4 }, (_, n) => ({ text: `t${String(n)}`, tag: "risky", riskClass: "money" }))), /at most 3 assumptions may be tagged risky/);
   refuse((o) => (o.assumptions = Array.from({ length: 9 }, (_, n) => ({ text: `t${String(n)}`, tag: "safe" }))), /9|too big|<=8/i);

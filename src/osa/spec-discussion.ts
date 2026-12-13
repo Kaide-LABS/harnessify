@@ -35,6 +35,7 @@ import {
   POINT_TITLES,
   defenceProblem,
   parseReply,
+  type IgnoredField,
   type ParsedReply,
   type AttackReply,
   type Brainstorm,
@@ -109,7 +110,27 @@ type StepName = "brainstorm" | "attack" | "defend";
 const STEP_NUMBER: Record<StepName, number> = { brainstorm: 1, attack: 2, defend: 3 };
 
 /** A call that came back: its parsed reply, or why there is none. */
-type Called<T> = { readonly ok: true; readonly value: T; readonly replayed: boolean } | { readonly ok: false; readonly reason: string };
+type Called<T> = { readonly ok: true; readonly value: T; readonly replayed: boolean; readonly ignored: readonly IgnoredField[] } | { readonly ok: false; readonly reason: string };
+
+/**
+ * The reasons a reply was refused, one short line each, for the ledger: every distinct "✖" line of the error with the place it names ("→ at ..."), at most
+ * 8 and 700 characters in all. A reply with several faults used to be reported by its first line only, which hid the others. Pure.
+ */
+export function refusalReasons(error: string): string[] {
+  const lines = error.split("\n");
+  const out: string[] = [];
+  for (let n = 0; n < lines.length; n++) {
+    const line = (lines[n] as string).trim();
+    if (!line.startsWith("✖")) continue;
+    const next = (lines[n + 1] ?? "").trim();
+    const where = next.startsWith("→") ? ` ${next}` : "";
+    const entry = `${line}${where}`;
+    if (!out.includes(entry)) out.push(entry);
+  }
+  const picked = (out.length === 0 ? [(lines[0] ?? error).trim()] : out).slice(0, 8);
+  let total = 0;
+  return picked.filter((r) => ((total += r.length), total <= 700)).map((r) => r.slice(0, 300));
+}
 
 /** Why a debater has no usable reply, for the ledger and the event. */
 function whyNot<T>(r: Called<T> | undefined): string | null {
@@ -176,6 +197,12 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
   const store = new DiscussionStore(i.repoDir, i.runId);
   const stats = { calls: 0, replayed: 0, meter: 0, lastStepMs: 0, lastStepTokens: 0 };
   const dropped: { debater: string; step: string; reason: string }[] = [];
+  /** What each accepted reply had thrown out of it (extra fields and the like), and every refused attempt with all its reasons, for the ledger. */
+  const ignoredLog: { debater: string; step: string; count: number; fields: readonly IgnoredField[] }[] = [];
+  const refusalLog: { debater: string; step: string; attempt: number; reasons: readonly string[] }[] = [];
+  const noteIgnored = (job: { readonly step: StepName; readonly debater: number }, ignored: readonly IgnoredField[]): void => {
+    if (ignored.length > 0) ignoredLog.push({ debater: debaterLabel(job.debater), step: job.step, count: ignored.length, fields: ignored });
+  };
   const stepLog: { step: string; calls: number; replayed: number; tokens: number; ms: number }[] = [];
   let stoppedEarly: string | null = null;
 
@@ -183,7 +210,7 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
     const wasted = Math.max(0, i.usageTotal() - startTokens);
     await i.events.emit("spec_discussion_fallback", { reason, wastedTokens: wasted, calls: stats.calls, replayed: stats.replayed });
     warnings.push(`The spec discussion could not give a spec (${reason}), so the one-agent spec was written instead. The discussion spent about ${String(wasted)} tokens.`);
-    if (store.started || stats.calls > 0) await store.writeJson("ledger.json", { outcome: "fallback", reason, wastedTokens: wasted, dropped, steps: stepLog, calls: stats.calls, ...ledger });
+    if (store.started || stats.calls > 0) await store.writeJson("ledger.json", { outcome: "fallback", reason, wastedTokens: wasted, dropped, refusals: refusalLog, ignoredFields: ignoredLog, steps: stepLog, calls: stats.calls, ...ledger });
     return { kind: "fallback", reason, notesDir: store.started ? store.dirRel : null, warnings, wastedTokens: wasted };
   };
 
@@ -265,7 +292,9 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
       const again = job.validate(stored.reply);
       if (again !== null && (job.check?.(again) ?? null) === null) {
         stats.replayed += 1;
-        return { ok: true, value: again, replayed: true };
+        const ignored = stored.ignored ?? [];
+        noteIgnored(job, ignored);
+        return { ok: true, value: again, replayed: true, ignored };
       }
     }
     const seat = seats[job.debater] as Seat;
@@ -279,19 +308,23 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
       if (!parsed.ok) {
         note = parsed.error;
         last = parsed.error;
+        refusalLog.push({ debater: debaterLabel(job.debater), step: job.step, attempt, reasons: refusalReasons(parsed.error) });
         continue;
       }
       const problem = job.check?.(parsed.value) ?? null;
       if (problem !== null) {
         note = problem;
         last = problem;
+        refusalLog.push({ debater: debaterLabel(job.debater), step: job.step, attempt, reasons: refusalReasons(problem) });
         continue;
       }
       const clean = redactJson(parsed.value);
-      await store.write(file, { inputHash: hash, reply: clean, tokens: Math.ceil(prompt.length / 4) + Math.ceil(r.text.length / 4), durationMs: r.durationMs });
-      return { ok: true, value: clean, replayed: false };
+      const ignored = parsed.ignored;
+      await store.write(file, { inputHash: hash, reply: clean, tokens: Math.ceil(prompt.length / 4) + Math.ceil(r.text.length / 4), durationMs: r.durationMs, ...(ignored.length > 0 ? { ignored } : {}) });
+      noteIgnored(job, ignored);
+      return { ok: true, value: clean, replayed: false, ignored };
     }
-    return { ok: false, reason: `the reply was refused twice: ${last.split("\n")[0] ?? last}` };
+    return { ok: false, reason: `the reply was refused twice: ${refusalReasons(last).join("; ")}` };
   };
 
   /** Runs the calls of one step at the same time (as far as the scheduler's slots allow) and logs the step. A cancel in any call ends the step with the cancel. */
@@ -357,7 +390,7 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
           step: "brainstorm",
           debater: d,
           prompt: buildBrainstormPrompt(prefix, d),
-          parse: (text) => parseReply(text, BrainstormSchema),
+          parse: (text) => parseReply(text, BrainstormSchema, { trustedText: i.prdMarkdown }),
           validate: (v) => {
             const r = BrainstormSchema.safeParse(v);
             return r.success ? r.data : null;
@@ -390,7 +423,7 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
             step: "attack",
             debater: d,
             prompt: buildAttackPrompt(prefix, i.runId, boards.get(d) as DebaterBoard, boards.get(attackTarget(ring, d) as number) as DebaterBoard),
-            parse: (text) => parseReply(text, AttackSchema),
+            parse: (text) => parseReply(text, AttackSchema, { trustedText: i.prdMarkdown }),
             validate: (v) => {
               const r = AttackSchema.safeParse(v);
               return r.success ? r.data : null;
@@ -427,7 +460,7 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
               step: "defend",
               debater: d,
               prompt: buildDefendPrompt(prefix, i.runId, boards.get(d) as DebaterBoard, onMe),
-              parse: (text) => parseReply(text, DefendSchema),
+              parse: (text) => parseReply(text, DefendSchema, { trustedText: i.prdMarkdown }),
               validate: (v) => {
                 const r = DefendSchema.safeParse(v);
                 return r.success ? r.data : null;
@@ -536,6 +569,8 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
     debaters: seats.map((s, n) => ({ debater: debaterLabel(n), seat: seatKey(s), active: active.includes(n) })),
     writer: seatKey(writerSeatFull),
     dropped,
+    refusals: refusalLog,
+    ignoredFields: ignoredLog,
     stoppedEarly,
     points: Object.fromEntries(POINTS.map((p) => [p, ledgerPoint(settlements[p])])),
     attacks,

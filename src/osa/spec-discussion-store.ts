@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { repoRelToAbs } from "../util/paths.ts";
 import { redactJson } from "../util/redact.ts";
+import type { IgnoredField } from "./spec-discussion-schemas.ts";
 
 /** Repo-relative folder of a run's discussion notes. */
 export function specDiscussionDirRel(runId: string): string {
@@ -25,6 +26,8 @@ export interface StepFile {
   readonly reply: unknown;
   readonly tokens: number;
   readonly durationMs: number;
+  /** What was removed from the reply before it was kept (extra fields and the like): where, what it was called, why. Absent when nothing was. */
+  readonly ignored?: readonly IgnoredField[];
 }
 
 export class DiscussionStore {
@@ -57,7 +60,7 @@ export class DiscussionStore {
     try {
       const parsed = JSON.parse(await readFile(repoRelToAbs(this.repoDir, `${this.dir}/${name}`), "utf8")) as Partial<StepFile> | null;
       if (parsed === null || typeof parsed !== "object" || parsed.inputHash !== inputHash || parsed.reply === undefined) return null;
-      return { inputHash, reply: parsed.reply, tokens: typeof parsed.tokens === "number" ? parsed.tokens : 0, durationMs: typeof parsed.durationMs === "number" ? parsed.durationMs : 0 };
+      return { inputHash, reply: parsed.reply, tokens: typeof parsed.tokens === "number" ? parsed.tokens : 0, durationMs: typeof parsed.durationMs === "number" ? parsed.durationMs : 0, ...(Array.isArray(parsed.ignored) ? { ignored: parsed.ignored as readonly IgnoredField[] } : {}) };
     } catch {
       return null;
     }
