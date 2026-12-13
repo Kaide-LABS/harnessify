@@ -83,7 +83,8 @@ test("every debater call carries the repository-read rule, runs with read-only r
 test("debaters sit on the seats of the pool in order; a repeated seat is warned about; the writer is the planner unless spec.discussion.writer says otherwise", async () => {
   const h = await harness({ config: discussionConfig({ debaters: 3, writer: { provider: "codex-cli", model: "gpt-x" } }) });
   const out = await written(h);
-  const debaterProviders = h.model.log.filter((l) => l.purpose === "spec-debate:brainstorm").map((l) => l.provider);
+  // The three calls run at the same time, so the log order is not fixed: order them by debater.
+  const debaterProviders = h.model.log.filter((l) => l.purpose === "spec-debate:brainstorm").sort((a, b) => (a.debater ?? 0) - (b.debater ?? 0)).map((l) => l.provider);
   assert.deepEqual(debaterProviders, ["claude-code", "codex-cli", "claude-code"]);
   assert.ok(out.warnings.some((w) => /3 debaters on 2 providers/.test(w)));
   const writer = h.model.log.find((l) => l.purpose === "spec");
