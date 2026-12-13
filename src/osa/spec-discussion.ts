@@ -113,8 +113,8 @@ const STEP_NUMBER: Record<StepName, number> = { brainstorm: 1, attack: 2, defend
 type Called<T> = { readonly ok: true; readonly value: T; readonly replayed: boolean; readonly ignored: readonly IgnoredField[] } | { readonly ok: false; readonly reason: string };
 
 /**
- * The reasons a reply was refused, one short line each, for the ledger: every distinct "✖" line of the error with the place it names ("→ at ..."), at most
- * 8 and 700 characters in all. A reply with several faults used to be reported by its first line only, which hid the others. Pure.
+ * The reasons a reply was refused, one line each, for the ledger: every distinct "✖" line of the error with the place it names ("→ at ..."), each cut to
+ * 300 characters. A reply with several faults used to be reported by its first line only, which hid the others. Pure.
  */
 export function refusalReasons(error: string): string[] {
   const lines = error.split("\n");
@@ -124,12 +124,17 @@ export function refusalReasons(error: string): string[] {
     if (!line.startsWith("✖")) continue;
     const next = (lines[n + 1] ?? "").trim();
     const where = next.startsWith("→") ? ` ${next}` : "";
-    const entry = `${line}${where}`;
+    const entry = `${line}${where}`.slice(0, 300);
     if (!out.includes(entry)) out.push(entry);
   }
-  const picked = (out.length === 0 ? [(lines[0] ?? error).trim()] : out).slice(0, 8);
+  return out.length === 0 ? [(lines[0] ?? error).trim().slice(0, 300)] : out;
+}
+
+/** The refusal reasons in short, for a dropped debater's one-line reason (the event and the warning): at most 8 of them and 700 characters in all. Pure. */
+function refusalSummary(error: string): string {
   let total = 0;
-  return picked.filter((r) => ((total += r.length), total <= 700)).map((r) => r.slice(0, 300));
+  const kept = refusalReasons(error).slice(0, 8).filter((r, n) => ((total += r.length), n === 0 || total <= 700));
+  return kept.join("; ");
 }
 
 /** Why a debater has no usable reply, for the ledger and the event. */
@@ -324,7 +329,7 @@ export async function runSpecDiscussion(i: SpecDiscussionInput): Promise<SpecDis
       noteIgnored(job, ignored);
       return { ok: true, value: clean, replayed: false, ignored };
     }
-    return { ok: false, reason: `the reply was refused twice: ${refusalReasons(last).join("; ")}` };
+    return { ok: false, reason: `the reply was refused twice: ${refusalSummary(last)}` };
   };
 
   /** Runs the calls of one step at the same time (as far as the scheduler's slots allow) and logs the step. A cancel in any call ends the step with the cancel. */

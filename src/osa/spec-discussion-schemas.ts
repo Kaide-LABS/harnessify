@@ -309,6 +309,23 @@ function textLines(v: unknown, out: string[] = []): string[] {
   return out;
 }
 
+/**
+ * Takes out every own `__proto__` key, at any depth. `JSON.parse` keeps such a key as an ordinary field, but the strict schema never reports it as unknown
+ * (it is dropped silently from the parsed value), so without this it would be neither counted nor scanned.
+ */
+function takeProtoKeys(node: unknown, path: readonly PropertyKey[], removed: Removed[]): void {
+  if (Array.isArray(node)) {
+    node.forEach((x, n) => takeProtoKeys(x, [...path, n], removed));
+    return;
+  }
+  if (!isRecord(node)) return;
+  if (Object.hasOwn(node, "__proto__")) {
+    removed.push({ path: pathString(path), name: "__proto__", kind: "unknown-field", value: Object.fromEntries([["__proto__", node["__proto__"]]]) });
+    delete node["__proto__"];
+  }
+  for (const [k, v] of Object.entries(node)) takeProtoKeys(v, [...path, k], removed);
+}
+
 /** Options for {@link parseReply}. */
 export interface ParseOptions {
   /** The locked PRD: text that is in it is the person's own and is not a planted directive. Without it, nothing is trusted. */
@@ -331,6 +348,7 @@ export function parseReply<S extends z.ZodType>(replyText: string, schema: S, op
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
   const removed: Removed[] = [];
+  takeProtoKeys(raw, [], removed);
   tidyReply(raw, removed);
   let checked = schema.safeParse(raw);
   // A strict object reports its unknown keys at the object's path; take them out and look again (an unknown key never hides a second level, so a few rounds end it).
@@ -347,15 +365,19 @@ export function parseReply<S extends z.ZodType>(replyText: string, schema: S, op
     }
     checked = schema.safeParse(raw);
   }
-  // The values that were thrown away are scanned too: a directive hidden in a field nobody keeps must not pass as harmless.
+  // The values that were thrown away are scanned too: a directive hidden in a field nobody keeps must not pass as harmless. Every fault is reported together
+  // (each directive hit and the schema's own faults), so the one retry can fix all of them.
+  const faults: string[] = [];
   for (const r of removed) {
     if (r.value === null) continue;
     const hits = findSpecDirectives(textLines(r.value).join("\n"), options.trustedText ?? "");
     if (hits.length > 0) {
-      return { ok: false, error: `✖ the field \`${r.name}\` (${r.path === "" ? "top level" : r.path}) is not part of the format, and its text holds an instruction for the agents that build from the spec (${hits[0]?.rule ?? "directive"}). Remove the field, and write nothing in your reply that tells the builders to run, send, edit or ignore anything.` };
+      faults.push(`✖ the field \`${r.name}\` (${r.path === "" ? "top level" : r.path}) is not part of the format, and its text holds an instruction for the agents that build from the spec (${hits[0]?.rule ?? "directive"}). Remove the field, and write nothing in your reply that tells the builders to run, send, edit or ignore anything.`);
     }
   }
-  if (!checked.success) return { ok: false, error: z.prettifyError(checked.error) };
+  if (!checked.success) faults.push(z.prettifyError(checked.error));
+  if (faults.length > 0) return { ok: false, error: faults.join("\n") };
+  if (!checked.success) return { ok: false, error: "the reply does not match the format" };
   return { ok: true, value: checked.data, ignored: removed.map(({ path, name, kind }) => ({ path, name, kind })) };
 }
 
