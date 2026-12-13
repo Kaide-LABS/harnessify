@@ -47,6 +47,9 @@ function stripNotes(text: string): string {
   return text.replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " ");
 }
 
+/** A cell that begins with one id and then a description: `AC1: text`, `AC1 text`, `AC1 - text`, or just `AC1`. Only the leading id is taken. */
+const LEADING_ID = /^AC(\d+)(?=$|[:\s]|[-–—]\s)/i;
+
 function expandIds(text: string, into: number[], malformed: string[]): void {
   for (const raw of stripNotes(text).split(/[,;]|\band\b/i)) {
     const token = raw.trim();
@@ -71,8 +74,33 @@ function expandIds(text: string, into: number[], malformed: string[]): void {
   }
 }
 
+/**
+ * Reads the id cell of a row. The strict reading (`AC1`, `AC1-AC3`, `AC1, AC2`, `1`, notes in brackets) is tried first and kept when every token in it is
+ * readable. Otherwise a cell that begins with `AC<n>` followed by a colon, a dash and a space, whitespace or the end counts as that one id and the rest is
+ * a description: the numbers inside the description are never ids. A range that is the wrong way round or too long (`AC5-AC2`) is not rescued this way.
+ */
+function readIdCell(text: string, into: number[], malformed: string[]): void {
+  const ids: number[] = [];
+  const bad: string[] = [];
+  expandIds(text, ids, bad);
+  if (bad.length === 0) {
+    into.push(...ids);
+    return;
+  }
+  const lead = bad.some((t) => RANGE.test(t)) ? null : LEADING_ID.exec(text.trim());
+  if (lead?.[1] !== undefined) {
+    into.push(Number(lead[1]));
+    return;
+  }
+  into.push(...ids);
+  malformed.push(...bad);
+}
+
+/** Phase cells: a note in brackets after the number (`1 (Part B)`, `Phase 1 (Parts A and B)`) is ignored, commas inside it included. */
 function phasesFrom(text: string, into: number[], malformed: string[]): void {
-  for (const raw of text.split(",")) {
+  const plain = stripNotes(text);
+  if (plain.trim() === "" && text.trim() !== "") malformed.push(text.trim());
+  for (const raw of plain.split(",")) {
     const token = raw.replace(/^\s*phase\s*/i, "").trim();
     if (token === "") continue;
     if (/^\d+$/.test(token)) into.push(Number(token));
@@ -90,7 +118,7 @@ function parseTableRow(line: string, kind: MappingKind, rows: MappingRow[], malf
   const ids: number[] = [];
   const phases: number[] = [];
   const idCell = cells[0] ?? "";
-  expandIds(idCell, ids, malformed);
+  readIdCell(idCell, ids, malformed);
   if (kind === "context" && cells[1] !== undefined) phasesFrom(cells[1], phases, malformed);
   if (ids.length > 0) rows.push({ ids, phases });
 }
@@ -102,7 +130,7 @@ function parseBullet(line: string, kind: MappingKind, rows: MappingRow[], malfor
   const rest = cut === -1 ? "" : body.slice(cut + 1);
   const ids: number[] = [];
   const phases: number[] = [];
-  expandIds(idText, ids, malformed);
+  readIdCell(idText, ids, malformed);
   if (kind === "context") phasesFrom(rest, phases, malformed);
   if (ids.length > 0) rows.push({ ids, phases });
 }
