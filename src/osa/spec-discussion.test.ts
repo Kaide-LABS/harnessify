@@ -77,7 +77,7 @@ test("every debater call carries the repository-read rule, runs with read-only r
   }
   const lenses = h.model.log.filter((l) => l.purpose === "spec-debate:brainstorm").map((l) => /Your first direction: ([A-Z' ]+)\./.exec(l.prompt)?.[1]);
   assert.equal(new Set(lenses).size, 3, "three debaters, three different directions");
-  assert.match(lenses[0] ?? "", /EVERYDAY USE/);
+  assert.ok(lenses.some((l) => /EVERYDAY USE/.test(l ?? "")), "the first debater's direction is among them (the calls run at the same time, so their order in the log is not fixed)");
 });
 
 test("debaters sit on the seats of the pool in order; a repeated seat is warned about; the writer is the planner unless spec.discussion.writer says otherwise", async () => {
