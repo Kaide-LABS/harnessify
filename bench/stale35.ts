@@ -48,11 +48,13 @@ const take = (n: number, off: number): string[] => Array.from({ length: n }, (_,
 const used = new Set<string>();
 const choose = (n: number, off: number): string[] => { const out: string[] = []; for (const f of take(n * 3, off)) if (!used.has(f) && out.length < n) { used.add(f); out.push(f); } return out; };
 const editIn = choose(25, 1), insertAbove = choose(25, 2), deleted = choose(10, 3), renamed = choose(10, 4);
+const editedLine = new Map<string, number>(); // 1-based; the direct truth: a pointer that covers this line was changed, even if a copy of its text lives elsewhere in the file
 for (const f of editIn) {
   const ps = byFile.get(f)!;
   const p = ps[0]!;
   const lines = splitLines(readFileSync(`${dir}/${f}`, "utf8"));
   const at = p.start - 1 + Math.floor((p.end - p.start) / 2);
+  editedLine.set(f, at + 1);
   lines[at] = lines[at] + " /* edited-by-test */";
   writeFileSync(`${dir}/${f}`, lines.join("\n") + "\n");
 }
@@ -74,6 +76,8 @@ for (const p of ptrs) {
   const nf = newFiles(p.path) ?? (renamed.includes(p.path) ? newFiles(`${p.path}.moved.${p.path.split(".").pop()}`) : null);
   let textPresent = nf !== null && contains(nf, p.oldRaw);
   if (!textPresent && nf === null && shaOnDisk.has(p.oldFileSha)) textPresent = contains(newFiles(shaOnDisk.get(p.oldFileSha)!) ?? [], p.oldRaw);
+  const el = editedLine.get(p.path);
+  if (el !== undefined && p.start <= el && el <= p.end) textPresent = false;
   const sameSpot = nf !== null && nf.slice(p.start - 1, p.end).join("\n") === p.oldRaw.join("\n");
   const cls = editIn.includes(p.path) ? "edit inside" : insertAbove.includes(p.path) ? "insert above" : deleted.includes(p.path) ? "deleted" : renamed.includes(p.path) ? "renamed" : "untouched";
   let fileHashChanged = true;

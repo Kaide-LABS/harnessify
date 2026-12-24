@@ -53,12 +53,24 @@ export function stem(w: string): string {
   return w;
 }
 
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** Scripts written without spaces are indexed as overlapping pairs of characters, so a phrase finds the text that contains it. */
+function pairs(w: string): string[] {
+  const c = [...w];
+  return c.length < 3 ? [w] : c.slice(1).map((x, i) => (c[i] as string) + x);
+}
+
 /** Splits text into lowercase sub-word tokens: camelCase, snake_case, kebab-case, digits; stop words dropped; stemmed. Pure. */
 export function tokenize(text: string): string[] {
   const out: string[] = [];
-  const words = text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/[^A-Za-z0-9]+/);
+  const words = text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/^[\x00-\x7f]*$/.test(text) ? /[^A-Za-z0-9]+/ : /[^\p{L}\p{N}\p{M}]+/u);
   for (const raw of words) {
     const w = raw.toLowerCase();
+    if (w !== "" && CJK.test(w)) {
+      out.push(...pairs(w));
+      continue;
+    }
     if (w.length < 2 || STOP.has(w)) continue;
     out.push(stem(w));
   }

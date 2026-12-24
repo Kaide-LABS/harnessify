@@ -16,6 +16,18 @@ export function lineHash(s: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
+/** 1-based starts of every place where `needle` occurs in `file` as whole consecutive lines. */
+export function occurrences(file: readonly string[], needle: readonly string[]): number[] {
+  const out: number[] = [];
+  if (needle.length === 0) return out;
+  for (let i = 0; i + needle.length <= file.length; i++) {
+    let j = 0;
+    while (j < needle.length && file[i + j] === needle[j]) j++;
+    if (j === needle.length) out.push(i + 1);
+  }
+  return out;
+}
+
 /** Splits file text into lines the way every part of hfy counts them: CRLF and LF both end a line; a trailing newline does not add an empty line. */
 export function splitLines(text: string): string[] {
   const lines = text.split(/\r?\n/);

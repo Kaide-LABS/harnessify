@@ -18,7 +18,10 @@ export interface Chunk {
 export const MAX_CHUNK_LINES = 80;
 const WINDOW_LINES = 60;
 const WINDOW_OVERLAP = 10;
-const PREAMBLE_MAX_LINES = 40;
+
+/** Words that can stand before "(...) {" without being a method name. */
+const NOT_A_METHOD = new Set(["if", "for", "while", "switch", "catch", "with", "do", "else", "try", "finally", "return", "function", "await", "new", "super", "typeof", "void", "yield", "throw", "case", "in", "of"]);
+const method = (name: string | null): string | null => (name !== null && NOT_A_METHOD.has(name) ? null : name);
 
 type SymbolFinder = (line: string) => string | null;
 
@@ -35,7 +38,7 @@ const FINDERS: Readonly<Record<string, SymbolFinder>> = {
     first(l.match(/^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum|namespace)\s+(\w+)/), 1) ??
     first(l.match(/^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]+)?=>/), 1) ??
     first(l.match(/^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?function/), 1) ??
-    first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly|get|set)\s+)*(\w+)\s*\([^)]*\)\s*(?::\s*[^{;]+)?\{\s*$/), 1),
+    method(first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly|get|set)\s+)*(\w+)\s*\([^)]*\)\s*(?::\s*[^{;]+)?\{\s*$/), 1)),
   py: (l) => first(l.match(/^\s*(?:async\s+)?def\s+(\w+)/), 1) ?? first(l.match(/^\s*class\s+(\w+)/), 1),
   go: (l) => first(l.match(/^func\s+(?:\([^)]*\)\s*)?(\w+)/), 1) ?? first(l.match(/^type\s+(\w+)\s+(?:struct|interface)/), 1),
   rust: (l) => first(l.match(/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)/), 1) ?? first(l.match(/^\s*(?:pub\s+)?(?:struct|enum|trait|impl)\s+(\w+)/), 1),
@@ -112,7 +115,8 @@ export function chunkFile(path: string, content: string): Chunk[] {
   const chunks: Chunk[] = [];
   const preamble = lines.slice(0, starts[0]?.line ?? 0);
   if (preamble.join("").trim() !== "") {
-    chunks.push({ path, startLine: 1, endLine: preamble.length, symbol: null, kind: "preamble", text: preamble.slice(0, PREAMBLE_MAX_LINES).join("\n") });
+    if (preamble.length <= MAX_CHUNK_LINES) chunks.push({ path, startLine: 1, endLine: preamble.length, symbol: null, kind: "preamble", text: preamble.join("\n") });
+    else chunks.push(...windows(path, preamble, 1, null, "preamble"));
   }
   starts.forEach((s, i) => {
     const end = (starts[i + 1]?.line ?? lines.length) - 1;

@@ -5,12 +5,12 @@
 //   grep channel:   linear in repository bytes by nature (a literal scan); it can be switched off, and latency is reported with and without it.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { DF_CAP } from "./index.ts";
 import type { HfyIndex } from "./index.ts";
 import { queryTerms } from "./query-terms.ts";
 import { expandConcepts, stem, tokenize } from "./tokenize.ts";
 import { splitLines } from "./hash.ts";
+import { decode } from "./safe-read.ts";
 
 export type Channel = "bm25" | "name" | "symbol" | "grep" | "concept" | "file";
 
@@ -89,6 +89,34 @@ function idfOf(n: number, df: number): number {
   return Math.log(1 + (n - df + 0.5) / (df + 0.5));
 }
 
+/**
+ * The best k chunks of one FTS query. Equal scores are ordered by path and line, never by row id: row ids depend on the order in which files were edited.
+ * If a run of equal scores crosses the cut, more rows are read until the run ends (or 4,000 rows).
+ */
+export function topChunks(ix: HfyIndex, match: string, weights: readonly [number, number, number], k: number): { id: number; s: number }[] {
+  const stmt = ix.db.prepare("SELECT rowid AS id, bm25(fts, ?, ?, ?) AS s FROM fts WHERE fts MATCH ? ORDER BY s LIMIT ?");
+  let rows: { id: number; s: number }[] = [];
+  for (let n = k + 20; ; n *= 4) {
+    rows = stmt.all(...weights, match, n) as { id: number; s: number }[];
+    if (rows.length < n || n > 4000 || (rows[n - 1] as { s: number }).s !== (rows[k - 1] as { s: number }).s) break;
+  }
+  const place = ix.db.prepare("SELECT f.path AS path, c.start AS start FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.id = ?");
+  const cut = rows[k - 1]?.s ?? Infinity;
+  const at = new Map<number, { path: string; start: number }>();
+  const tied = new Map<number, number>();
+  for (const r of rows) tied.set(r.s, (tied.get(r.s) ?? 0) + 1);
+  for (const r of rows) if (r.s <= cut && (tied.get(r.s) as number) > 1) at.set(r.id, place.get(r.id) as { path: string; start: number });
+  return rows
+    .filter((r) => r.s <= cut)
+    .sort((a, b) => {
+      if (a.s !== b.s) return a.s - b.s;
+      const p = at.get(a.id) as { path: string; start: number };
+      const q = at.get(b.id) as { path: string; start: number };
+      return p.path < q.path ? -1 : p.path > q.path ? 1 : p.start - q.start;
+    })
+    .slice(0, k);
+}
+
 const q1 = (t: string): string => `"${t}"`;
 
 export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {}): SearchResult {
@@ -99,7 +127,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   const N = Math.max(1, ix.totalChunks());
 
   // 1. terms: stemmed content words, with their document frequency from the vocabulary (one b-tree probe each)
-  const tokens = [...new Set([...qt.words.map((x) => stem(x)), ...tokenize(qt.identifiers.join(" "))])];
+  const tokens = [...new Set([...qt.words.flatMap((x) => (/^[\x00-\x7f]*$/.test(x) ? [stem(x)] : tokenize(x))), ...tokenize(qt.identifiers.join(" "))])];
   const scored: Scored[] = tokens.map((term) => {
     const df = ix.df(term);
     return { term, df, idf: idfOf(N, df) };
@@ -122,9 +150,9 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   const db = ix.db;
   if (use.length > 0) {
     const m = use.map((s) => q1(s.term)).join(" OR ");
-    const bm = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 1.0, ?, ?) LIMIT ?").all(m, w.colSym, w.colPath, k) as { id: number }[];
+    const bm = topChunks(ix, m, [1, w.colSym, w.colPath], k);
     lists.push({ channel: "bm25", ids: bm.map((r) => r.id) });
-    const nm = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 0.0, 1.0, 0.0) LIMIT ?").all(`sym : (${m})`, k) as { id: number }[];
+    const nm = topChunks(ix, `sym : (${m})`, [0, 1, 0], k);
     lists.push({ channel: "name", ids: nm.map((r) => r.id) });
   }
 
@@ -139,7 +167,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
       const f = (fileOf.get(id) as { f: number } | undefined)?.f;
       if (f !== undefined) fileScore.set(f, (fileScore.get(f) ?? 0) + 1 / (w.rrfK + i + 1));
     });
-    const top = [...fileScore.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, w.fileTop).map(([f]) => f);
+    const top = [...fileScore.entries()].sort((a, b) => b[1] - a[1]).slice(0, w.fileTop).map(([f]) => f);
     // chunk ids of one file are consecutive, so "this file's chunks" is a rowid range, which FTS5 seeks to instead of walking every posting
     const span = db.prepare("SELECT min(id) AS lo, max(id) AS hi FROM chunks WHERE file_id = ?");
     const inFile = db.prepare("SELECT rowid AS id, bm25(fts, 1.0, ?, ?) AS s FROM fts WHERE fts MATCH ? AND rowid BETWEEN ? AND ? ORDER BY s LIMIT ?");
@@ -158,7 +186,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   let exactIdentifier = false;
   const symIds: number[] = [];
   const seenSym = new Set<number>();
-  const symQuery = db.prepare("SELECT s.chunk_id AS id, f.path AS path FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? LIMIT 25");
+  const symQuery = db.prepare("SELECT s.chunk_id AS id, f.path AS path FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start LIMIT 25");
   const symTerms = [...qt.identifiers.map((i) => ({ t: i, ident: true })), ...qt.words.filter((x) => x.length >= 4).map((x) => ({ t: x, ident: false }))];
   const symHits: { id: number; path: string; ident: boolean }[] = [];
   for (const { t, ident } of symTerms) {
@@ -186,7 +214,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
       .slice(0, 8);
     if (ex.length > 0) {
       const cm = ex.map((s) => q1(s.term)).join(" OR ");
-      const r = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 1.0, ?, ?) LIMIT ?").all(cm, w.colSym, w.colPath, Math.min(k, 20)) as { id: number }[];
+      const r = topChunks(ix, cm, [1, w.colSym, w.colPath], Math.min(k, 20));
       lists.push({ channel: "concept", ids: r.map((x) => x.id) });
     }
   }
@@ -231,13 +259,9 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   const wTotal = scored.reduce((n, s) => n + (s.df === 0 ? idfOf(N, 0) : s.idf), 0);
   if (wTotal > 0) {
     for (const h of hits.slice(0, 3)) {
-      let text = "";
-      try {
-        const lines = splitLines(readFileSync(`${ix.repoDir}/${h.path}`, "utf8"));
-        text = lines.slice(h.start - 1, h.end).join("\n");
-      } catch {
-        continue;
-      }
+      const buf = ix.reader.read(h.path);
+      if (buf === null) continue;
+      const text = splitLines(decode(buf)).slice(h.start - 1, h.end).join("\n");
       const have = new Set(tokenize(`${h.path} ${h.symbol ?? ""} ${text}`));
       const got = scored.filter((s) => have.has(s.term)).reduce((n, s) => n + s.idf, 0);
       topCover = Math.max(topCover, got / wTotal);
@@ -255,7 +279,7 @@ function grepChannel(ix: HfyIndex, identifiers: readonly string[], rare: readonl
   const idents = identifiers.filter((i) => /^[\w.$-]+$/.test(i)).slice(0, 4);
   const lit = [...new Set([...idents.map((x) => x.toLowerCase()), ...words.filter((x) => rare.includes(stem(x))).slice(0, 4)])].filter((x) => x.length >= 3);
   if (lit.length === 0) return { ids: [], identifierHit: false };
-  const args = ["grep", "--no-index", "--exclude-standard", "-I", "-n", "-i", "-F", ...lit.flatMap((t) => ["-e", t]), "--", ".", ...GREP_EXCLUDES];
+  const args = ["-c", "core.quotePath=false", "grep", "--no-index", "--exclude-standard", "--color=never", "-z", "-I", "-n", "-i", "-F", ...lit.flatMap((t) => ["-e", t]), "--", ".", ...GREP_EXCLUDES];
   let out = "";
   try {
     out = execFileSync("git", args, { cwd: ix.repoDir, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"], timeout: 20_000 }).toString("utf8");
@@ -267,7 +291,7 @@ function grepChannel(ix: HfyIndex, identifiers: readonly string[], rare: readonl
   const byFile = new Map<string, { line: number; terms: Set<string> }[]>();
   let n = 0;
   for (const row of out.split("\n")) {
-    const m = /^(.+?):(\d+):(.*)$/.exec(row);
+    const m = /^([^\0]+)\0(\d+)\0(.*)$/.exec(row);
     if (m === null) continue;
     if (++n > 4000) break;
     const path = (m[1] as string).replace(/^\.\//, "");
@@ -295,6 +319,6 @@ function grepChannel(ix: HfyIndex, identifiers: readonly string[], rare: readonl
       if (idents.some((i) => mm.terms.has(i.toLowerCase()))) identifierHit = true;
     }
   }
-  const ids = [...score.entries()].sort((a, b) => b[1].terms.size - a[1].terms.size || b[1].n - a[1].n || a[0] - b[0]).slice(0, k).map(([id]) => id);
+  const ids = [...score.entries()].sort((a, b) => b[1].terms.size - a[1].terms.size || b[1].n - a[1].n).slice(0, k).map(([id]) => id);
   return { ids, identifierHit };
 }

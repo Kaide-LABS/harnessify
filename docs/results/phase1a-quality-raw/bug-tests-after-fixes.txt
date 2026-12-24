@@ -1,0 +1,38 @@
+ok 1 - scorer: file recall@k counts k hits, not k distinct files
+ok 2 - scorer: a range is found at half its lines, over several pack ranges
+ok 3 - scorer: precision counts lines within 10 lines of a required range, and no line twice
+ok 4 - scorer: ranked hits fill the budget and never exceed it
+ok 5 - finding 1: control flow does not start a symbol, a function stays whole
+ok 6 - finding 3: fetch refuses paths outside the repo, absolute paths, .git and symlinks that leave
+ok 7 - finding 3: the index does not follow symlinks out of the repo, and a pack does not read through one made later
+ok 8 - finding 3: a tracked directory replaced by a symlink to outside is not read
+ok 9 - finding 4: a pack waits while another process writes, instead of failing with 'database is locked'
+ok 10 - finding 4: two processes updating the same change at once leave one set of rows
+ok 11 - finding 5: editing the cited one of two identical functions is STALE, not MOVED to the other
+ok 12 - finding 6: a file that turns binary (or UTF-16) loses its old rows
+ok 13 - finding 11: the whole opening section is indexed, also past line 40
+ok 14 - finding 12: an evidence id names the same evidence whichever pack came last; a bare position is refused
+ok 15 - finding 13: the rendered pack, gutters and headings included, stays within the budget
+ok 16 - finding 15: tie order does not depend on the edit history
+ok 17 - finding 16: a same-size edit with a restored mtime is seen
+ok 18 - finding 16: text far into a long chunk is indexed
+ok 19 - finding 16: a folder ignored by a parent repo is still indexed
+ok 20 - finding 16: the index folder does not show in git status
+ok 21 - finding 16: a rename plus a copy is one rename and one new file, never a negative count
+ok 22 - finding 16: bytes that are not UTF-8 are kept, not replaced
+ok 23 - finding 16: words outside ASCII are searchable
+ok 24 - finding 16: the CLI keeps the query after --no-update and rejects a budget that is not a number
+ok 25 - finding 16: an unreadable file is skipped, the rest of the update goes on
+ok 26 - finding 14: the grep channel survives color.ui=always and finds paths with letters outside ASCII
+ok 27 - tokenizer splits identifiers into stemmed sub-words
+ok 28 - chunker attaches the doc comment above a symbol to its chunk
+ok 29 - index: symbol lookup and BM25 find the right chunk, top-k is bounded
+ok 30 - update touches only changed files: unchanged files keep their row ids
+ok 31 - update: same content with a new mtime is not re-indexed; delete and rename are handled
+ok 32 - pack: exact live lines, sorted by path then line, within budget
+ok 33 - pack: nothing relevant gives a no-strong-match flag and a not-found list
+ok 34 - guard: instruction-like line is replaced in place and marked in the pack
+ok 35 - fetch: OK, unchanged-elsewhere is not stale, moved text is relocated, changed text is STALE and never served
+ok 36 - fetch: rename of an unchanged file is followed; path:range reads live lines
+# pass 36
+# fail 0

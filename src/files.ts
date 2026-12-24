@@ -25,18 +25,33 @@ export function isIndexable(path: string): boolean {
 export function listCandidateFiles(repoDir: string): string[] {
   try {
     const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: repoDir, maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "ignore"] }).toString("utf8");
+    // An empty list inside a folder that a PARENT repository ignores means "git does not track this", not "there is nothing here": walk it.
+    if (out === "" && ignoredByParent(repoDir)) return walkFiles(repoDir);
     return [...new Set(out.split("\0").filter((p) => p !== ""))].map((p) => p.replace(/\\/g, "/")).sort();
   } catch {
-    const res: string[] = [];
-    const walk = (rel: string): void => {
-      for (const e of readdirSync(rel === "" ? repoDir : `${repoDir}/${rel}`, { withFileTypes: true })) {
-        const p = rel === "" ? e.name : `${rel}/${e.name}`;
-        if (e.isDirectory()) {
-          if (!EXCLUDED_DIRS.includes(`${e.name}/`)) walk(p);
-        } else res.push(p);
-      }
-    };
-    walk("");
-    return res.sort();
+    return walkFiles(repoDir);
   }
+}
+
+function ignoredByParent(repoDir: string): boolean {
+  try {
+    execFileSync("git", ["check-ignore", "-q", "."], { cwd: repoDir, stdio: "ignore" });
+    return true; // exit code 0: ignored
+  } catch {
+    return false;
+  }
+}
+
+function walkFiles(repoDir: string): string[] {
+  const res: string[] = [];
+  const walk = (rel: string): void => {
+    for (const e of readdirSync(rel === "" ? repoDir : `${repoDir}/${rel}`, { withFileTypes: true })) {
+      const p = rel === "" ? e.name : `${rel}/${e.name}`;
+      if (e.isDirectory()) {
+        if (!EXCLUDED_DIRS.includes(`${e.name}/`)) walk(p);
+      } else res.push(p);
+    }
+  };
+  walk("");
+  return res.sort();
 }

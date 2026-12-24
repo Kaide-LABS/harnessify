@@ -23,7 +23,7 @@ export interface QueryTerms {
 const IDENT = /^(?:[\w.-]+(?:\/[\w.-]+)+|[a-z]+(?:[A-Z][a-z0-9]*)+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+|[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+|[A-Za-z0-9]+(?:\.[A-Za-z0-9_-]+)+|[A-Z][A-Z0-9_]{2,}|[A-Za-z]+\d+[A-Za-z0-9]*)$/;
 
 function splitCamel(s: string): string[] {
-  return s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/[^A-Za-z0-9]+/).filter((w) => w !== "");
+  return s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/[^\p{L}\p{N}\p{M}]+/u).filter((w) => w !== "");
 }
 
 /** Extracts the terms of `query`. */

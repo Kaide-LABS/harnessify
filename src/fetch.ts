@@ -1,12 +1,12 @@
-// Fetch: `E3` or `path:10-40` in, exact current lines out. A pointer carries the hash of its range TEXT (and cheap per-line hashes to find it again).
+// Fetch: `E1a2b3c4d` or `path:10-40` in, exact current lines out. A pointer carries the hash of its range TEXT (and cheap per-line hashes to find it again).
 // OK     the range text still hashes to the recorded value, at the same lines.
 // MOVED  the same text now sits at other lines (or in another file with the same content hash): served at the new place, with the new range.
 // STALE  the text is gone or changed. Nothing from the old text is served, because it is not stored; the caller must search again.
 
-import { readFileSync } from "node:fs";
 import { guardLines } from "./guard.ts";
-import { lineHash, sha256, short, splitLines } from "./hash.ts";
+import { lineHash, occurrences, sha256, short, splitLines } from "./hash.ts";
 import type { HfyIndex } from "./index.ts";
+import { decode } from "./safe-read.ts";
 
 export type FetchStatus = "OK" | "MOVED" | "STALE" | "RAW";
 
@@ -25,13 +25,9 @@ export interface FetchResult {
   readonly text: string;
 }
 
-function readFile(repoDir: string, path: string): { lines: string[]; sha: string } | null {
-  try {
-    const buf = readFileSync(`${repoDir}/${path}`);
-    return { lines: splitLines(buf.toString("utf8")), sha: sha256(buf) };
-  } catch {
-    return null;
-  }
+function readFile(ix: HfyIndex, path: string): { lines: string[]; sha: string } | null {
+  const buf = ix.reader.read(path);
+  return buf === null ? null : { lines: splitLines(decode(buf)), sha: sha256(buf) };
 }
 
 function render(r: Omit<FetchResult, "text">): FetchResult {
@@ -44,19 +40,33 @@ function stale(id: string, path: string, start: number, end: number, reason: str
   return render({ status: "STALE", id, path, start, end, reason, lines: null, removed: [], fileSha: null, rangeSha: null });
 }
 
-/** Where in `file` does a range with these line hashes and this text hash now start? Nearest to `near`; null if nowhere. */
-function relocate(file: string[], hashes: string[], rangeSha: string, near: number): number | null {
-  const n = hashes.length;
-  if (n === 0 || file.length < n) return null;
-  const fh = file.map(lineHash);
-  let best: number | null = null;
-  for (let i = 0; i + n <= fh.length; i++) {
-    if (fh[i] !== hashes[0]) continue;
-    let ok = true;
-    for (let j = 1; j < n; j++) if (fh[i + j] !== hashes[j]) { ok = false; break; }
-    if (ok && short(file.slice(i, i + n).join("\n")) === rangeSha && (best === null || Math.abs(i + 1 - near) < Math.abs(best - near))) best = i + 1;
+/**
+ * Where the cited range now starts, or null. `copies` is how often its text occurred in the file when it was cited, `ordinal` which of them was cited.
+ * If there are fewer copies now, one of them was edited, and nothing tells which: the pointer is stale, never "moved to the other copy".
+ */
+function relocate(file: string[], hashes: string[], rangeSha: string, near: number, copies: number, ordinal: number): number | null {
+  const at = occurrences(file.map(lineHash), hashes).filter((s) => short(file.slice(s - 1, s - 1 + hashes.length).join("\n")) === rangeSha);
+  if (at.length < copies || at.length === 0) return null;
+  if (at.length === copies && ordinal >= 0) return at[ordinal] as number;
+  return at.reduce((a, b) => (Math.abs(b - near) < Math.abs(a - near) ? b : a));
+}
+
+interface EvidenceRow { path: string; start: number; end: number; file_sha: string; range_sha: string; line_hashes: string; copies: number; ordinal: number }
+
+/** `E1a2b3c4d` names one piece of evidence in any pack. `E3` (the third range of a pack) needs the pack number. */
+function lookup(ix: HfyIndex, id: string, packId: number | undefined): EvidenceRow | string {
+  const cols = 'path, start, "end" AS "end", file_sha, range_sha, line_hashes, copies, ordinal';
+  if (/^E\d{1,4}$/.test(id)) {
+    if (packId === undefined) return `${id} is a position, not an id: use the id printed in the pack, or add --pack N`;
+    const all = ix.db.prepare(`SELECT ${cols} FROM evidence WHERE pack_id = ? ORDER BY path, start`).all(packId) as unknown as EvidenceRow[];
+    return all[Number(id.slice(1)) - 1] ?? `pack ${packId} has no evidence ${id}`;
   }
-  return best;
+  const eid = `E${id.slice(1).toLowerCase()}`;
+  const rows = (packId === undefined ? ix.db.prepare(`SELECT ${cols} FROM evidence WHERE eid = ? ORDER BY pack_id DESC`).all(eid) : ix.db.prepare(`SELECT ${cols} FROM evidence WHERE eid = ? AND pack_id = ?`).all(eid, packId)) as unknown as EvidenceRow[];
+  const r = rows[0];
+  if (r === undefined) return `no pack has evidence ${id}`;
+  if (rows.some((x) => x.path !== r.path || x.start !== r.start || x.range_sha !== r.range_sha)) return `${id} is ambiguous: add --pack N`;
+  return r;
 }
 
 export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): FetchResult {
@@ -64,8 +74,8 @@ export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): Fetc
   if (m !== null) {
     const path = m[1] as string;
     const start = Number(m[2]);
-    const f = readFile(ix.repoDir, path);
-    if (f === null) return stale(spec, path, start, Number(m[3]), "file does not exist");
+    const f = readFile(ix, path);
+    if (f === null) return stale(spec, path, start, Number(m[3]), "no readable file at this path inside the repository");
     const end = Math.min(Number(m[3]), f.lines.length);
     if (start < 1 || start > f.lines.length || end < start) return stale(spec, path, start, Number(m[3]), `range is outside the file (${f.lines.length} lines)`);
     const raw = f.lines.slice(start - 1, end);
@@ -73,12 +83,8 @@ export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): Fetc
     return render({ status: "RAW", id: spec, path, start, end, reason: "", lines: g.lines, removed: g.removed, fileSha: f.sha, rangeSha: short(raw.join("\n")) });
   }
   const id = spec.toUpperCase();
-  const pid = packId ?? (ix.db.prepare("SELECT max(id) AS id FROM packs").get() as { id: number | null }).id;
-  if (pid === null) return stale(spec, "", 0, 0, "no pack has been built");
-  const ev = ix.db.prepare('SELECT path, start, "end" AS "end", file_sha, range_sha, line_hashes FROM evidence WHERE pack_id = ? AND eid = ?').get(pid, id) as
-    | { path: string; start: number; end: number; file_sha: string; range_sha: string; line_hashes: string }
-    | undefined;
-  if (ev === undefined) return stale(id, "", 0, 0, `pack ${pid} has no evidence ${id}`);
+  const ev = lookup(ix, id, packId);
+  if (typeof ev === "string") return stale(id, "", 0, 0, ev);
   const hashes = ev.line_hashes.split(",");
   const serve = (status: FetchStatus, path: string, f: { lines: string[]; sha: string }, start: number, reason: string): FetchResult => {
     const end = start + hashes.length - 1;
@@ -86,12 +92,12 @@ export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): Fetc
     const g = guardLines(raw);
     return render({ status, id, path, start, end, reason, lines: g.lines, removed: g.removed, fileSha: f.sha, rangeSha: short(raw.join("\n")) });
   };
-  let f = readFile(ix.repoDir, ev.path);
+  let f = readFile(ix, ev.path);
   if (f !== null) {
     if (ev.end <= f.lines.length && short(f.lines.slice(ev.start - 1, ev.end).join("\n")) === ev.range_sha) {
       return serve("OK", ev.path, f, ev.start, f.sha === ev.file_sha ? "" : "file changed elsewhere; this range is unchanged");
     }
-    const at = relocate(f.lines, hashes, ev.range_sha, ev.start);
+    const at = relocate(f.lines, hashes, ev.range_sha, ev.start, ev.copies, ev.ordinal);
     if (at !== null) return serve("MOVED", ev.path, f, at, `text unchanged, moved from line ${ev.start} to ${at}`);
     return stale(id, ev.path, ev.start, ev.end, "the text of this range changed or was deleted");
   }
@@ -99,9 +105,9 @@ export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): Fetc
   ix.update();
   const same = ix.db.prepare("SELECT path FROM files WHERE sha = ?").all(ev.file_sha) as { path: string }[];
   for (const s of same) {
-    f = readFile(ix.repoDir, s.path);
+    f = readFile(ix, s.path);
     if (f === null) continue;
-    const at = relocate(f.lines, hashes, ev.range_sha, ev.start);
+    const at = relocate(f.lines, hashes, ev.range_sha, ev.start, ev.copies, ev.ordinal);
     if (at !== null) return serve("MOVED", s.path, f, at, `file renamed from ${ev.path}`);
   }
   // the range text may live on in a file whose other content changed: not searched (that would be a repository scan); say so

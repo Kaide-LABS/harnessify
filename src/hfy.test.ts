@@ -75,14 +75,14 @@ test("update: same content with a new mtime is not re-indexed; delete and rename
   assert.ok(ix.fileByPath("src/people.ts") !== undefined && ix.fileByPath("src/users.ts") === undefined);
 });
 
-test("pack: exact live lines, sorted by path then line, within budget, ids E1..", () => {
+test("pack: exact live lines, sorted by path then line, within budget", () => {
   const { dir, ix } = fixture();
   const p = buildPack(ix, "invoice total tax discount", { budget: 400 });
   assert.ok(p.items.length >= 1);
   assert.ok(p.usedTokens <= 400);
   const keys = p.items.map((i) => `${i.path}:${String(i.start).padStart(6, "0")}`);
   assert.deepEqual(keys, [...keys].sort());
-  p.items.forEach((it, i) => assert.equal(it.id, `E${i + 1}`));
+  p.items.forEach((it) => assert.match(it.id, /^E[0-9a-f]{8}$/));
   const live = readFileSync(join(dir, p.items[0]!.path), "utf8").split("\n").slice(p.items[0]!.start - 1, p.items[0]!.end);
   assert.deepEqual(p.items[0]!.lines, live);
   assert.ok(estimateTokens(p.text) > 0);
