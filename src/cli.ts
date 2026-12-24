@@ -41,7 +41,13 @@ const positional = words.slice(1);
 const repo = flag("repo", process.cwd());
 
 if (cmd === undefined) usage();
-const ix = new HfyIndex(repo, flag("db", process.env.HFY_DB ?? `${repo}/.hfy/index.db`));
+let ix: HfyIndex;
+try {
+  ix = new HfyIndex(repo, flag("db", process.env.HFY_DB ?? `${repo}/.hfy/index.db`));
+} catch (e) {
+  console.error(`hfy: ${(e as Error).message}`);
+  process.exit(2);
+}
 try {
   if (cmd === "index" || cmd === "update") {
     const s = ix.update();
@@ -51,7 +57,7 @@ try {
     if (q === "") usage();
     if (!has("no-update")) ix.update();
     const p = buildPack(ix, q, { budget: positive("budget", "8000") });
-    if (has("json")) console.log(JSON.stringify({ packId: p.packId, weak: p.weak, notFound: p.notFound, items: p.items.map(({ lines: _l, ...r }) => r) }, null, 1));
+    if (has("json")) console.log(JSON.stringify({ packId: p.packId, notes: p.notes, notFound: p.notFound, unknownNames: p.unknownNames, items: p.items.map(({ lines: _l, ...r }) => r) }, null, 1));
     else process.stdout.write(p.text);
   } else if (cmd === "fetch") {
     const spec = positional[0];

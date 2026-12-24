@@ -51,7 +51,7 @@ const FINDERS: Readonly<Record<string, SymbolFinder>> = {
     first(l.match(/^\s*(?:[\w$]+\.)+([\w$]+)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)/), 1) ??
     first(l.match(/^\s*[\w$.]+\(.*[,(]\s*(?:async\s+)?function\*?\s+(\w+)\s*\([^)]*\)\s*\{\s*$/), 1) ??
     first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly)\s+)+(\w+)\s*(?:<[^>]*>)?\(\s*$/), 1) ??
-    method(first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly|get|set)\s+)*(\w+)\s*\([^)]*\)\s*(?::\s*[^{;]+)?\{\s*$/), 1)),
+    method(first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly|get|set)\s+)*(\w+)\s*\((?![^)]*\bfunction\b)[^)]*\)\s*(?::\s*[^{;]+)?\{\s*$/), 1)), // not "load(x, function (err) {", which is a call
   py: (l) => first(l.match(/^\s*(?:async\s+)?def\s+(\w+)/), 1) ?? first(l.match(/^\s*class\s+(\w+)/), 1),
   go: (l) => first(l.match(/^func\s+(?:\([^)]*\)\s*)?(\w+)/), 1) ?? first(l.match(/^type\s+(\w+)\s+(?:struct|interface)/), 1),
   rust: (l) => first(l.match(/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)/), 1) ?? first(l.match(/^\s*(?:pub\s+)?(?:struct|enum|trait|impl)\s+(\w+)/), 1),

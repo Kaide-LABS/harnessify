@@ -7,10 +7,13 @@
 //                  symbol table, and the references column (who calls or mentions a name; written at build time, so finding callers is a lookup, not a scan)
 //   2. score       every candidate is read live and scored with ALL the question's words
 
+import { findCallers, type CallSite, type Callers } from "./callers.ts";
 import { isCodeFile } from "./chunker.ts";
 import { DF_CAP } from "./index.ts";
 import type { HfyIndex } from "./index.ts";
 import { queryTerms } from "./query-terms.ts";
+import { lex } from "./lexer.ts";
+import { asksDefinition, callerTargets, fileNameIn, isSpecQuestion, wantsTests } from "./question.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
 import { stem } from "./stem.ts";
 import { sha256, splitLines } from "./hash.ts";
@@ -56,9 +59,14 @@ export interface Hit {
   readonly end: number;
   readonly symbol: string | null;
   readonly score: number;
-  /** Share (idf-weighted) of the question's words that this chunk holds. */
-  readonly cover: number;
+  /** For a definition: the functions and classes directly inside it. */
+  readonly members?: readonly Member[];
 }
+
+export interface Member { readonly name: string; readonly line: number; readonly end: number }
+
+/** How many definitions of a name there are, and how many of them are among the hits. */
+export interface Definitions { readonly name: string; readonly found: number; readonly inTests: number; readonly listed: number }
 
 export interface SearchResult {
   readonly intent: Intent;
@@ -66,17 +74,14 @@ export interface SearchResult {
   readonly hits: readonly Hit[];
   /** How many of the first hits answer a "callers" or "name" question by themselves. 0 for "behaviour". */
   readonly direct: number;
-  /** Query terms that occur nowhere in the index. */
+  /** Words of the question, as written, that occur nowhere in the index. A fact about words: the thing may still be there under another name. */
   readonly notFound: readonly string[];
-  /** Idf-weighted share of the query terms that occur nowhere in the index (0..1). */
-  readonly missingShare: number;
-  /** Best idf-weighted share of the query terms held by one of the top 5 hits. */
-  readonly topCover: number;
-
-  /** Names written in the question (camelCase, snake_case, or with "()") that occur nowhere in the indexed code. */
+  /** Names written in the question (camelCase, snake_case, or with "()") that occur nowhere in the index as a name, though their parts may. */
   readonly unknownNames: readonly string[];
-  /** The question asks who calls these names, and nothing does (outside tests, unless it asks for tests). */
-  readonly uncalled: readonly string[];
+  /** One entry for each name whose callers the question asks for. */
+  readonly callers: readonly Callers[];
+  /** One entry for each name whose definition the question asks for. */
+  readonly definitions: readonly Definitions[];
   readonly terms: readonly string[];
   readonly files: LiveFiles;
   readonly ms: number;
@@ -85,56 +90,25 @@ export interface SearchResult {
 const MAX_TERMS = 24;
 const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec|specs|fixtures?|e2e|testdata)\/|\.(?:test|spec)\.[a-z0-9]+$|(?:^|\/)test_[^/]+$|_test\.[a-z0-9]+$/i;
 export const isTestFile = (file: string): boolean => TEST_FILE.test(file);
-/** Does the question ask for rationale or rules (where the answer is probably prose)? Reused from KStack fusion.ts. */
-export const isSpecQuestion = (q: string): boolean => /\b(?:why|reason|rationale|decision|decided|requirement|requirements|rule|rules|policy|spec|specification|prd|contract|documented|criteria|invariant|convention)\b/i.test(q);
-export const wantsTests = (q: string): boolean => !/\b(?:outside|except|excluding|not|without|ignoring)\b[^.?!]{0,20}\btests?\b/i.test(q) && /\b(?:tests?|testing|spec files?|fixtures?|assertions?|coverage)\b/i.test(q);
-/** Does the question ask who calls something ("what calls X", "where is X used", "which methods go through X")? Not "what does X call". */
-export const asksCallers = (q: string): boolean => {
-  if (/\b(?:callers?|users?|usages?|uses|invocations?|consumers?) of\b|\bcall[- ]?sites?\b/i.test(q)) return true;
-  if (!/\b(?:what|who|which|where|when|find|list|show|all|every|any(?:thing|one|body)?|places?)\b/i.test(q)) return false;
-  if (/\b(?:do|did|does)\s+(?:we|you|i|they|people)\b[^.?!]*\b(?:call|invoke|use|run|trigger|rely on|depend on|instantiate)\b/i.test(q)) return true; // "where do we use X"
-  if (/\b(?:does|do|did)\b[^.?!]*\b(?:call|invoke|use|run|trigger|rely on|depend on)\b/i.test(q)) return false; // "what does X use"
-  return /\b(?:calls?|called|calling|callers?|invokes?|invoked|invoking|uses|used|using|usages?|runs|triggers|instantiates?|instantiated|references|referenced|relies on|rely on|depends? on|goe?s? through|goes through)\b/i.test(q);
-};
-/** Does the question ask what a name is ("what does X do", "where is X defined", or just "X")? */
-export const asksDefinition = (q: string): boolean => /\b(?:what|how|where|explain|describe|show|find|define[ds]?|definition|purpose|meaning)\b/i.test(q) || !/\s/.test(q.trim());
-
 const idfOf = (n: number, df: number): number => Math.log(1 + (n - df + 0.5) / (df + 0.5));
 const quote = (t: string): string => `"${t}"`;
 
 class LiveFile {
+  readonly path: string;
+  readonly text: string;
   readonly lines: string[];
   private readonly buf: Buffer;
   private _sha: string | null = null;
-  constructor(buf: Buffer) {
+  constructor(path: string, buf: Buffer) {
+    this.path = path;
     this.buf = buf;
-    this.lines = splitLines(decode(buf));
+    this.text = decode(buf);
+    this.lines = splitLines(this.text);
   }
   private _code: string[] | null = null;
-  /** The lines with comments and doc strings blanked out, for telling a call from a mention in prose. Heuristic: strings are not parsed. */
+  /** The lines with comments and strings blanked out, for telling a call from a mention. */
   get code(): string[] {
-    if (this._code !== null) return this._code;
-    const py = /^\s*(?:def|class|import|from)\b/m.test(this.lines.slice(0, 200).join("\n")) && !this.lines.some((l) => /^\s*(?:\/\/|\/\*)/.test(l));
-    let closing = "";
-    this._code = this.lines.map((line) => {
-      let l = line;
-      let out = "";
-      for (;;) {
-        if (closing !== "") {
-          const at = l.indexOf(closing);
-          if (at < 0) return out;
-          l = l.slice(at + closing.length);
-          closing = "";
-        }
-        const m = (py ? /^(\s*[rRbBuUfF]{0,2})("""|''')|(?:^|\s)(#)/ : /(^|[^:"'`*])(\/\*)|(?:^|\s)(\/\/)/).exec(l);
-        if (m === null) return out + l;
-        out += l.slice(0, m.index);
-        if (m[2] === undefined) return out;
-        closing = m[2] === "/*" ? "*/" : m[2];
-        l = l.slice(m.index + m[0].length);
-      }
-    });
-    return this._code;
+    return (this._code ??= splitLines(lex(this.path, this.text).code));
   }
   get sha(): string {
     return (this._sha ??= sha256(this.buf));
@@ -152,7 +126,7 @@ export class LiveFiles {
     let f = this.cache.get(path);
     if (f === undefined) {
       const buf = this.ix.reader.read(path);
-      f = buf === null ? null : new LiveFile(buf);
+      f = buf === null ? null : new LiveFile(path, buf);
       this.cache.set(path, f);
     }
     return f;
@@ -184,15 +158,21 @@ type Place = { path: string; start: number };
 const byPlace = (a: Place, b: Place): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start - b.start);
 
 interface Term { term: string; idf: number; df: number }
-interface Name { key: string; idf: number; defs: number[]; parts: string[] }
-interface Cand { id: number; path: string; start: number; end: number; symbol: string | null; score: number; cover: number; text: string }
+interface Name { text: string; key: string; idf: number; defs: number[]; parts: string[] }
+interface Cand { id: number; path: string; start: number; end: number; symbol: string | null; score: number; text: string }
 
+/** Most definitions of one name that are listed. */
+const MAX_DEFINITIONS = 20;
 /** Lines shown on each side of a call. */
 const CALL_CONTEXT = 6;
 /** More words than this beside the name, and the question is about more than the name. */
 const NAME_ONLY_WORDS = 2;
 
 export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {}): SearchResult {
+  return ix.read(() => search(ix, query, opts));
+}
+
+function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult {
   const t0 = performance.now();
   const k = opts.k ?? 60;
   const w: Weights = { ...DEFAULT_WEIGHTS, ...(opts.weights ?? {}) };
@@ -210,27 +190,36 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     const d = ix.dfOf(quote(term));
     return { term, df: d.seen, idf: idfOf(N, d.estimate) };
   });
-  const total = Math.max(1e-9, all.reduce((n, t) => n + t.idf, 0));
-  const notFound = all.filter((t) => t.df === 0).map((t) => t.term);
+  // words that occur nowhere, named as the question writes them; a word made of several terms counts if none of them occurs
+  const absent = (x: string): boolean => {
+    const parts = tokenize(x);
+    return parts.length > 0 && parts.every((t) => ix.dfOf(quote(t), 1).seen === 0);
+  };
+  const notFound = [...new Set(qt.inOrder)].filter(absent);
   const present = all.filter((t) => t.df > 0).sort((a, b) => b.idf - a.idf || (a.term < b.term ? -1 : 1)).slice(0, MAX_TERMS);
 
   // the question's names, as written in code: identifiers, and words followed by "()"
   const symStmt = db.prepare("SELECT s.chunk_id AS id FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start LIMIT ?");
   const definitions = (key: string, max: number): number[] => (symStmt.all(key, max) as { id: number }[]).map((r) => r.id);
+  const fileExists = (name: string): boolean => db.prepare("SELECT 1 FROM files WHERE path = ?1 OR substr(path, -length(?1) - 1) = '/' || ?1 LIMIT 1").get(name) !== undefined;
   const nameOf = (text: string): Name | null => {
-    const key = nameKey(text.split(/[./]/).pop() as string);
-    if (key.length < 2) return null;
+    const key = nameKey(text.split(/[./]/).pop() as string).replaceAll("$", "");
+    if (key.length < 2 || !/^[\p{L}\p{N}]+$/u.test(key)) return null;
     const d = ix.dfOf(`refs : ${quote(key)}`);
     const defs = definitions(key, 20);
-    return d.seen === 0 && defs.length === 0 ? null : { key, idf: idfOf(N, d.estimate), defs, parts: tokenize(text) };
+    return d.seen === 0 && defs.length === 0 ? null : { text, key, idf: idfOf(N, d.estimate), defs, parts: tokenize(text) };
   };
   const names = new Map<string, Name>();
   const unknownNames: string[] = [];
-  let uncalled: string[] = [];
-  for (const i of [...qt.identifiers, ...[...query.matchAll(/([\p{L}_$][\p{L}\p{N}_$]*)\(\)/gu)].map((m) => m[1] as string)]) {
+  const written = new Set([...query.matchAll(/([\p{L}_$][\p{L}\p{N}_$.]*)\(\)/gu)].map((m) => m[1] as string));
+  const targets = opts.plain === true ? [] : callerTargets(query);
+  for (const i of new Set([...qt.identifiers, ...written, ...targets.filter((t) => t.coded).map((t) => t.text)])) {
+    const file = written.has(i) ? null : fileNameIn(i);
+    if (file !== null && (file.certain || fileExists(i))) continue; // "server.ts" is a file, not the symbol "ts"
+    if (i.includes("/") && !/[^_]_+[^_]|[a-z][A-Z]/.test(i.slice(i.lastIndexOf("/") + 1))) continue; // "read/write"
     const n = nameOf(i);
     if (n !== null) names.set(n.key, n);
-    else if (/^\w+$/.test(i) && (/[^_]_[^_]|[a-z][A-Z]/.test(i) || query.includes(`${i}()`))) unknownNames.push(i);
+    else if (/^\w+$/.test(i) && (/[^_]_[^_]|[a-z][A-Z]/.test(i) || written.has(i)) && !tokenize(i).some(absent)) unknownNames.push(i); // with a missing word the name is in the other list
   }
 
   // stage 1: candidates
@@ -261,7 +250,6 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     const tf = new Map<string, number>();
     for (const t of toks) if (idfBy.has(t)) tf.set(t, (tf.get(t) ?? 0) + 1);
     for (const t of c.symbol === null ? [] : new Set(tokenize(c.symbol))) if (idfBy.has(t)) tf.set(t, (tf.get(t) ?? 0) + w.sym);
-    const cover = [...tf.keys()].reduce((n, t) => n + (idfBy.get(t) as number), 0) / total;
     for (const t of new Set(tokenize(c.path))) if (idfBy.has(t)) tf.set(t, (tf.get(t) ?? 0) + w.path);
     const norm = w.k1 * (1 - w.b + (w.b * toks.length) / 150);
     let score = 0;
@@ -271,7 +259,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     const refs = names.size === 0 ? null : new Set(references(text, c.symbol));
     const key = c.symbol === null ? "" : nameKey(c.symbol);
     for (const n of names.values()) score += n.idf * (n.key === key ? w.define : refs?.has(n.key) === true ? w.mention : 0) * (skipTest(c.path) ? w.test : 1) * (c.kind === "preamble" ? w.preamble : 1);
-    const cand: Cand = { id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score, cover, text };
+    const cand: Cand = { id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score, text };
     cands.set(id, cand);
     return cand;
   };
@@ -293,82 +281,84 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
       if (c !== null) c.score += x * (skipTest(c.path) ? w.test : 1);
     }
   }
-  const ranked: Hit[] = [...cands.values()].filter((c) => c.score > 0).sort(order).map((c) => ({ chunkId: c.id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score: c.score, cover: c.cover }));
+  const ranked: Hit[] = [...cands.values()].filter((c) => c.score > 0).sort(order).map((c) => ({ chunkId: c.id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score: c.score }));
 
   // questions about one name are answered from the symbol table and the references, not by ranking
   let intent: Intent = "behaviour";
-  let direct: Hit[] = [];
+  const direct: Hit[] = [];
+  const callers: Callers[] = [];
+  const defined: Definitions[] = [];
   if (opts.plain !== true) {
-    const own = [...names.values()].filter((n) => n.defs.length > 0);
-    if (asksCallers(query)) {
-      // a plain word can be the name too ("the private stringify helper"): the rarest word that is exactly the name of a symbol with one or two definitions
-      const word = own.length > 0 ? [] : qt.words.map((x) => nameOf(x)).filter((n): n is Name => n !== null && n.defs.length > 0 && n.defs.length <= 2 && n.idf > 0).sort((a, b) => b.idf - a.idf || (a.key < b.key ? -1 : 1)).slice(0, 1);
-      const asked = own.length > 0 ? own : word.length > 0 ? word : [...names.values()]; // the last: functions of a library, called here but defined elsewhere
-      direct = asked.flatMap((n) => callSites(ix, files, n, skipTest, load));
+    const asked = new Map<string, Name>();
+    for (const t of targets) {
+      const n = nameOf(t.text);
+      if (n !== null && (t.coded || n.defs.length > 0)) asked.set(n.key, { ...n, text: t.text });
+    }
+    // "JSON" or "URL" is a word of the language, not the function json(), unless a symbol is spelled that way
+    const spelled = db.prepare("SELECT 1 FROM symbols WHERE lname = ? AND name = ? LIMIT 1");
+    const own = [...names.values()].filter((n) => n.defs.length > 0 && (!/^[A-Z][A-Z0-9]+$/.test(n.text) || spelled.get(n.key, n.text) !== undefined));
+    if (asked.size > 0) {
+      for (const n of asked.values()) {
+        const found = findCallers(ix, (path) => files.get(path), n.text, n.key, skipTest);
+        callers.push(found);
+        const { calls, values, imports } = found.sites;
+        direct.push(...around(calls.length > 0 ? calls : values.length > 0 ? values : imports, load));
+      }
       if (direct.length > 0) intent = "callers";
-      else uncalled = own.map((n) => n.key);
     } else if (own.length > 0 && asksDefinition(query)) {
       const inNames = new Set(own.flatMap((n) => n.parts));
       const beside = new Set(qt.inOrder.map((x) => stem(x)).filter((t) => !inNames.has(t)));
       if (beside.size <= NAME_ONLY_WORDS) {
-        direct = own.flatMap((n) => definitionHits(ix, n, skipTest));
+        for (const n of own) {
+          const d = definitionHits(ix, n, skipTest);
+          defined.push(d.count);
+          direct.push(...d.hits);
+        }
         if (direct.length > 0) intent = "name";
       }
     }
   }
   const covered = (h: Hit): boolean => direct.some((d) => d.path === h.path && d.start <= h.end && h.start <= d.end);
-  const hits = [...direct, ...ranked.filter((h) => !covered(h))].slice(0, k);
-  const missing = all.filter((t) => t.df === 0).reduce((n, t) => n + t.idf, 0);
+  // the answer to a "callers" or "name" question is never cut to k: what a pack leaves out of it is counted there
+  const hits = [...direct, ...ranked.filter((h) => !covered(h))].slice(0, Math.max(k, direct.length));
   return {
-    intent, hits, notFound, files,
-    direct: Math.min(direct.length, hits.length),
-    unknownNames, uncalled,
-    missingShare: missing / total,
-    topCover: Math.max(0, ...hits.filter((h) => isCodeFile(h.path) || specQ).slice(0, 5).map((h) => h.cover)),
+    intent, hits, notFound, files, unknownNames, callers,
+    definitions: defined,
+    direct: direct.length,
     terms: use.map((t) => t.term),
     ms: performance.now() - t0,
   };
 }
 
-/** The definitions of a name, whole. Tests only if there is nothing else. */
-function definitionHits(ix: HfyIndex, n: Name, skipTest: (path: string) => boolean): Hit[] {
-  const rows = ix.db.prepare('SELECT s.chunk_id AS chunkId, f.path AS path, s.start AS start, s."end" AS "end", s.name AS symbol FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start LIMIT 20').all(n.key) as { chunkId: number; path: string; start: number; end: number; symbol: string }[];
-  const real = rows.filter((r) => !skipTest(r.path) && isCodeFile(r.path));
-  return (real.length > 0 ? real : rows).map((r) => ({ ...r, score: n.idf, cover: 1 }));
+/** The definitions of a name, whole, with the functions directly inside each. Tests only if there is nothing else. */
+function definitionHits(ix: HfyIndex, n: Name, skipTest: (path: string) => boolean): { hits: Hit[]; count: Definitions } {
+  const rows = ix.db.prepare('SELECT s.chunk_id AS chunkId, s.file_id AS fileId, f.path AS path, s.start AS start, s."end" AS "end", s.name AS symbol FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start').all(n.key) as { chunkId: number; fileId: number; path: string; start: number; end: number; symbol: string }[];
+  const code = rows.filter((r) => isCodeFile(r.path));
+  const real = code.filter((r) => !skipTest(r.path));
+  const all = real.length > 0 ? real : code.length > 0 ? code : rows;
+  const inside = ix.db.prepare('SELECT name, start AS line, "end" AS "end" FROM symbols WHERE file_id = ? AND start > ? AND start <= ? ORDER BY start, "end" DESC');
+  const hits = all.slice(0, MAX_DEFINITIONS).map(({ fileId, ...r }): Hit => {
+    const members: Member[] = [];
+    let last = 0;
+    for (const m of inside.all(fileId, r.start, r.end) as unknown as Member[]) {
+      if (m.line <= last) continue; // inside the member before it
+      members.push(m);
+      last = m.end;
+    }
+    return { ...r, score: n.idf, ...(isCodeFile(r.path) ? { members } : {}) };
+  });
+  return { hits, count: { name: n.text, found: all.length, inTests: real.length > 0 ? code.length - real.length : 0, listed: hits.length } };
 }
 
-/** "JSON.stringify(" does not call the repository's own stringify. */
-const BUILT_IN = /\b(?:JSON|Math|Object|Array|Number|String|Promise|Reflect|Symbol|Date|console)\.$/;
-
-/** Where a name is called: the lines around each call. Places that only mention it (imports, types) count only if nothing calls it. */
-function callSites(ix: HfyIndex, files: LiveFiles, n: Name, skipTest: (path: string) => boolean, score: (id: number) => { score: number; cover: number } | null): Hit[] {
-  const rows = ix.db.prepare('SELECT rowid AS id FROM fts WHERE fts MATCH ? LIMIT 400').all(`refs : ${quote(n.key)}`) as { id: number }[];
-  const calls: Hit[] = [];
-  const mentions: Hit[] = [];
-  let read = 0;
-  for (const { id } of rows) {
-    const c = ix.place(id);
-    if (c === undefined || skipTest(c.path) || !isCodeFile(c.path)) continue;
-    if (c.symbol !== null && nameKey(c.symbol) === n.key) continue; // inside its own definition
-    const lines = files.get(c.path)?.code;
-    if (lines === undefined) continue;
-    const s = ++read <= 100 ? score(id) : null;
-    for (let l = c.start; l <= Math.min(c.end, lines.length); l++) {
-      for (const m of (lines[l - 1] as string).matchAll(/([\p{L}_$][\p{L}\p{N}_$]*)(\()?/gu)) {
-        if (nameKey(m[1] as string).replaceAll("$", "") !== n.key) continue;
-        const before = (lines[l - 1] as string).slice(0, m.index);
-        if (/\b(?:def|function\*?|func|fn|class|interface|type|struct)\s+(?:\([^)]*\)\s*)?$/.test(before) || BUILT_IN.test(before)) continue; // a definition, or a method of the language itself
-        const called = m[2] !== undefined;
-        const h: Hit = { chunkId: id, path: c.path, start: Math.max(c.start, l - CALL_CONTEXT), end: Math.min(c.end, l + CALL_CONTEXT), symbol: c.symbol, score: s?.score ?? 0, cover: s?.cover ?? 0 };
-        (called ? calls : mentions).push(h);
-        break;
-      }
-    }
-  }
+/** The lines around each call, best chunk first. Calls close to each other in one chunk share a range. */
+function around(sites: readonly CallSite[], load: (id: number) => { score: number } | null): Hit[] {
+  const score = new Map<number, number>();
+  for (const { row } of sites) if (!score.has(row.id) && score.size < 100) score.set(row.id, load(row.id)?.score ?? 0);
   const out: Hit[] = [];
-  for (const h of (calls.length > 0 ? calls : mentions).sort(byPlace)) {
+  for (const { path, line, row } of sites) {
+    const h: Hit = { chunkId: row.id, path, start: Math.max(row.start, line - CALL_CONTEXT), end: Math.min(row.end, line + CALL_CONTEXT), symbol: row.symbol, score: score.get(row.id) ?? 0 };
     const last = out[out.length - 1];
-    if (last !== undefined && last.path === h.path && last.chunkId === h.chunkId && h.start <= last.end + 1) out[out.length - 1] = { ...last, end: Math.max(last.end, h.end) };
+    if (last !== undefined && last.path === path && last.chunkId === row.id && h.start <= last.end + 1) out[out.length - 1] = { ...last, end: Math.max(last.end, h.end) };
     else out.push(h);
   }
   return out.sort((a, b) => b.score - a.score || byPlace(a, b));

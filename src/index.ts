@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { chunkFile } from "./chunker.ts";
 import { MAX_FILE_BYTES, isIndexable, listCandidateFiles } from "./files.ts";
 import { sha256 } from "./hash.ts";
-import { RepoReader, decode } from "./safe-read.ts";
+import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
 
 export const SCHEMA_VERSION = "8";
@@ -68,14 +68,23 @@ export class HfyIndex {
   readonly db: DatabaseSync;
   readonly reader: RepoReader;
   private chunkCount = -1;
+  private chunkCountAt = -1;
+  private reading = false;
 
   constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir)) {
     this.repoDir = repoDir;
+    dbPath = checkedIndexPath(repoDir, dbPath); // before anything is made or opened
     this.dbPath = dbPath;
     this.reader = new RepoReader(repoDir);
     const dir = dirname(dbPath);
     mkdirSync(dir, { recursive: true });
-    if (basename(dir) === ".hfy" && !existsSync(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), "*\n"); // keep the index out of `git status`
+    if (basename(dir) === ".hfy") {
+      try {
+        writeFileSync(join(dir, ".gitignore"), "*\n", { flag: "wx" }); // keep the index out of `git status`; "wx" makes a new file or fails, and follows no symlink
+      } catch (e) {
+        if ((e as { code?: string }).code !== "EEXIST") throw e;
+      }
+    }
     this.db = new DatabaseSync(dbPath);
     this.db.exec(`PRAGMA busy_timeout=${BUSY_TIMEOUT_MS};`); // first: every later statement may meet another process that is writing
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;");
@@ -107,6 +116,22 @@ export class HfyIndex {
     }
   }
 
+  /**
+   * Runs `f` in one read transaction, so all its queries see the same state of the index though another process may be updating it. Costs two statements.
+   * Calls inside `f` join the same transaction.
+   */
+  read<T>(f: () => T): T {
+    if (this.reading) return f();
+    this.db.exec("BEGIN");
+    this.reading = true;
+    try {
+      return f();
+    } finally {
+      this.reading = false;
+      this.db.exec("COMMIT");
+    }
+  }
+
   private createTables(): void {
     const has = this.db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
     if (has !== undefined) {
@@ -122,8 +147,8 @@ export class HfyIndex {
       CREATE INDEX symbols_lname ON symbols(lname);
       CREATE INDEX symbols_file ON symbols(file_id);
       CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
-      CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT, weak INTEGER);
-      CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, PRIMARY KEY(pack_id, eid));
+      CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT);
+      CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT, PRIMARY KEY(pack_id, eid));
       CREATE INDEX evidence_eid ON evidence(eid);
       INSERT INTO meta VALUES('schema','${SCHEMA_VERSION}');
       INSERT INTO meta VALUES('generation','0');
@@ -134,8 +159,11 @@ export class HfyIndex {
     this.db.close();
   }
 
-  /** Total chunks (cached; refreshed after every update). */
+  /** Total chunks (cached; counted again after every update, also one by another process). */
   totalChunks(): number {
+    const v = (this.db.prepare("PRAGMA data_version").get() as { data_version: number }).data_version;
+    if (v !== this.chunkCountAt) this.chunkCount = -1;
+    this.chunkCountAt = v;
     if (this.chunkCount < 0) this.chunkCount = (this.db.prepare("SELECT count(*) c FROM chunks").get() as { c: number }).c;
     return this.chunkCount;
   }
