@@ -1,0 +1,61 @@
+
+## kstack: 270 commits that are not merges, 153 of them add at least 20 units of counted code
+
+Size of what a commit adds, counted code only (tests apart):
+
+| measure | P10 | P25 | median | P75 | P90 | P90 / P10 |
+|---|---:|---:|---:|---:|---:|---:|
+| units | 128 | 303 | 690 | 2993 | 9105 | 71 |
+| nws | 394 | 936 | 2208 | 9600 | 27136 | 69 |
+| lines | 5 | 11 | 34 | 176 | 605 | 121 |
+
+- characters without whitespace per unit: median 3.17, P10 2.55, P90 3.53
+- units per line: median 21, P10 15, P90 35
+- share of the added lines left after moved and re-indented lines are taken out: median 100%, P10 98%
+- test units per code unit in the same commit: median 1.27, P75 2.61, P90 4.15
+
+By kind (read from the subject line by keywords):
+
+| kind | commits | P25 | median | P75 |
+|---|---:|---:|---:|---:|
+| fix | 31 | 240 | 462 | 1475 |
+| feature | 85 | 486 | 1048 | 4155 |
+| refactor | 11 | 272 | 523 | 6242 |
+| test | 24 | 177 | 423 | 1752 |
+| docs | 2 | 1029 | 391106 | 391106 |
+
+Guessing the size of the next commit (units of counted code) from earlier commits only:
+
+| estimator | commits guessed | median error | P90 error | within 1.5x | within 2x | actual above the guess |
+|---|---:|---:|---:|---:|---:|---:|
+| median of all earlier commits | 133 | 3.20x | 14x | 15% | 29% | 39% |
+| median of earlier commits of the same kind | 133 | 3.29x | 17x | 15% | 29% | 36% |
+| P75 of earlier commits of the same kind | 133 | 6.15x | 31x | 11% | 20% | 24% |
+| fitted on the length of the subject line | 133 | 3.79x | 15x | 11% | 24% | 35% |
+| CHEAT: number of files known in advance | 133 | 2.05x | 5.88x | 25% | 47% | 42% |
+| CHEAT: the right one of four size classes known in advance | 133 | 1.43x | 2.25x | 56% | 83% | 45% |
+
+## harnessify: 21 commits that are not merges, 15 of them add at least 20 units of counted code
+
+Size of what a commit adds, counted code only (tests apart):
+
+| measure | P10 | P25 | median | P75 | P90 | P90 / P10 |
+|---|---:|---:|---:|---:|---:|---:|
+| units | 209 | 848 | 4735 | 7775 | 11039 | 53 |
+| nws | 558 | 1881 | 11120 | 17626 | 24277 | 44 |
+| lines | 8 | 30 | 188 | 306 | 471 | 59 |
+
+- characters without whitespace per unit: median 2.27, P10 2.05, P90 2.63
+- units per line: median 27, P10 22, P90 35
+- share of the added lines left after moved and re-indented lines are taken out: median 100%, P10 96%
+- test units per code unit in the same commit: median 0.01, P75 0.11, P90 0.76
+
+By kind (read from the subject line by keywords):
+
+| kind | commits | P25 | median | P75 |
+|---|---:|---:|---:|---:|
+| fix | 1 | 6738 | 6738 | 6738 |
+| feature | 12 | 1405 | 5467 | 8225 |
+| docs | 2 | 76 | 1799 | 1799 |
+
+Too few commits here to test an estimator.

@@ -1,0 +1,51 @@
+## 1. What share of a session's cost is writing code? (model; every input is a guess)
+
+Inputs: {"tokensPerUnit":1,"agentOverReference":1.3,"churn":1.3,"testsPerCode":1,"laterRequests":20}
+One token of code written costs 14.5 dollars per million (output 10 + cache write 2.5 + 20 cache reads).
+
+| task | kind | size | reference, units | session cost (guess) | output share of the cost | writing code + tests | counted code only | the most a 50% cut of counted code saves | a 25% cut |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| evjson | change | small | 388 | $0.38 | 39.5% | 5.0% | 2.5% | 1.3% | 0.6% |
+| perf | change | medium | 1363 | $1.13 | 40.0% | 5.9% | 3.0% | 1.5% | 0.7% |
+| paper | change | large | 5760 | $2.65 | 37.7% | 10.7% | 5.3% | 2.7% | 1.3% |
+| split | new | small | 1694 | $0.38 | 39.5% | 21.8% | 10.9% | 5.5% | 2.7% |
+| rooms | new | medium | 2956 | $1.13 | 40.0% | 12.9% | 6.4% | 3.2% | 1.6% |
+| sheet | new | large | 8988 | $2.65 | 37.7% | 16.6% | 8.3% | 4.2% | 2.1% |
+
+## 2. What does one send-back for trimming cost, and when does it pay?
+
+Inputs: {"requests":6,"context":80000,"rewrite":0.6,"talk":1500,"laterRequests":25}
+A later session that reads the code in full pays 5.0 dollars per million tokens of it.
+In the session that does the trimming there is no saving at all: the long version stays in the conversation and is paid for until the end.
+
+| code as written, units | over the budget by | cost of the round | saved per later full read | full reads needed to break even |
+|---:|---:|---:|---:|---:|
+| 1000 | 500 | $0.074 | $0.003 | 29.7 |
+| 3000 | 500 | $0.089 | $0.003 | 35.7 |
+| 3000 | 1500 | $0.089 | $0.007 | 11.9 |
+| 6000 | 1000 | $0.11 | $0.005 | 22.4 |
+| 6000 | 3000 | $0.11 | $0.015 | 7.5 |
+| 12000 | 2000 | $0.16 | $0.010 | 15.7 |
+| 12000 | 6000 | $0.16 | $0.030 | 5.2 |
+| 24000 | 12000 | $0.25 | $0.060 | 4.1 |
+
+The excess above which a send-back pays, as `a + b x budget`, by how many later full reads are expected:
+
+| later full reads expected | a (units) | b |
+|---:|---:|---:|
+| 3 | 8900 | 1.00 |
+| 5 | 3814 | 0.43 |
+| 10 | 1571 | 0.18 |
+| 20 | 722 | 0.08 |
+| 50 | 275 | 0.03 |
+
+## 3. What the test costs (ESTIMATE, list prices, not a measurement)
+
+| test | runs | tokens, cache reads included | list price, half to twice the middle guess | machine hours, one at a time | hours with 3 at once |
+|---|---:|---:|---|---:|---:|
+| first test: 6 tasks (2 small, 2 medium, 2 large), 3 arms, 2 repeats, 1 model, no follow-up | 36 | 178 M | $29.07 to $116.27 (middle $58.14) | 10 | 3 |
+| full test, main model: 30 tasks (10, 12, 8), 5 arms, 3 repeats, with follow-up | 450 | 3025 M | $522.93 to $2091.71 (middle $1045.85) | 181 | 60 |
+| full test, second model: 12 tasks (4, 5, 3), 3 arms, 2 repeats, with follow-up | 72 | 476 M | $82.60 to $330.41 (middle $165.20) | 29 | 10 |
+
+The factor 1.1 is for failed runs that are retried. Blind review and readability judging add a guessed 10 to 15 percent on top for the full test.
+With a model at Opus-class prices the dollar figures are about 2.5 times these (a guess from the example prices in docs/REDESIGN_PLAN.md on branch plan/redesign).

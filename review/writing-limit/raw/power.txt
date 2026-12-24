@@ -1,0 +1,22 @@
+All inputs are guesses: {"scoreRun":0.12,"scoreTask":0.04,"sizeRun":0.25,"sizeTask":0.1,"costRun":0.25,"costTask":0.05} 
+
+| tasks | repeats | runs per arm | size: smallest true cut seen 4 times in 5 | cost: smallest true saving seen 4 times in 5 | quality: chance to show 'no worse by 5 points' when truly equal | same, 'by 10 points' | quality: chance to pass the 5-point mark when truly 8 points worse |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6 | 2 | 12 | 28% | 27% | 22% | 53% | 2% |
+| 6 | 3 | 18 | 24% | 23% | 27% | 64% | 1% |
+| 12 | 2 | 24 | 19% | 18% | 36% | 82% | 1% |
+| 12 | 3 | 36 | 16% | 15% | 46% | 92% | 0% |
+| 20 | 3 | 60 | 13% | 12% | 65% | 99% | 0% |
+| 30 | 3 | 90 | 11% | 10% | 81% | 100% | 0% |
+| 40 | 3 | 120 | 9% | 9% | 90% | 100% | 0% |
+| 40 | 5 | 200 | 8% | 7% | 97% | 100% | 0% |
+
+The cheap first test asks a cruder question: is the limit arm's code at least 15 percent smaller than the one-sentence arm's, at all?
+Chance that the first test says 'stop' (point estimate of the size ratio above 0.85), by the true ratio:
+
+| tasks | repeats | true ratio 1.00 (limit does nothing more) | 0.90 | 0.80 | 0.70 | 0.60 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 2 | 88% | 65% | 32% | 8% | 0% |
+| 6 | 2 | 93% | 71% | 31% | 4% | 0% |
+| 6 | 3 | 96% | 73% | 26% | 2% | 0% |
+| 8 | 2 | 96% | 73% | 26% | 2% | 0% |
