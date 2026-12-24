@@ -1,0 +1,48 @@
+not ok 1 - finding 1: a plain question with 'used', 'uses' or 'runs' is searched, though one of its words is a symbol
+not ok 2 - finding 1: a question that mentions a call without asking for callers is searched
+not ok 3 - finding 1: an acronym in a question is not the function of that name
+not ok 4 - finding 2: calls are told from strings and comments: JavaScript, a path in quotes
+not ok 5 - finding 2: calls are told from strings and comments: TypeScript, a template
+not ok 6 - finding 2: calls are told from strings and comments: JavaScript, a regular expression
+not ok 7 - finding 2: calls are told from strings and comments: Go, a MIME pattern
+not ok 8 - finding 2: calls are told from strings and comments: Python, // at the start of a line, and a doc string
+not ok 9 - finding 2: calls are told from strings and comments: Rust, a nested comment and a raw string
+not ok 10 - finding 2: calls are told from strings and comments: Java, a text block
+not ok 11 - finding 2: calls are told from strings and comments: C, a string with /*
+not ok 12 - finding 2: calls are told from strings and comments: C\#, a verbatim string
+not ok 13 - finding 2: calls are told from strings and comments: PHP, a here-document
+not ok 14 - finding 2: calls are told from strings and comments: Ruby, =begin and code in a string
+not ok 15 - finding 2: calls are told from strings and comments: Kotlin, code in a string
+not ok 16 - finding 3: a cut caller list says how many calls were found and how many are shown
+not ok 17 - finding 3: the search itself drops no caller (it kept 60)
+not ok 18 - finding 3: 450 calls in tests do not hide the one in the code; with none in the code, the tests are named
+not ok 19 - finding 3: generic, optional and decorator calls, and a one-word function passed as a value
+not ok 20 - finding 3: a call is found on a line where a variable of the same name comes first
+not ok 21 - finding 3: calls inside a function of the same name are counted, not dropped without a word
+not ok 22 - finding 3: a call with a function as its last argument is not taken for a definition
+not ok 23 - finding 3: when not everything was searched, the answer says so and does not say 'no call'
+not ok 24 - finding 4: the end of a definition: Python, text at the left margin in a string
+not ok 25 - finding 4: the end of a definition: Python, a comment at the left margin
+not ok 26 - finding 4: the end of a definition: Python, brackets closed at the left margin
+not ok 27 - finding 4: the end of a definition: JavaScript, a template
+not ok 28 - finding 4: the end of a definition: Go, a label
+not ok 29 - finding 4: the end of a definition: Go, a raw string
+not ok 30 - finding 4: the end of a definition: C++, access labels
+not ok 31 - finding 4: the end of a definition: Rust, a where clause
+not ok 32 - finding 4: 'what does X do' gives the whole class
+not ok 33 - finding 4: a class that does not fit is shown from its start, with the other members and their lines, and is said to be cut
+not ok 34 - finding 4: a long function does not stop at the function inside it
+not ok 35 - finding 4: of many definitions of one name, the pack says how many are not shown
+not ok 36 - finding 5: an index path that is a symlink, or passes through one, is refused and nothing is written
+not ok 37 - finding 5: .hfy/.gitignore is not written through a symlink; a repository opened through a symlink works
+not ok 38 - finding 6: a pack states which words occur nowhere and draws no conclusion
+not ok 39 - finding 7: fetch of a named pipe is refused at once
+not ok 40 - finding 7: a deleted file with an identical copy is not called renamed; a renamed one is
+not ok 41 - finding 7: a file name in a question is not read as a symbol
+not ok 42 - finding 7: fetch refuses what git ignores, also through a symlink and by evidence id; tracked files are served
+ok 43 - guard for finding 7 (passes on the old code too): files are still served where git does not decide what is indexed
+not ok 44 - finding 7: no script in bench/ has a fixed folder, and the build script runs without one
+not ok 45 - finding 6: the scorer runs and reports the not-found measure as removed
+not ok 46 - finding 8: an update by another process in the middle of a search does not change what the search sees
+# pass 1
+# fail 45

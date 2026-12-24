@@ -1,0 +1,36 @@
+OK   callers after a string like '/api/*' (JS)  ->  routes.js:3-5 | match: ok
+OK   callers after a string like "/api/*" (Go)  ->  r.go:8-11 | match: ok
+OK   python file with a line starting with //  ->  b.py:1-4
+OK   over 400 references, tests sorted before src  ->  src/use.py:1-2 | match: ok
+OK   caller form: generic call parse<number>(1)  ->  b.ts:1-3 | match: ok
+OK   caller form: one-word function passed as a value  ->  c.ts:1-3 | match: ok
+OK   caller form: optional call cached?.(1)  ->  d.ts:1-3 | match: ok
+OK   plain question with 'used' and a word that is also a symbol  ->  behaviour: conf.py:1-2 lim.py:1-4 z.py:1-2 | match: ok
+OK   definition of a class returns the whole class  ->  k.py:1-8 | match: ok
+OK   end of function: Python, flush-left text in a triple-quoted string  ->  ends at 7, should be 7
+OK   end of function: JS, flush-left text in a template literal  ->  ends at 7, should be 7
+OK   end of function: Go, label at column 0  ->  ends at 11, should be 11
+OK   end of function: Python, comment at column 0 inside a function  ->  ends at 4, should be 4
+OK   end of function: Python, one-line def then code  ->  ends at 1, should be 1
+OK   end of function: Java, brace on its own line  ->  ends at 10, should be 10
+BUG  cited file deleted, an identical copy always existed  ->  MOVED: a.py was deleted; this is an identical copy that already existed when the text was cited
+INFO cited text edited, old text pasted lower in the file (gap named in the report)  ->  MOVED
+OK   fetch l2:1-1  ->  STALE
+OK   fetch g/config:1-1  ->  STALE
+OK   fetch s/l3:1-1  ->  STALE
+OK   fetch ev/x.txt:1-1  ->  STALE
+OK   fetch s/../../o.txt:1-1  ->  STALE
+OK   fetch s\..\..\o.txt:1-1  ->  STALE
+OK   fetch ./.git/config:1-1  ->  STALE
+OK   fetch /proc/self/environ:1-1  ->  STALE
+OK   fetch s//../a.py:1-1  ->  STALE
+OK   fetch .git//config:1-1  ->  STALE
+INFO fetch of a git-ignored .env inside the repo  ->  STALE (serves it)
+OK   repo opened through a symlink
+OK   a repo whose .hfy is a symlink makes hfy write outside the repo  ->  exit 2
+OK   fetch of a named pipe hangs
+OK   text -> binary -> text -> too big  ->  1,0,1,0
+INFO fetch from a file that turned binary  ->  OK
+OK   3 updates and 8 packs at once  ->  all exit 0
+OK   odd queries do not throw
+OK   a file name is not read as the symbol 'ts'  ->  behaviour: o.ts:1-6 server.go:1-6

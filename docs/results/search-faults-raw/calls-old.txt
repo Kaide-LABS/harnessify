@@ -1,0 +1,16 @@
+## express
+code lines 2326, blanked by the tool as if comment or doc string 7 [["examples/downloads/index.js",7]]
+names asked 55; call sites 258, returned 223 (86.4%); tool said "no call was found" though there is one: 2 authenticate path ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":16,"method of the language":16,"line taken for a comment":2,"other":1} examples: download examples/downloads/index.js:27; router lib/application.js:74; send examples/downloads/index.js:32
+## mizan
+code lines 6997, blanked by the tool as if comment or doc string 20 [["mizan/data/db.py",17],["mizan/events/store.py",3]]
+names asked 319; call sites 664, returned 650 (97.9%); tool said "no call was found" though there is one: 1 _verify_columns ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":5,"line taken for a comment":4,"other":5} examples: ensure_schema mizan/data/db.py:135; fetch mizan/events/collect.py:191; fetch mizan/events/collect.py:531; Portfolio mizan/backtest/clock.py:351; Portfolio mizan/crypto/backtest.py:216; _raw_ref mizan/events/collect.py:576
+## caddy
+code lines 49081, blanked by the tool as if comment or doc string 512 [["modules/caddyhttp/encode/encode.go",391],["modules/caddyhttp/urlpatternmatcher.go",121]]
+names asked 514; call sites 2828, returned 2268 (80.2%); tool said "no call was found" though there is one: 4 isSSE mask openResponseWriter Revoke ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":25,"other":522,"line taken for a comment":13} examples: AppConfigDir cmd/main.go:480; Args modules/caddyhttp/celmatcher.go:1096; Args modules/caddyhttp/urlpatternmatcher.go:209; Args modules/caddyhttp/urlpatternmatcher.go:216; CleanPath modules/caddyhttp/urlpatternmatcher.go:118; contains admin.go:350
+## django
+code lines 114684, blanked by the tool as if comment or doc string 1303 [["django/db/backends/sqlite3/operations.py",179],["django/db/backends/oracle/features.py",167],["scripts/do_django_release.py",157],["django/db/backends/mysql/introspection.py",156]]
+names asked 532; call sites 2278, returned 1896 (83.2%); tool said "no call was found" though there is one: 13 add_target_and_index add_usage arrayvar build_artifacts close_request ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":52,"line taken for a comment":12,"other":245,"over 400 references":73} examples: build_artifacts scripts/do_django_release.py:176; create_checksum_file scripts/do_django_release.py:191; DurationField django/db/backends/oracle/functions.py:25; Expression django/core/cache/backends/db.py:91; Expression django/core/cache/backends/db.py:164; extend django/contrib/admin/checks.py:413

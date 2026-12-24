@@ -1,0 +1,16 @@
+## caddy
+code lines 49081, blanked by the tool as if comment or doc string 0 []
+names asked 514; call sites 2828, returned 2803 (99.1%); not returned but counted in the answer as inside the function itself: 25; tool said "no call was found" though there is one: 0  ; not treated as a caller question: 1
+lost because: {"inside the function's own chunk":25} examples: 
+## django
+code lines 114684, blanked by the tool as if comment or doc string 142 [["django/utils/dateparse.py",32],["django/core/validators.py",18],["django/contrib/staticfiles/storage.py",16],["django/db/migrations/questioner.py",11]]
+names asked 532; call sites 3425, returned 3375 (98.5%); not returned but counted in the answer as inside the function itself: 46; tool said "no call was found" though there is one: 0  ; not treated as a caller question: 6
+lost because: {"inside the function's own chunk":50} examples: 
+## express
+code lines 2326, blanked by the tool as if comment or doc string 0 []
+names asked 52; call sites 252, returned 221 (87.7%); not returned but counted in the answer as inside the function itself: 12; tool said "no call was found" though there is one: 0  ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":15,"method of the language":16} examples: 
+## mizan
+code lines 6997, blanked by the tool as if comment or doc string 7 [["mizan/reporting/report.py",3],["mizan/data/db.py",2],["mizan/backtest/clock.py",1],["mizan/config/boot_check.py",1]]
+names asked 319; call sites 664, returned 659 (99.2%); not returned but counted in the answer as inside the function itself: 5; tool said "no call was found" though there is one: 0  ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":5} examples: 

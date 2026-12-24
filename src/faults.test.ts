@@ -135,6 +135,11 @@ test("finding 3: generic, optional and decorator calls, and a one-word function 
   assert.match(r.text, /calls of audit: none found.*uses without a call .*: 1 found, shown/);
 });
 
+test("finding 3: a call is found on a line where a variable of the same name comes first", () => {
+  const { ix } = repo({ "a.go": "package a\n\n// Storage gives it.\nfunc (c Ctx) Storage() int {\n\treturn 1\n}\n", "b.go": "package a\n\n// Provision sets it.\nfunc Provision(c Ctx) int {\n\tstorage := c.Storage()\n\treturn storage\n}\n", "c.go": "package a\n\n// Other calls it.\nfunc Other(c Ctx) int {\n\treturn c.Storage()\n}\n" });
+  assert.deepEqual(ask(ix, "what calls Storage()?").at, ["b.go:3-7", "c.go:3-6"]);
+});
+
 test("finding 3: calls inside a function of the same name are counted, not dropped without a word", () => {
   const { ix } = repo({ "a.py": "class Inner:\n    def flush_all(self):\n        return 1\n\n\nclass Outer:\n    def flush_all(self):\n        return self.inner.flush_all()\n" });
   assert.match(ask(ix, "what calls flush_all?").text, /calls inside a definition of flush_all itself, not shown: a\.py:8/);
