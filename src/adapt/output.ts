@@ -1,0 +1,117 @@
+// The look as text for a person. Short by default. No colours and no ticks: a colour is read as a verdict. Every name, path and command was made harmless before it gets here.
+
+import { SCANNER_VERSION, aboveLow, day } from "./states.ts";
+import type { Look, SeenPiece } from "./look.ts";
+import type { Scope } from "./types.ts";
+
+const WHERE: Record<Scope, string> = { personal: "yours, in every project", project: "from this project", nested: "from a sub-folder of this project", managed: "from your organisation", account: "from your claude.ai account", given: "the place you named" };
+const KIND: Record<SeenPiece["kind"], string> = { skill: "skill", command: "command", agent: "sub-agent", plugin: "plug-in", settings: "settings file", connector: "connector", folder: "folder" };
+const SEVERITY = { LOW: "note", MEDIUM: "medium", HIGH: "high", CRITICAL: "critical" } as const;
+
+const title = (p: SeenPiece): string => `${KIND[p.kind]} "${p.name}" (${WHERE[p.scope]}${p.on ? "" : ", switched off"})`;
+const s = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+const cut = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n)}… (${t.length} characters; all of it with --details)` : t);
+
+export function renderShort(l: Look): string {
+  const out: string[] = [];
+  const u = l.summary;
+  const given = l.pieces[0]?.scope === "given";
+  if (given) out.push(title(l.pieces[0] as SeenPiece), "");
+  else {
+    out.push(`${l.tool} loads ${s(u.pieces, "piece", "pieces")} on this computer and in this project (${l.project}).${u.switchedOff > 0 ? ` ${s(u.switchedOff, "is", "are")} switched off.` : ""}`, "");
+    out.push(`  ${s(u.runByItself, "runs", "run")} a command by ${u.runByItself === 1 ? "itself" : "themselves"}.`);
+    out.push(l.previousLook === null ? "  This is the first look, so there is nothing to compare with." : `  ${s(u.changed, "has", "have")} changed and ${s(u.isNew, "is", "are")} new since the last look on ${day(l.previousLook)}.${l.gone.length > 0 ? ` ${s(l.gone.length, "is", "are")} gone.` : ""}`);
+    out.push(`  ${s(u.withFindings, "has", "have")} findings to read.`, "");
+  }
+  const running = l.pieces.filter((p) => p.runsByItself.length > 0);
+  if (running.length > 0) {
+    out.push("RUNS A COMMAND BY ITSELF", "");
+    for (const p of running) {
+      if (!given) out.push(`- ${title(p)}`);
+      const runs = [...p.runsByItself].sort((a, b) => Number(b.isNew) - Number(a.isNew));
+      for (const r of runs.slice(0, 5)) out.push(`    ${r.isNew ? "NEW: " : ""}${r.when}:`, `      ${cut(r.command, 300)}`);
+      if (runs.length > 5) out.push(`    and ${s(runs.length - 5, "more command", "more commands")} (--details)`);
+    }
+    out.push("");
+  }
+  const changed = l.pieces.filter((p) => p.change === "changed" || (p.change === "new" && l.previousLook !== null));
+  if (changed.length + l.gone.length > 0 && !given || changed.some((p) => p.change === "changed")) {
+    out.push("CHANGED SINCE THE LAST LOOK", "");
+    for (const p of changed) out.push(`- ${title(p)}: ${p.change === "new" ? "new" : fileList(p, 4)}`);
+    if (!given) for (const g of l.gone) out.push(`- "${g.name}": no longer there`);
+    out.push("");
+  }
+  const found = l.pieces.filter((p) => p.findings.some((f) => aboveLow(f.severity)));
+  if (found.length > 0) {
+    out.push("FINDINGS TO READ", "");
+    for (const p of found) {
+      if (!given) out.push(`- ${title(p)}`);
+      const fs = p.findings.filter((f) => aboveLow(f.severity));
+      for (const f of fs.slice(0, 3)) out.push(`    ${SEVERITY[f.severity]}: ${f.message}${at(f)}${f.accepted === undefined ? "" : " (read and accepted)"}`);
+      if (fs.length > 3) out.push(`    and ${s(fs.length - 3, "more", "more")} (--details)`);
+    }
+    out.push("");
+  }
+  // one text per state and reason, then the names it holds for
+  out.push(given ? "STATE" : "STATE OF EACH PIECE", "");
+  const groups = new Map<string, SeenPiece[]>();
+  for (const p of l.pieces) {
+    const key = p.state === "findings" && !given ? `Findings.${p.notFullyChecked.length > 0 ? ` Also not fully checked: ${p.notFullyChecked.join("; ")}.` : ""} Read them above before deciding.` : p.stateText;
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  for (const [text, ps] of groups) {
+    out.push(`- ${text}`);
+    if (given) continue;
+    const names = ps.map((p) => `${KIND[p.kind]} "${p.name}"`);
+    out.push(`    ${s(ps.length, "piece", "pieces")}: ${names.slice(0, 12).join(", ")}${names.length > 12 ? ` and ${names.length - 12} more (--details)` : ""}`);
+  }
+  if (l.pieces.length === 0) out.push("- Nothing was found that Claude Code would load.");
+  out.push("");
+  if (!l.skillSpector.ready) out.push(`SkillSpector, the second checker, did not run: ${l.skillSpector.reason ?? "unknown reason"}. To set it up: adapt check-skills --setup`, "");
+  if (l.notices.length > 0) out.push("NOT LOOKED AT IN FULL", "", ...l.notices.map((n) => `- ${n}`), "");
+  out.push(given ? "Everything that was found: --details" : "More about each piece: --details. What this command does not look at is listed there too.", "It only read. Nothing was switched on or off, installed, removed or started.");
+  return `${out.join("\n")}\n`;
+}
+
+const at = (f: { readonly file: string; readonly line: number }): string => (f.file === "" ? "" : ` [${f.file}${f.line > 0 ? `, line ${f.line}` : ""}]`);
+function fileList(p: SeenPiece, max: number): string {
+  const c = p.changedFiles.slice(0, max).map((f) => `${f.what} ${f.path}`);
+  return c.length === 0 ? "changed" : `${c.join(", ")}${p.changedFiles.length > max ? ` and ${p.changedFiles.length - max} more` : ""}`;
+}
+
+export function renderDetails(l: Look): string {
+  const out = [renderShort(l), "DETAILS", ""];
+  for (const p of l.pieces) {
+    out.push(title(p), `  place: ${p.path}`);
+    if (p.linkTarget !== undefined) out.push(`  a link to: ${p.linkTarget}`);
+    out.push(`  state: ${p.stateText}`, `  fingerprint: ${p.hash ?? "none"}`);
+    out.push(`  checked with: ${p.checks.own === 0 ? "nothing" : `${p.checks.own} own checks (rules ${p.checks.rules})`}${p.checks.skillSpector === null ? "" : `, SkillSpector ${p.checks.skillSpector} without AI, package lookup ${p.checks.packageLookup ? "on" : "off"}`}`);
+    if (p.change === "changed") out.push(`  since the last look: ${fileList(p, 50)}`);
+    if (p.change === "not-comparable") out.push("  since the last look: it cannot be said whether it changed, because no fingerprint could be made");
+    for (const r of p.runsByItself) out.push(`  ${r.isNew ? "NEW: " : ""}runs ${r.when}${at(r)}:`, `    ${r.command}`);
+    for (const f of p.findings) {
+      out.push(`  ${SEVERITY[f.severity]}: ${f.message}${at(f)}  mark: ${f.fingerprint}`);
+      if (f.quote !== undefined) out.push(`    quoted: ${f.quote}`);
+      if (f.accepted !== undefined) out.push(`    read and accepted on ${day(f.accepted.date)}: ${f.accepted.reason}`);
+    }
+    out.push("");
+  }
+  if (l.passedOver.length > 0) out.push("FOLDERS THAT ARE NOT LOADED (no SKILL.md in them)", "", ...l.passedOver.map((x) => `- ${x}`), "");
+  if (l.pieces[0]?.scope !== "given") out.push("WHAT THIS COMMAND DOES NOT LOOK AT", "", ...l.notCovered.map((x) => `- ${x}`), "");
+  return `${out.join("\n")}\n`;
+}
+
+export const SETUP = `SkillSpector is a free checker by NVIDIA. It is an optional second layer; without it, no piece can reach the state "Passed the checks that ran".
+This command does not install it. To install it yourself (about 250 MB, in its own folder, apart from everything else):
+
+  1. Install the helper program "uv", if you do not have it.
+       Windows:          winget install --id=astral-sh.uv -e
+       macOS or Linux:   see https://docs.astral.sh/uv/
+  2. Open a new terminal window and run:
+       uv tool install --python 3.13 skillspector==${SCANNER_VERSION}
+  3. Run the check again:
+       adapt check-skills
+
+Only version ${SCANNER_VERSION} is used. Another version counts as not installed.
+It is always run without AI and without your keys. Package names are looked up on the network only for pieces from a source known to be public.
+`;
