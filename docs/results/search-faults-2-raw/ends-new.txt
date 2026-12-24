@@ -4,9 +4,8 @@ caddy go {'compared': 3987, 'not matched': 576, 'late': 2}
 django js {'not matched': 28, 'compared': 72, 'files not parsed': 2}
 django py {'compared': 43719, 'not matched': 1, 'late': 2, 'files not parsed': 1}
      py late tests/gis_tests/distapp/tests.py:37 DistanceTest ends 399, true 364; tests/gis_tests/distapp/tests.py:353 test_dwithin_with_expression_rhs_not_supported ends 399, true 364
-excalidraw js {'compared': 3150, 'not matched': 977, 'late': 50, 'short': 2, 'files not parsed': 6}
+excalidraw js {'compared': 3150, 'not matched': 977, 'late': 50, 'files not parsed': 6}
      js late excalidraw-app/tests/collabMessageFormat.test.tsx:94 rectangle ends 102, true 97; packages/element/src/elbowArrow.ts:1838 m_dist ends 1845, true 1839; packages/excalidraw/components/App.modifiers.ts:18 pick ends 25, true 19; packages/excalidraw/data/library.ts:116 cloneLibraryItems ends 121, true 117
-     js short packages/excalidraw/renderer/staticSvgScene.ts:165 getPathData ends 175, true 177; scripts/stats/perf.mjs:863 formatValue ends 872, true 875
 express js {'compared': 184, 'not matched': 67}
 gson java {'compared': 3783, 'not matched': 13, 'late': 7, 'short': 1}
      java late gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:472 readIntoArray ends 478, true 473; gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:479 readIntoField ends 481, true 480; gson/src/test/java/com/google/gson/InnerClassExclusionStrategyTest.java:82 StaticNestedClass ends 83, true 82; gson/src/test/java/com/google/gson/internal/ConstructorConstructorTest.java:49 Interface ends 54, true 49
@@ -22,9 +21,9 @@ okhttp java {'compared': 194}
 osa js {'compared': 994, 'not matched': 95, 'late': 1}
      js late src/research/net/http.ts:37 realSleep ends 43, true 37
 rails js {'compared': 1427, 'not matched': 143}
-rails ruby {'compared': 45694, 'not matched': 4879, 'short': 84, 'late': 270}
-     ruby short actioncable/lib/action_cable/channel/base.rb:250 unsubscribed ends 238, true 252; actionview/test/actionpack/abstract/layouts_test.rb:141 WithSymbol ends 146, true 152; activerecord/lib/active_record/connection_adapters/postgresql/schema_statements.rb:260 schema_search_path ends 255, true 264; activesupport/lib/active_support/log_subscriber.rb:69 LogSubscriber ends 142, true 152
-     ruby late actioncable/lib/action_cable/channel/test_case.rb:27 stream_names ends 28, true 27; actionpack/test/controller/resources_test.rb:17 ImagesController ends 18, true 17; activerecord/lib/active_record/connection_adapters/statement_pool.rb:19 key ends 21, true 19; activesupport/lib/active_support/cache/serializer_with_fallback.rb:60 dumped ends 62, true 60
+rails ruby {'compared': 45694, 'not matched': 4879, 'short': 49, 'late': 75}
+     ruby short actioncable/lib/action_cable/channel/base.rb:250 unsubscribed ends 238, true 252; activemodel/lib/active_model/attribute_methods.rb:268 attribute_alias ends 265, true 270; activerecord/lib/active_record/connection_adapters/postgresql/schema_statements.rb:260 schema_search_path ends 255, true 264; activesupport/lib/active_support/broadcast_logger.rb:130 local_level ends 128, true 136
+     ruby late actionpack/lib/abstract_controller/logger.rb:22 logger ends 24, true 22; actionpack/lib/action_dispatch/middleware/flash.rb:63 flash ends 65, true 63; activerecord/lib/active_record/connection_adapters/statement_pool.rb:19 key ends 21, true 19; activesupport/lib/active_support/cache/serializer_with_fallback.rb:99 dumped ends 101, true 99
 redis c {'files not parsed': 176, 'not matched': 1257, 'compared': 385, 'late': 22, 'short': 2, 'into next': 8}
 redis py {'compared': 371}
 redis ruby {'compared': 18}
@@ -35,9 +34,9 @@ redis js {'compared': 1}
 ripgrep rust {'compared': 3480, 'not matched': 224, 'late': 4}
 ripgrep ruby {'compared': 2}
      rust late crates/core/flags/mod.rs:178 update ends 183, true 182; crates/ignore/src/walk.rs:1399 build ends 1400, true 1399; crates/ignore/src/walk.rs:1418 visit ends 1419, true 1418; crates/printer/src/util.rs:412 fmt ends 415, true 414
-sinatra ruby {'compared': 776, 'not matched': 240, 'late': 13, 'short': 13}
-     ruby late lib/sinatra/base.rb:275 http_status ends 276, true 275; lib/sinatra/indifferent_hash.rb:92 value ends 94, true 92; test/helpers_test.rb:1999 two ends 2000, true 1999; test/mapped_error_test.rb:14 code ends 15, true 14
+sinatra ruby {'compared': 776, 'not matched': 240, 'short': 13, 'late': 2}
      ruby short lib/sinatra/base.rb:1522 public_dir ends 1520, true 1524; rack-protection/lib/rack/protection/base.rb:133 session ends 131, true 137; sinatra-contrib/lib/sinatra/webdav.rb:84 proppatch ends 60, true 84; sinatra-contrib/lib/sinatra/webdav.rb:87 move ends 72, true 87
+     ruby late lib/sinatra/indifferent_hash.rb:84 key ends 86, true 84; lib/sinatra/indifferent_hash.rb:92 value ends 94, true 92
 swiftnio swift {'compared': 3750, 'late': 56, 'files not parsed': 116, 'not matched': 9}
 swiftnio c {'files not parsed': 11, 'compared': 13, 'late': 6, 'not matched': 2}
 swiftnio py {'compared': 7}

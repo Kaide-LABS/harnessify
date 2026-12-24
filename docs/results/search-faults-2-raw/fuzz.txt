@@ -1,4 +1,4 @@
-express express seed 41: 12 rounds, index differs from clean rebuild 0, packs differ 0/72; fetch {"OK":355,"MOVED":20,"STALE":48}, wrong text served 0, stale though unchanged in place 0
-caddy caddy seed 44: 6 rounds, index differs from clean rebuild 0, packs differ 0/36; fetch {"OK":299,"MOVED":11,"STALE":30}, wrong text served 0, stale though unchanged in place 0
-caddy caddy seed 43: 6 rounds, index differs from clean rebuild 0, packs differ 0/36; fetch {"OK":288,"MOVED":15,"STALE":17}, wrong text served 0, stale though unchanged in place 0
-mizan mizan seed 42: 12 rounds, index differs from clean rebuild 0, packs differ 0/72; fetch {"OK":525,"MOVED":44,"STALE":48}, wrong text served 0, stale though unchanged in place 0
+express seed 41: 12 rounds, index differs from clean rebuild 0, packs differ 0/72; fetch {"OK":355,"MOVED":20,"STALE":48}, wrong text served 0, stale though unchanged in place 0
+caddy seed 44: 6 rounds, index differs from clean rebuild 0, packs differ 0/36; fetch {"OK":299,"MOVED":11,"STALE":30}, wrong text served 0, stale though unchanged in place 0
+caddy seed 43: 6 rounds, index differs from clean rebuild 0, packs differ 0/36; fetch {"OK":288,"MOVED":15,"STALE":17}, wrong text served 0, stale though unchanged in place 0
+mizan seed 42: 12 rounds, index differs from clean rebuild 0, packs differ 0/72; fetch {"OK":525,"MOVED":44,"STALE":48}, wrong text served 0, stale though unchanged in place 0
