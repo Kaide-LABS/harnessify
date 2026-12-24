@@ -24,7 +24,7 @@ hfy fetch src/osa/lock.ts:75-87
 hfy stats
 ```
 
-The index lives in `<repo>/.hfy/index.db` (override with `--db` or `HFY_DB`). An index path that is a symlink, or passes through one, is refused before anything is opened or written, because a cloned repository could ship one that points at a file of yours. Tests: `npm test`. CI runs them on every push.
+The index lives in `<repo>/.hfy/index.db` (override with `--db` or `HFY_DB`). If a part of that path inside the repository is a symlink, or the index file itself is one, it is refused before anything is opened or written, because a cloned repository could ship one that points at a file of yours. Links outside the repository are followed, as on macOS, where `/tmp` is one. Tests: `npm test`. CI runs them on every push.
 
 ### How a question is answered
 
@@ -32,10 +32,10 @@ The index lives in `<repo>/.hfy/index.db` (override with `--db` or `HFY_DB`). An
 2. **Candidates.** About 80 chunks from an inverted index (SQLite FTS5, BM25 over text, symbol name and path), plus the definitions and mentions of names written in the question. Who mentions a name is stored at build time in a `refs` column. For "what calls X" every code file that holds the name is read (at most 3,000), with strings and comments of 11 language families left out.
 3. **Scoring.** Every candidate is read live and scored with all the question's words. Tests, prose and import blocks are marked down, unless the question asks for them. What the best 16 chunks call gains a quarter of their score.
 4. **Stopping.** The budget is a ceiling, not a target. A hit is added while `its score / best score > tokens used / patience` (patience is 4,000). Higher patience gives more recall and less precision.
-5. **Pack.** Live lines from disk, with ids, paths, line ranges and hashes, in order of path and line. It lists the words and names of the question that occur nowhere in the index, as a plain fact: hfy gives no verdict on whether the thing exists. For callers and definitions it says how many were found and how many are shown, and "none found" comes with what was searched. A definition that does not fit is shown from its start, marked CUT, with the other members and their lines. Lines that look like instructions to an AI are replaced in place.
+5. **Pack.** Live lines from disk, with ids, paths, line ranges and hashes, in order of path and line. It lists the words and names of the question that occur nowhere in the index, as a plain fact: hfy gives no verdict on whether the thing exists. For callers and definitions it says how many were found and how many are shown, and "none found" comes with what was searched. "None found" is said only if no file holds `name(` at a place that is not counted: such places are listed with what they were taken for (a string, a comment, a declaration). A definition whose end is a guess is marked END UNCERTAIN. A definition that does not fit is shown from its start, marked CUT, with the other members and their lines. Lines that look like instructions to an AI are replaced in place.
 6. **Fetch.** OK, MOVED (the same text at other lines, or in a renamed file) or STALE (changed, gone or not allowed; nothing is served). If the cited text had copies in the file and one copy was edited, the answer is STALE.
 
-Files are only read inside the repo: symlinks that leave it, `..`, `.git` and anything that is not a regular file are refused. `fetch` also refuses files that git ignores, such as `.env`, since the index never lists them.
+Files are only read inside the repo: symlinks that leave it, `..`, `.git` and anything that is not a regular file are refused. `fetch` also refuses files that git ignores, such as `.env`, since the index never lists them. If there is a repository but git gives no answer (it belongs to another user, or git is not installed), files whose names look like secrets are refused and every answer carries a warning.
 
 What the caller lookup does not see: calls made by a name in a string, through reflection or from templates and other files that are not code; Ruby calls without brackets are listed as uses without a call. It matches names, not types: calls of another function with the same name are listed too, and `readCloses` and `read_closes` count as one name.
 

@@ -1,0 +1,8 @@
+bundle on one line, name used throughout   build/question ms: 25 KB 25/41, 100 KB 39/63, 380 KB 67/136
+one long line, name once                   build/question ms: 25 KB 21/47, 100 KB 41/67, 380 KB 69/82
+one line of dotted names                   build/question ms: 25 KB 22/38, 100 KB 30/50, 380 KB 68/97
+C, one line of words before each use       build/question ms: 25 KB 18/48, 100 KB 29/45, 380 KB 52/77
+100s of nested functions                   build/question ms: 25 KB 37/52, 100 KB 77/47, 380 KB 207/49
+many short functions                       build/question ms: 25 KB 32/77, 100 KB 75/125, 380 KB 224/360
+many functions, a bracket missing          build/question ms: 25 KB 38/97, 100 KB 77/139, 380 KB 190/358
+Python, deep nesting                       build/question ms: 25 KB 23/37, 100 KB 69/52, 380 KB 105/43

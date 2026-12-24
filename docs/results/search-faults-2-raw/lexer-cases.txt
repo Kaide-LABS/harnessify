@@ -1,0 +1,10 @@
+BAD js: regex at start after }: hidden 1 of 1, leaked 1
+BAD js: one quote in JSX text, call on the same line: hidden 1 of 2, leaked 0
+BAD js: backtick in JSX text: hidden 1 of 2, leaked 1
+BAD js: /* in JSX text: hidden 2 of 3, leaked 0
+BAD js: // in JSX text: hidden 2 of 2, leaked 0
+BAD js: JSX multi-line attribute string: hidden 0 of 1, leaked 2
+BAD js: unclosed template, a good one after: hidden 1 of 3, leaked 1
+BAD rs: unclosed string, then good strings after: hidden 1 of 2, leaked 1
+BAD rb: %w %q %Q literals: hidden 0 of 1, leaked 2
+9 of 116 cases wrong

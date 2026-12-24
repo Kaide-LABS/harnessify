@@ -2,13 +2,15 @@
 
 Branch `fix/search-faults`, made from `main` at `c1e1351`. Findings are those of `docs/results/PHASE1A_FINAL_REVIEW.md` on branch `review/index-v2-quality`. No model or paid service was called, no dependency was added, and the sealed question file was not opened. Raw output: `docs/results/search-faults-raw/`.
 
+> **Corrected after the second review** (`SEARCH_FAULTS_REVIEW.md` on branch `review/search-faults`). Five claims below were too strong; each is marked "Corrected". What was done about them is in `SEARCH_FAULTS_FIXES_2.md`.
+
 ## Summary
 
-- **Every finding reproduced on the old code, and every one is fixed**, including suspected finding 8, which turned out to be real.
-- **Caller lists are now nearly complete and say what they leave out.** On caddy the lookup returns 99.1 percent of call sites (before: 80.2). In the check on four repositories it never said "no call" when there was one (before: 20 times).
+- **Every finding reproduced on the old code**, including suspected finding 8, which turned out to be real. **Corrected: not every one was fixed.** Findings 2 (strings that hide code) and 4 (definitions cut short) were still open for PHP and Ruby, and in rare cases for other languages, and the new scanner could run without end on a hostile file.
+- **Caller lists are now nearly complete and say what they leave out.** On caddy the lookup returns 99.1 percent of call sites (before: 80.2). In the check on four repositories it never said "no call" when there was one (before: 20 times). Corrected: those four hold Go, Python and JavaScript. On 16 repositories in 11 languages the review found 8 names of 4,560 where it did.
 - **Most of the untraced losses on caddy had one cause:** the search kept only the first 60 ranges and dropped the rest without a word.
 - **Plain questions are no longer hijacked:** 0 of the reviewer's 20, before 9.
-- **"What does X do" returns the whole definition.** No Python function or class in django or mizan is cut short any more (before: 5,397).
+- **"What does X do" returns the whole definition.** No Python function or class in django or mizan is cut short any more (before: 5,397). Corrected: whole definitions were checked for Python and Go only. In Ruby many methods were still cut short (2,782 of 45,450 on rails), and a few in PHP, TypeScript and C#, without the word CUT.
 - **The verdict is gone.** A pack lists the words that occur nowhere and draws no conclusion.
 - **The cost:** the practice set loses the one range you accepted (60.9 to 58.7 percent recall), and builds take 7 to 37 percent longer. All speed marks still pass.
 - **This does not make the search pass its marks.** Practice precision is 22.0 and dev recall 52.6, both under the marks, as before. Questions in plain words are as hard as they were.
@@ -20,9 +22,9 @@ All tests are in `src/faults.test.ts`, named after the finding, unless another f
 | finding | status | what changed | tests |
 |---|---|---|---|
 | 1. Plain questions taken for "what calls X?" | fixed | The rule shaped by one practice question is removed. The wording must clearly ask for callers, with a code name in the right place. A plain word counts only after "calls" or "invokes", and only if it is a symbol. An acronym such as "JSON" is not the function `json`. | 3 tests, and `ranking.test.ts` "which questions ask for callers" |
-| 2. Strings that hide code, and Python `//` | fixed | A new scanner, `src/lexer.ts`, knows strings, comments, doc strings and code inside strings. It covers JavaScript/TypeScript, Python, Go, Rust, Java, C/C++, C#, PHP, Ruby, Kotlin/Scala and Swift. | 12 tests by language, and 19 in `lexer.test.ts` |
+| 2. Strings that hide code, and Python `//` | fixed, except in PHP and Ruby, and a rare case in Rust (corrected) | A new scanner, `src/lexer.ts`, knows strings, comments, doc strings and code inside strings. It covers JavaScript/TypeScript, Python, Go, Rust, Java, C/C++, C#, PHP, Ruby, Kotlin/Scala and Swift. | 12 tests by language, and 19 in `lexer.test.ts` |
 | 3. Caller lists that are incomplete | fixed | Counts of found and shown calls, always. No limit of 60 or 400. Tests no longer hide the code. New forms: `parse<T>(x)`, `cached?.(x)`, `Pick[int](x)`, decorators, JSX, and a one-word function passed as a value. | 8 tests |
-| 4. Definitions cut short | fixed | The end is found by brackets, with strings and comments left out. A definition that does not fit is shown from its start, marked CUT, with its other members and their lines. | 12 tests |
+| 4. Definitions cut short | fixed for Python and Go, mostly for the others (corrected) | The end is found by brackets, with strings and comments left out. A definition that does not fit is shown from its start, marked CUT, with its other members and their lines. | 12 tests |
 | 5. Index path through a symlink | fixed | Refused before anything is opened or written. This also covers `index.db-wal`, `-shm`, `-journal` and `.hfy/.gitignore`. | 2 tests |
 | 6. "NO STRONG MATCH" and "match: ok" | removed | See "The new pack text" below. The scorer prints "removed" and says that this is not a pass. | 2 tests, and `hfy.test.ts` "pack: nothing relevant" |
 | 7a. `fetch` hangs on a named pipe | fixed | Only regular files are read, and opening never waits. | 1 test |
@@ -30,7 +32,7 @@ All tests are in `src/faults.test.ts`, named after the finding, unless another f
 | 7c. `server.ts` read as the name `ts` | fixed | Also "read/write". `res.json` is still a method unless such a file exists. | 1 test |
 | 7d. Bench scripts with a fixed folder | fixed | `--work DIR`, or a new temporary folder. | 1 test |
 | 7e. Missing note in section (g) | fixed | Added to `PHASE1A_QUALITY.md`. | none, text only |
-| 7f. `fetch` of files that git ignores | refused | Also through a symlink and by evidence id. Tracked files are still served. | 1 test, and the guard |
+| 7f. `fetch` of files that git ignores | refused, but only where git answers (corrected) | Also through a symlink and by evidence id. Tracked files are still served. | 1 test, and the guard |
 | 8. Several reads without a transaction | reproduced, fixed | An update in the middle of a search made hits disappear. Each search now uses one read transaction, which costs two short statements. | 1 test |
 
 ### The new pack text
@@ -133,5 +135,7 @@ Same machine (4 cores), one after the other. Five builds each, one for vscode.
 - **An index path given with `--db` must have no symlink anywhere in it.** On macOS that refuses paths under `/tmp`; the message says to give the real path. How you reach the repository folder itself is not checked, so a repository opened through a symlink still works.
 - **Noticed, not changed:** a repository could ship a real, forged `.hfy/index.db`. The text shown would still be the live text, but the ranking could be steered. This was not in the review.
 - **The gap named in the first report stays:** if cited text is edited and its old text is pasted lower in the same file, `fetch` answers MOVED.
+
+- **Evidence ids from before the move to the new index are lost** (added after the review). `fetch` says that no pack has them.
 
 The index format changed (version 8), so existing indexes are rebuilt once, on the next update.

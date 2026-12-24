@@ -1,0 +1,20 @@
+plain JavaScript                     60 B: 1 ms, 90 B: 2 ms, 10 KB: 6 ms, 100 KB: 30 ms, 390 KB: 61 ms
+one long line                        60 B: 2 ms, 90 B: 2 ms, 10 KB: 7 ms, 100 KB: 37 ms, 390 KB: 88 ms
+/* never closed                      60 B: 1 ms, 90 B: 1 ms, 10 KB: 4 ms, 100 KB: 10 ms, 390 KB: 14 ms
+nested /* never closed (Rust)        60 B: 1 ms, 90 B: 1 ms, 10 KB: 4 ms, 100 KB: 15 ms, 390 KB: 49 ms
+one unclosed backtick, holes         60 B: 1 ms, 90 B: 1 ms, 10 KB: 3 ms, 100 KB: 6 ms, 390 KB: 14 ms
+nested open templates `${            60 B: 1 ms, 90 B: 3 ms, 10 KB: 24 ms, 100 KB: 116 ms, 390 KB: 468 ms
+unclosed holes ${ in one template    60 B: 2 ms, 90 B: 2 ms, 10 KB: 5 ms, 100 KB: 26 ms, 390 KB: 77 ms
+unclosed holes (Kotlin)              60 B: 1 ms, 90 B: 1 ms, 10 KB: 6 ms, 100 KB: 27 ms, 390 KB: 81 ms
+f-string with open braces            60 B: 1 ms, 90 B: 2 ms, 10 KB: 11 ms, 100 KB: 36 ms, 390 KB: 103 ms
+quotes and { in f-strings            60 B: 2 ms, 90 B: 5 ms, 10 KB: 30 ms, 100 KB: 121 ms, 390 KB: 464 ms
+C# holes                             60 B: 3 ms, 90 B: 3 ms, 10 KB: 32 ms, 100 KB: 140 ms, 390 KB: 435 ms
+Ruby heredocs never closed           60 B: 1 ms, 90 B: 1 ms, 10 KB: 6 ms, 100 KB: 14 ms, 390 KB: 23 ms
+Ruby =begin never closed             60 B: 1 ms, 90 B: 1 ms, 10 KB: 3 ms, 100 KB: 8 ms, 390 KB: 18 ms
+comments before a slash              60 B: 1 ms, 90 B: 1 ms, 10 KB: 8 ms, 100 KB: 29 ms, 390 KB: 77 ms
+backslashes                          60 B: 1 ms, 90 B: 2 ms, 10 KB: 1 ms, 100 KB: 1 ms, 390 KB: 2 ms
+Rust quotes                          60 B: 1 ms, 90 B: 1 ms, 10 KB: 11 ms, 100 KB: 31 ms, 390 KB: 133 ms
+C raw strings never closed           60 B: 2 ms, 90 B: 2 ms, 10 KB: 10 ms, 100 KB: 46 ms, 390 KB: 138 ms
+PHP tags                             60 B: 2 ms, 90 B: 2 ms, 10 KB: 5 ms, 100 KB: 25 ms, 390 KB: 67 ms
+regex slashes                        60 B: 1 ms, 90 B: 1 ms, 10 KB: 6 ms, 100 KB: 14 ms, 390 KB: 44 ms
+regex slashes 2                      60 B: 1 ms, 90 B: 1 ms, 10 KB: 4 ms, 100 KB: 11 ms, 390 KB: 29 ms

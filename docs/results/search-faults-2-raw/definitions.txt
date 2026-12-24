@@ -1,0 +1,8 @@
+run_job (true 2-8): a.rb:2-8  | definitions of run_job: 1 found, shown 0 CUT notes
+TopBox (true 1-9): b.ts:1-9  | definitions of TopBox: 1 found, shown 0 CUT notes
+meetLine (true 1-8): c.ts:1-8  | definitions of meetLine: 1 found, shown 0 CUT notes
+DefBinder (true 3-10): d.cs:3-10  | definitions of DefBinder: 1 found, shown 0 CUT notes
+first_one (true 2-4): e.php:2-4  | definitions of first_one: 1 found, shown 0 CUT notes
+Pick (true 3-7): f.go:3-7  |  0 CUT notes
+many (true 1-5): g.py:1-5  |  0 CUT notes
+next_one (true 7-10): h.c:7-10  | definitions of next_one: 1 found, shown 0 CUT notes

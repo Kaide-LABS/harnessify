@@ -1,0 +1,11 @@
+PHP, "?>" in a string above: calls of target_fn: 1 found, shown | 1
+PHP, "?>" in a regular expression: calls of target_fn: 1 found, shown | 1
+C, a line "ok && target_fn(n)": calls of target_fn: 1 found, shown | 1
+C, a line "n * target_fn(n)": calls of target_fn: 1 found, shown | 1
+C#, a line "? target_fn(1)": calls of target_fn: 1 found, shown | 1
+C#, a line "? target_fn(1)", no class: calls of target_fn: 1 found, shown | 1
+Java, a line ": target_fn(1)": calls of target_fn: 1 found, shown | 1
+Rust, two b'"': calls of target_fn: 1 found, shown | 1
+Ruby, ?' and a later quote: calls of target_fn: 1 found, shown | 1
+JavaScript, a regular expression after if (...): calls of target_fn: 1 found, shown | 1
+JSX, a back quote in text: calls of target_fn: no certain call, but 1 other place with "target_fn(" not counted as a call, check before y | 2

@@ -1,0 +1,26 @@
+old names 4560 sites 35467 found 35185 99.20 extra 3055 no call though one 8
+  C# 4954 4943 99.78 listed 0 silent 11
+  C/C++ 927 925 99.78 listed 0 silent 2
+  Go 2057 2057 100.00 listed 0 silent 0
+  Java 2119 2106 99.39 listed 0 silent 13
+  JavaScript/TypeScript 4598 4551 98.98 listed 0 silent 47
+  Kotlin 4653 4646 99.85 listed 0 silent 7
+  PHP 3709 3662 98.73 listed 0 silent 47
+  Python 2534 2534 100.00 listed 0 silent 0
+  Ruby 1082 1069 98.80 listed 0 silent 13
+  Rust 5211 5133 98.50 listed 0 silent 78
+  Swift 1817 1817 100.00 listed 0 silent 0
+  all {"sites":33661,"found":33443,"listed":0} 99.35 asked 4563 note chars 140 false none text 5 laravel:ComponentTagCompiler (src/Illuminate/View/Compilers/BladeCompiler.php:466); newtonsoft:CreateTraceJsonReader (Src/Newtonsoft.Json/JsonSerializer.cs:824); rails:Else (activerecord/lib/active_record/connection_adapters/abstract_adapter.rb:132); tokio:with (examples/tinyhttp.rs:262); wordpress:startTLS (wp-includes/PHPMailer/PHPMailer.php:2475)
+new names 4560 sites 33244 found 33090 99.54 extra 1820 no call though one 1
+  C# 4954 4950 99.92 listed 4 silent 0
+  C/C++ 927 927 100.00 listed 0 silent 0
+  Go 2057 2057 100.00 listed 0 silent 0
+  Java 2119 2106 99.39 listed 13 silent 0
+  JavaScript/TypeScript 4598 4551 98.98 listed 47 silent 0
+  Kotlin 4653 4646 99.85 listed 7 silent 0
+  PHP 3709 3709 100.00 listed 0 silent 0
+  Python 2534 2534 100.00 listed 0 silent 0
+  Ruby 1082 1078 99.63 listed 3 silent 1
+  Rust 5211 5133 98.50 listed 0 silent 78
+  Swift 1817 1817 100.00 listed 0 silent 0
+  all {"sites":33661,"found":33508,"listed":74} 99.55 asked 4563 note chars 158 false none text 0 

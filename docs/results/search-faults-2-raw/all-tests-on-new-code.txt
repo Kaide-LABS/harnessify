@@ -1,0 +1,163 @@
+ok 1 - scorer: file recall@k counts k hits, not k distinct files
+ok 2 - scorer: a range is found at half its lines, over several pack ranges
+ok 3 - scorer: precision counts lines within 10 lines of a required range, and no line twice
+ok 4 - scorer: ranked hits fill the budget and never exceed it
+ok 5 - finding 1: control flow does not start a symbol, a function stays whole
+ok 6 - finding 3: fetch refuses paths outside the repo, absolute paths, .git and symlinks that leave
+ok 7 - finding 3: the index does not follow symlinks out of the repo, and a pack does not read through one made later
+ok 8 - finding 3: a tracked directory replaced by a symlink to outside is not read
+ok 9 - finding 4: a pack waits while another process writes, instead of failing with 'database is locked'
+ok 10 - finding 4: two processes updating the same change at once leave one set of rows
+ok 11 - finding 5: editing the cited one of two identical functions is STALE, not MOVED to the other
+ok 12 - finding 6: a file that turns binary (or UTF-16) loses its old rows
+ok 13 - finding 11: the whole opening section is indexed, also past line 40
+ok 14 - finding 12: an evidence id names the same evidence whichever pack came last; a bare position is refused
+ok 15 - finding 13: the rendered pack, gutters and headings included, stays within the budget
+ok 16 - finding 15: tie order does not depend on the edit history
+ok 17 - finding 16: a same-size edit with a restored mtime is seen
+ok 18 - finding 16: text far into a long chunk is indexed
+ok 19 - finding 16: a folder ignored by a parent repo is still indexed
+ok 20 - finding 16: the index folder does not show in git status
+ok 21 - finding 16: a rename plus a copy is one rename and one new file, never a negative count
+ok 22 - finding 16: bytes that are not UTF-8 are kept, not replaced
+ok 23 - finding 16: words outside ASCII are searchable
+ok 24 - finding 16: the CLI keeps the query after --no-update and rejects a budget that is not a number
+ok 25 - finding 16: an unreadable file is skipped, the rest of the update goes on
+ok 26 - finding 16: a match on one line longer than the budget is named, not silently dropped
+ok 27 - finding 1: a plain question with 'used', 'uses' or 'runs' is searched, though one of its words is a symbol
+ok 28 - finding 1: a question that mentions a call without asking for callers is searched
+ok 29 - finding 1: an acronym in a question is not the function of that name
+ok 30 - finding 2: calls are told from strings and comments: JavaScript, a path in quotes
+ok 31 - finding 2: calls are told from strings and comments: TypeScript, a template
+ok 32 - finding 2: calls are told from strings and comments: JavaScript, a regular expression
+ok 33 - finding 2: calls are told from strings and comments: Go, a MIME pattern
+ok 34 - finding 2: calls are told from strings and comments: Python, // at the start of a line, and a doc string
+ok 35 - finding 2: calls are told from strings and comments: Rust, a nested comment and a raw string
+ok 36 - finding 2: calls are told from strings and comments: Java, a text block
+ok 37 - finding 2: calls are told from strings and comments: C, a string with /*
+ok 38 - finding 2: calls are told from strings and comments: C\#, a verbatim string
+ok 39 - finding 2: calls are told from strings and comments: PHP, a here-document
+ok 40 - finding 2: calls are told from strings and comments: Ruby, =begin and code in a string
+ok 41 - finding 2: calls are told from strings and comments: Kotlin, code in a string
+ok 42 - finding 3: a cut caller list says how many calls were found and how many are shown
+ok 43 - finding 3: the search itself drops no caller (it kept 60)
+ok 44 - finding 3: 450 calls in tests do not hide the one in the code; with none in the code, the tests are named
+ok 45 - finding 3: generic, optional and decorator calls, and a one-word function passed as a value
+ok 46 - finding 3: a call is found on a line where a variable of the same name comes first
+ok 47 - finding 3: calls inside a function of the same name are counted, not dropped without a word
+ok 48 - finding 3: a call with a function as its last argument is not taken for a definition
+ok 49 - finding 3: when not everything was searched, the answer says so and does not say 'no call'
+ok 50 - finding 4: the end of a definition: Python, text at the left margin in a string
+ok 51 - finding 4: the end of a definition: Python, a comment at the left margin
+ok 52 - finding 4: the end of a definition: Python, brackets closed at the left margin
+ok 53 - finding 4: the end of a definition: JavaScript, a template
+ok 54 - finding 4: the end of a definition: Go, a label
+ok 55 - finding 4: the end of a definition: Go, a raw string
+ok 56 - finding 4: the end of a definition: C++, access labels
+ok 57 - finding 4: the end of a definition: Rust, a where clause
+ok 58 - finding 4: 'what does X do' gives the whole class
+ok 59 - finding 4: a class that does not fit is shown from its start, with the other members and their lines, and is said to be cut
+ok 60 - finding 4: a long function does not stop at the function inside it
+ok 61 - finding 4: of many definitions of one name, the pack says how many are not shown
+ok 62 - finding 5: an index path that is a symlink, or passes through one, is refused and nothing is written
+ok 63 - finding 5: .hfy/.gitignore is not written through a symlink; a repository opened through a symlink works
+ok 64 - finding 6: a pack states which words occur nowhere and draws no conclusion
+ok 65 - finding 7: fetch of a named pipe is refused at once
+ok 66 - finding 7: a deleted file with an identical copy is not called renamed; a renamed one is
+ok 67 - finding 7: a file name in a question is not read as a symbol
+ok 68 - finding 7: fetch refuses what git ignores, also through a symlink and by evidence id; tracked files are served
+ok 69 - guard for finding 7 (passes on the old code too): files are still served where git does not decide what is indexed
+ok 70 - finding 7: no script in bench/ has a fixed folder, and the build script runs without one
+ok 71 - finding 6: the scorer runs and reports the not-found measure as removed
+ok 72 - finding 8: an update by another process in the middle of a search does not change what the search sees
+ok 73 - blocker 1: every hostile file is scanned in time that grows with its size
+ok 74 - blocker 1: the 121 bytes of the review do not stop index and pack, and the rest is still searched
+ok 75 - blocker 1: a file beyond the limit is plain text, its calls are still found, and the answer says so
+ok 76 - blocker 1: a definition in a file beyond the limit is not called complete
+ok 77 - blocker 2: a call is found: PHP, '?>' in a string
+ok 78 - blocker 2: a call is found: PHP, '?>' in a regular expression
+ok 79 - blocker 2: a call is found: PHP, '?>' in a block comment
+ok 80 - blocker 2: a call is found: PHP, '?>' in a here-document
+ok 81 - blocker 2: a call is found: PHP, code in a here-document
+ok 82 - blocker 2: a call is found: Rust, b'"'
+ok 83 - blocker 2: a call is found: Ruby, ?'
+ok 84 - blocker 2: a call is found: Ruby, a quote in %w[]
+ok 85 - blocker 2: a call is found: Ruby, a quote in a regular expression with code
+ok 86 - blocker 2: a call is found: Ruby, a regular expression as an argument without brackets
+ok 87 - blocker 2: a call is found: Ruby, a call beside a here-document
+ok 88 - blocker 2: a call is found: JavaScript, a regular expression after if (...)
+ok 89 - blocker 2: PHP code ends at '?>', also in a line comment, and starts again at the next tag
+ok 90 - blocker 2: where the scanner still misreads a file, the place is listed and 'none found' is not said
+ok 91 - blocker 2: in every language, 'name(' in a comment or a string is listed with what it is
+ok 92 - blocker 2: a place beside the definition on the same line is listed too
+ok 93 - blocker 2: comments and strings do not drown the calls
+ok 94 - guard for blocker 2 (passes on the old code too): 'none found' is still said where no other place holds 'name('
+ok 95 - finding 3: a call in an expression is not a declaration (c, 1)
+ok 96 - finding 3: a call in an expression is not a declaration (c, 2)
+ok 97 - finding 3: a call in an expression is not a declaration (c, 3)
+ok 98 - finding 3: a call in an expression is not a declaration (cpp, 4)
+ok 99 - finding 3: a call in an expression is not a declaration (cs, 5)
+ok 100 - finding 3: a call in an expression is not a declaration (java, 6)
+ok 101 - finding 3: a call in an expression is not a declaration (java, 7)
+ok 102 - finding 3: a prototype is not counted as a call, and is listed as what it looks like
+ok 103 - finding 3: a generic method of an interface is a declaration
+ok 104 - a variable of an object in Ruby is not a decorator, and a call of a name that is also a keyword is not said to be missing
+ok 105 - finding 4: the end of a definition: Ruby, rescue and ensure
+ok 106 - finding 4: the end of a definition: Ruby, a hash and a block in the method
+ok 107 - finding 4: the end of a definition: Ruby, a here-document that begins with code at the margin
+ok 108 - finding 4: the end of a definition: TypeScript, a class with type arguments over several lines
+ok 109 - finding 4: the end of a definition: TypeScript, a function with type parameters over several lines
+ok 110 - finding 4: the end of a definition: C\#, \#pragma among the base classes
+ok 111 - finding 4: the end of a definition: PHP, '?>' in a string
+ok 112 - finding 4: a definition whose end is a guess is said to be uncertain; one that is certain is not
+ok 113 - finding 4: functions inside functions, thousands of levels deep, do not make the index slow
+ok 114 - finding 6: lines of a thousand spaces after a word do not make the index slow
+ok 115 - finding 5: if there is a repository but git gives no answer, secrets are refused and the answer warns
+ok 116 - finding 7: an index path that passes through a symlink outside the repository works, as on macOS
+ok 117 - finding 6: a question about a name that fills one very long line is answered quickly
+ok 118 - finding 9: 'calls the view' speaks of a thing, 'calls view' and 'calls the view function' name one
+ok 119 - the git folder is off limits in any spelling (suspected in the review for macOS)
+ok 120 - tokenizer splits identifiers into stemmed sub-words
+ok 121 - chunker attaches the doc comment above a symbol to its chunk
+ok 122 - index: symbol lookup and BM25 find the right chunk, top-k is bounded
+ok 123 - update touches only changed files: unchanged files keep their row ids
+ok 124 - update: same content with a new mtime is not re-indexed; delete and rename are handled
+ok 125 - pack: exact live lines, sorted by path then line, within budget
+ok 126 - pack: nothing relevant names the words that occur nowhere, as they were written, and gives no verdict
+ok 127 - guard: instruction-like line is replaced in place and marked in the pack
+ok 128 - fetch: OK, unchanged-elsewhere is not stale, moved text is relocated, changed text is STALE and never served
+ok 129 - fetch: rename of an unchanged file is followed; path:range reads live lines
+ok 130 - lexer: JavaScript: a path with /* in a string
+ok 131 - lexer: JavaScript: templates with code inside, also nested
+ok 132 - lexer: JavaScript: a regular expression with quotes and /*
+ok 133 - lexer: JavaScript: escapes and a line that ends in a backslash
+ok 134 - lexer: TypeScript: apostrophes and links in the text of an element
+ok 135 - lexer: TypeScript: a string that is never closed hides nothing
+ok 136 - lexer: Python: doc strings, comments, and //
+ok 137 - lexer: Python: triple quotes inside a call, a \# and a quote in strings
+ok 138 - lexer: Python: code in an f-string, raw and byte strings
+ok 139 - lexer: Go: a MIME pattern, raw strings, runes
+ok 140 - lexer: Rust: lifetimes, raw strings, nested comments
+ok 141 - lexer: Java: text blocks and characters
+ok 142 - lexer: Kotlin: code in a string
+ok 143 - lexer: Swift: code in a string
+ok 144 - lexer: C\#: verbatim and interpolated strings
+ok 145 - lexer: C++: raw strings and digit separators
+ok 146 - lexer: PHP: page text, code in a string, here-documents
+ok 147 - lexer: Ruby: code in a string, =begin, here-documents
+ok 148 - lexer: which lines begin inside a string or comment
+ok 149 - stemmer: forms of one word share a term
+ok 150 - references: calls and compound names, one key per name, not the own definition
+ok 151 - which questions ask for callers
+ok 152 - callers: the lines around each call and nothing else; not comments, imports, tests or a method of the language
+ok 153 - callers of a library function that is not defined in the repo
+ok 154 - a name that is defined but never called, or not there at all, is said to be so
+ok 155 - name: the whole definition and nothing else, also when it is longer than one chunk
+ok 156 - behaviour: what a matching function calls is brought along
+ok 157 - stop rule: weak hits are left out though the budget has room; fill takes them
+ok 158 - common words are searched on a small repo
+ok 159 - chunker: code after a function is not part of it; nested functions stay inside; long functions are cut without overlap
+ok 160 - chunker: functions assigned to properties and passed by name are symbols, with their doc comment
+# tests 160
+# pass 160
+# fail 0
