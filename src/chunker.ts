@@ -1,0 +1,222 @@
+// Reused from KStack src/code-index/chunker.ts (regex symbol chunker).
+// Chunking: split a source file into retrievable pieces, by SYMBOL (function / class / method / type / heading)
+// where the language is recognised, else into overlapping line windows. Heuristic, regex-based and dependency-free
+// by design (no tree-sitter): it errs on the side of a few more, smaller chunks rather than missing a boundary.
+
+/** One retrievable piece of a file. Line numbers are 1-based and inclusive. */
+export interface Chunk {
+  readonly path: string;
+  readonly startLine: number;
+  readonly endLine: number;
+  /** The symbol (function/class/heading) this chunk starts at, or `null` for preamble / plain windows. */
+  readonly symbol: string | null;
+  readonly kind: "symbol" | "preamble" | "window";
+  /** The symbol this one is nested in (the class of a method), found by indentation, or absent. */
+  readonly parent?: string | undefined;
+  /** Last line of the whole symbol, when this chunk is only its first piece. */
+  readonly symbolEnd?: number;
+  /** Functions defined inside this one (1-based lines). */
+  readonly inner?: readonly { readonly symbol: string; readonly line: number }[];
+  readonly text: string;
+}
+
+/** Longest chunk, in lines, before it is split into windows. */
+export const MAX_CHUNK_LINES = 80;
+const PIECE_MIN = 15;
+const PIECE_MAX = 45;
+const WINDOW_LINES = 60;
+const WINDOW_OVERLAP = 10;
+
+/** Words that can stand before "(...) {" without being a method name. */
+const NOT_A_METHOD = new Set(["if", "for", "while", "switch", "catch", "with", "do", "else", "try", "finally", "return", "function", "await", "new", "super", "typeof", "void", "yield", "throw", "case", "in", "of"]);
+const method = (name: string | null): string | null => (name !== null && NOT_A_METHOD.has(name) ? null : name);
+
+type SymbolFinder = (line: string) => string | null;
+
+const first = (m: RegExpMatchArray | null, ...groups: number[]): string | null => {
+  if (m === null) return null;
+  for (const g of groups) if (m[g] !== undefined && m[g] !== "") return m[g];
+  return null;
+};
+
+const FINDERS: Readonly<Record<string, SymbolFinder>> = {
+  js: (l) =>
+    first(l.match(/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\*?\s+(\w+)/), 1) ??
+    first(l.match(/^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+)/), 1) ??
+    first(l.match(/^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum|namespace)\s+(\w+)/), 1) ??
+    first(l.match(/^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]+)?=>/), 1) ??
+    first(l.match(/^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?function/), 1) ??
+    first(l.match(/^\s*(?:[\w$]+\.)+([\w$]+)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)/), 1) ??
+    first(l.match(/^\s*[\w$.]+\(.*[,(]\s*(?:async\s+)?function\*?\s+(\w+)\s*\([^)]*\)\s*\{\s*$/), 1) ??
+    first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly)\s+)+(\w+)\s*(?:<[^>]*>)?\(\s*$/), 1) ??
+    method(first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly|get|set)\s+)*(\w+)\s*\([^)]*\)\s*(?::\s*[^{;]+)?\{\s*$/), 1)),
+  py: (l) => first(l.match(/^\s*(?:async\s+)?def\s+(\w+)/), 1) ?? first(l.match(/^\s*class\s+(\w+)/), 1),
+  go: (l) => first(l.match(/^func\s+(?:\([^)]*\)\s*)?(\w+)/), 1) ?? first(l.match(/^type\s+(\w+)\s+(?:struct|interface)/), 1),
+  rust: (l) => first(l.match(/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)/), 1) ?? first(l.match(/^\s*(?:pub\s+)?(?:struct|enum|trait|impl)\s+(\w+)/), 1),
+  generic: (l) =>
+    first(l.match(/^\s*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async|suspend)\s+)*(?:class|interface|struct|enum|object|trait)\s+(\w+)/), 1) ??
+    first(l.match(/^\s*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async)\s+)+[\w<>\[\],.?\s]+?\s+(\w+)\s*\([^)]*\)\s*(?:throws\s+[\w., ]+)?\s*\{?\s*$/), 1) ??
+    first(l.match(/^\s*(?:def|fun|func|function|sub)\s+(\w+)/), 1),
+  md: (l) => first(l.match(/^#{1,3}\s+(.+?)\s*#*\s*$/), 1),
+};
+
+const EXT_TO_FINDER: Readonly<Record<string, string>> = {
+  ts: "js", tsx: "js", js: "js", jsx: "js", mjs: "js", cjs: "js", mts: "js", cts: "js",
+  py: "py", go: "go", rs: "rust",
+  java: "generic", kt: "generic", kts: "generic", cs: "generic", swift: "generic", php: "generic", rb: "generic", scala: "generic", c: "generic", h: "generic", cpp: "generic", hpp: "generic", cc: "generic",
+  md: "md", markdown: "md", mdx: "md",
+};
+
+/** File extensions worth indexing. */
+export const INDEXED_EXTENSIONS: ReadonlySet<string> = new Set([...Object.keys(EXT_TO_FINDER), "json", "yaml", "yml", "toml", "sql", "sh", "css", "scss", "html", "txt", "xml"]);
+
+/** The extension of `path`, lowercase, without the dot ("" if none). */
+export function extensionOf(path: string): string {
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  const dot = base.lastIndexOf(".");
+  return dot <= 0 ? "" : base.slice(dot + 1).toLowerCase();
+}
+
+function windows(path: string, lines: readonly string[], startLine: number, symbol: string | null, kind: Chunk["kind"]): Chunk[] {
+  const out: Chunk[] = [];
+  for (let i = 0; i < lines.length; i += WINDOW_LINES - WINDOW_OVERLAP) {
+    const slice = lines.slice(i, i + WINDOW_LINES);
+    if (slice.join("").trim() === "") continue;
+    out.push({ path, startLine: startLine + i, endLine: startLine + i + slice.length - 1, symbol, kind: kind === "symbol" && i > 0 ? "window" : kind, text: slice.join("\n") });
+    if (i + WINDOW_LINES >= lines.length) break;
+  }
+  return out;
+}
+
+/** Is this a language whose functions and classes are recognised (so: code, not prose or data)? */
+export const isCodeFile = (path: string): boolean => (EXT_TO_FINDER[extensionOf(path)] ?? "md") !== "md";
+
+/**
+ * Cuts a long symbol into consecutive pieces that do not overlap, each at the most natural place within reach: the line with the least indentation, after a
+ * blank line if there is one, and as far on as possible.
+ */
+function pieces(path: string, lines: readonly string[], startLine: number, symbol: string | null, parent: string | undefined): Chunk[] {
+  const out: Chunk[] = [];
+  let from = 0;
+  while (from < lines.length) {
+    let to = lines.length;
+    if (lines.length - from > PIECE_MAX) {
+      let best = Infinity;
+      for (let i = from + PIECE_MIN; i <= from + PIECE_MAX && i < lines.length; i++) {
+        const l = lines[i] as string;
+        if (l.trim() === "" || /^\s*[)\]}]/.test(l)) continue;
+        const cost = (/^\s*/.exec(l.replace(/\t/g, "    ")) as RegExpExecArray)[0].length - ((lines[i - 1] as string).trim() === "" ? 2 : 0);
+        if (cost <= best) (best = cost), (to = i);
+      }
+      if (to === lines.length) to = from + PIECE_MAX;
+    }
+    let end = to;
+    while (end > from + 1 && (lines[end - 1] as string).trim() === "") end--;
+    out.push({ path, startLine: startLine + from, endLine: startLine + end - 1, symbol, kind: from === 0 ? "symbol" : "window", text: lines.slice(from, end).join("\n"), parent, ...(from === 0 ? { symbolEnd: startLine + lines.length - 1 } : {}) });
+    from = to;
+  }
+  return out;
+}
+
+interface Start { line: number; def: number; symbol: string; parent?: string; inner?: { symbol: string; line: number }[] }
+/** Definitions that hold other definitions. Their members are chunks of their own. */
+const CONTAINER = /\b(?:class|interface|struct|enum|trait|impl|namespace|object|module)\b/;
+
+const LEADING = /^\s*(?:\/\/|\/\*|\*|#(?!#{0,3}\s)|@\w|"""|\/\/\/|--)/;
+
+/** HFY change: doc comments and decorators directly above a symbol belong to that symbol, so a chunk starts at them, not at the definition line (the labelled ranges include them). */
+function attachLeadingComments(lines: readonly string[], starts: { line: number; symbol: string }[], finderName: string): void {
+  if (finderName === "md") return;
+  for (let i = 0; i < starts.length; i++) {
+    const s = starts[i] as { line: number; symbol: string };
+    const floor = i === 0 ? 0 : (starts[i - 1] as { line: number }).line + 1;
+    let l = s.line;
+    if (l - 1 > floor && (lines[l - 1] as string).trim() === "" && /\*\/\s*$/.test(lines[l - 2] as string)) l -= 1; // "*/", one blank line, definition
+    while (l > floor && s.line - l < MAX_CHUNK_LINES && LEADING.test(lines[l - 1] as string)) l -= 1;
+    s.line = l;
+  }
+}
+
+/** Chunks `content` (the file at repo-relative `path`). Pure. */
+export function chunkFile(path: string, content: string): Chunk[] {
+  const lines = content.split(/\r?\n/);
+  while (lines.length > 0 && (lines[lines.length - 1] as string).trim() === "") lines.pop();
+  if (lines.length === 0) return [];
+  const finderName = EXT_TO_FINDER[extensionOf(path)];
+  if (finderName === undefined) return windows(path, lines, 1, null, "window");
+  const find = FINDERS[finderName] as SymbolFinder;
+
+  // Boundaries: every line where a symbol starts. Markdown headings and code symbols alike.
+  let starts: Start[] = [];
+  const open: { indent: number; symbol: string }[] = [];
+  let inFence = false;
+  lines.forEach((l, idx) => {
+    if (finderName === "md" && /^\s*(```|~~~)/.test(l)) inFence = !inFence;
+    if (inFence) return;
+    const s = find(l);
+    if (s === null) return;
+    const indent = finderName === "md" ? (/^#+/.exec(l)?.[0].length ?? 0) : (/^\s*/.exec(l) as RegExpExecArray)[0].length;
+    while (open.length > 0 && (open[open.length - 1] as { indent: number }).indent >= indent) open.pop();
+    const parent = finderName === "go" ? /^func\s+\([^)]*?(\w+)(?:\[[^\]]*\])?\)/.exec(l)?.[1] : open[open.length - 1]?.symbol;
+    starts.push({ line: idx, def: idx, symbol: s, ...(parent !== undefined ? { parent } : {}) });
+    open.push({ indent, symbol: s });
+  });
+  if (starts.length === 0) return windows(path, lines, 1, null, "window");
+
+  // A symbol ends where its block ends, not where the next symbol starts: constants and statements after it become a chunk of their own.
+  const blockEnd = (defLine: number, limit: number): number => {
+    const width = (l: string): number => (/^\s*/.exec(l) as RegExpExecArray)[0].length;
+    const own = width(lines[defLine] as string);
+    for (let i = defLine + 1; i <= limit; i++) {
+      const l = lines[i] as string;
+      if (l.trim() === "" || width(l) > own || /^\s*[)\]{]/.test(l) || LEADING.test(l)) continue;
+      if (/^\s*(?:\}|end\b)/.test(l)) {
+        if (/[({\[]\s*$/.test(l)) continue; // "} else {", "}): T {"
+        return i;
+      }
+      return i - 1;
+    }
+    return limit;
+  };
+  // A function that fits in one chunk stays whole: functions defined inside it are listed as its inner symbols, not cut out of it.
+  const all = starts;
+  const starts2: Start[] = [];
+  let whole = -1;
+  for (const s of all) {
+    const own = starts2[starts2.length - 1];
+    if (s.line <= whole && own !== undefined) {
+      (own.inner ??= []).push({ symbol: s.symbol, line: s.line });
+      continue;
+    }
+    starts2.push(s);
+    if (finderName === "md" || CONTAINER.test(lines[s.line] as string)) continue;
+    const end = blockEnd(s.line, lines.length - 1);
+    if (end - s.line < MAX_CHUNK_LINES) whole = end;
+  }
+  starts = starts2;
+  attachLeadingComments(lines, starts, finderName);
+  const chunks: Chunk[] = [];
+  const preamble = lines.slice(0, starts[0]?.line ?? 0);
+  if (preamble.join("").trim() !== "") {
+    if (preamble.length <= MAX_CHUNK_LINES) chunks.push({ path, startLine: 1, endLine: preamble.length, symbol: null, kind: "preamble", text: preamble.join("\n") });
+    else chunks.push(...windows(path, preamble, 1, null, "preamble"));
+  }
+  starts.forEach((s, i) => {
+    const limit = (starts[i + 1]?.line ?? lines.length) - 1;
+    const end = finderName === "md" ? limit : blockEnd(s.def, limit);
+    const rest = lines.slice(end + 1, limit + 1);
+    const body = lines.slice(s.line, end + 1);
+    while (body.length > 1 && (body[body.length - 1] as string).trim() === "") body.pop();
+    if (body.length <= MAX_CHUNK_LINES) {
+      chunks.push({ path, startLine: s.line + 1, endLine: s.line + body.length, symbol: s.symbol, kind: "symbol", text: body.join("\n"), parent: s.parent, inner: (s.inner ?? []).map((x) => ({ symbol: x.symbol, line: x.line + 1 })) });
+    } else {
+      chunks.push(...pieces(path, body, s.line + 1, s.symbol, s.parent));
+    }
+    if (rest.some((l) => /[\p{L}\p{N}]/u.test(l))) {
+      const skip = rest.findIndex((l) => l.trim() !== "");
+      while ((rest[rest.length - 1] as string).trim() === "") rest.pop();
+      chunks.push(...windows(path, rest.slice(skip), end + 2 + skip, null, "window").map((c) => ({ ...c, parent: /^\s/.test(lines[s.def] as string) ? s.parent : undefined })));
+    }
+  });
+  return chunks;
+}

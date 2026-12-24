@@ -1,0 +1,29 @@
+{
+  "note": "Queries about things that are NOT in the repository (written by the Stage 1a author before any threshold was tuned; the distinctive words were checked absent with grep -ril on the snapshots). Used only for the 'no strong match' flag test in plan 3.1.",
+  "queries": [
+    { "id": "neg-osa-01", "repo": "osa", "query": "where do we handle stripe subscription billing webhooks" },
+    { "id": "neg-osa-02", "repo": "osa", "query": "how does the websocket server reconnect after the connection drops" },
+    { "id": "neg-osa-03", "repo": "osa", "query": "which function deploys the kubernetes cluster" },
+    { "id": "neg-osa-04", "repo": "osa", "query": "how are database migrations run with prisma" },
+    { "id": "neg-osa-05", "repo": "osa", "query": "where is the sprite physics game loop updated" },
+    { "id": "neg-osa-06", "repo": "osa", "query": "where do the graphql resolvers handle nested mutations" },
+    { "id": "neg-osa-07", "repo": "osa", "query": "where is the mongodb connection pool configured" },
+    { "id": "neg-osa-08", "repo": "osa", "query": "which function transcodes video with ffmpeg" },
+    { "id": "neg-osa-09", "repo": "osa", "query": "where do we send sms verification codes with twilio" },
+    { "id": "neg-osa-10", "repo": "osa", "query": "how is the elasticsearch index mapping defined" },
+    { "id": "neg-osa-11", "repo": "osa", "query": "where does the spreadsheet formula evaluator parse cell references" },
+    { "id": "neg-osa-12", "repo": "osa", "query": "where is the tensorflow model loaded for image classification" },
+    { "id": "neg-hms-01", "repo": "hms", "query": "where do we render the react dashboard sidebar" },
+    { "id": "neg-hms-02", "repo": "hms", "query": "how is the jwt session cookie validated on login" },
+    { "id": "neg-hms-03", "repo": "hms", "query": "where do we send slack alerts when a job fails" },
+    { "id": "neg-hms-04", "repo": "hms", "query": "which function trains the neural network for price prediction" },
+    { "id": "neg-hms-05", "repo": "hms", "query": "how does the docker compose file start the postgres service" },
+    { "id": "neg-hms-06", "repo": "hms", "query": "where is the cryptocurrency exchange websocket handled" },
+    { "id": "neg-hms-07", "repo": "hms", "query": "how do we resize user avatar images" },
+    { "id": "neg-hms-08", "repo": "hms", "query": "where is the email newsletter template rendered" },
+    { "id": "neg-hms-09", "repo": "hms", "query": "which module handles option greeks and implied volatility" },
+    { "id": "neg-hms-10", "repo": "hms", "query": "where is the kafka consumer for trade events" },
+    { "id": "neg-hms-11", "repo": "hms", "query": "how does the mongodb connection pool get configured" },
+    { "id": "neg-hms-12", "repo": "hms", "query": "where does the elasticsearch index mapping get defined" }
+  ]
+}

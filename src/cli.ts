@@ -1,0 +1,67 @@
+#!/usr/bin/env -S node --no-warnings
+// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats
+import { HfyIndex } from "./index.ts";
+import { buildPack } from "./pack.ts";
+import { fetchEvidence } from "./fetch.ts";
+
+const SWITCHES = new Set(["json", "no-grep", "no-update"]); // --no-grep is accepted and ignored: there is no grep channel any more;
+const VALUES = new Set(["repo", "db", "budget", "pack"]);
+const flags = new Map<string, string>();
+const words: string[] = [];
+
+function usage(problem = ""): never {
+  if (problem !== "") console.error(problem);
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats');
+  process.exit(2);
+}
+
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i] as string;
+  const name = a.slice(2);
+  if (a === "--") {
+    words.push(...argv.slice(i + 1));
+    break;
+  }
+  if (!a.startsWith("--")) words.push(a);
+  else if (SWITCHES.has(name)) flags.set(name, "");
+  else if (!VALUES.has(name)) usage(`unknown option ${a} (put -- before a query that starts with --)`);
+  else if (argv[i + 1] === undefined) usage(`${a} needs a value`);
+  else flags.set(name, argv[++i] as string);
+}
+const flag = (name: string, fallback: string): string => flags.get(name) ?? fallback;
+const has = (name: string): boolean => flags.has(name);
+const positive = (name: string, fallback: string): number => {
+  const n = Number(flag(name, fallback));
+  if (!Number.isInteger(n) || n < 1) usage(`--${name} must be a whole number above 0, not "${flag(name, fallback)}"`);
+  return n;
+};
+const cmd = words[0];
+const positional = words.slice(1);
+const repo = flag("repo", process.cwd());
+
+if (cmd === undefined) usage();
+const ix = new HfyIndex(repo, flag("db", process.env.HFY_DB ?? `${repo}/.hfy/index.db`));
+try {
+  if (cmd === "index" || cmd === "update") {
+    const s = ix.update();
+    console.log(JSON.stringify({ ...s, scanMs: Math.round(s.scanMs), workMs: Math.round(s.workMs), totalMs: Math.round(s.totalMs) }));
+  } else if (cmd === "pack") {
+    const q = positional.join(" ");
+    if (q === "") usage();
+    if (!has("no-update")) ix.update();
+    const p = buildPack(ix, q, { budget: positive("budget", "8000") });
+    if (has("json")) console.log(JSON.stringify({ packId: p.packId, weak: p.weak, notFound: p.notFound, items: p.items.map(({ lines: _l, ...r }) => r) }, null, 1));
+    else process.stdout.write(p.text);
+  } else if (cmd === "fetch") {
+    const spec = positional[0];
+    if (spec === undefined) usage();
+    const r = fetchEvidence(ix, spec, has("pack") ? positive("pack", "") : undefined);
+    process.stdout.write(r.text);
+    process.exitCode = r.status === "STALE" ? 3 : 0;
+  } else if (cmd === "stats") {
+    console.log(JSON.stringify({ files: ix.totalFiles(), chunks: ix.totalChunks(), dbBytes: ix.dbBytes() }));
+  } else usage();
+} finally {
+  ix.close();
+}

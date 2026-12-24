@@ -1,0 +1,326 @@
+// Index v2. SQLite FTS5 is the inverted index (term -> postings, BM25 built in); a b-tree on lower-cased symbol names is the exact symbol table;
+// every file owns its rows (files / chunks / fts rows / symbols), so an update deletes and re-inserts only the rows of files that changed.
+//
+// Why FTS5 and not hand-written structures: it already is an on-disk inverted index with BM25 and a bounded top-k sorter (ORDER BY ... LIMIT k),
+// it is incremental per row, and Node ships it. The symbol table is a b-tree (O(log n) lookup) rather than an in-memory hash map because it must
+// persist and be edited per file; a hash map would be rebuilt by reading every symbol on start-up (O(n)).
+
+import { DatabaseSync } from "node:sqlite";
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { chunkFile } from "./chunker.ts";
+import { MAX_FILE_BYTES, isIndexable, listCandidateFiles } from "./files.ts";
+import { sha256 } from "./hash.ts";
+import { RepoReader, decode } from "./safe-read.ts";
+import { nameKey, references, tokenize } from "./tokenize.ts";
+
+export const SCHEMA_VERSION = "7";
+
+/** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
+export const DF_CAP = 3000;
+
+export interface UpdateStats {
+  readonly files: number;
+  readonly chunks: number;
+  readonly added: number;
+  readonly changed: number;
+  readonly removed: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+  /** Time to list files and stat them (and hash those whose size/mtime moved). Grows with the number of files. */
+  readonly scanMs: number;
+  /** Time to chunk, tokenise and write the changed files. Grows with changed bytes. */
+  readonly workMs: number;
+  readonly totalMs: number;
+  readonly bytesRead: number;
+}
+
+export interface ChunkRow {
+  readonly id: number;
+  readonly path: string;
+  readonly start: number;
+  readonly end: number;
+  readonly symbol: string | null;
+  readonly kind: string;
+}
+
+export interface SymbolRow {
+  readonly name: string;
+  readonly path: string;
+  readonly start: number;
+  readonly end: number;
+  readonly chunkId: number;
+}
+
+/** How long a process waits for another one that is writing. A full build of a 6M-line repo takes about 20 s. */
+export const BUSY_TIMEOUT_MS = 60_000;
+
+export function defaultDbPath(repoDir: string): string {
+  return process.env.HFY_DB ?? join(repoDir, ".hfy", "index.db");
+}
+
+/** Space-joined sub-word tokens of `text`. Bounded by MAX_FILE_BYTES. */
+const toks = (text: string): string => tokenize(text).join(" ");
+
+export class HfyIndex {
+  readonly repoDir: string;
+  readonly dbPath: string;
+  readonly db: DatabaseSync;
+  readonly reader: RepoReader;
+  private chunkCount = -1;
+
+  constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir)) {
+    this.repoDir = repoDir;
+    this.dbPath = dbPath;
+    this.reader = new RepoReader(repoDir);
+    const dir = dirname(dbPath);
+    mkdirSync(dir, { recursive: true });
+    if (basename(dir) === ".hfy" && !existsSync(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), "*\n"); // keep the index out of `git status`
+    this.db = new DatabaseSync(dbPath);
+    this.db.exec(`PRAGMA busy_timeout=${BUSY_TIMEOUT_MS};`); // first: every later statement may meet another process that is writing
+    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;");
+    this.migrate();
+  }
+
+  private migrate(): void {
+    if (this.schemaOk()) return;
+    this.write(() => {
+      if (!this.schemaOk()) this.createTables(); // another process may have done it while this one waited
+    });
+  }
+
+  private schemaOk(): boolean {
+    if (this.db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get() === undefined) return false;
+    return (this.db.prepare("SELECT v FROM meta WHERE k='schema'").get() as { v: string } | undefined)?.v === SCHEMA_VERSION;
+  }
+
+  /** Runs `f` in one write transaction. IMMEDIATE takes the write lock up front, so waiting for another writer is covered by the busy timeout. */
+  write<T>(f: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const r = f();
+      this.db.exec("COMMIT");
+      return r;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  private createTables(): void {
+    const has = this.db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
+    if (has !== undefined) {
+      this.db.exec("DROP TABLE IF EXISTS fts_v; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS meta; DROP TABLE IF EXISTS packs; DROP TABLE IF EXISTS evidence;");
+    }
+    this.db.exec(`
+      CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
+      CREATE TABLE files(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, size INTEGER, mtime REAL, ctime REAL, sha TEXT, lines INTEGER, nchunks INTEGER);
+      CREATE INDEX files_sha ON files(sha);
+      CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, start INTEGER, "end" INTEGER, symbol TEXT, kind TEXT);
+      CREATE INDEX chunks_file ON chunks(file_id, start);
+      CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER);
+      CREATE INDEX symbols_lname ON symbols(lname);
+      CREATE INDEX symbols_file ON symbols(file_id);
+      CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
+      CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT, weak INTEGER);
+      CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, PRIMARY KEY(pack_id, eid));
+      CREATE INDEX evidence_eid ON evidence(eid);
+      INSERT INTO meta VALUES('schema','${SCHEMA_VERSION}');
+      INSERT INTO meta VALUES('generation','0');
+    `);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  /** Total chunks (cached; refreshed after every update). */
+  totalChunks(): number {
+    if (this.chunkCount < 0) this.chunkCount = (this.db.prepare("SELECT count(*) c FROM chunks").get() as { c: number }).c;
+    return this.chunkCount;
+  }
+
+  totalFiles(): number {
+    return (this.db.prepare("SELECT count(*) c FROM files").get() as { c: number }).c;
+  }
+
+  /**
+   * Brings the index up to date with the working tree. Scan: list files, stat each, hash only those whose size or mtime moved. Work: for each file whose
+   * HASH changed, delete its rows and insert the new ones. Deleted files lose their rows. A file whose content hash equals a vanished file's is counted
+   * as a rename (its rows are still rewritten under the new path, because the path is part of the indexed text).
+   */
+  update(): UpdateStats {
+    for (;;) {
+      const r = this.tryUpdate();
+      if (r !== null) return r;
+    }
+  }
+
+  private generation(): number {
+    return Number((this.db.prepare("SELECT v FROM meta WHERE k='generation'").get() as { v: string }).v);
+  }
+
+  /** One scan and write. Null if another process changed the index between the two: the scan was compared with rows that are gone, so scan again. */
+  private tryUpdate(): UpdateStats | null {
+    const t0 = performance.now();
+    type Known = { id: number; path: string; size: number; mtime: number; ctime: number; sha: string };
+    const generation = this.generation();
+    const known = new Map<string, Known>();
+    for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
+
+    this.reader.reset();
+    const listed = listCandidateFiles(this.repoDir).filter(isIndexable);
+    type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
+    const todo: Todo[] = [];
+    const seen = new Set<string>();
+    let unchanged = 0;
+    let bytesRead = 0;
+    const touch: { id: number; size: number; mtime: number; ctime: number }[] = [];
+    for (const path of listed) {
+      let st;
+      try {
+        st = lstatSync(`${this.repoDir}/${path}`);
+      } catch {
+        continue;
+      }
+      // Symlinks are not followed: a target inside the repo is indexed under its own path, and one outside must not be read.
+      if (!st.isFile() || st.size > MAX_FILE_BYTES || !this.reader.dirOk(path)) continue;
+      const prev = known.get(path);
+      if (prev !== undefined && prev.size === st.size && prev.mtime === st.mtimeMs && prev.ctime === st.ctimeMs) {
+        seen.add(path);
+        unchanged++;
+        continue;
+      }
+      let buf;
+      try {
+        buf = readFileSync(`${this.repoDir}/${path}`);
+      } catch {
+        continue; // unreadable: treated like a missing file, the rest of the update goes on
+      }
+      bytesRead += buf.length;
+      if (buf.includes(0)) continue; // binary; not marked as seen, so rows from when it was text are removed
+      seen.add(path);
+      const sha = sha256(buf);
+      if (prev !== undefined && prev.sha === sha) {
+        touch.push({ id: prev.id, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs });
+        unchanged++;
+        continue;
+      }
+      todo.push({ path, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, sha, text: decode(buf), prevId: prev?.id ?? null });
+    }
+    const gone: { path: string; id: number; sha: string }[] = [];
+    for (const [path, r] of known) if (!seen.has(path)) gone.push({ path, id: r.id, sha: r.sha });
+    const scanMs = performance.now() - t0;
+
+    const t1 = performance.now();
+    const db = this.db;
+    const delFts = db.prepare("DELETE FROM fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?)");
+    const delChunks = db.prepare("DELETE FROM chunks WHERE file_id = ?");
+    const delSyms = db.prepare("DELETE FROM symbols WHERE file_id = ?");
+    const delFile = db.prepare("DELETE FROM files WHERE id = ?");
+    const insFile = db.prepare("INSERT INTO files(path,size,mtime,ctime,sha,lines,nchunks) VALUES(?,?,?,?,?,?,?)");
+    const insChunk = db.prepare('INSERT INTO chunks(file_id,start,"end",symbol,kind) VALUES(?,?,?,?,?)');
+    const insFts = db.prepare("INSERT INTO fts(rowid, body, sym, path, refs) VALUES(?,?,?,?,?)");
+    const insSym = db.prepare('INSERT INTO symbols(name,lname,file_id,chunk_id,start,"end") VALUES(?,?,?,?,?,?)');
+    const updTouch = db.prepare("UPDATE files SET size=?, mtime=?, ctime=? WHERE id=?");
+    const goneShas = new Map<string, number>(); // how many vanished files had this content: each explains one rename
+    for (const g of gone) goneShas.set(g.sha, (goneShas.get(g.sha) ?? 0) + 1);
+    let renamed = 0;
+    let added = 0;
+    let changed = 0;
+    let raced = false;
+    if (touch.length + gone.length + todo.length > 0) this.write(() => {
+      if (this.generation() !== generation) {
+        raced = true;
+        return;
+      }
+      db.exec("UPDATE meta SET v = CAST(v AS INTEGER) + 1 WHERE k='generation'");
+      for (const t of touch) updTouch.run(t.size, t.mtime, t.ctime, t.id);
+      for (const g of gone) {
+        delFts.run(g.id);
+        delChunks.run(g.id);
+        delSyms.run(g.id);
+        delFile.run(g.id);
+      }
+      for (const t of todo) {
+        if (t.prevId !== null) {
+          delFts.run(t.prevId);
+          delChunks.run(t.prevId);
+          delSyms.run(t.prevId);
+          delFile.run(t.prevId);
+          changed++;
+        } else if ((goneShas.get(t.sha) ?? 0) > 0) {
+          goneShas.set(t.sha, (goneShas.get(t.sha) as number) - 1);
+          renamed++;
+        }
+        else added++;
+        const chunks = chunkFile(t.path, t.text);
+        const lines = t.text.split("\n").length;
+        const fileId = Number(insFile.run(t.path, t.size, t.mtime, t.ctime, t.sha, lines, chunks.length).lastInsertRowid);
+        const pathToks = toks(t.path);
+        for (const c of chunks) {
+          const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
+          insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, [...new Set(references(c.text, c.symbol))].join(" "));
+          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine);
+          for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, c.endLine);
+        }
+      }
+    });
+    if (raced) return null;
+    this.chunkCount = -1;
+    const workMs = performance.now() - t1;
+    return { files: this.totalFiles(), chunks: this.totalChunks(), added, changed, removed: gone.length - renamed, renamed, unchanged, scanMs, workMs, totalMs: scanMs + workMs, bytesRead };
+  }
+
+  /** Optimise the FTS segments (merge). Not needed for correctness. */
+  optimize(): void {
+    this.db.exec("INSERT INTO fts(fts) VALUES('optimize')");
+  }
+
+  dbBytes(): number {
+    let n = 0;
+    for (const ext of ["", "-wal", "-shm"]) {
+      const p = this.dbPath + ext;
+      if (existsSync(p)) n += statSync(p).size;
+    }
+    return n;
+  }
+
+  /**
+   * Document frequency of an indexed term, counted only up to `cap` (so the answer is min(df, cap)). The vocabulary table (fts5vocab) was tried first and rejected:
+   * it counts a term's documents by walking its whole posting list, which made every query linear in the length of its most common word. Counting with LIMIT stops
+   * after `cap` postings, so this costs O(min(df, cap)) and the exact size of a long list is never needed (long lists are skipped by the query, see search.ts).
+   */
+  df(term: string, cap: number = DF_CAP): number {
+    return this.dfOf(`"${term}"`, cap).seen;
+  }
+
+  /**
+   * How many chunks match an FTS expression. `seen` stops at `cap`. When it does, `estimate` extends it: postings are read in row order, so if `cap` of them
+   * reach only as far as row r of R, the whole list holds about cap * R / r. This gives common words a fair (low) idf without walking their lists.
+   */
+  dfOf(match: string, cap: number = DF_CAP): { seen: number; estimate: number } {
+    const r = this.dfStmt().get(match, cap) as { c: number; last: number | null };
+    if (r.c < cap || r.last === null) return { seen: r.c, estimate: r.c };
+    const maxRow = (this.db.prepare("SELECT max(id) AS m FROM chunks").get() as { m: number }).m;
+    return { seen: r.c, estimate: Math.min(this.totalChunks(), Math.round((r.c * maxRow) / r.last)) };
+  }
+  private _df: ReturnType<DatabaseSync["prepare"]> | null = null;
+  private dfStmt(): ReturnType<DatabaseSync["prepare"]> {
+    return (this._df ??= this.db.prepare("SELECT count(*) AS c, max(id) AS last FROM (SELECT rowid AS id FROM fts WHERE fts MATCH ? LIMIT ?)"));
+  }
+
+  /** Where chunks are, for ranking. */
+  place(id: number): { id: number; path: string; fileId: number; start: number; end: number; symbol: string | null; kind: string } | undefined {
+    return (this._place ??= this.db.prepare('SELECT c.id AS id, f.path AS path, c.file_id AS fileId, c.start AS start, c."end" AS "end", c.symbol AS symbol, c.kind AS kind FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.id = ?')).get(id) as never;
+  }
+  private _place: ReturnType<DatabaseSync["prepare"]> | null = null;
+
+  chunkById(id: number): ChunkRow | undefined {
+    return this.db.prepare('SELECT c.id, f.path, c.start, c."end" AS "end", c.symbol, c.kind FROM chunks c JOIN files f ON f.id=c.file_id WHERE c.id = ?').get(id) as ChunkRow | undefined;
+  }
+
+  fileByPath(path: string): { id: number; sha: string; lines: number } | undefined {
+    return this.db.prepare("SELECT id, sha, lines FROM files WHERE path = ?").get(path) as { id: number; sha: string; lines: number } | undefined;
+  }
+}

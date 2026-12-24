@@ -1,0 +1,117 @@
+{
+ "note": "The 16 absent-feature questions of the Stage 1a review (review/stage1a/hard_negatives.ts), in the common format. Not used for tuning; a check only.",
+ "queries": [
+  {
+   "id": "hard-hms-1",
+   "repo": "hms",
+   "kind": "not-in-repo",
+   "query": "how are option contracts priced",
+   "expect": []
+  },
+  {
+   "id": "hard-hms-2",
+   "repo": "hms",
+   "kind": "not-in-repo",
+   "query": "where do we short sell a stock with margin",
+   "expect": []
+  },
+  {
+   "id": "hard-hms-3",
+   "repo": "hms",
+   "kind": "not-in-repo",
+   "query": "how does the backtest trade every minute of the day",
+   "expect": []
+  },
+  {
+   "id": "hard-hms-4",
+   "repo": "hms",
+   "kind": "not-in-repo",
+   "query": "where is the order sent to the broker",
+   "expect": []
+  },
+  {
+   "id": "hard-hms-5",
+   "repo": "hms",
+   "kind": "not-in-repo",
+   "query": "where is the web page route that serves the report",
+   "expect": []
+  },
+  {
+   "id": "hard-hms-6",
+   "repo": "hms",
+   "kind": "not-in-repo",
+   "query": "how is interest income added to cash",
+   "expect": []
+  },
+  {
+   "id": "hard-hms-7",
+   "repo": "hms",
+   "kind": "not-in-repo",
+   "query": "where is the user account password checked",
+   "expect": []
+  },
+  {
+   "id": "hard-hms-8",
+   "repo": "hms",
+   "kind": "not-in-repo",
+   "query": "how are currency exchange rates converted",
+   "expect": []
+  },
+  {
+   "id": "hard-osa-1",
+   "repo": "osa",
+   "kind": "not-in-repo",
+   "query": "where is the payment charged for each run",
+   "expect": []
+  },
+  {
+   "id": "hard-osa-2",
+   "repo": "osa",
+   "kind": "not-in-repo",
+   "query": "how does a run move to another machine over the network",
+   "expect": []
+  },
+  {
+   "id": "hard-osa-3",
+   "repo": "osa",
+   "kind": "not-in-repo",
+   "query": "where is the image resized before it is written",
+   "expect": []
+  },
+  {
+   "id": "hard-osa-4",
+   "repo": "osa",
+   "kind": "not-in-repo",
+   "query": "how are users sorted by age",
+   "expect": []
+  },
+  {
+   "id": "hard-osa-5",
+   "repo": "osa",
+   "kind": "not-in-repo",
+   "query": "where is the database connection pool opened",
+   "expect": []
+  },
+  {
+   "id": "hard-osa-6",
+   "repo": "osa",
+   "kind": "not-in-repo",
+   "query": "how is the screen color theme changed",
+   "expect": []
+  },
+  {
+   "id": "hard-osa-7",
+   "repo": "osa",
+   "kind": "not-in-repo",
+   "query": "where is the email message sent when a run ends",
+   "expect": []
+  },
+  {
+   "id": "hard-osa-8",
+   "repo": "osa",
+   "kind": "not-in-repo",
+   "query": "how is a video file split into frames",
+   "expect": []
+  }
+ ]
+}
