@@ -21,10 +21,11 @@ export interface PackOptions extends SearchOptions {
   readonly save?: boolean;
 }
 
-export const PACK_DEFAULTS = { budget: 8000, ratio: 0.3, maxRanges: 10, maxLines: 50 };
+export const PACK_DEFAULTS = { budget: 8000, ratio: 0.2, maxRanges: 10, maxLines: 80 };
 
 /** Thresholds of the "no strong match" flag. */
-export const WEAK = { coverage: 0.6, topCover: 0.5 };
+/** Chosen by looking at the dev set (27 positives, 24 negatives) only; see docs/results. */
+export const WEAK = { missingShare: 0.2, topCover: 0.15 };
 
 export interface Evidence {
   id: string;
@@ -67,7 +68,7 @@ interface Range {
 export function isWeak(s: SearchResult): { weak: boolean; reason: string } {
   if (s.hits.length === 0) return { weak: true, reason: "nothing in the index matched any query term" };
   if (s.exactIdentifier) return { weak: false, reason: "" };
-  if (s.coverage < WEAK.coverage) return { weak: true, reason: `only ${Math.round(s.coverage * 100)}% of the query terms occur anywhere in the indexed code` };
+  if (s.missingShare >= WEAK.missingShare) return { weak: true, reason: `${Math.round(s.missingShare * 100)}% (idf-weighted) of the query terms occur nowhere in the indexed code: ${s.notFound.join(", ")}` };
   if (s.topCover < WEAK.topCover) return { weak: true, reason: `the best hits contain only ${Math.round(s.topCover * 100)}% (idf-weighted) of the query terms` };
   return { weak: false, reason: "" };
 }

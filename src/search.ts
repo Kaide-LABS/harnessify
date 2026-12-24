@@ -11,7 +11,7 @@ import { queryTerms } from "./query-terms.ts";
 import { expandConcepts, stem, tokenize } from "./tokenize.ts";
 import { splitLines } from "./hash.ts";
 
-export type Channel = "bm25" | "name" | "symbol" | "grep" | "concept";
+export type Channel = "bm25" | "name" | "symbol" | "grep" | "concept" | "file";
 
 export interface Weights {
   readonly bm25: number;
@@ -19,11 +19,21 @@ export interface Weights {
   readonly symbol: number;
   readonly grep: number;
   readonly concept: number;
+  /** Within-file channel: BM25 restricted to the chunks of the best-scoring files, so a file that wins surfaces its other relevant chunks. */
+  readonly file: number;
+  readonly fileTop: number;
   readonly rrfK: number;
   readonly testPenalty: number;
+  /** Score multiplier for prose files (md, rst, txt, yaml) unless the question asks why / which rule. */
+  readonly docPenalty: number;
+  /** Score multiplier for prose files when it does. */
+  readonly docBoost: number;
+  /** BM25 column weights: chunk text, symbol name, path. */
+  readonly colSym: number;
+  readonly colPath: number;
 }
 
-export const DEFAULT_WEIGHTS: Weights = { bm25: 2, name: 1.5, symbol: 3, grep: 2, concept: 0.4, rrfK: 60, testPenalty: 0.35 };
+export const DEFAULT_WEIGHTS: Weights = { bm25: 4, name: 1.5, symbol: 3, grep: 2, concept: 0.4, file: 2, fileTop: 5, rrfK: 60, testPenalty: 0.35, docPenalty: 0.3, docBoost: 1, colSym: 5, colPath: 3 };
 
 export interface SearchOptions {
   /** Hits per channel and in the fused list. */
@@ -48,6 +58,8 @@ export interface SearchResult {
   readonly notFound: readonly string[];
   /** Share of query terms that occur somewhere in the index (0..1). */
   readonly coverage: number;
+  /** Idf-weighted share of the query terms that occur nowhere in the index (0..1); a missing term counts as the rarest possible term. */
+  readonly missingShare: number;
   /** Idf-weighted share of query terms found in the best of the top 3 hits. */
   readonly topCover: number;
   /** An identifier in the query is defined exactly in the symbol table, or appears literally in the code (grep). */
@@ -61,6 +73,9 @@ const COMMON_SHARE = 0.3;
 
 const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec|specs|fixtures?|e2e|testdata)\/|\.(?:test|spec)\.[a-z0-9]+$|(?:^|\/)test_[^/]+$|_test\.[a-z0-9]+$/i;
 export const isTestFile = (file: string): boolean => TEST_FILE.test(file);
+const DOC_FILE = /\.(?:md|mdx|rst|txt|yaml|yml)$/i;
+/** Does the question ask for rationale or rules (where the answer is probably prose)? Reused from KStack fusion.ts. */
+export const isSpecQuestion = (q: string): boolean => /\b(?:why|reason|rationale|decision|decided|requirement|requirements|rule|rules|policy|spec|specification|prd|contract|documented|criteria|invariant|convention)\b/i.test(q);
 export const wantsTests = (q: string): boolean => /\b(?:tests?|testing|spec files?|fixtures?|assertions?|coverage)\b/i.test(q);
 
 interface Scored {
@@ -100,10 +115,27 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   const db = ix.db;
   if (use.length > 0) {
     const m = use.map((s) => q1(s.term)).join(" OR ");
-    const bm = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 1.0, 5.0, 3.0) LIMIT ?").all(m, k) as { id: number }[];
+    const bm = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 1.0, ?, ?) LIMIT ?").all(m, w.colSym, w.colPath, k) as { id: number }[];
     lists.push({ channel: "bm25", ids: bm.map((r) => r.id) });
     const nm = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 0.0, 1.0, 0.0) LIMIT ?").all(`sym : (${m})`, k) as { id: number }[];
     lists.push({ channel: "name", ids: nm.map((r) => r.id) });
+  }
+
+  // 2b. file expansion: the files that hold the most BM25-ranked chunks contribute their other relevant chunks too
+  if (use.length > 0 && w.file > 0) {
+    const m = use.map((s) => q1(s.term)).join(" OR ");
+    const fileScore = new Map<number, number>();
+    const bmIds = lists.find((l) => l.channel === "bm25")?.ids ?? [];
+    const fileOf = db.prepare("SELECT file_id AS f FROM chunks WHERE id = ?");
+    bmIds.forEach((id, i) => {
+      const f = (fileOf.get(id) as { f: number } | undefined)?.f;
+      if (f !== undefined) fileScore.set(f, (fileScore.get(f) ?? 0) + 1 / (w.rrfK + i + 1));
+    });
+    const top = [...fileScore.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, w.fileTop).map(([f]) => f);
+    if (top.length > 0) {
+      const r = db.prepare(`SELECT rowid AS id FROM fts WHERE fts MATCH ? AND rowid IN (SELECT id FROM chunks WHERE file_id IN (${top.map(() => "?").join(",")})) ORDER BY bm25(fts, 1.0, ?, ?) LIMIT ?`).all(m, ...top, w.colSym, w.colPath, k) as { id: number }[];
+      lists.push({ channel: "file", ids: r.map((x) => x.id) });
+    }
   }
 
   // 3. exact symbol table
@@ -137,7 +169,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
       .slice(0, 8);
     if (ex.length > 0) {
       const cm = ex.map((s) => q1(s.term)).join(" OR ");
-      const r = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 1.0, 5.0, 3.0) LIMIT ?").all(cm, Math.min(k, 20)) as { id: number }[];
+      const r = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? ORDER BY bm25(fts, 1.0, ?, ?) LIMIT ?").all(cm, w.colSym, w.colPath, Math.min(k, 20)) as { id: number }[];
       lists.push({ channel: "concept", ids: r.map((x) => x.id) });
     }
   }
@@ -160,12 +192,14 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     });
   }
   const askTests = wantsTests(query);
+  const specQ = isSpecQuestion(query);
   const rows: Hit[] = [];
   const chunkStmt = db.prepare('SELECT c.id, f.path, c.start, c."end" AS "end", c.symbol FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.id = ?');
   for (const [id, e] of fused) {
     const c = chunkStmt.get(id) as { id: number; path: string; start: number; end: number; symbol: string | null } | undefined;
     if (c === undefined) continue;
-    const score = !askTests && isTestFile(c.path) ? e.score * w.testPenalty : e.score;
+    let score = !askTests && isTestFile(c.path) ? e.score * w.testPenalty : e.score;
+    if (DOC_FILE.test(c.path)) score *= specQ ? w.docBoost : w.docPenalty;
     rows.push({ chunkId: id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, fused: score, ranks: e.ranks });
   }
   // bounded selection: the fused set has at most (channels * k) rows, so this sort is O(1) in repository size
@@ -189,7 +223,9 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
       topCover = Math.max(topCover, got / wTotal);
     }
   }
-  return { hits, notFound, coverage, topCover, exactIdentifier, terms: use.map((s) => s.term), ms: performance.now() - t0 };
+  const missIdf = scored.filter((s) => s.df === 0).length * idfOf(N, 0);
+  const missingShare = wTotal > 0 ? missIdf / wTotal : 0;
+  return { hits, notFound, coverage, missingShare, topCover, exactIdentifier, terms: use.map((s) => s.term), ms: performance.now() - t0 };
 }
 
 const GREP_EXCLUDES = [":(exclude).hfy", ":(exclude).git", ":(exclude)node_modules", ":(exclude)dist", ":(exclude)build", ":(exclude)vendor", ":(exclude).venv", ":(exclude)__pycache__"];
