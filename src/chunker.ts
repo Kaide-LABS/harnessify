@@ -13,15 +13,17 @@ export interface Chunk {
   readonly kind: "symbol" | "preamble" | "window";
   /** The symbol this one is nested in (the class of a method), found by indentation, or absent. */
   readonly parent?: string | undefined;
+  /** Last line of the whole symbol, when this chunk is only its first piece. */
+  readonly symbolEnd?: number;
   /** Functions defined inside this one (1-based lines). */
   readonly inner?: readonly { readonly symbol: string; readonly line: number }[];
   readonly text: string;
 }
 
 /** Longest chunk, in lines, before it is split into windows. */
-export const MAX_CHUNK_LINES = Number(process.env.CMAX ?? 80);
-const PIECE_MIN = Number(process.env.PMIN ?? 15);
-const PIECE_MAX = Number(process.env.PMAX ?? 45);
+export const MAX_CHUNK_LINES = 80;
+const PIECE_MIN = 15;
+const PIECE_MAX = 45;
 const WINDOW_LINES = 60;
 const WINDOW_OVERLAP = 10;
 
@@ -110,7 +112,7 @@ function pieces(path: string, lines: readonly string[], startLine: number, symbo
     }
     let end = to;
     while (end > from + 1 && (lines[end - 1] as string).trim() === "") end--;
-    out.push({ path, startLine: startLine + from, endLine: startLine + end - 1, symbol, kind: from === 0 ? "symbol" : "window", text: lines.slice(from, end).join("\n"), parent });
+    out.push({ path, startLine: startLine + from, endLine: startLine + end - 1, symbol, kind: from === 0 ? "symbol" : "window", text: lines.slice(from, end).join("\n"), parent, ...(from === 0 ? { symbolEnd: startLine + lines.length - 1 } : {}) });
     from = to;
   }
   return out;

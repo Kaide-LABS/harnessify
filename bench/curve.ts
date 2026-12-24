@@ -34,7 +34,7 @@ for (const s of settings) {
     per.set(groupOf(q.repo), g);
     g.n += q.expect.length;
     n += q.expect.length;
-    CUTS.forEach((c, i) => { g.found[i]! += q.expect.filter((e) => isFound(e, b.pack(q, c, { ratio: 0, floor: 0, maxRanges: 999, ...cfg, fill: true }).ranges)).length; });
+    CUTS.forEach((c, i) => { g.found[i]! += q.expect.filter((e) => isFound(e, b.pack(q, c, { ...cfg, fill: true }).ranges)).length; });
     const p = b.pack(q, 8000, cfg);
     pf += q.expect.filter((e) => isFound(e, p.ranges)).length;
     const pr = precisionOf(q.expect, p.ranges, (x) => b.linesOf(q.repo, x));

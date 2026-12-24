@@ -14,15 +14,15 @@ export interface PackOptions extends SearchOptions {
   readonly ratio?: number;
   /** Most ranges in a pack. */
   readonly maxRanges?: number;
-  /** Longest range taken from one chunk, in lines. */
-  readonly maxLines?: number;
+  /** Keep adding ranges in rank order until the budget is full, whatever their score. Default false: a budget is a ceiling, not a target. */
+  readonly fill?: boolean;
   /** Pack this search result instead of searching again. */
   readonly search?: SearchResult;
   /** Record the pack so `fetch E3` can find it. Default true. */
   readonly save?: boolean;
 }
 
-export const PACK_DEFAULTS = { budget: 8000, ratio: 0.2, maxRanges: 10, maxLines: 80 };
+export const PACK_DEFAULTS = { budget: 8000, ratio: 0.2, maxRanges: 10 };
 
 /** Thresholds of the "no strong match" flag. */
 /** Chosen by looking at the dev set (27 positives, 24 negatives) only; see docs/results. */
@@ -85,23 +85,23 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
   const budget = opts.budget ?? PACK_DEFAULTS.budget;
   const ratio = opts.ratio ?? PACK_DEFAULTS.ratio;
   const maxRanges = opts.maxRanges ?? PACK_DEFAULTS.maxRanges;
-  const maxLines = opts.maxLines ?? PACK_DEFAULTS.maxLines;
   const s = opts.search ?? searchIndex(ix, query, opts);
   const { weak, reason } = isWeak(s);
   const load = (path: string): { lines: string[]; sha: string } | null => s.files.get(path);
 
   // choose ranges by score, within the budget
   const top = s.hits[0]?.score ?? 0;
+  let seen = 0;
   const chosen: Range[] = [];
   const head = { query, budget, notFound: s.notFound.slice(), weak, weakReason: reason, packId: null, search: s };
   let used = estimateTokens(renderPack({ ...head, usedTokens: budget, items: [] })) + 2;
   for (const h of s.hits) {
-    if (chosen.length >= maxRanges) break;
-    if (h.score < top * ratio) break;
+    if (opts.fill !== true && s.direct > 0 && ++seen > s.direct) break; // the call sites, or the definition, are the answer
+    if (opts.fill !== true && s.direct === 0 && (chosen.length >= maxRanges || h.score < top * ratio)) break;
     const f = load(h.path);
     if (f === null) continue;
     const start = Math.min(h.start, f.lines.length);
-    let end = Math.min(h.end, f.lines.length, start + maxLines - 1);
+    let end = Math.min(h.end, f.lines.length);
     if (start < 1 || end < start) continue;
     // already covered by a chosen range of the same file?
     if (chosen.some((c) => c.path === h.path && c.start <= start && end <= c.end)) continue;

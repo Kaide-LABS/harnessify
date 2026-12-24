@@ -14,7 +14,7 @@ import { sha256 } from "./hash.ts";
 import { RepoReader, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
 
-export const SCHEMA_VERSION = "5";
+export const SCHEMA_VERSION = "6";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;
@@ -261,7 +261,7 @@ export class HfyIndex {
         for (const c of chunks) {
           const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
           insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, references(c.text, c.symbol).join(" "));
-          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.endLine);
+          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine);
           for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, c.endLine);
         }
       }

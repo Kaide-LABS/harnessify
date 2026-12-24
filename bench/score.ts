@@ -108,7 +108,7 @@ export function scoreSet(qs: readonly Question[], hitsOf: (q: Question) => Range
       used[i]!.push(pr.all);
       if (b === 8000) {
         if (p.weak) r.weak++;
-        Object.assign(row, { found8k: f, missed8k: q.expect.filter((_, j) => !ok[j]).map((e) => `${e.path}:${e.startLine}-${e.endLine}`), good8k: Math.round(pr.good), tokens8k: Math.round(pr.all), weak: p.weak });
+        Object.assign(row, { intent: (p as { intent?: string }).intent, found8k: f, missed8k: q.expect.filter((_, j) => !ok[j]).map((e) => `${e.path}:${e.startLine}-${e.endLine}`), good8k: Math.round(pr.good), tokens8k: Math.round(pr.all), weak: p.weak });
       }
     });
     r.perQuery.push(row);
@@ -161,7 +161,7 @@ export class Bench {
   private last: { key: string; r: any } = { key: "", r: null };
   /** One search per question and weights; packs of several budgets are cut from it. */
   private search(q: { repo: string; query: string }, cfg: Record<string, unknown>): any {
-    const key = `${q.repo}|${q.query}|${JSON.stringify(cfg.weights ?? {})}|${cfg.grep}`;
+    const key = `${q.repo}|${q.query}|${JSON.stringify([cfg.weights, cfg.plain, cfg.grep])}`;
     if (this.last.key !== key) this.last = { key, r: this.mod.searchIndex(this.index(q.repo), q.query, { ...cfg, k: this.k }) };
     return this.last.r;
   }
@@ -171,9 +171,9 @@ export class Bench {
   hits(q: Question, cfg: Record<string, unknown> = {}): Range[] {
     return this.search(q, cfg).hits.map((h: any) => ({ path: h.path, start: h.start, end: h.end }));
   }
-  pack(q: { repo: string; query: string }, budget: number, cfg: Record<string, unknown> = {}): { ranges: Range[]; weak: boolean; raw: any } {
+  pack(q: { repo: string; query: string }, budget: number, cfg: Record<string, unknown> = {}): { ranges: Range[]; weak: boolean; raw: any; intent: string } {
     const p = this.mod.buildPack(this.index(q.repo), q.query, { ...cfg, budget, save: false, search: this.search(q, cfg) });
-    return { ranges: p.items.map((i: any) => ({ path: i.path, start: i.start, end: i.end })), weak: p.weak, raw: p };
+    return { ranges: p.items.map((i: any) => ({ path: i.path, start: i.start, end: i.end })), weak: p.weak, raw: p, intent: p.search?.intent ?? "" };
   }
   score(qs: readonly Question[], cfg: Record<string, unknown> = {}): Row {
     return scoreSet(qs, (q) => this.hits(q, cfg), (q, b) => this.pack(q, b, cfg), this.linesOf);
