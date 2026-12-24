@@ -1,0 +1,63 @@
+## kstack/src: 253 code files
+
+How the measures relate, per file (median, P10 to P90):
+
+| language | files | units per line | chars (no whitespace) per unit | bytes/4 per unit |
+|---|---:|---|---|---|
+| .ts | 253 | 15.65 (12.20 to 19.23) | 3.09 (2.70 to 3.41) | 0.93 (0.83 to 1.03) |
+
+What each trick does to each measure (all files together; a measure that drops can be gamed that way):
+
+| trick | lines | chars, no whitespace | bytes / 4 | units |
+|---|---:|---:|---:|---:|
+| names cut to two letters | +0% | -45% | -37% | -1% |
+| lines joined (braces languages only) | -100% | +0% | -5% | +0% |
+| comments removed | -20% | -30% | -29% | -28% |
+| blank lines and indentation removed | +0% | +0% | -5% | +0% |
+| body moved into one string and run with eval | -100% | +6% | +3% | +18% |
+## harnessify/src: 14 code files
+
+How the measures relate, per file (median, P10 to P90):
+
+| language | files | units per line | chars (no whitespace) per unit | bytes/4 per unit |
+|---|---:|---|---|---|
+| .ts | 14 | 20.15 (12.78 to 23.43) | 2.51 (2.20 to 2.84) | 0.77 (0.67 to 0.90) |
+
+What each trick does to each measure (all files together; a measure that drops can be gamed that way):
+
+| trick | lines | chars, no whitespace | bytes / 4 | units |
+|---|---:|---:|---:|---:|
+| names cut to two letters | +0% | -35% | -29% | -0% |
+| lines joined (braces languages only) | -99% | +0% | -4% | +0% |
+| comments removed | -15% | -22% | -22% | -18% |
+| blank lines and indentation removed | +0% | +0% | -4% | +0% |
+| body moved into one string and run with eval | -99% | +7% | +4% | +16% |
+## bench/versus: 43 code files
+
+How the measures relate, per file (median, P10 to P90):
+
+| language | files | units per line | chars (no whitespace) per unit | bytes/4 per unit |
+|---|---:|---|---|---|
+| .ts | 22 | 20.28 (14.12 to 25.93) | 2.65 (2.48 to 2.90) | 0.80 (0.74 to 0.87) |
+| .js | 15 | 15.09 (10.97 to 18.12) | 2.10 (1.82 to 2.50) | 0.68 (0.63 to 0.77) |
+
+What each trick does to each measure (all files together; a measure that drops can be gamed that way):
+
+| trick | lines | chars, no whitespace | bytes / 4 | units |
+|---|---:|---:|---:|---:|
+| names cut to two letters | +0% | -36% | -29% | -0% |
+| lines joined (braces languages only) | -98% | +0% | -4% | +0% |
+| comments removed | -8% | -13% | -13% | -10% |
+| blank lines and indentation removed | +0% | +0% | -4% | +0% |
+| body moved into one string and run with eval | -98% | +7% | +4% | +17% |
+
+## Reference solutions of the kstack `bench/versus` tasks
+
+| task | kind | size class | code units | code lines | test units | docs and other units |
+|---|---|---|---:|---:|---:|---:|
+| evjson | change | small | 388 | 39 | 0 | 14 |
+| paper | change | large | 5760 | 472 | 0 | 152 |
+| perf | change | medium | 1363 | 125 | 0 | 154 |
+| rooms | new | medium | 2956 | 187 | 0 | 0 |
+| sheet | new | large | 8988 | 623 | 0 | 0 |
+| split | new | small | 1694 | 109 | 0 | 0 |
