@@ -1,0 +1,42 @@
+{
+ "express": {
+  "chunks": 1846,
+  "files": 178,
+  "workMedianMs": 11.26496400000002,
+  "workP90Ms": 15.432271000000014,
+  "workMinMs": 9.196199000000036,
+  "scanMedianMs": 7.747147000000041
+ },
+ "mizan": {
+  "chunks": 4102,
+  "files": 419,
+  "workMedianMs": 13.121591999999964,
+  "workP90Ms": 17.725969000000077,
+  "workMinMs": 9.966793000000052,
+  "scanMedianMs": 11.069462999999814
+ },
+ "caddy": {
+  "chunks": 6959,
+  "files": 511,
+  "workMedianMs": 10.650970000000143,
+  "workP90Ms": 13.28695000000016,
+  "workMinMs": 9.28834199999983,
+  "scanMedianMs": 11.605419999999867
+ },
+ "django": {
+  "chunks": 49151,
+  "files": 4248,
+  "workMedianMs": 13.6697120000008,
+  "workP90Ms": 20.467586000000665,
+  "workMinMs": 10.131451000001107,
+  "scanMedianMs": 81.74131500000112
+ },
+ "vscode": {
+  "chunks": 241938,
+  "files": 19376,
+  "workMedianMs": 11.751106000003347,
+  "workP90Ms": 17.198397000000114,
+  "workMinMs": 10.827894000001834,
+  "scanMedianMs": 263.26303099999495
+ }
+}
