@@ -12,3 +12,42 @@ jobs:
           node-version: 22
       - run: node --version
       - run: npm test
+  # adapt check-skills has to work on the systems people use; the search tests above stay on Linux
+  check-skills:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run test:check-skills
+  # the same samples against the real SkillSpector (static, no AI), with package lookups allowed for the made-up samples
+  check-skills-live:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet skillspector==2.14.0
+      - run: node --no-warnings --test --test-reporter=spec src/adapt/live.test.ts
+        env:
+          ADAPT_LIVE_SCANNER: "1"
+          ADAPT_LIVE_LOOKUP: "1"
