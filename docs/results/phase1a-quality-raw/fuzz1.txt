@@ -1,0 +1,1 @@
+{"rounds":20,"tableDiff":0,"scoreDiff":0,"setDiff":0,"orderDiff":0,"packDiff":0,"queries":200,"example":null}

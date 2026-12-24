@@ -1,0 +1,23 @@
+build, 0.4s killed, files then: {"files":0,"chunks":0,"dbBytes":119296}
+[{"integrity_check":"ok"}] fts ok 48b6e93a521554f2
+build, 0.9s killed, files then: {"files":0,"chunks":0,"dbBytes":119296}
+[{"integrity_check":"ok"}] fts ok 48b6e93a521554f2
+build, 1.4s killed, files then: {"files":0,"chunks":0,"dbBytes":119296}
+[{"integrity_check":"ok"}] fts ok 48b6e93a521554f2
+update, 0.35s killed
+{"files":4247,"chunks":49475,"added":0,"changed":928,"removed":0,"renamed":0,"unchanged":3319,"scanMs":146,"workMs":2336,"totalMs":2482,"bytesRead":6119983}
+[{"integrity_check":"ok"}] fts ok 9880cdfc121297ab
+update, 0.6s killed
+{"files":4247,"chunks":49475,"added":0,"changed":928,"removed":0,"renamed":0,"unchanged":3319,"scanMs":123,"workMs":2371,"totalMs":2494,"bytesRead":6119983}
+[{"integrity_check":"ok"}] fts ok 9880cdfc121297ab
+update, 0.9s killed
+{"files":4247,"chunks":49475,"added":0,"changed":928,"removed":0,"renamed":0,"unchanged":3319,"scanMs":138,"workMs":2346,"totalMs":2484,"bytesRead":6119983}
+[{"integrity_check":"ok"}] fts ok 9880cdfc121297ab
+clean
+[{"integrity_check":"ok"}] fts ok 9880cdfc121297ab
+match: ok
+match: ok
+match: ok
+match: ok
+match: ok
+match: ok

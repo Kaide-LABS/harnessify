@@ -1,0 +1,24 @@
+1 text file becomes binary: old rows should go: {"stillFound":[],"filesIndexed":1}
+2 same size + restored mtime edit: {"mtimeEqual":true,"changed":1,"findsNew":["a.py:1-2"],"findsOld":[]}
+2b 200 quick same-size rewrites with no mtime tricks, missed: 0
+3 fetch path outside the repo: {"status":"STALE","lines":null}
+4 symlink to a file outside the repo: {"git":true,"packed":[]}
+5 long preamble: line 60 of 70 before the first function: {"hits":["conf.py:1-70"],"notFound":[],"weak":false}
+6 text after 24,000 chars of one chunk: {"hits":["a.json:1-1"],"notFound":[]}
+7 one 300 KB line: {"hits":["a.js:1-1"],"packed":[],"chars":192}
+8 cited function edited while an identical copy exists elsewhere in the file: {"items":["E8c9fbf2d 4-6","E975e9231 11-13"],"afterEdit":["E8c9fbf2d was 4-6: STALE 4-6","E975e9231 was 11-13: OK 11-13"]}
+9 CRLF file: pack then fetch, convert to LF, fetch: {"lines":["def crlf_fn():","    return 1"],"a":"STALE","b":"STALE"}
+10 latin-1 file: ["def latin_fn():","    return 'café'"]
+11 UTF-16 source file: {"files":1,"hits":[]}
+12 non-ASCII identifiers and queries: {"de":["berechnen","größe"],"deHits":["a.py:1-2"],"zh":["b.py:1-1"]}
+13 FTS5 special characters and flag-like queries: {"tried":52,"threw":[]}
+14 empty repo, git and not git: [[0,true,0],[0,true,0]]
+15 grep channel on a path with non-ASCII / with a colon: [["café.py",null],["ok.py",null]]
+16 git config color.ui=always kills the grep channel: THROWS Cannot read properties of undefined (reading 'grep')
+17 repo dir ignored by a parent git repo: {"filesIndexed":1}
+18 index directory pollutes git status: ["?? a.py"]
+19 unreadable file: {"directRead":true,"code":0}
+20 copy + delete counted as renames: {"renamed":1,"removed":0}
+21 CLI flags: --no-update swallows the query; bad budget: [{"code":0,"out":"# hfy evidence pack / query: koala / budget: 8000 tokens (est. chars/4), used 76, ranges 0"},{"code":2,"out":"--budget must be a whole number above 0, not \"abc\" / usage: hfy index|up
+22 E1 after a second pack: `fetch E1` answers for the newest pack: {"status":"STALE","path":""}
+23 rename + new file at the old path: "STALE"

@@ -10,43 +10,42 @@ The full spec / swarm / review stack that used to be called Harnessify now lives
 
 Apache-2.0.
 
-## Stage 1a: index v2, pack, fetch (this branch: `feat/index-v2`)
+## The retrieval core (branch `feat/index-v2-quality`)
 
 Deterministic code only. No model calls, no paid dependencies. Node 22.18+ (`node:sqlite` with FTS5). Run the TypeScript files directly, no build step.
 
 ```
 hfy index                     # full build (also what `update` does on an empty index)
 hfy update                    # only changed, new, deleted and renamed files are touched
-hfy pack "where do we hash the PRD" --budget 8000 [--no-grep] [--json]
-hfy fetch E3                  # exact current lines of evidence E3 from the latest pack
+hfy pack "where do we hash the PRD" --budget 8000 [--json] [--no-update]
+hfy fetch E1a2b3c4d           # exact current lines of a piece of evidence, by the id printed in the pack
+hfy fetch E3 --pack 12        # the third range of pack 12
 hfy fetch src/osa/lock.ts:75-87
 hfy stats
 ```
 
-Index lives in `<repo>/.hfy/index.db` (override with `HFY_DB`). Tests: `npm test`. CI runs them on every push.
+The index lives in `<repo>/.hfy/index.db` (override with `HFY_DB`). Tests: `npm test`. CI runs them on every push.
 
-### What it is
+### How a question is answered
 
-- **Inverted index with BM25**: SQLite FTS5 (contentless, with per-row delete). Three columns: chunk text, symbol name, path. Text is split into sub-words and light-stemmed by KStack's tokenizer, so `parseArgs` and "parse args" meet. Terms are real strings, not hash buckets.
-- **Exact symbol table**: name to definitions, a b-tree index on the lower-cased name. (A hash map would have to be rebuilt by reading every symbol at start-up. A b-tree persists and is edited per file. Lookup is O(log S) instead of O(1).)
-- **Top-k**: FTS5 `ORDER BY bm25() LIMIT k` keeps a bounded sorter. The fused candidate set is at most channels x k rows, so the final sort does not grow with the repo.
-- **Per-file segments**: every file owns its rows. An update deletes and re-inserts only files whose content hash changed. Change detection is size + mtime first, SHA-256 only if those moved.
-- **Channels, fused by reciprocal rank**: BM25 on text, BM25 on symbol names, exact symbol table, a within-file channel (other relevant chunks of the best files), low-weight concept expansion, and optionally `git grep` for literal text.
-- **Pack**: live lines read from disk at pack time (nothing stored), ids `E1..`, path, line range, file hash, hash of the range text, sorted by path then line (never by score), inside the token budget (chars/4), a "searched but not found" list, a NO STRONG MATCH flag, and a marker where the guard replaced instruction-like lines (replaced in place, so line numbers stay true).
-- **Fetch**: OK, MOVED (same text now at other lines, or in a renamed file) or STALE (text changed or gone; nothing is served). The pointer stores the hash of the range text and cheap per-line hashes to find the text again, never the text itself.
+1. **Kind of question.** "What calls X" is answered with the lines around each call of X. "What does X do" is answered with the definition of X. Everything else is ranked.
+2. **Candidates.** About 80 chunks from an inverted index (SQLite FTS5, BM25 over text, symbol name and path), plus the definitions and mentions of names written in the question. Who mentions a name is stored at build time in a `refs` column, so finding callers is a lookup and not a scan of the repo.
+3. **Scoring.** Every candidate is read live and scored with all the question's words. Tests, prose and import blocks are marked down, unless the question asks for them. What the best 16 chunks call gains a quarter of their score.
+4. **Stopping.** The budget is a ceiling, not a target. A hit is added while `its score / best score > tokens used / patience` (patience is 4,000). Higher patience gives more recall and less precision.
+5. **Pack.** Live lines from disk, with ids, paths, line ranges and hashes, in order of path and line. It lists query words that occur nowhere, and says NO STRONG MATCH if a named symbol is missing, if words that matter are missing, or if no single place holds half of the question. The last ground also fires on many real answers. Lines that look like instructions to an AI are replaced in place.
+6. **Fetch.** OK, MOVED (the same text at other lines, or in a renamed file) or STALE (changed or gone; nothing is served). If the cited text had copies in the file and one copy was edited, the answer is STALE.
+
+Files are only read inside the repo: symlinks that leave it, `..` and `.git` are refused.
 
 ### Complexity
 
-Let L = lines, F = files, C = chunks (about L/12), P = postings, T = query terms (at most 12 used).
+L = lines, F = files, C = chunks, S = symbols.
 
-| | time | notes |
-|---|---|---|
-| full build | O(L) tokenise and chunk, plus O(P log P) inside FTS5 segment merges | measured log-log slope of build time vs lines: 0.997 (27k to 6.1M lines) |
-| update | scan O(F) (list + one stat per file) plus work O(changed bytes x log C) | scan is the only part that grows with the repo; work does not (see results) |
-| query, BM25 channels | O(T log C) to size the terms, then at most T x 3000 postings, then O(k log k) | terms found in 3000+ chunks (or over 30% of all chunks) are skipped unless every term is that common. Then the two rarest are used and the cost is linear in those two lists |
-| query, symbol channel | O(log S) per identifier | |
-| query, grep channel | O(repository bytes) | a literal scan. Optional (`--no-grep`). It is the only linear part |
-| pack | O(selected files) to read live lines | at most 10 ranges |
-| fetch | O(range) to check, O(file lines) to re-locate | |
+| | time |
+|---|---|
+| full build | about linear in L (measured slope in the results document) |
+| update | scan O(F), one stat per file, plus work that depends on the changed bytes only |
+| query | at most 24 words x 3,000 postings, then about 100 to 300 chunks read and scored, whatever the size of the repo. If every word is in 3,000+ chunks, the two rarest lists are read in full |
+| fetch | O(lines of the file) |
 
-Details, tables and what failed: `docs/results/PHASE1A_RESULTS.md`.
+Results: `docs/results/PHASE1A_RESULTS.md` (first version), `docs/results/PHASE1A_QUALITY.md` (this version). To score any question file: `bench/score.ts`.
