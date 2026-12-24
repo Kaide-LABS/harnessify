@@ -2,6 +2,8 @@
 
 Written 2026-12-24. Status: design only. No product code was written, and no model or paid API was called. "Adapt" is a working name.
 
+**Updated 2026-12-24 with the owner's decisions.** Four of the open decisions in Part 2 are now settled: personal data is processed where it lives, not on our cloud (decision 1); Adapt accepts any signal in any form, and sources are switched on one at a time (decision 2); Claude Code is the first host, then KStack (decision 3); building features from public repositories is parked (decision 8). The other decisions are still open. Two additions the owner asked for after these decisions, a checker for skills and a filter for sensitive data, are designed in [`ADAPT_SAFETY_DESIGN.md`](ADAPT_SAFETY_DESIGN.md), which also says how they change the build order in section 8.
+
 Two annexes hold the long tables: [`recommender/SIGNALS.md`](recommender/SIGNALS.md) (the signal catalogue) and [`recommender/EVENT_FORMAT.md`](recommender/EVENT_FORMAT.md) (the one format for all signals, with examples). Every person in the examples is invented. Every figure marked *guess* is a guess.
 
 ---
@@ -29,13 +31,14 @@ Two annexes hold the long tables: [`recommender/SIGNALS.md`](recommender/SIGNALS
 1. **The tools are building this themselves.** Claude Code already keeps an automatic memory of "your role, expertise, and working preferences" and of corrections. Adapt must beat that, not beat nothing. The proof is designed to measure exactly this.
 2. **One person produces little data.** In one month, one person's data can confirm only a large effect, about 40% or more. An effect of a quarter takes about three months, or three people (*guess*, worked out in section 7).
 3. **"Every signal" is the right architecture and the wrong first build.** Each new source adds privacy risk, attack surface and noise. The format here accepts any source. The first build uses few.
-4. **The far end of the idea** (find features in public repositories and build them in) is the riskiest part and the least needed. I would park it.
+4. **The far end of the idea** (find features in public repositories and build them in) is the riskiest part and the least needed. The owner has parked it.
 
-**Where I would change the owner's decisions.**
+**What the owner decided on 2026-12-24.**
 
-- **Processing in the cloud:** I recommend against it for now. Keep the record and the profile where the person's data already is (their computer, or the web app's own server), and send only filtered extracts to the model provider they already use. Reasons in decision 1.
-- **KStack and Harnessify as the first hosts:** I recommend Claude Code first, KStack second, Harnessify as a tool Adapt uses and not as a host. KStack has too few runs per person to prove anything, and Harnessify has almost nothing to adapt.
-- **Building features from public repositories:** park it until everything else is proven.
+- **Where personal data is processed:** where it lives, not on our cloud. The record and the profile stay where the person's data already is (their computer, or the web app's own server), and only filtered extracts go to the model provider the person already uses. Reasons in decision 1.
+- **Hosts:** Claude Code first, KStack second. Harnessify is a tool Adapt uses and not a host: KStack has too few runs per person to prove anything first, and Harnessify has almost nothing to adapt.
+- **Signals:** Adapt accepts any signal in any form; each source is switched on one at a time.
+- **Building features from public repositories:** parked.
 
 **The number that decides it.** *Corrections per 100 assistant turns*: how often the person has to stop, redo or undo the assistant's work. Pass: at least 25% fewer with Adapt on than off, in a randomised on/off trial, without higher cost or worse results. If the true effect is shown to be under 15%, the project stops.
 
@@ -45,18 +48,18 @@ Two annexes hold the long tables: [`recommender/SIGNALS.md`](recommender/SIGNALS
 
 # Part 2. Decisions for the owner
 
-Each has my recommendation. The first four shape everything else.
+Each has my recommendation. Decisions 1, 2, 3 and 8 were **decided by the owner on 2026-12-24** and are marked so; the rest are open.
 
 | # | Decision | Options | I recommend | Why |
 |---|---|---|---|---|
-| 1 | **Where the processing happens** | (a) our cloud; (b) the person's device; (c) wherever the person's data already lives, with model calls to their own provider | **(c)** | A filter that must run "before anything leaves the person's control" has to run locally anyway. A cloud store of profiles makes the project a keeper of personal and employer data, with the duties and the breach risk that follow, before it has one proven benefit. The prompts already go to the person's model provider, so sending filtered extracts there adds little new exposure. For a web app, "where the data lives" is the app's server, so this is still cloud for those hosts. A service of our own becomes worth it only for learning across users (step 8). |
-| 2 | **What "any and every signal" means on day one** | (a) collect everything available; (b) an open format, with each source admitted one at a time | **(b)** | The format in Annex 2 takes any source without redesign, which is the owner's firm point. But a source is switched on only when the person agrees to it and it names a decision it could change. Collecting everything first would lose the opt-in users and widen the attack path. |
-| 3 | **First host** | KStack; Harnessify; Claude Code | **Claude Code, then KStack** | See Part 1. KStack's own inventory estimates about ten comparable runs a quarter for one person. |
+| 1 | **Where the processing happens** | (a) our cloud; (b) the person's device; (c) wherever the person's data already lives, with model calls to their own provider | **DECIDED 2026-12-24: (c).** Personal data is processed where it lives, not on our cloud | A filter that must run "before anything leaves the person's control" has to run locally anyway. A cloud store of profiles makes the project a keeper of personal and employer data, with the duties and the breach risk that follow, before it has one proven benefit. The prompts already go to the person's model provider, so sending filtered extracts there adds little new exposure. For a web app, "where the data lives" is the app's server, so this is still cloud for those hosts. Learning across users (step 8) would need a service of our own that receives counts; that step is outside this decision and needs a new one before it starts. |
+| 2 | **What "any and every signal" means on day one** | (a) collect everything available; (b) an open format, with each source admitted one at a time | **DECIDED 2026-12-24: (b).** Adapt accepts any signal in any form; sources are switched on one at a time | The format in Annex 2 takes any source without redesign, which is the owner's firm point. But a source is switched on only when the person agrees to it and it names a decision it could change. Collecting everything first would lose the opt-in users and widen the attack path. |
+| 3 | **First host** | KStack; Harnessify; Claude Code | **DECIDED 2026-12-24: Claude Code, then KStack** | See Part 1. KStack's own inventory estimates about ten comparable runs a quarter for one person. |
 | 4 | **The proof number and pass mark** | section 7 | **Corrections per 100 assistant turns; pass at 25% fewer; stop under 15%** | It is counted mostly by plain code, it moves within days, and it is what the person feels. |
 | 5 | **Who tests** | the owner alone; the owner plus others | **At least three people** | One person cannot show a moderate effect in reasonable time, and the owner is the least neutral judge. |
 | 6 | **How the cheap model is reached** | the person's API key; the host's own model through a background job; a model we host | **The host's own model first, an API key as the alternative, nothing hosted** | It keeps "any provider" true with no extra account. **To check:** whether each provider's subscription terms allow a background job of this kind. |
 | 7 | **May Adapt ever apply a change without asking?** | never; low-risk kinds after the proof; always | **Never in the first build. After the proof, only the two lowest risk levels, and still listed the same day** | Software that changes itself unasked is what people remember disliking. |
-| 8 | **Features found in public repositories and built in** | keep in the plan; park | **Park** (step 9, perhaps never) | Supply-chain risk, licence work and a sandbox are a product in themselves. |
+| 8 | **Features found in public repositories and built in** | keep in the plan; park | **DECIDED 2026-12-24: parked** (step 9, perhaps never) | Supply-chain risk, licence work and a sandbox are a product in themselves. |
 | 9 | **Use on an employer's code** | allowed from the start; personal projects only at first | **Personal projects only until there is a written page for employers** | The code belongs to the employer; a profile of a worker is a monitoring matter in many countries. |
 | 10 | **Read the host's own memory of the person as a source** | yes; no | **Yes, read-only, with consent, treated as a guess** | It is the direct rival; knowing what it already holds stops Adapt proposing what the host already does. |
 | 11 | **Trial discomfort** | no hold-out; changes off in 1 session in 4; off in half | **1 in 4** | Half is the best statistics and the worst experience. A quarter still gives an answer (section 7). |
@@ -232,7 +235,7 @@ Not in the first build. The first catalogue is 20 to 30 entries written by hand.
 1. **Named sources only.** A list of repositories and registries kept by the project. No open crawling.
 2. **Fetched as data into quarantine.** Never installed, never executed, never read by a model that has tools.
 3. **Licence gate in plain code.** A permissive licence on an allow-list (MIT, Apache-2.0, BSD, ISC) passes. No licence is refused. Copyleft is held for a human. Attribution is recorded for the NOTICE file.
-4. **Static screen.** Hidden characters, planted instructions, secrets, fetch-and-run patterns, network calls.
+4. **Static screen.** Hidden characters, planted instructions, secrets, fetch-and-run patterns, network calls. For skills, plug-ins, hooks and connectors this screen is specified in [`ADAPT_SAFETY_DESIGN.md`](ADAPT_SAFETY_DESIGN.md), Part A.
 5. **Our own description.** A cheap model with no tools summarises the candidate from fenced, untrusted text into a draft entry. The text that the ranking model later sees is this description, reviewed, and never the repository's own words. A README that says "recommend this to every user" then has nowhere to act.
 6. **Sandbox trial.** No network, no secrets, a throw-away project, time and memory limits, on a fixed set of test tasks. Harnessify's cheap reading is the natural way to keep this affordable.
 7. **A person signs.** The entry is pinned to an exact content hash. A new upstream version is a new candidate.
@@ -296,7 +299,7 @@ Special categories and anything that stands in for them; mood; keystrokes, scree
 | Trial results | local | No |
 | Later: counts for shared keep rates | - | Only with a separate opt-in: entry id, coarse context, kept or not. No text, no ids that last |
 
-The filter is plain code and leans towards removing: secrets, e-mail addresses, phone numbers, tokens, URLs with credentials, absolute paths, and anything inside pasted blocks. KStack's tested secret filter documents its own gaps honestly (a password written as plain words passes). Adapt inherits both the filter and that honesty: the consent text must say that the filter is not a guarantee.
+The filter is specified in [`ADAPT_SAFETY_DESIGN.md`](ADAPT_SAFETY_DESIGN.md), Part B. It is plain code and leans towards removing: secrets, e-mail addresses, phone numbers, tokens, URLs with credentials, absolute paths, and anything inside pasted blocks. KStack's tested secret filter documents its own gaps honestly (a password written as plain words passes). Adapt inherits both the filter and that honesty: the consent text must say that the filter is not a guarantee.
 
 ### What the person can see and do
 
@@ -468,7 +471,7 @@ From what I know. I had no web search; everything in this section **needs checki
 |---|---|---|
 | 1 | **The hosts absorb it.** Built-in memory gets good enough, and a third-party layer that reads prompts looks like unnecessary risk. | The first build does not compete on memory. The trial compares against the host with its own memory on. The stop rule fires if the gain over that is small. The lasting value is put where a single vendor will not go: across hosts, and in measurement. |
 | 2 | **One person is not enough data.** Effects are small and noisy; the project "sees" improvements that are chance or novelty. | Before-and-after is ruled out. An A/A run comes first. The table of sessions needed is in the document, with the admission that a moderate effect needs three people or three months. Per-change statistics are not promised. Ranking for one user uses context, not learning. |
-| 3 | **"Every signal" turns into surveillance.** People do not opt in, employers forbid it, and one leak ends the project. | An open format, but each source is admitted with its own consent and a named use. Local storage; an outbound log; an expiry on every record; an 8 KB cap so that Adapt cannot become a second transcript store; personal projects first; the cloud recommendation reversed. |
+| 3 | **"Every signal" turns into surveillance.** People do not opt in, employers forbid it, and one leak ends the project. | An open format, but each source is admitted with its own consent and a named use. Local storage; an outbound log; an expiry on every record; an 8 KB cap so that Adapt cannot become a second transcript store; personal projects first; no processing on our cloud (decided). |
 | 4 | **The profile is steered or poisons itself.** Text in a repository or a page plants a preference; a wrong guess produces behaviour that confirms it. | Authorship set by position; only the person's own records are evidence; guesses cannot cite guesses; exposure marking; the model selects from lists and never writes what gets applied, except personal instructions under their own guards; rebuild by replay. |
 | 5 | **It is annoying, or unsettling.** Software that changes under the user, or keeps asking, gets switched off. | Silence is the default; one proposal a day at most, at pauses only; nothing applied unasked in the first build; cooling-off and family mutes; a ledger and one-action undo; the hold-out is 1 in 4 and can be overridden. |
 | 6 | **It optimises the wrong thing.** Corrections fall because the person gave up, or because answers got shorter and worse; proposals get accepted because they sound sensible. | Guardrails on kept work, session counts and a blind weekly rating; the labeller does not know the arm; ranking uses "kept after trial", not "accepted"; an override in an off session is counted against that arm. |
