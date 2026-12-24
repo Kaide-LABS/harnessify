@@ -83,13 +83,13 @@ test("finding 4: a pack waits while another process writes, instead of failing w
 
 test("finding 4: two processes updating the same change at once leave one set of rows", async () => {
   const files: Record<string, string> = {};
-  for (let i = 0; i < 150; i++) files[`m${i}.py`] = `def f${i}():\n    return ${i}\n`;
+  for (let i = 0; i < 500; i++) files[`m${i}.py`] = `def f${i}():\n    return ${i}\n`;
   const { d, ix } = repo(files);
   for (const f of Object.keys(files)) writeFileSync(join(d, f), `${files[f]}\ndef extra():\n    return 0\n`);
   const run = (): Promise<number | null> => new Promise((r) => spawn(process.execPath, ["--no-warnings", CLI, "update", "--repo", d], { stdio: "ignore" }).once("exit", r));
   assert.deepEqual(await Promise.all([run(), run(), run(), run()]), [0, 0, 0, 0]);
-  assert.equal(ix.totalFiles(), 150);
-  assert.equal((ix.db.prepare("SELECT count(*) c FROM fts").get() as { c: number }).c, 300);
+  assert.equal(ix.totalFiles(), 500);
+  assert.equal((ix.db.prepare("SELECT count(*) c FROM fts").get() as { c: number }).c, 1000);
 });
 
 test("finding 5: editing the cited one of two identical functions is STALE, not MOVED to the other", () => {
