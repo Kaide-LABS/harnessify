@@ -105,59 +105,64 @@ ok 104 - a variable of an object in Ruby is not a decorator, and a call of a nam
 ok 105 - finding 4: the end of a definition: Ruby, rescue and ensure
 ok 106 - finding 4: the end of a definition: Ruby, a hash and a block in the method
 ok 107 - finding 4: the end of a definition: Ruby, a here-document that begins with code at the margin
-ok 108 - finding 4: the end of a definition: TypeScript, a class with type arguments over several lines
-ok 109 - finding 4: the end of a definition: TypeScript, a function with type parameters over several lines
-ok 110 - finding 4: the end of a definition: C\#, \#pragma among the base classes
-ok 111 - finding 4: the end of a definition: PHP, '?>' in a string
-ok 112 - finding 4: a definition whose end is a guess is said to be uncertain; one that is certain is not
-ok 113 - finding 4: functions inside functions, thousands of levels deep, do not make the index slow
-ok 114 - finding 6: lines of a thousand spaces after a word do not make the index slow
-ok 115 - finding 5: if there is a repository but git gives no answer, secrets are refused and the answer warns
-ok 116 - finding 7: an index path that passes through a symlink outside the repository works, as on macOS
-ok 117 - finding 6: a question about a name that fills one very long line is answered quickly
-ok 118 - finding 9: 'calls the view' speaks of a thing, 'calls view' and 'calls the view function' name one
-ok 119 - the git folder is off limits in any spelling (suspected in the review for macOS)
-ok 120 - tokenizer splits identifiers into stemmed sub-words
-ok 121 - chunker attaches the doc comment above a symbol to its chunk
-ok 122 - index: symbol lookup and BM25 find the right chunk, top-k is bounded
-ok 123 - update touches only changed files: unchanged files keep their row ids
-ok 124 - update: same content with a new mtime is not re-indexed; delete and rename are handled
-ok 125 - pack: exact live lines, sorted by path then line, within budget
-ok 126 - pack: nothing relevant names the words that occur nowhere, as they were written, and gives no verdict
-ok 127 - guard: instruction-like line is replaced in place and marked in the pack
-ok 128 - fetch: OK, unchanged-elsewhere is not stale, moved text is relocated, changed text is STALE and never served
-ok 129 - fetch: rename of an unchanged file is followed; path:range reads live lines
-ok 130 - lexer: JavaScript: a path with /* in a string
-ok 131 - lexer: JavaScript: templates with code inside, also nested
-ok 132 - lexer: JavaScript: a regular expression with quotes and /*
-ok 133 - lexer: JavaScript: escapes and a line that ends in a backslash
-ok 134 - lexer: TypeScript: apostrophes and links in the text of an element
-ok 135 - lexer: TypeScript: a string that is never closed hides nothing
-ok 136 - lexer: Python: doc strings, comments, and //
-ok 137 - lexer: Python: triple quotes inside a call, a \# and a quote in strings
-ok 138 - lexer: Python: code in an f-string, raw and byte strings
-ok 139 - lexer: Go: a MIME pattern, raw strings, runes
-ok 140 - lexer: Rust: lifetimes, raw strings, nested comments
-ok 141 - lexer: Java: text blocks and characters
-ok 142 - lexer: Kotlin: code in a string
-ok 143 - lexer: Swift: code in a string
-ok 144 - lexer: C\#: verbatim and interpolated strings
-ok 145 - lexer: C++: raw strings and digit separators
-ok 146 - lexer: PHP: page text, code in a string, here-documents
-ok 147 - lexer: Ruby: code in a string, =begin, here-documents
-ok 148 - lexer: which lines begin inside a string or comment
-ok 149 - stemmer: forms of one word share a term
-ok 150 - references: calls and compound names, one key per name, not the own definition
-ok 151 - which questions ask for callers
-ok 152 - callers: the lines around each call and nothing else; not comments, imports, tests or a method of the language
-ok 153 - callers of a library function that is not defined in the repo
-ok 154 - a name that is defined but never called, or not there at all, is said to be so
-ok 155 - name: the whole definition and nothing else, also when it is longer than one chunk
-ok 156 - behaviour: what a matching function calls is brought along
-ok 157 - stop rule: weak hits are left out though the budget has room; fill takes them
-ok 158 - common words are searched on a small repo
-ok 159 - chunker: code after a function is not part of it; nested functions stay inside; long functions are cut without overlap
-ok 160 - chunker: functions assigned to properties and passed by name are symbols, with their doc comment
-# tests 160
-# pass 160
+ok 108 - finding 4: the end of a definition: Ruby, 'private' at the margin of the class
+ok 109 - finding 4: the end of a definition: TypeScript, an expression that goes on after a closing bracket
+ok 110 - finding 4: the end of a definition: TypeScript, a class with type arguments over several lines
+ok 111 - finding 4: the end of a definition: TypeScript, a function with type parameters over several lines
+ok 112 - finding 4: the end of a definition: C\#, \#pragma among the base classes
+ok 113 - finding 4: the end of a definition: PHP, '?>' in a string
+ok 114 - guard for finding 4 (passes on the old code too): the end of a definition: Ruby, a method on one line before 'private'
+ok 115 - guard for finding 4 (passes on the old code too): the end of a definition: Ruby, a default value is not a method on one line
+ok 116 - guard for finding 4 (passes on the old code too): the end of a definition: Ruby, a method that is one expression
+ok 117 - finding 4: a definition whose end is a guess is said to be uncertain; one that is certain is not
+ok 118 - finding 4: functions inside functions, thousands of levels deep, do not make the index slow
+ok 119 - finding 6: lines of a thousand spaces after a word do not make the index slow
+ok 120 - finding 5: if there is a repository but git gives no answer, secrets are refused and the answer warns
+ok 121 - finding 7: an index path that passes through a symlink outside the repository works, as on macOS
+ok 122 - finding 6: a question about a name that fills one very long line is answered quickly
+ok 123 - finding 9: 'calls the view' speaks of a thing, 'calls view' and 'calls the view function' name one
+ok 124 - the git folder is off limits in any spelling (suspected in the review for macOS)
+ok 125 - tokenizer splits identifiers into stemmed sub-words
+ok 126 - chunker attaches the doc comment above a symbol to its chunk
+ok 127 - index: symbol lookup and BM25 find the right chunk, top-k is bounded
+ok 128 - update touches only changed files: unchanged files keep their row ids
+ok 129 - update: same content with a new mtime is not re-indexed; delete and rename are handled
+ok 130 - pack: exact live lines, sorted by path then line, within budget
+ok 131 - pack: nothing relevant names the words that occur nowhere, as they were written, and gives no verdict
+ok 132 - guard: instruction-like line is replaced in place and marked in the pack
+ok 133 - fetch: OK, unchanged-elsewhere is not stale, moved text is relocated, changed text is STALE and never served
+ok 134 - fetch: rename of an unchanged file is followed; path:range reads live lines
+ok 135 - lexer: JavaScript: a path with /* in a string
+ok 136 - lexer: JavaScript: templates with code inside, also nested
+ok 137 - lexer: JavaScript: a regular expression with quotes and /*
+ok 138 - lexer: JavaScript: escapes and a line that ends in a backslash
+ok 139 - lexer: TypeScript: apostrophes and links in the text of an element
+ok 140 - lexer: TypeScript: a string that is never closed hides nothing
+ok 141 - lexer: Python: doc strings, comments, and //
+ok 142 - lexer: Python: triple quotes inside a call, a \# and a quote in strings
+ok 143 - lexer: Python: code in an f-string, raw and byte strings
+ok 144 - lexer: Go: a MIME pattern, raw strings, runes
+ok 145 - lexer: Rust: lifetimes, raw strings, nested comments
+ok 146 - lexer: Java: text blocks and characters
+ok 147 - lexer: Kotlin: code in a string
+ok 148 - lexer: Swift: code in a string
+ok 149 - lexer: C\#: verbatim and interpolated strings
+ok 150 - lexer: C++: raw strings and digit separators
+ok 151 - lexer: PHP: page text, code in a string, here-documents
+ok 152 - lexer: Ruby: code in a string, =begin, here-documents
+ok 153 - lexer: which lines begin inside a string or comment
+ok 154 - stemmer: forms of one word share a term
+ok 155 - references: calls and compound names, one key per name, not the own definition
+ok 156 - which questions ask for callers
+ok 157 - callers: the lines around each call and nothing else; not comments, imports, tests or a method of the language
+ok 158 - callers of a library function that is not defined in the repo
+ok 159 - a name that is defined but never called, or not there at all, is said to be so
+ok 160 - name: the whole definition and nothing else, also when it is longer than one chunk
+ok 161 - behaviour: what a matching function calls is brought along
+ok 162 - stop rule: weak hits are left out though the budget has room; fill takes them
+ok 163 - common words are searched on a small repo
+ok 164 - chunker: code after a function is not part of it; nested functions stay inside; long functions are cut without overlap
+ok 165 - chunker: functions assigned to properties and passed by name are symbols, with their doc comment
+# tests 165
+# pass 165
 # fail 0

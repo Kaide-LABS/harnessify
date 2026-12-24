@@ -228,12 +228,19 @@ const ENDS: [string, string, string, string, number][] = [
   ["Ruby, rescue and ensure", "a.rb", "class Job\n  def run_job\n    open_it\n  rescue IOError => e\n    log(e)\n  else\n    done\n  ensure\n    close_it\n  end\n\n  def later\n    1\n  end\nend\n", "run_job", 10],
   ["Ruby, a hash and a block in the method", "a.rb", "class Job\n  def run_job\n    opts = {\n      a: 1,\n    }\n    list.map { |x|\n      x\n    }.first\n    opts\n  end\n\n  def later\n    1\n  end\nend\n", "run_job", 10],
   ["Ruby, a here-document that begins with code at the margin", "a.rb", "def run_job(x)\n  t = <<EOS\n#{x}\n\ntext\nEOS\n  t\nend\n\nLIMIT = 1\n", "run_job", 8],
+  ["Ruby, 'private' at the margin of the class", "a.rb", "class Job\n  def one\n    1\n  end\n\nprivate\n\n  def two\n    2\n  end\nprotected # note\n  def three\n    3\n  end\nend\n\nLIMIT = 1\n", "Job", 15],
+  ["TypeScript, an expression that goes on after a closing bracket", "a.ts", "const pathOf = (list: P[]) =>\n  list\n    .map((c) => {\n      return c.x;\n    })\n    .join(\" \");\n\nconst x = 1;\n", "pathOf", 6],
   ["TypeScript, a class with type arguments over several lines", "b.ts", "export class TopBox extends Component<\n  any,\n  State\n> {\n  state = 1;\n  render() {\n    return 2;\n  }\n}\n\nconst x = 1;\n", "TopBox", 9],
   ["TypeScript, a function with type parameters over several lines", "c.ts", "export function meetLine<\n  P extends A,\n>(\n  a: P,\n): P[] {\n  const x = 1;\n  return [a];\n}\n\nconst x = 1;\n", "meetLine", 8],
   ["C#, #pragma among the base classes", "d.cs", "namespace N\n{\n    public class DefBinder :\n#pragma warning disable 618\n        Binder,\n#pragma warning restore 618\n        IBinder\n    {\n        int a;\n    }\n}\n", "DefBinder", 10],
   ["PHP, '?>' in a string", "e.php", "<?php\nfunction first_one() {\n  return \"<?xml ?>\";\n}\n\nfunction second_one() {\n  return 2;\n}\n", "first_one", 4],
 ];
-for (const [name, path, text, symbol, end] of ENDS) test(`finding 4: the end of a definition: ${name}`, () => {
+const STILL: typeof ENDS = [
+  ["Ruby, a method on one line before 'private'", "a.rb", "class Job\n  def one; 1; end\n  private\n\n  def two\n    2\n  end\nend\n", "one", 2],
+  ["Ruby, a default value is not a method on one line", "a.rb", "def run_job(a, b = nil)\n  a\nend\n\nLIMIT = 1\n", "run_job", 3],
+  ["Ruby, a method that is one expression", "a.rb", "class Job\n  def one(a, b = f(1)) = a + b\n  private\n\n  def two = 2\nend\n", "one", 2],
+];
+for (const [title, list] of [["finding 4", ENDS], ["guard for finding 4 (passes on the old code too)", STILL]] as const) for (const [name, path, text, symbol, end] of list) test(`${title}: the end of a definition: ${name}`, () => {
   const c = chunkFile(path, text).find((x) => x.symbol === symbol);
   assert.equal(c?.symbolEnd ?? c?.endLine, end);
 });
@@ -243,10 +250,12 @@ test("finding 4: a definition whose end is a guess is said to be uncertain; one 
   const { ix } = repo({
     "a.cs": "public class OpenBox\n{\n    public int first_step(int x)\n    {\n#if A\n        if (x > 1) {\n#else\n        if (x > 2) {\n#endif\n        }\n        return x;\n    }\n}\n",
     "b.rb": "def odd_one(x)\n  x\n",
+    "d.rb": "class OpenJob\n  def step\n    1\n  end\nputs 1\n",
     "c.rb": "def good_one(x)\n  x\nend\n",
   });
   assert.match(pack(ix, "what does first_step do?"), /^definitions of first_step: 1 found, shown, END UNCERTAIN.*[^]*^END UNCERTAIN: where this definition ends/m);
   assert.match(pack(ix, "what does odd_one do?"), /1 found, shown, END UNCERTAIN/);
+  assert.match(pack(ix, "what does OpenJob do?"), /1 found, shown, END UNCERTAIN/); // the last "end" belongs to the method inside
   assert.match(pack(ix, "what does good_one do?"), /^definitions of good_one: 1 found, shown$/m);
 });
 

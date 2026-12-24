@@ -33,18 +33,23 @@ not ok 32 - a variable of an object in Ruby is not a decorator, and a call of a 
 not ok 33 - finding 4: the end of a definition: Ruby, rescue and ensure
 not ok 34 - finding 4: the end of a definition: Ruby, a hash and a block in the method
 not ok 35 - finding 4: the end of a definition: Ruby, a here-document that begins with code at the margin
-not ok 36 - finding 4: the end of a definition: TypeScript, a class with type arguments over several lines
-not ok 37 - finding 4: the end of a definition: TypeScript, a function with type parameters over several lines
-not ok 38 - finding 4: the end of a definition: C\#, \#pragma among the base classes
-not ok 39 - finding 4: the end of a definition: PHP, '?>' in a string
-not ok 40 - finding 4: a definition whose end is a guess is said to be uncertain; one that is certain is not
-not ok 41 - finding 4: functions inside functions, thousands of levels deep, do not make the index slow
-not ok 42 - finding 6: lines of a thousand spaces after a word do not make the index slow
-not ok 43 - finding 5: if there is a repository but git gives no answer, secrets are refused and the answer warns
-not ok 44 - finding 7: an index path that passes through a symlink outside the repository works, as on macOS
-not ok 45 - finding 6: a question about a name that fills one very long line is answered quickly
-not ok 46 - finding 9: 'calls the view' speaks of a thing, 'calls view' and 'calls the view function' name one
-not ok 47 - the git folder is off limits in any spelling (suspected in the review for macOS)
-# tests 47
-# pass 1
-# fail 46
+not ok 36 - finding 4: the end of a definition: Ruby, 'private' at the margin of the class
+not ok 37 - finding 4: the end of a definition: TypeScript, an expression that goes on after a closing bracket
+not ok 38 - finding 4: the end of a definition: TypeScript, a class with type arguments over several lines
+not ok 39 - finding 4: the end of a definition: TypeScript, a function with type parameters over several lines
+not ok 40 - finding 4: the end of a definition: C\#, \#pragma among the base classes
+not ok 41 - finding 4: the end of a definition: PHP, '?>' in a string
+ok 42 - guard for finding 4 (passes on the old code too): the end of a definition: Ruby, a method on one line before 'private'
+ok 43 - guard for finding 4 (passes on the old code too): the end of a definition: Ruby, a default value is not a method on one line
+ok 44 - guard for finding 4 (passes on the old code too): the end of a definition: Ruby, a method that is one expression
+not ok 45 - finding 4: a definition whose end is a guess is said to be uncertain; one that is certain is not
+not ok 46 - finding 4: functions inside functions, thousands of levels deep, do not make the index slow
+not ok 47 - finding 6: lines of a thousand spaces after a word do not make the index slow
+not ok 48 - finding 5: if there is a repository but git gives no answer, secrets are refused and the answer warns
+not ok 49 - finding 7: an index path that passes through a symlink outside the repository works, as on macOS
+not ok 50 - finding 6: a question about a name that fills one very long line is answered quickly
+not ok 51 - finding 9: 'calls the view' speaks of a thing, 'calls view' and 'calls the view function' name one
+not ok 52 - the git folder is off limits in any spelling (suspected in the review for macOS)
+# tests 52
+# pass 4
+# fail 48

@@ -191,13 +191,14 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
       const l = (code[lastCode] as string).trimEnd();
       const first = code[def] as string;
       let sure = !limited && open[lastCode + 1] === base;
-      if (lang === "ruby") sure &&= /\bend$/.test(l) || /^\s*def\s[^=]*[\w)?!]\s+=\s/.test(first);
+      if (lang === "ruby") sure = false; // only its "end" ends it; "def x; end" on one line is seen to below
       else if (!byIndent) {
         if (/(?:[,([{<+*/|&?:.]|[^>]=|=>)$/.test(l)) sure = false;
         else if (lang !== "kotlin" && NEEDS_BODY.test(first) && !/[;}]$/.test(l)) sure = false;
       }
       return { end, sure };
     };
+    if (lang === "ruby" && (open[def + 1] as number) === base && ONE_LINE.test(code[def] as string)) return { end: def, sure: !limited };
     const closed = (end: number): { end: number; sure: boolean } => ({ end, sure: !limited && open[end + 1] === base });
     for (let i = def + 1; i < lines.length; i++) {
       if (--steps < 0) return { end: last, sure: false };
@@ -211,14 +212,14 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
         continue;
       }
       const nested = inside.has(i) || (balanced && (open[i] as number) > base);
-      if (!byIndent && lang !== "ruby" && balanced && nested && (open[i + 1] as number) === base && /^\s*\}/.test(c)) return closed(i);
+      if (!byIndent && lang !== "ruby" && balanced && nested && (open[i + 1] as number) === base && /^\s*\}/.test(c) && !(indent > own && GOES_ON.test(code[i + 1] ?? ""))) return closed(i);
       if (!nested && indent <= own) {
         if (/^\s*[)\]]/.test(c) || (!byIndent && /^\s*>/.test(c))) { // the end of a list of parameters or type parameters
           lastCode = i;
           continue;
         }
         if (directives && /^\s*#/.test(c)) continue; // "#pragma" and "#if" stand at the left margin wherever they are
-        if (lang === "ruby" && indent === own && /^\s*(?:rescue|ensure|else|elsif|when|in|then)\b/.test(c)) {
+        if (lang === "ruby" && indent === own && /^\s*(?:(?:rescue|ensure|else|elsif|when|in|then)\b|(?:private|protected|public)\s*$)/.test(c)) {
           last = lastCode = i;
           continue;
         }
@@ -238,6 +239,10 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
   };
 }
 
+/** A line that goes on with the expression of the line before: ".join()", "? a", "&& b". */
+const GOES_ON = /^\s*(?:\.[\w?]|\?\.|[?:]\s|&&|\|\||[+*]\s)/;
+/** Ruby: "def x; 1; end" and "def x(a) = 1", but not "def x(a = 1)". */
+const ONE_LINE = /[;)\s]end\s*$|^\s*def\s+[\w.]+[?!]?(?:\([^()]*(?:\([^()]*\)[^()]*)*\))?\s+=\s/;
 /** Definitions that have a body, or end in ";". */
 const NEEDS_BODY = /\b(?:class|interface|enum|trait|impl|namespace|function|fn|struct)\b/;
 
