@@ -58,8 +58,8 @@ export interface Callers {
   readonly oneWord: boolean;
   /** The name consists of words too common to be indexed: only "X(" could be looked up. */
   readonly onlyCallForm: boolean;
-  /** The name is also a keyword of some language, so "X(" was not indexed. */
-  readonly keyword: boolean;
+  /** The name is also a keyword of some language and too common a word, so neither "X(" nor "X" was indexed. */
+  readonly notIndexed: boolean;
 }
 
 /** Most files read for one name: a bound on time, and never a silent one. */
@@ -83,7 +83,7 @@ function isDeclaration(before: string, previous: () => string): boolean {
   if (!TYPE_BEFORE.test(before) || NOT_A_TYPE.test(before) || before.includes("&&")) return false;
   let angle = 0;
   for (const w of before.trim().split(/\s+/)) {
-    if (/^(?:[?:<>.,]|::)/.test(w) && angle === 0) return false; // "? foo(", "a < foo("
+    if (/^(?:[?:>.,]|<(?!\w))/.test(w) && angle === 0) return false; // "? foo(", "a < foo("
     if (/[^:]:$/.test(w) && !/^(?:public|private|protected):$/.test(w)) return false; // "default: foo("
     for (const c of w) {
       if (c === "<") angle++;
@@ -145,7 +145,7 @@ function classify(path: string, lang: string, line: string, code: string, at: nu
     if (defined !== null && nameKey(defined).replaceAll("$", "") === key && !/=\s*$/.test(before)) return called ? "definition" : null;
   }
   if (called) return from === 0 && TYPED.has(lang) && isDeclaration(before, previous) ? (bodyFollows(`${after}\n${following()}`) ? "definition" : "declaration") : "call";
-  if (from === 0 && /^\s*@[\w.]*$/.test(before)) return "call"; // a decorator is called with what it stands on
+  if (from === 0 && lang !== "ruby" && /^\s*@[\w.]*$/.test(before)) return "call"; // a decorator is called with what it stands on; in Ruby this is a variable
   if (lang === "js" && !/\.[mc]?ts$/.test(path) && /(?:^|[\s(>{])<$/.test(before) && /^(?:[\s/>]|$)/.test(after)) return "call"; // <X ...>, a component
   if (IMPORTS.test(code.slice(0, 2000))) return "import";
   if (compound) return "value";
@@ -253,7 +253,7 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
   const byPlace = (a: Place, b: Place): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line);
   for (const list of [calls, values, imports, unclear, own, testCalls, definitions]) (list as Place[]).sort(byPlace);
   doubts.sort((a, b) => Number(a.test) - Number(b.test) || ORDER.indexOf(a.as) - ORDER.indexOf(b.as) || byPlace(a, b));
-  return { name, calls, values, imports, unclear, own, testCalls, doubts, definitions, plainFiles, keyword: isKeyword(name), testFilesUnread, filesUnread, filesRead: main.length - filesUnread, oneWord: !compound, onlyCallForm: words.length === 0 && !compound, sites: { calls, values, imports } };
+  return { name, calls, values, imports, unclear, own, testCalls, doubts, definitions, plainFiles, notIndexed: words.length === 0 && isKeyword(name), testFilesUnread, filesUnread, filesRead: main.length - filesUnread, oneWord: !compound, onlyCallForm: words.length === 0 && !compound, sites: { calls, values, imports } };
 }
 
 const some = (p: readonly Place[]): string => p.slice(0, 5).map((x) => `${x.path}:${x.line}`).join(", ") + (p.length > 5 ? `, and ${p.length - 5} more` : "");
@@ -286,7 +286,8 @@ export function describeCallers(c: Callers, shown: number): string {
     out.push(`calls of ${c.name}: ${c.calls.length} found, ${show}`);
     // here the comments are only counted: there are calls to look at
     if (c.doubts.length > 0) out.push(`${places}: ${describeDoubts(c.doubts, Math.min(5, c.doubts.filter((d) => d.as !== "comment" && d.as !== "builtin" && !d.test).length))}`);
-  } else {
+  } else if (c.notIndexed) out.push(`calls of ${c.name}: not known, because "${c.name}" is also a keyword and is not indexed`);
+  else {
     const all = c.filesUnread === 0 && !c.onlyCallForm;
     const where = c.testCalls.length + c.own.length > 0 || c.testFilesUnread > 0 ? " outside tests and its own definition" : "";
     if (c.doubts.length > 0) {
@@ -297,8 +298,7 @@ export function describeCallers(c: Callers, shown: number): string {
   }
   if (c.filesUnread > 0) out.push(`searched ${c.filesRead} of ${c.filesRead + c.filesUnread} code files that hold the name, so there may be more`);
   if (c.plainFiles.length > 0) out.push(`${count(c.plainFiles.length, "file")} too tangled to tell code from comments and strings, read as plain text, so what is listed there may be no call: ${c.plainFiles.slice(0, 5).join(", ")}${c.plainFiles.length > 5 ? ", ..." : ""}`);
-  if (c.keyword) out.push(`"${c.name}" is also a keyword, so "${c.name}(" is not indexed and calls of it are not known`);
-  else if (c.onlyCallForm) out.push(`only the form "${c.name}(" was looked up, because the name is a word too common to index`);
+  if (c.onlyCallForm && !c.notIndexed) out.push(`only the form "${c.name}(" was looked up, because the name is a word too common to index`);
   if (c.calls.length > 0 && c.values.length > 0) out.push(`also used without a call${c.oneWord ? " (some may be another thing of that name)" : ""}, not shown: ${some(c.values)}`);
   if (c.calls.length === 0 && c.unclear.length > 0) out.push(`the name also stands in code in ${count(c.unclear.length, "other place")}, perhaps another thing: ${some(c.unclear)}`);
   if (c.own.length > 0) out.push(`calls inside a definition of ${c.name} itself, not shown: ${some(c.own)}`);

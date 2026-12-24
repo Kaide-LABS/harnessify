@@ -206,10 +206,23 @@ test("finding 3: a prototype is not counted as a call, and is listed as what it 
   assert.match(says(ix, "target_two"), /1 looks like a declaration \(a\.h:3\)/);
 });
 
+test("finding 3: a generic method of an interface is a declaration", () => {
+  const { ix } = repo({ "A.java": "interface A {\n  <T> Box<T> target_fn(Class<T> x, Box<T> y);\n}\n", "B.java": "class B {\n  int go(A a) {\n    return a.target_fn(1, 2);\n  }\n}\n" });
+  assert.match(says(ix, "target_fn"), /^calls of target_fn: 1 found, shown; 1 other place .*1 looks like a declaration \(A\.java:2\)$/m);
+});
+
+test("a variable of an object in Ruby is not a decorator, and a call of a name that is also a keyword is not said to be missing", () => {
+  const { ix } = repo({ "a.rb": "class A\n  def target_fn\n    1\n  end\n\n  def go\n    @target_fn = nil\n  end\nend\n", "a.rs": "pub fn with(x: u8) -> u8 {\n    x\n}\n\npub fn go() -> u8 {\n    with(1)\n}\n" });
+  assert.doesNotMatch(says(ix, "target_fn"), /^calls of target_fn: 1 found/m);
+  assert.match(says(ix, "with"), /^calls of with: not known, because "with" is also a keyword/m);
+});
+
 // ---- finding 4: definitions cut short ----------------------------------------------------------------------------------------------
 
 const ENDS: [string, string, string, string, number][] = [
   ["Ruby, rescue and ensure", "a.rb", "class Job\n  def run_job\n    open_it\n  rescue IOError => e\n    log(e)\n  else\n    done\n  ensure\n    close_it\n  end\n\n  def later\n    1\n  end\nend\n", "run_job", 10],
+  ["Ruby, a hash and a block in the method", "a.rb", "class Job\n  def run_job\n    opts = {\n      a: 1,\n    }\n    list.map { |x|\n      x\n    }.first\n    opts\n  end\n\n  def later\n    1\n  end\nend\n", "run_job", 10],
+  ["Ruby, a here-document that begins with code at the margin", "a.rb", "def run_job(x)\n  t = <<EOS\n#{x}\n\ntext\nEOS\n  t\nend\n\nLIMIT = 1\n", "run_job", 8],
   ["TypeScript, a class with type arguments over several lines", "b.ts", "export class TopBox extends Component<\n  any,\n  State\n> {\n  state = 1;\n  render() {\n    return 2;\n  }\n}\n\nconst x = 1;\n", "TopBox", 9],
   ["TypeScript, a function with type parameters over several lines", "c.ts", "export function meetLine<\n  P extends A,\n>(\n  a: P,\n): P[] {\n  const x = 1;\n  return [a];\n}\n\nconst x = 1;\n", "meetLine", 8],
   ["C#, #pragma among the base classes", "d.cs", "namespace N\n{\n    public class DefBinder :\n#pragma warning disable 618\n        Binder,\n#pragma warning restore 618\n        IBinder\n    {\n        int a;\n    }\n}\n", "DefBinder", 10],

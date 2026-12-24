@@ -208,7 +208,7 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
         continue;
       }
       const nested = inside.has(i) || (balanced && (open[i] as number) > base);
-      if (!byIndent && balanced && nested && (open[i + 1] as number) === base && /^\s*\}/.test(c)) return closed(i);
+      if (!byIndent && lang !== "ruby" && balanced && nested && (open[i + 1] as number) === base && /^\s*\}/.test(c)) return closed(i);
       if (!nested && indent <= own) {
         if (/^\s*[)\]]/.test(c) || (!byIndent && /^\s*>/.test(c))) { // the end of a list of parameters or type parameters
           lastCode = i;
@@ -216,6 +216,10 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
         }
         if (directives && /^\s*#/.test(c)) continue; // "#pragma" and "#if" stand at the left margin wherever they are
         if (lang === "ruby" && indent === own && /^\s*(?:rescue|ensure|else|elsif|when|in|then)\b/.test(c)) {
+          last = lastCode = i;
+          continue;
+        }
+        if (lang === "ruby" && /^\s*\}/.test(c)) { // closes a block or a hash, never a method
           last = lastCode = i;
           continue;
         }

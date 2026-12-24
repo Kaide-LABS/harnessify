@@ -468,7 +468,7 @@ class Scanner {
 
   /** The text of the here-documents that were announced, one after the other. Returns where code goes on. */
   private heredocBodies(from: number, depth: number): number {
-    let i = from;
+    let i = from - 1; // the line break before the text goes with it: the first line, too, begins inside
     for (const d of this.pending.splice(0)) {
       const l = this.tagLine(d.tag, d.exact, i);
       if (l < 0) continue;
