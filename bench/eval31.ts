@@ -175,12 +175,13 @@ export const TABLE_HEAD = "| engine | range recall 2k | 4k | 8k | 16k | file rec
 if (process.argv[1]?.endsWith("eval31.ts")) {
   const set = arg("set", "dev");
   const cfg = JSON.parse(arg("cfg", "{}")) as Record<string, unknown>;
-  const qs = loadQueries(set);
+  const codeOnly = process.argv.includes("--code-only");
+  const qs = loadQueries(set).filter((q) => !codeOnly || q.kind !== "spec-artifact");
   const base = JSON.parse(readFileSync(arg("baselines", `${WORK}/out/baselines.json`), "utf8")) as Record<string, Record<string, { path: string; startLine: number; endLine: number }[]>>;
   const mine = evalMine(qs, cfg);
   const grep = evalBaseline(qs, base.grep!);
   const lex = evalBaseline(qs, base.lexical!);
-  const lines = [`### ${set} set (${qs.length} queries; repos: ${[...new Set(qs.map((q) => q.repo))].join(", ")}); cfg ${JSON.stringify(cfg)}`, "", TABLE_HEAD, tableRow("plain grep (KStack GrepEngine)", grep), tableRow("old KStack lexical index", lex), tableRow("**hfy index v2 + pack**", mine)];
+  const lines = [`### ${set} set${codeOnly ? ", code-only (spec-artifact queries removed)" : ""} (${qs.length} queries; repos: ${[...new Set(qs.map((q) => q.repo))].join(", ")}); cfg ${JSON.stringify(cfg)}`, "", TABLE_HEAD, tableRow("plain grep (KStack GrepEngine)", grep), tableRow("old KStack lexical index", lex), tableRow("**hfy index v2 + pack**", mine)];
   const any = (r: Row): string => r.rangeAny.map(pct).join(" | ");
   lines.push("", "Query-level range recall (at least one required range found), 2k/4k/8k/16k:", `- grep: ${any(grep)}`, `- old lexical: ${any(lex)}`, `- hfy: ${any(mine)}`);
   lines.push("", `File recall counted as the share of distinct required files found (not just any one), @5/@10/@20: grep ${[5, 10, 20].map((k) => pct(grep.fileAll[k]!)).join("/")}; lexical ${[5, 10, 20].map((k) => pct(lex.fileAll[k]!)).join("/")}; hfy ${[5, 10, 20].map((k) => pct(mine.fileAll[k]!)).join("/")}`);

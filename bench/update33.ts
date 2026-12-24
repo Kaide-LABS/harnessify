@@ -29,6 +29,12 @@ for (const [name, src] of repos) {
   const full = ix.update();
   const files = execFileSync("git", ["ls-files"], { cwd: dir, maxBuffer: 1 << 28 }).toString().split("\n").filter((p) => /\.(py|js|ts|go)$/.test(p) && isIndexable(p) && !/test|spec|fixtures?|node_modules/i.test(p)).sort();
   const pick = (n: number, offset = 0): string[] => Array.from({ length: n }, (_, i) => files[(offset + Math.floor((i * files.length) / n)) % files.length] as string);
+  const allCode = execFileSync("git", ["ls-files"], { cwd: dir, maxBuffer: 1 << 28 }).toString().split("\n").filter((p) => /\.(py|js|ts|go)$/.test(p) && isIndexable(p)).sort();
+  // control: one synthetic 20 KB file with the same content in every repo, so "1 changed file" is the same number of bytes everywhere
+  const controlPath = "hfy_control_file.py";
+  const controlBody = Array.from({ length: 400 }, (_, i) => `def control_function_${i}(alpha, beta):\n    """Control function number ${i} adds two numbers."""\n    return alpha + beta + ${i}\n`).join("\n");
+  writeFileSync(`${dir}/${controlPath}`, controlBody);
+  ix.update();
   const orig = new Map<string, string>();
   const edit = (paths: string[], tag: number): void => {
     for (const p of paths) { if (!orig.has(p)) orig.set(p, readFileSync(`${dir}/${p}`, "utf8")); writeFileSync(`${dir}/${p}`, readFileSync(`${dir}/${p}`, "utf8") + probeText(p, tag)); }
@@ -36,8 +42,10 @@ for (const [name, src] of repos) {
   const restore = (): void => { for (const [p, t] of orig) writeFileSync(`${dir}/${p}`, t); orig.clear(); };
   const wide = existsSync(`${dir}/${WIDE[name]}`) ? WIDE[name]! : files[0]!;
   const cases: Record<string, { run: () => void; undo: () => void }> = {};
+  const pickAll = (n: number, offset = 0): string[] => Array.from({ length: n }, (_, i) => allCode[(offset + Math.floor((i * allCode.length) / n)) % allCode.length] as string);
+  cases["control: 1 changed 20 KB file"] = { run: () => edit([controlPath], 31337), undo: restore };
   for (const n of [1, 10, 100]) cases[`${n} changed file${n > 1 ? "s" : ""}`] = { run: () => edit(pick(n, 7), 1000 + n), undo: restore };
-  if (files.length >= 1000 && name === "django") cases["1000 changed files (branch-switch size)"] = { run: () => edit(pick(1000, 3), 5000), undo: restore };
+  if (allCode.length >= 3000) cases["1000 changed files (branch-switch size)"] = { run: () => edit(pickAll(1000, 3), 5000), undo: restore };
   cases["1 widely imported file"] = { run: () => edit([wide], 7777), undo: restore };
   const delTarget = pick(1, 13)[0]!;
   let delKeep = "";
@@ -57,7 +65,7 @@ for (const [name, src] of repos) {
       ix.update();
     }
     // sanity: the first edit is searchable
-    result[name].cases[cn] = { scanMs: med(reps.map((s) => s.scanMs)), workMs: med(reps.map((s) => s.workMs)), totalMs: med(reps.map((s) => s.totalMs)), changed: reps[0].changed, added: reps[0].added, removed: reps[0].removed, renamed: reps[0].renamed, bytesRead: reps[0].bytesRead };
+    result[name].cases[cn] = { scanMs: med(reps.map((s) => s.scanMs)), workMs: med(reps.map((s) => s.workMs)), totalMs: med(reps.map((s) => s.totalMs)), changed: reps[0].changed, ms_per_kb_work: reps[0].bytesRead > 0 ? med(reps.map((s) => s.workMs)) / (reps[0].bytesRead / 1024) : null, added: reps[0].added, removed: reps[0].removed, renamed: reps[0].renamed, bytesRead: reps[0].bytesRead };
     console.log(name, cn, JSON.stringify(result[name].cases[cn]));
   }
   edit(pick(1, 7), 4242);

@@ -1,0 +1,71 @@
+{
+ "express": {
+  "runs": 5,
+  "files": 177,
+  "chunks": 2147,
+  "lines": 27129,
+  "wallMedianS": 0.07957789700000001,
+  "wallMinS": 0.072221015,
+  "wallMaxS": 0.09618820699999998,
+  "cpuMedianS": 0.121818,
+  "peakRssMB": 83.421875,
+  "dbMB": 0.598016,
+  "linesPerSec": 340911.2457445313
+ },
+ "mizan": {
+  "runs": 5,
+  "files": 418,
+  "chunks": 3620,
+  "lines": 68529,
+  "wallMedianS": 0.31492330700000004,
+  "wallMinS": 0.30190506400000006,
+  "wallMaxS": 0.34136437599999997,
+  "cpuMedianS": 0.369621,
+  "peakRssMB": 117.78125,
+  "dbMB": 2.6624,
+  "linesPerSec": 217605.36129515493
+ },
+ "caddy": {
+  "runs": 5,
+  "files": 510,
+  "chunks": 5900,
+  "lines": 152487,
+  "wallMedianS": 0.383891614,
+  "wallMinS": 0.33494345499999995,
+  "wallMaxS": 0.438248736,
+  "cpuMedianS": 0.446152,
+  "peakRssMB": 100.8125,
+  "dbMB": 2.453504,
+  "linesPerSec": 397213.6781294733
+ },
+ "django": {
+  "runs": 3,
+  "files": 4247,
+  "chunks": 51477,
+  "lines": 725161,
+  "wallMedianS": 2.221013087,
+  "wallMinS": 2.1532955969999996,
+  "wallMaxS": 2.351652568,
+  "cpuMedianS": 2.3655410000000003,
+  "peakRssMB": 162.35546875,
+  "dbMB": 16.400384,
+  "linesPerSec": 326500.1022481593
+ },
+ "vscode": {
+  "runs": 3,
+  "files": 19376,
+  "chunks": 313862,
+  "lines": 6127575,
+  "wallMedianS": 20.49762232,
+  "wallMinS": 19.44364292,
+  "wallMaxS": 20.597703996,
+  "cpuMedianS": 20.80025,
+  "peakRssMB": 529.62109375,
+  "dbMB": 116.34688,
+  "linesPerSec": 298940.77002390585
+ },
+ "_slope": {
+  "buildTimeVsLines": 0.9965324878464688,
+  "n": 5
+ }
+}

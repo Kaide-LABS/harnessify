@@ -63,12 +63,17 @@ for (const f of renamed) renameSync(`${dir}/${f}`, `${dir}/${f}.moved.${f.split(
 const newFiles = (path: string): string[] | null => { try { return splitLines(readFileSync(`${dir}/${path}`, "utf8")); } catch { return null; } };
 const contains = (hay: string[], needle: string[]): boolean => { outer: for (let i = 0; i + needle.length <= hay.length; i++) { for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer; return true; } return false; };
 ix.update();
+// independent of the index: which file contents exist on disk now (a deleted file whose exact content still lives in another file is a relocation, not a loss)
+import { execFileSync } from "node:child_process";
+const shaOnDisk = new Map<string, string>();
+for (const f of execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: dir, maxBuffer: 1 << 28 }).toString().split("\n").filter(Boolean)) { try { shaOnDisk.set(sha256(readFileSync(`${dir}/${f}`)), f); } catch { /* ignore */ } }
 let changedN = 0, changedFlagged = 0, staleServed = 0, unchangedN = 0, falseStale = 0, fileHashFalse = 0, movedOk = 0, movedN = 0;
 const bad: string[] = [];
 const perClass: Record<string, { n: number; flagged: number }> = {};
 for (const p of ptrs) {
   const nf = newFiles(p.path) ?? (renamed.includes(p.path) ? newFiles(`${p.path}.moved.${p.path.split(".").pop()}`) : null);
-  const textPresent = nf !== null && contains(nf, p.oldRaw);
+  let textPresent = nf !== null && contains(nf, p.oldRaw);
+  if (!textPresent && nf === null && shaOnDisk.has(p.oldFileSha)) textPresent = contains(newFiles(shaOnDisk.get(p.oldFileSha)!) ?? [], p.oldRaw);
   const sameSpot = nf !== null && nf.slice(p.start - 1, p.end).join("\n") === p.oldRaw.join("\n");
   const cls = editIn.includes(p.path) ? "edit inside" : insertAbove.includes(p.path) ? "insert above" : deleted.includes(p.path) ? "deleted" : renamed.includes(p.path) ? "renamed" : "untouched";
   let fileHashChanged = true;

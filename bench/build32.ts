@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 const arg = (n: string, d: string): string => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? (process.argv[i + 1] as string) : d; };
-const repos = arg("repos", "").split(",").filter(Boolean).map((s) => s.split("=") as [string, string]);
-const runs = Number(arg("runs", "5"));
+const runs0 = Number(arg("runs", "5"));
+const repos = arg("repos", "").split(",").filter(Boolean).map((s) => { const [n, rest] = s.split("=") as [string, string]; const [d, r] = rest.split(":"); return [n, d, r === undefined ? runs0 : Number(r)] as [string, string, number]; });
 const med = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 export function slope(xs: number[], ys: number[]): number {
   const lx = xs.map(Math.log), ly = ys.map(Math.log);
@@ -14,7 +14,7 @@ export function slope(xs: number[], ys: number[]): number {
 }
 if (process.argv[1]?.endsWith("build32.ts")) {
 const out: Record<string, any> = {};
-for (const [name, dir] of repos) {
+for (const [name, dir, runs] of repos) {
   const rs: any[] = [];
   for (let i = 0; i < runs; i++) rs.push(JSON.parse(execFileSync("node", ["--no-warnings", new URL("./build-one.ts", import.meta.url).pathname, dir, `/home/user/work/db/build-${name}.db`], { maxBuffer: 1 << 24 }).toString().trim().split("\n").pop()!));
   const w = rs.map((r) => r.wallMs);
