@@ -8,41 +8,21 @@ import { isCodeFile } from "./chunker.ts";
 import { DF_CAP } from "./index.ts";
 import type { HfyIndex } from "./index.ts";
 import { queryTerms } from "./query-terms.ts";
-import { expandConcepts, isAscii, nameKey, references, tokenize } from "./tokenize.ts";
+import { isAscii, nameKey, references, tokenize } from "./tokenize.ts";
 import { stem } from "./stem.ts";
 import { sha256, splitLines } from "./hash.ts";
 import { decode } from "./safe-read.ts";
 
-export interface Weights {
-  /** BM25: how fast repeated words saturate, and how much length counts. */
-  readonly k1: number;
-  readonly b: number;
-  /** A word in the symbol's name / in the path counts as this many occurrences in the text. */
-  readonly sym: number;
-  readonly path: number;
-  /** Weight of related words (concept groups). */
-  readonly concept: number;
-  /** Score of a name from the question: defined here / called or mentioned here. In units of that name's idf. */
-  readonly define: number;
-  readonly mention: number;
-  /** Shares of evidence passed on: from the file's other chunks, from a caller to what it calls, from a function to its callers. */
-  readonly file: number;
-  readonly callee: number;
-  readonly caller: number;
-  /** How many of the best chunks pass evidence along calls. */
-  readonly spread: number;
-  /** Multipliers for test files, and for files that are not code. */
-  readonly test: number;
-  readonly prose: number;
-  /** Multiplier for the opening section of a code file (imports). */
-  readonly preamble: number;
-}
-export const DEFAULT_WEIGHTS: Weights = { k1: 1.2, b: 0.5, sym: 3, path: 1, concept: 0, define: 2, mention: 1, file: 0, callee: 0.3, caller: 0.1, spread: 8, test: 0.35, prose: 0.3, preamble: 0.25 };
+/** BM25: how fast repeated words saturate, how much length counts, and what a word in the symbol's name or in the path is worth in occurrences. */
+export const BM25 = { k1: 1.2, b: 0.5, sym: 3, path: 1 };
+/** How many files are opened up in full, how many top chunks pass evidence along calls. */
+export const REACH = { files: 6, spread: 8 };
 
 export interface SearchOptions {
   /** Hits in the list. */
   readonly k?: number;
-  readonly weights?: Partial<Weights>;
+  /** Model weights, for experiments. */
+  readonly weights?: Partial<Record<Feature, number>>;
 }
 
 export interface Hit {
@@ -54,6 +34,8 @@ export interface Hit {
   readonly score: number;
   /** Share (idf-weighted) of the question's words that this chunk holds. */
   readonly cover: number;
+  readonly tokens: number;
+  readonly features: Features;
 }
 
 export interface SearchResult {
@@ -71,6 +53,8 @@ export interface SearchResult {
   readonly ms: number;
 }
 
+/** PLACEHOLDER until fitted. */
+export const MODEL: Record<Feature | "bias", number> = { bias: -4, text: 0, rel: 6, cover: 0, near: 0, sym: 0, named: 0, path: 0, file: 0, sibling: 0, callee: 0, caller: 0, define: 0, mention: 0, preamble: 0, prose: 0, test: 0, loose: 0, size: 0, pair: 0, prf: 0, comment: 0 };
 const MAX_TERMS = 24;
 const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec|specs|fixtures?|e2e|testdata)\/|\.(?:test|spec)\.[a-z0-9]+$|(?:^|\/)test_[^/]+$|_test\.[a-z0-9]+$/i;
 export const isTestFile = (file: string): boolean => TEST_FILE.test(file);
@@ -136,14 +120,29 @@ export function topChunks(ix: HfyIndex, match: string, weights: readonly [number
 type Place = { path: string; start: number };
 const byPlace = (a: Place, b: Place): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start - b.start);
 
+/**
+ * What is known about a candidate. All values lie between 0 and about 1, so the weights can be compared.
+ *   text      BM25 of the chunk, as a share of the most it could be for this question
+ *   rel       the same, as a share of the best chunk's
+ *   cover     share (idf) of the question's words in the chunk          near     the same within its best 12 lines
+ *   sym       share of the question's words in the symbol's name        named    share of the symbol's name that the question says
+ *   path      share of the question's words in the path                 file     share of the question's words anywhere in the file
+ *   sibling   rel of the best other chunk of the file
+ *   callee    called by a good chunk (its rel)                          caller   calls a good chunk
+ *   define / mention   defines / calls or mentions a name written in the question
+ */
+export const FEATURES = ["text", "rel", "cover", "near", "sym", "named", "path", "file", "sibling", "callee", "caller", "define", "mention", "preamble", "prose", "test", "loose", "size", "pair", "prf", "comment"] as const;
+export type Feature = (typeof FEATURES)[number];
+export type Features = Record<Feature, number>;
+
 interface Term { term: string; idf: number; df: number; weight: number }
 interface Name { key: string; idf: number }
-interface Cand { id: number; path: string; fileId: number; start: number; end: number; symbol: string | null; own: number; score: number; cover: number; refs: Set<string> }
+interface Cand { id: number; path: string; fileId: number; start: number; end: number; symbol: string | null; own: number; score: number; refs: Set<string>; have: Set<string>; tokens: number; f: Features; bag: string[] }
 
 export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {}): SearchResult {
   const t0 = performance.now();
   const k = opts.k ?? 60;
-  const w: Weights = { ...DEFAULT_WEIGHTS, ...(opts.weights ?? {}) };
+  const w = { ...MODEL, ...(opts.weights ?? {}) };
   const qt = queryTerms(query);
   const N = Math.max(1, ix.totalChunks());
   const files = new LiveFiles(ix);
@@ -157,7 +156,6 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   });
   const notFound = all.filter((t) => t.df === 0).map((t) => t.term);
   const present = all.filter((t) => t.df > 0).sort((a, b) => b.idf - a.idf || (a.term < b.term ? -1 : 1)).slice(0, MAX_TERMS);
-  const extra: Term[] = w.concept <= 0 ? [] : expandConcepts(tokens).map((term) => ({ term, d: ix.dfOf(quote(term)) })).filter((x) => x.d.seen > 0 && x.d.seen < DF_CAP).map((x) => ({ term: x.term, df: x.d.seen, idf: idfOf(N, x.d.estimate), weight: w.concept }));
 
   // the question's names: identifiers as written, and plain words that are exactly the name of one of a few symbols
   const symStmt = db.prepare("SELECT s.chunk_id AS id FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start LIMIT ?");
@@ -178,102 +176,156 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   const walk = present.filter((t) => t.df < DF_CAP);
   // if every word is common, the two rarest are walked anyway (that case is linear in the length of those two lists)
   const use = walk.length > 0 || names.length > 0 ? walk : present.slice(0, 2);
-  const cols: [number, number, number, number] = [1, w.sym, w.path, 0];
+  const cols: [number, number, number, number] = [1, BM25.sym, BM25.path, 0];
   if (use.length > 0) {
     const m = use.map((t) => quote(t.term)).join(" OR ");
     for (const r of topChunks(ix, `{body sym path} : (${m})`, cols, 150)) ids.add(r.id);
     for (const r of topChunks(ix, `sym : (${m})`, [0, 1, 0, 0], 40)) ids.add(r.id);
   }
-  if (extra.length > 0) for (const r of topChunks(ix, `{body sym} : (${extra.map((t) => quote(t.term)).join(" OR ")})`, cols, 20)) ids.add(r.id);
   for (const n of names) {
     for (const id of definitions(n.key, 20)) ids.add(id);
     for (const r of topChunks(ix, `refs : ${quote(n.key)}`, [0, 0, 0, 1], 40)) ids.add(r.id);
   }
 
-  // stage 2: score the live text
+  // stage 2: describe every candidate from the live text
   const askTests = wantsTests(query);
   const specQ = isSpecQuestion(query);
-  const terms = [...present, ...extra];
-  const total = all.reduce((n, t) => n + t.idf, 0);
+  const total = Math.max(1e-9, all.reduce((n, t) => n + t.idf, 0));
+  const nameTotal = Math.max(1e-9, names.reduce((n, x) => n + x.idf, 0));
+  const idfBy = new Map(present.map((t) => [t.term, t.idf]));
+  const share = (ts: Iterable<string>): number => [...ts].reduce((n, t) => n + (idfBy.get(t) ?? 0), 0) / total;
+  const { k1, b } = BM25;
   const cands = new Map<number, Cand>();
-  const prior = (path: string): number => (!askTests && isTestFile(path) ? w.test : 1) * (!specQ && !isCodeFile(path) ? w.prose : 1);
-  const AVG = 150;
+  // neighbouring words of the question that are also close together in the code
+  const seq = queryTerms(query).inOrder.map(stem).filter((t) => idfBy.has(t));
+  const pairs: [string, string, number][] = seq.slice(1).map((t, i) => [seq[i] as string, t, (idfBy.get(t) as number) + (idfBy.get(seq[i] as string) as number)] as [string, string, number]).filter(([x, y]) => x !== y);
+  const pairTotal = Math.max(1e-9, pairs.reduce((n, p) => n + p[2], 0));
+  const pairShare = (ts: string[]): number => {
+    if (pairs.length === 0) return 0;
+    const pos = new Map<string, number[]>();
+    ts.forEach((t, i) => { if (idfBy.has(t)) (pos.get(t) ?? pos.set(t, []).get(t)!).push(i); });
+    return pairs.reduce((n, [x, y, v]) => n + ((pos.get(x) ?? []).some((i) => (pos.get(y) ?? []).some((j) => Math.abs(i - j) <= 4)) ? v : 0), 0) / pairTotal;
+  };
   const load = (id: number): Cand | null => {
     const had = cands.get(id);
     if (had !== undefined) return had;
     const c = ix.place(id);
-    const f = c === undefined ? null : files.get(c.path);
-    if (c === undefined || f === null) return null;
-    const text = f.lines.slice(c.start - 1, c.end).join("\n");
+    const file = c === undefined ? null : files.get(c.path);
+    if (c === undefined || file === null) return null;
+    const lines = file.lines.slice(c.start - 1, c.end);
+    const text = lines.join("\n");
     const tf = new Map<string, number>();
-    const toks = tokenize(text);
-    for (const t of toks) tf.set(t, (tf.get(t) ?? 0) + 1);
-    const symT = c.symbol === null ? [] : tokenize(c.symbol);
+    const lineTerms: string[][] = [];
+    const allToks: string[] = [];
+    let length = 0;
+    for (const l of lines) {
+      const ts = tokenize(l);
+      length += ts.length;
+      allToks.push(...ts);
+      const hit = ts.filter((t) => idfBy.has(t));
+      for (const t of hit) tf.set(t, (tf.get(t) ?? 0) + 1);
+      lineTerms.push(hit);
+    }
+    const symT = new Set(c.symbol === null ? [] : tokenize(c.symbol));
     const pathT = new Set(tokenize(c.path));
-    const norm = w.k1 * (1 - w.b + (w.b * toks.length) / AVG);
+    const norm = k1 * (1 - b + (b * length) / 150);
     let own = 0;
-    let have = 0;
-    for (const t of terms) {
-      const n = (tf.get(t.term) ?? 0) + (symT.includes(t.term) ? w.sym : 0) + (pathT.has(t.term) ? w.path : 0);
-      if (n === 0) continue;
-      own += (t.weight * t.idf * n * (w.k1 + 1)) / (n + norm);
-      if (t.weight === 1) have += t.idf;
+    for (const t of present) {
+      const n = (tf.get(t.term) ?? 0) + (symT.has(t.term) ? BM25.sym : 0) + (pathT.has(t.term) ? BM25.path : 0);
+      if (n > 0) own += (t.idf * n * (k1 + 1)) / (n + norm);
     }
+    let near = 0;
+    for (let i = 0; i < lines.length; i += 4) near = Math.max(near, share(new Set(lineTerms.slice(i, i + 12).flat())));
     const refs = new Set(references(text, c.symbol));
-    for (const n of names) {
-      if (c.symbol !== null && nameKey(c.symbol) === n.key) own += w.define * n.idf;
-      else if (refs.has(n.key)) own += w.mention * n.idf;
-    }
-    own *= prior(c.path) * (c.kind === "preamble" && isCodeFile(c.path) ? w.preamble : 1);
-    const cand: Cand = { ...c, own, score: own, cover: total > 0 ? have / total : 0, refs };
+    const key = c.symbol === null ? "" : nameKey(c.symbol);
+    const have = new Set([...tf.keys(), ...symT].filter((t) => idfBy.has(t)));
+    const code = isCodeFile(c.path);
+    const f: Features = {
+      text: own / (total * (k1 + 1)), rel: 0, cover: share(have), near,
+      sym: share(symT), named: symT.size === 0 ? 0 : [...symT].filter((t) => idfBy.has(t)).length / symT.size, path: share(pathT),
+      file: 0, sibling: 0, callee: 0, caller: 0,
+      define: names.filter((n) => n.key === key).reduce((n, x) => n + x.idf, 0) / nameTotal,
+      mention: names.filter((n) => n.key !== key && refs.has(n.key)).reduce((n, x) => n + x.idf, 0) / nameTotal,
+      preamble: code && c.kind === "preamble" ? 1 : 0, prose: !code && !specQ ? 1 : 0, test: !askTests && isTestFile(c.path) ? 1 : 0,
+      loose: code && c.kind === "window" && c.symbol === null ? 1 : 0, size: Math.log(1 + text.length / 4) / 8,
+      pair: pairShare(allToks), prf: 0, comment: share(new Set(lines.flatMap((l, i) => (/^\s*(?:\/\/|\/?\*|#|"""|''')|\s(?:\/\/|#)\s/.test(l) ? (lineTerms[i] as string[]) : [])))),
+    };
+    // evidence for passing on: imports, prose and tests are weak sources
+    const good = own * (f.preamble === 1 ? 0.25 : 1) * (f.prose === 1 ? 0.3 : 1) * (f.test === 1 ? 0.35 : 1) + total * (2 * f.define + f.mention);
+    const cand: Cand = { ...c, bag: allToks, own: good, score: 0, refs, have, tokens: text.length / 4, f };
     cands.set(id, cand);
     return cand;
   };
   for (const id of ids) load(id);
+  const byOwn = (x: Cand, y: Cand): number => y.own - x.own || byPlace(x, y);
 
-  // evidence from the file: the best other chunks of the same file
-  const spreadFile = (): void => {
-    const byFile = new Map<number, Cand[]>();
-    for (const c of cands.values()) (byFile.get(c.fileId) ?? byFile.set(c.fileId, []).get(c.fileId)!).push(c);
-    for (const cs of byFile.values()) {
-      const top = cs.map((c) => c.own).sort((a, b) => b - a).slice(0, 4);
-      for (const c of cs) {
-        const others = top.slice();
-        const i = others.indexOf(c.own);
-        if (i >= 0) others.splice(i, 1);
-        c.score = c.own + w.file * others.slice(0, 3).reduce((a, b) => a + b, 0);
-      }
+  // the files that hold most of the question between them are opened up in full: the second and third place of an answer often share few words with it
+  const fileShare = (): Map<number, number> => {
+    const m = new Map<number, Set<string>>();
+    for (const c of cands.values()) {
+      const s = m.get(c.fileId) ?? new Set<string>();
+      m.set(c.fileId, s);
+      for (const t of c.have) s.add(t);
     }
+    return new Map([...m].map(([id, s]) => [id, share(s)]));
   };
-  if (w.file > 0) spreadFile();
-  const order = (a: Cand, b: Cand): number => b.score - a.score || byPlace(a, b);
+  {
+    const sh = fileShare();
+    const best = new Map<number, { x: number; path: string }>();
+    for (const c of cands.values()) {
+      const x = (sh.get(c.fileId) as number) * Math.max(c.own, 0);
+      if (x > (best.get(c.fileId)?.x ?? 0)) best.set(c.fileId, { x, path: c.path });
+    }
+    const inFile = db.prepare("SELECT id FROM chunks WHERE file_id = ? ORDER BY start LIMIT 200");
+    const top = [...best].sort((x, y) => y[1].x - x[1].x || (x[1].path < y[1].path ? -1 : 1)).slice(0, REACH.files);
+    for (const [f] of top) for (const row of inFile.all(f) as { id: number }[]) load(row.id);
+  }
 
   // evidence along calls: from each of the best chunks to the few symbols its names can mean, and to its callers
-  if (w.callee > 0 || w.caller > 0) {
-    const gain = new Map<number, number>();
-    const give = (id: number, x: number): void => void gain.set(id, Math.max(gain.get(id) ?? 0, x));
-    const best = [...cands.values()].sort(order).slice(0, w.spread);
-    for (const c of best) {
-      if (w.callee > 0) {
-        for (const r of [...c.refs].slice(0, 60)) {
-          const defs = definitions(r, 6);
-          if (defs.length === 0 || defs.length > 5) continue; // a name with many meanings says little
-          for (const d of defs) if (d !== c.id) give(d, (w.callee * c.score) / defs.length);
-        }
-      }
-      if (w.caller > 0 && c.symbol !== null) {
-        const rows = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? LIMIT 9").all(`refs : ${quote(nameKey(c.symbol).replace(/[^\p{L}\p{N}]/gu, "") || "x")}`) as { id: number }[];
-        if (rows.length <= 8) for (const r of rows) if (r.id !== c.id) give(r.id, w.caller * c.score);
-      }
+  const strongest = [...cands.values()].sort(byOwn).slice(0, REACH.spread);
+  const topOwn = Math.max(1e-9, strongest[0]?.own ?? 0);
+  for (const c of strongest) {
+    const give = (id: number, what: "callee" | "caller", x: number): void => {
+      const d = id === c.id ? null : load(id);
+      if (d !== null) d.f[what] = Math.max(d.f[what], x);
+    };
+    for (const r of [...c.refs].slice(0, 60)) {
+      const defs = definitions(r, 6);
+      if (defs.length > 0 && defs.length <= 5) for (const d of defs) give(d, "callee", c.own / topOwn / defs.length); // a name with many meanings says little
     }
-    for (const [id, x] of [...gain].sort((a, b) => a[0] - b[0])) {
-      const c = load(id);
-      if (c !== null) c.score += x * prior(c.path);
+    const key = c.symbol === null ? "" : nameKey(c.symbol).replace(/[^\p{L}\p{N}]/gu, "");
+    if (key !== "") {
+      const rows = db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? LIMIT 9").all(`refs : ${quote(key)}`) as { id: number }[];
+      if (rows.length <= 8) for (const row of rows) give(row.id, "caller", c.own / topOwn);
     }
   }
 
-  const ranked = [...cands.values()].filter((c) => c.score > 0).sort(order);
-  const hits = ranked.slice(0, k).map((c) => ({ chunkId: c.id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score: c.score, cover: c.cover }));
+  { // words that set the best chunks apart, as a second question
+    const w2 = new Map<string, number>();
+    for (const c of [...cands.values()].sort(byOwn).slice(0, 5)) {
+      const tf = new Map<string, number>();
+      for (const t of c.bag) if (!idfBy.has(t) && t.length > 2) tf.set(t, (tf.get(t) ?? 0) + 1);
+      for (const [t, n] of tf) w2.set(t, (w2.get(t) ?? 0) + (c.own / topOwn) * (n / (n + 1.5)));
+    }
+    const pick = [...w2].map(([t, x]) => [t, x * idfOf(N, ix.dfOf(quote(t)).estimate)] as [string, number]).sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, 12);
+    const tot = Math.max(1e-9, pick.reduce((n, p) => n + p[1], 0));
+    for (const c of cands.values()) { const b = new Set(c.bag); c.f.prf = pick.reduce((n, [t, x]) => n + (b.has(t) ? x : 0), 0) / tot; }
+  }
+  const sh = fileShare();
+  const firstTwo = new Map<number, [number, number]>();
+  for (const c of cands.values()) {
+    const t = firstTwo.get(c.fileId) ?? [0, 0];
+    firstTwo.set(c.fileId, c.own > t[0] ? [c.own, t[0]] : c.own > t[1] ? [t[0], c.own] : t);
+  }
+  for (const c of cands.values()) {
+    const t = firstTwo.get(c.fileId) as [number, number];
+    c.f.rel = c.own / topOwn;
+    c.f.sibling = (c.own === t[0] ? t[1] : t[0]) / topOwn;
+    c.f.file = sh.get(c.fileId) as number;
+    c.score = 1 / (1 + Math.exp(-(w.bias + FEATURES.reduce((n, k) => n + (w[k] ?? 0) * c.f[k], 0))));
+  }
+  const ranked = [...cands.values()].sort((x, y) => y.score - x.score || byPlace(x, y));
+  const hits = ranked.slice(0, k).map((c) => ({ chunkId: c.id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score: c.score, cover: c.f.cover, tokens: c.tokens, features: c.f }));
   const missing = all.filter((t) => t.df === 0).reduce((n, t) => n + t.idf, 0);
   return {
     hits, notFound, exactIdentifier, files,

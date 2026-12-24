@@ -18,6 +18,8 @@ export interface QueryTerms {
   readonly words: readonly string[];
   /** Words, split further at camelCase boundaries, lowercase (for symbol/path agreement). */
   readonly fragments: ReadonlySet<string>;
+  /** Content words in the order of the question. */
+  readonly inOrder: readonly string[];
 }
 
 const IDENT = /^(?:[\w.-]+(?:\/[\w.-]+)+|[a-z]+(?:[A-Z][a-z0-9]*)+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+|[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+|[A-Za-z0-9]+(?:\.[A-Za-z0-9_-]+)+|[A-Z][A-Z0-9_]{2,}|[A-Za-z]+\d+[A-Za-z0-9]*)$/;
@@ -32,16 +34,18 @@ export function queryTerms(query: string): QueryTerms {
   const identifiers = [...new Set(raw.filter((t) => t.length >= 3 && IDENT.test(t)))];
   const words = new Map<string, number>();
   const fragments = new Set<string>();
+  const inOrder: string[] = [];
   for (const t of raw) {
     for (const piece of splitCamel(t)) {
       const w = piece.toLowerCase();
       if (w.length < 2) continue;
       fragments.add(w);
+      if (w.length >= 3 && !STOPWORDS.has(w)) inOrder.push(w);
       if (w.length >= 3 && !STOPWORDS.has(w)) words.set(w, Math.max(words.get(w) ?? 0, w.length));
     }
   }
   const ordered = [...words.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([w]) => w);
-  return { identifiers, words: ordered, fragments };
+  return { identifiers, words: ordered, fragments, inOrder };
 }
 
 /**
@@ -51,7 +55,7 @@ export function queryTerms(query: string): QueryTerms {
 export function mergeRewrite(base: QueryTerms, rw: { readonly identifiers: readonly string[]; readonly keywords: readonly string[] }): QueryTerms {
   const identifiers = [...new Set([...rw.identifiers, ...base.identifiers])];
   const words = [...new Set([...rw.keywords.map((k) => k.toLowerCase()), ...base.words])];
-  return { identifiers, words, fragments: base.fragments };
+  return { identifiers, words, fragments: base.fragments, inOrder: base.inOrder };
 }
 
 /** A simple plural/-ing/-ed-tolerant comparison key. Pure. */

@@ -165,6 +165,9 @@ export class Bench {
     if (this.last.key !== key) this.last = { key, r: this.mod.searchIndex(this.index(q.repo), q.query, { ...cfg, k: this.k }) };
     return this.last.r;
   }
+  result(q: { repo: string; query: string }, cfg: Record<string, unknown> = {}): any {
+    return this.search(q, cfg);
+  }
   hits(q: Question, cfg: Record<string, unknown> = {}): Range[] {
     return this.search(q, cfg).hits.map((h: any) => ({ path: h.path, start: h.start, end: h.end }));
   }

@@ -54,3 +54,57 @@ Harness: `bench/curve.ts`, code-only questions of the kstack dev set (osa, hms) 
 | chunk max 60, pieces 15-40 |  32.0 |  35.9 |  40.8 |  48.5 |  50.5 |  60.2 |  44.7 |  31.0 |  33.3 |  88.9 |  41.2 |  47.3 |  52.4 /  13.5 / 3037 |  89.7 | 24/28, 6/39 | 52 |
 | chunk max 40, pieces 10-30 |  32.0 |  37.9 |  40.8 |  43.7 |  46.6 |  59.2 |  43.4 |  29.8 |  33.3 |  77.8 |  40.7 |  47.3 |  44.7 /  13.5 / 2622 |  87.2 | 24/28, 6/39 | 53 |
 | chunk max 80, pieces 15-45 |  31.1 |  36.9 |  42.7 |  47.6 |  51.5 |  59.2 |  44.8 |  41.7 |  33.3 |  90.7 |  37.7 |  46.2 |  56.3 /  13.1 / 3374 |  89.7 | 24/28, 6/39 | 54 |
+
+### 2026-12-24T19:50:02.854Z
+
+| setting | recall@1k | recall@1.5k | recall@2k | recall@3k | recall@4k | recall@8k | mean | caddy mean | django mean | express mean | mizan mean | osa mean | default pack: recall / precision / mean tokens | file@10 | flags neg, pos | ms/query |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| build |  30.1 |  36.9 |  44.7 |  47.6 |  51.5 |  59.2 |  45.0 |  40.5 |  33.3 |  90.7 |  37.7 |  47.3 |  55.3 /  11.9 / 3742 |  89.7 | 24/28, 6/39 | 16 |
+
+### Stop rules: share of the best score, number of ranges
+
+| setting | recall@1k | recall@1.5k | recall@2k | recall@3k | recall@4k | recall@8k | mean | caddy mean | django mean | express mean | mizan mean | osa mean | default pack: recall / precision / mean tokens | file@10 | flags neg, pos | ms/query |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ratio 0.2, cap 999 |  30.1 |  36.9 |  44.7 |  47.6 |  51.5 |  59.2 |  45.0 |  40.5 |  33.3 |  90.7 |  37.7 |  47.3 |  59.2 /   8.0 / 6350 |  89.7 | 24/28, 6/39 | 23 |
+| ratio 0.3, cap 999 |  30.1 |  36.9 |  44.7 |  47.6 |  51.5 |  59.2 |  45.0 |  40.5 |  33.3 |  90.7 |  37.7 |  47.3 |  59.2 /   9.3 / 5387 |  89.7 | 24/28, 6/39 | 17 |
+| ratio 0.4, cap 999 |  28.2 |  35.0 |  42.7 |  45.6 |  49.5 |  57.3 |  43.0 |  40.5 |  33.3 |  68.5 |  37.7 |  47.3 |  57.3 /  10.4 / 4678 |  89.7 | 24/28, 6/39 | 18 |
+| ratio 0.5, cap 999 |  28.2 |  35.0 |  42.7 |  45.6 |  49.5 |  54.4 |  42.6 |  40.5 |  33.3 |  68.5 |  36.8 |  46.8 |  54.4 /  11.3 / 3842 |  89.7 | 24/28, 6/39 | 20 |
+| ratio 0.6, cap 999 |  26.2 |  29.1 |  34.0 |  35.9 |  38.8 |  42.7 |  34.5 |  40.5 |  20.0 |  61.1 |  30.4 |  35.5 |  42.7 /  13.4 / 2758 |  89.7 | 24/28, 6/39 | 15 |
+| ratio 0.7, cap 999 |  23.3 |  24.3 |  27.2 |  28.2 |  30.1 |  33.0 |  27.7 |  40.5 |  13.3 |  44.4 |  27.9 |  23.7 |  33.0 /  15.9 / 1930 |  89.7 | 24/28, 6/39 | 16 |
+| ratio 0.8, cap 999 |  21.4 |  21.4 |  22.3 |  23.3 |  24.3 |  24.3 |  22.8 |  33.3 |  13.3 |  44.4 |  20.1 |  19.4 |  24.3 /  15.7 / 1269 |  89.7 | 24/28, 6/39 | 18 |
+| ratio 0.5, cap 10 |  28.2 |  35.0 |  42.7 |  45.6 |  49.5 |  53.4 |  42.4 |  40.5 |  33.3 |  68.5 |  36.8 |  46.2 |  53.4 /  13.5 / 3110 |  89.7 | 24/28, 6/39 | 16 |
+| ratio 0.5, cap 5 |  28.2 |  34.0 |  37.9 |  39.8 |  39.8 |  39.8 |  36.6 |  39.3 |  33.3 |  61.1 |  32.4 |  34.4 |  39.8 /  17.4 / 1803 |  89.7 | 24/28, 6/39 | 16 |
+| ratio 0, cap 5 |  30.1 |  35.9 |  39.8 |  41.7 |  41.7 |  41.7 |  38.5 |  39.3 |  33.3 |  83.3 |  32.4 |  34.4 |  41.7 /  16.7 / 1941 |  89.7 | 24/28, 6/39 | 19 |
+| ratio 0, cap 3 |  28.2 |  29.1 |  31.1 |  31.1 |  31.1 |  31.1 |  30.3 |  33.3 |  33.3 |  55.6 |  25.0 |  25.8 |  31.1 /  20.3 / 1175 |  89.7 | 24/28, 6/39 | 16 |
+| ratio 0, cap 10 |  30.1 |  36.9 |  44.7 |  47.6 |  51.5 |  55.3 |  44.3 |  40.5 |  33.3 |  90.7 |  36.8 |  46.2 |  55.3 /  11.8 / 3776 |  89.7 | 24/28, 6/39 | 18 |
+
+### 2026-12-24T19:52:10.169Z
+
+| setting | recall@1k | recall@1.5k | recall@2k | recall@3k | recall@4k | recall@8k | mean | caddy mean | django mean | express mean | mizan mean | osa mean | default pack: recall / precision / mean tokens | file@10 | flags neg, pos | ms/query |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| rel only |  25.2 |  35.9 |  41.7 |  47.6 |  51.5 |  62.1 |  44.0 |  46.4 |  33.3 |  77.8 |  40.2 |  42.5 |  51.5 /  11.3 / 3433 |  82.1 | 24/28, 6/39 | 22 |
+
+### A fitted model with 21 signals against one or two signals (left-out-repo scores)
+
+Logistic regression and a listwise (softmax per question) model, L2 penalty, each repo group scored by a model fitted without it. Columns: recall at 1k, 1.5k, 2k, 3k, 4k, 8k tokens, their mean, the mean per group, and the mean when fitted on everything. Signals: text (BM25 share), rel (share of the best), cover, near (best 12 lines), sym, named, path, file, sibling, callee, caller, define, mention, preamble, prose, test, loose, size, pair (neighbouring question words), prf (words expanded from the top 5), comment. The code of this experiment is in the commit "WIP: fitted model" of this branch.
+
+```
+all 21 signals, logistic L2 3 | 30.1 37.9 42.7 48.5 53.4 62.1 mean 45.8 | caddy 44 django 37 express 89 mizan 36 osa 49 | 46.6
+all 21 signals, logistic L2 10 | 30.1 35.0 40.8 49.5 53.4 61.2 mean 45.0 | caddy 44 django 38 express 83 mizan 35 osa 49 | 45.5
+all 21 signals, logistic L2 30 | 30.1 35.0 43.7 49.5 53.4 62.1 mean 45.6 | caddy 44 django 38 express 83 mizan 37 osa 48 | 45.3
+all 21 signals, --list L2 3 | 31.1 39.8 44.7 48.5 51.5 61.2 mean 46.1 | caddy 38 django 38 express 94 mizan 38 osa 48 | 47.7
+all 21 signals, --list L2 10 | 31.1 38.8 43.7 47.6 51.5 61.2 mean 45.6 | caddy 39 django 38 express 94 mizan 38 osa 47 | 47.4
+all 21 signals, --list L2 30 | 31.1 36.9 43.7 48.5 52.4 62.1 mean 45.8 | caddy 44 django 38 express 93 mizan 36 osa 47 | 46.6
+rel | 30.1 35.0 44.7 46.6 51.5 62.1 mean 45.0 | caddy 46 django 33 express 81 mizan 40 osa 45 | 45.0
+rel,callee | 32.0 40.8 43.7 49.5 52.4 59.2 mean 46.3 | caddy 50 django 33 express 87 mizan 38 osa 48 | 46.1
+rel,callee,pair | 31.1 40.8 43.7 49.5 52.4 58.3 mean 46.0 | caddy 50 django 34 express 87 mizan 37 osa 48 | 46.3
+rel,callee,prf | 27.2 33.0 35.9 48.5 50.5 59.2 mean 42.4 | caddy 38 django 34 express 72 mizan 35 osa 47 | 42.7
+rel,callee,comment | 32.0 40.8 42.7 49.5 52.4 57.3 mean 45.8 | caddy 50 django 33 express 85 mizan 37 osa 48 | 45.8
+rel,callee,named | 30.1 36.9 39.8 47.6 53.4 60.2 mean 44.7 | caddy 49 django 32 express 93 mizan 34 osa 47 | 44.7
+rel,callee,mention | 32.0 40.8 43.7 49.5 52.4 58.3 mean 46.1 | caddy 50 django 33 express 87 mizan 38 osa 48 | 46.4
+rel,callee,sibling | 29.1 35.0 40.8 46.6 49.5 60.2 mean 43.5 | caddy 51 django 34 express 72 mizan 35 osa 46 | 45.1
+rel,callee,file | 31.1 39.8 43.7 48.5 51.5 58.3 mean 45.5 | caddy 52 django 34 express 78 mizan 37 osa 48 | 46.3
+rel,callee,near,cover | 32.0 40.8 44.7 49.5 52.4 57.3 mean 46.1 | caddy 50 django 33 express 87 mizan 38 osa 48 | 46.1
+rel,callee,path | 32.0 40.8 43.7 49.5 52.4 58.3 mean 46.1 | caddy 50 django 33 express 87 mizan 38 osa 48 | 46.0
+rel,callee,caller | 31.1 38.8 42.7 47.6 52.4 60.2 mean 45.5 | caddy 49 django 33 express 87 mizan 38 osa 46 | 46.1
+```
