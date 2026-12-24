@@ -154,3 +154,56 @@ for (const g of ["all", "plain words", "name in question"]) {
   const [m1, s1] = sd(R.map((r) => r.first / r.n)), [md, sdd] = sd(R.map((r) => (r.both - r.first) / r.n));
   console.log(`${g}: ${R.length} questions; per-question recall mean ${m1.toFixed(2)} sd ${s1.toFixed(2)}; paired gain mean ${md.toFixed(2)} sd ${sdd.toFixed(2)}`);
 }
+
+// ---------- 5. cards: how much of the answer is in the first N ranked hits, and what a one-line card per hit would cost ----------
+// ---------- 6. hops: are the ranges missed by the first pack one call away from it? ----------
+{
+  const { searchIndex } = await imp("search.ts");
+  const { references } = await imp("tokenize.ts");
+  const NS = [10, 20, 40, 80];
+  const C = {}; // group -> N -> {f, n, tok, q}
+  const H = { q: 0, missed: 0, callee: 0, caller: 0, either: 0, calleeChunks: 0, callerChunks: 0, calleeTok: 0, callerTok: 0 };
+  const half = (e, rs) => { let n = 0; for (let l = e.startLine; l <= e.endLine; l++) if (rs.some((r) => r.path === e.path && r.start <= l && l <= r.end)) n++; return 2 * n >= e.endLine - e.startLine + 1; };
+  for (const q of JSON.parse(readFileSync(qf, "utf8")).queries) {
+    if (!q.expect?.length || !roots[q.repo]) continue;
+    const ix = ixOf(q.repo);
+    const group = rows.find((r) => r.id === q.id).group;
+    const s = searchIndex(ix, q.query, { k: 100 });
+    for (const N of NS) {
+      const hits = s.hits.slice(0, N);
+      let chars = 0;
+      for (const h of hits) { const sig = (linesOf(q.repo, h.path)[h.start - 1] ?? "").trim().slice(0, 100); chars += `${h.path}:${h.start}-${h.end} ${sig}\n`.length; }
+      for (const g of ["all", group]) { const t = ((C[g] ??= {})[N] ??= { f: 0, n: 0, tok: 0, q: 0 }); t.f += q.expect.filter((e) => half(e, hits)).length; t.n += q.expect.length; t.tok += chars / 4; t.q++; }
+    }
+    if (group !== "plain words") continue;
+    const pack = buildPack(ix, q.query, { save: false, search: s }).items;
+    const missed = q.expect.filter((e) => !half(e, pack));
+    H.q++; H.missed += missed.length;
+    const chunkAt = ix.db.prepare('SELECT c.id AS id, c.start AS start, c."end" AS "end", c.symbol AS symbol FROM chunks c JOIN files f ON f.id = c.file_id WHERE f.path = ? AND c.start <= ? AND c."end" >= ?');
+    const inPack = new Map();
+    for (const it of pack) for (const c of chunkAt.all(it.path, it.end, it.start)) inPack.set(c.id, { ...c, path: it.path });
+    const defs = ix.db.prepare('SELECT s.chunk_id AS id, f.path AS path, s.start AS start, s."end" AS "end" FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? LIMIT 6');
+    const callee = new Map(), caller = new Map();
+    for (const c of inPack.values()) {
+      const text = linesOf(q.repo, c.path).slice(c.start - 1, c.end).join("\n");
+      for (const r of new Set(references(text, c.symbol))) { const d = defs.all(r); if (d.length === 0 || d.length > 5) continue; for (const x of d) if (!inPack.has(x.id) && !isTestFile(x.path)) callee.set(x.id, x); }
+      if (c.symbol === null) continue;
+      const k = nameKey(c.symbol);
+      if (ix.db.prepare("SELECT count(*) c FROM symbols WHERE lname = ?").get(k).c > 5) continue;
+      for (const { id } of ix.db.prepare("SELECT rowid AS id FROM fts WHERE fts MATCH ? LIMIT 40").all(`refs : "${k}"`)) { const p = ix.place(id); if (p && !inPack.has(id) && !isTestFile(p.path) && isCodeFile(p.path)) caller.set(id, p); }
+    }
+    const tokOf = (m) => [...m.values()].reduce((n, x) => n + linesOf(q.repo, x.path).slice(x.start - 1, x.end).join("\n").length / 4, 0);
+    const a = missed.filter((e) => half(e, [...callee.values()])).length, b = missed.filter((e) => half(e, [...caller.values()])).length;
+    H.callee += a; H.caller += b; H.either += missed.filter((e) => half(e, [...callee.values(), ...caller.values()])).length;
+    H.calleeChunks += callee.size; H.callerChunks += caller.size; H.calleeTok += tokOf(callee); H.callerTok += tokOf(caller);
+  }
+  console.log("\n## 5. cards: key ranges among the first N ranked hits, and the cost of one line per hit (path, lines, first line of the chunk)\n");
+  console.log("| group | N | ranges in the first N hits | tokens for N one-line cards, mean |");
+  console.log("|---|---:|---:|---:|");
+  for (const g of Object.keys(C).sort()) for (const N of NS) { const t = C[g][N]; console.log(`| ${g} | ${N} | ${(100 * t.f / t.n).toFixed(1)} (${t.f}/${t.n}) | ${Math.round(t.tok / t.q)} |`); }
+  console.log("\n## 6. plain-word questions: ranges the first pack missed, and whether they are one call away from it\n");
+  console.log(`questions ${H.q}; ranges missed by the first pack ${H.missed}`);
+  console.log(`- defined by something a pack chunk calls or mentions (names with 1 to 5 definitions): ${H.callee}; that frontier is ${Math.round(H.calleeChunks / H.q)} chunks, ${Math.round(H.calleeTok / H.q)} tokens per question`);
+  console.log(`- in a chunk that calls a symbol of the pack (first 40 references each): ${H.caller}; that frontier is ${Math.round(H.callerChunks / H.q)} chunks, ${Math.round(H.callerTok / H.q)} tokens per question`);
+  console.log(`- either: ${H.either}`);
+}

@@ -4,7 +4,7 @@ Plan: `docs/REDESIGN_PLAN.md`. No script here calls a model or the network. They
 
 | script | what it does |
 |---|---|
-| `numbers.mjs` | sizes of candidate repository maps; ceilings for "the right names" on the practice questions; how many right names a reader could see in the first pack or in a map; spread of per-question gains for the sample-size estimate |
+| `numbers.mjs` | sizes of candidate repository maps; ceilings for "the right names" on the practice questions; how many right names a reader could see in the first pack or in a map; spread of per-question gains for the sample-size estimate; how much of the answer is in the first N ranked hits; whether missed ranges are one call away from the first pack |
 
 Run (checkouts at the commits pinned in `evals/v1/README.md`):
 

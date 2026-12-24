@@ -55,3 +55,27 @@ right names not already in the question: 37
 all: 16 questions; per-question recall mean 0.74 sd 0.41; paired gain mean 0.18 sd 0.37
 plain words: 10 questions; per-question recall mean 0.66 sd 0.45; paired gain mean 0.28 sd 0.45
 name in question: 6 questions; per-question recall mean 0.87 sd 0.33; paired gain mean 0.03 sd 0.08
+
+## 5. cards: key ranges among the first N ranked hits, and the cost of one line per hit (path, lines, first line of the chunk)
+
+| group | N | ranges in the first N hits | tokens for N one-line cards, mean |
+|---|---:|---:|---:|
+| all | 10 | 60.9 (28/46) | 183 |
+| all | 20 | 60.9 (28/46) | 371 |
+| all | 40 | 69.6 (32/46) | 766 |
+| all | 80 | 69.6 (32/46) | 1596 |
+| name in question | 10 | 73.3 (11/15) | 178 |
+| name in question | 20 | 73.3 (11/15) | 371 |
+| name in question | 40 | 80.0 (12/15) | 789 |
+| name in question | 80 | 80.0 (12/15) | 1646 |
+| plain words | 10 | 54.8 (17/31) | 186 |
+| plain words | 20 | 54.8 (17/31) | 370 |
+| plain words | 40 | 64.5 (20/31) | 752 |
+| plain words | 80 | 64.5 (20/31) | 1567 |
+
+## 6. plain-word questions: ranges the first pack missed, and whether they are one call away from it
+
+questions 10; ranges missed by the first pack 14
+- defined by something a pack chunk calls or mentions (names with 1 to 5 definitions): 2; that frontier is 21 chunks, 4274 tokens per question
+- in a chunk that calls a symbol of the pack (first 40 references each): 1; that frontier is 21 chunks, 5099 tokens per question
+- either: 2
