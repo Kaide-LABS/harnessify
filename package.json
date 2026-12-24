@@ -1,0 +1,13 @@
+{
+  "name": "harnessify",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Deterministic retrieval core: BM25 + exact symbol index, evidence packs with live lines, fetch with stale check.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22.18" },
+  "bin": { "hfy": "src/cli.ts" },
+  "scripts": {
+    "test": "node --no-warnings --test \"src/**/*.test.ts\""
+  }
+}
