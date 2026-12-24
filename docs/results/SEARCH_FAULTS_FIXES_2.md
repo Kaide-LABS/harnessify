@@ -1,6 +1,6 @@
 # Search faults, second round of fixes
 
-Branch `fix/search-faults`, from `c04d6dd` to `9552bb1` (last code commit). Answers `docs/results/SEARCH_FAULTS_REVIEW.md` on branch `review/search-faults`. "Before" is `c04d6dd`. Raw results: `docs/results/search-faults-2-raw/`.
+Branch `fix/search-faults`, from `c04d6dd` to `a3510d6` (last code commit). Answers `docs/results/SEARCH_FAULTS_REVIEW.md` on branch `review/search-faults`. "Before" is `c04d6dd`. Raw results: `docs/results/search-faults-2-raw/`.
 
 ## Summary
 
@@ -14,16 +14,16 @@ Branch `fix/search-faults`, from `c04d6dd` to `9552bb1` (last code commit). Answ
 
 ## Findings
 
-Tests are in `src/faults2.test.ts`. On the old code 46 of its 47 tests fail; the other is a guard and is named so.
+Tests are in `src/faults2.test.ts`. On the old code 48 of its 52 tests fail; the other 4 are guards and are named so.
 
 | finding | what changed | test | before | after | what is left |
 |---|---|---|---|---|---|
-| **1. Blocker: a tiny file hangs the tool** | Openings without an end are remembered. Work for each file is limited. Beyond the limit the file is plain text, and the answer names it. | "blocker 1", 4 tests with 35 hostile files | 121 bytes: no end | the review's 20 samples at 390 KB: at most 0.47 s | none of 26,184 real files reaches the limit |
-| **2. Blocker: false "none found"** | `?>` in PHP strings, block comments and here-documents is text. In every language, each `name(` that is not counted is listed with what it was taken for. | "blocker 2", 18 tests, one over 12 languages | 67 false "none found" in 6,900 names on 5 repositories | 0 | see "Not fixed" |
+| **1. Blocker: a tiny file hangs the tool** | Openings without an end are remembered. Work for each file is limited. Beyond the limit the file is plain text, and the answer names it. | "blocker 1", 4 tests with 35 hostile files | 121 bytes: no end | the review's 20 samples at 390 KB: at most 0.55 s | none of 26,184 real files reaches the limit |
+| **2. Blocker: false "none found"** | `?>` in PHP strings, block comments and here-documents is text. In every language, each `name(` that is not counted is listed with what it was taken for. | "blocker 2", 17 tests, one over 12 languages, and a guard | 67 false "none found" in 6,900 names on 5 repositories | 0 | see "Not fixed" |
 | **3. Calls taken for declarations** | The words before the name must be types and must begin a statement. What still looks like a declaration is listed. | "finding 3", 9 tests | C# 99.78%, C 99.78% of calls | C# 99.92%, C 100% | the 4 C# calls left are listed |
-| **4. Definitions cut short** | Ruby `rescue`, `ensure` and closing `}`; type parameters over several lines; C# `#pragma`. An end that is a guess is marked END UNCERTAIN. | "finding 4", 9 tests | Ruby 2,848 too short, PHP 21, JS/TS 20, C# 3 | Ruby 97, PHP 0, JS/TS 4, C# 0 | see "Definitions" |
+| **4. Definitions cut short** | Ruby `rescue`, `ensure`, `private` at the margin and closing `}`; type parameters over several lines; C# `#pragma`. An end that is a guess is marked END UNCERTAIN. | "finding 4", 11 tests and 3 guards | Ruby 2,848 too short, PHP 21, JS/TS 20, C# 3 | Ruby 62, PHP 0, JS/TS 2, C# 0 | see "Definitions" |
 | **5. Git gives no answer** | Files that look like secrets are refused, and every answer warns. | "finding 5" | `.env` was printed | refused, with a warning | an ignored file with an ordinary name can still be shown |
-| **6. One very long line** | Only 300 characters before a name and 600 after it are read. | "finding 6", 2 tests | over 10 s at 380 KB (review: 24 s) | 0.14 s | nothing |
+| **6. One very long line** | Only 300 characters before a name and 600 after it are read. | "finding 6", 2 tests | over 10 s at 380 KB (review: 24 s) | 0.18 s | nothing |
 | **7. Links on macOS** | Links outside the repository are followed. Links inside it, and an index file that is itself a link, are refused. | "finding 7" | 5 tests fail with a linked temporary folder | all pass | simulated on Linux, not tried on a Mac |
 | **9. "calls the view"** | A plain word after "the", "a" or "our" is a thing, not a name. | "finding 9" | 1 of 20 plain questions taken over | 0 of 20 | caller questions recognised: 22 of 28, as before |
 | **Odd quotes in Ruby and Rust** | `?'`, `%w[...]`, `$'`, regular expressions with code, here-documents, `b'"'` | in "blocker 2" | rails: 1,252 names hidden; the one Rust file: 348 | rails 50, Rust 0 | the rails files I opened were `%i(` lists, not calls |
@@ -66,9 +66,10 @@ Of the review's 116 hard samples, 9 are now wrong (before: 33). Seven are JavaSc
 ### Definitions, 17 repositories
 
 - **PHP** definitions that end too early: 21 before, 0 now. That run into the next one: 42 before, 0 now.
-- **Ruby:** 2,848 of 46,250 ended too early, now 97 of 46,501. In those I opened, the checking script had paired two definitions of the same name.
-- **Rust** did not change (117). The ones I looked at have the same cause: a type and its `impl` share a name.
-- **END UNCERTAIN is rare:** none in Python, Go or PHP on Laravel, under 1 percent on rails, 3 percent on excalidraw, and 9 percent in Scala, where I chose caution.
+- **Ruby:** 2,848 of 46,250 ended too early, now 62 of 46,501. In 61 of those the checking script paired two definitions of the same name. The last one is a real cut, and it is marked END UNCERTAIN.
+- **Rust** did not change (117): there too the script pairs a type with its `impl`, which has the same name.
+- **C is little tested:** only 398 definitions could be compared, and 8 run into the next one, as before.
+- **END UNCERTAIN is rare:** none in Python or Go, 2 in 50,573 in Ruby on rails, 3 percent on excalidraw. In Scala it is 9 percent, because I chose caution.
 
 ### Scores
 
@@ -86,19 +87,19 @@ Same machine, one after the other, final code. Build: five runs each, three for 
 
 | | express | mizan | caddy | django | vscode |
 |---|---:|---:|---:|---:|---:|
-| build before / after, s | 0.21 / 0.19 | 0.95 / 0.81 | 1.26 / 1.03 | 5.42 / 4.39 | 13.6 / 12.7 |
-| peak memory before / after, MB | 92 / 92 | 131 / 132 | 131 / 131 | 181 / 181 | 268 / 270 |
-| pack p50 before / after, ms | 10.3 / 9.8 | 30.2 / 32.3 | 24.0 / 23.3 | 25.2 / 27.1 | 39.9 / 45.5 |
-| pack p95 before / after, ms | 20 / 20 | 56 / 54 | 94 / 79 | 60 / 56 | 90 / 95 |
-| slowest pack before / after, ms | 36 / 32 | 80 / 85 | 141 / 136 | 614 / 585 | 2,017 / 1,743 |
+| build before / after, s | 0.17 / 0.17 | 0.76 / 0.70 | 1.08 / 1.00 | 4.70 / 4.18 | 14.1 / 12.6 |
+| peak memory before / after, MB | 91 / 92 | 131 / 134 | 131 / 131 | 181 / 183 | 267 / 268 |
+| pack p50 before / after, ms | 12.2 / 10.0 | 31.6 / 27.3 | 23.0 / 21.2 | 27.1 / 25.0 | 43.2 / 46.0 |
+| pack p95 before / after, ms | 23 / 21 | 56 / 52 | 89 / 78 | 62 / 55 | 89 / 86 |
+| slowest pack before / after, ms | 37 / 39 | 87 / 85 | 139 / 138 | 632 / 583 | 1,777 / 1,879 |
 
-- **All marks pass:** build slope 0.90 (before 0.94), latency slope 0.24 (0.21), one changed file on django 85 ms (85), 105 of 105 changed pointers flagged, 3 of 581 unchanged ones wrongly stale (the same 3 as before).
-- **Pack p50 is slower on three repositories here.** An earlier run the same evening had vscode at 45.7 before and 39.5 after, so I read this as variation. Update, stale and one-file figures come from that earlier run, just before a small last change to the chunker.
+- **All marks pass:** build slope 0.92 (before 0.96), latency slope 0.22 (0.18), one changed file on django 84 ms (89), 105 of 105 changed pointers flagged, 3 of 581 unchanged ones wrongly stale (the same count as before).
+- **vscode is slower here** (p50 and slowest pack). In the first of three runs that evening it was faster (45.7 before, 39.5 after), so I read this as variation of the machine.
 
 ### Other checks
 
 - Random edits: 36 rounds, no difference from a clean rebuild, no wrong text served.
-- Four packs at once, five builds stopped with `kill -9`, and the move from the old index: all sound.
+- Four packs at once, five builds stopped with `kill -9`, and the move from the old index: all sound. Run before the last small changes to the ends of definitions.
 - The older `probes.mjs` still prints its one BUG line, explained in the first report.
 - Type check: clean. It found one unused variable before.
 
@@ -118,6 +119,6 @@ Same machine, one after the other, final code. Build: five runs each, three for 
 
 ## GitHub Actions
 
-`9552bb1` was pushed together with later commits, so it has no run of its own. The run for `5e5ba30`, with the same code, **succeeded**: 160 tests, 159 passed, none failed, 1 skipped. The skipped one ("an unreadable file is skipped") needs root, was skipped there before too, and passes here.
+The run for the last code commit, `a3510d6`, **succeeded**: 165 tests, 164 passed, none failed, 1 skipped. The skipped one ("an unreadable file is skipped") needs root. It was skipped there before too, and it passes here.
 
 The claims the review calls too strong are corrected in `SEARCH_FAULTS_REPORT.md`.
