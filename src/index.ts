@@ -12,9 +12,9 @@ import { chunkFile } from "./chunker.ts";
 import { MAX_FILE_BYTES, isIndexable, listCandidateFiles } from "./files.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, decode } from "./safe-read.ts";
-import { tokenize } from "./tokenize.ts";
+import { nameKey, references, tokenize } from "./tokenize.ts";
 
-export const SCHEMA_VERSION = "3";
+export const SCHEMA_VERSION = "5";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;
@@ -121,7 +121,7 @@ export class HfyIndex {
       CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER);
       CREATE INDEX symbols_lname ON symbols(lname);
       CREATE INDEX symbols_file ON symbols(file_id);
-      CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
+      CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
       CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT, weak INTEGER);
       CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, PRIMARY KEY(pack_id, eid));
       CREATE INDEX evidence_eid ON evidence(eid);
@@ -220,7 +220,7 @@ export class HfyIndex {
     const delFile = db.prepare("DELETE FROM files WHERE id = ?");
     const insFile = db.prepare("INSERT INTO files(path,size,mtime,ctime,sha,lines,nchunks) VALUES(?,?,?,?,?,?,?)");
     const insChunk = db.prepare('INSERT INTO chunks(file_id,start,"end",symbol,kind) VALUES(?,?,?,?,?)');
-    const insFts = db.prepare("INSERT INTO fts(rowid, body, sym, path) VALUES(?,?,?,?)");
+    const insFts = db.prepare("INSERT INTO fts(rowid, body, sym, path, refs) VALUES(?,?,?,?,?)");
     const insSym = db.prepare('INSERT INTO symbols(name,lname,file_id,chunk_id,start,"end") VALUES(?,?,?,?,?,?)');
     const updTouch = db.prepare("UPDATE files SET size=?, mtime=?, ctime=? WHERE id=?");
     const goneShas = new Map<string, number>(); // how many vanished files had this content: each explains one rename
@@ -260,8 +260,9 @@ export class HfyIndex {
         const pathToks = toks(t.path);
         for (const c of chunks) {
           const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
-          insFts.run(id, toks(c.text), c.symbol === null ? "" : toks(c.symbol), pathToks);
-          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, c.symbol.toLowerCase(), fileId, id, c.startLine, c.endLine);
+          insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, references(c.text, c.symbol).join(" "));
+          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.endLine);
+          for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, c.endLine);
         }
       }
     });
@@ -291,13 +292,29 @@ export class HfyIndex {
    * after `cap` postings, so this costs O(min(df, cap)) and the exact size of a long list is never needed (long lists are skipped by the query, see search.ts).
    */
   df(term: string, cap: number = DF_CAP): number {
-    const r = this.dfStmt().get(`"${term}"`, cap) as { c: number };
-    return r.c;
+    return this.dfOf(`"${term}"`, cap).seen;
+  }
+
+  /**
+   * How many chunks match an FTS expression. `seen` stops at `cap`. When it does, `estimate` extends it: postings are read in row order, so if `cap` of them
+   * reach only as far as row r of R, the whole list holds about cap * R / r. This gives common words a fair (low) idf without walking their lists.
+   */
+  dfOf(match: string, cap: number = DF_CAP): { seen: number; estimate: number } {
+    const r = this.dfStmt().get(match, cap) as { c: number; last: number | null };
+    if (r.c < cap || r.last === null) return { seen: r.c, estimate: r.c };
+    const maxRow = (this.db.prepare("SELECT max(id) AS m FROM chunks").get() as { m: number }).m;
+    return { seen: r.c, estimate: Math.min(this.totalChunks(), Math.round((r.c * maxRow) / r.last)) };
   }
   private _df: ReturnType<DatabaseSync["prepare"]> | null = null;
   private dfStmt(): ReturnType<DatabaseSync["prepare"]> {
-    return (this._df ??= this.db.prepare("SELECT count(*) AS c FROM (SELECT 1 FROM fts WHERE fts MATCH ? LIMIT ?)"));
+    return (this._df ??= this.db.prepare("SELECT count(*) AS c, max(id) AS last FROM (SELECT rowid AS id FROM fts WHERE fts MATCH ? LIMIT ?)"));
   }
+
+  /** Where chunks are, for ranking. */
+  place(id: number): { id: number; path: string; fileId: number; start: number; end: number; symbol: string | null; kind: string } | undefined {
+    return (this._place ??= this.db.prepare('SELECT c.id AS id, f.path AS path, c.file_id AS fileId, c.start AS start, c."end" AS "end", c.symbol AS symbol, c.kind AS kind FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.id = ?')).get(id) as never;
+  }
+  private _place: ReturnType<DatabaseSync["prepare"]> | null = null;
 
   chunkById(id: number): ChunkRow | undefined {
     return this.db.prepare('SELECT c.id, f.path, c.start, c."end" AS "end", c.symbol, c.kind FROM chunks c JOIN files f ON f.id=c.file_id WHERE c.id = ?').get(id) as ChunkRow | undefined;

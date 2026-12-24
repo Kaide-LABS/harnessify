@@ -50,7 +50,7 @@ try {
     const q = positional.join(" ");
     if (q === "") usage();
     if (!has("no-update")) ix.update();
-    const p = buildPack(ix, q, { budget: positive("budget", "8000"), grep: !has("no-grep") });
+    const p = buildPack(ix, q, { budget: positive("budget", "8000") });
     if (has("json")) console.log(JSON.stringify({ packId: p.packId, weak: p.weak, notFound: p.notFound, items: p.items.map(({ lines: _l, ...r }) => r) }, null, 1));
     else process.stdout.write(p.text);
   } else if (cmd === "fetch") {

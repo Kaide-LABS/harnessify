@@ -11,11 +11,17 @@ export interface Chunk {
   /** The symbol (function/class/heading) this chunk starts at, or `null` for preamble / plain windows. */
   readonly symbol: string | null;
   readonly kind: "symbol" | "preamble" | "window";
+  /** The symbol this one is nested in (the class of a method), found by indentation, or absent. */
+  readonly parent?: string | undefined;
+  /** Functions defined inside this one (1-based lines). */
+  readonly inner?: readonly { readonly symbol: string; readonly line: number }[];
   readonly text: string;
 }
 
 /** Longest chunk, in lines, before it is split into windows. */
-export const MAX_CHUNK_LINES = 80;
+export const MAX_CHUNK_LINES = Number(process.env.CMAX ?? 80);
+const PIECE_MIN = Number(process.env.PMIN ?? 15);
+const PIECE_MAX = Number(process.env.PMAX ?? 45);
 const WINDOW_LINES = 60;
 const WINDOW_OVERLAP = 10;
 
@@ -38,6 +44,9 @@ const FINDERS: Readonly<Record<string, SymbolFinder>> = {
     first(l.match(/^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum|namespace)\s+(\w+)/), 1) ??
     first(l.match(/^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]+)?=>/), 1) ??
     first(l.match(/^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?function/), 1) ??
+    first(l.match(/^\s*(?:[\w$]+\.)+([\w$]+)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)/), 1) ??
+    first(l.match(/^\s*[\w$.]+\(.*[,(]\s*(?:async\s+)?function\*?\s+(\w+)\s*\([^)]*\)\s*\{\s*$/), 1) ??
+    first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly)\s+)+(\w+)\s*(?:<[^>]*>)?\(\s*$/), 1) ??
     method(first(l.match(/^\s{2,}(?:(?:public|private|protected|static|async|override|readonly|get|set)\s+)*(\w+)\s*\([^)]*\)\s*(?::\s*[^{;]+)?\{\s*$/), 1)),
   py: (l) => first(l.match(/^\s*(?:async\s+)?def\s+(\w+)/), 1) ?? first(l.match(/^\s*class\s+(\w+)/), 1),
   go: (l) => first(l.match(/^func\s+(?:\([^)]*\)\s*)?(\w+)/), 1) ?? first(l.match(/^type\s+(\w+)\s+(?:struct|interface)/), 1),
@@ -77,6 +86,40 @@ function windows(path: string, lines: readonly string[], startLine: number, symb
   return out;
 }
 
+/** Is this a language whose functions and classes are recognised (so: code, not prose or data)? */
+export const isCodeFile = (path: string): boolean => (EXT_TO_FINDER[extensionOf(path)] ?? "md") !== "md";
+
+/**
+ * Cuts a long symbol into consecutive pieces that do not overlap, each at the most natural place within reach: the line with the least indentation, after a
+ * blank line if there is one, and as far on as possible.
+ */
+function pieces(path: string, lines: readonly string[], startLine: number, symbol: string | null, parent: string | undefined): Chunk[] {
+  const out: Chunk[] = [];
+  let from = 0;
+  while (from < lines.length) {
+    let to = lines.length;
+    if (lines.length - from > PIECE_MAX) {
+      let best = Infinity;
+      for (let i = from + PIECE_MIN; i <= from + PIECE_MAX && i < lines.length; i++) {
+        const l = lines[i] as string;
+        if (l.trim() === "" || /^\s*[)\]}]/.test(l)) continue;
+        const cost = (/^\s*/.exec(l.replace(/\t/g, "    ")) as RegExpExecArray)[0].length - ((lines[i - 1] as string).trim() === "" ? 2 : 0);
+        if (cost <= best) (best = cost), (to = i);
+      }
+      if (to === lines.length) to = from + PIECE_MAX;
+    }
+    let end = to;
+    while (end > from + 1 && (lines[end - 1] as string).trim() === "") end--;
+    out.push({ path, startLine: startLine + from, endLine: startLine + end - 1, symbol, kind: from === 0 ? "symbol" : "window", text: lines.slice(from, end).join("\n"), parent });
+    from = to;
+  }
+  return out;
+}
+
+interface Start { line: number; def: number; symbol: string; parent?: string; inner?: { symbol: string; line: number }[] }
+/** Definitions that hold other definitions. Their members are chunks of their own. */
+const CONTAINER = /\b(?:class|interface|struct|enum|trait|impl|namespace|object|module)\b/;
+
 const LEADING = /^\s*(?:\/\/|\/\*|\*|#(?!#{0,3}\s)|@\w|"""|\/\/\/|--)/;
 
 /** HFY change: doc comments and decorators directly above a symbol belong to that symbol, so a chunk starts at them, not at the definition line (the labelled ranges include them). */
@@ -86,7 +129,8 @@ function attachLeadingComments(lines: readonly string[], starts: { line: number;
     const s = starts[i] as { line: number; symbol: string };
     const floor = i === 0 ? 0 : (starts[i - 1] as { line: number }).line + 1;
     let l = s.line;
-    while (l > floor && s.line - l < 30 && LEADING.test(lines[l - 1] as string)) l -= 1;
+    if (l - 1 > floor && (lines[l - 1] as string).trim() === "" && /\*\/\s*$/.test(lines[l - 2] as string)) l -= 1; // "*/", one blank line, definition
+    while (l > floor && s.line - l < MAX_CHUNK_LINES && LEADING.test(lines[l - 1] as string)) l -= 1;
     s.line = l;
   }
 }
@@ -101,16 +145,53 @@ export function chunkFile(path: string, content: string): Chunk[] {
   const find = FINDERS[finderName] as SymbolFinder;
 
   // Boundaries: every line where a symbol starts. Markdown headings and code symbols alike.
-  const starts: { line: number; symbol: string }[] = [];
+  let starts: Start[] = [];
+  const open: { indent: number; symbol: string }[] = [];
   let inFence = false;
   lines.forEach((l, idx) => {
     if (finderName === "md" && /^\s*(```|~~~)/.test(l)) inFence = !inFence;
     if (inFence) return;
     const s = find(l);
-    if (s !== null) starts.push({ line: idx, symbol: s });
+    if (s === null) return;
+    const indent = finderName === "md" ? (/^#+/.exec(l)?.[0].length ?? 0) : (/^\s*/.exec(l) as RegExpExecArray)[0].length;
+    while (open.length > 0 && (open[open.length - 1] as { indent: number }).indent >= indent) open.pop();
+    const parent = finderName === "go" ? /^func\s+\([^)]*?(\w+)(?:\[[^\]]*\])?\)/.exec(l)?.[1] : open[open.length - 1]?.symbol;
+    starts.push({ line: idx, def: idx, symbol: s, ...(parent !== undefined ? { parent } : {}) });
+    open.push({ indent, symbol: s });
   });
   if (starts.length === 0) return windows(path, lines, 1, null, "window");
 
+  // A symbol ends where its block ends, not where the next symbol starts: constants and statements after it become a chunk of their own.
+  const blockEnd = (defLine: number, limit: number): number => {
+    const width = (l: string): number => (/^\s*/.exec(l) as RegExpExecArray)[0].length;
+    const own = width(lines[defLine] as string);
+    for (let i = defLine + 1; i <= limit; i++) {
+      const l = lines[i] as string;
+      if (l.trim() === "" || width(l) > own || /^\s*[)\]{]/.test(l) || LEADING.test(l)) continue;
+      if (/^\s*(?:\}|end\b)/.test(l)) {
+        if (/[({\[]\s*$/.test(l)) continue; // "} else {", "}): T {"
+        return i;
+      }
+      return i - 1;
+    }
+    return limit;
+  };
+  // A function that fits in one chunk stays whole: functions defined inside it are listed as its inner symbols, not cut out of it.
+  const all = starts;
+  const starts2: Start[] = [];
+  let whole = -1;
+  for (const s of all) {
+    const own = starts2[starts2.length - 1];
+    if (s.line <= whole && own !== undefined) {
+      (own.inner ??= []).push({ symbol: s.symbol, line: s.line });
+      continue;
+    }
+    starts2.push(s);
+    if (finderName === "md" || CONTAINER.test(lines[s.line] as string)) continue;
+    const end = blockEnd(s.line, lines.length - 1);
+    if (end - s.line < MAX_CHUNK_LINES) whole = end;
+  }
+  starts = starts2;
   attachLeadingComments(lines, starts, finderName);
   const chunks: Chunk[] = [];
   const preamble = lines.slice(0, starts[0]?.line ?? 0);
@@ -119,13 +200,20 @@ export function chunkFile(path: string, content: string): Chunk[] {
     else chunks.push(...windows(path, preamble, 1, null, "preamble"));
   }
   starts.forEach((s, i) => {
-    const end = (starts[i + 1]?.line ?? lines.length) - 1;
+    const limit = (starts[i + 1]?.line ?? lines.length) - 1;
+    const end = finderName === "md" ? limit : blockEnd(s.def, limit);
+    const rest = lines.slice(end + 1, limit + 1);
     const body = lines.slice(s.line, end + 1);
     while (body.length > 1 && (body[body.length - 1] as string).trim() === "") body.pop();
     if (body.length <= MAX_CHUNK_LINES) {
-      chunks.push({ path, startLine: s.line + 1, endLine: s.line + body.length, symbol: s.symbol, kind: "symbol", text: body.join("\n") });
+      chunks.push({ path, startLine: s.line + 1, endLine: s.line + body.length, symbol: s.symbol, kind: "symbol", text: body.join("\n"), parent: s.parent, inner: (s.inner ?? []).map((x) => ({ symbol: x.symbol, line: x.line + 1 })) });
     } else {
-      chunks.push(...windows(path, body, s.line + 1, s.symbol, "symbol"));
+      chunks.push(...pieces(path, body, s.line + 1, s.symbol, s.parent));
+    }
+    if (rest.some((l) => /[\p{L}\p{N}]/u.test(l))) {
+      const skip = rest.findIndex((l) => l.trim() !== "");
+      while ((rest[rest.length - 1] as string).trim() === "") rest.pop();
+      chunks.push(...windows(path, rest.slice(skip), end + 2 + skip, null, "window").map((c) => ({ ...c, parent: /^\s/.test(lines[s.def] as string) ? s.parent : undefined })));
     }
   });
   return chunks;

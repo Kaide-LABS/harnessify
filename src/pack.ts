@@ -2,9 +2,8 @@
 // Order in the pack is path then line, never score, so the same evidence set renders the same bytes (prompt-cache friendly).
 
 import { guardLines } from "./guard.ts";
-import { lineHash, occurrences, sha256, short, splitLines } from "./hash.ts";
+import { lineHash, occurrences, sha256, short } from "./hash.ts";
 import type { HfyIndex } from "./index.ts";
-import { decode } from "./safe-read.ts";
 import { searchIndex } from "./search.ts";
 import type { Hit, SearchOptions, SearchResult } from "./search.ts";
 
@@ -17,6 +16,8 @@ export interface PackOptions extends SearchOptions {
   readonly maxRanges?: number;
   /** Longest range taken from one chunk, in lines. */
   readonly maxLines?: number;
+  /** Pack this search result instead of searching again. */
+  readonly search?: SearchResult;
   /** Record the pack so `fetch E3` can find it. Default true. */
   readonly save?: boolean;
 }
@@ -85,41 +86,34 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
   const ratio = opts.ratio ?? PACK_DEFAULTS.ratio;
   const maxRanges = opts.maxRanges ?? PACK_DEFAULTS.maxRanges;
   const maxLines = opts.maxLines ?? PACK_DEFAULTS.maxLines;
-  const s = searchIndex(ix, query, opts);
+  const s = opts.search ?? searchIndex(ix, query, opts);
   const { weak, reason } = isWeak(s);
-  const fileCache = new Map<string, { raw: string[]; sha: string } | null>();
-  const load = (path: string): { raw: string[]; sha: string } | null => {
-    if (!fileCache.has(path)) {
-      const buf = ix.reader.read(path);
-      fileCache.set(path, buf === null ? null : { raw: splitLines(decode(buf)), sha: sha256(buf) });
-    }
-    return fileCache.get(path) ?? null;
-  };
+  const load = (path: string): { lines: string[]; sha: string } | null => s.files.get(path);
 
   // choose ranges by score, within the budget
-  const top = s.hits[0]?.fused ?? 0;
+  const top = s.hits[0]?.score ?? 0;
   const chosen: Range[] = [];
   const head = { query, budget, notFound: s.notFound.slice(), weak, weakReason: reason, packId: null, search: s };
   let used = estimateTokens(renderPack({ ...head, usedTokens: budget, items: [] })) + 2;
   for (const h of s.hits) {
     if (chosen.length >= maxRanges) break;
-    if (h.fused < top * ratio) break;
+    if (h.score < top * ratio) break;
     const f = load(h.path);
     if (f === null) continue;
-    const start = Math.min(h.start, f.raw.length);
-    let end = Math.min(h.end, f.raw.length, start + maxLines - 1);
+    const start = Math.min(h.start, f.lines.length);
+    let end = Math.min(h.end, f.lines.length, start + maxLines - 1);
     if (start < 1 || end < start) continue;
     // already covered by a chosen range of the same file?
     if (chosen.some((c) => c.path === h.path && c.start <= start && end <= c.end)) continue;
-    let cost = rangeCost(h.path, start, f.raw.slice(start - 1, end));
+    let cost = rangeCost(h.path, start, f.lines.slice(start - 1, end));
     if (used + cost > budget) {
       // shrink to what still fits, if that is worth showing
       if (budget - used < 120) continue;
-      while (end - start >= 4 && used + cost > budget) cost = rangeCost(h.path, start, f.raw.slice(start - 1, --end));
+      while (end - start >= 4 && used + cost > budget) cost = rangeCost(h.path, start, f.lines.slice(start - 1, --end));
       if (end - start < 4) continue;
     }
     used += cost;
-    chosen.push({ path: h.path, start, end, score: h.fused });
+    chosen.push({ path: h.path, start, end, score: h.score });
   }
   // merge overlapping or touching ranges of one file, then fix the order: path, then line
   chosen.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start - b.start));
@@ -133,8 +127,8 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
   }
   const items: Evidence[] = [];
   merged.forEach((r) => {
-    const f = load(r.path) as { raw: string[]; sha: string };
-    const raw = f.raw.slice(r.start - 1, r.end);
+    const f = load(r.path) as { lines: string[]; sha: string };
+    const raw = f.lines.slice(r.start - 1, r.end);
     const g = guardLines(raw);
     const rangeSha = short(raw.join("\n"));
     const tokens = Math.ceil(rangeCost(r.path, r.start, g.lines));
@@ -149,7 +143,7 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
       const pid = Number(res.lastInsertRowid);
       const ins = db.prepare('INSERT INTO evidence(pack_id, eid, path, start, "end", file_sha, range_sha, line_hashes, copies, ordinal) VALUES(?,?,?,?,?,?,?,?,?,?)');
       for (const it of items) {
-        const file = (load(it.path) as { raw: string[] }).raw;
+        const file = (load(it.path) as { lines: string[] }).lines;
         const raw = file.slice(it.start - 1, it.end);
         const same = occurrences(file, raw); // how often this text occurs in the file, and which one was cited: fetch needs both
         ins.run(pid, it.id, it.path, it.start, it.end, it.fileSha, it.rangeSha, raw.map(lineHash).join(","), same.length, same.indexOf(it.start));

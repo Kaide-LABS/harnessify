@@ -158,11 +158,18 @@ export class Bench {
     }
     return ix;
   }
+  private last: { key: string; r: any } = { key: "", r: null };
+  /** One search per question and weights; packs of several budgets are cut from it. */
+  private search(q: { repo: string; query: string }, cfg: Record<string, unknown>): any {
+    const key = `${q.repo}|${q.query}|${JSON.stringify(cfg.weights ?? {})}|${cfg.grep}`;
+    if (this.last.key !== key) this.last = { key, r: this.mod.searchIndex(this.index(q.repo), q.query, { ...cfg, k: this.k }) };
+    return this.last.r;
+  }
   hits(q: Question, cfg: Record<string, unknown> = {}): Range[] {
-    return this.mod.searchIndex(this.index(q.repo), q.query, { ...cfg, k: this.k }).hits.map((h: any) => ({ path: h.path, start: h.start, end: h.end }));
+    return this.search(q, cfg).hits.map((h: any) => ({ path: h.path, start: h.start, end: h.end }));
   }
   pack(q: { repo: string; query: string }, budget: number, cfg: Record<string, unknown> = {}): { ranges: Range[]; weak: boolean; raw: any } {
-    const p = this.mod.buildPack(this.index(q.repo), q.query, { ...cfg, budget, save: false });
+    const p = this.mod.buildPack(this.index(q.repo), q.query, { ...cfg, budget, save: false, search: this.search(q, cfg) });
     return { ranges: p.items.map((i: any) => ({ path: i.path, start: i.start, end: i.end })), weak: p.weak, raw: p };
   }
   score(qs: readonly Question[], cfg: Record<string, unknown> = {}): Row {

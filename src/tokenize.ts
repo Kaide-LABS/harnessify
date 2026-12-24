@@ -1,6 +1,8 @@
 // Tokenisation for the index. Reused from KStack's src/code-index/tokenize.ts (sub-word splitting, light stemming, stop list, concept groups);
 // the hashed 65,536-bucket vectors are NOT reused: terms here are real strings in an inverted index, so two terms never share a bucket.
 
+import { stem } from "./stem.ts";
+
 /** Tokens that carry no meaning in code. */
 const STOP = new Set([
   "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had", "her", "was", "one", "our", "out", "has", "have", "this", "that", "with", "from", "into",
@@ -38,20 +40,8 @@ const CONCEPTS: readonly (readonly string[])[] = [
 
 const CONCEPT_OF = new Map<string, number[]>();
 CONCEPTS.forEach((group, gi) => {
-  for (const w of group) CONCEPT_OF.set(w, [...(CONCEPT_OF.get(w) ?? []), gi]);
+  for (const w of new Set(group.map(stem))) CONCEPT_OF.set(w, [...(CONCEPT_OF.get(w) ?? []), gi]);
 });
-
-/** Light stemming: plural and common verb endings. Pure. */
-export function stem(w: string): string {
-  // "trimming" -> "trimm" -> "trim", "stopped" -> "stopp" -> "stop"; "ss"/"ll"/"ff"/"zz" are real endings and stay.
-  const undouble = (x: string): string => (x.length > 3 && x[x.length - 1] === x[x.length - 2] && !"slfz".includes(x[x.length - 1] as string) ? x.slice(0, -1) : x);
-  if (w.length > 5 && w.endsWith("ing")) return undouble(w.slice(0, -3));
-  if (w.length > 4 && w.endsWith("ied")) return `${w.slice(0, -3)}y`;
-  if (w.length > 4 && w.endsWith("ed")) return undouble(w.slice(0, -2));
-  if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
-  if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0, -1);
-  return w;
-}
 
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
@@ -61,10 +51,37 @@ function pairs(w: string): string[] {
   return c.length < 3 ? [w] : c.slice(1).map((x, i) => (c[i] as string) + x);
 }
 
+export const isAscii = (s: string): boolean => !/[^\x00-\x7f]/.test(s);
+
+/** One spelling for a name however it is written: readCloses, read_closes and READ_CLOSES are the same key. */
+export const nameKey = (name: string): string => name.replace(/_/g, "").toLowerCase();
+
+const NAME_ASCII = /([A-Za-z_$][\w$]*)(\s?\()?/g;
+const NAME = /([\p{L}_$][\p{L}\p{N}_$]*)(\s?\()?/gu;
+const COMPOUND = /[^_$]_+[^_$]|[a-z][A-Z]/;
+const NOT_A_REF = new Set("if for while switch catch return function def func fn and or not in is with elif else await typeof assert print super new do async lambda except yield raise throw".split(" "));
+
+/** The names a piece of code calls or mentions: anything followed by "(", and every name of two or more parts. Its own definition does not count. */
+export function references(text: string, own: string | null = null): string[] {
+  const out: string[] = [];
+  let ownLeft = own === null ? 0 : 1;
+  for (const [, name, call] of text.matchAll(isAscii(text) ? NAME_ASCII : NAME)) {
+    const m = name as string;
+    if ((call === undefined && !COMPOUND.test(m)) || NOT_A_REF.has(m)) continue;
+    if (ownLeft > 0 && m === own) {
+      ownLeft--;
+      continue;
+    }
+    const k = nameKey(m).replaceAll("$", "");
+    if (k.length >= 2) out.push(k);
+  }
+  return out;
+}
+
 /** Splits text into lowercase sub-word tokens: camelCase, snake_case, kebab-case, digits; stop words dropped; stemmed. Pure. */
 export function tokenize(text: string): string[] {
   const out: string[] = [];
-  const words = text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/^[\x00-\x7f]*$/.test(text) ? /[^A-Za-z0-9]+/ : /[^\p{L}\p{N}\p{M}]+/u);
+  const words = text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(isAscii(text) ? /[^A-Za-z0-9]+/ : /[^\p{L}\p{N}\p{M}]+/u);
   for (const raw of words) {
     const w = raw.toLowerCase();
     if (w !== "" && CJK.test(w)) {

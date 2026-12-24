@@ -30,7 +30,7 @@ const cli = (d: string, ...a: string[]) => spawnSync(process.execPath, ["--no-wa
 test("finding 1: control flow does not start a symbol, a function stays whole", () => {
   const src = "export function outer(x: number) {\n  const a = 1;\n  if (x > a) {\n    return 2;\n  }\n  for (const y of [1]) {\n    while (y) {\n      switch (x) {\n      }\n    }\n  }\n  return a;\n}\n\nclass K {\n  run(a: string): void {\n    if (a) {\n    }\n  }\n}\n";
   const c = chunkFile("a.ts", src);
-  assert.deepEqual(c.map((x) => [x.symbol, x.startLine, x.endLine]), [["outer", 1, 13], ["K", 15, 15], ["run", 16, 20]]);
+  assert.deepEqual(c.map((x) => [x.symbol, x.startLine, x.endLine]), [["outer", 1, 13], ["K", 15, 15], ["run", 16, 19]]);
 });
 
 test("finding 3: fetch refuses paths outside the repo, absolute paths, .git and symlinks that leave", () => {
