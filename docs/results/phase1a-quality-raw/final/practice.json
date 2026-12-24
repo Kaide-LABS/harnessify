@@ -1,0 +1,901 @@
+{
+ "code only/hfy": {
+  "n": 16,
+  "ranges": 46,
+  "found": [
+   25,
+   28,
+   28,
+   28
+  ],
+  "any": [
+   13,
+   14,
+   14,
+   14
+  ],
+  "good": [
+   4444.5,
+   5639.25,
+   5639.25,
+   5639.25
+  ],
+  "all": [
+   17017.5,
+   24126.5,
+   24126.5,
+   24126.5
+  ],
+  "file": [
+   14,
+   15,
+   16
+  ],
+  "fileShare": [
+   13.5,
+   14.333333333333334,
+   15.666666666666666
+  ],
+  "weak": 10,
+  "usedMedian": [
+   1400.25,
+   1829.25,
+   1829.25,
+   1829.25
+  ],
+  "usedMean": [
+   1063.59375,
+   1507.90625,
+   1507.90625,
+   1507.90625
+  ],
+  "perQuery": [
+   {
+    "id": "ex-p01",
+    "repo": "express",
+    "kind": "how-it-works",
+    "ranges": 2,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 2,
+    "missed8k": [],
+    "good8k": 284,
+    "tokens8k": 1829,
+    "weak": true
+   },
+   {
+    "id": "ex-p02",
+    "repo": "express",
+    "kind": "callers",
+    "ranges": 2,
+    "file10": true,
+    "intent": "callers",
+    "found8k": 2,
+    "missed8k": [],
+    "good8k": 204,
+    "tokens8k": 204,
+    "weak": false
+   },
+   {
+    "id": "ex-p03",
+    "repo": "express",
+    "kind": "call-path",
+    "ranges": 3,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 3,
+    "missed8k": [],
+    "good8k": 470,
+    "tokens8k": 982,
+    "weak": true
+   },
+   {
+    "id": "ex-p04",
+    "repo": "express",
+    "kind": "config-default",
+    "ranges": 2,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 2,
+    "missed8k": [],
+    "good8k": 251,
+    "tokens8k": 1717,
+    "weak": true
+   },
+   {
+    "id": "mz-p01",
+    "repo": "mizan",
+    "kind": "exact-name",
+    "ranges": 1,
+    "file10": true,
+    "intent": "name",
+    "found8k": 1,
+    "missed8k": [],
+    "good8k": 191,
+    "tokens8k": 191,
+    "weak": false
+   },
+   {
+    "id": "mz-p02",
+    "repo": "mizan",
+    "kind": "callers",
+    "ranges": 2,
+    "file10": true,
+    "intent": "callers",
+    "found8k": 2,
+    "missed8k": [],
+    "good8k": 228,
+    "tokens8k": 228,
+    "weak": false
+   },
+   {
+    "id": "mz-p03",
+    "repo": "mizan",
+    "kind": "cross-file",
+    "ranges": 3,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 3,
+    "missed8k": [],
+    "good8k": 1059,
+    "tokens8k": 2215,
+    "weak": true
+   },
+   {
+    "id": "mz-p04",
+    "repo": "mizan",
+    "kind": "how-it-works",
+    "ranges": 2,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 0,
+    "missed8k": [
+     "mizan/crypto/gate/splits.py:55-83",
+     "mizan/crypto/gate/evaluate.py:92-105"
+    ],
+    "good8k": 0,
+    "tokens8k": 2582,
+    "weak": true
+   },
+   {
+    "id": "cd-p01",
+    "repo": "caddy",
+    "kind": "call-path",
+    "ranges": 3,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 3,
+    "missed8k": [],
+    "good8k": 875,
+    "tokens8k": 2480,
+    "weak": true
+   },
+   {
+    "id": "cd-p02",
+    "repo": "caddy",
+    "kind": "cross-file",
+    "ranges": 5,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 1,
+    "missed8k": [
+     "modules/caddytls/tls.go:282-292",
+     "modules/caddytls/tls.go:326-339",
+     "modules/caddytls/automation.go:350-399",
+     "modules/caddytls/ondemand.go:176-184"
+    ],
+    "good8k": 397,
+    "tokens8k": 2939,
+    "weak": true
+   },
+   {
+    "id": "cd-p03",
+    "repo": "caddy",
+    "kind": "config-default",
+    "ranges": 3,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 1,
+    "missed8k": [
+     "modules/caddyhttp/app.go:269-273",
+     "modules/caddyhttp/app.go:401-415"
+    ],
+    "good8k": 320,
+    "tokens8k": 2618,
+    "weak": false
+   },
+   {
+    "id": "cd-p04",
+    "repo": "caddy",
+    "kind": "how-it-works",
+    "ranges": 3,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 3,
+    "missed8k": [],
+    "good8k": 724,
+    "tokens8k": 2136,
+    "weak": true
+   },
+   {
+    "id": "dj-p01",
+    "repo": "django",
+    "kind": "exact-name",
+    "ranges": 1,
+    "file10": true,
+    "intent": "name",
+    "found8k": 1,
+    "missed8k": [],
+    "good8k": 229,
+    "tokens8k": 229,
+    "weak": false
+   },
+   {
+    "id": "dj-p02",
+    "repo": "django",
+    "kind": "callers",
+    "ranges": 3,
+    "file10": true,
+    "intent": "callers",
+    "found8k": 3,
+    "missed8k": [],
+    "good8k": 199,
+    "tokens8k": 199,
+    "weak": false
+   },
+   {
+    "id": "dj-p03",
+    "repo": "django",
+    "kind": "call-path",
+    "ranges": 7,
+    "file10": false,
+    "intent": "behaviour",
+    "found8k": 0,
+    "missed8k": [
+     "django/middleware/csrf.py:467-470",
+     "django/middleware/csrf.py:351-401",
+     "django/middleware/csrf.py:223-253",
+     "django/middleware/csrf.py:130-140",
+     "django/middleware/csrf.py:143-157",
+     "django/middleware/csrf.py:71-81",
+     "django/middleware/csrf.py:211-221"
+    ],
+    "good8k": 0,
+    "tokens8k": 1475,
+    "weak": true
+   },
+   {
+    "id": "dj-p04",
+    "repo": "django",
+    "kind": "cross-file",
+    "ranges": 4,
+    "file10": true,
+    "intent": "behaviour",
+    "found8k": 1,
+    "missed8k": [
+     "django/contrib/auth/hashers.py:61-72",
+     "django/contrib/auth/hashers.py:83-86",
+     "django/contrib/auth/hashers.py:361-364"
+    ],
+    "good8k": 210,
+    "tokens8k": 2102,
+    "weak": true
+   }
+  ]
+ },
+ "code only/grep": {
+  "n": 16,
+  "ranges": 46,
+  "found": [
+   3,
+   3,
+   3,
+   3
+  ],
+  "any": [
+   3,
+   3,
+   3,
+   3
+  ],
+  "good": [
+   682.5,
+   682.5,
+   682.5,
+   682.5
+  ],
+  "all": [
+   24840,
+   49171,
+   93997.75,
+   167202.75
+  ],
+  "file": [
+   10,
+   10,
+   11
+  ],
+  "fileShare": [
+   9.333333333333332,
+   9.666666666666666,
+   10.166666666666666
+  ],
+  "weak": 0,
+  "usedMedian": [
+   1511.5,
+   3048.75,
+   6050.25,
+   11463.5
+  ],
+  "usedMean": [
+   1552.5,
+   3073.1875,
+   5874.859375,
+   10450.171875
+  ],
+  "perQuery": [
+   {
+    "id": "ex-p01",
+    "repo": "express",
+    "kind": "how-it-works",
+    "ranges": 2,
+    "file10": true,
+    "found8k": 0,
+    "missed8k": [
+     "lib/response.js:715-722",
+     "lib/response.js:765-778"
+    ],
+    "good8k": 0,
+    "tokens8k": 5568,
+    "weak": false
+   },
+   {
+    "id": "ex-p02",
+    "repo": "express",
+    "kind": "callers",
+    "ranges": 2,
+    "file10": true,
+    "found8k": 0,
+    "missed8k": [
+     "lib/response.js:236-242",
+     "lib/response.js:264-270"
+    ],
+    "good8k": 0,
+    "tokens8k": 4158,
+    "weak": false
+   },
+   {
+    "id": "ex-p03",
+    "repo": "express",
+    "kind": "call-path",
+    "ranges": 3,
+    "file10": true,
+    "found8k": 0,
+    "missed8k": [
+     "lib/application.js:370-371",
+     "lib/utils.js:194-214",
+     "lib/request.js:297-315"
+    ],
+    "good8k": 50,
+    "tokens8k": 1546,
+    "weak": false
+   },
+   {
+    "id": "ex-p04",
+    "repo": "express",
+    "kind": "config-default",
+    "ranges": 2,
+    "file10": true,
+    "found8k": 1,
+    "missed8k": [
+     "lib/application.js:90-99"
+    ],
+    "good8k": 74,
+    "tokens8k": 5501,
+    "weak": false
+   },
+   {
+    "id": "mz-p01",
+    "repo": "mizan",
+    "kind": "exact-name",
+    "ranges": 1,
+    "file10": true,
+    "found8k": 1,
+    "missed8k": [],
+    "good8k": 119,
+    "tokens8k": 7318,
+    "weak": false
+   },
+   {
+    "id": "mz-p02",
+    "repo": "mizan",
+    "kind": "callers",
+    "ranges": 2,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "mizan/crypto/gate/evaluate.py:76-80",
+     "mizan/crypto/gate/gate_run.py:77-88"
+    ],
+    "good8k": 0,
+    "tokens8k": 7449,
+    "weak": false
+   },
+   {
+    "id": "mz-p03",
+    "repo": "mizan",
+    "kind": "cross-file",
+    "ranges": 3,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "mizan/crypto/backtest.py:52-53",
+     "mizan/crypto/backtest.py:105-122",
+     "mizan/backtest/portfolio.py:139-158"
+    ],
+    "good8k": 0,
+    "tokens8k": 7360,
+    "weak": false
+   },
+   {
+    "id": "mz-p04",
+    "repo": "mizan",
+    "kind": "how-it-works",
+    "ranges": 2,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "mizan/crypto/gate/splits.py:55-83",
+     "mizan/crypto/gate/evaluate.py:92-105"
+    ],
+    "good8k": 0,
+    "tokens8k": 7476,
+    "weak": false
+   },
+   {
+    "id": "cd-p01",
+    "repo": "caddy",
+    "kind": "call-path",
+    "ranges": 3,
+    "file10": true,
+    "found8k": 0,
+    "missed8k": [
+     "caddy.go:430-466",
+     "caddy.go:362-375",
+     "caddy.go:245-265"
+    ],
+    "good8k": 93,
+    "tokens8k": 5933,
+    "weak": false
+   },
+   {
+    "id": "cd-p02",
+    "repo": "caddy",
+    "kind": "cross-file",
+    "ranges": 5,
+    "file10": true,
+    "found8k": 0,
+    "missed8k": [
+     "modules/caddytls/tls.go:282-292",
+     "modules/caddytls/tls.go:326-339",
+     "modules/caddytls/automation.go:350-399",
+     "modules/caddytls/ondemand.go:119-169",
+     "modules/caddytls/ondemand.go:176-184"
+    ],
+    "good8k": 82,
+    "tokens8k": 6050,
+    "weak": false
+   },
+   {
+    "id": "cd-p03",
+    "repo": "caddy",
+    "kind": "config-default",
+    "ranges": 3,
+    "file10": true,
+    "found8k": 1,
+    "missed8k": [
+     "modules/caddyhttp/app.go:269-273",
+     "modules/caddyhttp/app.go:401-415"
+    ],
+    "good8k": 144,
+    "tokens8k": 6199,
+    "weak": false
+   },
+   {
+    "id": "cd-p04",
+    "repo": "caddy",
+    "kind": "how-it-works",
+    "ranges": 3,
+    "file10": true,
+    "found8k": 0,
+    "missed8k": [
+     "modules/caddyhttp/caddyauth/basicauth.go:95-98",
+     "modules/caddyhttp/caddyauth/basicauth.go:143-164",
+     "modules/caddyhttp/caddyauth/basicauth.go:193-211"
+    ],
+    "good8k": 0,
+    "tokens8k": 6099,
+    "weak": false
+   },
+   {
+    "id": "dj-p01",
+    "repo": "django",
+    "kind": "exact-name",
+    "ranges": 1,
+    "file10": true,
+    "found8k": 0,
+    "missed8k": [
+     "django/db/transaction.py:114-140"
+    ],
+    "good8k": 122,
+    "tokens8k": 6162,
+    "weak": false
+   },
+   {
+    "id": "dj-p02",
+    "repo": "django",
+    "kind": "callers",
+    "ranges": 3,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "django/core/management/commands/sendtestemail.py:56-57",
+     "django/utils/log.py:167-173",
+     "django/utils/log.py:175-178"
+    ],
+    "good8k": 0,
+    "tokens8k": 5890,
+    "weak": false
+   },
+   {
+    "id": "dj-p03",
+    "repo": "django",
+    "kind": "call-path",
+    "ranges": 7,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "django/middleware/csrf.py:467-470",
+     "django/middleware/csrf.py:351-401",
+     "django/middleware/csrf.py:223-253",
+     "django/middleware/csrf.py:130-140",
+     "django/middleware/csrf.py:143-157",
+     "django/middleware/csrf.py:71-81",
+     "django/middleware/csrf.py:211-221"
+    ],
+    "good8k": 0,
+    "tokens8k": 5927,
+    "weak": false
+   },
+   {
+    "id": "dj-p04",
+    "repo": "django",
+    "kind": "cross-file",
+    "ranges": 4,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "django/contrib/auth/base_user.py:97-109",
+     "django/contrib/auth/hashers.py:61-72",
+     "django/contrib/auth/hashers.py:83-86",
+     "django/contrib/auth/hashers.py:361-364"
+    ],
+    "good8k": 0,
+    "tokens8k": 5364,
+    "weak": false
+   }
+  ]
+ },
+ "code only/lexical": {
+  "n": 16,
+  "ranges": 46,
+  "found": [
+   5,
+   9,
+   9,
+   12
+  ],
+  "any": [
+   4,
+   6,
+   6,
+   7
+  ],
+  "good": [
+   864.25,
+   1750.5,
+   1872,
+   2783
+  ],
+  "all": [
+   23180.25,
+   46564.25,
+   94799.75,
+   170735.75
+  ],
+  "file": [
+   4,
+   6,
+   9
+  ],
+  "fileShare": [
+   3.5,
+   5.5,
+   7.333333333333333
+  ],
+  "weak": 0,
+  "usedMedian": [
+   1478.25,
+   2974.25,
+   6089.5,
+   11352.75
+  ],
+  "usedMean": [
+   1448.765625,
+   2910.265625,
+   5924.984375,
+   10670.984375
+  ],
+  "perQuery": [
+   {
+    "id": "ex-p01",
+    "repo": "express",
+    "kind": "how-it-works",
+    "ranges": 2,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "lib/response.js:715-722",
+     "lib/response.js:765-778"
+    ],
+    "good8k": 0,
+    "tokens8k": 5435,
+    "weak": false
+   },
+   {
+    "id": "ex-p02",
+    "repo": "express",
+    "kind": "callers",
+    "ranges": 2,
+    "file10": true,
+    "found8k": 2,
+    "missed8k": [],
+    "good8k": 297,
+    "tokens8k": 5429,
+    "weak": false
+   },
+   {
+    "id": "ex-p03",
+    "repo": "express",
+    "kind": "call-path",
+    "ranges": 3,
+    "file10": false,
+    "found8k": 1,
+    "missed8k": [
+     "lib/application.js:370-371",
+     "lib/utils.js:194-214"
+    ],
+    "good8k": 205,
+    "tokens8k": 5173,
+    "weak": false
+   },
+   {
+    "id": "ex-p04",
+    "repo": "express",
+    "kind": "config-default",
+    "ranges": 2,
+    "file10": true,
+    "found8k": 2,
+    "missed8k": [],
+    "good8k": 319,
+    "tokens8k": 5506,
+    "weak": false
+   },
+   {
+    "id": "mz-p01",
+    "repo": "mizan",
+    "kind": "exact-name",
+    "ranges": 1,
+    "file10": true,
+    "found8k": 1,
+    "missed8k": [],
+    "good8k": 191,
+    "tokens8k": 6350,
+    "weak": false
+   },
+   {
+    "id": "mz-p02",
+    "repo": "mizan",
+    "kind": "callers",
+    "ranges": 2,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "mizan/crypto/gate/evaluate.py:76-80",
+     "mizan/crypto/gate/gate_run.py:77-88"
+    ],
+    "good8k": 0,
+    "tokens8k": 6090,
+    "weak": false
+   },
+   {
+    "id": "mz-p03",
+    "repo": "mizan",
+    "kind": "cross-file",
+    "ranges": 3,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "mizan/crypto/backtest.py:52-53",
+     "mizan/crypto/backtest.py:105-122",
+     "mizan/backtest/portfolio.py:139-158"
+    ],
+    "good8k": 0,
+    "tokens8k": 6533,
+    "weak": false
+   },
+   {
+    "id": "mz-p04",
+    "repo": "mizan",
+    "kind": "how-it-works",
+    "ranges": 2,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "mizan/crypto/gate/splits.py:55-83",
+     "mizan/crypto/gate/evaluate.py:92-105"
+    ],
+    "good8k": 0,
+    "tokens8k": 6139,
+    "weak": false
+   },
+   {
+    "id": "cd-p01",
+    "repo": "caddy",
+    "kind": "call-path",
+    "ranges": 3,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "caddy.go:430-466",
+     "caddy.go:362-375",
+     "caddy.go:245-265"
+    ],
+    "good8k": 0,
+    "tokens8k": 6196,
+    "weak": false
+   },
+   {
+    "id": "cd-p02",
+    "repo": "caddy",
+    "kind": "cross-file",
+    "ranges": 5,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "modules/caddytls/tls.go:282-292",
+     "modules/caddytls/tls.go:326-339",
+     "modules/caddytls/automation.go:350-399",
+     "modules/caddytls/ondemand.go:119-169",
+     "modules/caddytls/ondemand.go:176-184"
+    ],
+    "good8k": 0,
+    "tokens8k": 6132,
+    "weak": false
+   },
+   {
+    "id": "cd-p03",
+    "repo": "caddy",
+    "kind": "config-default",
+    "ranges": 3,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "modules/caddyhttp/app.go:269-273",
+     "modules/caddyhttp/app.go:401-415",
+     "modules/caddyhttp/app.go:947-968"
+    ],
+    "good8k": 0,
+    "tokens8k": 6463,
+    "weak": false
+   },
+   {
+    "id": "cd-p04",
+    "repo": "caddy",
+    "kind": "how-it-works",
+    "ranges": 3,
+    "file10": true,
+    "found8k": 2,
+    "missed8k": [
+     "modules/caddyhttp/caddyauth/basicauth.go:95-98"
+    ],
+    "good8k": 487,
+    "tokens8k": 6350,
+    "weak": false
+   },
+   {
+    "id": "dj-p01",
+    "repo": "django",
+    "kind": "exact-name",
+    "ranges": 1,
+    "file10": true,
+    "found8k": 1,
+    "missed8k": [],
+    "good8k": 328,
+    "tokens8k": 5769,
+    "weak": false
+   },
+   {
+    "id": "dj-p02",
+    "repo": "django",
+    "kind": "callers",
+    "ranges": 3,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "django/core/management/commands/sendtestemail.py:56-57",
+     "django/utils/log.py:167-173",
+     "django/utils/log.py:175-178"
+    ],
+    "good8k": 0,
+    "tokens8k": 5821,
+    "weak": false
+   },
+   {
+    "id": "dj-p03",
+    "repo": "django",
+    "kind": "call-path",
+    "ranges": 7,
+    "file10": false,
+    "found8k": 0,
+    "missed8k": [
+     "django/middleware/csrf.py:467-470",
+     "django/middleware/csrf.py:351-401",
+     "django/middleware/csrf.py:223-253",
+     "django/middleware/csrf.py:130-140",
+     "django/middleware/csrf.py:143-157",
+     "django/middleware/csrf.py:71-81",
+     "django/middleware/csrf.py:211-221"
+    ],
+    "good8k": 0,
+    "tokens8k": 5460,
+    "weak": false
+   },
+   {
+    "id": "dj-p04",
+    "repo": "django",
+    "kind": "cross-file",
+    "ranges": 4,
+    "file10": true,
+    "found8k": 0,
+    "missed8k": [
+     "django/contrib/auth/base_user.py:97-109",
+     "django/contrib/auth/hashers.py:61-72",
+     "django/contrib/auth/hashers.py:83-86",
+     "django/contrib/auth/hashers.py:361-364"
+    ],
+    "good8k": 46,
+    "tokens8k": 5958,
+    "weak": false
+   }
+  ]
+ },
+ "notFound": [
+  {
+   "id": "ex-p05",
+   "weak": true
+  },
+  {
+   "id": "mz-p05",
+   "weak": true
+  },
+  {
+   "id": "cd-p05",
+   "weak": true
+  },
+  {
+   "id": "dj-p05",
+   "weak": true
+  }
+ ]
+}

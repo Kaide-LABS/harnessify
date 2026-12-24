@@ -235,6 +235,7 @@ if (process.argv[1]?.endsWith("score.ts")) {
   const sets: [string, Question[]][] = [["code only", pos.filter(isCode)]];
   if (pos.some((q) => !isCode(q))) sets.push(["all questions with an answer", pos]);
   for (const [name, set] of sets) {
+    if (set.length === 0) continue;
     console.log(`### ${files.map((f) => f.split("/").pop()).join(" + ")}, ${name}: ${set.length} questions, ${set.reduce((n, q) => n + q.expect.length, 0)} required ranges, ${k} hits per engine\n\n${HEAD}`);
     for (const e of engines) {
       const r = e === "hfy" ? b.score(set, cfg) : b.scoreHits(set, base[e]!);
