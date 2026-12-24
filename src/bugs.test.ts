@@ -218,3 +218,10 @@ test("finding 16: an unreadable file is skipped, the rest of the update goes on"
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).files, 1);
 });
+
+test("finding 16: a match on one line longer than the budget is named, not silently dropped", () => {
+  const { ix } = repo({ "a.js": `var giraffe=1;${"a();".repeat(75000)}\n`, "b.js": "function other(){\n return 1;\n}\n" });
+  const p = buildPack(ix, "giraffe", { save: false });
+  assert.match(p.text, /too long for the budget, not shown: a\.js:1-1/);
+  assert.ok(p.text.length / 4 <= 8000);
+});

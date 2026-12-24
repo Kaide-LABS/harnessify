@@ -1,0 +1,24 @@
+not ok 1 - finding 1: control flow does not start a symbol, a function stays whole
+not ok 2 - finding 3: fetch refuses paths outside the repo, absolute paths, .git and symlinks that leave
+not ok 3 - finding 3: the index does not follow symlinks out of the repo, and a pack does not read through one made later
+not ok 4 - finding 3: a tracked directory replaced by a symlink to outside is not read
+not ok 5 - finding 4: a pack waits while another process writes, instead of failing with 'database is locked'
+ok 6 - finding 4: two processes updating the same change at once leave one set of rows
+not ok 7 - finding 5: editing the cited one of two identical functions is STALE, not MOVED to the other
+not ok 8 - finding 6: a file that turns binary (or UTF-16) loses its old rows
+not ok 9 - finding 11: the whole opening section is indexed, also past line 40
+not ok 10 - finding 12: an evidence id names the same evidence whichever pack came last; a bare position is refused
+not ok 11 - finding 13: the rendered pack, gutters and headings included, stays within the budget
+not ok 12 - finding 15: tie order does not depend on the edit history
+not ok 13 - finding 16: a same-size edit with a restored mtime is seen
+not ok 14 - finding 16: text far into a long chunk is indexed
+not ok 15 - finding 16: a folder ignored by a parent repo is still indexed
+not ok 16 - finding 16: the index folder does not show in git status
+not ok 17 - finding 16: a rename plus a copy is one rename and one new file, never a negative count
+not ok 18 - finding 16: bytes that are not UTF-8 are kept, not replaced
+not ok 19 - finding 16: words outside ASCII are searchable
+not ok 20 - finding 16: the CLI keeps the query after --no-update and rejects a budget that is not a number
+not ok 21 - finding 16: an unreadable file is skipped, the rest of the update goes on
+not ok 22 - finding 16: a match on one line longer than the budget is named, not silently dropped
+# pass 1
+# fail 21
