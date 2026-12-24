@@ -1,0 +1,154 @@
+{
+  "summary": "The current stable TypeScript is 7.1.2 (npm, published 2026-12-17), installed with `npm install -D typescript`. For this build, the useful part is the in-process lexical scanner at `typescript/ast` or `typescript/ast/scanner`, which can count TS/JS tokens with comments and whitespace skipped, with no model or provider tokenizer. The 7.x API breaks from 6.x, and the raw scanner needs parser-like re-scanning plus a no-progress guard. The Microsoft devblog and typescriptlang.org could not be fetched, so the 7.x facts come from the npm registry and the v7.1.2 source, and nothing was executed.",
+  "key_findings": [
+    "npm `latest` for `typescript` is 7.1.2, published 2026-12-17T21:07:07Z, licence Apache-2.0, `engines.node` >=16.20.0. It pins platform-specific `@typescript/typescript-*` native binary packages at 7.1.2.",
+    "In 7.1.2 the root export `.` maps only to `./lib/version.cjs`, so `import ts from \"typescript\"` no longer provides the compiler API. The API is split into subpaths including `./ast`, `./ast/scanner`, `./ast/visitor`, `./ast/is`, `./sync`, `./async` and `./fs`.",
+    "In 7.0.2 the same modules were exported under `./unstable/...` (for example `typescript/unstable/ast/scanner`). The `unstable/` prefix is gone in 7.1.2.",
+    "7.x scanner signature: `createScanner(skipTrivia: boolean, languageVariant = LanguageVariant.Standard, textInitial?: string, start?: number, length?: number): Scanner`.",
+    "6.0.3 scanner signature: `createScanner(languageVersion: ScriptTarget, skipTrivia: boolean, languageVariant?, textInitial?, onError?, start?, length?)`. 7.x has no ScriptTarget or onError argument.",
+    "With `skipTrivia` true, the v7.1.2 scanner consumes whitespace, line breaks, `//` comments and `/* */` comments without returning tokens.",
+    "The scanner alone lacks parser context. In v7.1.2, `/` returns `SlashToken` or `SlashEqualsToken` and `}` returns `CloseBraceToken`. Regex literals and template continuations need `reScanSlashToken()` and `reScanTemplateToken()`, and JSX has its own scan methods.",
+    "From reading the v7.1.2 source (not executed): a `#` not followed by an identifier start or a valid escape returns `PrivateIdentifier` without advancing the position, so a plain `scan()` loop would not terminate. This appears to be reported as microsoft/TypeScript issues #64968 and #65075 [uncertain: seen only in search results; the issue pages returned 403].",
+    "The 7.x sync API has `createSourceFile(fileName, sourceText, options?)`, which parses without a program and returns a lease the caller must dispose. It goes through a client that launches an executable (`new SyncRpcChannel(resolveExePath(options), ...)`), so unlike the scanner it is not purely in-process.",
+    "`@typescript/typescript6` (latest 6.0.2) provides the old-style API (`main: ./lib/typescript.js`) and a `tsc6` binary, and depends on `npm:typescript@^6`. `typescript@6.0.3` has `main: ./lib/typescript.js` and needs Node >=14.17.",
+    "The official Compiler API wiki page says it describes TypeScript 6.0 and earlier, and that 7.1 has a completely different API. Its examples must not be copied for 7.x.",
+    "TypeScript 6.0 changed defaults: `strict` true, `module` esnext, `target` a floating current ES version, `types` [], and `rootDir` the tsconfig directory. It removed `moduleResolution: classic`, `outFile` and the amd/umd/systemjs/none module values, and deprecated `target: es5`, `baseUrl` and node10 resolution. The notes say 7.0 does not support the deprecated options."
+  ],
+  "recommendations": [
+    "For the spec's TS/JS counting adapter, use `createScanner(true, variant, text)` from `typescript/ast` and count tokens, not lines or characters. By construction, joining lines does not change the count and a shorter identifier is still one token. Comments are excluded, so report them separately if the comment rule needs them.",
+    "Do not treat a raw token count as golf-proof. Define whether `;`, trailing commas and optional braces are excluded, since removing them lowers the count. A string or template passed to `eval` or a shell hides code inside one token, so list this under what the agent can get around.",
+    "Require a hang-proof loop: stop or use a fallback count if `getTokenEnd()` does not advance. Require re-scanning for regex, template and JSX contexts, using `LanguageVariant.JSX` for .tsx and .jsx.",
+    "Give the counter named yes/no tests for: a lone `#`, `#` inside a template literal after `${}`, a regex containing `#` or `//`, nested templates, JSX text, a shebang, an unterminated comment or string, and the same code on one line versus many.",
+    "Pin an exact TypeScript version (7.1.2, or at least ^7.1 with a lockfile) and record the counter version in each count record, so budgets and verdicts stay reproducible across upgrades.",
+    "If the enforcer needs a syntax tree (moved code, test detection), state the choice and its cost. The options are the 7.x `typescript/sync` `createSourceFile`, which launches the native binary, or `@typescript/typescript6` for in-process parsing on the older API. Keep the token count itself scanner-only so a hook does not start a process per tool call.",
+    "Do not present the TypeScript scanner as language-independent. It covers TS, JS, TSX and JSX only. The spec should name the covered languages and a deterministic fallback for the rest.",
+    "If hooks are run directly as .ts files with Node, set `erasableSyntaxOnly`, `verbatimModuleSyntax`, `module: nodenext` and `rewriteRelativeImportExtensions`, use explicit .ts import extensions, and set `types: [\"node\"]`. Distributed packages should ship compiled JS, because Node refuses TypeScript files under node_modules."
+  ],
+  "as_of": "2026-12-24; TypeScript 7.1.2 (published 2026-12-17)",
+  "sources": [
+    {
+      "title": "TypeScript README (microsoft/TypeScript, main)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/main/README.md",
+      "type": "official-docs",
+      "quote": "For the latest stable version: npm install -D typescript"
+    },
+    {
+      "title": "Using the Compiler API (official TypeScript wiki)",
+      "url": "https://raw.githubusercontent.com/wiki/microsoft/TypeScript/Using-the-Compiler-API.md",
+      "type": "official-docs",
+      "quote": "TypeScript 7.1 will have a completely different API."
+    },
+    {
+      "title": "TypeScript 6.0 release notes (TypeScript-Website source)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/v2/packages/documentation/copy/en/release-notes/TypeScript%206.0.md",
+      "type": "official-docs",
+      "quote": "`types` now defaults to `[]`"
+    },
+    {
+      "title": "npm registry: typescript latest",
+      "url": "https://registry.npmjs.org/typescript/latest",
+      "type": "other",
+      "quote": "\"version\":\"7.1.2\""
+    },
+    {
+      "title": "npm registry search: typescript (publish date and licence)",
+      "url": "https://registry.npmjs.org/-/v1/search?text=typescript&size=1",
+      "type": "other",
+      "quote": "typescript 7.1.2, 2026-12-17T21:07:07.951Z, Apache-2.0"
+    },
+    {
+      "title": "npm registry: typescript 7.0.2",
+      "url": "https://registry.npmjs.org/typescript/7.0.2",
+      "type": "other",
+      "quote": "\"./unstable/ast/scanner\": \"./dist/ast/scanner.js\""
+    },
+    {
+      "title": "npm registry: typescript 6.0.3",
+      "url": "https://registry.npmjs.org/typescript/6.0.3",
+      "type": "other",
+      "quote": "\"main\": \"./lib/typescript.js\""
+    },
+    {
+      "title": "npm registry: @typescript/typescript6",
+      "url": "https://registry.npmjs.org/@typescript/typescript6/latest",
+      "type": "other",
+      "quote": "\"bin\": {\"tsc6\":\"bin/tsc6\"}"
+    },
+    {
+      "title": "v7.1.2 scanner.ts",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/v7.1.2/packages/typescript/src/ast/scanner.ts",
+      "type": "repo",
+      "quote": "else { tokenValue = \"#\"; } return token = SyntaxKind.PrivateIdentifier;"
+    },
+    {
+      "title": "main scanner.ts (Scanner interface and createScanner)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/main/packages/typescript/src/ast/scanner.ts",
+      "type": "repo",
+      "quote": "export function createScanner(skipTrivia: boolean, languageVariant: LanguageVariant = LanguageVariant.Standard, ..."
+    },
+    {
+      "title": "v6.0.3 scanner.ts",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/v6.0.3/src/compiler/scanner.ts",
+      "type": "repo",
+      "quote": "export function createScanner(languageVersion: ScriptTarget, skipTrivia: boolean, ..."
+    },
+    {
+      "title": "v7.1.2 ast/index.ts",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/v7.1.2/packages/typescript/src/ast/index.ts",
+      "type": "repo",
+      "quote": "export * from \"./scanner.ts\";"
+    },
+    {
+      "title": "v7.1.2 api/sync/api.ts",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/v7.1.2/packages/typescript/src/api/sync/api.ts",
+      "type": "repo",
+      "quote": "createSourceFile(fileName: string, sourceText: string, options?: CreateSourceFileOptions): RetainedSourceFile"
+    },
+    {
+      "title": "v7.1.2 api/sync/client.ts",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/v7.1.2/packages/typescript/src/api/sync/client.ts",
+      "type": "repo",
+      "quote": "const channel = new SyncRpcChannel(resolveExePath(options), args, collectTiming);"
+    },
+    {
+      "title": "typescript-go README (former staging repo)",
+      "url": "https://raw.githubusercontent.com/microsoft/typescript-go/main/README.md",
+      "type": "repo",
+      "quote": "This was the staging repo for the TypeScript 7.0 release during the native port process, which is now completed!"
+    },
+    {
+      "title": "Node.js documentation: Modules: TypeScript",
+      "url": "https://nodejs.org/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Node.js ignores `tsconfig.json` files"
+    }
+  ],
+  "current_version": "7.1.2",
+  "api_surface": [
+    "Install: `npm install -D typescript` (pin 7.1.2); use a regular dependency if the shipped counter imports it at run time",
+    "`import { createScanner, SyntaxKind, LanguageVariant } from \"typescript/ast\"` (the scanner is also at `typescript/ast/scanner`)",
+    "`createScanner(skipTrivia, languageVariant?, textInitial?, start?, length?)`",
+    "`scanner.setText(text, start?, length?)`, `scanner.setLanguageVariant(variant)`, `scanner.resetTokenState(pos)`",
+    "`scanner.scan()` until the end-of-file kind (`SyntaxKind.EndOfFile` [uncertain: exact 7.x member name not verified; 6.x uses EndOfFileToken])",
+    "`scanner.getToken()`, `getTokenStart()`, `getTokenEnd()`, `getTokenText()`, `hasPrecedingLineBreak()`, `isUnterminated()`",
+    "`scanner.reScanSlashToken()`, `scanner.reScanTemplateToken(isTaggedTemplate)`, `scanner.reScanJsxToken()`, `scanner.scanJsxIdentifier()`",
+    "Optional, only if a syntax tree is needed: `API` from `typescript/sync`, `createSourceFile(fileName, sourceText, options?)`, then dispose the lease",
+    "Alternative for the old in-process API: `@typescript/typescript6` (6.0.2) or `typescript@6.0.3`, `ts.createSourceFile(...)`"
+  ],
+  "pitfalls": [
+    "7.x breaks programmatic use: the root `typescript` import exposes no compiler API, and code or examples written for 6.x will not work unchanged.",
+    "Import paths moved between 7.0 (`typescript/unstable/...`) and 7.1 (`typescript/...`).",
+    "The `createScanner` argument order changed. A 6.x-style call in plain JS would pass ScriptTarget as `skipTrivia`.",
+    "A lone `#` can stall the 7.1.2 scanner (from source reading, not executed). It can be reached when template text, regex or JSX content is scanned as ordinary code without the matching re-scan. Always check for forward progress.",
+    "A naive scan loop mis-tokenizes regex literals, template substitutions and JSX, giving wrong counts that are still deterministic.",
+    "The 7.x parsing API depends on the platform-specific native binary package. Installs that omit optional dependencies or run on unsupported platforms may fail [uncertain: not tested].",
+    "6.0 defaults (`types: []`, `strict: true`, new `rootDir`) and removed or deprecated options can break an older tsconfig when moving to 6 or 7.",
+    "Running .ts directly in Node: no type checking; tsconfig is ignored; `enum`, value namespaces, parameter properties and import aliases fail; `.tsx` is unsupported; `import type` is needed for type-only imports.",
+    "The official 7.x release announcements were not readable from this environment, so this list of breaking changes may be incomplete [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface",
+    "pitfalls"
+  ]
+}

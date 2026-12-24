@@ -1,0 +1,121 @@
+{
+  "summary": "Cursor's official hooks documentation could not be opened: the proxy refused cursor.com, so no hook detail here is confirmed by Cursor's own docs. The only official material read is Anysphere's package publications: @cursor/sdk and cursor-sdk are at 1.7.0 (2026-12-22), and the README parts seen give no hook schema. Third-party libraries suggest a plain-code limit is feasible through .cursor/hooks.json (preToolUse to deny a write or shell call, stop to send work back), but this is [uncertain] and must be tested on a real Cursor install before the spec promises it.",
+  "key_findings": [
+    "Verified from the npm registry: @cursor/sdk latest is 1.7.0, published 2026-12-22T19:58:55Z. It needs Node >=22.13, has a proprietary licence ('SEE LICENSE IN LICENSE.md') and lists anysphere.co maintainers plus security@x.ai.",
+    "Verified from PyPI: cursor-sdk 1.7.0 (2026-12-22), Python 3.10+, proprietary, wheels for macOS arm64/x64, Linux arm64/x64 and Windows x64. These are SDK versions, not the editor's version.",
+    "Verified from the SDK README: project rules come from <workspace>/AGENTS.md and <workspace>/.cursor/rules/**/*.mdc. Some project files load only when settingSources includes \"project\". The README points to https://cursor.com/docs/api/sdk/typescript (not opened).",
+    "[uncertain] Config is .cursor/hooks.json (project) or ~/.cursor/hooks.json (user), with \"version\": 1 and a \"hooks\" object mapping event names to entries with command, matcher and timeout. Third-party sources only; the official page was not opened.",
+    "[uncertain] Events listed by a third-party Go SDK (v0.4.0-alpha, 2026-08-04): sessionStart, sessionEnd, beforeSubmitPrompt, preToolUse, postToolUse, postToolUseFailure, beforeShellExecution, afterShellExecution, beforeMCPExecution, afterMCPExecution, beforeReadFile, afterFileEdit, subagentStart, subagentStop, stop, preCompact, afterAgentResponse, afterAgentThought, beforeTabFileRead, afterTabFileEdit, workspaceOpen.",
+    "[uncertain] preToolUse input carries tool_name, tool_input and tool_use_id. Tool names include Shell, Read and Write (also Delete, Grep, Task and MCP:<name> per search summaries). The reply is {\"permission\":\"allow\"|\"deny\"}, optionally with updated_input; \"ask\" is reportedly not enforced on preToolUse.",
+    "[uncertain] afterFileEdit receives file_path and edits[] (old_string, new_string) and is notification only, so it can measure but not prevent.",
+    "[uncertain] stop receives status and loop_count and may return followup_message to send work back. loop_limit defaults to 5 per script; null removes the cap.",
+    "[uncertain] failClosed defaults to false, so a crashed or timed-out hook lets the action through. failClosed: true blocks on crash, timeout or invalid JSON.",
+    "[uncertain] Sources conflict on exit codes. One library says exit 2 is a deny on permission events and exit 1 fails open. Another says Cursor reads JSON on stdout and never uses exit codes.",
+    "[uncertain] Cursor's third-party hooks page, seen only as a search summary, says .claude/settings.json hooks load by default. It maps PreToolUse to preToolUse, Edit and Write to Write, and Bash to Shell.",
+    "[uncertain] The editor's current version could not be established. Search summaries mention a changelog entry dated 2026-12-07 and, separately, 3.x build numbers, and suggest Cursor is being renamed or merged into 'Grok Build'."
+  ],
+  "recommendations": [
+    "Do not give cursor.com/docs/hooks a 'read on 2026-12-24' date in the spec: it was not read. For acceptance criterion 16, either have someone open it and record the date, or cover Cursor as unverified and use other agents with docs that were actually read to meet the two-agent minimum.",
+    "If only the SDK README is cited for Cursor, say plainly that it does not document hooks. It does not support an enforcement claim.",
+    "[uncertain] Design the adapter as preToolUse with matcher Write|Shell|Delete for before-writing checks, plus stop with followup_message for the end check. Set failClosed: true and an explicit loop_limit.",
+    "Make the authoritative count a deterministic diff of the working tree against a baseline, not the hook payload. This also catches code written by shell commands. Edits made outside the repository or after the last check remain unseen.",
+    "[uncertain] Do not rely on the preToolUse deny reason reaching the model. Repeat the budget state in the stop follow-up, and state the budget up front through .cursor/rules or AGENTS.md (advice, not enforcement).",
+    "[uncertain] For a deny, print the JSON with permission \"deny\" and exit 2. Treat this as a guess until a pass/fail test on the target Cursor version shows the write is actually blocked.",
+    "Make the first Cursor build step a logging hook that records real preToolUse, afterFileEdit and stop payloads for Write, edit, Delete and Shell, separately for editor, CLI, Windows and cloud. Pin the tested version and do not assume tool_input field names.",
+    "[uncertain] Stop the Claude Code adapter and the Cursor adapter both running inside Cursor. Detect cursor_version or conversation_id in the payload and count each change once.",
+    "State what is lost: if preToolUse fails or is absent, Cursor gets only an end-of-turn send-back with a capped number of retries, and no prevention of the write."
+  ],
+  "as_of": "2026-12-24",
+  "current_version": "@cursor/sdk and cursor-sdk 1.7.0 (2026-12-22), verified. Cursor editor and CLI stable version: not verified [uncertain].",
+  "api_surface": [
+    "[uncertain] .cursor/hooks.json or ~/.cursor/hooks.json: {\"version\":1,\"hooks\":{\"preToolUse\":[{\"command\":\"...\",\"matcher\":\"Write|Shell|Delete\",\"failClosed\":true}],\"stop\":[{\"command\":\"...\",\"loop_limit\":2}]}} (the loop_limit value is an example guess)",
+    "[uncertain] preToolUse: stdin JSON with tool_name, tool_input, tool_use_id, conversation_id, workspace_roots; stdout {\"permission\":\"allow\"|\"deny\",\"user_message\":\"...\",\"agent_message\":\"...\",\"updated_input\":{...}}",
+    "[uncertain] stop: stdin status, loop_count; stdout {\"followup_message\":\"...\"}",
+    "[uncertain] afterFileEdit: file_path, edits[{old_string,new_string}]; record only",
+    "[uncertain] beforeShellExecution: command, cwd; stdout permission allow, deny or ask",
+    "Project rules: <workspace>/AGENTS.md and <workspace>/.cursor/rules/**/*.mdc (from the SDK README)",
+    "SDK for headless test runs, if needed: pip install cursor-sdk, or the npm package @cursor/sdk; settingSources including \"project\" loads project files. [uncertain] Whether this also controls hook loading is not confirmed."
+  ],
+  "pitfalls": [
+    "[uncertain] A forum report against Cursor 3.23.23 says a preToolUse deny blocks the call but agent_message never reaches the agent.",
+    "[uncertain] A forum report says a hook that exits very quickly can have its stdout lost, so a deny is silently dropped.",
+    "[uncertain] Forum reports describe hooks not firing on Windows, user-level hooks not running in an interactive CLI session, and imported Claude Code hooks running under the wrong shell.",
+    "[uncertain] Forum reports say imported Claude Code hooks receive Cursor-shaped payloads, so PreToolUse gates fail open. Another says .claude/settings.json hooks stopped running in 3.24.9.",
+    "[uncertain] updated_input is reportedly ignored for the Task tool and on cloud agents, and was once discarded for Write. Do not build the limit on rewriting tool input.",
+    "[uncertain] preToolUse fires as well as beforeShellExecution or beforeMCPExecution for the same call, so counting both double-counts.",
+    "[uncertain] tool_input is an object on preToolUse but a JSON-encoded string on MCP events.",
+    "[uncertain] Tab completions have separate events (beforeTabFileRead, afterTabFileEdit), so agent hooks do not see them.",
+    "[uncertain] Older libraries and examples use a beta field set (agentMessage, userMessage, no preToolUse), for example npm cursor-hooks 1.1.6 from 2025-10-09. Do not copy their field names.",
+    "Access limit of this research: cursor.com, docs.cursor.com and forum.cursor.com were refused by the proxy, and github.com/cursor/plugins returned 403. Forum items above come from search summaries only."
+  ],
+  "sources": [
+    {
+      "title": "@cursor/sdk, npm registry metadata and README (published by Anysphere)",
+      "url": "https://registry.npmjs.org/@cursor/sdk",
+      "type": "official-docs",
+      "quote": "They load only when `settingSources` includes `\"project\"`"
+    },
+    {
+      "title": "@cursor/sdk 1.7.0 version record",
+      "url": "https://registry.npmjs.org/@cursor/sdk/1.7.0",
+      "type": "official-docs",
+      "quote": "TypeScript SDK for Cursor agents."
+    },
+    {
+      "title": "cursor-sdk on PyPI (publisher Cursor)",
+      "url": "https://pypi.org/project/cursor-sdk/",
+      "type": "official-docs",
+      "quote": "Wheels are published for macOS (arm64, x64), Linux (arm64, x64), and Windows (x64)."
+    },
+    {
+      "title": "wat/sdk/cursor Go package (third party, v0.4.0-alpha, 2026-08-04)",
+      "url": "https://pkg.go.dev/github.com/sviatsviatsviat/wat/sdk/cursor",
+      "type": "other",
+      "quote": "Cursor caps FollowUp auto-submits per script with hooks.json loop_limit (default 5; null means unlimited)."
+    },
+    {
+      "title": "agenthooks/provider/cursor Go package (third party, v0.7.7, 2026-11-17)",
+      "url": "https://pkg.go.dev/github.com/speakeasy-api/agenthooks/provider/cursor",
+      "type": "other",
+      "quote": "fires in addition to the specific shell/MCP events for the same call."
+    },
+    {
+      "title": "gryph/agent/cursor Go package (third party, v0.9.0, 2026-08-27)",
+      "url": "https://pkg.go.dev/github.com/safedep/gryph/agent/cursor",
+      "type": "other",
+      "quote": "Cursor reads JSON on stdout for every hook and never uses exit codes."
+    },
+    {
+      "title": "hookshot/cursor Go package (third party, 2026-08-03, MIT)",
+      "url": "https://pkg.go.dev/github.com/CorridorSecurity/hookshot/cursor",
+      "type": "other",
+      "quote": "AfterFileEdit: FilePath, Edits ([]Edit)"
+    },
+    {
+      "title": "hookshot Go package (third party, 2026-08-03)",
+      "url": "https://pkg.go.dev/github.com/CorridorSecurity/hookshot",
+      "type": "other",
+      "quote": "sends feedback to the agent (Claude Code only)"
+    },
+    {
+      "title": "anchored/pkg/hookroute Go package (third party, v0.20.2, 2026-10-17, MIT)",
+      "url": "https://pkg.go.dev/github.com/jholhewres/anchored/pkg/hookroute",
+      "type": "other",
+      "quote": "Cursor 1.7+ beta permission hooks"
+    },
+    {
+      "title": "cursor-hooks 1.1.6, npm registry (third party, 2025-10-09, MIT)",
+      "url": "https://registry.npmjs.org/cursor-hooks",
+      "type": "repo",
+      "quote": "afterFileEdit: file_path, edits, workspace_roots, hook_event_name; notification only"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

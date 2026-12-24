@@ -1,0 +1,183 @@
+{
+  "summary": "The official Anthropic (Claude) API is at version `2026-10-21`, with Python SDK 2.25.0 and TypeScript SDK 1.25.0. This build's counting and verdict need no API call; the API matters for pricing the arithmetic, recording usage in the first test, and knowing the two tool surfaces (file editor and shell) through which code gets written. The EVIDENCE.md prices ($8 cache write, $0.20 cache read, $20 output) match Claude Opus 5.6 and 5.5, where $8 is the 1-hour cache write (the 5-minute write is $5). The main traps are that sampling controls are removed, forced tool choice is rejected on recent models, rewriting earlier turns can return a 400, and the API's own \"task budget\" is advisory only.",
+  "key_findings": [
+    "API version history: `2026-10-21`, `2023-06-01`, `2023-01-01`. The `anthropic-version` header is required; the SDKs send it. Python SDK 2.0.0 and TypeScript SDK 1.0.0 are the first to use `2026-10-21`.",
+    "Latest packages read on 2026-12-24: `anthropic` 2.25.0 on PyPI (uploaded 2026-12-22, Apache-2.0, Python >=3.10) and `@anthropic-ai/sdk` 1.25.0 on npm (Apache-2.0; docs require Node.js 20 LTS or later and TypeScript >=5.0).",
+    "Claude Opus 5.6 and 5.5 list prices per million tokens: base input $4, 5-minute cache write $5, 1-hour cache write $8, cache read $0.20 (0.05x base), output $20.",
+    "Claude Sonnet 5.6 prices per million tokens: input $2, writes $2.50 (5 min) and $4 (1 h), read $0.10, output $10. Its 1-hour write, read and output are each half of Opus 5.6, so cost shares built on those three are the same on both. Haiku 5.5 has different ratios and two prompt-length tiers.",
+    "Usage fields: `input_tokens` (uncached only), `cache_creation_input_tokens`, `cache_read_input_tokens`, `cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`, `output_tokens` and `output_tokens_details.thinking_tokens`. Total input = cache read + cache creation + input.",
+    "`usage.output_tokens` is the billed figure and includes all thinking. A share of output that is \"written code\" is therefore affected by how much the model thinks, not only by how much code it writes.",
+    "Prompt caching: default lifetime 5 minutes, `\"ttl\":\"1h\"` for one hour. The prefix order is tools, then system, then messages, and a change at one level invalidates it and everything after. The minimum cacheable prompt is 512 tokens on 5.5 and 5.6 models.",
+    "`temperature`, `top_p` and `top_k` are removed in `2026-10-21` and return 400 on every model. Repeated runs cannot be made identical with sampling settings.",
+    "`tool_choice` types `any` and `tool` return 400 on Sonnet 5.5, Opus 5.5 and Fable 5.1; Opus 5.6 accepts the same tool-choice settings as Opus 5.5. An estimate cannot be forced out of these models with a forced tool call. Thinking is also always on for Sonnet 5.6 and cannot be disabled on Opus 5.5 and 5.6.",
+    "On Opus 5.6, a request that sends thinking blocks back after editing the system prompt, tools or earlier messages returns a \"bound to a different conversation\" 400 by default. Mid-conversation `{\"role\":\"system\"}` messages avoid this, but only on listed models, only after a user turn, and never between a `tool_use` and its `tool_result`.",
+    "Task budgets (beta `task-budgets-2026-03-13`, `output_config.task_budget`, minimum 20,000 tokens) are \"a soft hint, not a hard cap\". They count tokens, not code, and are not available in Claude Code.",
+    "`max_tokens` is a hard per-request cap on thinking and text together. It truncates with `stop_reason: max_tokens`, so it is not a usable code budget.",
+    "Token counting (`POST /v1/messages/count_tokens`) is free, described as an estimate, and tokenizer-specific. Claude 4.7 and later models produce about 30% more tokens for the same text than earlier ones.",
+    "Code reaches disk through client tools that your application executes: the file editor (`str_replace_based_edit_tool`: `view`, `create`, `str_replace`, `insert`) and the shell tool (`bash`, input `command`). The bash documentation says its command-validation example is \"a tripwire for obvious mistakes, not an enforcement boundary\".",
+    "The current tool definitions add fixed input tokens on Claude 4.7 and later: text editor 974 and bash 325, plus a tool-use system prompt of 285 tokens on Opus 5.6 and Sonnet 5.6.",
+    "`stop_reason` values: `end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `pause_turn`, `refusal`, `model_context_window_exceeded`, `server_timeout` (beta) and `schema_enforcement_failed`.",
+    "Anthropic publishes a \"minimize overengineering\" sample system prompt, introduced for Opus 4.5 and 4.6. It is a ready-made, stronger prompt-only comparator than one sentence. The page gives no measured code saving for it."
+  ],
+  "recommendations": [
+    "In the SPEC, label the $8 figure as the 1-hour cache write price and name the models the three prices match (Opus 5.6 / 5.5, list price, read 2026-12-24). The price match does not show which model the EVIDENCE.md sessions used; take that from EVIDENCE.md.",
+    "Keep the Anthropic API out of the counting and verdict path: no `count_tokens`, no tokenizer, no model call. Count the budget in code units (the spec's counting rule), and use API `usage` only to measure outcomes after the fact.",
+    "For the first test, record per request: model ID, effort, `anthropic-version`, `stop_reason`, all usage fields including both cache TTLs and `thinking_tokens`. Price it as (input×P_in + write5m×P_5m + write1h×P_1h + read×P_read + output×P_out) / 1,000,000, summed over every request in the session.",
+    "Report written code measured by the counting rule separately from output tokens and dollars, because thinking is billed as output and varies between runs.",
+    "Pin one exact model ID and one effort level across all arms (Opus 5.6 and Sonnet 5.6 default to `medium`). Use several runs per arm, since there are no sampling controls, and interleave the arms in time.",
+    "Set the prompt-only arm's sentence in the system prompt at the start of the session. Never add or change it mid-conversation.",
+    "Deliver budget notices and rejections as tool results (with `is_error: true` for a refused write) or by appending at the end of the history. Never rewrite the system prompt, tool list or earlier turns. This keeps the cache and works on models or providers without mid-conversation system messages.",
+    "Enforce the estimate-first step in harness code (refuse code writes until an estimate is recorded). Do not rely on forced `tool_choice`, assistant prefill, structured-output strictness or task budgets; none is portable or a hard limit here.",
+    "For shell writes, measure the file-system or git change around each command instead of parsing the command text alone. List what still escapes: writes outside the watched tree, background processes, and files written then deleted between snapshots.",
+    "Avoid using `max_tokens` as the limit. A truncated tool call would look like a budget effect and could damage a file or a test run."
+  ],
+  "as_of": "2026-12-24 (pages read that day; newest release-note entry seen 2026-12-22; API version 2026-10-21)",
+  "sources": [
+    {
+      "title": "API overview",
+      "url": "https://platform.claude.com/docs/en/api/overview",
+      "type": "official-docs",
+      "quote": "The Claude API is a RESTful API at `https://api.anthropic.com` that lets your own code use Claude models"
+    },
+    {
+      "title": "API versions",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The `temperature`, `top_p`, and `top_k` request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "Pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "| Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok | $20 / MTok |"
+    },
+    {
+      "title": "Release notes overview",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "On Claude Sonnet 5.6, thinking is always on and the default effort is `medium`"
+    },
+    {
+      "title": "Prompt caching",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "total_input_[redacted:a credential assignment] + cache_creation_input_tokens + input_tokens"
+    },
+    {
+      "title": "Thinking pricing",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/pricing",
+      "type": "official-docs",
+      "quote": "`usage.output_tokens` is the number that's billed for the response. It includes the full thinking"
+    },
+    {
+      "title": "Mid-conversation system messages",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages",
+      "type": "official-docs",
+      "quote": "Editing the `tools` array invalidates the prompt cache for the entire conversation, because `tools` comes first in the cached prefix."
+    },
+    {
+      "title": "What's new in Claude Opus 5.6",
+      "url": "https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6",
+      "type": "official-docs",
+      "quote": "On Claude Opus 5.6, a Messages API request that fails this check returns a \"bound to a different conversation\" 400 error by default."
+    },
+    {
+      "title": "Task budgets",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "Task budgets are a soft hint, not a hard cap."
+    },
+    {
+      "title": "Token counting",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/token-counting",
+      "type": "official-docs",
+      "quote": "Token counting is free to use but subject to requests per minute rate limits"
+    },
+    {
+      "title": "Text editor tool",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/text-editor-tool",
+      "type": "official-docs",
+      "quote": "The tool type is `type: \"text_editor_20250728\"` for Claude 4 and later models."
+    },
+    {
+      "title": "Bash tool",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/bash-tool",
+      "type": "official-docs",
+      "quote": "This check is a tripwire for obvious mistakes, not an enforcement boundary."
+    },
+    {
+      "title": "Handling stop reasons",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "type": "official-docs",
+      "quote": "`max_tokens` | The response reached your `max_tokens` limit."
+    },
+    {
+      "title": "Model deprecations",
+      "url": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+      "type": "official-docs",
+      "quote": "For publicly released models, Anthropic gives at least 60 days' notice before retirement."
+    },
+    {
+      "title": "Prompting best practices",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices",
+      "type": "official-docs",
+      "quote": "Claude Opus 4.5 and Claude Opus 4.6 have a tendency to overengineer by creating extra files, adding unnecessary abstractions"
+    },
+    {
+      "title": "Python SDK",
+      "url": "https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python",
+      "type": "official-docs",
+      "quote": "Version 2.0.0 is the first to use `2026-10-21`."
+    },
+    {
+      "title": "TypeScript SDK",
+      "url": "https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/typescript",
+      "type": "official-docs",
+      "quote": "Version 1.0.0 is the first to use `2026-10-21`."
+    },
+    {
+      "title": "anthropic 2.25.0 on PyPI (JSON)",
+      "url": "https://pypi.org/pypi/anthropic/2.25.0/json",
+      "type": "other",
+      "quote": "version 2.25.0, license Apache-2.0, requires_python >=3.10, uploaded 2026-12-22"
+    },
+    {
+      "title": "@anthropic-ai/sdk latest on npm registry",
+      "url": "https://registry.npmjs.org/@anthropic-ai/sdk/latest",
+      "type": "other",
+      "quote": "version 1.25.0, license Apache-2.0"
+    }
+  ],
+  "current_version": "API version 2026-10-21; Python SDK anthropic 2.25.0; TypeScript SDK @anthropic-ai/sdk 1.25.0",
+  "api_surface": [
+    "`POST https://api.anthropic.com/v1/messages` (only for the first test's runs, never for counting or verdicts)",
+    "Headers: `x-api-key` or `Authorization: Bearer`, `anthropic-version: 2026-10-21`, `content-type: application/json`",
+    "Request fields: `model` (for example `claude-opus-5-6` or `claude-sonnet-5-6`), `max_tokens`, `system`, `messages`, `tools`, `output_config.effort`",
+    "Response fields to record: `usage.input_tokens`, `usage.cache_creation_input_tokens`, `usage.cache_read_input_tokens`, `usage.cache_creation.ephemeral_5m_input_tokens`, `usage.cache_creation.ephemeral_1h_input_tokens`, `usage.output_tokens`, `usage.output_tokens_details.thinking_tokens`, `stop_reason`",
+    "Prompt caching: `cache_control: {\"type\":\"ephemeral\",\"ttl\":\"1h\"}`",
+    "File editor tool: `{\"type\":\"text_editor_20250728\",\"name\":\"str_replace_based_edit_tool\"}`; commands `view`, `create`, `str_replace`, `insert`; `str_replace` takes `path`, `old_str`, `new_str`",
+    "Text fields for `create` and `insert`, expected to be `file_text`, `insert_line` and `insert_text` [uncertain]",
+    "Shell tool: name `bash`, input `command`; type string `bash_20250124` inferred from the SDK class `ToolBash20250124` [uncertain]",
+    "Rejected write: a `tool_result` block with `tool_use_id`, `content` and `is_error: true`",
+    "Install for the test runner: `pip install anthropic` or `npm install @anthropic-ai/sdk`; key in `ANTHROPIC_API_KEY`",
+    "Not used by design: `POST /v1/messages/count_tokens`, `output_config.task_budget`"
+  ],
+  "pitfalls": [
+    "$8 per million is the 1-hour cache write. Applying it to 5-minute writes ($5 on Opus 5.6/5.5) overstates cost.",
+    "`temperature`, `top_p` and `top_k` return 400 under `2026-10-21`; old test scripts that set temperature 0 will fail.",
+    "`tool_choice` `any` / `tool` returns 400 on recent models, and assistant prefill is unsupported from the 4.6 models on.",
+    "Manual `budget_tokens` returns 400 on Claude 4.7 and later; control thinking depth with `effort`.",
+    "Editing earlier turns, the system prompt or the tool list can return 400 on Opus 5.6 and also loses the cache.",
+    "A mid-conversation system message placed between a `tool_use` and its `tool_result` returns 400, and unlisted models do not support the feature.",
+    "`output_tokens` includes thinking and `input_tokens` excludes cached tokens. Reading either alone misstates cost.",
+    "Token counts differ by tokenizer (about 30% more on 4.7 and later), so token figures from different model generations are not comparable.",
+    "Claude Sonnet 4.5 was retired on 2026-11-30. Claude Opus 4.5 is deprecated and retires on 2027-01-22. Retired model IDs fail.",
+    "Claude Opus 5.6 requires 30-day data retention unless the organisation is eligible for zero data retention; otherwise requests return 400.",
+    "Code written for Opus 5.6 and Sonnet 5.6 must handle `schema_enforcement_failed` if it uses structured outputs or strict tools.",
+    "The Python SDK 1.0 and API `2026-10-21` upgrades were breaking changes; pin SDK major versions in any test runner.",
+    "Cloud platforms differ from the first-party API in features, request size limits and retirement dates, so a design that must work with any provider should not depend on Anthropic-only or beta features."
+  ],
+  "uncertain": [
+    "api_surface"
+  ]
+}

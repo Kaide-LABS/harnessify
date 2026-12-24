@@ -1,0 +1,137 @@
+{
+  "summary": "In Claude Code, PreToolUse can refuse an oversized write before it reaches disk, but only after the model has generated it, so a refusal saves no output tokens on that attempt. Savings before generation can come only from telling the agent the budget or plan before it writes (advisory) with the hook as backstop; provider output limits truncate replies and task budgets are advisory, so neither is a code budget. For this build, use one cumulative per-task ledger checked in PreToolUse, a separate check for shell writes, and a bounded end-of-turn check.",
+  "key_findings": [
+    "PreToolUse 'runs after Claude creates tool parameters and before processing the tool call'. It can return permissionDecision allow, deny, ask or defer. The deny reason is shown to Claude, and exit code 2 also blocks. Write input is file_path and content; Edit input is file_path, old_string, new_string and replace_all (Claude Code docs, read 2026-12-24).",
+    "A deny holds in every permission mode, including bypassPermissions. The hooks guide notes an exception: in some setups without managed settings or a Team/Enterprise login, a plugin 'mod' can approve a call that a PreToolUse hook blocked.",
+    "Hooks fail open by default. An exit code other than 0 or 2, invalid JSON or a timeout lets the call proceed. 'onFailure: block' changes this for command, http and mcp_tool hooks (Claude Code v2.1.295+, mcp_tool v2.1.328+). The default command-hook timeout is 600 s.",
+    "updatedInput replaces the whole tool input before execution. It can alter what is written but does not refund generated tokens. With several rewriting hooks, which rewrite wins is not guaranteed.",
+    "PostToolUse cannot undo a write. A PostToolUse hook matching Edit|Write does not run when Bash or an outside process rewrites the file. The docs suggest matching all tools and checking git status.",
+    "Claude Code can report shell-made changes in tool_response.bashEditDiff (v2.1.269+). It is best-effort public beta, omits git-ignored and submodule files, lists at most 200 paths and 5 diffs, and by default records only in auto or bypassPermissions mode when Claude is directed to edit through Bash. The bashEditDiffEnabled setting (user or managed scope) turns it on in every mode. The docs say: 'Use the list to find what to review, not to enforce a policy.'",
+    "FileChanged watches literal filenames (more can be added through watchPaths) and cannot block a change.",
+    "A Stop hook can send work back with decision 'block'. Claude Code overrides it after 8 consecutive continuations (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP; 0 disables the cap). The count resets whenever Claude calls a tool, so a send-back that keeps producing edits is not bounded by this cap. PostToolBatch 'block' stops the loop before the next model call.",
+    "Plan mode usually blocks file-tool edits until approval, but shell commands run during planning can change files. PreToolUse can match ExitPlanMode. The plan-mode text I read contains no size budget.",
+    "max_tokens is a per-request output ceiling, not a code budget. A cut-off tool_use block cannot be run; the API guidance is to retry with a higher limit, and a max_tokens stop can cut a tool parameter off midway. Claude Code reports 'response exceeded the output token maximum'; CLAUDE_CODE_MAX_OUTPUT_TOKENS applies to most requests, not to one tool call.",
+    "Anthropic task budgets (beta header task-budgets-2026-03-13) are 'a soft hint, not a hard cap', have a 20,000-token minimum and are not available in Claude Code. OpenAI's max_output_tokens also counts reasoning tokens; max_tool_calls applies only to built-in tools.",
+    "Estimate at $20 output, $8 cache write and $0.20 cache read per million tokens (these match the listed Claude Opus 5.6 prices with 1-hour caching): a refused 1,000-token write costs about $0.020 output + $0.008 cache write + $0.004 for 20 later reads (20 is a guess) = $0.032. The extra request also re-reads the context, about $0.01 at 50,000 tokens (a guess).",
+    "Estimate of write output tokens for an unconstrained write of size T with a target of T/2: allow it = T; refuse once and rewrite = 1.5T; send back at the end with a full-file Write = 1.5T; send back with Edits that quote the old code and give the new = up to 2.5T; a budget obeyed before the first write = 0.5T. The end route also keeps the oversized code in context longer and may need tests rerun. These assume the rewrite hits the target first time and ignore reasoning tokens.",
+    "SWE-agent is a primary-source precedent for a deterministic pre-apply gate: an edit that fails its linter does not go through. It gates syntax, not size.",
+    "Gemini CLI also has a BeforeTool hook that can deny (exit 2) or rewrite tool_input, and an AfterAgent hook that can force a retry.",
+    "Anthropic's fine-grained tool streaming exposes tool input as it is generated, so a harness that owns the API loop could cancel mid-write. In the Claude Code hook sections I read, I found no equivalent intercept. Whether a cancelled stream is billed only for tokens generated so far is not confirmed by official docs I could find [uncertain].",
+    "An enforced token cap on coding agents (arXiv 2611.21614) reportedly cut tokens per resolved task about twelvefold but lowered resolution by 20 points, and telling the agent the budget did not beat a placebo sentence. It capped tokens, not code lines [uncertain: page could not be opened].",
+    "arXiv 2612.04613 reportedly found a short minimal-change prompt cut mean over-engineering by 40% across 14 models with no significant aggregate change in resolution, but only 14% once test files are excluded [uncertain: page could not be opened].",
+    "arXiv 2611.34875 reportedly found that test-based pruning after the fact removed most unneeded code but also some needed code (67% recall, 46% precision), and that agent self-audit reached 36% recall and 66% precision [uncertain: page could not be opened].",
+    "GitHub reports in anthropics/claude-code describe models repeating a denied call (#85490, #59643, #80319), writing through Bash after a Write|Edit block (#63786), and denies not being enforced in some versions or setups (#91574, #37210, #86655) [uncertain: seen only in search summaries; status and fixed versions unverified].",
+    "Some open projects refuse oversized writes with PreToolUse hooks (horkoshq/horkos PR #12, kleosr/bridle PR #50), and affaan-m/ECC PR #2825 reportedly relaxed a blocking guard to a warning [uncertain: pages not opened; licences not checked]."
+  ],
+  "recommendations": [
+    "State the budget before the first write (session-start or prompt-time context, or a tool result that precedes writing). Do not rely on the first refusal to inform the agent, because that wastes a full generation. Count the tokens of this text as a cost and compare it with the one-sentence arm.",
+    "Count refusals as a cost, not a saving. Record every denied write's size, and have the first test report total billed output including denied attempts and rewrites.",
+    "Make the hard limit a cumulative per-task ledger of net new counted lines across all files. A per-write cap alone is evaded by splitting into several writes or appends, and fixed per-file shares refuse legitimate redistribution. Use per-file figures, if any, as guidance (a design judgement, not measured).",
+    "In PreToolUse compute the delta against the file on disk: for Write, new content minus existing file; for Edit, apply old_string to new_string including replace_all. Charge the ledger only when the write succeeds.",
+    "Make the deny message carry the numbers (used, remaining, this write's size) and say that resending the same call will be denied again. Bound repeats by a deterministic rule of your own: after a fixed number of denials (mark it as a guess), record the overrun and hand it to whoever the spec says decides, instead of looping.",
+    "Set onFailure to block on the gating hook and state the minimum Claude Code version. Also handle internal errors explicitly, and test that a crash, timeout and bad JSON behave as intended. State that blocking on failure can stall work if the enforcer is broken.",
+    "For shell writes, measure the tree yourself after every Bash call and again at Stop (git diff including untracked files, or a snapshot). Do not parse heredocs as the enforcement basis and do not depend on bashEditDiff. A PreToolUse refusal of obvious heredoc or redirect writes into source files may steer the agent to Write and Edit, but list it as best-effort. State what stays unseen: ignored files, submodules, paths outside the repository and concurrent changes.",
+    "Keep your own send-back counter for the Stop check; do not rely on the 8-block cap. For cuts in newly created files, let the message ask for one full-file Write when that is shorter than many Edits.",
+    "Do not use max_tokens or CLAUDE_CODE_MAX_OUTPUT_TOKENS to enforce the budget: they also count prose and reasoning, can truncate a tool call, and push toward an error or retry. Do not count on task budgets in Claude Code.",
+    "Do not have the hook truncate or rewrite code through updatedInput; refuse whole writes and let the model redo them, so error handling is never silently dropped.",
+    "Treat mid-stream cancellation as an optional path for harnesses that own the API loop, not part of the Claude Code design, until billing on cancel is confirmed.",
+    "In the first test, keep the required one-sentence arm; if budget allows, add a neutral placebo-sentence arm, given the reported placebo effect [uncertain]."
+  ],
+  "as_of": "2026-12-24 (vendor documentation as read that day; Claude Code features cited up to v2.1.335)",
+  "sources": [
+    {
+      "title": "Claude Code Docs: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Runs after Claude creates tool parameters and before processing the tool call."
+    },
+    {
+      "title": "Claude Code Docs: Automate actions with hooks",
+      "url": "https://code.claude.com/docs/en/hooks-guide",
+      "type": "official-docs",
+      "quote": "`PostToolUse` hooks can't undo actions since the tool has already executed."
+    },
+    {
+      "title": "Claude Code Docs: Settings reference",
+      "url": "https://code.claude.com/docs/en/settings-reference",
+      "type": "official-docs",
+      "quote": "Record the files that changed while a Bash command ran, in every permission mode"
+    },
+    {
+      "title": "Claude Code Docs: Environment variables",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Set the maximum number of output tokens for most requests."
+    },
+    {
+      "title": "Claude Code Docs: Errors",
+      "url": "https://code.claude.com/docs/en/errors",
+      "type": "official-docs",
+      "quote": "Claude's reply reached the largest number of output tokens the request allowed and was cut off there"
+    },
+    {
+      "title": "Claude Code Docs: Permission modes",
+      "url": "https://code.claude.com/docs/en/permission-modes",
+      "type": "official-docs",
+      "quote": "a shell command that runs during planning can change your files"
+    },
+    {
+      "title": "Claude Code Docs: Tools reference",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "The Write tool creates a new file or overwrites an existing one with the full content provided."
+    },
+    {
+      "title": "Claude API Docs: Handling stop reasons",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "type": "official-docs",
+      "quote": "you'll need to retry the request with a higher `max_tokens` value to get the full tool use."
+    },
+    {
+      "title": "Claude API Docs: Task budgets",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "Task budgets are a soft hint, not a hard cap."
+    },
+    {
+      "title": "Claude API Docs: Fine-grained tool streaming",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming",
+      "type": "official-docs",
+      "quote": "A response that ends with the stop reason max_tokens can also cut a parameter off midway."
+    },
+    {
+      "title": "Claude API Docs: Pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok | $20 / MTok"
+    },
+    {
+      "title": "Claude API Docs: Prompt caching",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Content blocks in the `messages.content` array, in both user and assistant turns"
+    },
+    {
+      "title": "openai-python: response_create_params.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_create_params.py",
+      "type": "repo",
+      "quote": "An upper bound for the number of tokens that can be generated for a response, including visible output tokens and reasoning tokens"
+    },
+    {
+      "title": "SWE-agent docs: Agent-Computer Interface",
+      "url": "https://raw.githubusercontent.com/SWE-agent/SWE-agent/main/docs/background/aci.md",
+      "type": "repo",
+      "quote": "do not let the edit command go through if the code isn't syntactically correct"
+    },
+    {
+      "title": "Gemini CLI: Hooks reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md",
+      "type": "repo",
+      "quote": "Fires before a tool is invoked."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

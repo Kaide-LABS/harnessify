@@ -1,0 +1,98 @@
+{
+  "summary": "Use a lexical-token count, not Halstead, cyclomatic or cognitive complexity: skip layout and comments, count each name as 1 whatever its length, and charge string and literal contents by what is inside them. This resists joined lines, short names and code in strings by construction (a design argument, not a tested result), needs no provider tokenizer and works on broken or unknown-language files through a fallback lexer. No size count stops code golf, so that needs a separate readability guard. I found no verified measurement of how well lexical counts track provider tokens or what they cost to run, so the spec must promise neither and should measure both.",
+  "key_findings": [
+    "Claude 4.7 and later models and Claude Mythos Preview use a newer tokenizer that produces about 30% more tokens for the same text than earlier models (Claude glossary, read 2026-12-24). The token-counting page says the exact increase depends on content and that counts should not be reused across that boundary. A provider-token figure therefore depends on the model, and a budget unit meant to work with any model should not be tied to it.",
+    "Anthropic's count_tokens endpoint is free, rate limited (5,000, 10,000 and 20,000 requests per minute by usage tier) and returns an estimate. It is a provider tokenizer behind a network call, so it may serve offline calibration but not the enforcer's count or verdict.",
+    "tiktoken (0.14.0, MIT) describes itself as a BPE tokeniser for OpenAI's models. It is also a provider tokenizer and does not belong in the verdict.",
+    "Pygments 2.21.1 (2026-12-22, BSD-2-Clause) covers over 500 languages and text formats. It is a candidate source of lexical tokens without a grammar build step.",
+    "tree-sitter Python bindings 0.27.0 (2026-11-23, MIT) need Python 3.11 or later, have no library dependencies and ship pre-compiled wheels for major platforms. tree-sitter-language-pack 2.2.0 (2026-12-12, MIT) describes itself as pre-compiled grammars for 426 languages. I did not confirm whether it downloads parsers at run time [uncertain].",
+    "Lizard 1.26.2 (2026-12-18, MIT) reports NLOC without comments, cyclomatic complexity, per-function token count and parameter count for more than 30 languages. It is the nearest ready-made multi-language counter opened. Its token count is listed per function, so whole-file and top-level coverage must be checked [uncertain].",
+    "multimetric 2.4.5 (2026-10-06, Zlib) reports Halstead, cyclomatic complexity, LOC and comment ratio, with 24 fully supported languages. It appears to rely on Pygments lexers [uncertain].",
+    "radon 6.0.1 (2023-03-26, MIT) computes cyclomatic, Halstead and raw metrics for Python only. complexipy 9.0.0 (2026-11-13, MIT) computes cognitive complexity for Python only. Neither meets the cross-language need alone.",
+    "From the metric definitions, not from a source opened here: cyclomatic and cognitive complexity score control flow, so a long straight-line block adds little or nothing and they cannot serve as a size budget [uncertain]. Halstead volume is N*log2(n), so reusing one name for several purposes lowers the distinct vocabulary n and the score without removing code [uncertain]. Syntax-tree node counts depend on each grammar, so they differ across languages and can change when a grammar is upgraded [uncertain].",
+    "Unopened lead (search text only): a 2026 arXiv preprint (2607.01903) reports Halstead metrics correlating with line count at about r=0.93, and cyclomatic complexity's association dropping from +0.39 to +0.06 once size is controlled. It studies LLM-integrated applications rather than generated code [uncertain].",
+    "Unopened lead (search text only): 'The Hidden Cost of Readability' (arXiv 2508.13666, ICSE 2026) reports that removing code formatting cuts input tokens by about 24.5% on average across Java, Python, C++ and C#, with much less in Python than in Java. If correct, layout is a large part of provider tokens that a lexical count deliberately ignores [uncertain].",
+    "Unopened lead (search text only): arXiv 2606.01326 reports that minifying code in an agent's repair prompt cut input tokens by about 42% while SWE-bench Verified resolution fell from 50.0% to 38.0%. It bears on reading cost and quality, not on a written-code limit [uncertain].",
+    "No opened source gives the correlation or per-language ratio between lexical-token counts and provider tokens, or a parse or lex time for these tools [uncertain]. Fetches of arXiv, GitHub and several documentation pages were refused (proxy or HTTP 403), so this item has no paper that was opened and read."
+  ],
+  "recommendations": [
+    "Define the unit as a 'code unit', a lexical token from a pinned lexer. Count 0 for whitespace, newlines, indentation and comments. Also give 0 to optional separators (statement semicolons, trailing commas), so that joining or splitting lines leaves the total unchanged.",
+    "Count every identifier and keyword as exactly 1, regardless of length. Do not use characters, bytes, lines, Halstead volume or provider tokens as the budget unit.",
+    "Charge each string literal max(1, number of generic-lexer lexemes inside it, ceil(characters/8)). The first term charges embedded code like ordinary code, and the second catches base64, hex and other unbroken blobs. Apply the length term to very long numeric literals too. The divisor 8 is a guess to calibrate. Accept and state the side effect that long messages cost more, and report string units separately so that error messages can be exempted by a written rule if they prove to be squeezed.",
+    "Avoid a free allowance per string. Code split into many short strings would slip under it.",
+    "Specify one generic fallback lexer (letter/digit/underscore runs count 1, every other non-space character counts 1) for unknown languages, unparsable text, string contents and heredoc bodies with no known language. No file type should ever count as 0 because it is unrecognised. Use the same lexer for the before and after versions of a file.",
+    "Prefer a lexer (Pygments, or a small in-house one) over tree-sitter for the count, because a lexer has no parse-tree shape to drift. Use tree-sitter only where structure is needed, such as finding functions, strings or heredocs. Either way, pin the version and record lexer name and version in every count record. Do not assume tree-sitter-bash locates heredoc bodies correctly without tests.",
+    "Count written code as a token-sequence diff between before and after, so that reformatting costs 0. Compare token text, not only token kind, or replaced logic of the same shape becomes free. State the rules for renames and moves explicitly.",
+    "Do not let comments lower or raise the code budget, and count them in a separate number for the no-needless-comments goal. Treat a docstring or comment as code if the program reads it at run time, and list other runtime-evaluated text (generated at run time, fetched, or decoded from another file) as unseen.",
+    "Keep golf out of the size measure and into separate deterministic guards: a cap on nesting or cognitive complexity per changed function, a cap on units per line, a ban on eval or exec of literal strings, and tests that must pass. State that these limit golf but cannot prove readability, and that every threshold is a guess until calibrated.",
+    "Fix the trick claims with yes/no tests: the same program joined onto fewer lines, with renamed identifiers, moved into a string passed to exec, split into concatenated strings, base64-encoded, and written by a shell heredoc. Each must count no lower than the original. A decoder plus blob can still be cheaper than large original code, so test and list it.",
+    "Never convert code units to dollars or provider tokens in the headline claim. In the first test, record provider output tokens from API usage fields beside code units for each file and model, then report the ratio and its spread by language. Keep the EVIDENCE.md prices and percentages as the base.",
+    "Measure compute time as a build-phase requirement (for example, p95 time per edit on a fixed large file, with the pass mark fixed in advance and labelled a guess). Do not quote a speed figure from this research."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "Claude Platform Docs: Glossary (Tokens)",
+      "url": "https://platform.claude.com/docs/en/about-claude/glossary",
+      "type": "official-docs",
+      "quote": "Claude 4.7 and later models and Claude Mythos Preview use a newer tokenizer that produces approximately 30 percent more tokens for the same text than earlier models"
+    },
+    {
+      "title": "Claude Platform Docs: Token counting",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/token-counting",
+      "type": "official-docs",
+      "quote": "The token count is an estimate. ... Token counting is free to use but subject to requests per minute rate limits"
+    },
+    {
+      "title": "tiktoken on PyPI",
+      "url": "https://pypi.org/project/tiktoken/",
+      "type": "repo",
+      "quote": "a fast BPE tokeniser for use with OpenAI's models"
+    },
+    {
+      "title": "Pygments on PyPI",
+      "url": "https://pypi.org/project/Pygments/",
+      "type": "repo",
+      "quote": "a wide range of over 500 languages and other text formats is supported"
+    },
+    {
+      "title": "tree-sitter (Python bindings) on PyPI",
+      "url": "https://pypi.org/project/tree-sitter/",
+      "type": "repo",
+      "quote": "The package has no library dependencies and provides pre-compiled wheels for all major platforms."
+    },
+    {
+      "title": "tree-sitter-language-pack on PyPI",
+      "url": "https://pypi.org/project/tree-sitter-language-pack/",
+      "type": "repo",
+      "quote": "Pre-compiled tree-sitter grammars for 426 programming languages."
+    },
+    {
+      "title": "Lizard on PyPI",
+      "url": "https://pypi.org/project/lizard/",
+      "type": "repo",
+      "quote": "Version 1.26.2, December 18, 2026, MIT; reports NLOC without comments, cyclomatic complexity, token count of functions, parameter count"
+    },
+    {
+      "title": "multimetric on PyPI",
+      "url": "https://pypi.org/project/multimetric/",
+      "type": "repo",
+      "quote": "Version 2.4.5, Zlib; Halstead, McCabe cyclomatic complexity, lines of code; 24 fully supported languages"
+    },
+    {
+      "title": "radon on PyPI",
+      "url": "https://pypi.org/project/radon/",
+      "type": "repo",
+      "quote": "Version 6.0.1, March 26, 2023, MIT; McCabe complexity, raw metrics, all Halstead metrics for Python"
+    },
+    {
+      "title": "complexipy on PyPI",
+      "url": "https://pypi.org/project/complexipy/",
+      "type": "repo",
+      "quote": "Blazingly fast cognitive complexity analysis for Python."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "summary": "I found no measured dose-response curve for code (how small a code budget can get before correctness or error handling falls), and no head-to-head test of a brevity sentence against an enforced numeric code budget. The evidence I opened shows risk from blunt limits: a hard max_tokens cap cuts output off, a clearly too-small advisory budget can make Claude refuse, narrow the task or stop early, a prose length limit in Claude Code went with a 3% drop on one coding evaluation, and one maintainer-run benchmark saw a bare one-liner prompt drop a path-traversal guard once in 20 runs. The same benchmarks show that large code cuts can come with unchanged pass rates, so the build should treat quality-held-equal as something its first test must measure with hidden correctness and bad-input checks, not something the literature guarantees. arXiv and several other sites were refused by the proxy, so the paper evidence below is search-summary only and marked [uncertain].",
+  "key_findings": [
+    "Anthropic April 23 postmortem (2026): a Claude Code system-prompt change shipped April 16 added 'keep text between tool calls to ≤25 words' and 'Keep final responses to ≤100 words unless the task requires more detail'. Internal tests showed no regression at first; a later, broader ablation showed a 3% drop on one evaluation for Opus 4.6 and 4.7, and it was reverted April 20. These limits applied to prose, not code.",
+    "Claude docs, thinking pricing (read 2026-12-24): max_tokens is a hard per-request limit on thinking plus text, and a limit that is too low cuts off the answer. The stop-reasons page says a response cut off with an incomplete tool_use block must be retried with a higher max_tokens. A token cap therefore fails by truncation, not by producing tidier code.",
+    "Claude docs, task budgets (beta header task-budgets-2026-03-13): the budget is advisory, not enforced; the minimum is 20,000 tokens; it is not available in Claude Code. A clearly insufficient budget may lead Claude to decline, scope the task down aggressively or stop early with a partial result.",
+    "Ponytail agentic benchmark (file dated 2026-06-18; Haiku 4.5, headless Claude Code 2.1.177, 4 runs per task; maintainer-run): the control prompt 'Follow YAGNI principles, and prefer one-liner solutions.' cut added lines 33% on feature tasks (baseline 191 lines per task); the Ponytail skill cut 54% and a terse-prose skill 20%.",
+    "Same benchmark, safety tasks: baseline, terse-prose and Ponytail were safe in 20/20 runs; the one-liner prompt in 19/20. The miss was a ../../ path escape in a solution of about 6 lines. The source itself calls the gap small; one failure in 20 is not a statistically established difference.",
+    "Ponytail benchmarks README (2026-10-07; Opus 5.5, 39 tasks, 5 runs each; maintainer-run): hidden checks passed were 96% with no skill, 96% with v4.13 (48% fewer lines) and 97% with Ponytail 5 (53% fewer lines). This compares a multi-rule skill with no instruction, not an enforced number.",
+    "The same README reports a third-party run (KuldeepB19, 2026-06-24, Opus 4.8, 24 tasks, 5 runs each): about 44% less code with no correctness or security regression, but everyday bad-input handling was trimmed on 5 of 24 tasks. I could not open that run's own page [uncertain]; a search summary of it reports a sharper robustness drop [uncertain].",
+    "Claude's own minimal-code sample prompt tells the model not to add error handling, fallbacks or validation for scenarios that cannot happen, and to validate only at system boundaries. It is guidance text with no correctness measurements on the page.",
+    "Claude docs, Opus 5 prompting: a short conciseness instruction is effective for response length, and lowering effort does not reliably shorten visible output. The page also warns that a review prompt saying 'only report high-severity issues' may be followed literally and report less.",
+    "Brevity is not uniformly harmful outside code: the repository for 'Brevity Constraints Reverse Performance Hierarchies' (arXiv 2604.00025; 31 models, 5 benchmarks) reports brevity constraints raising large-model accuracy by 26.3 points on flagged cases or benchmarks [uncertain about the exact subset]. It concerns question answering such as GSM8K and MMLU-STEM, not code.",
+    "Unopened lead [uncertain]: 'Don't Over-Engineer It' (arXiv 2612.04613) reportedly finds that a short three-sentence minimality prompt cut excess patch size for most models with no significant aggregate change in resolve rate, but per model Sonnet 4.6 rose from 261 to 293 solved and GPT-5.4 fell from 236 to 198. This is the closest study to the build and should be read before the spec relies on it.",
+    "Unopened leads [uncertain]: TALE (arXiv 2412.18547) reportedly finds that prompt-stated token budgets shorten reasoning with little accuracy loss, but too-small budgets are ignored (10-token budget gave 157 tokens, 50 gave 86). Renze and Guven (arXiv 2401.05618) reportedly cut answer length 48.7% with little overall effect but a 27.69% penalty for GPT-3.5 on math. Phare (arXiv 2505.11365) reportedly finds concise-answer instructions lower hallucination resistance by up to 20%.",
+    "Unopened lead [uncertain]: a Monperrus 'Token Awareness' write-up reportedly found a real max_tokens=250 cap gave 56% correctness with 82% truncation, while only telling the model about the budget kept 100%. It is a single small, informal experiment."
+  ],
+  "recommendations": [
+    "Do not enforce the limit with max_tokens or any output truncation. Count complete proposed edits in plain code and accept or return them whole, with a message saying what to change.",
+    "Do not use Anthropic task budgets as the enforcer: they are advisory, measure whole-loop tokens rather than code, and are not available in Claude Code.",
+    "Give the budget a floor so small tasks are never squeezed (the floor value is a guess to be calibrated), and give a defined way to exceed it. A too-tight number risks scope cuts, stubs or early stops, so the first test should detect unfinished work separately from failed tests.",
+    "Treat the safe dose as unknown. Start at the decided share and record pass rate, bad-input failures and removed guards per budget level. If quality falls, raise the share or floor, or change the override rule.",
+    "In the first test, run at least: no instruction, the exact sentence 'write the least code that does the job well', and the enforced limit (plus sentence and limit together). Consider a 'number told but not enforced' arm to separate the effect of the number from the effect of enforcement.",
+    "Score with hidden correctness tests plus adversarial and edge-case inputs (path traversal, injection, empty or malformed input, data loss), and fix the non-inferiority margin in advance. Visible tests passing is not enough evidence that error handling survived.",
+    "Size the quality claim honestly. By the rule of three, zero failures in n runs still allows a true failure rate of about 3/n at 95% confidence (about 15% at n=20). Eight sessions cannot show that quality is held equal.",
+    "Keep tests outside the budget, and do not rely on the agent's judgement for protected code. Name validation at trust boundaries, data-loss handling and security as overriding the budget, and check them with tests, because line counting cannot tell a guard from padding.",
+    "Avoid 'prefer one-liners' wording in the prompt or in rejection messages; ask for removal of unrequested features, abstractions and duplication instead. Keep the limit on code only, without adding prose word limits.",
+    "Run the first test on more than one model, since the effects of minimality instructions may differ in direction by model [uncertain].",
+    "State in the spec's limits section that the code-specific evidence opened here is vendor documentation, one vendor postmortem about prose limits and one project's largely self-run benchmarks."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "Anthropic Engineering: An update on recent Claude Code quality reports (April 23 postmortem)",
+      "url": "https://www.anthropic.com/engineering/april-23-postmortem",
+      "type": "article",
+      "quote": "One of these evaluations showed a 3% drop for both Opus 4.6 and 4.7."
+    },
+    {
+      "title": "Claude API docs: Thinking pricing (Controlling spend)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/pricing",
+      "type": "official-docs",
+      "quote": "`max_tokens` is a hard limit on thinking and text together. A limit that's too low cuts off the answer"
+    },
+    {
+      "title": "Claude API docs: Handling stop reasons",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "type": "official-docs",
+      "quote": "the truncated response contains an incomplete tool use block, you'll need to retry the request with a higher `max_tokens` value"
+    },
+    {
+      "title": "Claude API docs: Task budgets",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "it might decline to attempt the task at all, scope it down aggressively, or stop early with a partial result"
+    },
+    {
+      "title": "Claude API docs: Prompting best practices",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices",
+      "type": "official-docs",
+      "quote": "Don't add error handling, fallbacks, or validation for scenarios that can't happen."
+    },
+    {
+      "title": "Claude API docs: Prompting Claude Opus 5",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5",
+      "type": "official-docs",
+      "quote": "A short conciseness instruction is effective."
+    },
+    {
+      "title": "Ponytail agentic benchmark results 2026-06-18",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/benchmarks/results/2026-06-18-agentic.md",
+      "type": "repo",
+      "quote": "the only arm that dropped a safety guard was the bare one-liner prompt."
+    },
+    {
+      "title": "Ponytail benchmarks README",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/benchmarks/README.md",
+      "type": "repo",
+      "quote": "no correctness or security regression"
+    },
+    {
+      "title": "Ponytail project README (MIT licence)",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/README.md",
+      "type": "repo",
+      "quote": "98% of risky logic shipped with a test, compared with 68% without Ponytail."
+    },
+    {
+      "title": "Repository README for Brevity Constraints Reverse Performance Hierarchies in Language Models (no licence stated)",
+      "url": "https://raw.githubusercontent.com/logicsame/Brevity-Constraints-Reverse-Performance-Hierarchies-in-Language-Models/main/README.md",
+      "type": "repo",
+      "quote": "0.5B-405B parameters"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

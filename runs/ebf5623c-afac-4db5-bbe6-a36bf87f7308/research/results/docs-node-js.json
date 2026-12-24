@@ -1,0 +1,199 @@
+{
+  "summary": "The newest stable Node.js on 2026-12-24 is v26.15.1 (Active LTS 'Lithium', released 2026-12-17); v24.24.0 and v22.24.0 are Maintenance LTS, and v27 is still alpha. The deterministic enforcer can be built from built-in modules (stdin/stdout and exit codes, fs, path, util.parseArgs, child_process to call git, node:test) with no npm dependency for that plumbing. The main risk is that an enforcer that crashes exits with code 1, which Claude Code treats as non-blocking by default, so the limit is silently not applied. Claude Code's native binary does not itself use Node, so the spec must treat `node` on PATH as a separate prerequisite.",
+  "key_findings": [
+    "Release lines: v26.15.1 is Active LTS (26.x end of life 2029-04-30); v24.24.0 is Maintenance LTS (end of life 2028-04-30); v22.24.0 is Maintenance LTS (end of life 2027-04-30, about four months from today). v25 and v20 are end of life.",
+    "26.x became LTS in v26.13.0 on 2026-10-28. That release changed only metadata compared with 26.12.1.",
+    "From Node 27 there is one major release per year and every line becomes LTS. 27.0.0 is scheduled for April 2027 and LTS for October 2027; only alphas exist now. Dates are subject to change.",
+    "Installation: nodejs.org/en/download offers installers and binaries (the Windows .msi is recommended for system-wide installs) and defaults to v26.15.1. Package-manager install scripts are not maintained by the Node.js project.",
+    "TypeScript type stripping is on by default from v22.18.0. It is marked stable from v24.12.0 and v25.2.0, while the 22.x docs still call it a release candidate. It does no type checking and ignores tsconfig.json.",
+    "util.parseArgs was added in v18.3.0 and v16.17.0 and became stable in v20.0.0; strict defaults to true. node:test is stable since v20.0.0, while its coverage flag is still experimental.",
+    "fs.globSync became stable in v22.17.0 and v24.0.0. path.matchesGlob became stable in v22.20.0 and v24.8.0.",
+    "Writes to process.stdout and process.stderr are asynchronous for pipes on POSIX and synchronous for pipes on Windows. process.exit() can cut off pending output, so the docs advise setting process.exitCode.",
+    "Node exit codes include 1 (uncaught exception), 9 (invalid argument) and 13 (unsettled top-level await). In Claude Code a command hook blocks with exit 2; other non-zero codes are non-blocking unless onFailure is 'block'.",
+    "Claude Code hooks: onFailure 'block' requires v2.1.295 or later (v2.1.328 for mcp_tool) and has no effect on Stop, SubagentStop, TaskCompleted, TeammateIdle or background command hooks. The default command-hook timeout is 600 seconds, and matching hooks run in parallel.",
+    "Claude Code's npm package requires Node 18 or later, but the installed `claude` binary does not itself invoke Node, and the recommended native installer is not an npm install.",
+    "child_process.execFileSync has a default maxBuffer of 1 MiB (1024 * 1024 bytes) and no default timeout. It throws on a non-zero exit or a timeout."
+  ],
+  "recommendations": [
+    "Set the runtime floor from the project's existing `engines` value if it has one (not checked here). Otherwise require Node 24.12 or later, where type stripping is stable. If Node 22 must be supported, require at least 22.20.0, and note its end of life on 2027-04-30. Test on 24 and 26.",
+    "Ship the hook script as plain JavaScript (.mjs) or compiled output. Node refuses to strip types from files under node_modules.",
+    "Wrap the whole hook entry point in try/catch and choose the outcome explicitly: exit code 2 with the reason on stderr to block, or exit 0 with JSON for a structured decision. Never let a crash decide.",
+    "On PreToolUse, also set onFailure 'block' and state Claude Code v2.1.295 as the minimum for fail-closed behaviour. For Stop hooks, say in the spec that a broken or missing hook cannot be made to block.",
+    "Register hooks in exec form ({command:'node', args:[script]}), so no shell quoting is involved and the same form works on Windows.",
+    "Add an install or startup check that `node` is on PATH and meets the floor, with a fixed message. Without it, a missing runtime means no enforcement under the default settings.",
+    "Set process.exitCode and let the process end on its own; do not call process.exit() after writing a verdict.",
+    "Call git with execFileSync and an argument array, with no shell. Set encoding, a larger maxBuffer and a timeout, and give overflow or failure its own defined verdict.",
+    "Because matching hooks run in parallel, make the budget ledger safe under concurrent writes: one file per event, or exclusive-create locking, plus write-to-temporary and rename.",
+    "Keep state in JSON or JSONL files and avoid node:sqlite, which is still a release candidate and renamed its main classes in 26.11.0.",
+    "Define the line terminators and encoding in the counting rule, and count in the project's own lexer so the result does not change with the Node or V8 version. No built-in public JavaScript tokenizer was found in the pages read [uncertain]."
+  ],
+  "as_of": "2026-12-24; Node.js v26.15.1 documentation, with v22 type-stripping status from the latest-v22.x docs",
+  "sources": [
+    {
+      "title": "Node.js Releases",
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "type": "official-docs",
+      "quote": "v26 | Lithium | LTS | v26.15.1"
+    },
+    {
+      "title": "Node.js distribution index (versions and dates)",
+      "url": "https://nodejs.org/dist/index.json",
+      "type": "official-docs",
+      "quote": "v26.15.1, 2026-12-17, Lithium; v24.24.0, 2026-12-07, Krypton; v22.24.0, 2026-12-07, Jod"
+    },
+    {
+      "title": "nodejs/release README (release schedule)",
+      "url": "https://raw.githubusercontent.com/nodejs/release/main/README.md",
+      "type": "repo",
+      "quote": "26.x | Active LTS | Lithium | 2026-05-05 | 2026-10-28 | 2027-10-20 | 2029-04-30"
+    },
+    {
+      "title": "Evolving the Node.js Release Schedule",
+      "url": "https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule",
+      "type": "official-docs",
+      "quote": "Starting with 27.x, Node.js will move from two major releases per year to one."
+    },
+    {
+      "title": "Download Node.js",
+      "url": "https://nodejs.org/en/download",
+      "type": "official-docs",
+      "quote": "Latest LTS v26.15.1"
+    },
+    {
+      "title": "Node.js 26.13.0 (LTS) release notes",
+      "url": "https://nodejs.org/en/blog/release/v26.13.0",
+      "type": "official-docs",
+      "quote": "since Node.js 25 the official Linux binaries are linked against libatomic"
+    },
+    {
+      "title": "Node.js 26.0.0 release notes",
+      "url": "https://nodejs.org/en/blog/release/v26.0.0",
+      "type": "official-docs",
+      "quote": "--experimental-transform-types is removed."
+    },
+    {
+      "title": "Node.js 26.11.0 release notes",
+      "url": "https://nodejs.org/en/blog/release/v26.11.0",
+      "type": "official-docs",
+      "quote": "renames DatabaseSync and StatementSync in node:sqlite"
+    },
+    {
+      "title": "Node.js 26.15.1 release notes",
+      "url": "https://nodejs.org/en/blog/release/v26.15.1",
+      "type": "official-docs",
+      "quote": "Released December 17, 2026"
+    },
+    {
+      "title": "Modules: TypeScript (v26)",
+      "url": "https://nodejs.org/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Type stripping became stable in v25.2.0 and v24.12.0."
+    },
+    {
+      "title": "Modules: TypeScript (v22)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Stability 1.2, Release candidate"
+    },
+    {
+      "title": "Process API",
+      "url": "https://nodejs.org/api/process.html",
+      "type": "official-docs",
+      "quote": "Pipes (and sockets): synchronous on Windows, asynchronous on POSIX"
+    },
+    {
+      "title": "Child process API",
+      "url": "https://nodejs.org/api/child_process.html",
+      "type": "official-docs",
+      "quote": "If exceeded, the child process is terminated... Default: 1024 * 1024."
+    },
+    {
+      "title": "Deprecated APIs (DEP0190)",
+      "url": "https://nodejs.org/api/deprecations.html",
+      "type": "official-docs",
+      "quote": "the values are not escaped, only space-separated, which can lead to shell injection."
+    },
+    {
+      "title": "File system API",
+      "url": "https://nodejs.org/api/fs.html",
+      "type": "official-docs",
+      "quote": "v24.0.0, v22.17.0: Marking the API stable."
+    },
+    {
+      "title": "Path API",
+      "url": "https://nodejs.org/api/path.html",
+      "type": "official-docs",
+      "quote": "path.matchesGlob(path, pattern): Added in v22.5.0, v20.17.0"
+    },
+    {
+      "title": "Util API (parseArgs)",
+      "url": "https://nodejs.org/api/util.html",
+      "type": "official-docs",
+      "quote": "The API is no longer experimental."
+    },
+    {
+      "title": "Test runner API",
+      "url": "https://nodejs.org/api/test.html",
+      "type": "official-docs",
+      "quote": "node:test: Stability 2 - Stable"
+    },
+    {
+      "title": "Modules: node:module API",
+      "url": "https://nodejs.org/api/module.html",
+      "type": "official-docs",
+      "quote": "v25.4.0: No longer experimental."
+    },
+    {
+      "title": "SQLite API",
+      "url": "https://nodejs.org/api/sqlite.html",
+      "type": "official-docs",
+      "quote": "Stability 1.2, Release candidate"
+    },
+    {
+      "title": "Claude Code hooks reference (read 2026-12-24)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Exit code 1 without valid JSON output is a non-blocking error unless the hook is one whose failure blocks the action"
+    },
+    {
+      "title": "Claude Code advanced setup (read 2026-12-24)",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "The installed `claude` binary does not itself invoke Node."
+    }
+  ],
+  "current_version": "v26.15.1 (Active LTS 'Lithium', released 2026-12-17)",
+  "api_surface": [
+    "Hook input: event JSON on stdin, read by iterating process.stdin or with fs.readFileSync(0, 'utf8') (file-descriptor input is documented)",
+    "Hook output: process.stdout.write(JSON) or process.stderr.write(reason), then process.exitCode = 0 or 2",
+    "util.parseArgs({args, options, strict: true, allowPositionals}) returning {values, positionals}",
+    "child_process.execFileSync('git', [...args], {cwd, encoding: 'utf8', maxBuffer, timeout}) with no shell",
+    "fs.readFileSync, fs.writeFileSync and fs.renameSync for state files; fs.constants.O_CREAT | O_EXCL (or the 'wx' flag [uncertain]) for exclusive creation",
+    "fs.mkdirSync and fs.appendFileSync for the ledger directory and JSONL records [uncertain]",
+    "crypto.createHash('sha256') for content fingerprints, for example to detect moved code [uncertain]",
+    "path.relative and path.matchesGlob (or fs.globSync) for excluding generated files and classifying test files; normalise to path.posix form before matching",
+    "node --test with node:test for the yes/no requirement tests",
+    "module.enableCompileCache() as an optional startup speed-up",
+    "Claude Code registration: {type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/scripts/<hook>.js'], timeout: <seconds>, onFailure: 'block'}"
+  ],
+  "pitfalls": [
+    "Fail-open: an uncaught exception exits 1, which Claude Code does not treat as blocking unless onFailure is 'block'. A missing script or missing `node` behaves the same way.",
+    "A timed-out hook is cancelled and its output discarded; on PreToolUse the call still goes ahead unless onFailure is 'block'.",
+    "process.exit() can truncate the verdict because pipe writes are asynchronous on POSIX.",
+    "DEP0190: passing an args array with shell: true is runtime-deprecated since v24.0.0 and the arguments are not escaped.",
+    "The execFileSync 1 MiB maxBuffer default can be exceeded by a large git diff.",
+    "On Windows, .cmd and .bat shims cannot be spawned directly in exec form; run the script through `node`.",
+    "Type stripping rejects enum, runtime namespaces, parameter properties and import aliases; requires file extensions on imports and `import type` for types; refuses files under node_modules.",
+    "Node 26.0.0 removed --experimental-transform-types and the legacy _stream_* modules, and runtime-deprecated module.register().",
+    "Since Node 25 the official Linux binaries link against libatomic, which some distributions need installed separately.",
+    "node:sqlite renamed DatabaseSync to Database and StatementSync to Statement in 26.11.0; the old names remain as deprecated aliases.",
+    "Default path functions follow the host OS, so Windows returns backslashes; glob matching and records need one normalised form.",
+    "Node 22 reaches end of life on 2027-04-30.",
+    "fs.readFileSync(0) can fail with EAGAIN when stdin is a non-blocking pipe or terminal; reading process.stdin as a stream avoids it [uncertain]."
+  ],
+  "uncertain": [
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

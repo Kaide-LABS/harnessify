@@ -1,0 +1,62 @@
+{
+  "queries": [
+    "claude code hooks limit diff size",
+    "PreToolUse hook block large write",
+    "agent code budget enforcer",
+    "token budget hook coding agent",
+    "diff size limit github action",
+    "pull request size guard",
+    "opencode plugin tool.execute.before example",
+    "codex cli hooks stop notify",
+    "AI code bloat linter",
+    "language agnostic token count code size tool"
+  ],
+  "repos": [
+    {
+      "fullName": "romangalaxys10-spec/smart-context-delegation",
+      "description": "Cut coding-agent token usage by ~90%: a PreToolUse hook blocks large file reads; bulk-read/code-write delegate to a cheap model. Works with Claude Code, zcode, Trae, opencode, Cursor, Cline and any shell-capable agent.",
+      "stars": 0,
+      "language": "Python",
+      "url": "https://github.com/romangalaxys10-spec/smart-context-delegation",
+      "updatedAt": "2026-09-12T06:29:16Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "kenryu42/cc-safety-net",
+      "description": "A pre-execution guard for AI coding agents. It blocks destructive Git and file system commands, plus common attempts to access sensitive files, before a tool call runs. Supports Amp Code, Antigravity CLI, Claude Code, Codex, Cursor, DeepSeek Harness, Devin CLI, GitHub Copilot CLI, Grok Build, Hermes...",
+      "stars": 2287,
+      "language": "TypeScript",
+      "url": "https://github.com/kenryu42/cc-safety-net",
+      "updatedAt": "2026-12-24T14:01:29Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "nace-ai/drex-agent-skills",
+      "description": "Block dangerous Bash and tool calls in Claude Code and Codex with a PreToolUse hook, check the task is done before the agent stops, and add calibrated text classification and LLM-as-a-judge to your code",
+      "stars": 37,
+      "language": "Python",
+      "url": "https://github.com/nace-ai/drex-agent-skills",
+      "updatedAt": "2026-12-20T00:01:29Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    }
+  ],
+  "summary": "**Limit:** all three READMEs were unavailable, so this rests on one-line repository descriptions. I read no code or tests, and the design points are my inferences.\n\n**Worth reusing**\n- **kenryu42/cc-safety-net** (MIT): check before the tool runs, and treat shell commands as something to police, not just edit tools. Its long agent list suggests one shared decision core with thin per-agent adapters; verify this in its source.\n- **nace-ai/drex-agent-skills** (MIT): two control points, `PreToolUse` plus a check before the agent stops. For the writing limit, that means an early refusal and a final count of the diff.\n- **romangalaxys10-spec/smart-context-delegation** (MIT): a hook that refuses an oversized operation on a plain size threshold. Apply the idea to large writes, with a refusal that says what to do instead.\n\n**Do not copy**\n- **smart-context-delegation:** delegating code writing to a cheap model can move the code and cost elsewhere rather than reduce them. Do not cite its \"~90%\" claim: it is unverified, and the headline appears tied to reading.\n- **drex-agent-skills:** LLM-as-a-judge and text classification do not belong in your count or verdict.\n- **cc-safety-net:** blocking known dangerous commands differs from measuring all written code. Command inspection alone can miss writes made by scripts.\n\n**My recommendations, not observed in these repositories**\n- Make the final file-state diff authoritative and pre-tool checks preventive.\n- Test with fixed input-to-verdict cases for each adapter, including heredocs, `sed -i`, `tee`, generator scripts and joined lines.\n- Check current official docs for hook failure behaviour and stop-hook loops. A crashed or looping hook can silently weaken or stall enforcement.\n\n**Licences:** the listed MIT licences allow copying if copyright and licence notices are retained. Your spec-only build needs ideas, not code.",
+  "notes": [
+    "No repositories matched \"claude code hooks limit diff size\"; retried as \"claude code hooks\".",
+    "Only weak matches for \"PreToolUse hook block large write\"; also tried \"pretooluse hook block\".",
+    "Only weak matches for \"agent code budget enforcer\"; also tried \"agent code budget\".",
+    "Only weak matches for \"token budget hook coding agent\"; also tried \"token budget hook\".",
+    "Only weak matches for \"pull request size guard\"; also tried \"pull request size\".",
+    "No repositories matched \"opencode plugin tool.execute.before example\"; retried as \"opencode plugin tool.execute.before\".",
+    "Only weak matches for \"codex cli hooks stop notify\"; also tried \"codex cli hooks\".",
+    "Only weak matches for \"AI code bloat linter\"; also tried \"ai code bloat\".",
+    "No repositories matched \"language agnostic token count code size tool\"; retried as \"language agnostic token\"."
+  ],
+  "problems": []
+}

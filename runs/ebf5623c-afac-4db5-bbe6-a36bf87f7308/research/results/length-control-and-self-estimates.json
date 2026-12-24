@@ -1,0 +1,71 @@
+{
+  "summary": "Models follow length and budget instructions only approximately, so a stated limit needs a deterministic check behind it. In the sources I could open, the bias runs toward underestimating (Claude Opus 5.6 overshoots word limits, and agents underestimate their own token use), but I found no study of agents predicting lines of code. The agent's estimate should therefore be treated as a noisy input, calibrated and bounded by recorded data, and padding once the agent knows the share must be measured because nothing I opened covers it.",
+  "key_findings": [
+    "Claude Opus 5.6 guidance (read 2026-12-24) says the model can go slightly over a word or character limit. The suggested prompt says to aim for about 70% of the maximum because replies come out longer than the model estimates. In Anthropic's testing this kept nearly all replies within the limit, most about 20% under. This concerns prose replies through the API, not code.",
+    "Bai et al., 'How Do AI Agents Spend Your Money?' (arXiv:2604.22750, April 2026; read through the Microsoft Research page, not the paper): eight frontier LLMs on SWE-bench Verified were weak to moderate at predicting their own token usage (correlation up to 0.39) and systematically underestimated it. The quantity is token cost, not lines of code.",
+    "The same page reports that token use on one task can differ by up to 30x between runs, and that human difficulty ratings correlate only weakly with actual cost. That is token use, not code size, but it warns against reading much into one run per task.",
+    "Claude API task budgets (beta header task-budgets-2026-03-13, minimum 20,000 tokens) are advisory: the API does not stop the model at the budget, and the hard cap is max_tokens, which truncates. The page says task budgets are not available in Claude Code.",
+    "The same page warns that a budget clearly too small for the task can make the model decline, cut scope aggressively or stop early with a partial result. This is about whole-loop token budgets; applying it to a code budget is an inference.",
+    "Anthropic's latency guide says that because LLMs count tokens rather than words, exact word counts or word limits work less well than paragraph or sentence count limits. It gives no figures and says nothing about code lines.",
+    "Prompt-only scope control has mixed reported effect. Sonnet 5.6 guidance says text including 'Make the smallest change that fully does what the user asked' made unwanted changes much less common on office tasks but helped less on coding tasks. No figure is given for code size.",
+    "Sonnet 5.5 guidance says the model tends to add unrequested tests, documentation and small supporting files at every effort level, more at higher effort, while the requested change stays close to what was asked. A stop-when-done paragraph makes changes smaller at xhigh and max effort.",
+    "Search summaries only, not opened, so do not cite in the spec without reading [uncertain]: LIFEBench (arXiv:2505.16234) reports that 26 models follow short length targets reasonably but degrade sharply on long ones, and that self-reported lengths lean toward the requested target. arXiv:2601.01768 reports self-counting error growing with length. TALE (Findings of ACL 2025) reports that small token budgets are often not followed.",
+    "Counter-evidence, also from a search summary only [uncertain]: a NeurIPS 2023 paper on response length perception reports that GPT-4 and Claude estimated their own response length with under 50 words of error. It concerns older models and chat responses, not agentic coding.",
+    "Access limit: arXiv, ACL Anthology, NeurIPS, OpenReview, Hugging Face and PMC pages were refused by the proxy, and the GitHub pages tried returned 403. No paper's full text was read.",
+    "My searches surfaced no study comparing a coding agent's predicted lines of code with the lines it then wrote, and none measuring how much an agent inflates an estimate once it knows its budget is a share of it. The candidate paper list supplied for this item was empty."
+  ],
+  "recommendations": [
+    "Never set the limit as a bare share of the raw estimate. Use a calibrated estimate, then bound the result with a floor and a ceiling taken from recorded actual sizes for that kind and size of task. Mark every starting constant as a guess.",
+    "Start with a record-only phase: the agent states an estimate, no limit applies, and the counter records the actual size. Compute the actual/estimate ratio (for example the median) per task kind and size bucket, with a pooled fallback when a bucket has too few records. The minimum record count is a guess to fix in advance.",
+    "Do not assume which way the bias runs for code. Natural underestimation (seen for words and tokens) and deliberate padding once the share is known would pull in opposite directions. Record the estimate and ratio both with the rule hidden and with it disclosed, and treat the difference as the padding measure.",
+    "Do not recalibrate the share from limited runs alone, because enforcement caps the actual size and hides what would have been written. That can ratchet the budget downward or reward padding. Keep a small, recorded set of unlimited runs as the reference (design reasoning, not measured).",
+    "Do not ask the model to track its own count. Have plain code count and return the exact numbers in each message: used, limit, remaining and overage.",
+    "Where the agent is told a limit, consider giving a target below the enforced ceiling, so ordinary overshoot does not trigger rework. The 70% figure is for prose word limits, so treat any code margin as a guess to be tested.",
+    "Handle a far-off estimate or a grown task with a recorded re-estimate or extension under deterministic rules, never by truncating code. Use a floor so small tasks are not given an impossible budget.",
+    "In the first test, check completion alongside size (acceptance tests, error handling, requested features), since a budget that is too tight may show up as silently reduced scope. Run repeats per task, not one run each.",
+    "Do not rely on Claude API task budgets or max_tokens for the Claude Code connection: the first is advisory and unavailable there, and the second truncates responses and does not measure code written.",
+    "In the spec, state plainly that no evidence found here shows agents can estimate code size accurately, and that the direction and size of their error for lines of code must be measured by the feature itself."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "Prompting Claude Opus 5.6 (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6",
+      "type": "official-docs",
+      "quote": "aim for about 70% of it, because your replies come out longer than you estimate."
+    },
+    {
+      "title": "How Do AI Agents Spend Your Money? Analyzing and Predicting Token Consumption in Agentic Coding Tasks (Microsoft Research publication page)",
+      "url": "https://www.microsoft.com/en-us/research/publication/how-do-ai-agents-spend-your-money-analyzing-and-predicting-token-consumption-in-agentic-coding-tasks/",
+      "type": "paper",
+      "quote": "systematically underestimate real token costs."
+    },
+    {
+      "title": "Task budgets (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "Task budgets are a **soft hint, not a hard cap**. Claude might occasionally exceed the budget"
+    },
+    {
+      "title": "Reducing latency (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency",
+      "type": "official-docs",
+      "quote": "asking for an exact word count or a word count limit is not as effective a strategy as asking for paragraph or sentence count limits."
+    },
+    {
+      "title": "Prompting Claude Sonnet 5.6 (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6",
+      "type": "official-docs",
+      "quote": "the two paragraphs together made unwanted changes and messages much less common on office tasks. They helped less on coding tasks."
+    },
+    {
+      "title": "Prompting Claude Sonnet 5.5 (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5",
+      "type": "official-docs",
+      "quote": "The model tends to add tests, documentation, and small supporting files that fit your repository’s conventions, even when you don’t ask for them."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

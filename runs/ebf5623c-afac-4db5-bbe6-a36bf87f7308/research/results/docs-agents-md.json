@@ -1,0 +1,140 @@
+{
+  "summary": "AGENTS.md is a plain Markdown instruction file with no required fields or schema; I found no numbered specification release. For this build it can only carry advisory text, such as the budget rule or the one-sentence comparison, and cannot enforce a limit. Each agent loads it differently: Claude Code v2.1.277+ by default reads it only when no project CLAUDE.md or CLAUDE.local.md exists, and Gemini CLI and Aider need configuration. agents.md itself was refused by the proxy, so format facts come from the official agentsmd/agents.md repository that holds the site's content.",
+  "key_findings": [
+    "Format: the official FAQ says there are no required fields: 'AGENTS.md is just standard Markdown. Use any headings you like'. The repository is MIT licensed, 'Copyright (c) 2025 OpenAI'.",
+    "Precedence as documented by the format: 'The closest AGENTS.md to the edited file wins; explicit user chat prompts override everything.' The how-to section recommends a root file plus nested files in monorepo subprojects.",
+    "The FAQ says agents will attempt to run programmatic checks listed in the file and fix failures. This describes agent behaviour and is not a deterministic guarantee.",
+    "The official compatibility list in the repository includes Codex, Cursor, Gemini CLI, Aider, opencode, Zed, Warp, VS Code, GitHub's coding agent, Devin, Windsurf, Junie and others. Claude Code is not in that list, although Anthropic documents native support.",
+    "Claude Code reads AGENTS.md directly from v2.1.277. The default 'claude-md-or-agents-md' reads it only if no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md exists in the working directory or above. ~/.claude/CLAUDE.md, managed CLAUDE.md and .claude/rules/ do not suppress it.",
+    "Claude Code loads AGENTS.md and .claude/AGENTS.md from the working directory and its ancestors at session start. A subdirectory's AGENTS.md loads when Claude opens a file there with the Read tool and that directory has no CLAUDE.md of its own. @path imports and claudeMdExcludes apply. AGENTS.local.md, AGENTS.override.md and anything under .agents/ are not read.",
+    "The Claude Code setting 'Project instructions' takes claude-md-or-agents-md (default), claude-md-and-agents-md, claude-md or managed-only. In settings files it is honoured in user settings, --settings and managed settings, and ignored in project and local settings.",
+    "Anthropic's docs say CLAUDE.md instructions 'shape Claude's behavior but are not a hard enforcement layer', and direct anything that must run at a fixed point to hooks.",
+    "The newest entry in the Claude Code changelog read on 2026-12-24 is 2.1.358.",
+    "Codex (source on main, not a tagged release): it collects instruction files from the project root (default marker .git) down to the working directory, at most one per directory. It checks AGENTS.override.md, then AGENTS.md, then project_doc_fallback_filenames, and concatenates in root-to-cwd order.",
+    "Codex caps project instructions with project_doc_max_bytes (default 32 KiB). The budget is shared across files; an oversize file is cut and later files are skipped. Untrusted projects load no project instructions.",
+    "Gemini CLI defaults to GEMINI.md. AGENTS.md must be named in context.fileName in settings.json. It also documents hooks, including BeforeTool (block or rewrite arguments) and AfterAgent (force a retry or halt); exit code 2 blocks.",
+    "Aider loads a conventions file only when told to, with --read or 'read:' in .aider.conf.yml. The AGENTS.md FAQ gives 'read: AGENTS.md'.",
+    "[uncertain: search results only] AGENTS.md was released by OpenAI in August 2025 and became a founding project of the Linux Foundation's Agentic AI Foundation on 9 December 2025.",
+    "[uncertain: search results only, paper not opened] arXiv 2602.11988 reports that repository context files did not improve task success and raised inference cost by more than 20%. It recommends keeping human-written files to minimal requirements.",
+    "[uncertain: search results only, paper not opened] arXiv 2601.20404 reports that AGENTS.md was associated with 28.64% lower median runtime and 16.58% fewer output tokens across 124 pull requests. Neither study tests a code-size limit."
+  ],
+  "recommendations": [
+    "[removed by OSA: this line looked like an instruction aimed at an AI (governance)]",
+    "Do not assume Claude Code loads AGENTS.md. If Harnessify delivers text to Claude Code, use a channel it controls, such as a hook's injected context, or an @AGENTS.md import in an existing CLAUDE.md. Do not create a CLAUDE.md that silently stops AGENTS.md from loading.",
+    "Do not rely on project-level settings to change Claude Code's 'Project instructions' value, because it is ignored there.",
+    "In the first test, record which instruction files each arm actually loaded (InstructionsLoaded hook, /memory or /context) and keep them identical across arms apart from the tested text.",
+    "Keep the budget text to a few lines at the top of the root file, so Codex's 32 KiB shared cap cannot cut it and it adds little standing context.",
+    "For Gemini CLI, specify context.fileName plus its BeforeTool and AfterAgent hooks. State that free and Google AI Pro/Ultra users moved to Antigravity CLI on 18 June 2026, so this route covers a narrower audience. Antigravity's extension points need their own check.",
+    "For Aider, specify 'read: AGENTS.md' for the text. Check Aider's own lint and test options separately before claiming what enforcement is lost.",
+    "For Codex, check its official hooks documentation separately before writing that it has no extension point; this item did not cover it.",
+    "When citing AGENTS.md, give the repository URL and the read date 2026-12-24, and do not quote a specification version number."
+  ],
+  "as_of": "2026-12-24. Claude Code docs and changelog (newest entry 2.1.358) were read on this date, as were the main branches of agentsmd/agents.md, openai/codex, google-gemini/gemini-cli and Aider-AI/aider. agents.md, learn.chatgpt.com, developers.openai.com, arxiv.org, linuxfoundation.org, aaif.io and geminicli.com were not reachable through the proxy.",
+  "sources": [
+    {
+      "title": "AGENTS.md FAQ (source of agents.md, agentsmd/agents.md)",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/components/FAQSection.tsx",
+      "type": "official-docs",
+      "quote": "The closest AGENTS.md to the edited file wins; explicit user chat prompts override everything."
+    },
+    {
+      "title": "AGENTS.md 'How to use' section (source of agents.md)",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/components/HowToUseSection.tsx",
+      "type": "official-docs",
+      "quote": "Create the file at the root of the repository; nested AGENTS.md files for monorepo subprojects (paraphrased)."
+    },
+    {
+      "title": "AGENTS.md compatibility list (source of agents.md)",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/components/CompatibilitySection.tsx",
+      "type": "official-docs",
+      "quote": "Codex, Amp, Jules, Cursor, Factory, RooCode, Aider, Gemini CLI, goose, opencode, Zed, Warp ..."
+    },
+    {
+      "title": "agentsmd/agents.md README",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/README.md",
+      "type": "repo",
+      "quote": "a dedicated, predictable place to provide context and instructions"
+    },
+    {
+      "title": "agentsmd/agents.md LICENSE",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/LICENSE",
+      "type": "repo",
+      "quote": "Copyright (c) 2025 OpenAI (MIT License)"
+    },
+    {
+      "title": "Claude Code docs: How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "By default, Claude reads `AGENTS.md` only when you have no `CLAUDE.md` in your working directory or above it."
+    },
+    {
+      "title": "Claude Code CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "2.1.348: Fixed ... `InstructionsLoaded` hooks not firing for that folder's `CLAUDE.md`, `AGENTS.md` and rules."
+    },
+    {
+      "title": "openai/codex: codex-rs/core/src/agents_md.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/agents_md.rs",
+      "type": "repo",
+      "quote": "LOCAL_AGENTS_MD_FILENAME: AGENTS.override.md, checked before AGENTS.md."
+    },
+    {
+      "title": "openai/codex: codex-rs/core/src/config/mod.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/config/mod.rs",
+      "type": "repo",
+      "quote": "pub(crate) const AGENTS_MD_MAX_BYTES: usize = DEFAULT_PROJECT_DOC_MAX_BYTES; // 32 KiB"
+    },
+    {
+      "title": "Gemini CLI docs: context files (GEMINI.md)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/gemini-md.md",
+      "type": "official-docs",
+      "quote": "\"fileName\": [\"AGENTS.md\", \"CONTEXT.md\", \"GEMINI.md\"]"
+    },
+    {
+      "title": "Gemini CLI docs: hooks",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/index.md",
+      "type": "official-docs",
+      "quote": "BeforeTool runs before a tool and can block it or rewrite its arguments; exit code 2 blocks (paraphrased)."
+    },
+    {
+      "title": "Gemini CLI README",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "repo",
+      "quote": "Free individual access and Google AI Pro / Ultra (Google One) moved to Antigravity CLI on June 18, 2026."
+    },
+    {
+      "title": "Aider docs: coding conventions",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/conventions.md",
+      "type": "official-docs",
+      "quote": "It's best to load the conventions file with `/read CONVENTIONS.md` or `aider --read CONVENTIONS.md`."
+    }
+  ],
+  "current_version": "No version number: AGENTS.md is an unversioned Markdown convention, and the official pages read state no version. A v1.1 proposal (issue #135, January 2026) appeared in search results, but I found no released v1.1 and could not open the issue [uncertain].",
+  "api_surface": [
+    "File: AGENTS.md at the repository root, optionally nested per subproject; free-form Markdown with no required keys",
+    "Claude Code (v2.1.277+): native read of AGENTS.md and .claude/AGENTS.md, subject to the CLAUDE.md fallback rule",
+    "Claude Code: '@AGENTS.md' import line inside CLAUDE.md (relative to the importing file, maximum four hops)",
+    "Claude Code: pluginConfigs[\"cc-plugin-agents-md@builtin\"].options.instructionFiles = \"claude-md-and-agents-md\" in user or managed settings or --settings (ID was agents-md@builtin before v2.1.285)",
+    "Claude Code: InstructionsLoaded hook, /memory and /context all to check what was loaded",
+    "Codex: AGENTS.md, AGENTS.override.md, config keys project_doc_max_bytes, project_doc_fallback_filenames, project_root_markers",
+    "Gemini CLI: settings.json {\"context\":{\"fileName\":\"AGENTS.md\"}}; hooks BeforeTool and AfterAgent for enforcement",
+    "Aider: .aider.conf.yml 'read: AGENTS.md' or 'aider --read AGENTS.md'"
+  ],
+  "pitfalls": [
+    "Claude Code: any project CLAUDE.md or CLAUDE.local.md in the working directory or above stops AGENTS.md from being read by default. A developer's private CLAUDE.local.md is enough.",
+    "Claude Code support is version dependent: none before v2.1.277; before v2.1.281 some sessions (Amazon Bedrock, telemetry disabled) could not read it; before v2.1.280 /memory and /context did not list it. Disabling the built-in plugin also turns it off.",
+    "Claude Code plugin ID changed in v2.1.285 from agents-md@builtin to cc-plugin-agents-md@builtin.",
+    "Claude Code loads a subdirectory AGENTS.md on a Read-tool open; do not assume a shell command triggers it. Directories added with --add-dir do not contribute their AGENTS.md.",
+    "Load semantics differ. The format says the file closest to the edited file wins, while Codex concatenates only from project root to the working directory, so files below the working directory are not part of that chain.",
+    "Codex cuts or skips instructions beyond the shared 32 KiB budget. The agents_md.rs code records warnings, while a comment in config/mod.rs calls the truncation silent, so do not count on the user noticing.",
+    "Gemini CLI does not read AGENTS.md by default, and its consumer tiers moved to Antigravity CLI on 18 June 2026. Antigravity's handling of AGENTS.md was not checked [uncertain].",
+    "Aider does not load AGENTS.md unless configured.",
+    "Text in AGENTS.md is guidance the model may not follow. It cannot be the enforcer."
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version",
+    "pitfalls"
+  ]
+}

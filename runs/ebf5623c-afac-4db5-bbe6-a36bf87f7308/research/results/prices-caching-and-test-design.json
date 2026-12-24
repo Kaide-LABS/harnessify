@@ -1,0 +1,93 @@
+{
+  "summary": "The prices in EVIDENCE.md ($8 cache write, $0.20 cache read, $20 output per million tokens) match the list prices of Claude Opus 5.6 with a 1-hour cache, read on 2026-12-24; OpenAI and Google pricing pages could not be opened, so their figures are uncertain. The cheapest sound first test I recommend is 12 tasks x 2 arms (the sentence and the limit) x 1 repeat, 24 sessions, judged on counted non-test code lines and hidden tests rather than dollars. It costs about $30 on Opus 5.6 (an estimate, to be replaced by the measured cost per session) and passes if the limit/sentence line ratio is 0.80 or lower, the limit is lower on at least 10 of 12 tasks, and quality is no worse. Under assumed noise levels it detects a true 35% reduction about 80% of the time, but it is weak for reductions near 20%.",
+  "key_findings": [
+    "Claude Opus 5.6 (`claude-opus-5-6`), USD per million tokens: input 4, 5-minute cache write 5, 1-hour cache write 8, cache read 0.20, output 20; batch 2 input / 10 output. Opus 5.5 has the same list prices. These match the EVIDENCE.md price basis only when cache writes use the 1-hour lifetime.",
+    "Other current Claude prices (input / 5m write / 1h write / read / output): Sonnet 5.6 2 / 2.50 / 4 / 0.10 / 10; Fable 5.2 8 / 10 / 16 / 0.20 / 40; Haiku 5.5, prompts up to 100k tokens, 0.10 / 0.125 / 0.20 / 0.01 / 0.50; Haiku 5.5 over 100k, 0.50 / 0.625 / 1 / 0.05 / 2.50.",
+    "Anthropic caching: the default lifetime is 5 minutes, refreshed on each hit; 1 hour is optional at 2x base input (5-minute writes are 1.25x). Cache reads are 0.05x on Opus 5.6 and Sonnet 5.6. The minimum cacheable prompt is 512 tokens on Opus 5.6, Sonnet 5.6 and Haiku 5.5. There are at most 4 breakpoints with a 20-block lookback, matching is exact-prefix, and a change to tools or system invalidates everything after it.",
+    "Claude Code asks for the 1-hour cache only on a subscription within plan usage. With an API key or cloud provider the main conversation defaults to 5 minutes. `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` or the `promptCacheTtl` setting changes this (v2.1.242+), and `usage.cache_creation` shows which lifetime was billed.",
+    "Claude Code's cache is effectively scoped to one machine and directory. Each model has its own cache, and on most models each effort level does too.",
+    "`claude -p --output-format json` returns `total_cost_usd` and a per-model breakdown. Both are client-side estimates, not billing data. `usage` excludes subagents, while `modelUsage` includes them.",
+    "`--bare` does not run hooks, even hooks passed with `--settings` or a plugin. A hook-based limit would therefore be silently off in a `--bare` test run. Without `--bare`, `claude -p` loads hooks, CLAUDE.md, auto memory and MCP servers from the working directory and `~/.claude`.",
+    "Useful test flags: `--model`, `--effort`, `--append-system-prompt` (for the one-sentence arm), `--settings`, `--setting-sources`, `--max-budget-usd` (print mode only; spend can pass the cap), `--max-turns`, `--no-session-persistence`, `--permission-prompts none` (v2.1.259+). The documented default effort for Opus 5.6 and Sonnet 5.6 on the API is `medium`.",
+    "Anthropic's eval guidance suggests starting with 20-50 tasks drawn from real failures, running several trials per task, using deterministic graders for code, and starting each trial from a clean environment. Its statistics article recommends paired-difference analysis and power analysis.",
+    "Exact one-sided sign test, own arithmetic: 5 wins of 5 tasks gives p=0.031; 7 of 8 gives p=0.035; 9 of 11 gives p=0.033; 10 of 12 gives p=0.019; 9 of 12 gives p=0.073. Fewer than 5 tasks can never reach p<0.05.",
+    "Sizing, own arithmetic with guessed noise: the variance of the per-task log ratio is tau^2 + 2*sigma^2/k, where tau is how much the effect differs by task (guess 0.15), sigma is run-to-run log spread of lines (guess 0.25) and k is repeats. Total sessions then grow with k, so adding tasks buys more power per session than adding repeats. With k=1 the spread is about 0.38.",
+    "Power of the recommended rule (at least 10 of 12 tasks lower), own arithmetic under the same guesses: about 0.80 if the true reduction is 35%, and about 0.30 or less if it is exactly 20%.",
+    "[uncertain] OpenAI (from search summaries only; openai.com pages were refused): GPT-6.2 Sol $2 input / $0.10 cached / $10 output; GPT-6.2 Astra $8 / $0.40 / $40; minimum cacheable prefix 1,024 tokens; cache writes 1.25x input for a 30-minute lifetime.",
+    "[uncertain] Google (from search summaries only; ai.google.dev was refused): Gemini 4 Argon $4 input / $0.20 cached / $20 output; Gemini 4 uses implicit caching only, with a 4,096-token minimum; from 2027-01-12 Gemini 4 cache writes cost 1.25x base input.",
+    "[uncertain] Unopened lead (arXiv refused), arXiv 2511.13972: brevity instructions cut generated Python CLI code by about 56% with functional correctness above 97%, and later revision turns made the code grow again. If this holds, the one-sentence arm may be a strong competitor. https://arxiv.org/abs/2511.13972",
+    "[uncertain] Unopened leads on run-to-run noise: arXiv 2604.22750 reports that token cost for the same agent and task varies widely between runs (about 2x between cheapest and dearest runs); arXiv 2608.25399 reports about 1.34x spread when an identical specification is rerun. Neither measures counted lines."
+  ],
+  "recommendations": [
+    "First test: 12 tasks x 2 arms (A = the sentence \"write the least code that does the job well\"; B = the enforced limit) x 1 repeat = 24 sessions. Include t5 and t6 and add 10 tasks where code is actually written. 12 is a cost choice below Anthropic's 20-50 suggestion and only suits a large effect.",
+    "Fix the pass mark before running; all three parts must hold. (1) The geometric mean over tasks of B/A counted non-test lines is 0.80 or lower (the 0.80 is a guess fixed in advance). (2) B is lower than A on at least 10 of 12 tasks. (3) B passes the hidden acceptance, error-handling and edge-case tests in no fewer sessions than A, and B's sessions include no loss of tests.",
+    "Price it in the spec as 24 x s, where s is the measured mean cost per session from EVIDENCE.md. Illustration only (guess): 1,000,000 cache-read, 80,000 1-hour cache-write and 20,000 output tokens cost $0.20 + $0.64 + $0.40 = $1.24 on Opus 5.6, about $30 for 24 sessions. The same token counts on Sonnet 5.6 cost $0.62, about $15. A `--max-budget-usd 3` cap (guess) bounds the Opus run near $72, plus any overshoot.",
+    "Do not use total dollar cost as the pass mark. Written code is only 6.3% of pooled cost, so run noise is likely to swamp the direct saving. Record dollars, output tokens, turns, denied or sent-back edits and wall time as secondary figures, and compute cost from the token fields at a dated price table.",
+    "Run each session in a fresh copy of the task repository with a clean user configuration, with the same model ID, explicit effort, Claude Code version and cache lifetime. Alternate which arm goes first. Do not use `--bare`. Check in the output that the hook really fired in arm B and did not exist in arm A.",
+    "Set `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` when testing with an API key, so that measured writes are priced on the same $8 basis as EVIDENCE.md. Otherwise state that writes were billed at $5.",
+    "Fix these rules in advance. An infrastructure or API error reruns both arms of that task. A budget-capped or test-failing session stays in the data as a quality failure. Do not add repeats after seeing the result unless a second stage and its threshold were declared beforehand.",
+    "If the test falls short, keep the feature and change the design: lower or vary the share, move the check earlier, or combine the limit with the sentence and test \"limit + sentence\" against the sentence. After stage one, use the measured spread to resize the next test with n = ((1.645 + 0.84) * sd_d / |ln target ratio|)^2, adding one or two tasks for small samples.",
+    "An optional third arm with no instruction (36 sessions, about $45 at the same guessed session cost) shows what the sentence itself saves. It is not needed to tell the limit from the sentence.",
+    "Keep the counting and verdict free of provider prices and tokenizers. Keep prices in a dated table used only by the test report, and recheck Gemini and OpenAI prices from their official pages before quoting them in the spec."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok | $20 / MTok"
+    },
+    {
+      "title": "Prompt caching - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Default lifetime 5 minutes; 1-hour TTL at 2x base input; minimum 512 tokens for Opus 5.6 and Sonnet 5.6."
+    },
+    {
+      "title": "Models overview - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "type": "official-docs",
+      "quote": "If you're unsure which model to use, start with Claude Opus 5.6 for most workloads."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Unless you choose a TTL yourself, Claude Code requests the one-hour TTL only on a Claude subscription within your plan's included usage."
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "Hooks still don't run in bare mode when you pass them with `--settings`"
+    },
+    {
+      "title": "Claude Code CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Stop the run once estimated spend on API calls reaches this amount (print mode only)."
+    },
+    {
+      "title": "Track cost and usage - Agent SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "A statistical approach to model evaluations (Anthropic, 2024-11-19)",
+      "url": "https://www.anthropic.com/research/statistical-approach-to-model-evals",
+      "type": "article",
+      "quote": "Paired-difference analysis thus represents a \"free\" variance reduction technique that is very well suited for AI model evals."
+    },
+    {
+      "title": "Demystifying evals for AI agents (Anthropic engineering)",
+      "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",
+      "type": "article",
+      "quote": "20-50 simple tasks drawn from real failures"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

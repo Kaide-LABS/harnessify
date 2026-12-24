@@ -1,0 +1,165 @@
+{
+  "queries": [
+    {
+      "query": "LLM generated code verbosity excess code compared to human patches",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "AI coding assistant code duplication churn empirical study",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "language model output length control token budget instruction following",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "can large language models predict their own output length",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "concise prompt brevity instruction effect on code correctness",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "token budget constraint reasoning accuracy trade-off",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "specification gaming reward hacking coding agents test tampering",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "Goodhart's law code metrics gaming lines of code",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "code size defect density empirical relationship",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "cognitive complexity versus cyclomatic complexity code comprehension experiment",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "context length effect on LLM agent accuracy and cost repository tasks",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "software size estimation bias padding anchoring effort estimates",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "SWE-bench patch size agent versus human reference",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    }
+  ],
+  "papers": [],
+  "noneRelevant": true,
+  "notes": [
+    "No relevant academic papers were found; this is a valid result, not a failure."
+  ]
+}

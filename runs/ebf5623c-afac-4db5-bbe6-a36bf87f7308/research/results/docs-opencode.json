@@ -1,0 +1,244 @@
+{
+  "summary": "OpenCode's current stable release is 2.6.7 (changelog date 2026-12-22, npm @opencode/cli, MIT). It is a 2.x line whose plugin API is incompatible with 1.x, so the spec should target 2.x: a plugin in .opencode/plugins/ can add budget text before model calls, reject or inspect edit, write, patch and shell calls before they run, inspect results afterwards, and continue a session when it is about to go idle. The hooks give a shell command as a string, not the files it will write, so shell-written code has to be counted from the worktree. The proxy refused opencode.ai, so the documentation facts come from the official docs source files in the project repository at tag v2.6.7, read 2026-12-24.",
+  "key_findings": [
+    "Version: @opencode/cli and @opencode/plugin are both 2.6.7 on npm, and the CHANGELOG at tag v2.6.7 dates it 2026-12-22. The license is MIT.",
+    "The 1.x line is still on npm: opencode-ai and @opencode-ai/plugin report 1.19.6 as latest, so the package name decides which major version a user gets.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Enable: direct .ts and .js files and plugin package directories in .opencode/plugins/ load automatically, as does the same layout under the global config directory. Other packages or directories go in the `plugins` array of opencode.json(c); single-file paths there are skipped.",
+    "Plugin shape: `Plugin.define({ id, setup(ctx) })`. In the source, define returns its argument unchanged and setup may return a cleanup function.",
+    "The `execute.before` event has `tool` and `input` (both mutable) plus `sessionID`, `agent`, `messageID`, `id`, `codemode` and `info`. `execute.after` has `status` 'completed' with a mutable `result`, or 'error' with `error`.",
+    "Blocking: the V1 migration guide shows throwing an Error inside `ctx.tool.hook(\"execute.before\", ...)`. The Effect plugin page says a hook may replace input or fail with `Tool.Error`. The Server plugin page shows only inspection for this hook and describes denial through the permission hook.",
+    "Input fields, from source: edit {path, oldString, newString, replaceAll?}; write {path, content}; patch {patchText}; shell {command, workdir?, timeout?, background?}.",
+    "The tools docs say OpenCode exposes `patch` for supported GPT models and `edit` plus `write` for other models. A provider-independent counter must handle all three.",
+    "Code Mode: tool calls made from an `execute` program go through the same hook with `codemode` set. A call re-run after a suspend reuses the recorded hook outcome and does not fire the hook again.",
+    "`ctx.session.hook(\"context\", ...)` runs before each agent-loop model call and can add `system` parts, delete `tools` entries and set `options` such as `maxTokens`. Covering every request kind also needs `compaction`, `generate` and `title` registrations.",
+    "The source says `experimental.idle` runs when model work finishes, just before the session goes idle, and that input admitted there (such as a synthetic message) continues the same execution. It does not run after interruption or failure.",
+    "`ctx.permission.hook(\"evaluate\", ...)` can set allow, ask or deny with a message. It sees the action and resources, such as a path or command string, not the code being written, and it is skipped when a configured deny already applies.",
+    "`ctx.shell.hook(\"create.before\", ...)` exposes mutable `command`, `cwd`, `timeout`, `shell` and `env`.",
+    "Formatters are off by default. When enabled with the `formatter` key, they run after write, edit or patch modifies a file.",
+    "AGENTS.md (with a CLAUDE.md fallback) and the `instructions` config array load persistent guidance. That is where a one-sentence control arm could go without any plugin."
+  ],
+  "recommendations": [
+    "Target OpenCode 2.x only, pin a tested version (2.6.7), and state that 1.x (opencode-ai 1.19.x) needs a separate adapter or is unsupported.",
+    "Ship the adapter as a thin file in .opencode/plugins/ that passes tool name and input to the plain-code enforcer. Keep the counting logic out of the plugin so other agents reuse it.",
+    "Before writing: add the estimate and budget text through the `context` hook, and optionally register a tool with `ctx.tool.transform` through which the agent declares its estimate.",
+    "While writing: count in `execute.before` for edit, write and patch, and throw an Error carrying the word-for-word budget message. Do not silently rewrite or truncate the model's code through the mutable `input`.",
+    "Do not rely on the permission hook for the limit, because it does not receive the code content.",
+    "For shell, compare the worktree before and after (in execute.before and execute.after), then recount the whole diff at `experimental.idle` to catch background or later writes. Do not try to parse code out of command strings as the only measure.",
+    "At the end: use `experimental.idle` plus a synthetic message to send work back. Add a hard retry cap held in plugin state so it cannot loop. Record that interrupted or failed runs get no end check.",
+    "Count from file content and not from the number of hook firings, so retries, Code Mode replays and failed tool calls are not double counted.",
+    "State that a rejected call has already cost output tokens, because the hook runs after the model has generated the input. Only the instruction text, the estimate step or tool removal act before generation. A `maxTokens` cap also does, but it cuts output off blindly and should not serve as the line budget.",
+    "Put an adapter smoke test in the first phase that runs on the pinned version and checks that a throw blocks edit, write, patch and shell, inside a subagent and inside Code Mode, and that the message reaches the model.",
+    "In the spec, cite the repository docs source links with read date 2026-12-24, or have a person confirm the matching opencode.ai pages, which could not be opened here."
+  ],
+  "as_of": "2026-12-24; OpenCode v2.6.7 (changelog date 2026-12-22)",
+  "sources": [
+    {
+      "title": "OpenCode docs source: Plugins (configuration and discovery), v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/plugins.mdx",
+      "type": "official-docs",
+      "quote": "OpenCode also loads direct `.ts` and `.js` files and immediate plugin package directories"
+    },
+    {
+      "title": "OpenCode docs source: Build a plugin, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/build/plugins/index.mdx",
+      "type": "official-docs",
+      "quote": "a server part, a TUI part, a GUI part, or any combination."
+    },
+    {
+      "title": "OpenCode docs source: Server plugin hooks and tools, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/build/plugins/server.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) execute.before lets you inspect or change a tool's input before it runs; context runs right before each agent-loop model call."
+    },
+    {
+      "title": "OpenCode docs source: Effect plugins, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/build/plugins/effect.mdx",
+      "type": "official-docs",
+      "quote": "replace input or fail with `Tool.Error`."
+    },
+    {
+      "title": "OpenCode docs source: Migrate V1 plugins, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/build/plugins/migrate-v1.mdx",
+      "type": "official-docs",
+      "quote": "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]"
+    },
+    {
+      "title": "OpenCode docs source: V1 to V2 breaking changes, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/migrate-v1.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) V1 plugin implementations don't run in V2. Renaming a file or config entry isn't enough."
+    },
+    {
+      "title": "OpenCode docs source: Tools, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/tools.mdx",
+      "type": "official-docs",
+      "quote": "OpenCode exposes `patch` for supported GPT models; other models receive `edit` and `write` instead."
+    },
+    {
+      "title": "OpenCode docs source: Permissions, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/permissions.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) Directory inference from command text is best effort, so it can't reliably catch every dangerous command."
+    },
+    {
+      "title": "OpenCode docs source: Formatters, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/formatters.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) Formatters run after the write, edit, or patch tools modify a file. They are not enabled by default."
+    },
+    {
+      "title": "OpenCode docs source: Instructions, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/instructions.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) OpenCode loads guidance from AGENTS.md files, with a CLAUDE.md fallback and an instructions config option."
+    },
+    {
+      "title": "OpenCode docs source: Introduction and requirements, v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/content/index.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) The mise install method requires mise 2026.10.9 or later. Older versions install OpenCode 1."
+    },
+    {
+      "title": "OpenCode V1 docs source: Plugins",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/v1/content/plugins.mdx",
+      "type": "official-docs",
+      "quote": "\"tool.execute.before\": async (input, output) => {"
+    },
+    {
+      "title": "OpenCode V1 docs source: Tools",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/services/site/src/docs/v1/content/tools.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) edit, write and apply_patch are governed by the edit permission; hooks should check for apply_patch, not patch."
+    },
+    {
+      "title": "OpenCode README",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/HEAD/README.md",
+      "type": "repo",
+      "quote": "npm i -g @opencode/cli@latest"
+    },
+    {
+      "title": "OpenCode CHANGELOG at v2.6.7",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/CHANGELOG.md",
+      "type": "repo",
+      "quote": "(paraphrase) v2.6.7 (2026-12-22); v2.6.0 (2026-12-17) caps foreground shell waits at 10 minutes before moving to the background."
+    },
+    {
+      "title": "Plugin API source: tool hooks",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/plugin/src/promise/tool.ts",
+      "type": "repo",
+      "quote": "(paraphrase) ToolHooks: execute.before and execute.after; tool and input are mutable in execute.before."
+    },
+    {
+      "title": "Plugin API source: session hooks",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/plugin/src/promise/session.ts",
+      "type": "repo",
+      "quote": "(paraphrase) experimental.idle runs when a session finishes model work with no pending input, just before it would go idle."
+    },
+    {
+      "title": "Plugin API source: Plugin.define and Context",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/plugin/src/promise/plugin.ts",
+      "type": "repo",
+      "quote": "export function define(plugin: Plugin)"
+    },
+    {
+      "title": "Plugin API source: shell hooks",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/plugin/src/promise/shell.ts",
+      "type": "repo",
+      "quote": "(paraphrase) create.before event fields: command, cwd, timeout, shell, env."
+    },
+    {
+      "title": "Core source: tool execution and hooks",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/core/src/tool.ts",
+      "type": "repo",
+      "quote": "(paraphrase) Each call triggers execute.before with a codemode flag; Code Mode child calls go through the same path."
+    },
+    {
+      "title": "Core source: shell tool",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/core/src/tool/plugin/shell.ts",
+      "type": "repo",
+      "quote": "(paraphrase) Input fields: command, workdir, timeout, background."
+    },
+    {
+      "title": "Core source: edit tool",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/core/src/tool/plugin/edit.ts",
+      "type": "repo",
+      "quote": "(paraphrase) Input fields: path, oldString, newString, replaceAll; metadata contains files: [diff]."
+    },
+    {
+      "title": "Core source: write tool",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/core/src/tool/plugin/write.ts",
+      "type": "repo",
+      "quote": "(paraphrase) Required input fields: path and content."
+    },
+    {
+      "title": "Core source: patch tool",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/packages/core/src/tool/plugin/patch.ts",
+      "type": "repo",
+      "quote": "The full patch text describing add, update, and delete operations."
+    },
+    {
+      "title": "OpenCode LICENSE",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2.6.7/LICENSE",
+      "type": "repo",
+      "quote": "MIT License"
+    },
+    {
+      "title": "npm: @opencode/cli latest",
+      "url": "https://registry.npmjs.org/@opencode/cli/latest",
+      "type": "other",
+      "quote": "version 2.6.7, license MIT"
+    },
+    {
+      "title": "npm: @opencode/plugin latest",
+      "url": "https://registry.npmjs.org/@opencode/plugin/latest",
+      "type": "other",
+      "quote": "version 2.6.7"
+    },
+    {
+      "title": "npm: opencode-ai latest (1.x)",
+      "url": "https://registry.npmjs.org/opencode-ai/latest",
+      "type": "other",
+      "quote": "version 1.19.6"
+    },
+    {
+      "title": "npm: @opencode-ai/plugin latest (1.x)",
+      "url": "https://registry.npmjs.org/@opencode-ai/plugin/latest",
+      "type": "other",
+      "quote": "version 1.19.6"
+    }
+  ],
+  "current_version": "2.6.7 (@opencode/cli and @opencode/plugin; changelog date 2026-12-22)",
+  "api_surface": [
+    "Plugin file in .opencode/plugins/*.ts, default export Plugin.define({ id, setup(ctx) }) from @opencode/plugin",
+    "ctx.tool.hook(\"execute.before\", (event) => ...): read event.tool, event.input, event.sessionID, event.agent, event.codemode; throw to block",
+    "ctx.tool.hook(\"execute.after\", (event) => ...): event.status, event.result or event.error",
+    "ctx.tool.transform((editor) => editor.add({ name, description, input, execute })): optional estimate-declaration tool",
+    "ctx.session.hook(\"context\", (event) => event.system.push({ type: \"text\", text })): budget instruction before each model call",
+    "ctx.session.hook(\"experimental.idle\", ...) with ctx.session.synthetic(...): end-of-work check and send-back; the exact synthetic call arguments were not read [uncertain]",
+    "Tool inputs: edit {path, oldString, newString, replaceAll?}; write {path, content}; patch {patchText}; shell {command, workdir?, timeout?, background?}",
+    "ctx.shell.hook(\"create.before\", ...): event.command and event.cwd, a second place to observe shell commands",
+    "Config: opencode.json(c) `plugins` array with { package, options } entries; AGENTS.md or `instructions` for the one-sentence control arm",
+    "Headless test runs: `opencode run --model provider/model --format json`, with `--auto` to approve prompts; seen in search results only, the docs page was not opened [uncertain]"
+  ],
+  "pitfalls": [
+    "2.x breaks 1.x plugins: hooks-object plugins do not run, `tool.execute.before` becomes `ctx.tool.hook(\"execute.before\")`, and input and output merge into one mutable event.",
+    "Config and names changed in 2.x: `plugin` to `plugins`, `permission` to `permissions`, `bash` to `shell`, `task` to `subagent`, and the write and patch permission actions fold into `edit`. In 1.x the patch tool is `apply_patch`; in 2.x it is `patch`.",
+    "The field is `path` in 2.x edit and write source. The migration guide's blocking example reads `input.filePath` on the read tool, which the tools docs list as `path`. A guard copied from that example could silently match nothing.",
+    "GPT models get `patch` in place of `edit` and `write`, so a guard that only covers edit and write is bypassed by provider choice.",
+    "Shell calls expose only the command string. Heredocs, scripts, generators, background commands and MCP tools can write files that no edit hook sees.",
+    "Shell permission scanning is best effort by the project's own account and is not a write detector.",
+    "Foreground shell calls move to the background after 10 minutes (since 2.6.0), so their writes can land after execute.after.",
+    "An enabled formatter changes files after write, edit or patch, so line counts taken from tool input can differ from the lines on disk.",
+    "`experimental.idle` and `experimental.step` carry an experimental label and may change; idle does not run after interruption or failure.",
+    "Releases are very frequent (2.6.0 on 2026-12-17 to 2.6.7 on 2026-12-22) and include breaking changes, so pin the version and re-run the adapter test on upgrade.",
+    "An issue reports that on 2.0.32 a plugin's `execute.before` never saw shell commands and that `shell.hook(\"create.before\")` worked instead; seen only in a search summary, and it conflicts with the v2.6.7 source, where all tool calls go through the hook [uncertain]",
+    "Issues report that hooks did not cover subagent tool calls in some 1.x versions and that session `context` hooks did not fire for child sessions; neither issue page was opened [uncertain]",
+    "An issue and fix report that parallel rejected calls could all show the first hook's error message in the Promise API; seen only in a search summary, and whether 2.6.7 includes the fix was not checked [uncertain]",
+    "V2 accepts LSP config but does not run language servers or produce diagnostics, so no quality guard can rely on them."
+  ],
+  "uncertain": [
+    "api_surface",
+    "pitfalls"
+  ]
+}

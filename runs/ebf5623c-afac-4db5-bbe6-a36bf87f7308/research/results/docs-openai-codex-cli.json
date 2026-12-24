@@ -1,0 +1,216 @@
+{
+  "summary": "Codex CLI 0.180.0 is the npm `latest` release. Its stable, default-on lifecycle hooks can carry the enforcer: PreToolUse sees shell commands and apply_patch edits, including calls nested in code mode, and Stop can send work back. Hooks fail open by default, untrusted hooks do not run, and input sent through `write_stdin` gets no PreToolUse check. The hosted docs sites were refused by the proxy, so these facts come from OpenAI's repository at tag rust-v0.180.0, read on 2026-12-24.",
+  "key_findings": [
+    "Current version: 0.180.0, from https://registry.npmjs.org/@openai/codex/latest (read 2026-12-24); Node >=16, binary `codex`. A release date of 2026-12-23 appeared only in search results, not on a page I opened [uncertain].",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Feature flag `hooks` is Stable and on by default, as is `unified_exec`. `plugin_hooks` is marked Removed. `code_mode` is UnderDevelopment and off as a flag, but model metadata can still select code mode.",
+    "Hook events: PreToolUse, PermissionRequest, PostToolUse, PreCompact, PostCompact, SessionStart, SessionEnd, UserPromptSubmit, SubagentStart, SubagentStop, Stop, Interrupt, PreModelRequest, PostModelRequest.",
+    "Handler types: `command` and `mcp_tool` run; `prompt` and `agent` are recognised but skipped with a warning. Default timeout is 600 s (SessionEnd and Interrupt: 1 s, capped at 3 s).",
+    "`onFailure` accepts `continue` (default) or `block`. With the default, a failed hook does not stop the tool call. It is rejected on SessionEnd, the model-request events and async command hooks.",
+    "Shell calls reach hooks as `tool_name: \"Bash\"` with `tool_input: {\"command\": <cmd>}`, although the model-facing tool may be `exec_command`.",
+    "File edits reach hooks as `tool_name: \"apply_patch\"` with `tool_input: {\"command\": <raw patch text>}`. Matchers `Edit` and `Write` are aliases for it, but the reported name stays `apply_patch`.",
+    "An apply_patch run from the shell is intercepted: the Bash hooks see the command, then patch-level hooks see the patch. One edit can therefore produce two PreToolUse events.",
+    "`write_stdin` emits no PreToolUse. It can emit the original command's Bash PostToolUse when a poll sees that command finish.",
+    "PreToolUse blocks with `hookSpecificOutput.permissionDecision: \"deny\"` plus `permissionDecisionReason`, the deprecated `decision: \"block\"`, or exit code 2 with non-empty stderr. `updatedInput` can rewrite a command or patch.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (governance)]",
+    "A PostToolUse block rejects the result only; the write has already happened.",
+    "Stop blocks with `{\"decision\":\"block\",\"reason\":\"...\"}` or exit 2 with stderr, and the reason becomes the continuation prompt. A test named `stop_hook_can_block_multiple_times_in_same_turn` exists, and I saw no loop cap in stop.rs.",
+    "Stop input includes `session_id`, `turn_id`, `cwd`, `workspace_roots` (optional), `stop_hook_active`, `last_assistant_message`, `model`, `permission_mode` and `transcript_path`. It carries no diff or line counts.",
+    "In the part of models.json I read (the first 100,000 of 737,424 characters), `gpt-6.3-astra` and `gpt-6.2-sol` use `tool_mode: code_mode_only`. Repository tests cover PreToolUse block and rewrite and PostToolUse block for code-mode nested calls; I did not run them.",
+    "A non-managed hook runs only if its stored trust hash matches, or bypass-trust is set. Untrusted or modified hooks are left out of the runnable set.",
+    "Hooks load from `hooks.json` or the `[hooks]` table in each config layer. Using both in one layer produces a warning. Matchers accept empty, `*`, exact names, `A|B` or regex, and are ignored for Stop, UserPromptSubmit and Interrupt.",
+    "AGENTS.md files are concatenated from the project root to the working directory, with `AGENTS.override.md` preferred in each directory. The shared limit is 32 KiB (`project_doc_max_bytes`), and an untrusted project loads none."
+  ],
+  "recommendations": [
+    "Register PreToolUse with matcher `Bash|apply_patch`. Count apply_patch from the patch text (`+` lines; `*** Add File`, `*** Update File`, `*** Delete File`, `*** Move to`), and parse Bash commands separately for heredocs and redirects.",
+    "Avoid double counting shell-invoked apply_patch: let the apply_patch event do the counting and have the Bash path ignore recognised apply_patch commands.",
+    "Set `onFailure: \"block\"` and a short `timeout` on the PreToolUse command handler. Leave Stop at the default, or test it first, so that a broken hook cannot trap a session.",
+    "Make Stop the backstop: record a baseline at SessionStart and measure the working-tree difference at Stop. This catches writes through `write_stdin`, scripts, generators and MCP tools that PreToolUse cannot count.",
+    "Cap send-backs in the enforcer itself, using stored per-session state and `stop_hook_active`. Do not rely on Codex to end a block loop.",
+    "List these as unseen or only seen after the fact: interactive stdin input, programs or scripts that write files when run, background processes not yet finished, and tools without hook payloads. Also check `tool_target_is_remote`, because hooks run on the host and may not be able to read remote files.",
+    "Emit only supported output: `deny` with a reason, or `updatedInput` with `allow`. Never emit `ask` or `approve`.",
+    "Have setup tell the user to review and trust the hooks (the `/hooks` command [uncertain]), and to re-trust after any change. Before each benchmark run, check with a canary that the hook fired; otherwise the limit arm may silently run with no limit.",
+    "Use `--dangerously-bypass-hook-trust` only in isolated benchmark automation with vetted hooks. `codex exec --json` gives JSONL output for recording runs.",
+    "In the spec, cite the tagged repository files with read date 2026-12-24. The hosted page https://developers.openai.com/codex/hooks was not opened, so do not claim a read date for it [uncertain].",
+    "State what is lost without trusted hooks: only the AGENTS.md or prompt instruction and an external diff check (in CI or a git hook) remain, and neither stops code before it is written."
+  ],
+  "as_of": "2026-12-24; Codex CLI 0.180.0 (source tag rust-v0.180.0)",
+  "current_version": "0.180.0",
+  "api_surface": [
+    "Config: `hooks.json` or `[hooks]` in `config.toml`; user and project locations `~/.codex/` and `<repo>/.codex/` [uncertain]",
+    "Shape: {\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash|apply_patch\",\"hooks\":[{\"type\":\"command\",\"command\":\"<enforcer>\",\"timeout\":30,\"onFailure\":\"block\",\"statusMessage\":\"...\"}]}]}} (the 30 is an example value)",
+    "Handler fields: `type`, `command`, `commandWindows`, `timeout`, `async`, `statusMessage`, `onFailure`, `includeWorkspaceRoots`, `additionalContextLimit`",
+    "Events to use: SessionStart or UserPromptSubmit (baseline and budget text), PreToolUse, PostToolUse, Stop, SubagentStop",
+    "PreToolUse stdin: `session_id`, `turn_id`, `tool_use_id`, `cwd`, `hook_event_name`, `model`, `permission_mode`, `transcript_path`, `tool_name`, `tool_input`; optional fields include `workspace_roots` and `tool_target_is_remote`",
+    "PreToolUse deny: {\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"...\"}}",
+    "PostToolUse feedback: `hookSpecificOutput.additionalContext`, or `decision: \"block\"` with `reason`",
+    "Stop send-back: {\"decision\":\"block\",\"reason\":\"...\"}",
+    "Instructions: `AGENTS.md`, `AGENTS.override.md`, `project_doc_max_bytes`",
+    "Automation: `codex exec --json`, `--ephemeral`, `--ignore-user-config`, `--strict-config`, `--dangerously-bypass-hook-trust`"
+  ],
+  "pitfalls": [
+    "Fail-open is the default: errors, invalid JSON and unsupported decisions do not block unless `onFailure` is `block`.",
+    "Untrusted or changed hooks do not run, and discovery.rs shows no warning for them there.",
+    "`write_stdin` bypasses PreToolUse, so an interactive `cat > file` or REPL can receive code unchecked.",
+    "A matcher of `Edit|Write` works through aliases, but a script that tests `tool_name == \"Edit\"` or expects `file_path` will miss every edit.",
+    "Exit code 2 with empty stderr does not block under the default policy.",
+    "PostToolUse cannot undo a write. Its `updatedMCPToolOutput` field is unsupported.",
+    "A long-running command's PostToolUse arrives only when its completion is observed.",
+    "Code mode is the tool mode of the two models checked. Older releases were reported to skip hooks for nested calls (openai/codex issue #23411, seen only in search results) [uncertain]; require a tested minimum version of 0.180.0.",
+    "0.180.0 reportedly turns on automatic approval review by default for eligible workspace-write sessions [uncertain]; pin approval settings and the version in benchmarks.",
+    "`HooksFile` rejects unknown top-level fields, so keep `hooks.json` to `description` and `hooks`.",
+    "Hook `additionalContext` over the default 2,500-token limit is spilled, so keep budget messages short."
+  ],
+  "sources": [
+    {
+      "title": "openai/codex README (official)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/README.md",
+      "type": "official-docs",
+      "quote": "npm install -g @openai/codex"
+    },
+    {
+      "title": "npm registry: @openai/codex latest",
+      "url": "https://registry.npmjs.org/@openai/codex/latest",
+      "type": "other",
+      "quote": "version 0.180.0; node >=16"
+    },
+    {
+      "title": "hooks.rs: config types, rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/protocol/src/hooks.rs",
+      "type": "repo",
+      "quote": "HookFailurePolicy: continue (default), block"
+    },
+    {
+      "title": "pre_tool_use.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/events/pre_tool_use.rs",
+      "type": "repo",
+      "quote": "PreToolUse hook returned unsupported permissionDecision:allow"
+    },
+    {
+      "title": "PreToolUse output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/pre-tool-use.command.output.schema.json",
+      "type": "repo",
+      "quote": "permissionDecision: allow, deny, ask"
+    },
+    {
+      "title": "PreToolUse input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json",
+      "type": "repo",
+      "quote": "required: tool_input, tool_name, tool_use_id, turn_id"
+    },
+    {
+      "title": "post_tool_use.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/events/post_tool_use.rs",
+      "type": "repo",
+      "quote": "PostToolUse hook returned unsupported updatedMCPToolOutput"
+    },
+    {
+      "title": "stop.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/events/stop.rs",
+      "type": "repo",
+      "quote": "Stop hook returned decision:block without a non-empty reason"
+    },
+    {
+      "title": "Stop input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/stop.command.input.schema.json",
+      "type": "repo",
+      "quote": "stop_hook_active: boolean"
+    },
+    {
+      "title": "hooks discovery.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/engine/discovery.rs",
+      "type": "repo",
+      "quote": "loading hooks from both {} and {}; prefer a single representation for this layer"
+    },
+    {
+      "title": "hooks common.rs: matchers",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/events/common.rs",
+      "type": "repo",
+      "quote": "\"Edit|Write\" matches Edit or Write, but not Bash"
+    },
+    {
+      "title": "hook_names.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/tools/hook_names.rs",
+      "type": "repo",
+      "quote": "apply_patch matcher_aliases: Write, Edit"
+    },
+    {
+      "title": "apply_patch handler",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/tools/handlers/apply_patch.rs",
+      "type": "repo",
+      "quote": "PreToolUse hook cannot change the tool environment"
+    },
+    {
+      "title": "exec_command handler",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/tools/handlers/unified_exec/exec_command.rs",
+      "type": "repo",
+      "quote": "tool_input: json!({ \"command\": args.cmd })"
+    },
+    {
+      "title": "write_stdin handler",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/tools/handlers/unified_exec/write_stdin.rs",
+      "type": "repo",
+      "quote": "pre_tool_use_payload returns None"
+    },
+    {
+      "title": "tool registry",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/tools/registry.rs",
+      "type": "repo",
+      "quote": "A PostToolUse block rejects the result, not the already-completed tool execution."
+    },
+    {
+      "title": "hooks test suite",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/tests/suite/hooks.rs",
+      "type": "repo",
+      "quote": "pre_tool_use_block_rejects_code_mode_tool_promise_before_execution"
+    },
+    {
+      "title": "models.json",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/models-manager/models.json",
+      "type": "repo",
+      "quote": "code_mode_only"
+    },
+    {
+      "title": "features lib.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/features/src/lib.rs",
+      "type": "repo",
+      "quote": "CodexHooks: key hooks, Stable, default_enabled true"
+    },
+    {
+      "title": "shared CLI options",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/utils/cli/src/shared_options.rs",
+      "type": "repo",
+      "quote": "Run enabled hooks without requiring persisted hook trust for this invocation."
+    },
+    {
+      "title": "codex exec CLI flags",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/exec/src/cli.rs",
+      "type": "repo",
+      "quote": "--json (alias --experimental-json)"
+    },
+    {
+      "title": "agents_md.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/agents_md.rs",
+      "type": "repo",
+      "quote": "Preferred local override for AGENTS.md instructions."
+    },
+    {
+      "title": "config_toml.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/config/src/config_toml.rs",
+      "type": "repo",
+      "quote": "Maximum total bytes of project instruction content across all selected environments."
+    },
+    {
+      "title": "LICENSE",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/LICENSE",
+      "type": "repo",
+      "quote": "Apache License Version 2.0, January 2004"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

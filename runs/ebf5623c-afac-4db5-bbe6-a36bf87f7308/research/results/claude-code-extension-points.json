@@ -1,0 +1,151 @@
+{
+  "summary": "Claude Code can enforce a size budget with PreToolUse command hooks. They see the proposed input of Write, Edit and Bash before it runs, can refuse or rewrite it, keep a deny in every permission mode, and fire inside subagents. Bash arrives only as a command string, so an inline document is visible as text (my inference from the input schema), but files written by scripts or other programs can be caught only by diffing the tree yourself afterwards. Hooks fail open by default, --bare runs none of them, the 8-block Stop cap resets on every tool call, and newer 'mods' can bypass a PreToolUse block in some setups.",
+  "key_findings": [
+    "VERSION: the docs were read on 2026-12-24 and the newest changelog entries seen were 2.1.355 to 2.1.358.",
+    "EVENTS: the reference lists SessionStart, Setup, UserPromptSubmit, UserPromptExpansion, PreSkillShellCommand, PreToolUse, PermissionRequest, PermissionDenied, PostToolUse, PostToolUseFailure, PostToolBatch, Notification, MessageDisplay, SubagentStart, SubagentStop, TaskCreated, TaskCompleted, Stop, StopFailure, Interrupt, TeammateIdle, InstructionsLoaded, ConfigChange, CwdChanged, DirectoryAdded, FileChanged, WorktreeCreate, WorktreeRemove, PreCompact, PostCompact, PreModelSwitch, PostModelSwitch, Elicitation, ElicitationResult and SessionEnd.",
+    "COMMON INPUT: session_id, prompt_id, transcript_path, cwd, scratchpad_dir, permission_mode, effort, model, context_window and hook_event_name, plus agent_id and agent_type inside subagents. Not every field is on every event (the docs' examples omit several).",
+    "CONTEXT: additionalContext is accepted on SessionStart, SubagentStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStop and PostModelSwitch. It is inserted as a system reminder. Stdout and additionalContext are capped at 10,000 characters.",
+    "SessionStart: cannot block. Input includes source (startup, resume, clear, compact, fork). It can return additionalContext, initialUserMessage (non-interactive, SDK, VS Code, cloud), sessionTitle, watchPaths and reloadSkills.",
+    "UserPromptSubmit: receives prompt. It can block (decision 'block' or exit 2) or add context, but cannot replace the prompt. Default timeout is 30 s, and a timeout discards its context while the prompt still goes through. It also fires on turns Claude Code starts itself: scheduled or /loop tasks, a background subagent reporting back, and messages from other sessions.",
+    "PreToolUse: receives tool_name, tool_input and tool_use_id. permissionDecision is allow, deny, ask or defer (deny > defer > ask > allow). The deny reason is shown to Claude. updatedInput replaces the whole tool input, and rewrites from several hooks are not merged. defer is only for -p.",
+    "TOOL INPUTS: Bash has command, description, timeout, run_in_background. Write has file_path, content. Edit has file_path, old_string, new_string, replace_all. file_path is absolute. The PowerShell tool carries tool_input.command, and the docs say to match Bash|PowerShell. Monitor also runs shell commands.",
+    "BASH WRITES: PreToolUse can refuse any Bash call by inspecting tool_input.command. A heredoc body should therefore be in that string [uncertain: inferred from the schema; no doc sentence about heredocs was found and nothing was run]. Claude Code offers no parsed list of files or content before execution.",
+    "The `if` filter is best-effort: when Claude Code cannot split a command into subcommands, the hook runs without applying the pattern. Permission deny rules on Bash also miss indirect writers, such as a Python or Node script that opens files itself.",
+    "PostToolUse: cannot block or undo. decision 'block' adds a reason beside the result, and updatedToolOutput changes only what Claude sees. Bash tool_response has stdout, stderr, interrupted, isImage.",
+    "bashEditDiff (2.1.269+, public beta): after a Bash command it can list changed files (at most 200) with diffs for up to 5, in Git repositories only. Ignored files and submodules are not listed. It is recorded in every mode only if bashEditDiffEnabled or CLAUDE_CODE_BASH_EDIT_DIFF=1 is set, otherwise only in auto and bypassPermissions when Claude is directed to edit through Bash. Background commands carry no diff. The docs say: 'Use the list to find what to review, not to enforce a policy.'",
+    "BASH-FIRST EDITING: the official hooks page confirms that Claude Code sometimes directs Claude to edit files through Bash, tied to auto and bypassPermissions modes. Community reports that this makes Edit|Write-only hooks miss most edits, and that there is no documented off switch, are [uncertain]. GitHub issue pages returned 403, and I found no such switch in the parts of the env-var page I read.",
+    "PostToolBatch: gets tool_calls for the whole parallel batch. It can add context. decision 'block' or continue:false stops the agentic loop before the next model call.",
+    "Stop: receives stop_hook_active, last_assistant_message, background_tasks, session_crons. decision 'block' plus reason, or additionalContext, keeps Claude working. It does not run on user interrupt (Interrupt fires) or API error (StopFailure fires).",
+    "STOP CAP: after 8 consecutive continuations Claude Code overrides the block and ends the turn. The count resets every time Claude calls a tool. CLAUDE_CODE_STOP_HOOK_BLOCK_CAP changes it, and 0 disables it.",
+    "SubagentStop: can block. Receives stop_hook_active, agent_id, agent_type, agent_transcript_path, last_assistant_message. 2.1.353 fixed it being unable to block a subagent that reports through SubagentHandback. 2.1.354 reverted letting it block structured output, and points to a PreToolUse hook on StructuredOutput instead.",
+    "SessionEnd: no decision control and JSON output is discarded. Receives reason (clear, resume, logout, prompt_input_exit, other). Shared 1.5 s budget, raisable to 60 s by per-hook timeout in settings files or by CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS. Timeouts on plugin hooks do not raise the budget.",
+    "FileChanged: fires after the change, cannot block, and watches literal filenames, so it is not a general write detector.",
+    "TIMEOUTS AND FAILURE: command, http and mcp_tool hooks default to 600 s (30 s on UserPromptSubmit). A timeout or a non-0, non-2 exit does not block a PreToolUse call unless onFailure:'block' is set (2.1.295+). onFailure has no effect on Stop, SubagentStop, TaskCompleted, TeammateIdle or async hooks. Matching hooks run in parallel.",
+    "PERMISSION MODES: a PreToolUse deny holds in every mode, including bypassPermissions, and exit 2 stops the call before permission rules are evaluated. A hook allow cannot override deny or ask rules.",
+    "PRINT MODE: claude -p runs settings-file hooks, even in a folder never trusted. --bare runs no hooks, including those passed with --settings or in a --plugin-dir plugin, and is announced as a future default for -p. Async hooks still running at teardown are killed. On SIGTERM only SessionEnd hooks run. Since 2.1.302, -p starts in Manual mode when nothing sets a mode.",
+    "SUBAGENTS: PreToolUse and PostToolUse hooks from settings files, managed policy and plugins fire for subagent tool calls. Project subagent frontmatter hooks need workspace trust, which -p does not grant.",
+    "PLUGINS: hooks go in hooks/hooks.json or the manifest hooks key and register when the plugin loads. Hook processes get CLAUDE_PLUGIN_ROOT, CLAUDE_PLUGIN_DATA and CLAUDE_PROJECT_DIR. Plugin agent files ignore hooks, mcpServers and permissionMode. If two enabled plugins share a name, only one set of hooks registers.",
+    "OFF SWITCHES: disableAllHooks can be set in any settings file (managed hooks survive non-managed settings), and allowManagedHooksOnly drops user, project and local hooks. A non-managed budget is therefore not tamper-proof.",
+    "MODS (newer extension point, terminal 2.1.287+): in-process JavaScript or TypeScript plugin handlers that also run in -p. tool.call can deny or rewrite, prompt.submit can rewrite, prompt.section can change the system prompt, and turn.step exposes per-request token usage. A failing or timed-out mod hook is skipped unless it has a .catch handler. Own execution limit is 40 s (2.1.339+).",
+    "MODS CAN BYPASS: a non-managed mod that answers tool.call without calling next keeps non-managed PreToolUse hooks from running. Without the built-in guard (no managed settings and no Team or Enterprise login), a mod's tool.check can also approve a call a PreToolUse hook blocked.",
+    "ISSUE REPORTS: search results showed anthropics/claude-code issues saying PreToolUse blocks were not enforced for subagents, -p or Windows on some versions (for example #40580, #40506, #69260, #86655) [uncertain: pages returned 403, so status, versions and fixes are unverified]."
+  ],
+  "recommendations": [
+    "Use command hooks only for the verdict. Do not use type 'prompt' or 'agent' hooks, which call a model and would break the deterministic, provider-independent requirement.",
+    "Match PreToolUse on Write|Edit|NotebookEdit|Bash|PowerShell|Monitor, and decide separately what to do with MCP tools that write (mcp__ names). Do not rely on `if` filters. NotebookEdit's input fields were not in what I read, so check them before specifying its counting.",
+    "For Write and Edit, count before execution: read the current file and apply the proposed change in memory, honouring replace_all. This prevents over-budget code from reaching disk. The model has still spent output tokens on the refused call, so the spec should not count a refusal as a full output saving.",
+    "The cheapest prevention point is before generation: put the budget and the request for an estimate in UserPromptSubmit and SessionStart additionalContext, kept well under 10,000 characters. Then have PreToolUse refuse the first code write until an estimate is recorded. No hook can force the model to state an estimate any other way.",
+    "For Bash, specify two layers. Before: parse the command for heredocs, redirects, tee and in-place editors, count what is literally visible, and optionally refuse code-file writes with a message to use Write or Edit. After: take your own baseline and diff the tree in PostToolUse, then again at Stop. Do not build enforcement on bashEditDiff.",
+    "State what stays unseen: script- or generator-written content before it runs, writes outside the repository or to ignored paths, submodules, background processes that finish after Stop, edits by the user or other processes that may be misattributed, and mod or MCP writes not matched. Code Mode and Workflow paths were not verified here.",
+    "Set onFailure:'block' on the PreToolUse enforcer and keep it fast, with a short explicit timeout. Return deny as JSON or exit 2, never exit 1. Test the fail-closed path.",
+    "Give the Stop check its own persisted attempt counter and a defined outcome when it is exhausted, such as reporting the overage to the user. The built-in 8-block cap resets on each tool call and will not stop a rewrite loop. Use stop_hook_active as well.",
+    "Do not reset the budget on every UserPromptSubmit, because it also fires on /loop, background-subagent and cross-session turns. Key state by session_id (and agent_id for subagents) and store it in CLAUDE_PLUGIN_DATA. Treat parallel tool calls as concurrent updates to that state.",
+    "Share one budget across the parent and its subagents, check at SubagentStop too, and do not put enforcement in subagent frontmatter.",
+    "Require Claude Code 2.1.353 or later (covers onFailure and the SubagentHandback fix), and have SessionStart warn on older versions.",
+    "For the measurement and first test with -p: never use --bare, pin the permission mode and allowed tools, record the CLI version, and confirm from a hook log that the enforcer fired in every arm. Test auto and bypassPermissions separately because of Bash-first editing. Do not depend on SessionEnd for long work or for the only copy of results.",
+    "Ship as a plugin with hooks/hooks.json and a unique name. In the 'can get around' section list disableAllHooks, --bare, --safe-mode, disabling the plugin, mods, allowManagedHooksOnly and editing the hook or its state files through Bash. Name managed settings as the only strong deployment.",
+    "Keep mods optional. Settings hooks are enough for enforcement. A mod could later supply per-request token usage or system-prompt placement, but it is Claude Code-specific and version-sensitive."
+  ],
+  "as_of": "2026-12-24 (Claude Code docs as read that day; newest changelog entries seen 2.1.355 to 2.1.358)",
+  "sources": [
+    {
+      "title": "Hooks reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Claude Code applies an 8-consecutive-continuation cap ... The count of consecutive continuations resets each time Claude calls a tool."
+    },
+    {
+      "title": "Automate actions with hooks (guide, incl. limitations) - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/hooks-guide",
+      "type": "official-docs",
+      "quote": "a hook that returns `permissionDecision: \"deny\"` blocks the tool even in `bypassPermissions` mode or with `--dangerously-skip-permissions`."
+    },
+    {
+      "title": "Run Claude Code programmatically (print mode) - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "Hooks still don't run in bare mode when you pass them with `--settings`, or in the `hooks/hooks.json` or `hooks` manifest key of a plugin you load with a flag."
+    },
+    {
+      "title": "Configure permissions - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/permissions",
+      "type": "official-docs",
+      "quote": "A hook that exits with code 2 stops the tool call before permission rules are evaluated"
+    },
+    {
+      "title": "Docs search: hooks inside subagents (sub-agents and PreToolUse excerpts)",
+      "url": "https://code.claude.com/docs/.well-known/search?q=PreToolUse+hooks+fire+for+tool+calls+inside+subagents",
+      "type": "official-docs",
+      "quote": "Hooks on tool events from settings files, managed policy settings, and plugins all apply inside subagents."
+    },
+    {
+      "title": "Docs search: what Read and Edit rules cover",
+      "url": "https://code.claude.com/docs/.well-known/search?q=Claude+edits+files+through+Bash+sed+heredoc+instead+of+Edit+tool+auto+mode",
+      "type": "official-docs",
+      "quote": "A subprocess that reads or writes files indirectly, like a Python or Node script that opens files itself"
+    },
+    {
+      "title": "Docs search: which turns fire UserPromptSubmit",
+      "url": "https://code.claude.com/docs/.well-known/search?q=UserPromptSubmit+also+fires+on+turns+Claude+Code+starts+on+its+own",
+      "type": "official-docs",
+      "quote": "`UserPromptSubmit` hooks don't fire only on prompts you type."
+    },
+    {
+      "title": "Tools reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "Match `Bash|PowerShell` in hooks that inspect shell commands"
+    },
+    {
+      "title": "Add components to a plugin - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugins/components",
+      "type": "official-docs",
+      "quote": "Ignored fields: `permissionMode`, `hooks`, `mcpServers`, and `initialPrompt`."
+    },
+    {
+      "title": "Plugin manifest reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugins/manifest-reference",
+      "type": "official-docs",
+      "quote": "A hooks file wraps the event map in a top-level `\"hooks\"` key"
+    },
+    {
+      "title": "Mods overview - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugins/mods/overview",
+      "type": "official-docs",
+      "quote": "A mod can approve many tool calls that your `deny` or `ask` rules or your `PreToolUse` hooks would stop, unless the built-in guard prevents it."
+    },
+    {
+      "title": "React to events with a mod - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugins/mods/events",
+      "type": "official-docs",
+      "quote": "A mod that answers `tool.call` without calling `next` keeps them from running"
+    },
+    {
+      "title": "Mods reference (limits) - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugins/mods/reference",
+      "type": "official-docs",
+      "quote": "40 seconds on v2.1.339 or later, 10 seconds on earlier versions."
+    },
+    {
+      "title": "Settings reference (index rows) - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/settings-reference",
+      "type": "official-docs",
+      "quote": "Run only the hooks your organization deploys"
+    },
+    {
+      "title": "Environment variables - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Set to `0` to disable the cap."
+    },
+    {
+      "title": "Claude Code CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Fixed `SubagentStop` hooks being unable to block a subagent that reports through `SubagentHandback`"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

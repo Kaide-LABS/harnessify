@@ -1,0 +1,115 @@
+{
+  "summary": "The pages I could open do not show that writing fewer lines by itself lowers defects, review effort or comprehension time, so the spec should promise none of these. Agent cost is driven by accumulated input, and Anthropic documents that accuracy and recall degrade as context grows, but neither gives a figure for what less code saves later. Measure that saving with paired follow-up tasks: run the same second task in fresh sessions on the code left by the limited and unlimited arms, then compare priced token usage and pass rates. The proxy refused arXiv and several other hosts, so the evidence on code size is thin and the most relevant recent studies remain unread [uncertain].",
+  "key_findings": [
+    "Agent cost (Microsoft Research publication page, April 2026; eight models on SWE-bench Verified): input tokens drive overall cost, runs on the same task differ by up to 30x in total tokens, and higher token usage does not translate into higher accuracy. This is about tokens consumed, not repository code size.",
+    "Context and accuracy: Claude's context-window documentation says that as token count grows, accuracy and recall degrade. Anthropic's 2025-09-29 engineering article calls this a gradient rather than a hard cliff. Neither page, as read, gives a per-token effect size usable for a saving estimate.",
+    "Multi-turn work (Microsoft Research, May 2025, listed as ICLR 2026): models that take a wrong turn in a conversation do not recover. This concerns conversation structure, not code size.",
+    "Defects and complexity (Microsoft Research, 'Mining Metrics to Predict Component Failures', older than the research range): failure-prone entities correlate with code complexity measures across five Microsoft systems, but no single metric set predicts across all projects. The page summary does not isolate lines of code.",
+    "Defects and churn (Nagappan and Ball, ICSE 2005, older than the range): absolute churn measures were poor predictors of defect density, while relative measures were highly predictive (Windows Server 2003). This does not support 'fewer lines written means fewer defects'.",
+    "Review (Bosu, Greiler and Bird, MSR 2015, older than the range): the more files in a change, the lower the proportion of review comments useful to its author. It measures files and usefulness, not lines or review time.",
+    "Comprehension time against code size: I opened no source that measures it. A search summary of Chin and Holmes (ICPC 2026) says method length in lines correlates heavily with earlier comprehension metrics and may confound them [uncertain].",
+    "Unopened leads from search summaries, to read before citing [uncertain]: arXiv 2605.20049 (cleaner code, same pass rate, about 7 to 8% fewer agent tokens over 660 trials; cleanliness, not size); arXiv 2606.21804 (two-step follow-up chains for agent-written code); SlopCodeBench, arXiv 2603.24755 (iterative follow-up checkpoints; its repository returned 403, so its licence is unverified); arXiv 2610.21914 (code health and agent review token cost).",
+    "Measurement fields (Claude Code docs, read 2026-12-24): `total_cost_usd` is a client-side estimate. `usage` excludes subagents while `modelUsage` includes them. Per-step `output_tokens` is a placeholder. A resumed session's totals include earlier spend.",
+    "`claude -p` loads project hooks and CLAUDE.md unless `--bare` is passed, and `--bare` disables hooks (Claude Code headless docs, read 2026-12-24). A limited arm run with `--bare` would therefore run without the limit.",
+    "API usage splits input into `input_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens`; total input is their sum (prompt-caching docs, read 2026-12-24).",
+    "Evaluation method: Anthropic recommends paired differences, standard errors with confidence intervals, clustering when items share a source, and power analysis. Its 2026-02-05 article reports that resource configuration alone moved Terminal-Bench 2.0 scores by 6 points and advises running at multiple times and days."
+  ],
+  "recommendations": [
+    "State that fewer defects, faster review and faster comprehension are not established for this design. Treat any later-session saving as unmeasured until the follow-up test runs.",
+    "Follow-up method: from one start commit, run task 1 in the no-limit and limit arms, plus the one-sentence arm. Require the same hidden acceptance tests to pass, and freeze each resulting tree. Then run an identical task 2, which must read or change what task 1 wrote, in a fresh session with no resume and the limit off in every arm.",
+    "Choose task 2 and its hidden tests before seeing any task 1 output. Use several tasks, including at least one extension and one bug fix, keeping model, version, settings and machine fixed. Interleave the arms in time.",
+    "Record per run: model ID and agent version, input, cache write, cache read and output tokens from `modelUsage`, `total_cost_usd`, turns, files and lines read, pass or fail, and task 1's counted lines.",
+    "Price each run from tokens: (8 x cache_write + 0.20 x cache_read + 20 x output) / 1,000,000 dollars, using the EVIDENCE.md prices. Those three prices do not cover uncached `input_tokens`, so record it and state how it is priced.",
+    "Later-session saving = 1 - (total task-2 cost in the limit arm / total task-2 cost in the comparison arm), over matched pairs. Report the confidence interval clustered by task, and the pass rate of every arm. Also report the result with failed runs included, so that dropping failures cannot create a saving.",
+    "Size the test from pilot variance: pairs needed is about (2.8 x SD of paired relative differences / effect)^2 for 80% power at two-sided 5%. With a guessed SD of 30%, a 5% effect needs about 282 pairs and a 15% effect about 31. These are estimates, not measurements, and ignore task clustering, which raises the count.",
+    "If the cheap first test cannot afford that many pairs, report the later-session number as an observation with its interval. Do not make it the pass mark.",
+    "Keep the counting and the verdict free of model calls. Token usage belongs only in the offline benchmark that evaluates the feature.",
+    "Do not cite the [uncertain] leads in SPEC.md until someone has opened them. The same applies to common review-size thresholds such as 200 to 400 lines, which I saw only in search summaries [uncertain]."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "How Do AI Agents Spend Your Money? Analyzing and Predicting Token Consumption in Agentic Coding Tasks (Microsoft Research)",
+      "url": "https://www.microsoft.com/en-us/research/publication/how-do-ai-agents-spend-your-money-analyzing-and-predicting-token-consumption-in-agentic-coding-tasks/",
+      "type": "paper",
+      "quote": "higher token usage does not translate into higher accuracy"
+    },
+    {
+      "title": "Context windows (Claude API docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/context-windows",
+      "type": "official-docs",
+      "quote": "As token count grows, accuracy and recall degrade, a phenomenon known as context rot."
+    },
+    {
+      "title": "Effective context engineering for AI agents (Anthropic, 2025-09-29)",
+      "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents",
+      "type": "article",
+      "quote": "a performance gradient rather than a hard cliff"
+    },
+    {
+      "title": "LLMs Get Lost In Multi-Turn Conversation (Microsoft Research)",
+      "url": "https://www.microsoft.com/en-us/research/publication/llms-get-lost-in-multi-turn-conversation/",
+      "type": "paper",
+      "quote": "when LLMs take a wrong turn in a conversation, they get lost and do not recover."
+    },
+    {
+      "title": "Mining Metrics to Predict Component Failures (Microsoft Research)",
+      "url": "https://www.microsoft.com/en-us/research/publication/mining-metrics-to-predict-component-failures/",
+      "type": "paper",
+      "quote": "failure-prone software entities are statistically correlated with code complexity measures"
+    },
+    {
+      "title": "Use of Relative Code Churn Measures to Predict System Defect Density (Microsoft Research)",
+      "url": "https://www.microsoft.com/en-us/research/publication/use-of-relative-code-churn-measures-to-predict-system-defect-density/",
+      "type": "paper",
+      "quote": "highly predictive of defect density"
+    },
+    {
+      "title": "Characteristics of Useful Code Reviews: An Empirical Study at Microsoft",
+      "url": "https://www.microsoft.com/en-us/research/publication/characteristics-of-useful-code-reviews-an-empirical-study-at-microsoft/",
+      "type": "paper",
+      "quote": "the more files that are in a change, the lower the proportion of comments"
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "With `--output-format json`, the response payload includes `total_cost_usd` and a per-model cost breakdown"
+    },
+    {
+      "title": "Track cost and usage (Claude Agent SDK)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Prompt caching (Claude API docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "total_input_[redacted:a credential assignment] + cache_creation_input_tokens + input_tokens"
+    },
+    {
+      "title": "A statistical approach to model evaluations (Anthropic)",
+      "url": "https://www.anthropic.com/research/statistical-approach-to-model-evals",
+      "type": "article",
+      "quote": "Treat eval scores as estimates of an underlying average across a \"question universe.\""
+    },
+    {
+      "title": "Quantifying infrastructure noise in agentic coding evals (Anthropic, 2026-02-05)",
+      "url": "https://www.anthropic.com/engineering/infrastructure-noise",
+      "type": "article",
+      "quote": "A few-point lead might signal a real capability gap—or it might just be a bigger VM."
+    },
+    {
+      "title": "Demystifying evals for AI agents (Anthropic, 2026-01-09)",
+      "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",
+      "type": "article",
+      "quote": "Because model outputs vary between runs, we run multiple trials to produce more consistent results."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

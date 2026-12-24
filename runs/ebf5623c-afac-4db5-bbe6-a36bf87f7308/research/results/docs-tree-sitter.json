@@ -1,0 +1,248 @@
+{
+  "summary": "tree-sitter (MIT) is at core/CLI/web-tree-sitter 0.27.3 (2026-12-14); it parses code locally, with no model or provider tokenizer, so it suits a deterministic counter that counts syntax tokens instead of lines or characters. For a JavaScript/TypeScript host, use web-tree-sitter with pinned .wasm grammars, and for a Python host use the `tree-sitter` package 0.27.0 (Python 3.11 or newer); Harnessify's implementation language was not given to me. The main risks are runtime/grammar version mismatch, files that parse with errors, and grammar details (strings, separators, docstrings) that the counting rule must handle explicitly. The tree-sitter.github.io pages I tried would not load, so the documentation was read from its source in the official repository.",
+  "key_findings": [
+    "The Rust crate `tree-sitter` 0.27.3 was published 2026-12-14; 0.27.2 was published 2026-11-07. `tree-sitter-cli` on npm is also 0.27.3 (MIT).",
+    "`web-tree-sitter` latest is 0.27.3 (published 2026-12-14; 0.27.0 on 2026-08-30; 0.26.0 on 2025-09-19). It is MIT, has `type: module`, ships ESM and CJS builds, and exports `web-tree-sitter.wasm`.",
+    "The PyPI package `tree-sitter` is 0.27.0 (page dated 2026-11-23), requires Python 3.11 or newer, ships pre-compiled wheels and has no library dependencies. Grammars are separate packages.",
+    "The native Node binding `tree-sitter` on npm is 0.25.1, depends on `node-addon-api` and `node-gyp-build`, and lags the core.",
+    "Core 0.27.3 sets TREE_SITTER_LANGUAGE_VERSION = 15 and TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION = 13. The web binding README gives web-tree-sitter 0.24.x as ABI 13-14 and 0.25.0 and later as ABI 13-15.",
+    "Grammar ABI values read from parser.c: tree-sitter-python v0.25.0 = 15, tree-sitter-javascript v0.25.0 = 15, tree-sitter-typescript v0.23.2 (typescript) = 14. All fall within 13-15.",
+    "The package.json files of all three grammars list `*.wasm` in `files`. The npm metadata shows MIT for all three. I could not list the published tarball contents.",
+    "`setLanguage` throws \"Incompatible language version ${version}. Compatibility range ${MIN_COMPATIBLE_VERSION} through ${LANGUAGE_VERSION}.\" when the grammar ABI is out of range.",
+    "web-tree-sitter `parse(callback | string, oldTree?, options?)` returns `Tree | null`. `options.progressCallback` can cancel a parse by returning true.",
+    "Nodes expose isNamed, isExtra, isError, isMissing and hasError. The C API describes extra nodes as things like comments, and missing nodes as inserted by the parser to recover from syntax errors.",
+    "In the Python grammar, `comment` and `line_continuation` are both extra nodes. `_newline`, `_indent` and `_dedent` are underscore-prefixed external tokens, and the grammar documentation says underscore rules are hidden from the tree. Line layout therefore does not appear as countable tokens (inference from these two sources).",
+    "The Python `string` rule is `string_start`, then any number of `interpolation` or `string_content`, then `string_end`. A single literal is several nodes, and interpolations contain real code. A docstring is a string, not a comment."
+  ],
+  "recommendations": [
+    "Pin the runtime and each grammar to exact versions and upgrade them together. For JS/TS hosts: web-tree-sitter 0.27.3, tree-sitter-python 0.25.0, tree-sitter-javascript 0.25.0, tree-sitter-typescript 0.23.2 (separate TypeScript and TSX grammars [uncertain]). Vendor the .wasm files with recorded hashes, so that no grammar is built or downloaded at check time.",
+    "Add a yes/no test that loads every shipped grammar, checks its `abiVersion` is in range, parses a fixture and matches a golden token count. Re-run it on every version bump.",
+    "Count leaf tokens from a `TreeCursor` walk, not lines or characters. One identifier is one leaf, so shortening names does not change the count, and newlines and indentation are not leaves. This is a design inference, so prove it with tests on joined-line and renamed fixtures.",
+    "Exclude `comment` and `line_continuation` by node type, per language. Do not exclude by `isExtra` alone without checking what each grammar marks as extra.",
+    "Exclude `;` from the count, so that joining Python or JS statements neither raises nor lowers it. Decide separately about optional braces, parentheses and trailing commas, because dropping optional JS braces would otherwise lower the count. The exclusion list is a design guess.",
+    "Treat each string, template or regex literal as one token, plus the tokens inside any interpolation. Do not sum its child leaves, since some literal text may not be covered by any leaf [uncertain]. List code hidden inside literals (eval strings, inline documents, encoded data) as a bypass, or add a separate size cap on literals.",
+    "State how Python docstrings count. The parser reports them as strings, so comment exclusion will not catch them.",
+    "Parse the whole file before and after a change and compare the counts, instead of parsing an edit fragment on its own.",
+    "Define behaviour in advance for `rootNode.hasError`, a `null` parse result, an ABI load failure and an unsupported extension. Use one fixed fallback, for example a documented non-tree-sitter counter with a visible \"approximate\" flag, so that broken or exotic code is never counted as zero.",
+    "Set a parse deadline through `progressCallback`, and call `delete()` on trees, cursors and parsers in long-running processes.",
+    "Count shell-written code by extracting the written content and running it through the same counter. A tree-sitter Bash grammar may help find inline documents, but I did not open it [uncertain].",
+    "Do not use the native Node `tree-sitter` binding for this. It is at 0.25.1, needs a native module, and the TypeScript grammar's optional peer range (^0.21.0) does not match it.",
+    "Calibrate budgets and shares with this same counter. A syntax-token count is a different unit from the model output tokens used for pricing, so report the two separately."
+  ],
+  "as_of": "2026-12-24 (core and web-tree-sitter 0.27.3, released 2026-12-14)",
+  "sources": [
+    {
+      "title": "Tree-sitter docs source: Getting Started (using parsers)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/using-parsers/1-getting-started.md",
+      "type": "official-docs",
+      "quote": "A `TSLanguage` is an opaque object that defines how to parse a particular programming language."
+    },
+    {
+      "title": "Tree-sitter docs source: Basic Parsing",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/using-parsers/2-basic-parsing.md",
+      "type": "official-docs",
+      "quote": "a distinction between _named_ and _anonymous_ nodes"
+    },
+    {
+      "title": "Tree-sitter docs source: Writing the Grammar",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/creating-parsers/3-writing-the-grammar.md",
+      "type": "official-docs",
+      "quote": "Starting a rule's name with an underscore causes the rule to be _hidden_ in the syntax tree."
+    },
+    {
+      "title": "Tree-sitter docs source: CLI build",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/cli/build.md",
+      "type": "official-docs",
+      "quote": "looks for the Wasi SDK indicated by the TREE_SITTER_WASI_SDK_PATH environment variable"
+    },
+    {
+      "title": "Tree-sitter docs source: creating parsers, Getting Started",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/docs/src/creating-parsers/1-getting-started.md",
+      "type": "official-docs",
+      "quote": "cargo install tree-sitter-cli --locked"
+    },
+    {
+      "title": "web-tree-sitter README (v0.27.3)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/lib/binding_web/README.md",
+      "type": "official-docs",
+      "quote": "Some prebuilt `.wasm` files use an older dynamic-linking format that newer versions of `web-tree-sitter` cannot load, even if their parser ABI is supported."
+    },
+    {
+      "title": "tree_sitter/api.h (v0.27.3)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/lib/include/tree_sitter/api.h",
+      "type": "repo",
+      "quote": "The earliest ABI version that is supported by the current version of the library."
+    },
+    {
+      "title": "web-tree-sitter parser.ts (v0.27.3)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/lib/binding_web/src/parser.ts",
+      "type": "repo",
+      "quote": "if (version < MIN_COMPATIBLE_VERSION || LANGUAGE_VERSION < version) {"
+    },
+    {
+      "title": "web-tree-sitter node.ts (v0.27.3)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/lib/binding_web/src/node.ts",
+      "type": "repo",
+      "quote": "Check if this node represents a syntax error or contains any syntax errors anywhere within it."
+    },
+    {
+      "title": "web-tree-sitter tree.ts (v0.27.3)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/lib/binding_web/src/tree.ts",
+      "type": "repo",
+      "quote": "Delete the syntax tree, freeing its resources."
+    },
+    {
+      "title": "web-tree-sitter tree_cursor.ts (v0.27.3)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/lib/binding_web/src/tree_cursor.ts",
+      "type": "repo",
+      "quote": "Move this cursor to the first child of its current node."
+    },
+    {
+      "title": "web-tree-sitter package.json (v0.27.3)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/lib/binding_web/package.json",
+      "type": "repo",
+      "quote": "\"type\": \"module\""
+    },
+    {
+      "title": "tree-sitter LICENSE (v0.27.3)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, copyright (c) 2018 Max Brunsfeld"
+    },
+    {
+      "title": "crates.io API: tree-sitter",
+      "url": "https://crates.io/api/v1/crates/tree-sitter",
+      "type": "other",
+      "quote": "0.27.3, published 2026-12-14T00:42:46Z"
+    },
+    {
+      "title": "npm registry: web-tree-sitter (all versions, publish times)",
+      "url": "https://registry.npmjs.org/web-tree-sitter",
+      "type": "other",
+      "quote": "0.27.3: 2026-12-14T00:48:14.977Z"
+    },
+    {
+      "title": "npm registry: tree-sitter (Node binding)",
+      "url": "https://registry.npmjs.org/tree-sitter/latest",
+      "type": "other",
+      "quote": "version 0.25.1"
+    },
+    {
+      "title": "npm registry: tree-sitter-cli",
+      "url": "https://registry.npmjs.org/tree-sitter-cli/latest",
+      "type": "other",
+      "quote": "version 0.27.3, license MIT"
+    },
+    {
+      "title": "PyPI: tree-sitter (py-tree-sitter)",
+      "url": "https://pypi.org/project/tree-sitter/",
+      "type": "official-docs",
+      "quote": "The package has no library dependencies and provides pre-compiled wheels for all major platforms."
+    },
+    {
+      "title": "node-tree-sitter README",
+      "url": "https://raw.githubusercontent.com/tree-sitter/node-tree-sitter/master/README.md",
+      "type": "official-docs",
+      "quote": "npm install tree-sitter"
+    },
+    {
+      "title": "tree-sitter-python grammar.js (v0.25.0)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/v0.25.0/grammar.js",
+      "type": "repo",
+      "quote": "externals: $ => [ $._newline, $._indent, $._dedent, $.string_start,"
+    },
+    {
+      "title": "tree-sitter-python node-types.json (v0.25.0)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/v0.25.0/src/node-types.json",
+      "type": "repo",
+      "quote": "{\"type\": \"comment\", \"named\": true, \"extra\": true}"
+    },
+    {
+      "title": "tree-sitter-python parser.c (v0.25.0)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/v0.25.0/src/parser.c",
+      "type": "repo",
+      "quote": "#define LANGUAGE_VERSION 15"
+    },
+    {
+      "title": "tree-sitter-javascript parser.c (v0.25.0)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-javascript/v0.25.0/src/parser.c",
+      "type": "repo",
+      "quote": "#define LANGUAGE_VERSION 15"
+    },
+    {
+      "title": "tree-sitter-typescript parser.c (v0.23.2)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-typescript/v0.23.2/typescript/src/parser.c",
+      "type": "repo",
+      "quote": "#define LANGUAGE_VERSION 14"
+    },
+    {
+      "title": "tree-sitter-python package.json (v0.25.0)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/v0.25.0/package.json",
+      "type": "repo",
+      "quote": "\"*.wasm\""
+    },
+    {
+      "title": "tree-sitter-javascript package.json (v0.25.0)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-javascript/v0.25.0/package.json",
+      "type": "repo",
+      "quote": "\"*.wasm\""
+    },
+    {
+      "title": "tree-sitter-typescript package.json (v0.23.2)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-typescript/v0.23.2/package.json",
+      "type": "repo",
+      "quote": "\"*.wasm\""
+    },
+    {
+      "title": "npm registry: tree-sitter-python",
+      "url": "https://registry.npmjs.org/tree-sitter-python/latest",
+      "type": "other",
+      "quote": "version 0.25.0, license MIT"
+    },
+    {
+      "title": "npm registry: tree-sitter-javascript",
+      "url": "https://registry.npmjs.org/tree-sitter-javascript/latest",
+      "type": "other",
+      "quote": "version 0.25.0, license MIT"
+    },
+    {
+      "title": "npm registry: tree-sitter-typescript",
+      "url": "https://registry.npmjs.org/tree-sitter-typescript/latest",
+      "type": "other",
+      "quote": "version 0.23.2, peerDependencies tree-sitter ^0.21.0 (optional)"
+    }
+  ],
+  "current_version": "Core, CLI and web-tree-sitter 0.27.3 (2026-12-14); Python binding 0.27.0 (2026-11-23); native Node binding 0.25.1; grammars: python 0.25.0, javascript 0.25.0, typescript 0.23.2",
+  "api_surface": [
+    "JS install: `npm install web-tree-sitter` plus grammar packages (`tree-sitter-javascript`, `tree-sitter-typescript`, `tree-sitter-python`)",
+    "JS import: `import { Parser, Language } from 'web-tree-sitter'` or `const { Parser, Language } = require('web-tree-sitter')`",
+    "`await Parser.init()` (must run before creating a Parser)",
+    "`const lang = await Language.load('/path/to/tree-sitter-javascript.wasm')`",
+    "`const parser = new Parser(); parser.setLanguage(lang)` (throws on ABI mismatch)",
+    "`parser.parse(source, oldTree?, { progressCallback })` returns `Tree | null`",
+    "`tree.rootNode`, `tree.walk()`, `tree.delete()`",
+    "TreeCursor: `gotoFirstChild()`, `gotoNextSibling()`, `gotoParent()`, `nodeType`, `nodeIsNamed`, `nodeIsMissing`, `currentNode`, `delete()`",
+    "Node: `type`, `childCount`, `isNamed`, `isExtra`, `isError`, `isMissing`, `hasError`, `startIndex`, `endIndex`, `startPosition` (rows and columns are zero-based)",
+    "Python alternative: `pip install tree-sitter tree-sitter-python`; `Language(tree_sitter_python.language())`; `Parser(language)`; `parser.parse(bytes)`; `tree.walk()` with `goto_first_child()`, `goto_next_sibling()`, `goto_parent()`",
+    "Build only if a .wasm must be rebuilt: `npx tree-sitter build --wasm node_modules/tree-sitter-javascript`"
+  ],
+  "pitfalls": [
+    "ABI mismatch: web-tree-sitter 0.24.x accepts only ABI 13-14, so the ABI 15 Python 0.25.0 and JavaScript 0.25.0 grammars will not load on it.",
+    "Older prebuilt .wasm files may use a dynamic-linking format that newer web-tree-sitter cannot load, even with a supported ABI. Third-party wasm bundles are a particular risk [uncertain].",
+    "The runtime file is `web-tree-sitter.wasm` in 0.27.3. Code or bundler settings that load the older name `tree-sitter.wasm` will break (rename in 0.26) [uncertain].",
+    "The Python binding 0.26.0 reportedly removed `Language.query`, `Language.version` (use `abi_version`), `Parser.timeout_micros` and `QueryCursor.timeout_micros` (use progress callbacks). I saw this only in a search summary, not in release notes I opened [uncertain].",
+    "The upstream GitHub release notes returned HTTP 403, and the CHANGELOG paths I tried returned 404. The list of breaking changes from 2022 to 2026 is therefore incomplete [uncertain].",
+    "The current CLI docs describe building .wasm with the WASI SDK and downloading it if absent. A build step could therefore need network access.",
+    "Syntax errors do not stop parsing: you get a tree containing error or missing nodes. Check `hasError`, or bad code will be counted silently.",
+    "`parse` returns null when parsing fails or is cancelled. This must not be treated as zero tokens.",
+    "Comment node type names are grammar-specific, and some languages may use names other than `comment` [uncertain]. Each supported language needs its own exclusion list and fixture.",
+    "Python docstrings are strings, so they are not removed by comment exclusion.",
+    "web-tree-sitter documents `startIndex` as a byte index, but in JavaScript the offsets may be UTF-16 code units [uncertain]. Test with non-ASCII fixtures before using offsets to slice buffers.",
+    "The native Node binding (0.25.1) does not satisfy the TypeScript grammar's optional peer range `^0.21.0`.",
+    "Trees and cursors expose `delete()` to free their resources. A long-running hook process that skips it may grow in memory [uncertain]."
+  ],
+  "uncertain": [
+    "recommendations",
+    "pitfalls"
+  ]
+}

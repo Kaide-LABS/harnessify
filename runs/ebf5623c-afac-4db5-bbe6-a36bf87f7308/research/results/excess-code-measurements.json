@@ -1,0 +1,99 @@
+{
+  "summary": "Excess is real but very uneven, so a flat 50% of the agent's estimate is not supported as a safe limit for every task. In one project's own Claude Code benchmark, a written ruleset cut added lines by about 58% on seven larger feature tickets (baseline 103 to 571 lines) but only about 9% on five small ones (21 to 44 lines), and only 3 of the 12 tickets reached half (my arithmetic from its table). Paper figures suggest agent patches often exceed human ones, with much of the excess in tests and docs [uncertain], but the proxy refused arXiv and GitClear, so every paper and GitClear number here comes from search summaries only. I found no study of how accurately an agent estimates its code size before writing, and no measurement of a hard, deterministic size limit.",
+  "key_findings": [
+    "Ponytail agentic benchmark of 2026-06-18 (self-published; Claude Code 2.1.177, Haiku 4.5, 12 feature tickets, n=4, metric = git diff added lines): against no skill, the Ponytail ruleset wrote 54% less, the one sentence 'Follow YAGNI principles, and prefer one-liner solutions.' 33% less, and a terse-prose control 20% less.",
+    "Size split, my arithmetic from that table. Seven tickets with baseline 103 to 571 lines total 2059 baseline, 872 Ponytail (42% of baseline) and 1301 one-sentence (63%). Five tickets with baseline 21 to 44 lines total 158, 143 (91%) and 137 (87%). On the small tickets the one sentence cut slightly more than the full ruleset.",
+    "Per-ticket Ponytail/baseline ratios in the same table run from about 6% (date picker, 404 to 23 lines) to 100% (search by title, 44 to 44). Only date picker, color picker and file dropzone reached 50% or less. The largest cuts were UI tasks where the baseline built a component from scratch.",
+    "On the same benchmark's security tasks, the one-sentence arm was safe in 19 of 20 runs (one path-traversal failure); the other arms were 20 of 20. A short prompt can cut a guard, and the sample is very small.",
+    "Ponytail benchmark of 2026-10-07 (Opus 5.5, Claude Code CLI 2.1.288, 39 tasks x 5 runs x 3 arms, Bash disabled): Ponytail 5 wrote 53% fewer lines than no skill (interval 41% to 63%; geometric mean of per-task medians). Hidden checks passed 87/90 against 86/90. Some tasks barely changed. It has no one-sentence arm and the project says nothing independent has replicated it in that document.",
+    "The same 2026-10-07 run: a test was written where logic needed one in 68% of no-skill cases and 98% with Ponytail 5. So a shorter-code instruction need not reduce tests, when tests are asked for explicitly.",
+    "Anthropic's prompting guide (read 2026-12-24) says Claude Opus 4.5 and 4.6 tend to overengineer through extra files, unnecessary abstractions and unrequested flexibility, and gives a sample prompt covering scope, comments, defensive code and abstractions.",
+    "Anthropic's Sonnet 5.5 guide (read 2026-12-24): the model tends to add unrequested tests, documentation and small supporting files at every effort level, more at higher effort, while 'The requested change itself stays close to what was asked.' The excess there is extra items more than a longer core change.",
+    "Over-editing benchmark (nreHieW/over-editing README, Apache-2.0 except train/LiveCodeBench, which is MIT; 400 BigCodeBench repair problems): one preservation sentence lowered excess token edit distance from 0.195 to 0.131, cut added cognitive complexity by 26.6% and raised Pass@1 by 2.3 points. It measures repair fidelity, not feature size.",
+    "[uncertain] Not opened. 'Don't Over-Engineer It' (6,790 agent-task pairs, 14 agents, SWE-bench Verified): median changed lines 0.67x to 8.20x the human fix by agent. Patches of 1 to 1.5x resolved at 59.6% and above 10x at 34.8% (an association). A short prompt cut the over-engineering score by a mean 40%. Lead: https://arxiv.org/abs/2612.04613",
+    "[uncertain] Not opened. 'How Much Do Coding Agents Over-Edit' (7,660 resolved runs, 18 models): about 11% of agent code units unneeded on SWE-bench Verified. Extra edits there are mostly tests (61%) and docs (13%). Outside tests, the median agent/developer line ratio is 1.09. Code share among extra edits is 58% on the larger-task DeepSWE. Lead: https://arxiv.org/abs/2611.34875",
+    "[uncertain] Not opened. RECAP paper, 28 repair approaches on SWE-bench Verified: the median approach's successful patches had 121.78% more total changed lines and 80.91% more net changes than developer patches. Lead: https://arxiv.org/html/2608.13292v1",
+    "[uncertain] Not opened. SlopCodeBench: agent verbosity 0.33 against 0.15 for human repositories. In v2, an anti-slop prompt lowered initial verbosity by about 27% to 36% but did not change how fast it grew over later checkpoints, and raised cost. Lead: https://arxiv.org/html/2603.24755v2",
+    "[uncertain] Not opened. Duplication: agent pull requests had maximum semantic redundancy 0.2867 against 0.1532 for humans (https://arxiv.org/pdf/2601.21276). GitClear reports duplicated blocks rising from 40.3 (2023) to 73.0 (2026) per million changed lines; this is correlational and not an agent-versus-human measure (https://www.gitclear.com/the_ai_code_quality_maintainability_gap).",
+    "[uncertain] Not opened. Needless comments are not established as a general excess: one large repository study's later version reports comment ratios of 18.01% and 17.96% for likely-AI and other files (https://arxiv.org/html/2603.27130v2). I found no direct measurement of needless comments by task kind or size."
+  ],
+  "recommendations": [
+    "Keep the 50% share as a starting guess, marked as a guess, not a measured rate. Do not apply it flat: give small tasks a floor or a share near 100%. A cut-off around 50 estimated lines is my guess, suggested by the 21 to 44 line tickets, and should be refit from recorded data.",
+    "Set the share by kind as well as size. Candidate classes are new UI or greenfield (large cuts seen), backend or CRUD feature (modest) and surgical fix (little to cut). Seed each with a guess and replace it with a percentile of recorded final-to-estimate ratios from runs that passed their checks.",
+    "Do not read baseline-relative cuts as share-of-estimate evidence. All figures here compare with another arm or a human patch, and the agent's own estimate may be padded or short. Record estimate, baseline and final size separately.",
+    "Target extra items before line squeezing: unrequested files, docs, wrappers, one-off abstractions and config options. Keep tests outside the budget, and count unrequested docs and scratch files separately so they stay visible.",
+    "In the first test, run the required one sentence verbatim as its own arm and stratify tasks by size and kind, including several surgical tasks. Consider also an arm with Anthropic's longer anti-overengineering prompt as a stronger free comparator, and an 'enforcer plus sentence' arm.",
+    "Fix the pass mark per size class or on a named aggregate in advance. A sum of lines is dominated by a few large tasks, and a geometric mean of per-task ratios weighs small tasks equally, so the two can disagree.",
+    "Avoid a headline that promises 50% less code, or takes over Ponytail's 53% or 54%. Those come from the project's own tasks, one model per run and a prompt ruleset, not a hard limit, and line counts there are not the EVIDENCE.md cost share.",
+    "Never let the check accept a smaller diff without the safety and test guards: the one dropped guard in the one-sentence arm is a concrete case to include in the first test.",
+    "Before the spec cites any [uncertain] paper figure as fact, open the link and confirm it. Criterion 17 needs a source that was actually read."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "Ponytail agentic benchmark results, 2026-06-18 (MIT project, self-published)",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/benchmarks/results/2026-06-18-agentic.md",
+      "type": "repo",
+      "quote": "Follow YAGNI principles, and prefer one-liner solutions. ... Ponytail −54% LOC; YAGNI one-liner −33% LOC"
+    },
+    {
+      "title": "Ponytail agentic benchmark results, 2026-10-07",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/benchmarks/results/2026-10-07-agentic.md",
+      "type": "repo",
+      "quote": "Lines of code | -48% | -53% [-63..-41]"
+    },
+    {
+      "title": "Ponytail README",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/README.md",
+      "type": "repo",
+      "quote": "Links benchmarks/results/2026-10-07-agentic.md for method, per-task tables, and limits."
+    },
+    {
+      "title": "Ponytail LICENSE",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright (c) 2026 DietrichGebert"
+    },
+    {
+      "title": "Prompting best practices (Claude Platform docs), read 2026-12-24",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices",
+      "type": "official-docs",
+      "quote": "Claude Opus 4.5 and Claude Opus 4.6 have a tendency to overengineer by creating extra files, adding unnecessary abstractions, or building in flexibility that wasn't requested."
+    },
+    {
+      "title": "Prompting Claude Sonnet 5.5 (Claude Platform docs), read 2026-12-24",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5",
+      "type": "official-docs",
+      "quote": "The model tends to add tests, documentation, and small supporting files that fit your repository's conventions, even when you don't ask for them."
+    },
+    {
+      "title": "Prompting Claude Opus 5 (Claude Platform docs), read 2026-12-24",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5",
+      "type": "official-docs",
+      "quote": "Claude Opus 5 can also expand the scope of a task, adding steps that weren't requested"
+    },
+    {
+      "title": "over-editing repository README (When Models Edit Too Much)",
+      "url": "https://raw.githubusercontent.com/nreHieW/over-editing/main/README.md",
+      "type": "repo",
+      "quote": "lowers excess Levenshtein distance from 0.195 to 0.131, cuts added cognitive complexity by 26.6%, and raises Pass@1 by 2.3 points"
+    },
+    {
+      "title": "SlopCodeBench docs: interpreting results",
+      "url": "https://raw.githubusercontent.com/SprocketLab/slop-code-bench/main/docs/metrics/interpreting-results.md",
+      "type": "repo",
+      "quote": "Verbosity Score: Measures code bloat and over-abstraction. Lower is better."
+    },
+    {
+      "title": "SlopCodeBench LICENSE",
+      "url": "https://raw.githubusercontent.com/SprocketLab/slop-code-bench/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright (c) 2025 gabeorlanski"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

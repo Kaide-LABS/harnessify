@@ -1,0 +1,198 @@
+{
+  "summary": "Several open projects count or gate added code, but in the pages I could open, none combines an agent's own size estimate, an enforced share of it and a count that survives line joining [uncertain: the search was not exhaustive]. The closest enforcer is diffcap (MIT), which caps changed lines from `git diff --numstat` in a Claude Code PreToolUse hook. PR size tools mostly label or warn on raw line counts, and the best-known agent projects aimed at less code (ponytail, lessloc) show no hard size cap in what I read. For this build the most useful outside evidence is ponytail's June 2026 run, where a one-line YAGNI prompt alone cut added lines by 33% on 12 feature tasks.",
+  "key_findings": [
+    "diffcap (MIT, (c) 2026 acus9345) counts added plus deleted lines from `git diff --numstat HEAD` plus an estimate of the pending edit. Defaults are maxLines 400 and maxFiles 15, untracked files are included, and lockfiles, snapshots, minified files, source maps, dist/, build/, target/ and vendor/ are excluded. Modes are ask, deny and warn.",
+    "diffcap limits stated in its README: only Edit, MultiEdit, Write and NotebookEdit are projected before the write. Bash changes (sed -i, git apply) show up only in the work-tree total at the next edit or in `diffcap status`. The hook fails open on any error, a commit resets the count, state lives in .git/diffcap.json, and the pending estimate can undercount moved lines.",
+    "agent-sdlc (MIT) has a commit-msg hook that blocks a commit over 40 lines with no ticket reference. Its README does not say how lines are counted, and its CI diff checks need --range to enforce.",
+    "ponytail (MIT) is mainly a prompt/skill. Its README mentions lifecycle hooks for Codex and Cursor but describes no size cap. Its 2026-10-07 benchmark (Opus 5.5, Claude Code 2.1.288, 39 tasks, 5 runs each, 585 sessions) reports lines of code -53% and cost -26% for Ponytail 5 against no skill. These are the author's own figures.",
+    "ponytail's 2026-06-18 benchmark (Claude Haiku 4.5, Claude Code 2.1.177, n=4) had an arm 'Follow YAGNI principles, and prefer one-liner solutions.' On 12 feature tasks, lines changed -33% for that sentence and -54% for ponytail. On 6 safety tasks, -18% and -5%. Safe rate was 19/20 for the sentence (one path escape) and 20/20 for ponytail and baseline. Lines were added lines in git diff, comments included. This is a different sentence from the one this build tests.",
+    "lessloc (Apache-2.0) uses hooks at session start, prompt, before write, after write and end of turn, with no model calls. It refuses placeholders and junk and flags secrets and swallowed errors; its README mentions no size limit. It self-reports 27% less code and 23% lower cost on 117 changes in 3 projects. How it counts lines is not stated [uncertain].",
+    "lesscode (wizzywit, Apache-2.0) describes a size counter and 'keep changes small', but its README lists the Claude Code hooks and the CI gate as planned, not built, and gives no numeric limit.",
+    "TDD Guard (MIT) blocks implementation beyond what the current failing test requires, using model-based validation, and counts no lines as far as its README says. It points new users to Probity (MIT), which has deterministic string/regex rules and AI-validated rules; its README mentions no size limits. Neither therefore gives a ready deterministic size cap.",
+    "Kubernetes Prow's size plugin (Apache-2.0) sums additions and deletions, skips files listed in .generated_files or marked linguist-generated, and labels XS to XXL at thresholds 10, 30, 100, 500 and 1000. The code I read applies labels and does not describe blocking.",
+    "CodelyTV/pr-size-labeler (MIT) fails the workflow on XL only if fail_if_xl is set (default false). It has files_to_ignore, ignore_line_deletions and ignore_file_deletions. pascalgn/size-label-action (MIT) labels with the same 0/10/30/100/500/1000 scale and drops files matching IGNORED globs.",
+    "themoin/diff-calculator counts with git diff, offers ignore-deletion, ignore-whitespace and ignore-comment inputs and a .gitdiffignore file, and leaves the fail threshold to the workflow script (example: more than 300 lines). Licence not verified [uncertain].",
+    "size-limit (MIT) is a CI budget on built size (minified, Brotli by default) or load time, and throws an error when the limit is exceeded. Danger JS (MIT) runs PR convention rules in CI; its use for big-PR warnings was not shown on the page I read [uncertain].",
+    "ESLint (MIT) max-lines caps lines per file (default 300) with optional skipBlankLines and skipComments. It is a physical-line count, so joining lines lowers it (inference from the rule's definition).",
+    "Counting libraries: scc (MIT) classifies code, comment and blank lines, detects generated files by header markers such as 'do not edit' and minified files by average line length of 255 bytes or more, and offers unique lines of code. tokei (MIT or Apache-2.0) reports code, comments and blanks. Both count lines, so neither alone meets the no-gain-from-joining requirement (inference).",
+    "GitHub Linguist's linguist-generated attribute in .gitattributes is an existing convention for marking machine-produced files; it lives in the repository, so whoever can edit the repository can widen the exclusion.",
+    "Not verified from an opened page: TwoMuchLabs/anti-slop-linter, described in search results as a Claude Code hook that lints uncommitted diffs for over-engineering; its counting and licence are unknown [uncertain]. A search result also described a repository that asks a human before a size-budget constant may be raised (rgonzal92/dokimos PR #109) [uncertain]."
+  ],
+  "recommendations": [
+    "Do not measure against HEAD. Pin a baseline snapshot when the task starts so that committing, staging or stashing cannot reset the count (diffcap states that a commit resets its count).",
+    "Keep the budget, baseline and counter state where the agent's edit and shell tools are checked against changing them, and list any remaining tampering route as something the agent can get around.",
+    "Measure the work tree after shell commands too, not only at Edit/Write. Say that a shell write is then caught after the fact and is not prevented.",
+    "Do not use `--numstat` lines as the budget unit. It is a line count, so build the unit on syntax tokens or another form that joining lines and renaming do not change. Keep added lines as a secondary figure so results compare with other projects.",
+    "Do not copy the added-plus-deleted sum used by diffcap and Prow as the budget figure without deciding it: it charges the agent for removing code. Give deletions and moves their own rules.",
+    "Fix the generated-file and exclusion list at task start, so that a new linguist-generated line, ignore-file entry or vendor/ path added by the agent does not hide code.",
+    "State the failure mode explicitly. diffcap chose fail-open; the spec should say which errors allow the write, how each is reported, and that the end-of-task check re-counts.",
+    "In the first test, keep the one-sentence arm with the PRD's exact wording, and record added lines and safety checks per arm. Treat ponytail's -33% for a YAGNI sentence as a warning that the sentence may be strong, not as a prediction for this repository or model.",
+    "Report feature and guard-heavy tasks separately. In ponytail's June data the sentence cut more than the skill on safety tasks and dropped a guard once.",
+    "Test the combination of the enforced limit and the sentence as its own arm, which the constraints allow ('or be combined with it').",
+    "If code is borrowed, MIT and Apache-2.0 projects above permit reuse with their notices. Check each LICENSE at the commit used, and treat unverified licences as unavailable until read.",
+    "In the spec's project list, give each project its licence and the date read (2026-12-24), mark those without a verified licence, and do not quote self-reported benchmark numbers as independent evidence."
+  ],
+  "as_of": "2026-12-24. Read from default-branch files and docs pages on that date; release versions and last-commit dates were not checked. github.com pages returned 403, so READMEs were read through raw.githubusercontent.com. Source excerpts are as returned by the fetch tool, which summarises pages, so re-check wording before quoting verbatim.",
+  "sources": [
+    {
+      "title": "diffcap README",
+      "url": "https://raw.githubusercontent.com/acus9345/diffcap/main/README.md",
+      "type": "repo",
+      "quote": "`diffcap hook` never exits 2, because Claude Code would treat that as a block."
+    },
+    {
+      "title": "diffcap LICENSE",
+      "url": "https://raw.githubusercontent.com/acus9345/diffcap/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, copyright 2026 by acus9345"
+    },
+    {
+      "title": "agent-sdlc README",
+      "url": "https://raw.githubusercontent.com/PavelGuzenfeld/agent-sdlc/main/README.md",
+      "type": "repo",
+      "quote": "over 40 lines, no ticket ref"
+    },
+    {
+      "title": "ponytail README",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/README.md",
+      "type": "repo",
+      "quote": "write only what the task needs, and never cut validation, error handling, security, or accessibility."
+    },
+    {
+      "title": "ponytail agentic benchmark 2026-10-07",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/benchmarks/results/2026-10-07-agentic.md",
+      "type": "repo",
+      "quote": "the delivered source lines (comments included, tests excluded)"
+    },
+    {
+      "title": "ponytail agentic benchmark 2026-06-18",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/benchmarks/results/2026-06-18-agentic.md",
+      "type": "repo",
+      "quote": "Follow YAGNI principles, and prefer one-liner solutions."
+    },
+    {
+      "title": "ponytail LICENSE",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, copyright 2026 DietrichGebert"
+    },
+    {
+      "title": "lessloc README",
+      "url": "https://raw.githubusercontent.com/rextail-ai/lessloc/main/README.md",
+      "type": "repo",
+      "quote": "27% less code and 23% lower cost with the same results"
+    },
+    {
+      "title": "lessloc LICENSE (starswallow copy; README of rextail-ai also states Apache-2.0)",
+      "url": "https://raw.githubusercontent.com/starswallow/lessloc/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "lesscode README",
+      "url": "https://raw.githubusercontent.com/wizzywit/lesscode/main/README.md",
+      "type": "repo",
+      "quote": "keep changes small"
+    },
+    {
+      "title": "TDD Guard README",
+      "url": "https://raw.githubusercontent.com/nizos/tdd-guard/main/README.md",
+      "type": "repo",
+      "quote": "TDD Guard remains maintained for the projects that rely on it"
+    },
+    {
+      "title": "Probity README",
+      "url": "https://raw.githubusercontent.com/nizos/probity/main/README.md",
+      "type": "repo",
+      "quote": "can be deterministic, matching commands or file content by string or regex"
+    },
+    {
+      "title": "Prow size plugin source",
+      "url": "https://raw.githubusercontent.com/kubernetes-sigs/prow/main/pkg/plugins/size/size.go",
+      "type": "repo",
+      "quote": "Labels are applied based on the total number of lines of changes (additions and deletions)."
+    },
+    {
+      "title": "Prow LICENSE",
+      "url": "https://raw.githubusercontent.com/kubernetes-sigs/prow/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License Version 2.0, January 2004"
+    },
+    {
+      "title": "CodelyTV/pr-size-labeler README",
+      "url": "https://raw.githubusercontent.com/CodelyTV/pr-size-labeler/main/README.md",
+      "type": "repo",
+      "quote": "Whether to fail the GitHub workflow if the PR size is 'XL' (blocks the merge)"
+    },
+    {
+      "title": "pascalgn/size-label-action README",
+      "url": "https://raw.githubusercontent.com/pascalgn/size-label-action/main/README.md",
+      "type": "repo",
+      "quote": "will not count when calculating the change size of the pull request"
+    },
+    {
+      "title": "themoin/diff-calculator README",
+      "url": "https://raw.githubusercontent.com/themoin/diff-calculator/main/README.md",
+      "type": "repo",
+      "quote": "use `git diff` command to calculate diff"
+    },
+    {
+      "title": "size-limit README",
+      "url": "https://raw.githubusercontent.com/ai/size-limit/main/README.md",
+      "type": "repo",
+      "quote": "throws an error if the cost exceeds the limit"
+    },
+    {
+      "title": "size-limit LICENSE",
+      "url": "https://raw.githubusercontent.com/ai/size-limit/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, copyright 2017 Andrey Sitnik"
+    },
+    {
+      "title": "Danger JS README",
+      "url": "https://raw.githubusercontent.com/danger/danger-js/main/README.md",
+      "type": "repo",
+      "quote": "MIT licensed"
+    },
+    {
+      "title": "Danger JS LICENSE",
+      "url": "https://raw.githubusercontent.com/danger/danger-js/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Orta Therox 2016 to present"
+    },
+    {
+      "title": "ESLint max-lines rule",
+      "url": "https://raw.githubusercontent.com/eslint/eslint/main/docs/src/rules/max-lines.md",
+      "type": "official-docs",
+      "quote": "max (default 300), skipBlankLines, skipComments"
+    },
+    {
+      "title": "ESLint LICENSE",
+      "url": "https://raw.githubusercontent.com/eslint/eslint/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, OpenJS Foundation and other contributors"
+    },
+    {
+      "title": "scc README",
+      "url": "https://raw.githubusercontent.com/boyter/scc/master/README.md",
+      "type": "repo",
+      "quote": "Licensed under MIT licence."
+    },
+    {
+      "title": "tokei README",
+      "url": "https://raw.githubusercontent.com/XAMPPRocky/tokei/master/README.md",
+      "type": "repo",
+      "quote": "correctly handles multi line comments, nested comments, and not counting comments that are in strings"
+    },
+    {
+      "title": "GitHub Linguist overrides",
+      "url": "https://raw.githubusercontent.com/github-linguist/linguist/main/docs/overrides.md",
+      "type": "official-docs",
+      "quote": "linguist-generated marks files as machine-produced"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

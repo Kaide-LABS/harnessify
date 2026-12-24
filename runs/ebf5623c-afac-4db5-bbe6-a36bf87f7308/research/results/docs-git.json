@@ -1,0 +1,219 @@
+{
+  "summary": "The current release line is Git 2.98.0, a deliberate jump from 2.56.x ahead of Git 3.0. For this build, use Git only to find what changed and to supply file contents (temporary index, tree snapshots, plumbing diff, cat-file), and do the counting in the project's own deterministic code, because Git counts added and deleted lines and its -w option only ignores whitespace when comparing lines. Snapshots also catch files written by shell commands, but not ignored files, files outside the work tree, or content written and then removed between two snapshots.",
+  "key_findings": [
+    "The v2.98.0 tag sets DEF_VER=v2.98.0 and ships RelNotes/2.98.0.adoc, which calls it the antepenultimate release before Git 3.0. A web search summary dates the release to 2026-12-21 [uncertain]; the announcement page itself could not be opened.",
+    "Git 2.56.1 carries fixes for six CVEs. The same fix was released in 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1 and 2.55.1.",
+    "Git is licensed under GPL version 2, with some parts under other GPLv2-compatible licences.",
+    "Install commands on the official Linux page include 'apt-get install git', 'dnf install git', 'pacman -S git', 'zypper install git' and 'apk add git'. A source build uses 'make' and 'make install' and requires zlib. macOS and Windows install pages were not checked.",
+    "'--numstat' gives added lines, TAB, deleted lines, TAB, path. Binary files show '-' for both counts.",
+    "With '-z', a rename or copy record is: added TAB deleted TAB NUL old-path NUL new-path NUL. A parser must handle this separately from single-path records.",
+    "Rename detection has a default similarity threshold of 50%. diff.renames defaults to true and affects porcelain such as 'git diff' and 'git log', not lower-level commands. diff.renameLimit defaults to 1000.",
+    "The default diff algorithm is Myers. The choices are myers, minimal, patience and histogram.",
+    "'--color-moved' only colours moved lines in the display. Its 'blocks' and 'zebra' modes need at least 20 alphanumeric characters to detect a block.",
+    "'git write-tree' creates a tree object from the current index and prints its name; the index must be fully merged. GIT_INDEX_FILE selects an alternate index, and GIT_OBJECT_DIRECTORY with GIT_ALTERNATE_OBJECT_DIRECTORIES control where objects are written and read.",
+    "On check-in (including 'git add'), Git applies the configured clean filter, then ident, then line-ending normalisation.",
+    "'git add -A' adds, modifies and removes index entries to match the working tree, and does not add ignored files by default.",
+    "'git check-attr' supports '--stdin', '-z' and '--source=<tree-ish>'. The gitattributes documentation does not mention linguist-generated.",
+    "The pre-commit hook can be bypassed with '--no-verify', and core.hooksPath can move the hooks directory. Git 2.54 added hooks declared in configuration (hook.<name>.command and hook.<name>.event)."
+  ],
+  "recommendations": [
+    "Take a baseline snapshot when the task starts: copy the real index to a temporary file, set GIT_INDEX_FILE to it, run 'git add -A', then 'git write-tree'. Repeat at each check and compare the two trees. This leaves the user's staging area alone and keeps earlier uncommitted work out of the count. This design follows from the documented behaviour and has not been run.",
+    "To keep snapshot objects out of the user's repository, point GIT_OBJECT_DIRECTORY at a temporary directory and GIT_ALTERNATE_OBJECT_DIRECTORIES at the real object directory. Keep the temporary directory for as long as the baseline is needed.",
+    "Locate the repository and index with 'git rev-parse --show-toplevel' and 'git rev-parse --git-path index' instead of assuming '.git/index', so linked worktrees work.",
+    "Use 'git diff-tree -r -z' with an explicit '-M' or '--no-renames' to list changes, then read both versions with 'git cat-file --batch'. Count code units in the build's own code so that joining lines or shortening names does not change the result. Treat '--numstat' as a report figure only.",
+    "Define the moved-code rule in the build's own counter. Do not parse '--color-moved' output.",
+    "Read generated-file attributes with 'git check-attr --source=<baseline tree>', so an agent cannot exempt its own code by editing .gitattributes mid-task. Treat linguist-generated as a custom attribute that the build interprets itself.",
+    "Flag or count changes to .gitignore and .git/info/exclude during a task, because a new ignore rule can hide new code from the snapshot. List ignored files, paths outside the work tree and write-then-delete activity under 'what remains unseen'.",
+    "Do not rely on Git hooks as the enforcement point. They act at commit time and pre-commit can be skipped. Enforce through the agent's extension points and use Git only for measurement.",
+    "Set the relevant options on every command line, and run background calls with '--no-optional-locks'. GIT_CONFIG_NOSYSTEM and GIT_CONFIG_GLOBAL=/dev/null give predictable config, but may also drop user settings such as safe.directory or global excludes, so test this before adopting it.",
+    "Do not hard-code SHA-1 lengths or the empty-tree ID. Derive IDs from the repository and read the hash type with 'git rev-parse --show-object-format'.",
+    "Check the Git version at startup and fail with a clear message if a required option is missing. The minimum version for each option was not established here, so test it in a build phase.",
+    "Define what happens outside a Git repository. 'git diff --no-index' can compare two filesystem paths, so it is a possible fallback if the build saves its own baseline copy."
+  ],
+  "as_of": "Checked 2026-12-24. Git 2.98.0; some documentation pages were read at the v2.98.0 tag and others on the master branch.",
+  "sources": [
+    {
+      "title": "GIT-VERSION-GEN at tag v2.98.0",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/GIT-VERSION-GEN",
+      "type": "official-docs",
+      "quote": "DEF_VER=v2.98.0"
+    },
+    {
+      "title": "Git 2.98.0 release notes",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/RelNotes/2.98.0.adoc",
+      "type": "official-docs",
+      "quote": "the antepenultimate release"
+    },
+    {
+      "title": "Git 2.56.1 release notes",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/RelNotes/2.56.1.adoc",
+      "type": "official-docs",
+      "quote": "CVE-2026-111760, CVE-2026-113408, CVE-2026-114466"
+    },
+    {
+      "title": "Git 2.54.0 release notes",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/RelNotes/2.54.0.adoc",
+      "type": "official-docs",
+      "quote": "Hooks can now be declared in configuration files"
+    },
+    {
+      "title": "Git README",
+      "url": "https://raw.githubusercontent.com/git/git/master/README.md",
+      "type": "official-docs",
+      "quote": "an Open Source project covered by the GNU General Public License version 2"
+    },
+    {
+      "title": "Git INSTALL",
+      "url": "https://raw.githubusercontent.com/git/git/master/INSTALL",
+      "type": "official-docs",
+      "quote": "Normally you can just do \"make\" followed by \"make install\""
+    },
+    {
+      "title": "git-scm.com source: Install on Linux",
+      "url": "https://raw.githubusercontent.com/git/git-scm.com/gh-pages/content/install/linux.html",
+      "type": "official-docs",
+      "quote": "apt-get install git"
+    },
+    {
+      "title": "diff options",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/diff-options.adoc",
+      "type": "official-docs",
+      "quote": "Similar to `--stat`, but shows number of added and deleted lines in decimal notation"
+    },
+    {
+      "title": "diff output formats",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/diff-format.adoc",
+      "type": "official-docs",
+      "quote": "to allow scripts that read the output to tell if the current record being read is a single-path record or a rename/copy record"
+    },
+    {
+      "title": "diff algorithm option",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/diff-algorithm-option.adoc",
+      "type": "official-docs",
+      "quote": "The basic greedy diff algorithm. Currently, this is the default."
+    },
+    {
+      "title": "diff configuration",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/config/diff.adoc",
+      "type": "official-docs",
+      "quote": "not lower level commands such as linkgit:git-diff-files[1]."
+    },
+    {
+      "title": "git-diff",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/git-diff.adoc",
+      "type": "official-docs",
+      "quote": "This form is to compare the given two paths on the filesystem."
+    },
+    {
+      "title": "git-diff-tree",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/git-diff-tree.adoc",
+      "type": "official-docs",
+      "quote": "Compare the content and mode of blobs found via two tree objects."
+    },
+    {
+      "title": "git-write-tree",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/git-write-tree.adoc",
+      "type": "official-docs",
+      "quote": "Creates a tree object using the current index."
+    },
+    {
+      "title": "git command and environment variables",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/git.adoc",
+      "type": "official-docs",
+      "quote": "Take the configuration from the given files instead from global or system-level configuration files."
+    },
+    {
+      "title": "git-add",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/git-add.adoc",
+      "type": "official-docs",
+      "quote": "will not add ignored files by default."
+    },
+    {
+      "title": "git-cat-file",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/git-cat-file.adoc",
+      "type": "official-docs",
+      "quote": "converted by the filters configured in the current working tree for the given `<path>`"
+    },
+    {
+      "title": "git-rev-parse",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/git-rev-parse.adoc",
+      "type": "official-docs",
+      "quote": "Show the object format (hash algorithm) used for the repository for storage"
+    },
+    {
+      "title": "gitattributes",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/gitattributes.adoc",
+      "type": "official-docs",
+      "quote": "the worktree file is first converted with `filter` driver (if specified and corresponding driver defined)"
+    },
+    {
+      "title": "git-check-attr",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/git-check-attr.adoc",
+      "type": "official-docs",
+      "quote": "Check attributes against the specified tree-ish."
+    },
+    {
+      "title": "git-status",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/git-status.adoc",
+      "type": "official-docs",
+      "quote": "Scripts running `status` in the background should consider using `git --no-optional-locks status`"
+    },
+    {
+      "title": "githooks",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/githooks.adoc",
+      "type": "official-docs",
+      "quote": "This hook is invoked by linkgit:git-commit[1], and can be bypassed"
+    },
+    {
+      "title": "git-hook",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/git-hook.adoc",
+      "type": "official-docs",
+      "quote": "will ignore any `hook.<friendly-name>.event` that specifies an event it doesn't recognize."
+    },
+    {
+      "title": "safe configuration",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/Documentation/config/safe.adoc",
+      "type": "official-docs",
+      "quote": "considered safe even if they are owned by someone other than the current user."
+    },
+    {
+      "title": "Git breaking changes (3.0)",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/BreakingChanges.adoc",
+      "type": "official-docs",
+      "quote": "The default hash function for new repositories will be changed from \"sha1\" to \"sha256\"."
+    }
+  ],
+  "current_version": "2.98.0 (release date 2026-12-21 [uncertain])",
+  "api_surface": [
+    "git rev-parse --show-toplevel | --git-path index | --show-object-format | --is-inside-work-tree",
+    "git add -A (with GIT_INDEX_FILE set to a temporary index)",
+    "git write-tree",
+    "git diff-tree -r -z [-M | --no-renames] <base-tree> <current-tree>",
+    "git diff-tree -r -z --numstat <base-tree> <current-tree> (reporting only)",
+    "git cat-file --batch (-Z for NUL-delimited input and output)",
+    "git check-attr --source=<tree-ish> --stdin -z <attribute>",
+    "git ls-files --others --exclude-standard -z",
+    "git --no-optional-locks status --porcelain=v2 -z -uall",
+    "git diff --no-index <path> <path> (possible fallback outside a repository)",
+    "Environment: GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_OPTIONAL_LOCKS, GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL",
+    "Diff safety flags where patch text is produced: --no-ext-diff, --no-textconv, --default-prefix"
+  ],
+  "pitfalls": [
+    "Line counts depend on layout. Joining statements lowers them, and '-w' or '--ignore-blank-lines' does not make a line count independent of layout.",
+    "User configuration can change porcelain 'git diff' output (diff.external, diff.noprefix, diff.algorithm, diff.renames). GIT_EXTERNAL_DIFF replaces the built-in diff entirely.",
+    "'git add' runs configured clean filters and normalises line endings, so snapshot blobs can differ from the files on disk, and a snapshot can execute filter commands.",
+    "A plain 'git diff' compares against the index and is not a reliable way to see new untracked files. Use a tree snapshot or list untracked files explicitly.",
+    "Ignored files are silently left out of 'git add -A', so an agent can hide code with a new ignore rule.",
+    "'git status' refreshes and writes the index by default, which can collide with other Git processes.",
+    "'git write-tree' fails on an index that is not fully merged, so snapshotting during a merge conflict needs a defined behaviour.",
+    "Git may refuse repositories owned by another user unless safe.directory allows them, which can affect containers. Setting it to '*' disables the check and should not be done by the build.",
+    "Planned Git 3.0 changes: SHA-256 and reftable for new repositories, 'main' as the default branch, Rust required to build, and safe.bareRepository defaulting to 'explicit'. Scripts should not assume SHA-1, 'master' or ref files on disk.",
+    "Git 2.98 changes script-visible behaviour: 'git blame' uses .git-blame-ignore-revs by default, 'git log --follow' needs '--follow=merges' to follow renames across merges, and the 'git repo info' key references.format became references.storageFormat.",
+    "Git 2.98 lets hook.<event>.enabled disable traditional hooks-directory hooks too, so an installed Git hook may not run.",
+    "Versions without the CVE fixes listed for 2.56.1 should be updated."
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version"
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "summary": "Aider's current stable release is 0.86.2 (PyPI, 2026-02-12; Python >=3.10,<3.13; Apache-2.0). The extension points this build can use are `--lint-cmd`/`--auto-lint`, `--test-cmd`/`--auto-test`, read-only convention files (`--read`), git pre-commit hooks (`--git-commit-verify`) and an outside wrapper around `aider --message`. None of those I read blocks an edit before it is written: lint and test run after the file is written (and, by default, committed), the repair loop stops after 3 reflections, and `--message` mode exits 0. On Aider the limit can therefore only send work back after the fact, and a hard verdict needs a wrapper that checks again after Aider exits.",
+  "key_findings": [
+    "Version: aider-chat 0.86.2, files uploaded 2026-02-12, requires Python >=3.10,<3.13. The PyPI page still showed it as latest on 2026-12-24. HISTORY.md on main lists later unreleased changes.",
+    "Install: the documented routes are `aider-install` (recommended), one-line install scripts, `uv tool install --force --python python3.12 --with pip aider-chat@latest`, `pipx install aider-chat` and `python -m pip install -U --upgrade-strategy only-if-needed aider-chat`.",
+    "Lint contract (docs): the command receives the file name, prints errors to stdout/stderr and returns non-zero. In code, the quoted relative path is appended, cwd is the repo root, exit 0 returns nothing and any other code becomes a lint result.",
+    "Test contract (docs): the test command runs with no arguments and returns non-zero with output on failure. Output from a successful run is not added to the chat.",
+    "Order in v0.86.2 `send_message`: apply edits, auto-commit, lint edited files, auto-commit again (\"Ran the linter\"), run suggested shell commands, then auto-test. Accepting a lint fix returns before the shell and test steps.",
+    "With auto-commits on, the edit is already committed when the lint command runs, so `git diff HEAD` does not show it.",
+    "Lint and auto-test run only when the edit tools changed files (`edited`). Shell commands never enter `edited`, so files written by shell commands are not linted and do not by themselves trigger tests.",
+    "`max_reflections = 3`. Lint fixes, test fixes and malformed-edit retries all use the reflection loop. After the limit Aider warns and stops, and the edits stay.",
+    "With `--yes-always`, prompts marked `explicit_yes_required` (suggested shell commands) are answered \"n\". The lint and test fix prompts are not marked, so they are answered \"y\".",
+    "In `--message` mode `main()` returns None after `coder.run`, so the process exits 0 even if the last lint or test failed. This follows from the code; I did not run it.",
+    "Git pre-commit hooks are skipped by default (`--git-commit-verify` is False, adding `--no-verify`). If a commit fails, Aider prints \"Unable to commit\" and continues. The file is already on disk and the quoted code sends nothing back to the model.",
+    "Defaults: `--auto-lint` True, `--auto-test` False, `--auto-commits` True, `--dirty-commits` True, `--git-commit-verify` False, `--suggest-shell-commands` True, `--lint-cmd` and `--test-cmd` empty.",
+    "I saw no plugin or pre-edit hook API in the documentation pages and source read, or in one web search. The docs index and issue tracker could not be checked, so this is not proof that none exists [uncertain]. The Python scripting API is documented as not officially supported.",
+    "Licence: Apache License 2.0."
+  ],
+  "recommendations": [
+    "Make the deterministic counter a standalone CLI and connect it to Aider in two places: as `lint-cmd` for feedback during the turn, and as a wrapper that runs `aider --message ...` and then runs the counter itself to decide the exit status.",
+    "Never rely on Aider's exit code or reflection loop for the verdict. Record the verdict outside the chat.",
+    "Have the wrapper record its own baseline (a tree snapshot including uncommitted and untracked files) before Aider starts, and count the whole change against it. Do not count `git diff HEAD`. A plain starting-HEAD baseline would also count the user's pre-existing changes that `--dirty-commits` commits.",
+    "The lint command is called once per file, so have it compute the whole-change total on each call from the baseline. Expect repeated identical messages, and keep them short and stable.",
+    "Chain the user's existing linter or a syntax check inside the wrapper, because a custom `--lint-cmd` replaces Aider's built-in linter for that language (or for all languages).",
+    "Use an all-language `lint-cmd` with no `lang:` prefix, and cover files with no detected language through the final wrapper check.",
+    "Also set `test-cmd` with `auto-test: true` so that tests still overrule the budget. Do not let the budget check replace or hide test failures.",
+    "For the headless configuration use `--yes-always` (or `--no-suggest-shell-commands`) to close the model's shell-write path. State that `/run`, user-accepted shell commands, and lint or test scripts that write files remain outside per-edit checking.",
+    "For prevention before writing, put the budget and the size-estimate request in a file loaded with `--read` or `read:` in `.aider.conf.yml`, or in the message itself. State in the spec that this is persuasion, not enforcement, and that Aider gives no way found here to reject an edit before it lands.",
+    "Set `git-commit-verify: true` only if a pre-commit gate is wanted as a second record. Do not use it as the enforcer, since the model is not told why the commit failed.",
+    "Ship the settings as `.aider.conf.yml` keys (`lint-cmd`, `auto-lint`, `test-cmd`, `auto-test`, `read`), and have the wrapper check they are not overridden: a current-directory config takes priority over the repo-root and home configs.",
+    "Pin and test against 0.86.2. Do not import Aider's Python API."
+  ],
+  "as_of": "2026-12-24; aider-chat 0.86.2 (2026-02-12). aider.chat was blocked by the proxy, so the docs were read from their source in the official GitHub repository (main branch). Core behaviour was checked at tag v0.86.2 where the source URL shows that tag.",
+  "sources": [
+    {
+      "title": "Aider docs: Linting and testing (docs source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/lint-test.md",
+      "type": "official-docs",
+      "quote": "If there are linting errors, aider expects the command to print them on stdout/stderr and return a non-zero exit code."
+    },
+    {
+      "title": "Aider docs: Options reference (docs source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/config/options.md",
+      "type": "official-docs",
+      "quote": "Enable/disable git pre-commit hooks with --no-verify (default: False)"
+    },
+    {
+      "title": "Aider docs: Git integration (docs source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/git.md",
+      "type": "official-docs",
+      "quote": "By default, aider skips pre-commit hooks by using the `--no-verify` flag"
+    },
+    {
+      "title": "Aider docs: Installation (docs source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/install.md",
+      "type": "official-docs",
+      "quote": "uv tool install --force --python python3.12 --with pip aider-chat@latest"
+    },
+    {
+      "title": "Aider docs: Coding conventions (docs source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/conventions.md",
+      "type": "official-docs",
+      "quote": "aider --read CONVENTIONS.md"
+    },
+    {
+      "title": "Aider docs: YAML config file (docs source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/config/aider_conf.md",
+      "type": "official-docs",
+      "quote": "Files loaded last will take priority"
+    },
+    {
+      "title": "Aider docs: Scripting (docs source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/scripting.md",
+      "type": "official-docs",
+      "quote": "The python scripting API is not officially supported or documented"
+    },
+    {
+      "title": "Aider docs: Supported languages (docs source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/languages.md",
+      "type": "official-docs",
+      "quote": "Linter column marked for Python, JavaScript, TypeScript, Go, Rust and others"
+    },
+    {
+      "title": "aider-chat 0.86.2 release metadata (PyPI)",
+      "url": "https://pypi.org/pypi/aider-chat/0.86.2/json",
+      "type": "other",
+      "quote": "requires_python <3.13,>=3.10; upload 2026-02-12"
+    },
+    {
+      "title": "aider-chat project page (PyPI)",
+      "url": "https://pypi.org/project/aider-chat/",
+      "type": "other",
+      "quote": "0.86.2, released February 12, 2026"
+    },
+    {
+      "title": "Aider release history",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/HISTORY.md",
+      "type": "repo",
+      "quote": "Renamed `--yes` to `--yes-always`."
+    },
+    {
+      "title": "base_coder.py at v0.86.2",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/coders/base_coder.py",
+      "type": "repo",
+      "quote": "max_reflections = 3"
+    },
+    {
+      "title": "base_coder.py (main): shell commands and apply_updates",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/coders/base_coder.py",
+      "type": "repo",
+      "quote": "explicit_yes_required=True"
+    },
+    {
+      "title": "linter.py at v0.86.2",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/linter.py",
+      "type": "repo",
+      "quote": "cmd += \" \" + oslex.quote(rel_fname)"
+    },
+    {
+      "title": "io.py at v0.86.2",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/io.py",
+      "type": "repo",
+      "quote": "res = \"n\" if explicit_yes_required else \"y\""
+    },
+    {
+      "title": "main.py at v0.86.2",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/main.py",
+      "type": "repo",
+      "quote": "re.match(r\"^[a-z]+:.*\", lint_cmd)"
+    },
+    {
+      "title": "repo.py at v0.86.2",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/repo.py",
+      "type": "repo",
+      "quote": "self.io.tool_error(f\"Unable to commit: {err}\")"
+    },
+    {
+      "title": "architect_coder.py (main)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/coders/architect_coder.py",
+      "type": "repo",
+      "quote": "kwargs[\"suggest_shell_commands\"] = False"
+    },
+    {
+      "title": "Aider licence",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0, January 2004"
+    }
+  ],
+  "current_version": "0.86.2 (PyPI aider-chat, released 2026-02-12)",
+  "api_surface": [
+    "`--lint-cmd \"<cmd>\"` or `--lint-cmd \"<language>: <cmd>\"` (repeatable; env AIDER_LINT_CMD; YAML `lint-cmd:`), called as `<cmd> <relative-file>` from the repo root; non-zero exit plus output is fed back",
+    "`--auto-lint` / `--no-auto-lint` (default True; YAML `auto-lint:`)",
+    "`--test-cmd \"<cmd>\"` with `--auto-test` (default False; YAML `test-cmd:`, `auto-test:`), called with no arguments after turns that edited files",
+    "`--read <file>` or YAML `read:` for the budget rules as a read-only file",
+    "`--message \"<task>\"` / `--message-file <file>` for one-shot headless runs",
+    "`--yes-always` (env AIDER_YES_ALWAYS)",
+    "`--no-suggest-shell-commands` (default is suggest on)",
+    "`--auto-commits` / `--no-auto-commits`, `--dirty-commits` / `--no-dirty-commits`",
+    "`--git-commit-verify` (default False) to let git pre-commit hooks run",
+    "`.aider.conf.yml` in the home directory, git root or current directory (later overrides earlier), or `--config <file>` to load only that file"
+  ],
+  "pitfalls": [
+    "The lint step is after the write and, by default, after the commit. It cannot prevent code from being written.",
+    "Exit status 0 in `--message` mode does not mean the limit, lint or tests passed.",
+    "The reflection cap of 3 is shared with other retries. An over-budget edit can remain once it is used up.",
+    "In interactive use the user can decline \"Attempt to fix lint errors?\", and the over-budget code stays.",
+    "A file whose language is not detected returns early from `lint()`, even when an all-language lint command is set.",
+    "A custom lint command replaces the built-in linter for that language. With no language prefix it replaces it for all languages.",
+    "The `--lint-cmd` parser treats a leading `[a-z]+:` as a language name. By the same regex, a key containing an underscore or capitals is not split and the whole string becomes an all-language command.",
+    "Shell-command writes bypass lint and do not trigger auto-test.",
+    "Git pre-commit hooks are off by default. When turned on, a rejecting hook blocks the commit, not the file write.",
+    "Breaking change in v0.59.0: `--yes` became `--yes-always`, and old `yes: true` config must be updated. The scripting docs page still lists `--yes`.",
+    "v0.83.0 dropped Python 3.9, although the install page still says pipx works with Python 3.9 to 3.12.",
+    "No release between 2026-02-12 and 2026-12-24 on PyPI, so fixes on main are not in the installable version, and docs read from main may differ from 0.86.2.",
+    "Architect mode edits through a second coder created with shell suggestions off. Whether lint and test settings behave identically there was not verified [uncertain]; test it before claiming enforcement in that mode."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

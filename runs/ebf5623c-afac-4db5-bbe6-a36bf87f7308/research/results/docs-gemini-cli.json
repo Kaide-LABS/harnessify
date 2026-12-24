@@ -1,0 +1,178 @@
+{
+  "summary": "Gemini CLI can carry this build through official hooks: `BeforeTool` can refuse `write_file`, `replace` and `run_shell_command` before they run, `AfterTool` can check what happened, `AfterAgent` can force a retry at the end, and `BeforeAgent` or `SessionStart` can state the budget. npm's `latest` was 0.74.1 on 2026-12-24, while the official changelog's newest entry is 0.74.0 (2026-12-15). Since 2026-06-18, free and Google AI Pro/Ultra access has moved to Antigravity CLI, and the README aims Gemini CLI at Code Assist Standard/Enterprise (plus legacy paid API or Vertex keys), so the spec should state this narrower reach. geminicli.com was unreachable, so the docs were read from the official repository's main branch.",
+  "key_findings": [
+    "Version: npm `@google/gemini-cli` latest is 0.74.1 (Apache-2.0, Node >=20). The official 'latest stable' changelog and `package.json` at tag v0.74.0 show 0.74.0, released 2026-12-15.",
+    "Install: `npm install -g @google/gemini-cli`, `npx @google/gemini-cli`, `brew install gemini-cli` or `sudo port install gemini-cli`. The installation page lists Node.js 20.0.0+, macOS 15+, Windows 11 24H2+ and Ubuntu 20.04+.",
+    "Release channels per the README: stable weekly on Tuesdays (`@latest`), preview weekly (`@preview`), nightly daily (`@nightly`).",
+    "Access change (README): free individual and Google AI Pro/Ultra access moved to Antigravity CLI on 2026-06-18. Gemini CLI is 'Not tuned for the Gemini 4 series', and the README says not to use it to benchmark Gemini models.",
+    "Hooks are configured under `hooks` in `settings.json`: event -> list of {matcher, sequential, hooks:[{type:'command', command, name, timeout, description}]}. `timeout` is in milliseconds, default 60000.",
+    "Hook I/O: JSON on stdin, JSON only on stdout, logs on stderr. Base input is `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `timestamp`.",
+    "Exit codes: 0 means stdout is parsed as JSON; 2 blocks, with stderr as the reason; any other code is a non-fatal warning and the action proceeds with its original parameters.",
+    "`BeforeTool` receives `tool_name` and `tool_input`. `decision:'deny'` (alias `block`) with `reason` returns the reason to the agent as a tool error and the turn continues. `hookSpecificOutput.tool_input` merges over the model's arguments.",
+    "`AfterTool` receives `tool_input` and `tool_response`. It can append `hookSpecificOutput.additionalContext` or hide the result with `deny`. It runs after execution, so it does not undo a write.",
+    "`AfterAgent` receives `prompt`, `prompt_response` and `stop_hook_active`. `deny` rejects the final answer and sends `reason` back as a new prompt.",
+    "`BeforeAgent` can append `additionalContext` to the prompt for that turn. `SessionStart` can add context but cannot block.",
+    "File and shell tools: `write_file{file_path, content}`, `replace{file_path, instruction, old_string, new_string, allow_multiple}`, `run_shell_command{command, description, dir_path, is_background}`. The tools reference lists no tool named `edit`, although a v0.43.0 changelog line mentions one.",
+    "The shell tool runs `bash -c` on non-Windows systems and `powershell.exe -NoProfile -Command` on Windows.",
+    "Hook processes receive `GEMINI_PROJECT_DIR`, `GEMINI_PLANS_DIR`, `GEMINI_SESSION_ID`, `GEMINI_CWD` and the alias `CLAUDE_PROJECT_DIR`.",
+    "Extensions ship hooks in `hooks/hooks.json` (not in `gemini-extension.json`), with `${extensionPath}`, `${workspacePath}` and `${/}` substitution. Install with `gemini extensions install <source>`.",
+    "Subagents are enabled by default. A subagent with no `tools` list inherits all parent tools. The subagents page says nothing about hooks.",
+    "Headless use: `-p/--prompt` with `--output-format` json or stream-json (events include `tool_use`, `tool_result`, `result`; `result` carries per-model token usage). Exit codes are 0, 1, 42 and 53 (turn limit)."
+  ],
+  "recommendations": [
+    "Register `BeforeTool` with matcher `^(write_file|replace|run_shell_command)$` as the pre-write gate. Refuse with exit 0 and `{\"decision\":\"deny\",\"reason\":\"...\"}`.",
+    "Count `write_file` as the diff between `content` and the file on disk, not as the length of `content`. Count `replace` from `old_string` to `new_string`, multiplied by the number of matches when `allow_multiple` is set.",
+    "Do not use `hookSpecificOutput.tool_input` to rewrite or trim code. Refuse and explain instead (design judgement).",
+    "For shell writes, treat command-text parsing in `BeforeTool` as partial. Add a working-tree diff in `AfterTool` on `run_shell_command` and a final diff in `AfterAgent`, and list scripts, generators and background processes as unseen.",
+    "Catch every error inside the hook and choose deliberately between exit 2 (block) and fail-open with a record. An uncaught crash with exit 1 lets the write through.",
+    "In `AfterAgent`, check `stop_hook_active` and keep your own retry counter so a budget refusal cannot loop.",
+    "State the budget through `BeforeAgent` or `SessionStart` `additionalContext`. Enforcement stays in the tool and end-of-turn hooks.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (agent-lure)]",
+    "Write Gemini-specific matchers and timeouts. Do not reuse Claude Code tool names such as `Bash`, `Write` or `Edit`.",
+    "In the spec, cite the raw GitHub doc URLs listed here with read date 2026-12-24, and record the CLI version tested. These pages track main, not a release.",
+    "Add a conformance test per Gemini version: one oversized `write_file`, one `replace`, one heredoc, the same from a subagent, and one ACP session. Each passes only if the hook fired."
+  ],
+  "as_of": "2026-12-24; npm latest 0.74.1; official docs read from google-gemini/gemini-cli main branch; newest changelog entry 0.74.0 (2026-12-15)",
+  "sources": [
+    {
+      "title": "Gemini CLI: Hooks reference (official docs, repository)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md",
+      "type": "official-docs",
+      "quote": "An object that merges with and overrides the model's arguments before execution."
+    },
+    {
+      "title": "Gemini CLI: Hooks overview",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/index.md",
+      "type": "official-docs",
+      "quote": "Hooks execute arbitrary code with your user privileges."
+    },
+    {
+      "title": "Gemini CLI: Writing hooks",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/writing-hooks.md",
+      "type": "official-docs",
+      "quote": "jq -r '.tool_input.content // .tool_input.new_string // \"\"'"
+    },
+    {
+      "title": "Gemini CLI: Tools reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/tools.md",
+      "type": "official-docs",
+      "quote": "Requires manual confirmation."
+    },
+    {
+      "title": "Gemini CLI: File system tools",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/tools/file-system.md",
+      "type": "official-docs",
+      "quote": "file_path, instruction, old_string, new_string, allow_multiple"
+    },
+    {
+      "title": "Gemini CLI: Shell tool",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/tools/shell.md",
+      "type": "official-docs",
+      "quote": "On Windows, commands execute with `powershell.exe -NoProfile -Command`."
+    },
+    {
+      "title": "Gemini CLI: Configuration reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/configuration.md",
+      "type": "official-docs",
+      "quote": "Canonical toggle for the hooks system. When disabled, no hooks will be executed."
+    },
+    {
+      "title": "Gemini CLI: Trusted folders",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/trusted-folders.md",
+      "type": "official-docs",
+      "quote": "The Trusted Folders feature is disabled by default."
+    },
+    {
+      "title": "Gemini CLI: Policy engine",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/policy-engine.md",
+      "type": "official-docs",
+      "quote": "allowRedirection = true"
+    },
+    {
+      "title": "Gemini CLI: Extensions reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/extensions/reference.md",
+      "type": "official-docs",
+      "quote": "Define hooks in a `hooks/hooks.json` file within your extension directory."
+    },
+    {
+      "title": "Gemini CLI: Subagents",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md",
+      "type": "official-docs",
+      "quote": "If omitted, it inherits all tools from the parent session."
+    },
+    {
+      "title": "Gemini CLI: Headless mode",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/headless.md",
+      "type": "official-docs",
+      "quote": "Turn limit exceeded."
+    },
+    {
+      "title": "Gemini CLI: Installation",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/get-started/installation.mdx",
+      "type": "official-docs",
+      "quote": "Node.js 20.0.0+"
+    },
+    {
+      "title": "Gemini CLI README",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "repo",
+      "quote": "Not tuned for the Gemini 4 series"
+    },
+    {
+      "title": "Gemini CLI: Latest stable release changelog",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/changelogs/latest.md",
+      "type": "official-docs",
+      "quote": "Released: December 15, 2026"
+    },
+    {
+      "title": "Gemini CLI: Release notes index",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/changelogs/index.md",
+      "type": "official-docs",
+      "quote": "Added SubagentStop hook event mapping with merged definitions"
+    },
+    {
+      "title": "npm registry: @google/gemini-cli latest",
+      "url": "https://registry.npmjs.org/@google/gemini-cli/latest",
+      "type": "other",
+      "quote": "0.74.1"
+    },
+    {
+      "title": "Gemini CLI package.json at tag v0.74.0",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/v0.74.0/package.json",
+      "type": "repo",
+      "quote": "\"node\": \">=20.0.0\""
+    }
+  ],
+  "current_version": "0.74.1 (npm 'latest' on 2026-12-24; its release date and changes are [uncertain]; the official changelog's newest is 0.74.0, 2026-12-15)",
+  "api_surface": [
+    "settings.json `hooks.BeforeTool`, `hooks.AfterTool`, `hooks.BeforeAgent`, `hooks.AfterAgent`, `hooks.SessionStart`",
+    "Hook entry: {matcher, sequential, hooks:[{type:'command', command, name, timeout (ms, default 60000), description}]}",
+    "stdin: session_id, transcript_path, cwd, hook_event_name, timestamp; tool events add tool_name, tool_input (AfterTool also tool_response); AfterAgent adds prompt, prompt_response, stop_hook_active",
+    "stdout: decision ('allow'|'deny'|'block'), reason, systemMessage, continue, stopReason, suppressOutput, hookSpecificOutput.additionalContext",
+    "Exit codes: 0 parse JSON, 2 block with stderr as reason, other = warning and proceed",
+    "Tools matched: write_file{file_path,content}; replace{file_path,instruction,old_string,new_string,allow_multiple}; run_shell_command{command,description,dir_path,is_background}",
+    "Env: GEMINI_PROJECT_DIR, GEMINI_SESSION_ID, GEMINI_CWD, GEMINI_PLANS_DIR, CLAUDE_PROJECT_DIR",
+    "Files: .gemini/settings.json, ~/.gemini/settings.json, /etc/gemini-cli/settings.json; extension hooks/hooks.json",
+    "Settings: hooksConfig.enabled, hooksConfig.disabled, hooksConfig.notifications, security.folderTrust.enabled",
+    "Commands: /hooks panel, /hooks enable|disable <name>, /hooks enable-all|disable-all; gemini extensions install <source> [--consent]",
+    "Testing: gemini -p \"...\" --output-format json|stream-json"
+  ],
+  "pitfalls": [
+    "Fail-open: any exit code other than 0 or 2 is only a warning and the tool call proceeds. Whether a hook timeout behaves the same is [uncertain].",
+    "The hook can be switched off with `hooksConfig.enabled`, `hooksConfig.disabled` or `/hooks disable`. A project `.gemini/settings.json` that the agent can write is a likely route around the limit (design inference).",
+    "Official docs disagree on folder trust: the configuration reference gives `security.folderTrust.enabled` default true, while the trusted-folders page says disabled by default. In an untrusted folder project settings are not loaded, and headless runs exit with `FatalUntrustedWorkspaceError`. `GEMINI_CLI_TRUST_WORKSPACE=true` trusts the session.",
+    "Official docs also differ on precedence: the hooks page lists project above user above system, while the configuration reference says system settings override all. Test this before relying on system-level enforcement.",
+    "Project hooks are fingerprinted: a changed name or command is treated as new and untrusted, with a warning.",
+    "The official writing-hooks Node example reads only `tool_input.content`, so copying it misses `replace` (`new_string`).",
+    "Shell redirection (`>`, `>>`, `<<`) asks for confirmation by default in the policy engine, and `ask_user` is treated as deny in non-interactive mode. This can change what a headless test measures.",
+    "Workspace-tier policy files currently have no effect according to the policy page, although a v0.31.0 changelog line announced project-level policies. `--allowed-tools` was deprecated in v0.30.0 in favour of the policy engine.",
+    "[uncertain] GitHub issue #30005 reports that BeforeTool and AfterTool do not run for tools called over ACP (IDE integrations). Seen only in search results; the page returned 403, and fix status is unknown.",
+    "[uncertain] Whether tool hooks fire for calls made inside subagents is not stated in the pages read. The v0.68.0 notes mention a 'SubagentStop hook event mapping', but that event did not appear in the hooks reference summary.",
+    "[uncertain] Antigravity CLI reportedly keeps hooks in its own plugin format (Google Developers Blog, not opened). Gemini CLI support must not be presented as Antigravity support.",
+    "Releases are weekly and the docs on main are not version-pinned, so tool names and hook behaviour need a conformance test per version."
+  ],
+  "uncertain": [
+    "current_version",
+    "pitfalls"
+  ]
+}

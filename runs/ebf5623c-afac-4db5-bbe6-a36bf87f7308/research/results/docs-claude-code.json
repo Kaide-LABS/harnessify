@@ -1,0 +1,146 @@
+{
+  "summary": "Claude Code's current stable npm channel is 2.1.352 and its latest is 2.1.358 (read 2026-12-24). This build can connect through official command hooks (in settings files or a plugin's hooks/hooks.json): PreToolUse can refuse Write, Edit and shell calls before they run, PostToolUse can report after, and Stop/SubagentStop can send work back. Hooks judge a tool call the model has already composed, so a deny stops code landing but not its output tokens being spent (an inference from the event timing). Shell-written code can only be estimated from the command text beforehand, so the reliable count is a comparison of the working tree afterwards, and Claude Code's own Bash change list is documented as unfit for enforcement.",
+  "key_findings": [
+    "Versions: npm dist-tags are latest 2.1.358, next 2.1.358 and stable 2.1.352. The docs describe 'stable' as typically about one week old, skipping releases with major regressions. Release dates were not read.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Relevant hook events: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolBatch, Stop, SubagentStop. Handler types are command, http, mcp_tool, prompt and agent. Prompt and agent hooks call a model, so they are unsuitable for a deterministic verdict.",
+    "PreToolUse input: tool_name, tool_input, tool_use_id plus common fields (session_id, cwd, transcript_path, permission_mode, hook_event_name; agent_id in subagents). Write gives file_path and content. Edit gives file_path, old_string, new_string, replace_all. Bash and PowerShell give command, description, timeout, run_in_background. File-tool paths are absolute, with backslashes on Windows.",
+    "PreToolUse control: hookSpecificOutput.permissionDecision is allow, deny, ask or defer. permissionDecisionReason for deny is shown to Claude. updatedInput replaces the whole input object. Precedence across hooks is deny > defer > ask > allow. A deny holds even in bypassPermissions mode.",
+    "Exit codes: 0 applies any JSON output, 2 blocks (stderr goes to Claude), any other code or a failure to start is non-blocking. So a missing or crashing script lets the call through unless onFailure is \"block\" (command, http, mcp_tool; v2.1.295+). The default command-hook timeout is 600 s.",
+    "Stop input: stop_hook_active, last_assistant_message, background_tasks, session_crons. decision \"block\" with a reason, or exit 2, continues the turn. Claude Code overrides after 8 consecutive continuations; the count resets on each tool call and CLAUDE_CODE_STOP_HOOK_BLOCK_CAP raises it. Stop does not fire on user interrupt, and API errors fire StopFailure.",
+    "PostToolUse cannot undo: the tool has already run. Exit 2 or decision \"block\" only gives Claude feedback.",
+    "Bash change list: PostToolUse tool_response.bashEditDiff (v2.1.269+, public beta) needs a Git repository. It omits ignored files and submodules, lists at most 200 paths with diffs for 5, and is absent for background and read-only commands. The docs say: use it to find what to review, not to enforce a policy.",
+    "bashEditDiffEnabled: a true value counts only from user settings, --settings or managed settings, not from a repository's settings file. Unset, changes are recorded only in auto and bypassPermissions modes when Claude is directed to edit files through Bash.",
+    "Shell surfaces: PowerShell is a separate tool and on Windows without Git Bash the Bash tool is not registered, so a matcher of only 'Bash' never fires there. The Monitor tool also runs shell commands. NotebookEdit edits notebook cells.",
+    "FileChanged watches literal filenames in the working directory and has no decision control, so it cannot serve as a whole-tree watcher for enforcement.",
+    "Permission deny rules and write blocks are not a substitute: blockWritesOutsideWorkingDirectories explicitly does not limit shell commands, MCP tools or programs that hooks run.",
+    "Plugin packaging: .claude-plugin/plugin.json (only 'name' required; 'license' is an SPDX string), hooks/hooks.json with a top-level \"hooks\" key, ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PLUGIN_DATA} (kept across updates), ${CLAUDE_PROJECT_DIR}, and userConfig for settings such as a share value. Load locally with --plugin-dir and check with 'claude plugin validate'.",
+    "Test harness: claude -p with --output-format json returns total_cost_usd and a per-model breakdown, which the docs call client-side estimates. --append-system-prompt can carry the one-sentence arm. --bare skips hooks, plugins' hooks included.",
+    "claude plugin eval compares with-plugin against a no-plugin baseline (--runs default 3, --max-cost-usd, --model). Its listed grader types are regex, tool_used, tool_order, file_exists, llm and baseline; there is no script grader, so it cannot by itself count code lines. Runs load no personal or project configuration.",
+    "Mods (in-process JS/TS plugins) offer tool.call and tool.check, and tool.call covers subagent calls. A mod hook that throws or times out is skipped (fails open) unless it has a .catch handler. A mod that answers tool.call without calling next stops non-managed PreToolUse hooks from running."
+  ],
+  "recommendations": [
+    "Ship the Claude Code connection as a plugin with command hooks in exec form (command plus args) running plain code, with no prompt or agent hooks. Require v2.1.295 or later for onFailure, and name the tested version (stable 2.1.352 at read time).",
+    "Cite these extension points in the spec, each with a link and read date 2026-12-24: SessionStart/UserPromptSubmit additionalContext (tell the budget), PreToolUse matcher Write|Edit|NotebookEdit|Bash|PowerShell|Monitor (refuse before landing), PostToolUse (recount and report), Stop and SubagentStop (end-of-work verdict).",
+    "Make the authoritative count the difference between the working tree and a baseline taken at task start, computed by the hook itself. Use PreToolUse content checks as early prevention only. Do not rely on bashEditDiff.",
+    "For shell writes, say plainly that PreToolUse sees only the command string: a heredoc body can be read from it, but generators, sed, scripts and downloads cannot be predicted. Catch those in the after-the-fact tree comparison and list what stays unseen (ignored files, submodules, writes outside the repository, background processes still writing).",
+    "Set onFailure \"block\" on the enforcing hooks, and decide on purpose whether a broken counter should stop work (fail closed) or pass with a warning. The default is to pass.",
+    "In the Stop handler read stop_hook_active, keep your own bounded send-back count, and define what happens when the cap is reached (record the overrun and report it to the user). Never loop toward the 8 cap.",
+    "Key state by session_id and agent_id, store it under ${CLAUDE_PLUGIN_DATA} outside the repository, and handle SubagentStop as well as Stop.",
+    "Before counting an Edit, apply old_string/new_string (and replace_all) to the file on disk. Before counting a Write, diff content against the existing file. Normalise Windows path separators.",
+    "State the cost difference honestly: a PreToolUse deny and a Stop send-back both happen after code was generated. Only the budget told before writing can avoid generating it, and that part is guidance, not enforcement.",
+    "List the known ways around the limit: hooks disabled by disableAllHooks in settings, settings edited mid-session (the file watcher reloads hook changes), allowManagedHooksOnly, --bare, a user mod on machines without managed settings or a Team/Enterprise login, the 8-continuation cap, user interrupt, and failing hooks without onFailure.",
+    "For the first test, use claude -p runs on a pinned version and model with the plugin loaded by --plugin-dir, --output-format json for cost, your own script to count lines, and --append-system-prompt for the sentence arm. Do not use --bare. Use a fresh repository copy and isolated settings per run.",
+    "Avoid rewriting code through updatedInput, and avoid mods for the first version: they are newer, run in-process, fail open by default and can be skipped by the built-in guard for some events."
+  ],
+  "pitfalls": [
+    "Only recent changelog entries (2.1.347 to 2.1.358) and the current docs were reviewed, not the full history of the research range.",
+    "Top-level decision/reason output is deprecated for PreToolUse; use hookSpecificOutput.permissionDecision. permissionDecision or additionalContext placed at the top level is silently ignored.",
+    "Exit code 1 does not block. A wrong script path does not block unless onFailure is \"block\".",
+    "On Windows without Git Bash, shell-form hooks run in PowerShell and any exit other than 0 or 2 counts as a failure.",
+    "A shell profile that prints text can corrupt hook JSON output, which is then treated as plain text.",
+    "additionalContext, systemMessage and plain stdout are capped at 10,000 characters; longer text is saved to a file and replaced by a path and preview.",
+    "When several PreToolUse hooks return updatedInput, rewrites are not merged and the winner is not guaranteed.",
+    "The 'if' filter on Bash hooks is best effort; do not use it to decide what gets counted.",
+    "The transcript file is written asynchronously and may lag; use last_assistant_message at Stop.",
+    "With --json-schema structured output, the turn can end even if a Stop hook blocks.",
+    "-p and SDK sessions treat the folder as trusted and run a repository's hooks without a dialog. Since v2.1.302 they start in Manual permission mode when nothing sets one, so test runs need explicit allowed tools or a permission mode.",
+    "The docs say --bare will become the default for -p in a future release, which would silently switch the limit off in scripted runs.",
+    "v2.1.354 changelog: breaking for 'sonnet', where Sonnet 5.6 errors if CLAUDE_CODE_EXTRA_BODY sets thinking to disabled.",
+    "Recent hook fixes show version sensitivity: 2.1.352 fixed built-in tool calls being refused when a managed PreToolUse hook returned updatedInput; 2.1.353 fixed SubagentStop being unable to block a subagent reporting through SubagentHandback.",
+    "Subagent usage and totalTokens in the Agent tool response cover only the final API request, so do not use them for cost totals.",
+    "Plugin names starting with 'claude-' or 'anthropic-' fail validation."
+  ],
+  "as_of": "2026-12-24 (official docs, npm dist-tags and changelog read on this date; latest 2.1.358, stable 2.1.352)",
+  "sources": [
+    {
+      "title": "Hooks reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "On most events, when a hook fails or times out, Claude Code still carries out the action. A policy hook with a wrong path or a crashing script then lets everything through."
+    },
+    {
+      "title": "Automate actions with hooks (guide) - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/hooks-guide",
+      "type": "official-docs",
+      "quote": "PreToolUse hooks fire before any permission-mode check, in every permission mode"
+    },
+    {
+      "title": "Docs search result: bashEditDiffEnabled setting and PreToolUse input",
+      "url": "https://code.claude.com/docs/.well-known/search?q=bashEditDiffEnabled",
+      "type": "official-docs",
+      "quote": "a `true` in a repository's `.claude/settings.json` or `.claude/settings.local.json` can't turn the recording on"
+    },
+    {
+      "title": "Tools reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "Match `Bash|PowerShell` in hooks that inspect shell commands"
+    },
+    {
+      "title": "Configure permissions - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/permissions",
+      "type": "official-docs",
+      "quote": "The key doesn't limit shell commands, MCP tools, or the programs hooks run"
+    },
+    {
+      "title": "Plugin manifest reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugins-reference",
+      "type": "official-docs",
+      "quote": "A plugin manifest is the `plugin.json` file in a plugin's `.claude-plugin/` directory."
+    },
+    {
+      "title": "Run Claude Code programmatically - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "`--bare` is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for `-p` in a future release."
+    },
+    {
+      "title": "Test plugins with evals - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugin-evals",
+      "type": "official-docs",
+      "quote": "Each run gets a temporary home directory, working directory, and Claude Code configuration"
+    },
+    {
+      "title": "React to events with a mod - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugins/mods/events",
+      "type": "official-docs",
+      "quote": "If this hook throws or times out, Claude Code skips it and the command goes on as it would without the mod."
+    },
+    {
+      "title": "Mods reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/plugins/mods/reference",
+      "type": "official-docs",
+      "quote": "Claude Code skips a hook that exceeds a time limit."
+    },
+    {
+      "title": "Advanced setup - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "\"stable\": use a version that is typically about one week old, skipping releases with major regressions"
+    },
+    {
+      "title": "Claude Code CHANGELOG.md",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Fixed `SubagentStop` hooks being unable to block a subagent that reports through `SubagentHandback`"
+    },
+    {
+      "title": "npm registry: @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/@anthropic-ai/claude-code",
+      "type": "other",
+      "quote": "dist-tags: latest 2.1.358, next 2.1.358, stable 2.1.352"
+    }
+  ],
+  "current_version": "2.1.352 (npm 'stable' channel); 2.1.358 is 'latest'",
+  "api_surface": [
+    "Hook config: hooks -> EventName -> [{matcher, hooks: [{type: \"command\", command, args, timeout, onFailure: \"block\"}]}], in .claude/settings.json, ~/.claude/settings.json, managed settings or a plugin's hooks/hooks.json",
+    "SessionStart (matchers startup|resume|clear|compact|fork) and UserPromptSubmit: hookSpecificOutput.additionalContext",
+    "PreToolUse, matcher Write|Edit|NotebookEdit|Bash|PowerShell|Monitor: stdin tool_name, tool_input, tool_use_id; stdout hookSpecificOutput {hookEventName, permissionDecision: \"deny\", permissionDecisionReason}, or exit 2 with stderr",
+    "PostToolUse: tool_input, tool_response; additionalContext, or decision \"block\" with reason; optional tool_response.bashEditDiff (advisory only)",
+    "Stop / SubagentStop: stdin stop_hook_active, last_assistant_message (SubagentStop also agent_id, agent_type); stdout {\"decision\":\"block\",\"reason\":\"...\"}",
+    "Plugin: .claude-plugin/plugin.json, hooks/hooks.json, ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PLUGIN_DATA}, ${CLAUDE_PROJECT_DIR}, userConfig (read as CLAUDE_PLUGIN_OPTION_<KEY>)",
+    "CLI: claude -p, --output-format json|stream-json, --plugin-dir, --append-system-prompt, --settings, --setting-sources, --permission-mode, --allowedTools, --max-budget-usd, claude plugin validate, claude --version"
+  ],
+  "uncertain": []
+}

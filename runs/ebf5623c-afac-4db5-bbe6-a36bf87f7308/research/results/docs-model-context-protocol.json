@@ -1,0 +1,153 @@
+{
+  "summary": "The current stable Model Context Protocol (MCP) specification is revision 2026-07-28, which made the protocol stateless and removed the `initialize` handshake and sessions. MCP cannot enforce the writing limit: a server receives calls to its own tools, and I found nothing in the pages read that lets it intercept or veto another tool (my inference). The limit therefore has to sit in client extension points such as Claude Code hooks plus a check of the finished diff. For this build, MCP matters as a second code-writing path the enforcer must count, and as an optional channel for declaring an estimate or asking a person for more budget.",
+  "key_findings": [
+    "Spec versions: the docs navigation labels 2026-07-28 as '(latest)' and default, ahead of 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05 and Draft. The official blog dates the release July 28, 2026. A search on 2026-12-24 found no newer release.",
+    "2026-07-28 removes protocol sessions, the `Mcp-Session-Id` header and the `initialize` handshake. Each request carries its protocol version and client capabilities in `_meta`, and servers must implement `server/discover`. 2025-11-25 and earlier are the 'legacy' handshake era, and a server may support both.",
+    "Server state that must persist across calls, such as a declared estimate or the remaining budget, should use an explicit handle passed as a tool argument, or storage outside the protocol. It cannot rely on a session.",
+    "MCP tools are 'model-controlled': the model decides whether to call them. The spec also says 'MCP itself cannot enforce these security principles at the protocol level.' An instruction to declare an estimate through an MCP tool is therefore not enforcement by itself.",
+    "Claude Code names MCP tools `mcp__<server>__<tool>`, and `PreToolUse` and other tool hooks match them like any tool. Plugin-bundled servers use `mcp__plugin_<plugin>_<server>__<tool>`. A matcher such as `mcp__memory` with no `.*` matches no tool.",
+    "The reference filesystem server (README on main) writes code through `write_file` (`path`, `content`), `append_file` (`path`, `content`) and `edit_file` (`path`, `edits[]` of `oldText`/`newText`, `dryRun`). It also has `move_file`, `copy_file` and `delete_file`. None of these is matched by an `Edit|Write` matcher.",
+    "Claude Code hooks fail open by default: a crash, timeout, bad JSON or unconnected MCP server lets the action continue. `onFailure: \"block\"` needs v2.1.295 or later (v2.1.328 for `mcp_tool` hooks). It has no effect on `Stop`, `SubagentStop`, `TaskCompleted` or async hooks.",
+    "A `PreToolUse` deny holds even under `bypassPermissions`. The docs note that in some setups (no managed settings and no Team or Enterprise login) a 'mod' can approve a call a `PreToolUse` hook blocked. `PostToolUse` cannot undo a write. A `Stop` hook is overridden after eight consecutive blocks with no tool call in between (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises the cap).",
+    "Claude Code defers MCP tools behind tool search by default, so only tool names and server instructions load at session start. `alwaysLoad: true` on the server, or `_meta[\"anthropic/alwaysLoad\"]` on a tool, loads it upfront. Descriptions are cut at 4,096 characters (upfront) or 16,384 (loaded by search). These limits need a recent version; before v2.1.296 the shorter one was 2,048.",
+    "A tool with `_meta[\"anthropic/requiresUserInteraction\"]: true` prompts a person on every call, including in `acceptEdits`, `auto` and `bypassPermissions`. In `dontAsk` mode, or a `-p` run with nothing to answer, the call is denied. This could serve as the 'a person decides' path for exceeding the budget.",
+    "Claude Code v2.1.323 or later uses only the v2 MCP client runtime, which supports 2026-07-28 and falls back to the earlier handshake for other servers. `MCP_PROTOCOL_NEGOTIATION` accepts `auto` or `legacy`.",
+    "Official SDKs: npm `@modelcontextprotocol/server` 2.6.0 (Node >=20, Apache-2.0) and PyPI `mcp` 2.4.1 (Python >=3.11, MIT). The release blog lists TypeScript, Python, Go and C# as Tier 1 SDKs supporting 2026-07-28.",
+    "The spec project is moving from MIT to Apache-2.0. New code and specification contributions are Apache-2.0, documentation is CC-BY-4.0, and contributions not yet relicensed remain MIT."
+  ],
+  "recommendations": [
+    "Do the counting and the verdict in a local command hook running plain code. Do not rely on an MCP server or an `mcp_tool` hook for the gate, because both depend on a connected server and fail open by default.",
+    "Set `onFailure: \"block\"` on the `PreToolUse` command hook and state the minimum Claude Code version (2.1.295). Define separately what happens when the `Stop` check fails to run, since `onFailure` does not apply there.",
+    "Match MCP write tools explicitly, for example `^mcp__.*__(write_file|append_file|edit_file|create_file)$`, with a configurable table mapping tool name to path and content fields. `create_file` is my guess at another server's naming. The docs' example `mcp__.*__write.*` would miss `edit_file` and `append_file`.",
+    "List unknown MCP tools (arbitrary names, remote file APIs, code-execution servers) under 'what remains unseen'. Catch their local effects with the end-of-work diff of the working tree. Say that writes to remote repositories are not visible that way.",
+    "Count `edit_file` from the `oldText`/`newText` pairs with the same rule as the built-in Edit tool, treat `dryRun: true` as writing nothing, and treat `move_file` as moved code.",
+    "If an MCP server is offered at all (estimate declaration or budget-increase request), keep it optional. Use stdio, store state in a local file keyed by an explicit task handle, set `alwaysLoad: true`, and put the key instruction in the first few hundred characters of the description.",
+    "For agents without hooks, say what is lost: an MCP write tool with a built-in budget check limits only writes the model chooses to send through it. It cannot stop native edit or shell tools unless the host can disable them, so only an after-the-fact diff check remains.",
+    "Target revision 2026-07-28 through an official v2 SDK and test against a legacy client if other agents must connect. Do not use Roots, Sampling, Logging or HTTP+SSE, which are deprecated. Sampling would also call a model, which the design forbids."
+  ],
+  "as_of": "2026-12-24; MCP specification revision 2026-07-28; Claude Code documentation as read on 2026-12-24",
+  "sources": [
+    {
+      "title": "MCP documentation navigation (docs.json), official repository",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/docs.json",
+      "type": "official-docs",
+      "quote": "Version 2026-07-28 (latest)"
+    },
+    {
+      "title": "MCP specification 2026-07-28: Key changes",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/changelog.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) Protocol sessions, Mcp-Session-Id and the initialize handshake are removed; server/discover is added; Roots, Sampling and Logging are deprecated."
+    },
+    {
+      "title": "MCP blog: the 2026-07-28 specification",
+      "url": "https://blog.modelcontextprotocol.io/posts/2026-07-28/",
+      "type": "official-docs",
+      "quote": "(paraphrase) Released July 28, 2026; TypeScript, Python, Go and C# Tier 1 SDKs support it; the release includes breaking changes."
+    },
+    {
+      "title": "MCP specification 2026-07-28: Overview",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/index.mdx",
+      "type": "official-docs",
+      "quote": "MCP itself cannot enforce these security principles at the protocol level."
+    },
+    {
+      "title": "MCP specification 2026-07-28: Tools",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/server/tools.mdx",
+      "type": "official-docs",
+      "quote": "Tools in MCP are designed to be model-controlled"
+    },
+    {
+      "title": "MCP specification 2026-07-28: Versioning",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/versioning.mdx",
+      "type": "official-docs",
+      "quote": "Every request carries its protocol version"
+    },
+    {
+      "title": "MCP specification 2026-07-28: stdio transport",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/transports/stdio.mdx",
+      "type": "official-docs",
+      "quote": "The server MUST NOT write anything to its stdout that is not a valid MCP message."
+    },
+    {
+      "title": "MCP deprecated features registry",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/deprecated.mdx",
+      "type": "official-docs",
+      "quote": "(paraphrase) Roots, Sampling, Logging and DCR: earliest removal is the first revision on or after 2027-07-28."
+    },
+    {
+      "title": "Claude Code docs: MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Tool search keeps MCP context usage low by deferring tool definitions until Claude needs them."
+    },
+    {
+      "title": "Claude Code docs: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "MCP tools follow the naming pattern `mcp__<server>__<tool>`"
+    },
+    {
+      "title": "Claude Code docs: Automate actions with hooks",
+      "url": "https://code.claude.com/docs/en/hooks-guide",
+      "type": "official-docs",
+      "quote": "`PostToolUse` hooks can't undo actions since the tool has already executed."
+    },
+    {
+      "title": "MCP reference filesystem server README",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/servers/main/src/filesystem/README.md",
+      "type": "repo",
+      "quote": "Create new file or overwrite existing (exercise caution with this)."
+    },
+    {
+      "title": "MCP TypeScript SDK README",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/main/README.md",
+      "type": "repo",
+      "quote": "implementing the 2026-07-28 MCP spec"
+    },
+    {
+      "title": "npm registry: @modelcontextprotocol/server latest",
+      "url": "https://registry.npmjs.org/@modelcontextprotocol/server/latest",
+      "type": "other",
+      "quote": "version 2.6.0; node >=20; Apache-2.0"
+    },
+    {
+      "title": "PyPI: mcp",
+      "url": "https://pypi.org/pypi/mcp/json",
+      "type": "other",
+      "quote": "version 2.4.1; requires_python >=3.11; MIT"
+    },
+    {
+      "title": "MCP specification repository LICENSE",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/LICENSE",
+      "type": "repo",
+      "quote": "All new code and specification contributions to the project are licensed under Apache-2.0."
+    }
+  ],
+  "current_version": "MCP specification 2026-07-28 (latest); TypeScript server SDK @modelcontextprotocol/server 2.6.0; Python SDK mcp 2.4.1",
+  "api_surface": [
+    "Claude Code `PreToolUse` hook (type `command`) matching `Edit|Write|Bash` and, separately, MCP write tools by regex such as `^mcp__.*__(write_file|append_file|edit_file)$`",
+    "Hook output `hookSpecificOutput.permissionDecision: \"deny\"` with `permissionDecisionReason`",
+    "Hook field `onFailure: \"block\"` (v2.1.295+) and `timeout`",
+    "`PreToolUse` input `tool_name`, `tool_input` and `mcp_server` {name, source} (v2.1.274+)",
+    "`Stop` hook for the end check, reading `stop_hook_active`",
+    "Optional server: `claude mcp add --transport stdio <name> -- <command>`, or `.mcp.json` `{\"mcpServers\":{...}}` at project scope",
+    "Optional server methods: `server/discover`, `tools/list`, `tools/call`, with `isError: true` for actionable refusals and `structuredContent` for results",
+    "Optional server settings: `alwaysLoad: true`, `_meta[\"anthropic/alwaysLoad\"]`, `_meta[\"anthropic/requiresUserInteraction\"]: true`",
+    "SDK packages if a server is built: `npm install @modelcontextprotocol/server` (`server.registerTool`, `StdioServerTransport`) or PyPI `mcp`"
+  ],
+  "pitfalls": [
+    "2026-07-28 is a breaking change: there is no `initialize` handshake and no session ID. Server code or examples written for 2025-11-25 or earlier assume both.",
+    "Also removed or changed: `ping`, `logging/setLevel`, SSE resumability, and server-initiated requests (replaced by `input_required` results). Every result now needs `resultType`, and resource-not-found is now `-32602`.",
+    "Roots, Sampling, Logging, HTTP+SSE and Dynamic Client Registration are deprecated. Claude Code also marks SSE transport as deprecated.",
+    "An `Edit|Write` matcher misses MCP writes, and a bare `mcp__server` matcher matches nothing. Plugin-bundled servers have a different name prefix, so a matcher written for the bare server name never fires.",
+    "Hooks fail open on crash or timeout unless `onFailure: \"block\"` is set, and that field does nothing on `Stop`.",
+    "In `claude -p` and Agent SDK sessions, project `.mcp.json` servers load without the approval prompt that interactive sessions show.",
+    "MCP tools are deferred by default, so the model may not see an estimate tool's schema unless it is set to load upfront. Tool search behaviour also differs by model and provider.",
+    "Claude Code drops MCP tools whose full `mcp__server__tool` name exceeds 128 characters, or whose input schema breaks the API's rules.",
+    "A stdio server must write only MCP messages to stdout, one per line. Logging goes to stderr.",
+    "Tool annotations such as `readOnlyHint` are untrusted unless the server is trusted, so the enforcer should not use them to decide that a tool writes no code.",
+    "The modelcontextprotocol.io site could not be opened from this environment (proxy refused). The specification pages cited here are the source files in the official GitHub repository, main branch."
+  ],
+  "uncertain": []
+}

@@ -1,0 +1,126 @@
+{
+  "summary": "\"GitHub Copilot coding agent\" is now officially \"Copilot cloud agent\"; it has no product version number, and the stable interface for this build is the hooks configuration format `version: 1`. Hooks are enabled by committing `.github/hooks/NAME.json` to the repository's default branch, and `preToolUse`, `postToolUse` and `agentStop` all fire in cloud runs. A deterministic limit can therefore deny a tool call or force another turn, but a hook that times out fails open, so hooks alone are not an unbypassable gate. I read the documentation's source files in the github/docs repository (main branch) because the rendered docs.github.com pages were refused from this environment.",
+  "key_findings": [
+    "Name (as of 2026-12-24): the github/docs variables file says \"Copilot cloud agent (formerly Copilot coding agent)\".",
+    "Enablement for individual subscribers: the cloud agent \"is enabled in all repositories by default\". It can be restricted for personally owned repositories under Settings > Copilot > Cloud agent > Repository access.",
+    "Enablement for Copilot Business and Enterprise: an administrator must turn it on, and newer pages describe a \"Copilot in the cloud\" policy. Seen in search results only [uncertain].",
+    "Hook setup: add `.github/hooks/NAME.json`. The file must be on the default branch for the cloud agent to use it.",
+    "Hook loading: the cloud agent reads only `.github/hooks/*.json` from the cloned repository. User-level hook files, settings files and installed plugins are absent. Copilot CLI also reads inline hooks from `.claude/settings.json`; the cloud agent does not.",
+    "Command hook fields: `type`, `bash`, `powershell`, `command` (cross-platform fallback), `cwd`, `env`, `timeoutSec` (default 30) and `matcher`. The cloud sandbox is Linux, so `powershell` is ignored.",
+    "`preToolUse` input is `sessionId`, `timestamp`, `cwd`, `toolName`, `toolArgs`. Output is `permissionDecision` (`allow`, `deny` or `ask`), `permissionDecisionReason` (required on deny) and `modifiedArgs`. In cloud runs `ask` is treated as `deny`.",
+    "Failure behaviour: command `preToolUse` hooks are fail-closed on crashes and non-zero exits, and exit 2 means deny. Command hook timeouts are fail-open, including for `preToolUse`. HTTP hooks are fail-open on network errors, timeouts and non-2xx responses.",
+    "`agentStop` fires in cloud runs. `{\"decision\":\"block\",\"reason\":...}` forces another turn that counts against the job timeout. Its input includes `transcriptPath` and `stop_hook_active`.",
+    "The CLI ends the turn after 8 consecutive `agentStop` blocks. Whether the cloud agent applies the same cap is not stated clearly [uncertain].",
+    "`postToolUse` fires in cloud runs. It can return `modifiedResult` or `additionalContext`, with the added context capped at 10 KB.",
+    "Runtime tool names include `bash`, `view`, `create`, `edit`, `grep`, `glob`, `task` and `web_fetch`. With PascalCase event names they are reported as Claude names: `Bash`, `Write` for `create`, and `Edit` for `edit`, `str_replace_editor` and `apply_patch`.",
+    "The hooks reference does not document the argument fields of `create`, `edit` or `apply_patch`; `toolArgs` is typed `unknown`.",
+    "A session running on GitHub Actions lasts at most 59 minutes, and the limit cannot be extended. Each session works on one branch and can open one pull request per task.",
+    "A ruleset or branch protection rule can stop Copilot from creating or updating pull requests; administrators can configure a bypass.",
+    "Instruction files for the cloud agent include `.github/copilot-instructions.md`, `.github/instructions/NAME.instructions.md`, and a root `CLAUDE.md` or `GEMINI.md` as agent instructions. Support for `AGENTS.md` did not render on the page read [uncertain].",
+    "`.github/workflows/copilot-setup-steps.yml` prepares the environment. It must be on the default branch, its single job must be named `copilot-setup-steps`, and `timeout-minutes` is at most 59. If a step fails, the remaining steps are skipped and the agent starts anyway."
+  ],
+  "recommendations": [
+    "Call the product \"Copilot cloud agent (formerly Copilot coding agent)\" in the spec, and cite the official source with read date 2026-12-24.",
+    "Ship one `.github/hooks/<name>.json` with `version: 1`, and state that installation is complete only once it is merged into the default branch.",
+    "Use `preToolUse` to refuse over-budget `create` and `edit` calls before they are written. Use the same deterministic counter as Claude Code, behind a thin Copilot adapter.",
+    "Choose one payload style. camelCase reports `toolName` and `toolArgs` with Copilot tool names; PascalCase reports `tool_name` and `tool_input` with Claude names. PascalCase may ease reuse, but the argument fields still need to be checked against captured real payloads.",
+    "Do not rely on parsing shell command text to count code written through `bash`. Measure the working tree's git diff in `postToolUse` and again at `agentStop`. This is a design inference, not a documented feature.",
+    "Keep hooks far below the 30-second default timeout, with local execution only, no network and no model, because a timeout lets the call through.",
+    "Bound the `agentStop` retries with the hook's own counter and `stop_hook_active`, since each forced turn uses the 59-minute job time.",
+    "Add a deterministic pull-request check in CI as the end gate outside the agent. List hook timeout, unmerged hook configuration and `disableAllHooks` in a hook file among the things that can get around the in-session limit.",
+    "State what is lost or unverified: exact argument schemas for edit tools, and any guarantee against fail-open timeouts. The fallback for both is the diff-based check at the end.",
+    "Capture one real cloud agent session's hook payloads before fixing the adapter. Make it a yes/no requirement that `create`, `edit`, `apply_patch` and `bash` payloads are recorded and replayed in tests.",
+    "For the free-sentence test arm on Copilot, put the sentence in `.github/copilot-instructions.md` with hooks absent, so the two arms differ only in the mechanism.",
+    "Avoid depending on `ask`, prompt hooks, `permissionRequest`, `notification` or user-level hooks in cloud runs."
+  ],
+  "as_of": "2026-12-24 (github/docs main branch and github/copilot-cli changelog read on this date; latest CLI entry 1.0.129, 2026-12-18)",
+  "sources": [
+    {
+      "title": "GitHub Copilot hooks reference (github/docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/hooks-reference.md",
+      "type": "official-docs",
+      "quote": "Command hook timeouts are always fail-open, even for `preToolUse` and admin-deployed policy hooks"
+    },
+    {
+      "title": "Using hooks with Copilot cloud agent (github/docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/use-hooks.md",
+      "type": "official-docs",
+      "quote": "The hooks configuration file **must be present** on your repository's default branch"
+    },
+    {
+      "title": "About hooks (github/docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/concepts/customizations/hooks.md",
+      "type": "official-docs",
+      "quote": "Hooks are a way of executing custom shell commands at strategic points in an agent's workflow."
+    },
+    {
+      "title": "Copilot on GitHub (github/docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/concepts/copilot-surfaces/copilot-on-github.md",
+      "type": "official-docs",
+      "quote": "This limit cannot be extended or bypassed."
+    },
+    {
+      "title": "github/docs product name variables",
+      "url": "https://raw.githubusercontent.com/github/docs/main/data/variables/copilot.yml",
+      "type": "official-docs",
+      "quote": "copilot_cloud_agent_tmp: 'Copilot cloud agent (formerly Copilot coding agent)'"
+    },
+    {
+      "title": "Managing Copilot policies as an individual subscriber (github/docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/manage-your-account/manage-policies.md",
+      "type": "official-docs",
+      "quote": "is enabled in all repositories by default"
+    },
+    {
+      "title": "Customize the agent environment (github/docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment.md",
+      "type": "official-docs",
+      "quote": "The job MUST be called `copilot-setup-steps` or it will not be picked up by Copilot."
+    },
+    {
+      "title": "Adding repository custom instructions (github/docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions.md",
+      "type": "official-docs",
+      "quote": "Alternatively, you can use a single `CLAUDE.md` or `GEMINI.md` file stored in the root of the repository."
+    },
+    {
+      "title": "GitHub Copilot CLI changelog",
+      "url": "https://raw.githubusercontent.com/github/copilot-cli/main/changelog.md",
+      "type": "repo",
+      "quote": "1.0.129, dated 2026-12-18; 1.0.115 (2026-11-23): Claude Code hooks with an empty matcher now run for every matching event"
+    }
+  ],
+  "current_version": "Copilot cloud agent is a hosted service with no published product version. Hooks configuration format is `version: 1`. Copilot CLI's latest changelog entry is 1.0.129 (2026-12-18), but which runtime version the cloud agent uses is not established [uncertain].",
+  "api_surface": [
+    "`.github/hooks/NAME.json` on the default branch: `{\"version\":1,\"hooks\":{\"preToolUse\":[{\"type\":\"command\",\"bash\":\"...\",\"timeoutSec\":30}]}}`",
+    "`preToolUse` (or `PreToolUse`): input `toolName`/`toolArgs` (or `tool_name`/`tool_input`); output `permissionDecision`, `permissionDecisionReason`, `modifiedArgs`; exit 2 means deny",
+    "`postToolUse`: output `additionalContext` (10 KB cap) or `modifiedResult`",
+    "`agentStop` (or `Stop`): output `decision: \"block\"` with `reason`; input includes `transcriptPath`, `stop_hook_active`",
+    "`subagentStop`: fires in cloud runs; can block or rewrite the response",
+    "`sessionStart`: can add `additionalContext`, for example to state the budget rule",
+    "`matcher` on `toolName`, compiled as `^(?:PATTERN)$`",
+    "`.github/copilot-instructions.md` and `.github/instructions/NAME.instructions.md`",
+    "`.github/workflows/copilot-setup-steps.yml` if the counter needs a runtime installed"
+  ],
+  "pitfalls": [
+    "Renamed in 2026 from \"coding agent\" to \"cloud agent\". Older docs, URLs and articles still use the old name.",
+    "Hook files that exist only on a feature branch are not used; they must be on the default branch.",
+    "Claude Code hooks in `.claude/settings.json` are read by Copilot CLI but not by the cloud agent, so the Claude Code installation does not carry over.",
+    "A slow hook is skipped: command timeouts are fail-open, so the limit silently stops applying to that call.",
+    "A crashing or missing hook script in `preToolUse` denies the tool call. A broken counter or missing runtime could therefore block every matched tool (inference from the fail-closed rule).",
+    "Invalid JSON, a wrong `version` or a non-array event list rejects the whole hook file, which removes enforcement.",
+    "A failed setup step does not stop the session; the agent starts with whatever was installed.",
+    "Tool names and payload keys differ between camelCase and PascalCase configuration, and an invalid matcher regex skips the hook entry.",
+    "Argument schemas for the edit tools are undocumented, and code written through `bash` appears to `preToolUse` only as tool arguments, not as a resulting diff.",
+    "The sandbox is ephemeral and its outbound network is firewalled, so session records written to disk are lost unless sent out to an allowed host or otherwise preserved.",
+    "`ask` becomes `deny`, `permissionRequest` and `notification` do not apply, prompt hooks may not fire, and `GITHUB_TOKEN` is not set.",
+    "Copilot billing moved from premium requests to token-based AI Credits on 2026-06-01. Seen in search results only [uncertain]; check current billing before pricing any test run on Copilot.",
+    "Plan availability is stated inconsistently in search results (paid plans only versus all plans including Free) [uncertain].",
+    "The Copilot CLI changelog shows frequent hook behaviour changes, so pin payload fixtures to a capture date and recheck them."
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version",
+    "pitfalls"
+  ]
+}

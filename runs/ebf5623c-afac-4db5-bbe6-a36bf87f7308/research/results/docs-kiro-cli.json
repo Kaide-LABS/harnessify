@@ -1,0 +1,139 @@
+{
+  "summary": "No Kiro page could be opened: the proxy refused kiro.dev and the other sites tried, and GitHub returned 403, so every fact here comes from web-search excerpts and is [uncertain]. Those excerpts put the latest CLI at 3.13.0 (Dec 18, 2026) [uncertain], with V3 hooks in .kiro/hooks/*.json where PreToolUse can block a write or shell call with exit code 2 and Stop cannot block [uncertain]. For this build, Kiro can enforce the limit before and during writing but apparently not by sending work back at the end [uncertain], and reports say .kiro/hooks do not load in headless V3 runs [uncertain]. The spec should not record a read date for any Kiro link until someone has actually opened it.",
+  "key_findings": [
+    "[uncertain] Latest version: Kiro's CLI changelog, as surfaced by search, shows 3.13.0 dated Dec 18, 2026. A third-party tracker (OpenNavo) lists 3.14.0 dated Dec 23, 2026, which was not found on Kiro's own changelog.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "[uncertain] V3 hook files are `.kiro/hooks/*.json`, with `\"version\": \"v1\"` and a `hooks` array. Each entry has `name`, `trigger`, optional `matcher`, `action` (type `command` or `agent`), optional `timeout` and `enabled`. Global hooks in `~/.kiro/hooks/` run alongside workspace hooks.",
+    "[uncertain] V3 triggers include SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop and SubagentStop (added in 3.6), plus file and task triggers. 2.x used camelCase names such as agentSpawn, preToolUse, postToolUse and stop.",
+    "[uncertain] A command hook gets JSON on stdin with hook_event_name, cwd, session_id, tool_name and tool_input. Exit 0 is success. Exit 2 blocks PreToolUse (and UserPromptSubmit in V3), and stderr goes back to the model.",
+    "[uncertain] Other non-zero exits are described inconsistently. The 2.x reference says the hook failed and a warning is shown. The Kiro Crew hooks page says any other exit, timeout or crash also blocks PreToolUse. Crew is a different product surface, so its behaviour should not be assumed for the CLI.",
+    "[uncertain] The V3 hooks and hook-types pages say Stop cannot block, and the V3 page says a Stop matcher is never evaluated. A `decision: block` reply to Stop is documented for Kiro Crew, not for the CLI. The hooks overview also lists a `confirm` field for Stop command hooks whose behaviour was not established.",
+    "[uncertain] PreToolUse can rewrite a call through `hookSpecificOutput.updatedInput` from CLI 3.4.0; the hook must return the complete input object.",
+    "[uncertain] From 3.10.3 (Dec 14, 2026) a PostToolUse hook can return findings to the model after a successful call. It cannot undo the call.",
+    "[uncertain] V3 tool names include fs_write (create or overwrite), fs_append, str_replace, delete_file and execute_bash. A documented matcher example is `^(fs_write|fs_append|str_replace|delete_file)$`.",
+    "[uncertain] Write payload keys differ by engine, according to KiroCrew issue 33172. V3 (KAS) uses path/text for fs_write and path/oldStr/newStr/replace_all for str_replace; V2 uses a `command` field plus `content` or `replaceAll`.",
+    "[uncertain] The hook timeout is in seconds, default 60, and 0 disables it.",
+    "[uncertain] Kiro GitHub issues 11598 and 11281 report that hooks never load or fire under the V3 engine in `kiro-cli chat --no-interactive`. Whether this is fixed in 3.13.0 is unknown.",
+    "[uncertain] From 3.11.0, `--workspace-trust=untrusted` on a headless run skips the folder's hooks, and the release note says no hooks run at all. Interactive V3 sessions (from 2.33.0) ask for workspace trust before loading a folder's hooks."
+  ],
+  "recommendations": [
+    "[uncertain] Register one PreToolUse command hook with matcher `^(fs_write|fs_append|str_replace|delete_file|execute_bash)$`. This is the point where extra code is stopped before it reaches disk: count the proposed text and exit 2 with the fixed message on stderr when it exceeds the remaining budget.",
+    "[uncertain] For shell writes, do not rely on parsing the command string alone. Have PostToolUse, matched on execute_bash, compare the working tree with a baseline, count what changed with the same deterministic counter, deduct it, report it as a finding, and deny later writes once over budget. State that the shell write itself cannot be undone, and that writes outside the workspace, to ignored files or by background processes may go unseen.",
+    "[uncertain] Do not design the Kiro end check around Stop. State that send-back at the end is lost on Kiro unless a live test shows otherwise, and offer a plain-code check outside the agent (git pre-commit or CI) as the backstop.",
+    "[uncertain] Parse both payload shapes (V3 path/text/oldStr/newStr and V2 command/content). Treat an unknown shape as a visible failure in the hook's log and verdict, never as zero lines.",
+    "Make the hook catch all of its own errors and exit only 0 or 2, choosing fail-open or fail-closed explicitly. Do not depend on Kiro's handling of other exit codes, on which the excerpts disagree.",
+    "[uncertain] Do not run the first test on headless Kiro unless a canary proves the hooks fired. Each limit-on run should require a hook-written log record, and a run without one is void, not a result.",
+    "[uncertain] Target the V3 hook format only, set a minimum version (3.4.0 if updatedInput is used, 3.10.3 if PostToolUse findings are used), and record `kiro-cli` version and engine with every measurement.",
+    "Prefer deny with a reason over rewriting tool input. Silently trimming code could remove error handling or tests, which the build does not allow to be traded away.",
+    "Before the spec cites Kiro with a read date, have someone open the hooks, hook-types, built-in-tools, headless and changelog pages and confirm the items marked [uncertain]. Also capture one real stdin payload for each write tool as a test fixture."
+  ],
+  "as_of": "2026-12-24; based on search excerpts only, with no page opened; latest release seen on Kiro's changelog is 3.13.0, Dec 18, 2026 [uncertain]",
+  "sources": [
+    {
+      "title": "Hooks - CLI V3 - Kiro Docs",
+      "url": "https://kiro.dev/docs/cli/v3/hooks/",
+      "type": "official-docs",
+      "quote": "NOT OPENED, search excerpt [uncertain]: '0 = success, 2 = block for PreToolUse/UserPromptSubmit'"
+    },
+    {
+      "title": "Hook triggers - Kiro Docs",
+      "url": "https://kiro.dev/docs/hooks/types/",
+      "type": "official-docs",
+      "quote": "NOT OPENED, search excerpt [uncertain]: 'Command -- runs a shell command. Receives hook context as JSON on stdin.'"
+    },
+    {
+      "title": "2.x reference - CLI - Kiro Docs",
+      "url": "https://kiro.dev/docs/cli/2x-reference/",
+      "type": "official-docs",
+      "quote": "NOT OPENED, search excerpt [uncertain]: 'Exit code 2: (preToolUse only) Block tool execution. STDERR is returned to the agent.'"
+    },
+    {
+      "title": "Hooks migration - Upgrade from CLI 2.x - Kiro Docs",
+      "url": "https://kiro.dev/docs/cli/v3/hooks-migration/",
+      "type": "official-docs",
+      "quote": "NOT OPENED, search summary [uncertain]: maps camelCase 2.x triggers to PascalCase V3 triggers."
+    },
+    {
+      "title": "Built-in tools - Kiro Docs",
+      "url": "https://kiro.dev/docs/tools/",
+      "type": "official-docs",
+      "quote": "NOT OPENED, search summary [uncertain]: lists fs_write, fs_append, str_replace, delete_file and execute_bash."
+    },
+    {
+      "title": "CLI changelog - Kiro",
+      "url": "https://kiro.dev/changelog/cli/",
+      "type": "official-docs",
+      "quote": "NOT OPENED, search summary [uncertain]: 3.13.0, Dec 18, 2026, is the newest entry found."
+    },
+    {
+      "title": "Hook Findings for the Model and Parallel Subagents (3.10.3) - Kiro changelog",
+      "url": "https://kiro.dev/changelog/cli/3-10-3/",
+      "type": "official-docs",
+      "quote": "NOT OPENED, search excerpt [uncertain]: 'The hook reports on a tool call that has already run, so it cannot undo it.'"
+    },
+    {
+      "title": "Organization Sign-In Without a Browser and Untrusted Headless Runs (3.11) - Kiro changelog",
+      "url": "https://kiro.dev/changelog/cli/3-11/",
+      "type": "official-docs",
+      "quote": "NOT OPENED, search excerpt [uncertain]: 'The flag does not sandbox the run.'"
+    },
+    {
+      "title": "kirodotdev/Kiro issue 11598: .kiro/hooks never load in headless V3",
+      "url": "https://github.com/kirodotdev/Kiro/issues/11598",
+      "type": "forum",
+      "quote": "NOT OPENED, search result title [uncertain]: 'v3 engine: .kiro/hooks never load in kiro-cli chat --no-interactive (client doesn't advertise hooks capability)'"
+    },
+    {
+      "title": "kirodotdev/Kiro issue 12163: sub-agent hook input",
+      "url": "https://github.com/kirodotdev/Kiro/issues/12163",
+      "type": "forum",
+      "quote": "NOT OPENED, search result title [uncertain]: 'sub-agents run the parent's hooks, and hook input can't identify which agent made a tool call'"
+    },
+    {
+      "title": "KiroCrew issue 33172: write tool_input keys differ",
+      "url": "https://github.com/kirodotdev/KiroCrew/issues/33172",
+      "type": "forum",
+      "quote": "NOT OPENED, search result title [uncertain]: 'KAS: an agent spec hook's write tool_input lacks kiro-cli's keys (command, content, replaceAll)'"
+    },
+    {
+      "title": "Kiro CLI versions - OpenNavo (third party)",
+      "url": "https://opennavo.com/apps/kiro-cli/versions",
+      "type": "other",
+      "quote": "NOT OPENED, search result title [uncertain]: 'Kiro CLI Release Notes (Latest 3.14.0)'"
+    }
+  ],
+  "current_version": "3.13.0 (Dec 18, 2026) [uncertain]; a third-party tracker lists 3.14.0 (Dec 23, 2026) [uncertain]",
+  "api_surface": [
+    "[uncertain] Hook config: `.kiro/hooks/*.json` (workspace) or `~/.kiro/hooks/` (global), `\"version\": \"v1\"`, `hooks[]` with name, trigger, matcher, action, timeout, enabled",
+    "[uncertain] Trigger PreToolUse, matcher `^(fs_write|fs_append|str_replace|delete_file|execute_bash)$`: exit 0 allows, exit 2 blocks with stderr sent to the model",
+    "[uncertain] Trigger PostToolUse on the same tools: cannot block; can return findings to the model from 3.10.3",
+    "[uncertain] Trigger UserPromptSubmit or SessionStart: possible points to state the budget and record a baseline",
+    "[uncertain] Trigger Stop: for recording the final count only; no blocking",
+    "[uncertain] Trigger SubagentStop (3.6+): can give a finished subagent one more instruction",
+    "[uncertain] Stdin JSON: hook_event_name, cwd, session_id, tool_name, tool_input",
+    "[uncertain] tool_input keys: V3 path/text and path/oldStr/newStr/replace_all; V2 command plus content or replaceAll",
+    "[uncertain] Optional `hookSpecificOutput.updatedInput` on PreToolUse (3.4.0+); not recommended for this build"
+  ],
+  "pitfalls": [
+    "[uncertain] CLI 3.x is a breaking change from 2.x: hook format moved to PascalCase V3 files, trust settings moved to capability-based permissions.yaml, sessions use a separate store that V2 cannot open, and the built-in AWS tool was removed.",
+    "[uncertain] Old hook or agent configs may not convert; `/upgrade-agent diagnostics` reports unconvertible hooks. An older page still names `kiro-cli agent migrate`.",
+    "[uncertain] Headless V3 runs may load no hooks at all, so a limit can be silently off in CI or in a benchmark.",
+    "[uncertain] Untrusted workspaces do not load the folder's hooks.",
+    "[uncertain] Stop cannot block, so there is no documented end-of-turn send-back.",
+    "[uncertain] Write payload keys differ between engines, so a guard written for one shape can fail open on the other.",
+    "[uncertain] Shell commands reach the hook only as a command call. Heredocs, redirects and scripts that write files need a working-tree comparison to be counted reliably; this is a design inference, not a documented statement.",
+    "[uncertain] Sub-agents run the parent's hooks and the input carries no agent identifier, so a budget keyed on session_id is shared and may be updated concurrently. Lock the budget file.",
+    "[uncertain] Kiro Crew hook documentation differs from CLI behaviour on exit codes and Stop; do not mix the two.",
+    "[uncertain] Releases are very frequent (several per week in December 2026), so pin and re-test the version."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "as_of",
+    "sources",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

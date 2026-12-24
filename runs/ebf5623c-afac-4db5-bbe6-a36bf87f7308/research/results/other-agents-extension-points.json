@@ -1,0 +1,306 @@
+{
+  "summary": "Codex, Gemini CLI and Copilot CLI offer a way to add context before writing, deny a tool call and force another turn at the end; Cursor and OpenCode can deny but cannot reject the end of a turn (they only start a follow-up), Kiro's end-of-turn blocking is documented inconsistently, and Aider has no pre-write refusal. A pre-tool hook sees a shell command's text, not the file content it will produce, so none of the pages read offers a reliable view of shell writes. The budget verdict should therefore be computed by the plain-code core from the working-tree diff against a session-start snapshot, with thin per-agent adapters that state what each one loses. Cursor's and Kiro's own doc sites, OpenAI's Codex docs site and Antigravity's docs refused the connection, so those points rest on repository sources or third parties.",
+  "key_findings": [
+    "Codex CLI, tell before writing: a UserPromptSubmit hook's hookSpecificOutput.additionalContext (or plain stdout on exit 0) is added to model context. The source on main lists 14 events, including SessionStart, PreToolUse, PostToolUse, SubagentStart, SubagentStop and Stop. npm latest is 0.180.0, Apache-2.0.",
+    "Codex CLI, refuse: PreToolUse permissionDecision 'deny' (or exit 2 with a reason on stderr) blocks; in registry.rs the handler then never runs and the model receives the reason. File edits arrive as tool_name 'apply_patch' with the raw patch in tool_input.command; matchers 'Write' and 'Edit' are only aliases. Older issue reports say an apply_patch deny was not enforced on some builds (openai/codex #27833, #39872; search result only, not opened) [uncertain].",
+    "Codex CLI, shell: exec_command reaches PreToolUse as tool_name 'Bash' with tool_input.command. write_stdin has a pre_tool_use_payload that always returns None, so text typed into a running terminal session is never checked. A report says Code Mode exec and its nested calls skip PreToolUse (openai/codex #23411, not opened) [uncertain].",
+    "Codex CLI, end: Stop with decision 'block' and a non-empty reason, or exit 2 with stderr, makes that text the continuation prompt; stop_hook_active is passed to the hook. Two traps: untrusted or modified non-managed hooks are skipped until trusted, and hook failures default to Continue (fail open). An on_failure 'block' setting exists in source.",
+    "OpenCode 1.x (1.19.6, MIT): throwing in the plugin hook 'tool.execute.before' stops the tool, for built-in and MCP tools; write tools are bash, edit, write, apply_patch (apply_patch passes patchText, not filePath). MCP server tools are not registered this way in experimental code mode. An issue reports that subagent calls bypass the hook (anomalyco/opencode #5894, not opened); current source was not traced for this [uncertain].",
+    "OpenCode 1.x, tell and end: AGENTS.md or the 'instructions' config tell before writing; the types also expose 'experimental.chat.system.transform'. The Hooks interface has no stop hook. 'session.idle' arrives only through the notification-style 'event' hook, and client.session.prompt can send a new message. Using the two as a send-back is our inference, and its behaviour in one-shot headless runs is untested [uncertain].",
+    "OpenCode 2 (plugin package @opencode/plugin 2.6.7) has a different API: ctx.tool.hook('execute.before') (the migration page shows throwing to block; the plugin overview does not say so), ctx.session.hook('context') to edit event.system, ctx.event.subscribe() for session.idle, and ctx.session.prompt. Tool names differ: shell, edit, write, patch, plus 'execute' (Code Mode). Reports say 1.x plugins are skipped with only a warning (search result only) [uncertain].",
+    "Gemini CLI (0.74.1, Apache-2.0): BeforeAgent additionalContext tells; BeforeTool decision 'deny' or exit 2 refuses (tools write_file, replace, run_shell_command); AfterAgent 'deny' or exit 2 rejects the answer and retries with the reason as the prompt, with stop_hook_active set; default hook timeout 60000 ms. Since 2026-06-18 free and Google AI Pro/Ultra users were moved to Antigravity CLI; Gemini CLI remains for enterprise licences (and, per its README, legacy paid API or Vertex keys).",
+    "Antigravity CLI (third-party summary citing the official page as fetched 2026-12-15) [uncertain]: events SessionStart, PreToolUse, PostToolUse, PreInvocation, PostInvocation, Stop. PreToolUse denies only by JSON on exit 0 (exit 2 is ignored); Stop 'continue' re-enters the loop; user and workspace hooks fail open; default timeout 30 s. Another search result says exit 2 is translated to deny, so the two disagree [uncertain].",
+    "Copilot CLI (1.0.129, 2026-12-18), tell: sessionStart consumes additionalContext; output of config-file userPromptSubmitted hooks is dropped. .github/copilot-instructions.md and AGENTS.md are also read. Refuse: preToolUse permissionDecision 'deny' on tools bash, powershell, edit, create; modifiedArgs can replace arguments.",
+    "Copilot CLI, end and failure: agentStop 'block' forces another turn using 'reason' as the prompt, with stop_hook_active; after 8 consecutive blocks the CLI ends the turn anyway. A crashing command preToolUse hook denies, but timeouts fail open for every event. What exit 2 does on preToolUse is read differently by two sources [uncertain].",
+    "Copilot cloud agent loads only .github/hooks/*.json from the cloned repository, treats 'ask' as 'deny' and honours only the 'bash' command field. An issue reports preToolUse not enforced in subagents on CLI 1.0.12 (github/copilot-cli #2392, search says closed; fix not verified) [uncertain].",
+    "Cursor, refuse: preToolUse (matchers such as Shell, Read, Write) and beforeShellExecution can deny; afterFileEdit and afterShellExecution cannot block. Per third-party references, exit 2 blocks and other failures proceed unless failClosed is true [uncertain]. Forum reports of ignored or dropped denies under timeouts or concurrency were seen as search results only [uncertain].",
+    "Cursor, end: stop cannot block; returning followup_message starts another turn, limited by a per-script loop_limit (Cursor's own ralph-loop plugin sets it to null). The default cap of 5 comes from a search snippet of the docs and a third-party library [uncertain].",
+    "Cursor, tell: preToolUse accepts only permission responses (third party), and forum reports say sessionStart additional_context often never reaches the model. Sources disagree on whether beforeSubmitPrompt can inject context. A rules file or AGENTS.md is the likely fallback, not verified here [uncertain].",
+    "Kiro (mirror of kiro.dev hook docs kept in kirodotdev/KiroCrew, fetched by them 2026-09-06): UserPromptSubmit stdout is added to context; exit 2 denies on PreToolUse and UserPromptSubmit; matchers fs_write/write and execute_bash/shell; default timeout 30 s; a Stop hook printing {decision:'block',reason} on exit 0 makes the agent continue. A third-party reference verified 2026-07-14 marks Stop 'Can block? No', so end send-back must be probed per version and surface [uncertain].",
+    "Aider (0.86.2, uploaded 2026-02-12, Apache licence): no hook or plugin point before a write was seen in base_coder.py; the only pre-write telling is a conventions file via --read. --lint-cmd (edited filenames) runs after the write and after auto-commit; a failure asks 'Attempt to fix lint errors?' before reflecting; --test-cmd with --auto-test is similar; at most 3 reflections.",
+    "Aider, shell and git: model-suggested shell commands need explicit user confirmation, and their output does not trigger a reflection. Git pre-commit hooks are skipped by default (--no-verify); with --git-commit-verify a failing hook only prints 'Unable to commit' and the edits stay on disk, so it is not a send-back."
+  ],
+  "recommendations": [
+    "Put the count and verdict in one agent-independent command that reads the diff between a session-start snapshot and the working tree, including untracked files. Do not diff against HEAD: Aider auto-commits before lint runs, and other agents may commit through the shell. This is the only route read here that counts shell-written code.",
+    "Adapters should be thin and map to four yes/no capabilities: tell, refuse, shell-visible, send-back. Publish the loss table in the spec. Codex: typed terminal input unseen. OpenCode: end is a follow-up, not a refusal. Cursor: end is a follow-up and telling is unreliable [uncertain]. Kiro: send-back unconfirmed [uncertain]. Aider: no refusal at all, post-write lint/test loop only.",
+    "For at least two non-Claude agents with cited official sources, use Codex CLI and Copilot CLI: both cover tell, refuse and send-back. Add OpenCode as the partial case. Do not list Gemini CLI as the consumer path; treat Antigravity as a separate, unverified adapter.",
+    "Refuse writes using each agent's documented JSON deny form rather than relying on exit codes, which differ (Antigravity ignores exit 2 [uncertain]; Copilot's exit 2 handling is unclear [uncertain]). On OpenCode, throw.",
+    "Assume hooks fail open. Set Cursor failClosed [uncertain] and, where the Codex version supports it, on_failure 'block'. Keep the hook fast and local, and have the end-of-turn diff check catch anything a failed pre-write hook let through.",
+    "Require an install canary per agent and version: attempt an over-budget write and confirm it is refused, then confirm the end check sends work back. This catches untrusted Codex hooks, OpenCode 1.x plugins on 2.x, and changed tool names.",
+    "Parse patches, not only full-file content: Codex apply_patch (patch in command), OpenCode apply_patch/patch (patchText), and apply_patch text embedded in a Bash command. Treat heredocs and redirects found in command text as best effort only, never as the authority.",
+    "Give the enforcer its own send-back cap below each agent's (Copilot 8, Aider 3, Cursor configurable), use stop_hook_active where provided, and on reaching the cap report the overrun to the user instead of looping.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Do not promise enforcement inside subagents, Code Mode or persistent terminals until tested on the pinned version; name them as unseen in the spec."
+  ],
+  "as_of": "All sources read 2026-12-24. Versions: Codex CLI 0.180.0 (source read from main), OpenCode 1.19.6 and @opencode/plugin 2.6.7, Gemini CLI 0.74.1, Copilot CLI 1.0.129, Aider 0.86.2 (source read from main). Cursor and Kiro versions not verified.",
+  "sources": [
+    {
+      "title": "openai/codex: hooks/src/events/pre_tool_use.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/pre_tool_use.rs",
+      "type": "repo",
+      "quote": "Some(2) if handler.can_apply_control_effects()"
+    },
+    {
+      "title": "openai/codex: hooks/src/events/stop.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/stop.rs",
+      "type": "repo",
+      "quote": "Stop hook returned decision:block without a non-empty reason"
+    },
+    {
+      "title": "openai/codex: hooks/src/events/user_prompt_submit.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/user_prompt_submit.rs",
+      "type": "repo",
+      "quote": "UserPromptSubmit hook exited with code 2 but did not write a blocking reason to stderr"
+    },
+    {
+      "title": "openai/codex: hooks/src/lib.rs (event list)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/lib.rs",
+      "type": "repo",
+      "quote": "PreToolUse, PermissionRequest, PostToolUse ... SubagentStop, Stop, Interrupt"
+    },
+    {
+      "title": "openai/codex: hooks/src/engine/discovery.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/engine/discovery.rs",
+      "type": "repo",
+      "quote": "on_failure: on_failure.unwrap_or_default(),"
+    },
+    {
+      "title": "openai/codex: core/src/tools/registry.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/registry.rs",
+      "type": "repo",
+      "quote": "PreToolUse hook cannot change the tool environment."
+    },
+    {
+      "title": "openai/codex: core/src/tools/handlers/apply_patch.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/handlers/apply_patch.rs",
+      "type": "repo",
+      "quote": "tool_input: serde_json::json!({ \"command\": command })"
+    },
+    {
+      "title": "openai/codex: core/src/tools/hook_names.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/hook_names.rs",
+      "type": "repo",
+      "quote": "matcher_aliases: vec![\"Write\".to_string(), \"Edit\".to_string()],"
+    },
+    {
+      "title": "openai/codex: unified_exec/write_stdin.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/handlers/unified_exec/write_stdin.rs",
+      "type": "repo",
+      "quote": "fn pre_tool_use_payload(&self, _invocation: &ToolInvocation) -> Option<PreToolUsePayload> { None"
+    },
+    {
+      "title": "openai/codex: unified_exec/exec_command.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/handlers/unified_exec/exec_command.rs",
+      "type": "repo",
+      "quote": "serde_json::json!({ \"command\": args.cmd })"
+    },
+    {
+      "title": "npm: @openai/codex latest",
+      "url": "https://registry.npmjs.org/@openai/codex/latest",
+      "type": "other",
+      "quote": "0.180.0, Apache-2.0"
+    },
+    {
+      "title": "OpenCode 1.19.6: plugin Hooks interface",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/plugin/src/index.ts",
+      "type": "repo",
+      "quote": "\"tool.execute.before\" ... { args: any }"
+    },
+    {
+      "title": "OpenCode 1.19.6: session/tools.ts",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/opencode/src/session/tools.ts",
+      "type": "repo",
+      "quote": "if (flags.experimentalCodeMode) return tools"
+    },
+    {
+      "title": "OpenCode docs: Plugins (1.19.6 source)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/plugins.mdx",
+      "type": "official-docs",
+      "quote": "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]"
+    },
+    {
+      "title": "OpenCode docs: SDK",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/sdk.mdx",
+      "type": "official-docs",
+      "quote": "Inject context without triggering AI response (useful for plugins)."
+    },
+    {
+      "title": "OpenCode docs: Tools (1.19.6)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/tools.mdx",
+      "type": "official-docs",
+      "quote": "apply_patch uses output.args.patchText instead of output.args.filePath."
+    },
+    {
+      "title": "OpenCode docs: Rules",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/web/src/content/docs/rules.mdx",
+      "type": "official-docs",
+      "quote": "contains instructions that will be included in the LLM's context."
+    },
+    {
+      "title": "OpenCode 2 docs: Plugins",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/services/www/src/docs/content/build/plugins/index.mdx",
+      "type": "official-docs",
+      "quote": "Inspect or replace tool input before execution"
+    },
+    {
+      "title": "OpenCode 2 docs: Migrate plugins from V1",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/services/www/src/docs/content/build/plugins/migrate-v1.mdx",
+      "type": "official-docs",
+      "quote": "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]"
+    },
+    {
+      "title": "OpenCode 2 docs: Tools",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/services/www/src/docs/content/tools.mdx",
+      "type": "official-docs",
+      "quote": "shell runs commands in the host user's shell."
+    },
+    {
+      "title": "npm: opencode-ai latest",
+      "url": "https://registry.npmjs.org/opencode-ai/latest",
+      "type": "other",
+      "quote": "1.19.6, MIT"
+    },
+    {
+      "title": "npm: @opencode/plugin latest",
+      "url": "https://registry.npmjs.org/@opencode/plugin/latest",
+      "type": "other",
+      "quote": "2.6.7, MIT"
+    },
+    {
+      "title": "Gemini CLI docs: Hooks reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md",
+      "type": "official-docs",
+      "quote": "Rejects the response and triggers an automatic retry turn."
+    },
+    {
+      "title": "Gemini CLI docs: Hooks overview",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/index.md",
+      "type": "official-docs",
+      "quote": "treated as a new, untrusted hook"
+    },
+    {
+      "title": "Gemini CLI docs: Tools reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/tools.md",
+      "type": "official-docs",
+      "quote": "Executes arbitrary shell commands."
+    },
+    {
+      "title": "Gemini CLI README",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "repo",
+      "quote": "Free individual access and Google AI Pro / Ultra (Google One) moved to Antigravity CLI on June 18, 2026."
+    },
+    {
+      "title": "npm: @google/gemini-cli latest",
+      "url": "https://registry.npmjs.org/@google/gemini-cli/latest",
+      "type": "other",
+      "quote": "0.74.1, Apache-2.0"
+    },
+    {
+      "title": "GitHub Docs source: Copilot hooks reference",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/hooks-reference.md",
+      "type": "official-docs",
+      "quote": "After 8 consecutive `block` continuations, the CLI overrides the hook and ends the turn anyway."
+    },
+    {
+      "title": "GitHub Docs source: Copilot CLI custom instructions",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions.md",
+      "type": "official-docs",
+      "quote": "Repository-wide instructions, discovered in the standard locations."
+    },
+    {
+      "title": "Copilot CLI changelog",
+      "url": "https://raw.githubusercontent.com/github/copilot-cli/main/changelog.md",
+      "type": "repo",
+      "quote": "1.0.129 (2026-12-18)"
+    },
+    {
+      "title": "cursor/plugins: ralph-loop hooks.json",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/ralph-loop/hooks/hooks.json",
+      "type": "repo",
+      "quote": "\"stop\": [{ \"command\": \"./hooks/stop-hook.sh\", \"loop_limit\": null }]"
+    },
+    {
+      "title": "cursor/plugins: ralph-loop stop-hook.sh",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/ralph-loop/hooks/stop-hook.sh",
+      "type": "repo",
+      "quote": "jq -n --arg msg \"$FOLLOWUP\" '{\"followup_message\": $msg}'"
+    },
+    {
+      "title": "hookshot: Cursor reference (third party)",
+      "url": "https://raw.githubusercontent.com/CorridorSecurity/hookshot/main/docs/reference-cursor.md",
+      "type": "repo",
+      "quote": "max 5 enforced by Cursor"
+    },
+    {
+      "title": "planning-with-files: Cursor notes (third party)",
+      "url": "https://raw.githubusercontent.com/OthmanAdi/planning-with-files/master/docs/cursor.md",
+      "type": "repo",
+      "quote": "only accepts permission responses"
+    },
+    {
+      "title": "agent-manual: hooks comparison table (third party)",
+      "url": "https://raw.githubusercontent.com/Ar9av/agent-manual/main/_shared/agent-tools-hooks-config.md",
+      "type": "repo",
+      "quote": "other = proceed (or block if `failClosed: true`)"
+    },
+    {
+      "title": "agent-manual: Google Antigravity (third party)",
+      "url": "https://raw.githubusercontent.com/Ar9av/agent-manual/main/tools/google-antigravity/README.md",
+      "type": "repo",
+      "quote": "only org-required `PreToolUse` hooks fail closed"
+    },
+    {
+      "title": "Kiro hook reference mirrored in kirodotdev/KiroCrew",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/hooks.md",
+      "type": "repo",
+      "quote": "sends the reason back as a new user message and the agent keeps going"
+    },
+    {
+      "title": "kiro-with-harness hook reference (third party)",
+      "url": "https://raw.githubusercontent.com/TeiNam/kiro-with-harness/main/docs/en/hook-reference.md",
+      "type": "repo",
+      "quote": "Yes (exit 2)"
+    },
+    {
+      "title": "Aider docs: Linting and testing",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/lint-test.md",
+      "type": "official-docs",
+      "quote": "Aider will try and fix any errors if the command returns a non-zero exit code."
+    },
+    {
+      "title": "Aider docs: Git integration",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/git.md",
+      "type": "official-docs",
+      "quote": "By default, aider skips pre-commit hooks by using the `--no-verify` flag"
+    },
+    {
+      "title": "Aider docs: Conventions",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/conventions.md",
+      "type": "official-docs",
+      "quote": "aider --read CONVENTIONS.md"
+    },
+    {
+      "title": "Aider source: base_coder.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/coders/base_coder.py",
+      "type": "repo",
+      "quote": "Attempt to fix lint errors?"
+    },
+    {
+      "title": "Aider source: repo.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/repo.py",
+      "type": "repo",
+      "quote": "Unable to commit: {err}"
+    },
+    {
+      "title": "PyPI: aider-chat 0.86.2",
+      "url": "https://pypi.org/pypi/aider-chat/0.86.2/json",
+      "type": "other",
+      "quote": "upload time 2026-02-12"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}
