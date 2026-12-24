@@ -208,6 +208,7 @@ export function textFileFacts(src: string, file: string, role: TextRole, r: Repo
     if (role.rendered || role.agent || /\b(?:hooks|mcpServers|allowed-tools)\b/i.test(src.slice(0, 64 * 1024))) r.unfinished(`the header of ${JSON.stringify(file)} could not be read in full: ${why}`);
   }
   if (header !== null) {
+    if (get(header, "hooks") === null) r.unfinished(`the hooks in ${JSON.stringify(file)} have an unknown form`);
     hookFacts(get(header, "hooks"), role.agent ? 2 : 1, file, src, r);
     toolFacts(get(header, "allowed-tools") ?? get(header, "allowed_tools"), "allowed-tools", file, src, r);
     if (role.agent) modeFacts(get(header, "permissionMode"), file, src, r);
@@ -233,11 +234,13 @@ export function loadCommands(src: string, file: string, rendered: boolean, r: Re
     hit(src.slice(i + 2, end), i);
     n++;
   }
-  for (let i = src.indexOf("```!"); i !== -1 && n < 200; i = src.indexOf("```!", i + 4)) {
-    const end = src.indexOf("```", i + 4);
-    const body = src.slice(i + 4, end === -1 ? undefined : end);
-    if (body.trim() !== "") hit(body, i);
-    n++;
+  // the documentation names only ```! ; a space before the mark, or a fence of waves, is read the same way to be on the careful side
+  for (const m of src.matchAll(/(`{3,}|~{3,})[ \t]*!/g)) {
+    if (n++ >= 200) break;
+    const from = m.index + m[0].length;
+    const end = src.indexOf((m[1] as string).slice(0, 3), from);
+    const body = src.slice(from, end === -1 ? undefined : end);
+    if (body.trim() !== "") hit(body, m.index);
   }
   if (n >= 200) r.unfinished(`${JSON.stringify(file)} holds more commands than are listed`);
 }

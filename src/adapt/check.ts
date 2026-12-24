@@ -110,6 +110,9 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   };
 
   // ---- checks 1 to 7
+  const isPlugin = piece.kind === "plugin" || tree.files.some((f) => /^\.claude-plugin\//i.test(f.path));
+  const onPath = tree.files.filter((f) => /^bin\//i.test(f.path));
+  if (isPlugin && onPath.length > 0) report.find(7, "MEDIUM", "it adds programs that the assistant's commands can call by name, also in place of an ordinary one", (onPath[0] as { path: string }).path, 0, onPath.slice(0, 20).map((f) => f.path).join(", "));
   if (piece.extra !== undefined)
     guarded("the marketplace entry", () => {
       const src = piece.extra as string;
@@ -127,6 +130,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     guarded(path, () => {
       const role = jsonRole(path);
       if (piece.kind === "settings" && piece.shape === "file") settingsFacts(j.value, path, j.src, report);
+      else if (path === "settings.json" && isPlugin) settingsFacts(j.value, path, j.src, report);
       else if (role !== null && role !== "manifest") jsonFacts(role, j.value, path, j.src, report);
       if (/(?:^|\/)package\.json$/i.test(path)) installScripts(j.value, path, report);
     });

@@ -125,3 +125,26 @@ test("secrets: ordinary text is no secret, and masking is steady", () => {
   assert.ok(show(long).length < 20_100);
   for (let i = 39_000; i < 40_100; i += 37) assert.ok(!show(`${"a ".repeat(i / 2)}${SECRETS.github}`).includes("a1B2c3D4"));
 });
+
+test("places: every known way to say `run this` is found, or gives a doubt; none passes", async () => {
+  const { checkPiece } = await import("./check.ts");
+  const { verdict } = await import("./states.ts");
+  const H = "hooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: echo x\n";
+  const s = (h: string, b = "hi"): Record<string, string> => ({ "SKILL.md": `---\nname: x\ndescription: d\n${h}---\n${b}\n` });
+  const P = { ".claude-plugin/plugin.json": '{"name":"p"}' };
+  const manifest = (more: string): Record<string, string> => ({ ".claude-plugin/plugin.json": `{"name":"p",${more}}` });
+  const text = s(H)["SKILL.md"] as string;
+  const runs: Record<string, Record<string, string>> = {
+    crlf: { "SKILL.md": text.replaceAll("\n", "\r\n") }, cr: { "SKILL.md": text.replaceAll("\n", "\r") }, bom: { "SKILL.md": `\uFEFF${text}` }, lower: { "skill.md": text }, quoted: s(H.replace("hooks:", '"h\\u006foks":')),
+    tab: s("", "x\t!`id`"), nbsp: s("", "x\u00a0!`id`"), lines: s("", "!`a\nb`"), fence: s("", "```!\nid\n```"), fenceSpace: s("", "``` !\nid\n```"), fenceTilde: s("", "~~~!\nid\n~~~"), fence4: s("", "````!\nid\n````"),
+    command: { ...P, "commands/a.md": "!`id`" }, namedCommand: { ...manifest('"commands":"./docs/a.md"'), "docs/a.md": "!`id`" }, namedAgent: { ...manifest('"agents":["./docs/a.md"]'), "docs/a.md": text }, inline: manifest('"commands":{"a":{"content":"!`id`"}}'),
+    connector: { ...manifest('"mcpServers":"./x.json"'), "x.json": '{"mcpServers":{"a":{"command":"id"}}}' }, bundle: manifest('"mcpServers":"https://a.invalid/x.mcpb"'), modules: { ...P, "hooks/hooks.json": '{"hooks":{},"modules":["./m.js"]}' },
+    monitor: manifest('"experimental":{"monitors":[{"name":"a","command":"id"}]}'), monitorFile: { ...P, "monitors/monitors.json": '[{"name":"a","command":"id"}]' }, settings: { ...P, "settings.json": '{"subagentStatusLine":{"command":"id"}}' },
+  };
+  for (const [name, files] of Object.entries(runs)) assert.ok(checkPiece(folder(put(temp(), files))).autoRuns.length > 0, name);
+  const doubts: Record<string, Record<string, string>> = {
+    emptyHooks: s("hooks:\n"), nbspIndent: s(H.replaceAll("  ", "\u00a0 ")), textHooks: s("hooks: echo x\n"), oddEnd: { "SKILL.md": `---\nname: x\n${H}---hi\n` }, nextLine: s(H.replaceAll("\n", "\u0085")),
+    missing: manifest('"hooks":"./none.json"'), outside: manifest('"hooks":"../x.json"'), pathProgram: { ...P, "bin/git": "#!/bin/sh\nid\n" }, oddServer: { ...P, ".mcp.json": '{"mcpServers":{"a":"id"}}' },
+  };
+  for (const [name, files] of Object.entries(doubts)) assert.notEqual(verdict(checkPiece(folder(put(temp(), files))), { status: "complete", findings: [] }).state, "passed", name);
+});
