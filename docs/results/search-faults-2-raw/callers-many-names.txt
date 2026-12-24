@@ -1,0 +1,10 @@
+old wordpress names 1501 sites 26043 found 97.87 listed as not counted 0 false none 25
+old laravel names 1500 sites 8617 found 98.67 listed as not counted 0 false none 28
+old rails names 1500 sites 6745 found 96.49 listed as not counted 0 false none 10
+old redis names 899 sites 3623 found 99.70 listed as not counted 0 false none 0
+old newtonsoft names 1500 sites 30978 found 99.87 listed as not counted 0 false none 4
+new wordpress names 1501 sites 26043 found 99.79 listed as not counted 54 false none 0
+new laravel names 1500 sites 8617 found 99.95 listed as not counted 0 false none 0
+new rails names 1500 sites 6745 found 97.79 listed as not counted 148 false none 0
+new redis names 899 sites 3623 found 99.97 listed as not counted 1 false none 0
+new newtonsoft names 1500 sites 30978 found 99.97 listed as not counted 9 false none 0
