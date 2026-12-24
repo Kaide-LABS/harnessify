@@ -89,8 +89,15 @@ export const isTestFile = (file: string): boolean => TEST_FILE.test(file);
 export const isSpecQuestion = (q: string): boolean => /\b(?:why|reason|rationale|decision|decided|requirement|requirements|rule|rules|policy|spec|specification|prd|contract|documented|criteria|invariant|convention)\b/i.test(q);
 export const wantsTests = (q: string): boolean => !/\b(?:outside|except|excluding|not|without|ignoring)\b[^.?!]{0,20}\btests?\b/i.test(q) && /\b(?:tests?|testing|spec files?|fixtures?|assertions?|coverage)\b/i.test(q);
 /** Does the question ask who calls something ("what calls X", "where is X used", "which methods go through X")? Not "what does X call". */
-export const asksCallers = (q: string): boolean =>
-  /\b(?:what|who|which|where|find|list|show|all)\b[^.?!]*\b(?:calls?|callers?|called|calling|invokes?|invoked|invocations?|uses|used|usages?|users? of|runs|triggers|references?|referenced|relies on|depends? on|goe?s? through)\b/i.test(q) && !/\b(?:does|do|did)\b[^.?!]*\b(?:call|invoke|use|run|trigger)\b/i.test(q);
+export const asksCallers = (q: string): boolean => {
+  if (/\b(?:callers?|users?|usages?|uses|invocations?|consumers?) of\b|\bcall[- ]?sites?\b/i.test(q)) return true;
+  if (!/\b(?:what|who|which|where|when|find|list|show|all|every|any(?:thing|one|body)?|places?)\b/i.test(q)) return false;
+  if (/\b(?:do|did|does)\s+(?:we|you|i|they|people)\b[^.?!]*\b(?:call|invoke|use|run|trigger|rely on|depend on|instantiate)\b/i.test(q)) return true; // "where do we use X"
+  if (/\b(?:does|do|did)\b[^.?!]*\b(?:call|invoke|use|run|trigger|rely on|depend on)\b/i.test(q)) return false; // "what does X use"
+  return /\b(?:calls?|called|calling|callers?|invokes?|invoked|invoking|uses|used|using|usages?|runs|triggers|instantiates?|instantiated|references|referenced|relies on|rely on|depends? on|goe?s? through|goes through)\b/i.test(q);
+};
+/** Does the question ask what a name is ("what does X do", "where is X defined", or just "X")? */
+export const asksDefinition = (q: string): boolean => /\b(?:what|how|where|explain|describe|show|find|define[ds]?|definition|purpose|meaning)\b/i.test(q) || !/\s/.test(q.trim());
 
 const idfOf = (n: number, df: number): number => Math.log(1 + (n - df + 0.5) / (df + 0.5));
 const quote = (t: string): string => `"${t}"`;
@@ -296,10 +303,11 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     if (asksCallers(query)) {
       // a plain word can be the name too ("the private stringify helper"): the rarest word that is exactly the name of a symbol with one or two definitions
       const word = own.length > 0 ? [] : qt.words.map((x) => nameOf(x)).filter((n): n is Name => n !== null && n.defs.length > 0 && n.defs.length <= 2 && n.idf > 0).sort((a, b) => b.idf - a.idf || (a.key < b.key ? -1 : 1)).slice(0, 1);
-      direct = [...own, ...word].flatMap((n) => callSites(ix, files, n, skipTest, new Map(ranked.map((h) => [h.chunkId, h]))));
+      const asked = own.length > 0 ? own : word.length > 0 ? word : [...names.values()]; // the last: functions of a library, called here but defined elsewhere
+      direct = asked.flatMap((n) => callSites(ix, files, n, skipTest, load));
       if (direct.length > 0) intent = "callers";
       else uncalled = own.map((n) => n.key);
-    } else if (own.length > 0) {
+    } else if (own.length > 0 && asksDefinition(query)) {
       const inNames = new Set(own.flatMap((n) => n.parts));
       const beside = new Set(qt.inOrder.map((x) => stem(x)).filter((t) => !inNames.has(t)));
       if (beside.size <= NAME_ONLY_WORDS) {
@@ -333,23 +341,25 @@ function definitionHits(ix: HfyIndex, n: Name, skipTest: (path: string) => boole
 const BUILT_IN = /\b(?:JSON|Math|Object|Array|Number|String|Promise|Reflect|Symbol|Date|console)\.$/;
 
 /** Where a name is called: the lines around each call. Places that only mention it (imports, types) count only if nothing calls it. */
-function callSites(ix: HfyIndex, files: LiveFiles, n: Name, skipTest: (path: string) => boolean, known: Map<number, Hit>): Hit[] {
+function callSites(ix: HfyIndex, files: LiveFiles, n: Name, skipTest: (path: string) => boolean, score: (id: number) => { score: number; cover: number } | null): Hit[] {
   const rows = ix.db.prepare('SELECT rowid AS id FROM fts WHERE fts MATCH ? LIMIT 400').all(`refs : ${quote(n.key)}`) as { id: number }[];
   const calls: Hit[] = [];
   const mentions: Hit[] = [];
+  let read = 0;
   for (const { id } of rows) {
     const c = ix.place(id);
     if (c === undefined || skipTest(c.path) || !isCodeFile(c.path)) continue;
     if (c.symbol !== null && nameKey(c.symbol) === n.key) continue; // inside its own definition
     const lines = files.get(c.path)?.code;
     if (lines === undefined) continue;
+    const s = ++read <= 100 ? score(id) : null;
     for (let l = c.start; l <= Math.min(c.end, lines.length); l++) {
       for (const m of (lines[l - 1] as string).matchAll(/([\p{L}_$][\p{L}\p{N}_$]*)(\()?/gu)) {
         if (nameKey(m[1] as string).replaceAll("$", "") !== n.key) continue;
         const before = (lines[l - 1] as string).slice(0, m.index);
         if (/\b(?:def|function\*?|func|fn|class|interface|type|struct)\s+(?:\([^)]*\)\s*)?$/.test(before) || BUILT_IN.test(before)) continue; // a definition, or a method of the language itself
         const called = m[2] !== undefined;
-        const h: Hit = { chunkId: id, path: c.path, start: Math.max(c.start, l - CALL_CONTEXT), end: Math.min(c.end, l + CALL_CONTEXT), symbol: c.symbol, score: known.get(id)?.score ?? 0, cover: known.get(id)?.cover ?? 0 };
+        const h: Hit = { chunkId: id, path: c.path, start: Math.max(c.start, l - CALL_CONTEXT), end: Math.min(c.end, l + CALL_CONTEXT), symbol: c.symbol, score: s?.score ?? 0, cover: s?.cover ?? 0 };
         (called ? calls : mentions).push(h);
         break;
       }

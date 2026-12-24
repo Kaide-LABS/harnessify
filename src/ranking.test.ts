@@ -35,7 +35,7 @@ test("references: calls and compound names, one key per name, not the own defini
 });
 
 test("which questions ask for callers", () => {
-  for (const q of ["what calls foo?", "where is foo() used", "who uses foo", "which methods go through foo", "Outside the tests, what code calls foo()?", "where is foo invoked from"]) assert.ok(asksCallers(q), q);
+  for (const q of ["what calls foo?", "where is foo() used", "who uses foo", "which methods go through foo", "Outside the tests, what code calls foo()?", "where is foo invoked from", "where do we use foo", "callers of foo", "list every place that calls foo", "anything that relies on foo?"]) assert.ok(asksCallers(q), q);
   for (const q of ["what does foo call?", "how does foo work", "what is foo for and where is it defined?", "what functions does foo use"]) assert.ok(!asksCallers(q), q);
 });
 
@@ -52,6 +52,11 @@ test("callers: the lines around each call and nothing else; not comments, import
   assert.ok(at(ix, "which tests call read_closes?").some((p) => p.startsWith("tests/")));
   const js = repo({ "a.js": "function stringify(v) {\n  return v;\n}\n\nfunction json(o) {\n  return stringify(o);\n}\n\nfunction other(o) {\n  return JSON.stringify(o);\n}\n" });
   assert.deepEqual(at(js, "which functions go through the private stringify helper?"), ["a.js:5-7"]);
+});
+
+test("callers of a library function that is not defined in the repo", () => {
+  const ix = repo({ "a.py": py("load", ["return os.getenv_or(x)"]), "b.py": py("other", ["return 1"]) });
+  assert.deepEqual(at(ix, "where do we call getenv_or()?"), ["a.py:1-2"]);
 });
 
 test("a name that is defined but never called, or not there at all, is said to be so", () => {

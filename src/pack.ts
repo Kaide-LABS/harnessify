@@ -110,7 +110,8 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
   for (const h of s.hits) {
     if (chosen.length >= maxRanges) break;
     if (opts.fill !== true) {
-      if (s.direct > 0 ? seen++ >= s.direct : h.score / top < shown / patience) break; // call sites and definitions are the whole answer
+      // call sites and definitions are the whole answer; of very many call sites, the most relevant
+      if (s.direct > 0 ? seen++ >= s.direct || (s.intent === "callers" && shown > patience) : h.score / top < shown / patience) break;
     }
     const f = load(h.path);
     if (f === null) continue;
