@@ -17,8 +17,10 @@ export interface Chunk {
   readonly parent?: string | undefined;
   /** Last line of the whole symbol. Beyond `endLine` when this chunk is only its first piece: a long function, or a class, whose methods are chunks of their own. */
   readonly symbolEnd?: number;
+  /** Set if `symbolEnd` is a guess: the definition may go on after it. */
+  readonly unsure?: boolean;
   /** Functions defined inside this one (1-based lines). */
-  readonly inner?: readonly { readonly symbol: string; readonly line: number; readonly end: number }[];
+  readonly inner?: readonly { readonly symbol: string; readonly line: number; readonly end: number; readonly unsure?: boolean }[];
   readonly text: string;
 }
 
@@ -90,10 +92,14 @@ function windows(path: string, lines: readonly string[], startLine: number, symb
   return out;
 }
 
+/** A definition is recognised by the start of its line. The patterns can take time that grows with the square of a line, so no more than this is read. */
+const MAX_LINE = 500;
+const head = (line: string): string => (line.length > MAX_LINE ? line.slice(0, MAX_LINE) : line);
+
 /** The name that this line defines, if it does, by the rules of the file's language. */
 export const definedOn = (path: string, line: string): string | null => {
   const f = EXT_TO_FINDER[extensionOf(path)];
-  return f === undefined || f === "md" ? null : (FINDERS[f] as SymbolFinder)(line);
+  return f === undefined || f === "md" ? null : (FINDERS[f] as SymbolFinder)(head(line));
 };
 
 /** Is this a language whose functions and classes are recognised (so: code, not prose or data)? */
@@ -103,7 +109,7 @@ export const isCodeFile = (path: string): boolean => (EXT_TO_FINDER[extensionOf(
  * Cuts a long symbol into consecutive pieces that do not overlap, each at the most natural place within reach: the line with the least indentation, after a
  * blank line if there is one, and as far on as possible.
  */
-function pieces(path: string, lines: readonly string[], startLine: number, symbol: string | null, parent: string | undefined, symbolEnd: number): Chunk[] {
+function pieces(path: string, lines: readonly string[], startLine: number, symbol: string | null, parent: string | undefined, symbolEnd: number, unsure: boolean): Chunk[] {
   const out: Chunk[] = [];
   let from = 0;
   while (from < lines.length) {
@@ -120,14 +126,14 @@ function pieces(path: string, lines: readonly string[], startLine: number, symbo
     }
     let end = to;
     while (end > from + 1 && (lines[end - 1] as string).trim() === "") end--;
-    out.push({ path, startLine: startLine + from, endLine: startLine + end - 1, symbol, kind: from === 0 ? "symbol" : "window", text: lines.slice(from, end).join("\n"), parent, ...(from === 0 ? { symbolEnd } : {}) });
+    out.push({ path, startLine: startLine + from, endLine: startLine + end - 1, symbol, kind: from === 0 ? "symbol" : "window", text: lines.slice(from, end).join("\n"), parent, ...(from === 0 ? { symbolEnd, ...(unsure ? { unsure } : {}) } : {}) });
     from = to;
   }
   return out;
 }
 
 /** `end`: the last line (0-based) of the whole definition. */
-interface Start { line: number; def: number; end: number; symbol: string; parent?: string; inner?: { symbol: string; line: number; end: number }[] }
+interface Start { line: number; def: number; end: number; unsure: boolean; symbol: string; parent?: string; inner?: { symbol: string; line: number; end: number; unsure: boolean }[] }
 /** Definitions that hold other definitions. Their members are chunks of their own. */
 const CONTAINER = /\b(?:class|interface|struct|enum|trait|impl|namespace|object|module)\b/;
 
@@ -151,8 +157,9 @@ const width = (l: string): number => (/^\s*/.exec(l) as RegExpExecArray)[0].leng
 /**
  * Finds where the definition on a line ends. Comments and strings do not count, and nothing that stands inside an open bracket ends a definition, so text, comments
  * or labels at the left margin do not cut a function short. The end is the closing brace, or the last line before code that is not indented deeper.
+ * `sure` is false where the end is a guess: the brackets do not match, or the last line cannot be the end of a definition ("class A extends B<", with no body).
  */
-function endFinder(path: string, lines: readonly string[], code: readonly string[], inside: ReadonlySet<number>): (def: number) => number {
+function endFinder(path: string, lines: readonly string[], code: readonly string[], inside: ReadonlySet<number>, limited: boolean): (def: number) => { end: number; sure: boolean } {
   // how many brackets are open at the start of each line; not used if the file as a whole does not balance (it is broken, or full of #if)
   const open: number[] = [0];
   let least = 0;
@@ -166,35 +173,66 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
     open.push(n);
   }
   const balanced = least === 0 && open[open.length - 1] === 0;
-  const byIndent = languageOf(path) === "py";
+  const lang = languageOf(path);
+  const byIndent = lang === "py";
+  const directives = lang === "c" || lang === "cs";
+  const indents = lines.map(width);
+  let steps = 10_000 + 200 * lines.length; // definitions inside definitions are read once for each level: no real file comes near this
   return (def) => {
-    const own = width(lines[def] as string);
+    const own = indents[def] as number;
     const base = open[def] as number;
     let last = def;
+    let lastCode = def;
+    /** Ends at line `end` without a closing brace or "end" of its own. */
+    const stop = (end: number): { end: number; sure: boolean } => {
+      const l = (code[lastCode] as string).trimEnd();
+      const first = code[def] as string;
+      let sure = !limited && open[lastCode + 1] === base;
+      if (lang === "ruby") sure &&= /\bend$/.test(l) || /^\s*def\s[^=]*[\w)?!]\s+=\s/.test(first);
+      else if (!byIndent) {
+        if (/(?:[,([{<+*/|&?:.]|[^>]=|=>)$/.test(l)) sure = false;
+        else if (lang !== "kotlin" && NEEDS_BODY.test(first) && !/[;}]$/.test(l)) sure = false;
+      }
+      return { end, sure };
+    };
+    const closed = (end: number): { end: number; sure: boolean } => ({ end, sure: !limited && open[end + 1] === base });
     for (let i = def + 1; i < lines.length; i++) {
+      if (--steps < 0) return { end: last, sure: false };
       const c = code[i] as string;
       const line = lines[i] as string;
-      if (balanced && (open[i] as number) < base) return last;
+      const indent = indents[i] as number;
+      if (balanced && (open[i] as number) < base) return stop(last);
       if (c.trim() === "") {
         // blank, a comment or text: part of the definition if it is indented like it, or if code of the definition follows
-        if (inside.has(i) || (line.trim() !== "" && width(line) > own)) last = i;
+        if (inside.has(i) || (indent > own && line.trim() !== "")) last = i;
         continue;
       }
       const nested = inside.has(i) || (balanced && (open[i] as number) > base);
-      if (!byIndent && balanced && nested && (open[i + 1] as number) === base && /^\s*\}/.test(c)) return i;
-      if (!nested && width(line) <= own) {
-        if (/^\s*[)\]]/.test(c)) continue;
+      if (!byIndent && balanced && nested && (open[i + 1] as number) === base && /^\s*\}/.test(c)) return closed(i);
+      if (!nested && indent <= own) {
+        if (/^\s*[)\]]/.test(c) || (!byIndent && /^\s*>/.test(c))) { // the end of a list of parameters or type parameters
+          lastCode = i;
+          continue;
+        }
+        if (directives && /^\s*#/.test(c)) continue; // "#pragma" and "#if" stand at the left margin wherever they are
+        if (lang === "ruby" && indent === own && /^\s*(?:rescue|ensure|else|elsif|when|in|then)\b/.test(c)) {
+          last = lastCode = i;
+          continue;
+        }
         if (/^\s*(?:\}|end\b)/.test(c)) {
           if (/[({\[]\s*$/.test(c)) continue; // "} else {", "}): T {"
-          return i;
+          return closed(i);
         }
-        if (byIndent || !/^\s*(?:\{|(?:where|throws)\b)/.test(c)) return last;
+        if (byIndent || !/^\s*(?:\{|(?:where|throws)\b)/.test(c)) return stop(last);
       }
-      last = i;
+      last = lastCode = i;
     }
-    return last;
+    return stop(last);
   };
 }
+
+/** Definitions that have a body, or end in ";". */
+const NEEDS_BODY = /\b(?:class|interface|enum|trait|impl|namespace|function|fn|struct)\b/;
 
 /** Chunks `content` (the file at repo-relative `path`). Pure. */
 export function chunkFile(path: string, content: string): Chunk[] {
@@ -204,8 +242,8 @@ export function chunkFile(path: string, content: string): Chunk[] {
   const finderName = EXT_TO_FINDER[extensionOf(path)];
   if (finderName === undefined) return windows(path, lines, 1, null, "window");
   const find = FINDERS[finderName] as SymbolFinder;
-  const { code, inside } = lex(path, lines.join("\n"));
-  const endOf = endFinder(path, lines, code.split("\n"), inside);
+  const { code, inside, limited } = lex(path, lines.join("\n"));
+  const endOf = endFinder(path, lines, code.split("\n"), inside, limited);
 
   // Boundaries: every line where a symbol starts. Markdown headings and code symbols alike.
   let starts: Start[] = [];
@@ -214,12 +252,13 @@ export function chunkFile(path: string, content: string): Chunk[] {
   lines.forEach((l, idx) => {
     if (finderName === "md" && /^\s*(```|~~~)/.test(l)) inFence = !inFence;
     if (inFence || inside.has(idx)) return; // text in a string or comment defines nothing
-    const s = find(l);
+    const s = find(head(l));
     if (s === null) return;
     const indent = finderName === "md" ? (/^#+/.exec(l)?.[0].length ?? 0) : (/^\s*/.exec(l) as RegExpExecArray)[0].length;
     while (open.length > 0 && (open[open.length - 1] as { indent: number }).indent >= indent) open.pop();
     const parent = finderName === "go" ? /^func\s+\([^)]*?(\w+)(?:\[[^\]]*\])?\)/.exec(l)?.[1] : open[open.length - 1]?.symbol;
-    starts.push({ line: idx, def: idx, end: finderName === "md" ? idx : endOf(idx), symbol: s, ...(parent !== undefined ? { parent } : {}) });
+    const { end, sure } = finderName === "md" ? { end: idx, sure: true } : endOf(idx);
+    starts.push({ line: idx, def: idx, end, unsure: !sure, symbol: s, ...(parent !== undefined ? { parent } : {}) });
     open.push({ indent, symbol: s });
   });
   if (starts.length === 0) return windows(path, lines, 1, null, "window");
@@ -231,7 +270,7 @@ export function chunkFile(path: string, content: string): Chunk[] {
   for (const s of all) {
     const own = starts2[starts2.length - 1];
     if (s.line <= whole && own !== undefined) {
-      (own.inner ??= []).push({ symbol: s.symbol, line: s.line, end: s.end });
+      (own.inner ??= []).push({ symbol: s.symbol, line: s.line, end: s.end, unsure: s.unsure });
       continue;
     }
     starts2.push(s);
@@ -255,9 +294,9 @@ export function chunkFile(path: string, content: string): Chunk[] {
     while (body.length > 1 && (body[body.length - 1] as string).trim() === "") body.pop();
     const symbolEnd = Math.max(s.line + body.length, finderName === "md" ? 0 : s.end + 1);
     if (body.length <= MAX_CHUNK_LINES) {
-      chunks.push({ path, startLine: s.line + 1, endLine: s.line + body.length, symbolEnd, symbol: s.symbol, kind: "symbol", text: body.join("\n"), parent: s.parent, inner: (s.inner ?? []).map((x) => ({ symbol: x.symbol, line: x.line + 1, end: x.end + 1 })) });
+      chunks.push({ path, startLine: s.line + 1, endLine: s.line + body.length, symbolEnd, symbol: s.symbol, kind: "symbol", text: body.join("\n"), parent: s.parent, ...(s.unsure ? { unsure: true } : {}), inner: (s.inner ?? []).map((x) => ({ symbol: x.symbol, line: x.line + 1, end: x.end + 1, ...(x.unsure ? { unsure: true } : {}) })) });
     } else {
-      chunks.push(...pieces(path, body, s.line + 1, s.symbol, s.parent, symbolEnd));
+      chunks.push(...pieces(path, body, s.line + 1, s.symbol, s.parent, symbolEnd, s.unsure));
     }
     if (rest.some((l) => /[\p{L}\p{N}]/u.test(l))) {
       const skip = rest.findIndex((l) => l.trim() !== "");

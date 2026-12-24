@@ -9,12 +9,12 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { chunkFile } from "./chunker.ts";
-import { MAX_FILE_BYTES, isIndexable, listCandidateFiles } from "./files.ts";
+import { MAX_FILE_BYTES, gitIsSilent, isIndexable, listCandidateFiles } from "./files.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
 
-export const SCHEMA_VERSION = "8";
+export const SCHEMA_VERSION = "9";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;
@@ -70,6 +70,7 @@ export class HfyIndex {
   private chunkCount = -1;
   private chunkCountAt = -1;
   private reading = false;
+  private _gitSilent: boolean | null = null;
 
   constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir)) {
     this.repoDir = repoDir;
@@ -132,6 +133,11 @@ export class HfyIndex {
     }
   }
 
+  /** There is a repository, but git does not say what it ignores. Asked once for each update. */
+  get gitSilent(): boolean {
+    return (this._gitSilent ??= gitIsSilent(this.repoDir));
+  }
+
   private createTables(): void {
     const has = this.db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
     if (has !== undefined) {
@@ -143,7 +149,7 @@ export class HfyIndex {
       CREATE INDEX files_sha ON files(sha);
       CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, start INTEGER, "end" INTEGER, symbol TEXT, kind TEXT);
       CREATE INDEX chunks_file ON chunks(file_id, start);
-      CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER);
+      CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER, unsure INTEGER);
       CREATE INDEX symbols_lname ON symbols(lname);
       CREATE INDEX symbols_file ON symbols(file_id);
       CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
@@ -197,6 +203,7 @@ export class HfyIndex {
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
     this.reader.reset();
+    this._gitSilent = null;
     const listed = listCandidateFiles(this.repoDir).filter(isIndexable);
     type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
     const todo: Todo[] = [];
@@ -249,7 +256,7 @@ export class HfyIndex {
     const insFile = db.prepare("INSERT INTO files(path,size,mtime,ctime,sha,lines,nchunks) VALUES(?,?,?,?,?,?,?)");
     const insChunk = db.prepare('INSERT INTO chunks(file_id,start,"end",symbol,kind) VALUES(?,?,?,?,?)');
     const insFts = db.prepare("INSERT INTO fts(rowid, body, sym, path, refs) VALUES(?,?,?,?,?)");
-    const insSym = db.prepare('INSERT INTO symbols(name,lname,file_id,chunk_id,start,"end") VALUES(?,?,?,?,?,?)');
+    const insSym = db.prepare('INSERT INTO symbols(name,lname,file_id,chunk_id,start,"end",unsure) VALUES(?,?,?,?,?,?,?)');
     const updTouch = db.prepare("UPDATE files SET size=?, mtime=?, ctime=? WHERE id=?");
     const goneShas = new Map<string, number>(); // how many vanished files had this content: each explains one rename
     for (const g of gone) goneShas.set(g.sha, (goneShas.get(g.sha) ?? 0) + 1);
@@ -289,8 +296,8 @@ export class HfyIndex {
         for (const c of chunks) {
           const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
           insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, [...new Set(references(c.text, c.symbol))].join(" "));
-          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine);
-          for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, n.end);
+          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine, c.unsure === true ? 1 : 0);
+          for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, n.end, n.unsure === true ? 1 : 0);
         }
       }
     });

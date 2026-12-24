@@ -12,7 +12,7 @@ import { isCodeFile } from "./chunker.ts";
 import { DF_CAP } from "./index.ts";
 import type { HfyIndex } from "./index.ts";
 import { queryTerms } from "./query-terms.ts";
-import { lex } from "./lexer.ts";
+import { lex, type Lexed, type TextKind } from "./lexer.ts";
 import { asksDefinition, callerTargets, fileNameIn, isSpecQuestion, wantsTests } from "./question.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
 import { stem } from "./stem.ts";
@@ -61,6 +61,8 @@ export interface Hit {
   readonly score: number;
   /** For a definition: the functions and classes directly inside it. */
   readonly members?: readonly Member[];
+  /** For a definition: its end is a guess. */
+  readonly unsure?: boolean;
 }
 
 export interface Member { readonly name: string; readonly line: number; readonly end: number }
@@ -105,10 +107,36 @@ class LiveFile {
     this.text = decode(buf);
     this.lines = splitLines(this.text);
   }
+  private _lexed: Lexed | null = null;
+  private get lexed(): Lexed {
+    return (this._lexed ??= lex(this.path, this.text));
+  }
   private _code: string[] | null = null;
   /** The lines with comments and strings blanked out, for telling a call from a mention. */
   get code(): string[] {
-    return (this._code ??= splitLines(lex(this.path, this.text).code));
+    return (this._code ??= splitLines(this.lexed.code));
+  }
+  get limited(): boolean {
+    return this.lexed.limited;
+  }
+  private starts: number[] | null = null;
+  /** What was blanked out at this place (line from 1, column from 0), or null if it is code. */
+  kindAt(line: number, column: number): TextKind | null {
+    if (this.starts === null) {
+      this.starts = [0];
+      for (let n = this.text.indexOf("\n"); n >= 0; n = this.text.indexOf("\n", n + 1)) this.starts.push(n + 1);
+    }
+    const at = (this.starts[line - 1] ?? 0) + column;
+    const s = this.lexed.segments;
+    let lo = 0;
+    let hi = s.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((s[mid] as readonly [number, number, TextKind])[1] <= at) lo = mid + 1;
+      else hi = mid;
+    }
+    const seg = s[lo];
+    return seg !== undefined && seg[0] <= at ? seg[2] : null;
   }
   get sha(): string {
     return (this._sha ??= sha256(this.buf));
@@ -337,12 +365,12 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
 
 /** The definitions of a name, whole, with the functions directly inside each. Tests only if there is nothing else. */
 function definitionHits(ix: HfyIndex, n: Name, skipTest: (path: string) => boolean): { hits: Hit[]; count: Definitions } {
-  const rows = ix.db.prepare('SELECT s.chunk_id AS chunkId, s.file_id AS fileId, f.path AS path, s.start AS start, s."end" AS "end", s.name AS symbol FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start').all(n.key) as { chunkId: number; fileId: number; path: string; start: number; end: number; symbol: string }[];
+  const rows = ix.db.prepare('SELECT s.chunk_id AS chunkId, s.file_id AS fileId, f.path AS path, s.start AS start, s."end" AS "end", s.name AS symbol, s.unsure AS unsure FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start').all(n.key) as { chunkId: number; fileId: number; path: string; start: number; end: number; symbol: string; unsure: number }[];
   const code = rows.filter((r) => isCodeFile(r.path));
   const real = code.filter((r) => !skipTest(r.path));
   const all = real.length > 0 ? real : code.length > 0 ? code : rows;
   const inside = ix.db.prepare('SELECT name, start AS line, "end" AS "end" FROM symbols WHERE file_id = ? AND start > ? AND start <= ? ORDER BY start, "end" DESC');
-  const hits = all.slice(0, MAX_DEFINITIONS).map(({ fileId, ...r }): Hit => {
+  const hits = all.slice(0, MAX_DEFINITIONS).map(({ fileId, unsure, ...r }): Hit => {
     const members: Member[] = [];
     let last = 0;
     for (const m of inside.all(fileId, r.start, r.end) as unknown as Member[]) {
@@ -350,7 +378,7 @@ function definitionHits(ix: HfyIndex, n: Name, skipTest: (path: string) => boole
       members.push(m);
       last = m.end;
     }
-    return { ...r, score: n.idf, ...(isCodeFile(r.path) ? { members } : {}) };
+    return { ...r, score: n.idf, ...(isCodeFile(r.path) ? { members } : {}), ...(unsure === 1 ? { unsure: true } : {}) };
   });
   return { hits, count: { name: n.text, found: all.length, inTests: real.length > 0 ? code.length - real.length : 0, listed: hits.length } };
 }

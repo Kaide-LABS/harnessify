@@ -1,6 +1,7 @@
 // Pack builder: query -> fused hits -> EXACT live lines from disk (never stored text), each with an id, path, line range, file hash and range-text hash.
 // Order in the pack is path then line, never score, so the same evidence set renders the same bytes (prompt-cache friendly).
 
+import { GIT_SILENT } from "./files.ts";
 import { guardLines } from "./guard.ts";
 import { lineHash, occurrences, sha256, short } from "./hash.ts";
 import type { HfyIndex } from "./index.ts";
@@ -55,6 +56,8 @@ export interface Pack {
   readonly unknownNames: string[];
   /** For questions about callers or definitions: how many there are and how many are shown. */
   readonly notes: string[];
+  /** Set if git does not say what it ignores: what follows from that. */
+  readonly warning: string;
   readonly packId: number | null;
   readonly search: SearchResult;
   /** Matches longer than the budget, named when the pack would otherwise be empty without a word. */
@@ -97,6 +100,8 @@ const cutNote = (start: number, end: number, whole: number, members: readonly Me
   return n === rest.length ? text : `${text}${n > 0 ? ", " : ""}and ${rest.length - n} more`;
 };
 
+const unsureNote = (end: number): string => `END UNCERTAIN: where this definition ends could not be told for certain. It may go on after line ${end}.`;
+
 /**
  * Definitions, whole if they fit. If not all do, each gets an equal share of the room (what a short one leaves over goes to the longer ones), and a definition longer than
  * its share is shown from its start, with a list of the members that are left out.
@@ -127,6 +132,9 @@ function fitDefinitions(hits: readonly Hit[], linesOf: (path: string) => readonl
       }
       if (end < d.h.start) return; // one line longer than the share
       note = cutNote(d.h.start, end, d.end, d.h.members ?? [], share / 3);
+    } else if (d.h.unsure === true) {
+      note = unsureNote(d.end);
+      cost += (note.length + 8) / 4;
     }
     room -= cost;
     out.push({ path: d.h.path, start: d.h.start, end, score: d.h.score, note });
@@ -143,8 +151,9 @@ function notesOf(s: SearchResult, items: readonly { path: string; start: number;
     const mine = s.hits.slice(at, (at += d.listed));
     const shown = mine.filter((h) => has(h.path, h.start));
     const cut = shown.filter((h) => !has(h.path, Math.min(h.end, s.files.get(h.path)?.lines.length ?? h.end))).length;
+    const guess = shown.filter((h) => h.unsure === true).length;
     const rest = mine.filter((h) => !shown.includes(h)).slice(0, 5).map((h) => `${h.path}:${h.start}-${h.end}`);
-    notes.push(`definitions of ${d.name}: ${d.found} found, ${shown.length === d.found ? (d.found === 1 ? "shown" : "all shown") : `${shown.length} shown, ${d.found - shown.length} NOT shown${rest.length > 0 ? ` (${rest.join(", ")}${d.found - shown.length > rest.length ? ", ..." : ""})` : ""}`}${cut > 0 ? (d.found === 1 ? ", but CUT (see the note under it)" : `, ${cut} of them CUT`) : ""}${d.inTests > 0 ? `; ${d.inTests} more in tests` : ""}`);
+    notes.push(`definitions of ${d.name}: ${d.found} found, ${shown.length === d.found ? (d.found === 1 ? "shown" : "all shown") : `${shown.length} shown, ${d.found - shown.length} NOT shown${rest.length > 0 ? ` (${rest.join(", ")}${d.found - shown.length > rest.length ? ", ..." : ""})` : ""}`}${cut > 0 ? (d.found === 1 ? ", but CUT (see the note under it)" : `, ${cut} of them CUT`) : ""}${guess > 0 ? (d.found === 1 ? ", END UNCERTAIN (it may go on after the last line shown)" : `, ${guess} with an UNCERTAIN end`) : ""}${d.inTests > 0 ? `; ${d.inTests} more in tests` : ""}`);
   }
   return notes;
 }
@@ -162,7 +171,7 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
   const patience = opts.patience ?? PACK_DEFAULTS.patience;
   const chosen: Range[] = [];
   const tooLong: string[] = []; // hits that did not fit, named only if nothing else did
-  const head = { query, budget, notFound: s.notFound.slice(), unknownNames: s.unknownNames.slice(), notes: notesOf(s, []), packId: null, search: s, tooLong: [] as string[] };
+  const head = { query, budget, notFound: s.notFound.slice(), unknownNames: s.unknownNames.slice(), notes: notesOf(s, []), warning: ix.gitSilent ? GIT_SILENT : "", packId: null, search: s, tooLong: [] as string[] };
   let used = estimateTokens(renderPack({ ...head, usedTokens: budget, items: [] })) + 2;
   if (s.intent === "name" && opts.fill !== true) {
     used += s.definitions.length * 10; // the words about definitions that are cut
@@ -244,6 +253,7 @@ export function renderPack(p: Omit<Pack, "text">): string {
   out.push("# hfy evidence pack");
   out.push(`query: ${p.query}`);
   out.push(`budget: ${p.budget} tokens (est. chars/4), used ${p.usedTokens}, ranges ${p.items.length}`);
+  if (p.warning !== "") out.push(`WARNING: ${p.warning}.`);
   for (const n of p.notes) out.push(n);
   out.push(`words of the question that occur nowhere in the index: ${p.notFound.length === 0 ? "(none)" : p.notFound.join(", ")}`);
   if (p.unknownNames.length > 0) out.push(`names in the question that occur nowhere in the index: ${p.unknownNames.join(", ")}`);

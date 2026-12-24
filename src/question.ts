@@ -38,7 +38,7 @@ const STRONG = "call|calls|called|calling|invoke|invokes|invoked|invoking";
 const WEAK = "use|uses|used|using|run|runs|trigger|triggers|triggered|instantiate|instantiates|instantiated|instantiating|reference|references|referenced|(?:relies|rely)\\s+on|depends?\\s+on|go(?:es)?\\s+through|going\\s+through";
 /** What may stand before the question itself in the same clause. */
 const BEFORE = "(?:^|[.?!;,:]|\\b(?:know|see|show|show\\s+me|tell\\s+me|check|please|and|so|also|exactly|(?:within|in|inside|outside|under)\\s+[\\w./-]+(?:\\s+[\\w./-]+)?))\\s*";
-const re = (s: string): RegExp => new RegExp(s, "giu");
+const re = (s: string): RegExp => new RegExp(s, "dgiu");
 const ACTIVE = re(`${BEFORE}(?:from\\s+)?${SUBJECT}\\s+(${STRONG}|${WEAK})\\s+${FILL}${NAME}${TAIL}`);
 const PASSIVE = re(`${BEFORE}(?:from\\s+where|where(?:\\s+in\\s+(?:the\\s+|this\\s+)?(?:code|codebase|repo|repository|project))?|when|by\\s+(?:what|whom)|how\\s+often)(?:\\s+(?:exactly|else))?\\s+(?:is|are|was|gets?|does)\\s+${FILL}${NAME}${KIND}\\s+(?:(?:being|get|ever|actually|currently|directly)\\s+)*(${STRONG}|${WEAK})${TAIL}`);
 const PASSIVE_BY = re(`${BEFORE}(?:what|who|which\\s+\\w+)\\s+(?:is|are)\\s+${FILL}${NAME}${KIND}\\s+(${STRONG}|${WEAK})\\s+by${TAIL}`);
@@ -46,22 +46,27 @@ const ANYWHERE = re(`${BEFORE}(?:is|are)\\s+${FILL}${NAME}${KIND}\\s+(?:ever\\s+
 const NOUN = re(`\\b(callers?|call[- ]?sites?|invocations?|usages?|uses|users|consumers?|references|calls)\\s+(?:of|to|for)\\s+${FILL}${NAME}${TAIL}`);
 const SECOND = /^\s*(?:and|or)\s+(`?[\p{L}_$][\p{L}\p{N}_$.]*(?:\(\))?`?)/iu;
 
+const ARTICLE = /\b(?:the|our|this|that|a|an|any|its|your|my)\s+$/i;
+const KIND_AFTER = new RegExp(`^${KIND.replace(/\?$/, "")}\\b`, "iu");
+
 /** The functions whose callers a question asks for ("what calls X?", "where is X used?", "callers of X"). Empty if it does not clearly ask that. */
 export function callerTargets(q: string): Target[] {
   const out: Target[] = [];
-  const add = (raw: string, verb: string): boolean => {
+  const add = (raw: string, verb: string, at: number): boolean => {
     const text = raw.replace(/^`|`$/g, "").replace(/\([^()]*\)$/, "");
     if (!raw.includes("(") && fileNameIn(text)?.certain === true) return false;
     const coded = /[(`]/.test(raw) || compound(text);
     if (!coded && !/^(?:call|invo)/i.test(verb)) return false; // "who uses storage": a plain word after a vague verb is not a clear case
+    // "calls the view" speaks of a thing; "calls view" and "calls the view function" name one
+    if (!coded && ARTICLE.test(q.slice(Math.max(0, at - 20), at)) && !KIND_AFTER.test(q.slice(at + raw.length, at + raw.length + 30))) return false;
     if (!out.some((t) => t.text === text)) out.push({ text, coded });
     return true;
   };
   const scan = (r: RegExp, verb: number, name: number): void => {
     for (const m of q.matchAll(r)) {
-      if (!add(m[name] as string, m[verb] as string)) continue;
+      if (!add(m[name] as string, m[verb] as string, (m.indices?.[name] as [number, number])[0])) continue;
       const more = SECOND.exec(q.slice(m.index + m[0].length));
-      if (more !== null) add(more[1] as string, "use");
+      if (more !== null) add(more[1] as string, "use", 0);
     }
   };
   scan(ACTIVE, 1, 2);

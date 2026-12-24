@@ -158,8 +158,12 @@ test("finding 3: when not everything was searched, the answer says so and does n
   const { LiveFiles } = await import("./search.ts");
   const live = new LiveFiles(ix);
   const part = describeCallers(findCallers(ix, (p) => live.get(p), "save_item", "saveitem", () => false, 4), 0);
-  assert.match(part, /none found in what was searched; searched 4 of 10 code files that hold the name, so there may be more/);
-  assert.match(describeCallers(findCallers(ix, (p) => live.get(p), "save_item", "saveitem", () => false), 0), /none found; every indexed code file that holds the name was read \(10\)/);
+  // every file has "save_item(" in a comment: that is said, and "none found" is not (second review, blocker 2)
+  assert.match(part, /no certain call in what was searched, but .*in a comment.*; searched 4 of 10 code files that hold the name, so there may be more/);
+  assert.doesNotMatch(part, /none found|every indexed code file/);
+  const all = describeCallers(findCallers(ix, (p) => live.get(p), "save_item", "saveitem", () => false), 0);
+  assert.match(all, /no certain call, but 9 other places with "save_item\(" not counted as calls, .*: 9 in a comment \(m0\.py:1, .*and 4 more\); every indexed code file that holds the name was read \(10\)/);
+  assert.doesNotMatch(all, /none found/);
 });
 
 // ---- 4. definitions cut short ------------------------------------------------------------------------------------------------------
@@ -240,8 +244,11 @@ test("finding 5: an index path that is a symlink, or passes through one, is refu
     assert.equal(r.status, 2, `${d} ${cmd.join(" ")}`);
     assert.match(r.stderr, /refused: the index path .* symlink/);
   }
-  symlinkSync("victim", join(at, "way"));
-  assert.throws(() => new HfyIndex(repos[0]!, join(at, "way/deep/index.db")), /passes through a symlink/);
+  // a link outside the repository is the user's own (second review, finding 7), but it does not carry the path past a link inside the repository
+  symlinkSync("dir", join(at, "way"));
+  assert.throws(() => new HfyIndex(repos[0]!, join(at, "way/.hfy/index.db")), /passes through a symlink/);
+  symlinkSync("dir/.hfy", join(at, "way2"));
+  assert.throws(() => new HfyIndex(repos[0]!, join(at, "way2/index.db")), /passes through a symlink/);
   assert.deepEqual(readdirSync(victim), ["app.db"]);
   assert.equal(readFileSync(join(victim, "app.db")).length, 0);
 });

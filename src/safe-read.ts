@@ -2,7 +2,7 @@
 // (it can hold credentials). Used by the index, the pack builder and fetch, so an untrusted repo or a misled agent cannot pull other local files in.
 
 import { isUtf8 } from "node:buffer";
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
@@ -21,7 +21,7 @@ export class RepoReader {
   private inside(real: string): boolean {
     this.root ??= realpathSync(this.repoDir);
     const base = this.root.endsWith(sep) ? this.root : this.root + sep;
-    return real.startsWith(base) && !real.slice(base.length).split(sep).includes(".git");
+    return real.startsWith(base) && !real.slice(base.length).split(sep).some((p) => p.toLowerCase() === ".git"); // ".GIT" is the same folder where the file system ignores case
   }
 
   /** Is the directory of `path` really inside the repo? Resolved once per directory, so checking every file costs one call per directory. */
@@ -72,15 +72,19 @@ export class RepoReader {
 }
 
 /**
- * The index is written, so its path must not lead anywhere else: a repository can ship ".hfy" or ".hfy/index.db" as a symlink to a file of the user. Throws if the
- * path is a symlink or passes through one, before anything is opened or made. Inside the repository every part below its folder is checked; how the user got to that
- * folder is their choice. Elsewhere every part from the root is checked. Returns the path to open.
+ * The index is written, so a repository must not decide where: it can ship ".hfy" or ".hfy/index.db" as a symlink to a file of the user. Throws if a part of the path
+ * that lies inside the repository is a symlink, before anything is opened or made. Parts outside the repository are the user's own choice and are followed (on macOS
+ * /tmp and /var are symlinks); if they lead into the repository, the check starts there. The index file itself must never be a symlink. Returns the real path to open.
  */
 export function checkedIndexPath(repoDir: string, dbPath: string): string {
   const full = resolve(dbPath);
-  const repo = resolve(repoDir);
-  const under = full.startsWith(repo.endsWith(sep) ? repo : repo + sep);
-  let at = under ? repo : parse(full).root;
+  let repo = resolve(repoDir);
+  try {
+    repo = realpathSync(repo);
+  } catch {
+    // no such folder: nothing in it can lead elsewhere
+  }
+  const base = repo.endsWith(sep) ? repo : repo + sep;
   const lstat = (p: string): Stats | null => {
     try {
       return lstatSync(p);
@@ -89,15 +93,30 @@ export function checkedIndexPath(repoDir: string, dbPath: string): string {
       throw e;
     }
   };
-  const refuse = (p: string): never => {
-    throw new Error(`refused: the index path ${full} ${p === full ? "is" : "passes through"} a symlink (${p}). Nothing was opened or written. Remove the symlink, or give the real path with --db or HFY_DB.`);
+  const refuse = (p: string, is: boolean): never => {
+    throw new Error(`refused: the index path ${full} ${is ? "is" : "passes through"} a symlink (${p}). Nothing was opened or written. Remove the symlink, or give the real path with --db or HFY_DB.`);
   };
-  for (const part of relative(at, full).split(sep)) {
-    at = join(at, part);
-    if (lstat(at)?.isSymbolicLink() === true) refuse(at);
+  let at = parse(full).root;
+  const todo = relative(at, full).split(sep);
+  for (let links = 0; todo.length > 0; ) {
+    const part = todo.shift() as string;
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      at = dirname(at);
+      continue;
+    }
+    const next = join(at, part);
+    if (lstat(next)?.isSymbolicLink() !== true) {
+      at = next;
+      continue;
+    }
+    if (todo.length === 0 || at === repo || at.startsWith(base) || ++links > 40) refuse(next, todo.length === 0);
+    const to = readlinkSync(next); // one step at a time, so that a link outside can not carry the path past a link inside
+    if (isAbsolute(to)) at = parse(to).root;
+    todo.unshift(...(isAbsolute(to) ? relative(at, to) : to).split(/[\\/]/));
   }
-  for (const p of [`${full}-wal`, `${full}-shm`, `${full}-journal`]) if (lstat(p)?.isSymbolicLink() === true) refuse(p);
-  const st = lstat(full);
+  for (const p of [`${at}-wal`, `${at}-shm`, `${at}-journal`]) if (lstat(p)?.isSymbolicLink() === true) refuse(p, false);
+  const st = lstat(at);
   if (st !== null && !st.isFile()) throw new Error(`refused: the index path ${full} is not a regular file`);
-  return full;
+  return at;
 }

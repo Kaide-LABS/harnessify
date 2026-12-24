@@ -2,9 +2,9 @@
 // listing is synchronous here because the whole index path is one synchronous pass over node:sqlite.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { INDEXED_EXTENSIONS, extensionOf } from "./chunker.ts";
+import { existsSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { INDEXED_EXTENSIONS, extensionOf, isCodeFile } from "./chunker.ts";
 
 /** Largest file indexed (bytes). Bigger files are almost always generated or data. */
 export const MAX_FILE_BYTES = 400_000;
@@ -24,6 +24,40 @@ export function isIndexable(path: string): boolean {
 
 const gitLists = (repoDir: string): string => execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: repoDir, maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "ignore"] }).toString("utf8");
 
+/** Is there a repository here, whether or not git can read it? */
+function hasGitFolder(repoDir: string): boolean {
+  for (let d = resolve(repoDir); ; d = dirname(d)) {
+    if (existsSync(join(d, ".git"))) return true;
+    if (dirname(d) === d) return false;
+  }
+}
+
+/**
+ * Is there a repository that git gives no answer about? It belongs to another user ("dubious ownership", common in containers), it is damaged, or git is not
+ * installed. Then nothing tells which files are ignored.
+ */
+export function gitIsSilent(repoDir: string): boolean {
+  if (!hasGitFolder(repoDir)) return false;
+  try {
+    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: repoDir, stdio: "ignore" });
+    return false;
+  } catch {
+    return true;
+  }
+}
+export const GIT_SILENT = "git gives no answer for this repository (it may belong to another user, or git is not installed), so files that git ignores can not be told apart. Files whose names look like secrets are left out; others that git ignores may be shown";
+
+const SECRET_EXTENSIONS = new Set(["pem", "key", "p12", "pfx", "jks", "keystore", "kdbx", "ppk", "asc", "gpg", "tfvars", "tfstate"]);
+/** Does the name of a file say that it may hold secrets? Used only where git can not say what is ignored. Source code is not meant: "secrets.py" is a module. */
+export function looksSecret(path: string): boolean {
+  const parts = path.toLowerCase().split(/[\\/]/);
+  const base = parts.pop() as string;
+  if (parts.some((d) => [".ssh", ".aws", ".gnupg", ".kube", ".docker", "secrets", ".secrets"].includes(d)) && !isCodeFile(base)) return true;
+  if (/^\.env(?:$|[.\-_])|\.env$|^\.(?:npmrc|netrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg)$|^id_(?:rsa|dsa|ecdsa|ed25519)/.test(base)) return true;
+  if (SECRET_EXTENSIONS.has(extensionOf(base))) return true;
+  return !isCodeFile(base) && /secret|credential|passw(?:or)?d|private|token|(?:^|[._-])(?:local|auth|key|keys)(?:[._-]|$)/.test(base);
+}
+
 /** Candidate files: tracked + untracked-but-not-ignored (git), else a directory walk. Sorted, POSIX paths. */
 export function listCandidateFiles(repoDir: string): string[] {
   try {
@@ -32,7 +66,8 @@ export function listCandidateFiles(repoDir: string): string[] {
     if (out === "" && ignoredByParent(repoDir)) return walkFiles(repoDir);
     return [...new Set(out.split("\0").filter((p) => p !== ""))].map((p) => p.replace(/\\/g, "/")).sort();
   } catch {
-    return walkFiles(repoDir);
+    const all = walkFiles(repoDir);
+    return gitIsSilent(repoDir) ? all.filter((p) => !looksSecret(p)) : all;
   }
 }
 
@@ -61,7 +96,8 @@ function walkFiles(repoDir: string): string[] {
 
 /**
  * Does git ignore this file (repo-relative, symlinks resolved)? By the same rules as the listing above: a tracked file is not ignored, and where git does not decide what
- * is listed (no repository, no git, or a folder that a parent repository ignores as a whole) nothing is.
+ * is listed (no repository, or a folder that a parent repository ignores as a whole) nothing is. If there is a repository but git gives no answer, a file that
+ * looks like a secret counts as ignored.
  */
 export function isIgnored(repoDir: string, path: string): boolean {
   const ask = (cwd: string, p: string): number | null => spawnSync("git", ["check-ignore", "-q", "--", `./${p}`], { cwd, stdio: "ignore" }).status;
@@ -72,7 +108,7 @@ export function isIgnored(repoDir: string, path: string): boolean {
   try {
     listed = gitLists(repoDir);
   } catch {
-    return false; // git does not work here, so the index lists every file
+    return gitIsSilent(repoDir) && looksSecret(path); // no repository: the index lists every file
   }
   return answer !== 0 || !(listed === "" && ignoredByParent(repoDir)); // git works but gave no answer: refuse
 }
