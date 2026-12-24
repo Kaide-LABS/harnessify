@@ -1,0 +1,32 @@
+Paper-site check, run from the cloud session that wrote SPEC.md.
+Time: Thu Dec 24 23:38:40 UTC 2026
+
+$ curl -sS -m 40 'https://export.arxiv.org/api/query?search_query=all:code&max_results=1'
+curl: (56) CONNECT tunnel failed, response 403
+http=000 bytes=0 time=0.354975
+proxy note: export.arxiv.org:443 - connect_rejected, HTTP 403 (this session's network settings don't allow this host)
+
+$ curl -sS -m 40 'https://api.openalex.org/works?per-page=1'
+curl: (56) CONNECT tunnel failed, response 403
+http=000 bytes=0 time=0.256154
+proxy note: api.openalex.org:443 - connect_rejected, HTTP 403 (this session's network settings don't allow this host)
+
+The page-fetch tool gave, for the same two hosts and for arxiv.org, www.alphaxiv.org and huggingface.co:
+getaddrinfo ENOTFOUND <host>  (outside the session's allowed network domains)
+
+Host probe with curl (HTTP status of "/", 000 = refused by the session's network settings):
+reachable: github.com 400, raw.githubusercontent.com 301, api.github.com 200, www.anthropic.com 200,
+           platform.claude.com 200, claude.com 200, code.claude.com (fetched pages), www.microsoft.com 200,
+           pypi.org 200, registry.npmjs.org 200
+refused:   aclanthology.org, openreview.net, iclr.cc, neurips.cc, api.semanticscholar.org, www.semanticscholar.org,
+           developers.openai.com, platform.openai.com, blog.jetbrains.com, web.archive.org, dl.acm.org,
+           proceedings.mlr.press, www.opentrain.ai, paperswithcode.com, cursor.com, docs.cursor.com, opencode.ai,
+           geminicli.com, modelcontextprotocol.io, aider.chat, research.trychroma.com, www.researchgate.net,
+           scholar.archive.org, europepmc.org, zenodo.org, doi.org, link.springer.com, ieeexplore.ieee.org,
+           gist.githubusercontent.com
+
+Meaning: no paper could be opened at its publisher. Full texts were read only where a reachable host carries them
+(GitHub repositories of the studies, Microsoft Research, Anthropic). Papers seen only as a search-tool summary are
+listed as "not opened" in SPEC.md section 12 and no requirement rests on them.
+To repeat the research properly, allow at least: arxiv.org, export.arxiv.org, api.openalex.org, aclanthology.org,
+openreview.net, developers.openai.com.

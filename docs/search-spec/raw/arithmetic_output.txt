@@ -1,0 +1,103 @@
+ARITHMETIC FOR SPEC.md   (all percentages are percent of the cost of a session like the eight measured)
+
+1. CHECKS ON THE INPUTS
+  shares add to 100.0 percent [measured]
+  mean session $0.6925 [measured: 5.54 / 8]
+    reading           35.0%   $0.242 a session
+    fixed start       22.6%   $0.157 a session
+    connector lists   15.9%   $0.110 a session
+    command results    1.5%   $0.010 a session
+    thinking           6.0%   $0.042 a session
+    code written       6.3%   $0.044 a session
+    tool calls         6.2%   $0.043 a session
+    text written       6.5%   $0.045 a session
+  connector lists, priced from their size: 12,000 to 13,000 tokens arriving at request 2 of 11
+    = $0.118 to $0.127 a session [model]; the measured share is $0.110. Same size, so the two agree.
+  reading that is not whole-file printing: 15.6 percent [model: 35.0 - 19.4]
+
+2. WHAT ONE THING COSTS  [model, list price, one-hour cache]
+  1,000 tokens present from the first request, session of  5 requests: $0.0088 = 1.27%
+  1,000 tokens present from the first request, session of 11 requests: $0.0100 = 1.44%
+  1,000 tokens present from the first request, session of 17 requests: $0.0112 = 1.62%
+  one extra request (60,000 tokens of context re-read, 300 tokens written) [guess for the sizes]: $0.018 = 2.60%
+  notice of switched-off items, 60 tokens: $0.0006 = 0.09%
+  pointer block, 300 tokens: $0.0030 = 0.43%
+  pointer block, 600 tokens: $0.0060 = 0.87%
+  one cache write equals 40 cache reads (one-hour) or 25 (five-minute)
+
+3. PART A: LESS STARTING BAGGAGE
+  saving = 15.9 x r_c + 22.6 x s_f - m x k - x - y
+    r_c  share of connector text removed               best 1      likely 0.9    worst 0.5    [guess]
+    s_f  share of the fixed start removed              best 0.3    likely 0.08   worst 0      [guess]
+    m    sessions that miss a switched-off item        best 0      likely 0.03   worst 0.1    [guess]
+    k    cost of one miss, percent of a session        best 3      likely 50     worst 100    [guess]
+    x    notice text, percent                          best 0.05   likely 0.1    worst 0.2    [model]
+    y    cache lost through profile changes, percent   best 0      likely 0.2    worst 2.5    [guess]
+  best  : 15.90 +  6.78 -  0.00 - 0.05 - 0.00 =  22.63%   ($+0.157 a session) [model]
+  likely: 14.31 +  1.81 -  1.50 - 0.10 - 0.20 =  14.32%   ($+0.099 a session) [model]
+  worst :  7.95 +  0.00 - 10.00 - 0.20 - 2.50 =  -4.75%   ($-0.033 a session) [model]
+  all 729 combinations of best, likely and worst inputs: -4.8 to 22.6; 488 save 10% or more, 18 cost more than they save
+  break-even: with the other inputs at likely, Part A saves nothing once 32% of sessions miss an item (at k = 50%),
+    or 16% if every miss costs a whole session
+  the stop line of 5% of sessions missing costs 2.5 points at k = 50% and 5.0 points at k = 100%
+
+  AGAINST THE FAIR RIVAL (plain agent, unused connectors switched off by hand: saves 15.9% of the plain cost, no miss)
+    best  : Part A is  +8.0% of the rival's cost  [model: (22.63 - 15.9) / 84.1]
+    likely: Part A is  -1.9% of the rival's cost  [model: (14.32 - 15.9) / 84.1]
+    worst : Part A is -24.6% of the rival's cost  [model: (-4.75 - 15.9) / 84.1]
+  AGAINST THE AGENT'S OWN TOOL LOADING: the measured sessions already ran with it (Claude Code defers connector tool
+    definitions by default); the 15.9% is what was still loaded. So this rival is the plain agent: best, likely, worst as above.
+
+4. PART B: FEWER OPENED FILES (pointers first)
+  saving = 19.4 x (1 - n) x c x d - t - e x 2.60
+    n  share of whole-file text the agent needed       best 0.15   likely 0.3    worst 0.5    [guess, from 0-40% cited or edited]
+    c  share of whole-file reads a pointer names       best 0.85   likely 0.55   worst 0.3    [guess]
+    d  share of those read as a range, not a file      best 0.7    likely 0.3    worst 0.05   [guess]
+    t  pointer text (200, 300, 600 tokens), percent    best 0.29   likely 0.43   worst 0.87   [model]
+    e  requests added (+) or saved (-) per session     best -1     likely 0.3    worst 1.5    [guess]
+  best  :  9.81 - 0.29 - (-2.60) =  12.12%   ($+0.084 a session) [model]
+  likely:  2.24 - 0.43 - (+0.78) =   1.03%   ($+0.007 a session) [model]
+  worst :  0.15 - 0.87 - (+3.90) =  -4.62%   ($-0.032 a session) [model]
+  all 243 combinations: -4.6 to 12.1; 5 save 10% or more, 41 save 5% or more, 98 cost more than they save
+  with likely n and c, a pointer can touch 7.47 points of cost. Even if the agent always follows it (d = 1): 6.3% with likely t and e, 7.0% with no extra request.
+    so at likely coverage the 10% gate cannot be met by any displacement.
+  displacement at which Part B breaks even, likely inputs: d = 0.16
+  with best n and c the reach is 14.02; the 10% gate then needs d >= 0.73 with no request saved, or d >= 0.55 if one request is saved
+  for comparison, the outline proposal's replayed ceilings: 3.6% as specified, 8.5% widest, 19.4% if every whole-file read vanished [measured by replay]
+
+5. BOTH PARTS, NOTHING COUNTED TWICE
+  A acts on the connector lists and the fixed start (38.5% of cost). B acts on whole-file reading (19.4%).
+  The two classes do not overlap, and B's own text is already charged inside B, so the savings add.
+  best  : A  22.63 + B  12.12 =  34.75% of the plain cost; against the hand-set rival: +22.4% (B alone on top of that rival: +14.4%)
+  likely: A  14.32 + B   1.03 =  15.35% of the plain cost; against the hand-set rival:  -0.7% (B alone on top of that rival:  +1.2%)
+  worst : A  -4.75 + B  -4.62 =  -9.37% of the plain cost; against the hand-set rival: -30.1% (B alone on top of that rival:  -5.5%)
+
+6. A FREE SETTING THAT IS NOT PART OF A OR B
+  five-minute instead of one-hour cache, same eight sessions: $4.183 against $5.537 = 24.5% less [measured, SAVINGS_ESTIMATE.md 1.1]
+  It only changes a bill paid per token, and a pause longer than five minutes takes some of it back. Not added to A or B.
+
+7. PAID TESTS: HOW MANY RUNS, AND WHAT THEY COST
+  Paired design: the same task run with and without the change. sd = spread of the log of the cost ratio of one pair [guess];
+  0.354 is two independent runs that each vary by 0.25. The plain-arm repeats in test E-A replace this guess with a measurement.
+  pairs needed for 80% power, two-sided 5%:
+    true saving     sd 0.25   sd 0.354   sd 0.50
+         3%          529      1061      2116
+         5%          187       374       746
+        10%           45        89       177
+        13%           26        51       102
+        16%           17        33        65
+        20%           10        20        40
+  smallest saving that a test of this size finds 4 times in 5:
+      8 pairs: 21.9% (sd 0.25)  29.6% (sd 0.354)  39.1% (sd 0.50)
+     16 pairs: 16.1% (sd 0.25)  22.0% (sd 0.354)  29.5% (sd 0.50)
+     24 pairs: 13.3% (sd 0.25)  18.3% (sd 0.354)  24.9% (sd 0.50)
+     48 pairs:  9.6% (sd 0.25)  13.3% (sd 0.354)  18.3% (sd 0.50)
+     96 pairs:  6.9% (sd 0.25)   9.6% (sd 0.354)  13.3% (sd 0.50)
+  48 pairs, sd 0.354: the 95% interval of the cost ratio is the estimate times or divided by 1.105
+
+  E-A (Part A): 16 plain runs (8 tasks twice), 8 hand-set, 8 Part A, 6 planted-miss runs = 38 runs
+    price $14 to $30, expected $24; cap $35 [model]
+  E-B (Part B): 12 new tasks x 4 runs x 2 arms (both with connectors off) = 96 runs
+    price $33 to $70, expected $56; cap $75 [model]
+  both: expected $80, cap $110
+  odds [guess]: E-A passes 0.80. E-B is bought only if replay B0 shows 10% or more (0.25) and then passes (0.25): 0.06 overall.
