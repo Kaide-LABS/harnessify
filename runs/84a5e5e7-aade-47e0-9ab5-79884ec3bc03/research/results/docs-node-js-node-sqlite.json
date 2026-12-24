@@ -1,0 +1,175 @@
+{
+  "summary": "`node:sqlite` is built into Node.js, so there is nothing to install and it has no version of its own; current LTS releases are 26.15.1, 24.24.0 and 22.24.0. It needs no flag since 22.13.0, but it is only a release candidate in 24 and 26, is still 'Active development' in 22, and prints an ExperimentalWarning on the 22.x branch. If the spec's index uses FTS5, require Node `>=22.16.0 <23 || >=24.0.0` and write code against `DatabaseSync` and `StatementSync`, which work on all three LTS lines although 26.11.0 deprecates those names in documentation only.",
+  "key_findings": [
+    "Releases as of 2026-12-24 (nodejs.org release table): v26.15.1 (LTS, last release 2026-12-17), v24.24.0 (LTS, 2026-12-07), v22.24.0 (LTS, 2026-12-07). v27 is alpha, and v20, v23 and v25 are end-of-life.",
+    "Scheduled end of life: v22 on 2027-04-30, v24 on 2028-04-30, v26 on 2029-04-30.",
+    "The module was added in v22.5.0 behind `--experimental-sqlite`. The flag requirement was removed in v22.13.0 and v23.4.0. It is importable only with the `node:` scheme.",
+    "Stability differs by line: v22.24.0 docs say 1.1 Active development. v24 docs say 1.2 Release candidate since v24.15.0 (2026-04-15). The current docs give v25.7.0 as the release-candidate point.",
+    "The v22.x branch `lib/sqlite.js` calls `emitExperimentalWarning('SQLite')` when the module loads. The v24.x branch file does not.",
+    "`SQLITE_ENABLE_FTS5` is in `deps/sqlite/sqlite.gyp` at tags v22.16.0, v22.24.0 and v24.0.0, and is absent at v22.15.0. The v22.16.0 release notes (2025-05-21) list 'sqlite: enable common flags' (PR #57621).",
+    "The bundled SQLite is 3.54.1 in the `sqlite3.h` of tags v22.24.0 and v24.24.0. The v26.15.1 bundle was not checked.",
+    "All `DatabaseSync` APIs execute synchronously. In the v24 docs the separate `sqlite.backup()` function returns a Promise.",
+    "The busy `timeout` option defaults to 0 ms. It was added in v22.16.0 and v24.0.0.",
+    "`defensive` was added in v24.12.0 and is on by default from v24.14.0 (current docs also give v25.5.0). The v22.24.0 docs option list does not include it.",
+    "`DatabaseSync` and `StatementSync` were renamed to `Database` and `Statement`. The old names are aliases with a documentation-only deprecation from v26.11.0 (DEP0210 and DEP0211)."
+  ],
+  "recommendations": [
+    "State in the spec that the index uses the built-in `node:sqlite`, with no npm dependency and no native build step.",
+    "If FTS5 is used, set `engines.node` to `>=22.16.0 <23 || >=24.0.0`. Use v24 as the main test line, and also test 22.x while it is supported (until 2027-04-30).",
+    "Probe FTS5 at startup, for example by creating a temporary `fts5` virtual table, and return a fixed, documented message if it fails. A Node binary built against a different SQLite may not match the upstream compile flags [uncertain].",
+    "Import `DatabaseSync` from `node:sqlite`, not `Database`: the v22 and v24 docs expose only the `Sync` names.",
+    "Keep the tool's stderr clean on Node 22 by launching with `--disable-warning=ExperimentalWarning` (available since v20.11.0 and v21.3.0). Agents that capture stderr would otherwise pay tokens for the warning. The flag hides all experimental warnings, not only SQLite's.",
+    "Set `timeout` explicitly, to a non-zero value, if an indexer and a query can run at the same time.",
+    "Use `prepare()` with bound parameters for every query that carries user or agent input, and keep `exec()` for fixed schema and transaction statements.",
+    "Wrap index updates in explicit `BEGIN`, `COMMIT` and `ROLLBACK` through `exec()`. The v22 and v24 method lists show no transaction helper.",
+    "Leave `allowExtension` at its default of false.",
+    "Do not rely on v26-only additions such as `statement.stat()` or `resetStats()` (added in v26.8.0).",
+    "Because calls block the event loop, pass mark measurements should time indexing and queries directly. Consider a worker thread only if the tool runs inside a long-lived server."
+  ],
+  "as_of": "2026-12-24 (Node.js 26.15.1, 24.24.0 and 22.24.0)",
+  "sources": [
+    {
+      "title": "SQLite | Node.js current API documentation (v26.15.1)",
+      "url": "https://nodejs.org/api/sqlite.html",
+      "type": "official-docs",
+      "quote": "Stability: 1.2 - Release candidate. ... `DatabaseSync` is a deprecated alias for `Database`, kept for backward compatibility"
+    },
+    {
+      "title": "SQLite | Node.js v24.24.0 Documentation",
+      "url": "https://nodejs.org/docs/latest-v24.x/api/sqlite.html",
+      "type": "official-docs",
+      "quote": "All APIs exposed by this class execute synchronously."
+    },
+    {
+      "title": "SQLite | Node.js v22.24.0 Documentation",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/sqlite.html",
+      "type": "official-docs",
+      "quote": "Stability: 1.1 - Active development."
+    },
+    {
+      "title": "Deprecated APIs | Node.js Documentation (DEP0210, DEP0211)",
+      "url": "https://nodejs.org/api/deprecations.html",
+      "type": "official-docs",
+      "quote": "`node:sqlite`'s `DatabaseSync` class was renamed to `Database`."
+    },
+    {
+      "title": "Command-line API | Node.js v22 Documentation (--disable-warning)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/cli.html",
+      "type": "official-docs",
+      "quote": "Disable specific process warnings by `code` or `type`."
+    },
+    {
+      "title": "Node.js releases",
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "type": "official-docs",
+      "quote": "v26 Lithium LTS v26.15.1; v24 Krypton LTS v24.24.0; v22 Jod LTS v22.24.0"
+    },
+    {
+      "title": "Node.js 22.13.0 release notes",
+      "url": "https://nodejs.org/en/blog/release/v22.13.0",
+      "type": "official-docs",
+      "quote": "doc,lib,src,test: unflag sqlite module"
+    },
+    {
+      "title": "Node.js 22.16.0 release notes",
+      "url": "https://nodejs.org/en/blog/release/v22.16.0",
+      "type": "official-docs",
+      "quote": "sqlite: enable common flags (Edy Silva) #57621"
+    },
+    {
+      "title": "Node.js 24.15.0 release notes",
+      "url": "https://nodejs.org/en/blog/release/v24.15.0",
+      "type": "official-docs",
+      "quote": "sqlite: mark as release candidate"
+    },
+    {
+      "title": "Node.js 25.7.0 release notes",
+      "url": "https://nodejs.org/en/blog/release/v25.7.0",
+      "type": "official-docs",
+      "quote": "sqlite: mark as release candidate"
+    },
+    {
+      "title": "nodejs/node v22.x lib/sqlite.js",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v22.x/lib/sqlite.js",
+      "type": "repo",
+      "quote": "emitExperimentalWarning('SQLite');"
+    },
+    {
+      "title": "nodejs/node v24.x lib/sqlite.js",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v24.x/lib/sqlite.js",
+      "type": "repo",
+      "quote": "module.exports = internalBinding('sqlite');"
+    },
+    {
+      "title": "nodejs/node v22.15.0 sqlite.gyp",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v22.15.0/deps/sqlite/sqlite.gyp",
+      "type": "repo",
+      "quote": "SQLITE_ENABLE_SESSION, SQLITE_ENABLE_PREUPDATE_HOOK (no SQLITE_ENABLE_FTS5)"
+    },
+    {
+      "title": "nodejs/node v22.16.0 sqlite.gyp",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v22.16.0/deps/sqlite/sqlite.gyp",
+      "type": "repo",
+      "quote": "SQLITE_ENABLE_FTS5"
+    },
+    {
+      "title": "nodejs/node v22.24.0 sqlite.gyp",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v22.24.0/deps/sqlite/sqlite.gyp",
+      "type": "repo",
+      "quote": "SQLITE_ENABLE_FTS5"
+    },
+    {
+      "title": "nodejs/node v24.0.0 sqlite.gyp",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v24.0.0/deps/sqlite/sqlite.gyp",
+      "type": "repo",
+      "quote": "SQLITE_ENABLE_FTS5"
+    },
+    {
+      "title": "nodejs/node v22.24.0 sqlite3.h",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v22.24.0/deps/sqlite/sqlite3.h",
+      "type": "repo",
+      "quote": "#define SQLITE_VERSION \"3.54.1\""
+    },
+    {
+      "title": "nodejs/node v24.24.0 sqlite3.h",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v24.24.0/deps/sqlite/sqlite3.h",
+      "type": "repo",
+      "quote": "#define SQLITE_VERSION \"3.54.1\""
+    },
+    {
+      "title": "Node.js Release schedule",
+      "url": "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json",
+      "type": "repo",
+      "quote": "v22 end 2027-04-30; v24 end 2028-04-30; v26 end 2029-04-30"
+    }
+  ],
+  "current_version": "Built into Node.js with no separate version: Node 26.15.1, 24.24.0 and 22.24.0 (all LTS). Release candidate in 24 and 26, Active development in 22.",
+  "api_surface": [
+    "import { DatabaseSync } from 'node:sqlite'",
+    "new DatabaseSync(path | ':memory:', { readOnly, timeout, open, enableForeignKeyConstraints, allowExtension: false, readBigInts, returnArrays })",
+    "database.exec(sql): schema, pragmas, BEGIN/COMMIT/ROLLBACK",
+    "database.prepare(sql) returns StatementSync",
+    "statement.run(...params) returns { changes, lastInsertRowid }",
+    "statement.get(...params) returns the first row or undefined",
+    "statement.all(...params) returns an array, empty when there are no rows",
+    "statement.iterate(...params) returns an iterator (v22.13.0+), useful for enforcing output size limits",
+    "database.isTransaction (v22.16.0+) and database.close()",
+    "CREATE VIRTUAL TABLE ... USING fts5(...) through exec(), only if the design needs full-text search (Node 22.16.0+ or 24.0.0+)",
+    "node --disable-warning=ExperimentalWarning"
+  ],
+  "pitfalls": [
+    "FTS5 is not compiled in at v22.15.0, so Node 22.13 to 22.15 load the module but cannot create FTS5 tables. Third-party reports say 23.x also lacks it [uncertain].",
+    "Node 22 emits an ExperimentalWarning when the module loads, and the API there is still marked Active development.",
+    "The class rename to `Database` and `Statement` means examples in the current docs may not run on Node 22 or 24. The old names are deprecated in documentation only.",
+    "`defensive` became the default in v24.14.0, a behaviour change within the 24.x line. It is not listed for v22.",
+    "The default busy timeout is 0, so a lock held by another process produces an immediate error rather than a wait.",
+    "All calls are synchronous, so a large index build blocks the event loop.",
+    "Opening with `readOnly: true` fails if the database file does not exist, so a first query before indexing needs a defined response.",
+    "By default, unknown named parameters throw.",
+    "The FTS5 trigram tokenizer does not match full-text queries shorter than 3 Unicode characters, which matters for short identifiers. This was read only as a search excerpt because the sqlite.org page could not be opened [uncertain]."
+  ],
+  "uncertain": [
+    "recommendations",
+    "pitfalls"
+  ]
+}

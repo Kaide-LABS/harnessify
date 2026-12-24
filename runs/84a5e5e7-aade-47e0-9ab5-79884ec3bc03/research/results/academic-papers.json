@@ -1,0 +1,153 @@
+{
+  "queries": [
+    {
+      "query": "retrieval quality effect on repository-level coding agent task success and cost SWE-bench",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "oracle context versus retrieved context SWE-bench localization ablation",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "agentless localization repository-level program repair cost",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "repository map code graph LLM agent repository-level code generation evaluation",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "code knowledge graph retrieval for LLM software engineering agents",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "observation masking versus LLM summarization context management coding agents cost",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "prompt compression harm downstream task accuracy LLM",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "tool output truncation effect on agent performance",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "LLM agents ignore or re-verify provided context trust in retrieved evidence",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "token cost breakdown of LLM coding agent trajectories file reading share",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "context length degradation long context LLM coding agents",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "retrieval-augmented code generation benchmark repository level",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    }
+  ],
+  "papers": [],
+  "noneRelevant": true,
+  "notes": [
+    "No relevant academic papers were found; this is a valid result, not a failure."
+  ]
+}

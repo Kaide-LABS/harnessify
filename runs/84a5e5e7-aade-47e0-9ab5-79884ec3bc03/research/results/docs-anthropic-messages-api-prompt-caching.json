@@ -1,0 +1,120 @@
+{
+  "summary": "Prompt caching is a generally available part of the Messages API with nothing to install: you enable it with `cache_control`, and the current API version is `2026-10-21`. The evidence prices ($8 one-hour write, $0.20 read, $20 output per million tokens) match Claude Opus 5.6 and 5.5 list prices, but other models and the 5-minute TTL price differently. For this build, offer the lookup tool from the first request, shorten its output before it is first sent, and never edit earlier tool results or the tool list mid-session. Doing so loses the cache, and on Opus 5.6 and Sonnet 5.6 a request that sends thinking blocks back after such an edit gets a 400 error by default.",
+  "key_findings": [
+    "Enabling: put a top-level `\"cache_control\": {\"type\": \"ephemeral\"}` on the request (automatic caching, launched 2026-02-19), or put `cache_control` on individual blocks. A request can have at most 4 breakpoints, and the automatic one uses one of them.",
+    "TTL is 5 minutes by default, refreshed on each use, or 1 hour with `\"ttl\": \"1h\"`. 1-hour entries must come before 5-minute entries. The lifetime counts from the start of the request, so generation time uses part of it.",
+    "The cached prefix is built in the order `tools`, then `system`, then `messages`, and matching is exact. Each breakpoint looks back at most 20 positions for an earlier write; consecutive `tool_use` blocks, and consecutive `tool_result` blocks, each count as one.",
+    "Claude Opus 5.6 per million tokens: base input $4, 5-minute write $5, 1-hour write $8, cache read $0.20, output $20. Opus 5.5 is the same.",
+    "Sonnet 5.6: $2 input, $2.50 5-minute write, $4 1-hour write, $0.10 read, $10 output. Sonnet 4.6: $3, $3.75, $6, $0.30, $15. Haiku 4.5: $1, $1.25, $2, $0.10, $5.",
+    "Cache reads cost 0.05x base input on Opus 5.5/5.6 and Sonnet 5.5/5.6, 0.025x on Fable and Mythos 5.1/5.2, and 0.1x on other models. Writes cost 1.25x base for 5 minutes and 2x for 1 hour.",
+    "Minimum cacheable prefix is 512 tokens on Opus 5.6 and Sonnet 5.6, 1,024 on Opus 4.8 and Sonnet 4.6, and 4,096 on Opus 4.6 and Haiku 4.5. Shorter prompts are silently not cached.",
+    "Usage fields: total input = `cache_read_input_tokens` + `cache_creation_input_tokens` + `input_tokens`, where `input_tokens` is only what follows the last breakpoint. `usage.cache_creation` splits writes into `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`.",
+    "Changing tool definitions invalidates the whole cache, and caches are per model. Tools marked `defer_loading: true` stay out of the prefix, and tools found through tool search are appended to the history, so the cache survives.",
+    "On Opus 5.6 and Sonnet 5.6, a request that sends thinking blocks back after `system`, `tools` or an earlier message changed gets a 400 error by default. The docs say to shorten a tool result before first sending it. Clearing old results afterwards should use context editing (`clear_tool_uses_20250919`, beta header `context-management-2025-06-27`).",
+    "Cache diagnostics left beta on 2026-09-23. Send `diagnostics: {\"previous_message_id\": ...}` (null on the first turn) to get the first divergence: `model_changed`, `system_changed`, `tools_changed` or `messages_changed`, among other reasons.",
+    "Claude Code defaults the main conversation to a 1-hour TTL only on a subscription within included usage. With an API key, a cloud provider or usage credits it uses 5 minutes, and subagents get 5 minutes by default. `CLAUDE_CODE_PROMPT_CACHE_TTL` or the `promptCacheTtl` setting overrides the main-conversation value (v2.1.242 or later).",
+    "Claude Code defers MCP tools through tool search by default on supported models. Without tool search, a server that connects mid-session and adds tools invalidates the cache.",
+    "Fixed overheads on Opus 5.6 and Sonnet 5.6: 285 tokens of tool-use system prompt, plus 325 tokens for the bash tool definition, plus each custom tool's own name, description and schema.",
+    "Claude 4.7 and later models use a newer tokenizer that produces about 30% more tokens for the same text than earlier models.",
+    "Release-note history: beta 2024-08-14; beta header dropped 2024-12-17; automatic reading of the longest cached prefix 2025-01-15; 1-hour TTL header dropped 2025-08-13; automatic caching 2026-02-19; Sonnet 5.5 read price halved to $0.10 on 2026-10-07."
+  ],
+  "recommendations": [
+    "In the spec, state which model and TTL the dollar figures assume: $8 / $0.20 / $20 is Opus 5.6 or 5.5 with 1-hour writes. Also show the arithmetic at the $5 5-minute write price, which is what an API-key Claude Code session uses by default.",
+    "Price every run from the usage fields: (input x 4 + write_5m x 5 + write_1h x 8 + read x 0.20 + output x 20) / 1,000,000 for Opus 5.6. Record `cache_creation` by TTL rather than assuming one write price.",
+    "Model context cost as one write plus one read for each later request. On Opus 5.6 a 1-hour write costs 40 times one read (model, derived from list prices), so text never brought into context saves mostly on the write.",
+    "Count extra round trips against any saving, since each one re-reads the whole prefix and adds output. For example, a 50,000-token prefix costs about $0.01 per extra request in reads alone (model).",
+    "Declare the lookup tool on the first request with a fixed name, description and schema, in a fixed order, and keep them byte-stable. Put no timestamps, index state or repo statistics in the tool description or system prompt.",
+    "Return the compact result at the moment of the call. Do not design any mechanism, including a proxy or gateway, that trims, replaces or re-summarises tool results already sent.",
+    "Report stale or moved evidence in a new tool result. Never rewrite the earlier one.",
+    "For each harness, check whether the tool definition is loaded up front or deferred. A deferred MCP tool needs a discovery step before the model sees its schema, which affects whether it is called at all. Treat this as something to measure in the first experiment.",
+    "In the experiment, keep model, effort, thinking settings, speed and tool list identical within each run, and turn on cache diagnostics to catch accidental misses.",
+    "Stop one arm from reading a cache warmed by the other or by an earlier run, or price each run's first request as a cold write. Parallel runs in one workspace and directory can share a prefix.",
+    "Do not rely on `temperature` for repeatability: API version 2026-10-21 rejects it. Budget several runs per task and arm.",
+    "Treat caching mechanics and prices as Anthropic-specific. For the non-Claude harness, use that provider's own documented cache pricing and do not carry these multipliers over."
+  ],
+  "as_of": "2026-12-24 (official docs fetched that day; API version 2026-10-21; latest release-note entry relied on is 2026-12-21)",
+  "sources": [
+    {
+      "title": "Prompt caching - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "You can define up to 4 cache breakpoints."
+    },
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
+    },
+    {
+      "title": "Tool use with prompt caching",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching",
+      "type": "official-docs",
+      "quote": "Modifying tool definitions | Entire cache (tools, system, messages)"
+    },
+    {
+      "title": "Cache diagnostics",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics",
+      "type": "official-docs",
+      "quote": "Pass the `id` of your previous response, and the API compares the two requests."
+    },
+    {
+      "title": "Prefix checks on thinking blocks",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks",
+      "type": "official-docs",
+      "quote": "A prefix check fails if `system`, `tools`, or an earlier message changed after Claude produced a block."
+    },
+    {
+      "title": "Change tools or instructions without failing the prefix check",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions",
+      "type": "official-docs",
+      "quote": "Shorten or downscale a tool result or image before you first send it."
+    },
+    {
+      "title": "API versions",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The `temperature`, `top_p`, and `top_k` request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "Claude Platform release notes",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "We've launched automatic caching for the Messages API. Add a single `cache_control` field to your request body"
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Unless you choose a TTL yourself, Claude Code requests the one-hour TTL only on a Claude subscription within your plan's included usage."
+    }
+  ],
+  "current_version": "Claude API version 2026-10-21 (the `anthropic-version` header; the previous version is 2023-06-01). Prompt caching is generally available with no separate version or beta header.",
+  "api_surface": [
+    "POST /v1/messages",
+    "Header: anthropic-version: 2026-10-21",
+    "Top-level request field cache_control: {\"type\": \"ephemeral\"} (automatic caching)",
+    "Block-level cache_control: {\"type\": \"ephemeral\", \"ttl\": \"5m\" | \"1h\"} on tools, system and message blocks",
+    "usage.input_tokens, usage.cache_read_input_tokens, usage.cache_creation_input_tokens, usage.output_tokens",
+    "usage.cache_creation.ephemeral_5m_input_tokens and ephemeral_1h_input_tokens",
+    "diagnostics: {\"previous_message_id\": null | \"<response id>\"}, returning diagnostics.cache_miss_reason.type",
+    "tools[].defer_loading: true (keeps a tool definition out of the cached prefix until referenced)",
+    "Claude Code: CLAUDE_CODE_PROMPT_CACHE_TTL / promptCacheTtl, CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL / subagentPromptCacheTtl, FORCE_PROMPT_CACHING_5M, ENABLE_PROMPT_CACHING_1H, DISABLE_PROMPT_CACHING"
+  ],
+  "pitfalls": [
+    "On Amazon Bedrock's bedrock-runtime endpoint, a top-level `cache_control` returns a 400 error; use block-level breakpoints there.",
+    "A breakpoint on a block that changes each request writes a new entry every time and never hits.",
+    "A prompt below the model's minimum is not cached and no error is returned.",
+    "A turn that adds more than 20 lookback positions past the last write can miss the earlier entry.",
+    "Adding, removing, reordering or rewording a tool invalidates the whole cache. Non-deterministic JSON key order in `tool_use` inputs or schemas can also cause misses.",
+    "Changing model, effort (on most models), thinking settings, speed, `tool_choice` or image presence can invalidate part or all of the cache.",
+    "Editing or trimming earlier messages causes cache misses, and on Opus 5.6 and Sonnet 5.6 a 400 error by default when thinking blocks are sent back.",
+    "A cache entry is usable only after the first response starts, so parallel first requests each miss.",
+    "Server tool results get an automatic 5-minute cache write even when your own markers use 1 hour.",
+    "An LLM gateway or proxy that strips `cache_control` makes the whole history bill as uncached input.",
+    "The default TTL differs by billing route in Claude Code, so the same task can be priced at $5 or $8 per million written on Opus 5.6.",
+    "Under API version 2026-10-21, `temperature`, `top_p` and `top_k` return a 400 error.",
+    "Token counts are not comparable across the tokenizer change: models from 4.7 on produce about 30% more tokens for the same text."
+  ],
+  "uncertain": []
+}

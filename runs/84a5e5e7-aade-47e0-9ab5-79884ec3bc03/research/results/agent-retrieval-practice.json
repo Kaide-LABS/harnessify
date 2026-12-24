@@ -1,0 +1,169 @@
+{
+  "summary": "The coding agents whose documentation I could open (Claude Code, Codex CLI, Cline's current SDK, OpenCode v1.0.0) work on demand through search, file reads and shell; Aider is the exception with a prebuilt tree-sitter symbol map, and Sourcegraph Cody swapped embeddings for its keyword search platform. Cursor, long the main embedding-index user, appears to have phased out semantic indexing in mid-2026 [uncertain]; Amp and Kiro could only be checked through search results [uncertain]. Makers' reasons are staleness, security and privacy, maintenance, reliability and the adequacy of agentic search. For this build, a bolt-on index must beat shell `rg`/`cat` on the cost of finished tasks, be reachable from the shell, stay fresh and keep answers small; none of the pages I opened shows that an index lowers finished-task cost.",
+  "key_findings": [
+    "Claude Code (tools reference, read 2026-12-24): on macOS, Linux and WSL the Grep and Glob tools are left out of the default set. Claude searches with `find` and `grep` through Bash (embedded `bfs`/`ugrep`), and hooks and permission rules see those searches as `Bash` calls. The April 20-24, 2026 release notes (v2.1.114-2.1.119) record the change. `--tools`, `--allowedTools`, removing Bash, a suitable subagent definition or Code Mode brings the tools back.",
+    "So if the measured harness is Claude Code on a native Linux or macOS build, 'dedicated search tools never used' is partly a default of the harness, not only the model's choice: those search tools are absent by default. The Read tool still exists, so whole-file printing through the shell is a separate observation.",
+    "Anthropic's Agent SDK article says: 'Semantic search is usually faster than agentic search, but less accurate, more difficult to maintain, and less transparent.' It suggests starting with agentic search and adding semantic search only for faster results or more variations.",
+    "Anthropic's context-engineering post (2025-09-29) describes Claude Code as a hybrid: CLAUDE.md is loaded up front and glob, grep, head and tail fetch the rest just in time. It also says runtime exploration is slower than retrieving pre-computed data.",
+    "Claude Code's creator reportedly wrote on X that early versions used RAG with a local vector database, and that agentic search worked better, was simpler and avoided security, privacy, staleness and reliability problems [uncertain: seen only in search results, x.com/bcherny/status/2017824286489383315; fetch refused].",
+    "Claude Code does offer index-like navigation as an opt-in: code intelligence (LSP) plugins for 13 language entries. The docs say they reduce unnecessary file reads. The language server is not started in cloud sessions, and no measured saving is given on the pages read.",
+    "Claude Code cost docs: CLI tools are 'still more context-efficient than MCP servers because they don't add any per-tool listing'. MCP tool definitions are deferred by default, so only tool names and server instructions load until a tool is used.",
+    "Claude Code PreToolUse hooks can deny a call and show Claude the reason, and can add `additionalContext`. The docs also reference an `updatedInput` rewrite, used in the cost page's Bash hook example.",
+    "Claude Code requires some models and files to be read in the conversation before being overwritten, and says viewing through Bash can satisfy this under the Edit tool's rules. Whether output from an external index counts is unverified [uncertain], so an agent may re-read a file it is about to edit.",
+    "Codex CLI (openai/codex main): the GPT-5.2 prompt says to prefer `rg`/`rg --files` and to batch file reads such as `cat`, `rg`, `sed`, `ls`, `git show`, `nl`, `wc`. The GPT-6.2-Sol instructions in models.json say to reach first for `rg`. Reading is therefore shell-based here too. Licence Apache-2.0.",
+    "I found no shipped semantic index in Codex CLI. Feature request openai/codex#5181 (semantic codebase indexing) appears still open; a third-party article says so as of v0.142.5 [uncertain].",
+    "OpenCode (docs at tag v1.0.0, older than current V2): grep, glob and list use ripgrep and respect `.gitignore`; a `.ignore` file can re-include paths. Licence MIT. Search results say a custom or plugin tool with a built-in's name takes precedence [uncertain]; the dev-branch custom-tools source I opened did not say so.",
+    "Cline: the current SDK docs list `read_files`, `search_codebase` ('Search the workspace') and `run_commands`, with no index or embeddings mentioned. Licence Apache-2.0. Cline's post 'Why Cline doesn't index your codebase' reportedly argues security (a second copy of the code) and that following imports beats chunk retrieval [uncertain: cline.bot fetch refused].",
+    "Aider: builds a tree-sitter repository map of files and key signatures, ranks it with a graph algorithm over file dependencies, and fits it to `--map-tokens` (default 1k). It is sent with each change request. It is a deterministic, model-free prebuilt index, not embeddings. Licence Apache-2.0. The 2023 post gives richer signatures and easier installation than ctags as reasons; it does not compare against grep or embeddings.",
+    "Sourcegraph Cody (docs repo FAQ): Cody Enterprise 'does not support embeddings ... replaced them with Sourcegraph Search'. Reasons given: scaling across and to larger repos, and security with low maintenance. The replacement is still a prebuilt search platform, so this is a move away from embeddings, not from indexing.",
+    "Cursor, November 2025 (cursor.com/blog/semsearch): grep plus semantic search gave 12.5% higher accuracy on codebase questions, +0.3% code retention (larger on big repos) and 2.2% more dissatisfied follow-ups without it [uncertain: search results only; fetch refused]. These are not cost measurements.",
+    "Cursor, July 2026: staff on the Cursor forum (thread 165899) reportedly said semantic indexing is being phased out for Instant Grep, a local text-search index, because the semantic path no longer helped meaningfully; an Explore subagent runs parallel searches in its own context [uncertain: search results only; fetch refused].",
+    "Amp: search is done by a read-only subagent or finder plugin returning files and line ranges; I found no official statement on whether it uses embeddings [uncertain]. Kiro: built-in tree-sitter symbol search and outlines (18 languages), optional LSP through `/code init`, and an experimental CLI `/knowledge` base using BM25 or all-MiniLM-L6-v2 embeddings [uncertain: search results only].",
+    "CodeGraph (MIT, tree-sitter-style bolt-on graph index), vendor benchmark re-measured 2026-08-05 on Claude Opus 4.8: 7 repos, one architecture question each, median of 4 runs; claims 44% cheaper and 62% fewer tokens. Savings ranged from about 0% (Gin) to 78%. These are questions, not finished code-changing tasks.",
+    "The same README reports about 80% more retrieval text left in context at session end (67k vs 18k tokens on VS Code), a direct cost risk under cache re-reads. It also reports that 26 of 28 control runs reached the tool through Bash until it was blocked, so a benchmark baseline can be contaminated.",
+    "CodeGraph steers agents with MCP server instructions (including trusting results without re-checking by grep), a single listed tool, a CLAUDE.md section, and an optional Codex prompt hook.",
+    "Independent single-author tests of CodeGraph reportedly reproduced fewer tool calls but not the cost saving (about +7% cost on Hono; +10.8% in another test where the tool was barely called) [uncertain: search results only; pages refused].",
+    "A 2026 preprint (arXiv 2608.13568) reportedly found grep-only localisation was not beaten on cost by a language server, and agents given both never chose the server [uncertain: search result only; arXiv fetch refused]."
+  ],
+  "recommendations": [
+    "State in the spec that shipping practice leans to on-demand lexical search. Treat a bolt-on index as something to prove, with cost per finished task against the plain agent at equal quality, not retrieval accuracy or tool-call counts.",
+    "Offer the lookup as a CLI run through the shell first. It matches the measured behaviour, avoids a per-tool listing, and every harness checked has a shell. Treat MCP as optional.",
+    "Make redirection explicit per harness. In Claude Code, match `Bash` in PreToolUse and parse whole-file printing commands and `grep`/`find`; a matcher on Read or Grep alone would miss the behaviour measured. For OpenCode and Codex, mark the mechanism unproven until checked in current official docs.",
+    "Say which harness defaults shaped the evidence, especially whether Grep and Glob were present in the eight measured sessions.",
+    "Take queries as identifiers, paths and line ranges, not plain language. The measured sessions used no plain-language search, and no model is allowed in the retrieval path.",
+    "Answer the makers' objections as testable guarantees: freshness checked at query time, local storage only, no embeddings or external service, ignore and permission rules respected, and plain shell search still available as a fallback.",
+    "Cap response size and count the tokens that stay in context for later cache re-reads. An answer that is larger or repeated can raise cost even when tool calls fall.",
+    "In the experiment, record whether the tool was actually called and whether the agent then re-read the same file. Make low adoption or frequent re-reading a stop result. Block the tool from the baseline arm.",
+    "Name Aider's repo map and CodeGraph as prior art with their licences (Apache-2.0, MIT), and LSP plugins as the built-in alternative. Do not add embeddings.",
+    "Do not use vendor figures (Cursor accuracy, CodeGraph 44% cheaper) as evidence that the cost target can be reached. Label them as vendor measurements on other tasks.",
+    "Verify the Cursor, Amp and Kiro statements against their own pages before the spec states them as fact; otherwise keep them marked uncertain."
+  ],
+  "as_of": "2026-12-24. Claude Code docs and openai/codex main as read that day; OpenCode tool docs from tag v1.0.0; Cursor, Amp and Kiro statements come from search results only [uncertain].",
+  "sources": [
+    {
+      "title": "Claude Code tools reference (Glob, Grep, LSP, Read, Write)",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "On macOS, Linux, and WSL, Claude Code leaves Glob and Grep out of the default tool set, and Claude searches with `find` and `grep` through the Bash tool instead."
+    },
+    {
+      "title": "Claude Code What's new, Week 17, April 20-24, 2026",
+      "url": "https://code.claude.com/docs/en/whats-new/2026-w17",
+      "type": "official-docs",
+      "quote": "Native macOS and Linux builds replace the `Glob` and `Grep` tools with embedded `bfs` and `ugrep` available through Bash"
+    },
+    {
+      "title": "Claude Code: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Tools like `gh`, `aws`, `gcloud`, and `sentry-cli` are still more context-efficient than MCP servers because they don't add any per-tool listing."
+    },
+    {
+      "title": "Claude Code: Code intelligence plugins",
+      "url": "https://code.claude.com/docs/en/plugins/code-intelligence",
+      "type": "official-docs",
+      "quote": "finds definitions and references by symbol instead of by text search"
+    },
+    {
+      "title": "Claude Code hooks reference (first 100,000 characters read)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Claude Code reads the JSON decision, blocks the tool call, and shows Claude the reason."
+    },
+    {
+      "title": "How Claude Code works",
+      "url": "https://code.claude.com/docs/en/how-claude-code-works",
+      "type": "official-docs",
+      "quote": "Code intelligence | See type errors and warnings after edits, jump to definitions, find references (requires code intelligence plugins)"
+    },
+    {
+      "title": "Building agents with the Claude Agent SDK",
+      "url": "https://claude.com/blog/building-agents-with-the-claude-agent-sdk",
+      "type": "article",
+      "quote": "Semantic search is usually faster than agentic search, but less accurate, more difficult to maintain, and less transparent."
+    },
+    {
+      "title": "Anthropic: Effective context engineering for AI agents (2025-09-29)",
+      "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents",
+      "type": "article",
+      "quote": "runtime exploration is slower than retrieving pre-computed data"
+    },
+    {
+      "title": "openai/codex: gpt_5_2_prompt.md",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/gpt_5_2_prompt.md",
+      "type": "repo",
+      "quote": "especially file reads, such as `cat`, `rg`, `sed`, `ls`, `git show`, `nl`, `wc`."
+    },
+    {
+      "title": "openai/codex: models.json (GPT-6.2-Sol instructions)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json",
+      "type": "repo",
+      "quote": "When you search for text or files, you reach first for `rg` or `rg --files`;"
+    },
+    {
+      "title": "openai/codex LICENSE",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "Aider docs source: repository map",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/repomap.md",
+      "type": "official-docs",
+      "quote": "Paraphrase: files are graph nodes and dependencies are edges; the map is fitted to --map-tokens, default 1k."
+    },
+    {
+      "title": "Aider post source: building a better repository map with tree-sitter (2023)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_posts/2023-10-22-repomap.md",
+      "type": "article",
+      "quote": "The map is richer, showing full function call signatures and other details straight from the source files."
+    },
+    {
+      "title": "Aider LICENSE",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0, January 2004"
+    },
+    {
+      "title": "OpenCode tools docs source, tag v1.0.0",
+      "url": "https://raw.githubusercontent.com/sst/opencode/v1.0.0/packages/web/src/content/docs/tools.mdx",
+      "type": "official-docs",
+      "quote": "Internally, tools like `grep`, `glob`, and `list` use ripgrep under the hood."
+    },
+    {
+      "title": "OpenCode LICENSE",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/LICENSE",
+      "type": "repo",
+      "quote": "MIT License"
+    },
+    {
+      "title": "Cline SDK tools docs source",
+      "url": "https://raw.githubusercontent.com/cline/cline/main/docs/sdk/tools.mdx",
+      "type": "official-docs",
+      "quote": "search_codebase: Search the workspace"
+    },
+    {
+      "title": "Cline README",
+      "url": "https://raw.githubusercontent.com/cline/cline/main/README.md",
+      "type": "repo",
+      "quote": "Apache 2.0 © 2026 Cline Bot Inc."
+    },
+    {
+      "title": "Sourcegraph docs source: Cody FAQ",
+      "url": "https://raw.githubusercontent.com/sourcegraph/docs/main/docs/cody/faq.mdx",
+      "type": "official-docs",
+      "quote": "Cody does not support embeddings on Cody Enterprise because we have replaced them with Sourcegraph Search."
+    },
+    {
+      "title": "CodeGraph README (vendor benchmark, 2026-08-05)",
+      "url": "https://raw.githubusercontent.com/colbymchenry/codegraph/main/README.md",
+      "type": "repo",
+      "quote": "88% fewer tool calls · 53% faster · 62% fewer tokens · 44% cheaper"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "as_of"
+  ]
+}

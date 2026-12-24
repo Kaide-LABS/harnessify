@@ -1,0 +1,127 @@
+{
+  "summary": "Published savings from trimming are real in some setups but do not reliably become lower finished-task cost: changing history already sent breaks the prompt cache, and shorter output can add turns (one RTK trial reported a median 7.6% higher cost [uncertain]). Success can fall when the compression is lossy, for example LLMLingua-2 observation compression from 57.0% to 50.0% pass@1 and code minification from 50.0% to 38.0% [uncertain], while observation masking was reported to halve cost at about equal solve rate [uncertain]. No controlled success-rate test of exact elision with expansion was found, so calling it safest is a design inference; for this build, return less verbatim text the first time, keep it expandable, and do not rewrite history or summarise with a model. The arXiv pages and RTK benchmark blogs I tried were refused by the network proxy, so the [uncertain] figures come from search-result summaries, not from pages I read.",
+  "key_findings": [
+    "Anthropic context editing (beta header context-management-2025-06-27, strategy clear_tool_uses_20250919): triggers at 100,000 input tokens and keeps 3 tool use/result pairs by default, with no default clear_at_least. The docs say clearing invalidates cached prompt prefixes and incurs cache-write costs each time.",
+    "Anthropic threshold compaction (beta compact-2026-01-12): triggers at 150,000 input tokens by default, minimum 50,000. The summary is an extra billed sampling step, reported in usage.iterations and left out of the top-level token counts.",
+    "Price multipliers in current Anthropic docs: a 1-hour cache write is 2x base input, and a cache read is 0.05x for Opus 5.6 and Sonnet 5.6. This matches the build's $8 write and $0.20 read (40:1).",
+    "Model, my arithmetic, not a measurement: if removing D old tokens forces the S tokens after them to be rewritten, net saving after N requests is $0.20×D×N − $7.80×S per million tokens. Break-even is N = 39×S/D, so 39 requests when S equals D.",
+    "Model: D tokens that never enter context save $8 per million once plus $0.20 per million on each later request, with no cache penalty. This holds only if the agent does not spend extra turns or re-reads getting them back.",
+    "Anthropic cookbook (20 March 2026; single runs on a synthetic document corpus, not coding): the compaction summary kept 3 of 3 high-level facts and 0 of 3 obscure appendix values. Cleared tool results are gone until re-fetched.",
+    "Anthropic's engineering guidance calls tool-result clearing one of the safest, lightest forms of compaction and warns that aggressive compaction can lose subtle but critical context. This is vendor guidance, not a measurement.",
+    "Anthropic postmortem (April 2026): a bug that cleared older thinking on every turn made Claude seem forgetful and repetitive, and Anthropic believed the resulting cache misses drained usage limits faster. It concerns thinking blocks, not tool output.",
+    "Anthropic (29 September 2025, internal agentic-search and web-search evals, not coding): context editing alone improved performance by 29%, and cut tokens by 84% in a 100-turn web search eval.",
+    "Microsoft CompactionBench page: in 13.5M GitHub Copilot sessions, the 7.8% that triggered compaction used 44.2% of tokens, and compaction sharply reduced prefix-cache reuse. Its method, APEC, reports up to 25.4% lower total cost.",
+    "ACON (Microsoft Research page, ICML 2026): model-written compression cut peak tokens 26-54% while largely preserving task performance on AppWorld, OfficeBench and multi-objective QA. These are not coding tasks, and peak tokens are not billed cost.",
+    "headroom-ai 0.46.0 (9 December 2026, Apache-2.0) claims 21-57% fewer input tokens on four agent scenarios and keeps originals retrievable. The PyPI text I read gave no accuracy figures.",
+    "llmlingua 0.2.2 (9 April 2024, MIT) claims up to 20x compression with minimal performance loss. Its package page gave no coding-agent measurement.",
+    "Claude Code docs: a PostToolUse hook can replace what Claude sees with updatedToolOutput, which must match the tool's output shape or the original can be shown. Bash output read back defaults to 30,000 characters (maximum 150,000).",
+    "Claude Code docs: a whole-file Read over the token limit (under 256 KB) returns the first page with a PARTIAL view notice. On macOS and Linux, Grep and Glob are left out of the default tool set and search goes through Bash; check whether this applied to the version used in the eight measured sessions.",
+    "Unverified lead, search summary only: 'The Complexity Trap' (arXiv 2508.21433) reports observation masking halving cost against an unmanaged agent while matching LLM summarisation; Qwen3-Coder 480B solve rate 53.8% to 54.8% [uncertain].",
+    "Unverified lead, search summary only: CoACT (arXiv 2607.02911) reports LLMLingua-2 observation compression dropping SWE-bench Verified pass@1 from 57.0% to 50.0% [uncertain].",
+    "Unverified lead, search summary only: a minification study (arXiv 2606.01326, GPT-5-mini) reports about 42% fewer input tokens and resolution falling from 50.0% to 38.0% [uncertain].",
+    "Unverified lead, search summary only: a JetBrains trial of the RTK output trimmer (80 paired tasks, July 2026) reports median cost +7.6% (p=0.004), turns +13.8% and cache reads +14.3%, although RTK's own counter reported about 96M tokens saved [uncertain].",
+    "Unverified leads that cut the other way, search summaries only: SWE-Pruner (arXiv 2601.16746) reports 23-54% fewer tokens with success maintained or improved, and AgentDiet (arXiv 2509.23586) 21.1-35.9% lower computational cost at the same performance [uncertain]."
+  ],
+  "recommendations": [
+    "Save at the source: make the lookup return the smallest exact span the first time. Do not edit, de-duplicate or mask earlier messages in the main design, because at 40:1 write-to-read pricing that often fails to pay back.",
+    "If clearing of old results is ever tested, apply it only when the expected remaining requests exceed 39×S/D, or at a point where the cache is being rewritten anyway.",
+    "Make every elision exact and visible: verbatim lines with path and line numbers, a statement of which ranges were left out, and one stated way to get them. Never paraphrase, minify or strip code. This is a design inference to be tested, not a proven-safe form.",
+    "Keep model-based summarisation and prompt compression out of the retrieval path. It conflicts with the no-model constraint, loses verbatim detail, and summaries add billed calls.",
+    "Judge on billed cost per finished, quality-passing task, with cache write, cache read, output, request count, expansions and re-reads reported separately. Do not accept tokens removed or a tool's own savings counter as evidence.",
+    "Make added turns part of the stop rule for the first experiment, since extra turns can cancel a trimming saving [uncertain].",
+    "If the tool replaces shell output through a hook, test that the replacement actually reached the model, keep the original recoverable, and keep error lines and exit status intact.",
+    "Before the spec cites any figure marked [uncertain], open the named paper or page and check it; until then, label those figures unverified or leave them out."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "Context editing (Claude Platform docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/context-editing",
+      "type": "official-docs",
+      "quote": "Invalidates cached prompt prefixes when content is cleared. To account for this, clear enough tokens to make the cache invalidation worthwhile."
+    },
+    {
+      "title": "Compaction at a token threshold (Claude Platform docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold",
+      "type": "official-docs",
+      "quote": "Compaction requires an additional sampling step, which contributes to rate limits and billing."
+    },
+    {
+      "title": "Prompt caching (Claude Platform docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Cache write tokens with a 1-hour TTL are 2 times the base input tokens price."
+    },
+    {
+      "title": "Context engineering: memory, compaction, and tool clearing (Claude cookbook)",
+      "url": "https://platform.claude.com/cookbook/tool-use-context-engineering-context-engineering-tools",
+      "type": "official-docs",
+      "quote": "clearing drops tool results wholesale so the content is gone until re-fetched, while compaction keeps the substance in compressed form but loses verbatim detail."
+    },
+    {
+      "title": "Effective context engineering for AI agents (Anthropic)",
+      "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents",
+      "type": "article",
+      "quote": "overly aggressive compaction can result in the loss of subtle but critical context."
+    },
+    {
+      "title": "April 23 postmortem (Anthropic)",
+      "url": "https://www.anthropic.com/engineering/april-23-postmortem",
+      "type": "article",
+      "quote": "made Claude seem forgetful and repetitive."
+    },
+    {
+      "title": "Managing context on the Claude Developer Platform",
+      "url": "https://claude.com/blog/context-management",
+      "type": "article",
+      "quote": "Paraphrase of page: context editing alone yielded a 29% gain, and reduced token consumption by 84% in a 100-turn web search evaluation."
+    },
+    {
+      "title": "Benchmarking Long-Horizon Agent Context Compaction with CompactionBench (Microsoft Research)",
+      "url": "https://www.microsoft.com/en-us/research/publication/benchmarking-long-horizon-agent-context-compaction-with-compactionbench",
+      "type": "paper",
+      "quote": "Although only 7.8% of sessions trigger compaction, they account for 44.2% of total token consumption."
+    },
+    {
+      "title": "ACON: Optimizing Context Compression for Long-horizon LLM Agents (Microsoft Research)",
+      "url": "https://www.microsoft.com/en-us/research/publication/acon-optimizing-context-compression-for-long-horizon-llm-agents/",
+      "type": "paper",
+      "quote": "ACON reduces memory usage by 26-54% (peak tokens) while largely preserving task performance"
+    },
+    {
+      "title": "headroom-ai (PyPI)",
+      "url": "https://pypi.org/project/headroom-ai/",
+      "type": "other",
+      "quote": "Originals are cached locally and retrievable"
+    },
+    {
+      "title": "llmlingua (PyPI)",
+      "url": "https://pypi.org/project/llmlingua/",
+      "type": "other",
+      "quote": "up to 20x compression with minimal performance loss."
+    },
+    {
+      "title": "Hooks reference (Claude Code docs)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "`updatedToolOutput` only changes what Claude sees. The tool has already run by the time the hook fires"
+    },
+    {
+      "title": "Environment variables (Claude Code docs)",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Maximum number of characters of bash output that Claude Code reads back into a command's result (default: 30000; maximum: 150000)."
+    },
+    {
+      "title": "Tools reference (Claude Code docs)",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "On macOS, Linux, and WSL, Claude Code leaves Glob and Grep out of the default tool set"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

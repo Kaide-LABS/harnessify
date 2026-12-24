@@ -1,0 +1,202 @@
+{
+  "summary": "Zoekt is an Apache-2.0, deterministic trigram and regex code search engine written in Go. It has no tagged semver release in the versions list; the newest version listed is the pseudo-version v0.0.0-20261221125438-5405482efa87 (21 Dec 2026). For this build it could serve as an optional lexical backend or as prior art, through the `zoekt-git-index` and `zoekt` command lines with no server. It indexes committed content rather than an agent's uncommitted edits, its CLI prints nothing and sets no result limit of its own, and its documentation pages that I read give no Big O analysis and no evidence about agent cost.",
+  "key_findings": [
+    "Version (pkg.go.dev, read 2026-12-24): the newest listed is v0.0.0-20261221125438-5405482efa87 (21 Dec 2026), and the previous one is v0.0.0-20261211025200-273b279f1963 (11 Dec 2026). No vX.Y.Z release is listed, so pin a pseudo-version or commit.",
+    "Licence: Apache-2.0. The module is github.com/sourcegraph/zoekt. The README says this repository has been the maintained source since its 2017 fork from google/zoekt.",
+    "go.mod on main declares `go 1.26.0` and toolchain go1.27.3.",
+    "Install is by `go install github.com/sourcegraph/zoekt/cmd/<name>@latest` for zoekt-git-index, zoekt-index, zoekt, zoekt-webserver and zoekt-local-sync. A container image is at ghcr.io/sourcegraph/zoekt.",
+    "`zoekt-git-index` defaults: -branches HEAD, -prefix refs/heads/, -incremental true, -delta false, -delta_threshold 0, -submodules true. It reads git commits, trees and blobs, so uncommitted and untracked files are not indexed (inferred from the source; not run).",
+    "`zoekt-index` walks a directory and skips only .git, .hg and .svn by default, plus matches from .sourcegraph/ignore. It does not read .gitignore.",
+    "Builder defaults: SizeMax 2 MiB, TrigramMax 20000, ShardMax 100 MiB, Parallelism 4. Flags include -file_limit, -max_trigram_count, -shard_limit, -large_file, -require_ctags, -disable_ctags and -index.",
+    "Content containing a NUL byte is skipped as binary. Files over the size or trigram limits are also skipped. A skipped document keeps its name, but its content is dropped.",
+    "Symbols need Universal ctags, found through CTAGS_COMMAND or SCIP_CTAGS_COMMAND, or as `universal-ctags` or `scip-ctags` on PATH. Without it, symbol parsing is skipped and the build continues unless -require_ctags is set.",
+    "The `zoekt` CLI defaults to -index_dir $HOME/.zoekt. Its flags include -r, -l, -jsonl, -sym (described as experimental), -shard and -v. Match lines print as `[repo/]file:line:text`.",
+    "`zoekt` exit codes: 0 when the search completes, even with zero matches (nothing on stdout); 2 when the pattern is missing; 1 on fatal errors, including query parse errors.",
+    "The `zoekt` CLI passes only DebugScore in SearchOptions and prints every match returned.",
+    "SearchOptions includes ShardMaxMatchCount, TotalMaxMatchCount, MaxDocDisplayCount, MaxMatchDisplayCount, NumContextLines, MaxWallTime, ChunkMatches (experimental) and UseBM25Scoring (experimental).",
+    "FileMatch carries FileName, Repository, Version (commit hash), Language, Branches, Checksum, Score and LineMatches or ChunkMatches. The Version field can be used to detect stale evidence (this use is my suggestion).",
+    "Query language: space means AND, `or` is an operator, `and` is a literal search term, and `-` negates. Fields include file:, repo:, content:, lang:, sym:, branch:, case:, regex: and type:. Text is parsed as Go regular expressions.",
+    "The design document puts index size at about 3x the corpus (2x offsets, 1x content) and RAM for positional-trigram search at about 1.2x the corpus. Offsets are uint32, so a shard must stay under 4 GB. The document gives no formal Big O.",
+    "Server API: `zoekt-webserver -rpc` exposes POST /api/search with JSON such as {\"Q\":\"needle\"}, plus /api/list. A gRPC API also exists. Defaults are -listen :6070, -rpc false and -html true. The webserver source read shows no authentication."
+  ],
+  "recommendations": [
+    "Do not make Zoekt a required dependency for the first disproving experiment. For one repository of modest size, compare against ripgrep or a small in-process index first (my judgement, not a measurement).",
+    "If Zoekt is used, call the CLI or Go library from a thin wrapper and skip the webserver. The wrapper should set its own match, file and byte caps, and define its own exact 'nothing found' text.",
+    "The wrapper must check that an index exists for the current commit before searching. An empty index directory returns no results rather than an error, which would look like a true 'no match'.",
+    "Handle freshness outside Zoekt: scan changed and untracked files (from git status) directly, merge them over the index hits, and drop index hits for modified or deleted paths.",
+    "Prefer zoekt-git-index over zoekt-index so that untracked git-ignored secrets stay out. Still test for committed secrets, because the index stores original content. Protect the index directory, and keep it outside the repository.",
+    "For secret tests, plant a git-ignored .env and a committed fake key, then check what each indexer returns.",
+    "If delta builds are wanted, pass -submodules=false with -delta, and test that the log shows no fallback to a full build.",
+    "Treat symbol search as optional. Check at build time that ctags is present (or use -require_ctags), and state what happens without it. Universal ctags is a separate project; its GPL-2.0 licence is [uncertain] and needs checking before the spec lists it.",
+    "Escape agent-supplied literals before building a query, so that code such as `foo(` does not become a regex parse error.",
+    "Label any Big O, token-saving or cost figure for a Zoekt design as a model or estimate. The Zoekt pages read supply neither."
+  ],
+  "as_of": "2026-12-24 (newest listed version v0.0.0-20261221125438-5405482efa87, 21 Dec 2026; source files read from the main branch; some pkg.go.dev subpackage pages showed the 11 Dec 2026 version)",
+  "current_version": "v0.0.0-20261221125438-5405482efa87 (21 Dec 2026), a Go pseudo-version; no tagged semver release is listed",
+  "api_surface": [
+    "go install github.com/sourcegraph/zoekt/cmd/zoekt-git-index@<pinned version> (the README shows @latest)",
+    "go install github.com/sourcegraph/zoekt/cmd/zoekt@<pinned version>",
+    "zoekt-git-index -index <dir> [-branches HEAD] [-incremental=true] [-delta -submodules=false] [-file_limit N] [-require_ctags] <repo>",
+    "zoekt-index -index <dir> [-ignore_dirs .git,.hg,.svn] <directory> (only for non-git trees; does not honour .gitignore)",
+    "zoekt -index_dir <dir> [-r] [-l] [-jsonl] [-sym] [-v] '<query>'",
+    "Query atoms: file:, content:, lang:, sym:, case:yes|no|auto, regex:, type:filematch|filename|repo, or, -negation, parentheses",
+    "Ignore file: .sourcegraph/ignore (one glob per line, # for comments)",
+    "Environment: CTAGS_COMMAND, SCIP_CTAGS_COMMAND",
+    "Optional server, not recommended here: zoekt-webserver -rpc -index <dir> -listen 127.0.0.1:6070; POST /api/search {\"Q\":...,\"Opts\":{...}}; POST /api/list",
+    "Go library: zoekt.SearchOptions{TotalMaxMatchCount, MaxDocDisplayCount, MaxMatchDisplayCount, NumContextLines, ChunkMatches} with search.NewDirectorySearcher(dir)"
+  ],
+  "pitfalls": [
+    "From source reading, not a test run: -submodules defaults to true, and delta builds return an error whenever it is set. A plain `-delta` run therefore logs a warning and does a full build.",
+    "Delta builds also fall back to a full build when there is no prior index, the branch set or index options change, .sourcegraph/ignore changes, or the repository is in a compound shard.",
+    "Delta builds tombstone changed files and do not delete old shards. With -delta_threshold 0, there is no shard-count fallback.",
+    "The index reflects commits only. An agent that has just edited a file will get old content and line numbers.",
+    "No matches gives empty output and exit 0, and an empty index does the same. The behaviour with a missing index directory was not verified.",
+    "Shards that fail to load are logged and skipped, so results can be partial. Crashed shards are reported in the result's Crashes count.",
+    "CLI output has no cap set by the CLI itself, so a broad query can print a very large result into the agent's context.",
+    "Unknown lang: values match nothing without raising an error. Invalid regex raises an error.",
+    "Missing ctags silently removes symbol data, which weakens sym: queries and ranking.",
+    "zoekt-index will index .env files, dependency folders and other git-ignored files unless they are excluded.",
+    "The webserver listens on :6070 (all interfaces) by default, and its source shows no authentication.",
+    "The pkg.go.dev page for the `index` package says it is not considered part of the public API, so library use may break between pseudo-versions.",
+    "The builder is in `index/`; the pkg.go.dev page for the old `build` package path returned 404. When it moved, and whether this broke callers within 2023-2026, is [uncertain].",
+    "No changelog or commit history could be read (github.com and api.github.com returned 403), so the list of breaking changes for 2023-2026 is incomplete [uncertain]."
+  ],
+  "sources": [
+    {
+      "title": "Zoekt README (main)",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/README.md",
+      "type": "official-docs",
+      "quote": "symbol information is a key signal in ranking search results"
+    },
+    {
+      "title": "Zoekt design document",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/doc/design.md",
+      "type": "official-docs",
+      "quote": "Empirically, it is about 3x the corpus size, composed of 2x (offsets), and 1x (original content)."
+    },
+    {
+      "title": "Zoekt query syntax",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/doc/query_syntax.md",
+      "type": "official-docs",
+      "quote": "The word `and` is not an operator; it is interpreted as a search term."
+    },
+    {
+      "title": "Zoekt JSON API",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/doc/json-api.md",
+      "type": "official-docs",
+      "quote": "When running `zoekt-webserver` with the `-rpc` option there will be a JSON HTTP API available for searches at `/api/search`"
+    },
+    {
+      "title": "Zoekt ctags documentation",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/doc/ctags.md",
+      "type": "official-docs",
+      "quote": "strongly recommended"
+    },
+    {
+      "title": "pkg.go.dev: zoekt versions",
+      "url": "https://pkg.go.dev/github.com/sourcegraph/zoekt?tab=versions",
+      "type": "official-docs",
+      "quote": "v0.0.0-20261221125438-5405482efa87, Dec 21, 2026"
+    },
+    {
+      "title": "pkg.go.dev: zoekt/index package",
+      "url": "https://pkg.go.dev/github.com/sourcegraph/zoekt/index",
+      "type": "official-docs",
+      "quote": "is not considered part of the public API"
+    },
+    {
+      "title": "pkg.go.dev: zoekt/gitindex Options",
+      "url": "https://pkg.go.dev/github.com/sourcegraph/zoekt/gitindex",
+      "type": "official-docs",
+      "quote": "If set, follow submodule links. This requires RepoCacheDir to be set."
+    },
+    {
+      "title": "cmd/zoekt-git-index/main.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/cmd/zoekt-git-index/main.go",
+      "type": "repo",
+      "quote": "if set to false, do not recurse into submodules"
+    },
+    {
+      "title": "gitindex/index.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/gitindex/index.go",
+      "type": "repo",
+      "quote": "delta builds currently don't support submodule indexing"
+    },
+    {
+      "title": "cmd/zoekt-index/main.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/cmd/zoekt-index/main.go",
+      "type": "repo",
+      "quote": ".git,.hg,.svn"
+    },
+    {
+      "title": "ignore/ignore.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/ignore/ignore.go",
+      "type": "repo",
+      "quote": ".sourcegraph/ignore"
+    },
+    {
+      "title": "index/builder.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/index/builder.go",
+      "type": "repo",
+      "quote": "SizeMax 2<<20; ShardMax 100<<20; TrigramMax 20000"
+    },
+    {
+      "title": "index/shard_builder.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/index/shard_builder.go",
+      "type": "repo",
+      "quote": "if index := bytes.IndexByte(content, 0); index >= 0 {"
+    },
+    {
+      "title": "internal/ctags/parser.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/internal/ctags/parser.go",
+      "type": "repo",
+      "quote": "This happens if CTagsMustSucceed is false and we didn't find the binary."
+    },
+    {
+      "title": "cmd/zoekt/main.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/cmd/zoekt/main.go",
+      "type": "repo",
+      "quote": "fmt.Printf(\"%s%s:%d:%s%s\\n\", r, f.FileName, m.LineNumber, l, addTabIfNonEmpty(f.Debug))"
+    },
+    {
+      "title": "api.go (SearchOptions, FileMatch, Stats)",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/api.go",
+      "type": "repo",
+      "quote": "TotalMaxMatchCount; MaxDocDisplayCount; MaxMatchDisplayCount"
+    },
+    {
+      "title": "search/shards.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/search/shards.go",
+      "type": "repo",
+      "quote": "If there's nothing to load, we exit early here, but we want to mark ourselves as ready."
+    },
+    {
+      "title": "query/parse.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/query/parse.go",
+      "type": "repo",
+      "quote": "the sym: atom must have an argument"
+    },
+    {
+      "title": "cmd/zoekt-webserver/main.go",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/cmd/zoekt-webserver/main.go",
+      "type": "repo",
+      "quote": ":6070"
+    },
+    {
+      "title": "go.mod",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/go.mod",
+      "type": "repo",
+      "quote": "go 1.26.0"
+    },
+    {
+      "title": "LICENSE",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0, January 2004"
+    }
+  ],
+  "uncertain": [
+    "recommendations",
+    "pitfalls"
+  ]
+}

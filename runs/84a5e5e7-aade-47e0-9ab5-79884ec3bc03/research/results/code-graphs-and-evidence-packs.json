@@ -1,0 +1,188 @@
+{
+  "summary": "I found no published evidence that following graph edges from a question yields a complete evidence pack. The measurements I could open show small or no gain from neighbor expansion, which fits your review's 2 of 14 missed ranges being one call away. Building a name-based Python graph is cheap (seconds per repository in self-reported figures), but it is incomplete without type information, and token or cost savings from graph tools are mixed. For this build, a graph should be a supporting part that ranks or points, not the main road or a promise of completeness; arXiv was unreachable, so this rests mainly on project repositories and vendor pages.",
+  "key_findings": [
+    "Completeness, symbol level (BugMaker-Pro/kaggleGemma-4, self-reported; SWE-bench Lite and full test split): adding graph neighbors raised oracle recall of a 200-candidate pool only from 0.600 to 0.630. Seven graph variants showed no significant symbol gain over BM25 on 290 Lite tasks, and graph reranking added about 2.2 points on 2,232 tasks. It measures retrieval, not resolve rate or cost, with one heuristic Python graph.",
+    "Completeness, neighbor expansion (Benadict-Git/codegraph-loc, self-reported): automated neighborhood expansion added 0.3 points of Acc@1 (p=0.945). Small models used the graph mostly as a symbol index rather than traversing edges. Graph navigation gained 3.7 points pooled over 682 instances (p=0.015).",
+    "Completeness, multi-hunk and multi-file (Aeterna swe-horizon-bench, 46 tasks, recall at K=3 / K=5): with seeds, graph expansion 0.54/0.69, BM25 0.55/0.65, oracle placement 0.87/0.92. Without seeds, graph 0.13/0.18, BM25 0.19/0.28, dense chunks 0.27/0.36.",
+    "Region-level evidence stays well below file level even with expansion (roust lab notes, self-reported): 1-hop import/same-package expansion under an 8k-token budget reports held-out file recall 0.921, but its later Lite function and line figures are 53.3% and 42.7%. File-level recall must not be read as a complete pack.",
+    "Hop distance [uncertain, search snippet only; repository and paper not opened]: a SWE-bench Verified labeling gives 186 tasks at hop 0, 128 at hop 1, 78 at hop 2, 76 at hop 3+, 31 with no mention and 1 unreachable, using name-based call resolution that its author calls optimistic. A related paper (arXiv 2610.33958) reports that each extra hop about halves the odds of correct function localization [uncertain].",
+    "Counter-signal [uncertain, search snippet only]: arXiv 2612.21797 (December 2026) reports about 98% gold recall at call-graph depth 2. I did not see its precision or pack size, so it does not show that a small complete pack is possible.",
+    "Exactness without types (PyCG README, Rust engine, the project's own CI): on 60 real packages with hand-written call graphs, in-package precision is 0.936 and recall 0.884. The other three tools compared (PyCG 2021, pyan3, JARVIS) reach recall of only 0.42 to 0.50. Calls made by outside code (callbacks, thread targets) and eval/exec/computed attribute names are not followed.",
+    "PyCG 1.0.0 on PyPI (2026-11-29, Apache-2.0) is the final Python release; the project continues in Rust, not yet on PyPI. The README says it finishes 20 large packages, each in under 2 minutes and 6 GiB. pyan3 2.10.0 is GPL-2.0-or-later and documents that it does not track container contents and can emit spurious edges.",
+    "SCIP is a protobuf index format (Apache-2.0) with indexers for Python, TypeScript/JavaScript, Java, C/C++, Rust, Go bindings and others. scip-python 0.6.8 (2026-10-22, MIT) is a Pyright fork needing Python 3.10+, Node 16+ and an activated environment; its README advises an 8 GB or larger heap on out-of-memory. It is type-aware, not type-free. I found no official build-time figure.",
+    "scip-python memory anecdote [uncertain, search snippet of a third-party pull request]: a whole-tree run exhausted an 8 GiB heap after 6 minutes, while a changed-files-plus-imports run took 2:18 with a 5.31 GiB peak.",
+    "LSIF 0.6.0 stores precomputed language-server answers (definitions, references, hover), so its exactness is that of the tool that produced the dump. It is a serialization format, not an analysis method.",
+    "Stack graphs (MIT or Apache-2.0): GitHub's README says the repository is no longer supported or updated. The archive date of 2025-09-09 is [uncertain] (search only). The Python rules package documents definition lookup only.",
+    "Build and query cost, self-reported: codegraph-loc median 5.0 to 5.8 s per SWE-bench instance for Python graphs on a laptop CPU. codebase-memory-mcp: Django full index about 6 s, relationship query under 1 ms, depth-5 call trace under 10 ms. CodeGraph: about 27k files in about 100 s, one-file resync about 4 s. code-review-graph: two-file edit on Django about 2.5 s.",
+    "CodeGraph vendor benchmark (Claude Opus 4.8, 7 repos, one architecture question each, 4 runs per arm, 2026-08-05): 44% cheaper on average, but Django (Python) only 13% cheaper and Gin roughly even. It reports about 80% more retained context at session end on VS Code (67k vs 18k). These are questions, not finished edits. Without a block, 26 of 28 control runs reached the tool's CLI through Bash.",
+    "Independent benchmark (nefayran/code-graph-vs-grep): a graph did not make Claude Code cheaper. On a large repo with Sonnet 5, Read and Grep were cheaper on 11 of 12 questions at equal accuracy. The clearest gain was accuracy (Haiku 12/12 vs 8/12 on structural questions). A 12,000-character response cap pushed one answer from 7 to 18 turns, with billed input rising from 267k to 708k tokens. Deferred tool definitions meant the graph was rarely called.",
+    "Google SpannerCG (blog, 2026-12-18) claims up to 50% fewer tokens and up to 65% fewer tool calls from undisclosed-size internal A/B tests. Task counts, models and variance are not given, and its compiler-verified accuracy depends on optionally supplied SCIP files.",
+    "Test graphs: pytest-impacted (MIT, beta) selects tests from a static AST import graph and leans to over-selection. Code used only through a conftest fixture is missed by default, and data files are invisible. pytest-testmon (MIT) instead builds a dependency database from test runs and depends on coverage. I found no measured precision or recall for either.",
+    "code-review-graph (2.4.0.1, 2026-12-15, MIT) reports impact F1 of 0.69 and states that its recall of 1.0 is circular, because ground truth comes from the same graph edges. Its large token reductions are against reading the whole codebase; against grep plus top-3 files the median is 6.65x, on sample questions rather than finished tasks.",
+    "Settings graphs: I found no measured accuracy for tracing Python settings keys to code, and no evidence that such edges complete a pack. Treat this as untested.",
+    "Not verified: LocAgent, RepoGraph and other graph papers could not be read (arXiv blocked), and their repository READMEs give no build time or license. Source quotes below come from the fetch tool's extraction and may not be character-exact."
+  ],
+  "recommendations": [
+    "Do not make edge-following the main road, and do not let any output claim completeness. Mark graph packs as a supporting part or deferred, citing the 0.600 to 0.630 pool gain and your review's 2 of 14.",
+    "Before building any graph, run a no-model replay on a fresh task set. For each task, seed from the task text and measure the share of needed ranges covered at 0, 1 and 2 hops, with returned tokens at each depth. Fix the pass mark beforehand. As a proposed estimate, drop graph expansion if 1-hop adds under 10 points of range recall over text search at the same token budget.",
+    "Measure complete-pack rate (the share of tasks with every needed range) as well as average recall. One missing range can send the agent back to reading.",
+    "If a graph is kept for Python, build it with the standard-library ast module: definitions, imports, and name-resolved calls. Label each edge as resolved, ambiguous or unresolved, and report unresolved callers in the output rather than hiding them.",
+    "Do not depend on stack graphs (unsupported). Do not require SCIP or LSIF, which need per-language indexers and environments; at most accept an existing SCIP file as an optional exactness upgrade.",
+    "State the costs as targets to measure on the owner's repo, not as borrowed figures: full build, one-file update and query time, plus peak memory. For an adjacency-list design, label as analysis: build linear in source size plus resolution work, update proportional to changed files plus affected incoming edges, query proportional to nodes and edges visited under a hop and size cap.",
+    "Cap returned size, but test that the cap does not force follow-up calls, since extra turns can cost more than a larger answer. Price the retained context at cache-read rates in the arithmetic.",
+    "Do not rely on tool availability alone: a deferred or unmentioned tool may not be called. In the baseline arm, block the new tool through the shell as well as through the tool list, or the control will be contaminated.",
+    "For test links, use static imports and naming as hints labeled as such, and state the conftest, dynamic-import and data-file gaps. Treat settings-key links as literal text matches until measured.",
+    "Avoid copying or linking pyan3 (GPL-2.0-or-later). Do not reuse RepoGraph, LocAgent or roust code without first reading their license files, which I did not verify.",
+    "Do not use vendor token-reduction multiples in the plan's arithmetic. They mostly compare with whole-codebase reading or measure single questions, not finished tasks at equal quality."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "Beyond File Hits: Candidate Coverage and Graph Utility in Code Localization (BugMaker-Pro/kaggleGemma-4 README)",
+      "url": "https://raw.githubusercontent.com/BugMaker-Pro/kaggleGemma-4/main/README.md",
+      "type": "repo",
+      "quote": "200-candidate pool reaches 0.600 oracle recall, rising to 0.630 with graph neighbours"
+    },
+    {
+      "title": "codegraph-loc README",
+      "url": "https://raw.githubusercontent.com/Benadict-Git/codegraph-loc/main/README.md",
+      "type": "repo",
+      "quote": "Automated neighborhood expansion adds only 0.3 points in Acc@1 (p = 0.945)"
+    },
+    {
+      "title": "SWE-HorizonBench README",
+      "url": "https://raw.githubusercontent.com/Aeterna-Data-AI-ML-Research/swe-horizon-bench/main/README.md",
+      "type": "repo",
+      "quote": "Unseeded full repo @3/@5: AST-HorizonGraph 0.13/0.18, Dense AST chunks 0.27/0.36"
+    },
+    {
+      "title": "roust lab notes",
+      "url": "https://raw.githubusercontent.com/narehart/roust/main/lab/README.md",
+      "type": "repo",
+      "quote": "1-hop structural expansion over the import and same-package graph; held-out file recall @all 0.921"
+    },
+    {
+      "title": "PyCG README (Rust engine)",
+      "url": "https://raw.githubusercontent.com/vitsalis/PyCG/main/README.md",
+      "type": "repo",
+      "quote": "Macro-benchmark, inside the package: precision 0.936, recall 0.884"
+    },
+    {
+      "title": "PyCG on PyPI (JSON metadata)",
+      "url": "https://pypi.org/pypi/PyCG/json",
+      "type": "other",
+      "quote": "This is the final release of the Python engine; PyCG continues as a Rust tool."
+    },
+    {
+      "title": "pyan3 on PyPI (JSON metadata)",
+      "url": "https://pypi.org/pypi/pyan3/json",
+      "type": "other",
+      "quote": "GPL-2.0-or-later; static analysis only, cannot see runtime-dependent call targets"
+    },
+    {
+      "title": "SCIP README",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/main/README.md",
+      "type": "repo",
+      "quote": "a language-agnostic protocol for indexing source code"
+    },
+    {
+      "title": "SCIP LICENSE",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License Version 2.0, January 2004"
+    },
+    {
+      "title": "@sourcegraph/scip-python on npm",
+      "url": "https://registry.npmjs.org/@sourcegraph/scip-python",
+      "type": "other",
+      "quote": "0.6.8; MIT; NODE_OPTIONS=\"--max-old-space-size=8192\""
+    },
+    {
+      "title": "LSIF 0.6.0 specification",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsif/0.6.0/specification.md",
+      "type": "official-docs",
+      "quote": "language servers and other programming tools to \"dump their knowledge\" about a workspace"
+    },
+    {
+      "title": "github/stack-graphs README",
+      "url": "https://raw.githubusercontent.com/github/stack-graphs/main/README.md",
+      "type": "repo",
+      "quote": "no longer supported or updated"
+    },
+    {
+      "title": "tree-sitter-stack-graphs-python README",
+      "url": "https://raw.githubusercontent.com/github/stack-graphs/main/languages/tree-sitter-stack-graphs-python/README.md",
+      "type": "repo",
+      "quote": "definition lookups given a file, line, and column"
+    },
+    {
+      "title": "codebase-memory-mcp README",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/README.md",
+      "type": "repo",
+      "quote": "Django full index about 6 seconds; under 1 ms for a Cypher relationship query"
+    },
+    {
+      "title": "CodeGraph README",
+      "url": "https://raw.githubusercontent.com/colbymchenry/codegraph/main/README.md",
+      "type": "repo",
+      "quote": "Without this, 26 of 28 control runs reached CodeGraph through Bash."
+    },
+    {
+      "title": "code-graph-vs-grep benchmark README",
+      "url": "https://raw.githubusercontent.com/nefayran/code-graph-vs-grep/main/README.md",
+      "type": "repo",
+      "quote": "The graph did not make Claude Code cheaper."
+    },
+    {
+      "title": "code-review-graph README",
+      "url": "https://raw.githubusercontent.com/tirth8205/code-review-graph/main/README.md",
+      "type": "repo",
+      "quote": "average impact F1 of 0.69; recall of 1.0 is circular"
+    },
+    {
+      "title": "code-review-graph on PyPI (JSON metadata)",
+      "url": "https://pypi.org/pypi/code-review-graph/json",
+      "type": "other",
+      "quote": "2.4.0.1, uploaded 2026-12-15, MIT"
+    },
+    {
+      "title": "Cut AI coding agent token costs with code graphs on Spanner (Google Cloud Blog, 2026-12-18)",
+      "url": "https://cloud.google.com/blog/products/databases/cut-ai-coding-agent-token-costs-with-code-graphs-on-spanner",
+      "type": "article",
+      "quote": "up to 50% fewer tokens ... up to 65% fewer tool calls"
+    },
+    {
+      "title": "pytest-impacted on PyPI (JSON metadata)",
+      "url": "https://pypi.org/pypi/pytest-impacted/json",
+      "type": "other",
+      "quote": "err on the side of caution"
+    },
+    {
+      "title": "pytest-testmon on PyPI (JSON metadata)",
+      "url": "https://pypi.org/pypi/pytest-testmon/json",
+      "type": "other",
+      "quote": "selects and re-executes only tests affected by recent changes"
+    },
+    {
+      "title": "Aider repository map documentation",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/repomap.md",
+      "type": "official-docs",
+      "quote": "selecting the most important parts of the codebase"
+    },
+    {
+      "title": "LocAgent README",
+      "url": "https://raw.githubusercontent.com/gersteinlab/LocAgent/master/README.md",
+      "type": "repo",
+      "quote": "directed heterogeneous graphs"
+    },
+    {
+      "title": "RepoGraph README",
+      "url": "https://raw.githubusercontent.com/ozyyshr/RepoGraph/main/README.md",
+      "type": "repo",
+      "quote": "may take a little long time to run for a repo"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

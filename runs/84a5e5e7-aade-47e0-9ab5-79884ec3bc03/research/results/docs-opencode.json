@@ -1,0 +1,202 @@
+{
+  "summary": "OpenCode's current release is 2.6.7 (2026-12-22, MIT, npm `@opencode/cli`); its V2 line replaced the V1 plugin API, so V1 plugin examples do not load. A deterministic lookup can be offered as a plugin tool (`ctx.tool.transform`) or an MCP server, in both cases with `codemode: false` so it appears on the model's direct tool list. Because the measured agents read through the shell, changing or denying `read` alone would not redirect them; the levers are instructions, the `shell` permission rules and the tool hooks, and none is shown to make an agent prefer the new tool. opencode.ai was refused by the proxy, so the documentation was read from its source files in the official repository (dev branch).",
+  "key_findings": [
+    "Version: `@opencode/cli` and `@opencode/plugin` are 2.6.7 on npm, both MIT. The changelog dates v2.6.7 to 2026-12-22.",
+    "The V1 packages are still published: `opencode-ai` and `@opencode-ai/plugin` are at 1.19.6. Installing `opencode-ai@latest` gives V1.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Built-in file and command tools are `read`, `glob`, `grep`, `edit`, `write`, `patch` and `shell`. `read` is capped at 2,000 lines and 50 KiB per page, with lines shortened after 2,000 characters. `grep` returns 100 lines and `glob` 100 files by default. Large `shell` output is truncated and the full text saved to a file.",
+    "Plugin tools are registered with `ctx.tool.transform(editor => editor.add({name, description, input, options, execute}))`. `input` is JSON Schema or a schema value, and `execute` returns `{content}`.",
+    "Source code: `defaultCodeMode` is `tool.options?.codemode !== false`, so a registered tool goes behind Code Mode (the `execute` tool) unless `codemode: false` is set and Code Mode is otherwise available. MCP servers also default to `codemode: true`.",
+    "The docs say a later registration overrides the same effective tool name, but do not say how this applies to built-ins. Source code stores tools with a plain map set and no duplicate check. A third-party plugin reports replacing built-in `read`, `grep` and `glob` this way on 2.4.1. This was not tested on 2.6.7.",
+    "V1 documentation (tag v1.18.34) states that a custom tool with a built-in's name replaces it. Its custom tools live in `.opencode/tools/` and use the Zod-based `tool()` helper.",
+    "Permissions are one ordered list of `{action, resource, effect}` rules, and the last match wins. The base policy allows everything except asking before reads of `.env` and `.env.*`. Source code leaves a denied tool out of the tool list; the exact condition for a partial (resource-scoped) deny was not read [uncertain].",
+    "Shell rules apply to the command string from a scanner, to every extracted subcommand and `cd` target. `read` rules govern the `read` action, not `shell`, and the docs warn that shell runs with the host user's authority.",
+    "Hooks: `execute.before` can inspect or replace tool input, `execute.after` can change the result of a completed call, and `ctx.session.hook(\"context\")` can add system text or delete tools from the outgoing request. Source code fires `execute.before` for direct calls and nested Code Mode calls, except for some re-runs after a suspend.",
+    "The built-in shell tool description already says \"Prefer dedicated tools over shell commands when possible.\"",
+    "Instructions: `AGENTS.md` files are loaded, `CLAUDE.md` is the fallback in any directory without an `AGENTS.md`, and the `instructions` config key adds more files. Nested files load when the agent reads a file or lists a directory in their area.",
+    "Models: documented providers include OpenAI, Google Gemini, Bedrock, Vertex, Azure, GitHub Copilot, OpenRouter, Ollama, LM Studio and vLLM, selected as `provider/model`. OpenCode can therefore serve as the non-Claude harness."
+  ],
+  "recommendations": [
+    "Target OpenCode V2 and pin `@opencode/cli@2.6.7` for experiments. Set `update` to `\"disable\"` in the global config and record the version with every run.",
+    "Offer the lookup as a tool with `codemode: false`. Use an MCP server under `mcp.servers` if one implementation should serve several harnesses, or a server plugin in `.opencode/plugins/` if hooks are needed. Both may be needed: MCP to offer the tool, a small plugin to redirect and log.",
+    "Start with the built-in reading tools unchanged, under a distinct tool name, with a short rule in `AGENTS.md` or added through the `context` hook. Mark in the spec that the mechanism is documented but adoption is unproven.",
+    "Address shell reading directly. Test an `execute.before` or `execute.after` hook on `shell` that handles whole-file printing commands, or narrow `shell` deny rules such as `cat *`. Treat both as unproven, and measure whether the agent switches to `head`, `sed` or a script instead.",
+    "Do not rely on denying or replacing `read` to change behaviour or to protect secrets, since shell access bypasses `read` rules. The lookup tool must apply its own secret and gitignore exclusions.",
+    "Do not replace `read`, `grep` or `glob` by name in the first experiment. If done later, match the built-in's input and output shape and test it on the pinned version.",
+    "In every experiment run, confirm the tool was in the request's tool list (log `event.tools` in the `context` hook) and count calls with `execute.before`. Otherwise a run without the tool can be scored as the agent ignoring it.",
+    "Do not set an agent `system` prompt to carry the guidance: a non-empty value replaces the provider's base prompt and would confound the cost comparison."
+  ],
+  "as_of": "2026-12-24 (OpenCode 2.6.7, released 2026-12-22; docs and source read from the repository's dev branch; V1 custom-tools page read at tag v1.18.34)",
+  "sources": [
+    {
+      "title": "npm registry: @opencode/cli latest",
+      "url": "https://registry.npmjs.org/@opencode%2Fcli/latest",
+      "type": "repo",
+      "quote": "version 2.6.7, license MIT"
+    },
+    {
+      "title": "npm registry: @opencode/plugin latest",
+      "url": "https://registry.npmjs.org/@opencode%2Fplugin/latest",
+      "type": "repo",
+      "quote": "version 2.6.7, license MIT, directory packages/plugin"
+    },
+    {
+      "title": "npm registry: opencode-ai latest (V1 line)",
+      "url": "https://registry.npmjs.org/opencode-ai/latest",
+      "type": "repo",
+      "quote": "version 1.19.6, license MIT"
+    },
+    {
+      "title": "npm registry: @opencode-ai/plugin latest (V1 line)",
+      "url": "https://registry.npmjs.org/@opencode-ai/plugin/latest",
+      "type": "repo",
+      "quote": "version 1.19.6, license MIT"
+    },
+    {
+      "title": "OpenCode docs source: introduction and installation",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/index.mdx",
+      "type": "official-docs",
+      "quote": "npm install -g @opencode/cli"
+    },
+    {
+      "title": "OpenCode docs source: tools",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/tools.mdx",
+      "type": "official-docs",
+      "quote": "Text reads are capped at 2,000 lines and 50 KiB per page."
+    },
+    {
+      "title": "OpenCode docs source: server plugins",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/build/plugins/server.mdx",
+      "type": "official-docs",
+      "quote": "const registration = await ctx.tool.transform((editor) => {"
+    },
+    {
+      "title": "OpenCode docs source: build a plugin",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/build/plugins/index.mdx",
+      "type": "official-docs",
+      "quote": "runs in the OpenCode server with `@opencode/plugin`"
+    },
+    {
+      "title": "OpenCode docs source: migrate plugins from V1",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/build/plugins/migrate-v1.mdx",
+      "type": "official-docs",
+      "quote": "ctx.tool.hook(\"execute.before\", ...)"
+    },
+    {
+      "title": "OpenCode docs source: migrate from V1",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/migrate-v1.mdx",
+      "type": "official-docs",
+      "quote": "V1 plugin implementations do not run in V2."
+    },
+    {
+      "title": "OpenCode docs source: permissions",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/permissions.mdx",
+      "type": "official-docs",
+      "quote": "runs with the host user's filesystem, process, and network authority"
+    },
+    {
+      "title": "OpenCode docs source: MCP servers",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/mcp-servers.mdx",
+      "type": "official-docs",
+      "quote": "Set `codemode: false` to expose the tools directly"
+    },
+    {
+      "title": "OpenCode docs source: instructions",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/instructions.mdx",
+      "type": "official-docs",
+      "quote": "In any directory without an `AGENTS.md`, OpenCode reads `CLAUDE.md` instead."
+    },
+    {
+      "title": "OpenCode docs source: agents",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/agents.mdx",
+      "type": "official-docs",
+      "quote": "A non-empty `system` value replaces the provider's base prompt"
+    },
+    {
+      "title": "OpenCode docs source: config",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/config.mdx",
+      "type": "official-docs",
+      "quote": "The `update` key is read only from the global config"
+    },
+    {
+      "title": "OpenCode docs source: providers",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/providers.mdx",
+      "type": "official-docs",
+      "quote": "openrouter/anthropic/claude-sonnet-5.5"
+    },
+    {
+      "title": "OpenCode V1 docs source: custom tools (tag v1.18.34)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.18.34/packages/web/src/content/docs/custom-tools.mdx",
+      "type": "official-docs",
+      "quote": "placing them in the `.opencode/tools/` directory of your project"
+    },
+    {
+      "title": "OpenCode source: tool registry",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/core/src/tool.ts",
+      "type": "repo",
+      "quote": "if (PermissionPolicy.isActionDenied(policy, tool.options?.permission ?? name)) continue"
+    },
+    {
+      "title": "OpenCode source: tool runtime",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/core/src/tool/runtime.ts",
+      "type": "repo",
+      "quote": "tool.options?.codemode !== false"
+    },
+    {
+      "title": "OpenCode source: shell tool",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/core/src/tool/plugin/shell.ts",
+      "type": "repo",
+      "quote": "Prefer dedicated tools over shell commands when possible."
+    },
+    {
+      "title": "OpenCode CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/CHANGELOG.md",
+      "type": "repo",
+      "quote": "v2.6.7: 2026-12-22"
+    },
+    {
+      "title": "OpenCode README",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/README.md",
+      "type": "repo",
+      "quote": "npm i -g opencode-ai@latest"
+    },
+    {
+      "title": "opencode-readchuck (third-party V2 plugin)",
+      "url": "https://raw.githubusercontent.com/thetechpanda/opencode-readchuck/main/README.md",
+      "type": "repo",
+      "quote": "A later registration wins"
+    }
+  ],
+  "current_version": "2.6.7 (`@opencode/cli` and `@opencode/plugin`, released 2026-12-22, MIT). The older V1 line (`opencode-ai`) is at 1.19.6.",
+  "api_surface": [
+    "Install: `npm install -g @opencode/cli@2.6.7` (the `@2.6.7` pin is standard npm syntax added here; the docs show the unpinned command)",
+    "Config files: `opencode.json(c)` or `.opencode/opencode.json(c)` in the project, `~/.config/opencode/opencode.json(c)` globally",
+    "Plugin: `.opencode/plugins/<name>/index.ts` (loads automatically) or the `plugins` config array; `import { Plugin } from \"@opencode/plugin\"`; `export default Plugin.define({ id, setup(ctx) })`",
+    "Tool registration: `ctx.tool.transform(editor => editor.add({ name, description, input, options: { codemode: false }, execute(input, context) }))`, returning `{ content }`; `context.signal` for cancellation in Promise executors; `ctx.tool.reload()`",
+    "Hooks: `ctx.tool.hook(\"execute.before\", cb)` with `event.tool` and `event.input`; `ctx.tool.hook(\"execute.after\", cb)` with `event.status` and `event.result`",
+    "Request shaping: `ctx.session.hook(\"context\", cb)` with `event.system` (push text parts) and `event.tools` (delete keys)",
+    "MCP: `mcp.servers.<name> = { \"type\": \"local\", \"command\": [...], \"codemode\": false }` or `type: \"remote\"` with `url`; tool name is `<server>_<tool>`",
+    "Permissions: `permissions: [{ \"action\": \"shell\", \"resource\": \"cat *\", \"effect\": \"deny\" }]` (an illustrative rule built from the documented shape; its effect on agent behaviour is untested [uncertain])",
+    "Instructions: `AGENTS.md`, `CLAUDE.md` fallback, and the `instructions` config key",
+    "Model selection: `model: \"provider/model\"`, with an optional `#variant`"
+  ],
+  "pitfalls": [
+    "V2 breaks V1 plugins. Package, config key (`plugin` to `plugins`), export shape and tool schema (Zod helper to JSON Schema) all changed, and renaming files is not enough.",
+    "The repository README still shows V1 install commands (`opencode-ai`, `opencode.ai/install`). Use the V2 docs commands. The docs also say mise older than 2026.10.9 installs V1.",
+    "Forgetting `codemode: false` hides a plugin or MCP tool behind `execute`, so the model does not see it as a direct tool.",
+    "A model request waits at most 2 seconds for a starting MCP server's tools, then proceeds without them. A short one-shot run can start without the lookup tool.",
+    "Permission action names changed in V2: `bash` to `shell`, `task` to `subagent`, `write`/`patch` to `edit`. V2 also allows `external_directory` by default.",
+    "Once any `shell` deny rule applies, a command the scanner cannot analyse (malformed syntax, `eval`) fails with a scanner error. This could affect task success as well as cost.",
+    "`.env` ask rules on `read` do not necessarily cover a shell command that prints the file.",
+    "MCP config moved to `mcp.servers` and `enabled` became `disabled`. A project server entry replaces the whole same-named object.",
+    "Releases are very frequent (v2.6.4 to v2.6.7 between 2026-12-18 and 12-22). v2.1.0 (10-20) and v2.2.0 (10-27) changed plugin or SDK contracts after 2.0, and v2.6.7 removed some opt-in experiments.",
+    "The `context` hook covers the agent loop. `compaction` and `generate` requests need their own hooks if the same change should apply there.",
+    "The release date of 2.0.0 was not found in the changelog pages read; early October 2026 or before is inferred from v2.0.26 being dated 2026-10-08 [uncertain].",
+    "What the model sees when a hook throws or a permission denies a call is not specified in the pages read [uncertain]. Test it before relying on a denial message to redirect the agent."
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface",
+    "pitfalls"
+  ]
+}

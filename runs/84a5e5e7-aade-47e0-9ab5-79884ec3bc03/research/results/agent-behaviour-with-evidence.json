@@ -1,0 +1,112 @@
+{
+  "summary": "I found no source I could open that measures whether coding agents trust supplied code or re-read it, so 'the agent will not re-read what the tool returned' is untested and must be a measured pass condition. Documented levers exist (detailed descriptions, upfront tool loading, hooks that block or rewrite calls, harness read-before-edit rules), but instruction files are only advisory, and one vendor's self-report shows a tool going almost entirely unused when its definitions were deferred. Cost spread is large: the Token Consumption study reports up to 30x in total tokens between runs on the same task, so eight single-run sessions cannot establish a modest saving.",
+  "key_findings": [
+    "Trust versus re-reading: none of the pages I opened measures it. arXiv, most GitHub pages and several blogs were refused by the fetch tool, so this is a gap in what I could open, not proof that no study exists.",
+    "Claude Code read-before-edit (docs, opened 2026-12-24): Claude Opus 4.6, Haiku 4.5 and older always require a read before Edit. Newer models can edit an unread file when reading it would need no permission prompt and the Read tool is available. A read cut short with a PARTIAL view notice does not count.",
+    "The same rule lets Bash viewing count as a read only for cat, nl, bat, batcat, head, tail, sed -n 'X,Yp', grep, egrep, fgrep and rg, each on one file with no pipes or redirects. My inference: output from a new CLI or MCP lookup tool does not count, so on the older models an edit still forces a second read.",
+    "Claude Code on macOS, Linux and WSL leaves the Grep and Glob tools out of the default tool set; Claude searches with find and grep through Bash. This may partly explain EVIDENCE.md's 'dedicated search tools never used' (I did not check those sessions' tool list). It does not by itself explain non-use of Read.",
+    "Claude Code treats CLAUDE.md and auto memory as context, not enforced configuration. The docs say to use a PreToolUse hook to block an action, and that more specific and concise instructions are followed more consistently.",
+    "Claude Code hook levers: PreToolUse can return allow, deny, ask or defer, and can replace the tool input (updatedInput). PostToolUse can replace what the model sees (updatedToolOutput), which must match the tool's output shape. These are documented mechanisms, not measured savings.",
+    "Claude Code defers MCP tool schemas by default: only tool names and server instructions load at start. A server with alwaysLoad: true is exempt, at a context cost. The costs page also says CLI tools are more context-efficient than MCP servers because they add no per-tool listing.",
+    "Token Savior (MIT), vendor self-report with an unpublished harness: a published re-measurement was withdrawn because across 143 sessions exactly one called the tool. Its README says that without alwaysLoad 'the model reaches for Read and Grep'. A 2026-10-07 re-run reports use in 23 of 24 sessions; an earlier release used the tools in 5 of 8.",
+    "Same README, Claude Haiku 4.5, 8 tasks, 3 passes: plain $0.226 ± 0.011, with tool $0.123 ± 0.020, wall time 157 s to 216 s. By my arithmetic the standard deviation is about 5% and 16% of the mean for the 8-task total. This is not independent evidence, and it says nothing about per-task spread.",
+    "Anthropic's tool-definition docs call extremely detailed descriptions 'by far the most important factor in tool performance'. Its September 2025 tools article says small description refinements can yield large improvements, and that overlapping or vaguely scoped tools confuse agents. Neither gives an adoption rate for a new tool against built-in habits.",
+    "Completeness and empty results: no measured effect on re-reading found. Documented practice is to make limits explicit: Claude Code uses PARTIAL view notices and truncation flags, and returns 'No entries at this offset' so the model does not conclude there is no match. The hay project (MIT) exits with code 2 rather than claim completeness when its ranked search exceeds its cap.",
+    "Vendor guidance pushes toward reading: Anthropic's sample anti-hallucination prompt says 'Never speculate about code you have not opened' and to read relevant files before answering. The same page warns that Claude 4.6 models may overtrigger on forceful tool-use instructions written for older models.",
+    "Run-to-run spread: the Microsoft Research page for 'How Do AI Agents Spend Your Money?' (April 2026, eight models, SWE-bench Verified) says token usage is highly variable, runs on the same task can differ by up to 30x in total tokens, and higher usage does not translate into higher accuracy. This is a tail figure, not a typical one.",
+    "[uncertain] Search summaries of the current arXiv version (2604.22750, not opened) give a typical spread across four runs of mean 2.39x and median 2.03x between the most and least expensive successful runs.",
+    "Success-rate noise is a separate issue from cost noise: Anthropic (2026-02-05) found infrastructure settings alone moved Terminal-Bench 2.0 scores by about 6 points, and advises scepticism about gaps under 3 points unless setups are matched.",
+    "[uncertain] Unopened leads, seen only in search summaries; do not cite until opened: arXiv 2602.11988 (context files raise cost by over 20% without a clear success gain; their instructions are followed); arXiv 2608.13568 (free-choice agent used a language server 0% of the time and fell back to grep); anthropics/claude-code issue #99426 (model fell back to grep despite a CLAUDE.md rule, memory and hook reminder); Vercel blog (a skill was never invoked in 56% of eval cases, while an AGENTS.md index did better)."
+  ],
+  "recommendations": [
+    "In the premise section, mark 'the agent will trust the tool's answer and not re-read' as untested. Define a re-read metric before running anything: the share of lines the tool returned that are later printed again by any command in the same session. Fix a pass mark and report it with cost.",
+    "Make tool use a validity check in every experiment arm: log calls per run and count whole-file prints that bypass the tool. Report zero-call runs as adoption failures, and keep them in the cost average rather than dropping them.",
+    "Do not rely on a tool description or an instructions file alone, given that the sessions read through the shell. Specify a deterministic redirect: a hook that rewrites a whole-file print or replaces its output, or a CLI the shell habit can reach. Mark each mechanism as documented but unproven for savings.",
+    "Prefer replacing or rewriting output over denying a call: my inference is that a deny costs an extra turn and resends context. Price that in the arithmetic. A rewrite must never silently drop lines the agent asked for without saying so.",
+    "If offered over MCP in Claude Code, set alwaysLoad, write server instructions and a detailed description, and count the added tokens against the saving (fixed start is already 22.6% of cost per EVIDENCE.md). A CLI avoids the per-tool listing but then depends on an instruction or hook to be discovered.",
+    "Return exact current file text with path and line range, state what was and was not included (for example, 'complete body of X, lines a to b of N'), and give distinct fixed messages for not found, truncated and stale. Treat any claim that this cuts re-reading as a hypothesis to test; an A/B of output with and without the completeness line is a cheap arm.",
+    "Test edits after a lookup on every target model and harness. Where the harness demands its own read first, the arithmetic must include that second read.",
+    "Check each harness version's actual tool list before attributing behaviour to the model's preference: Claude Code's defaults differ by operating system and launch flags.",
+    "Run the stop experiment paired (same tasks, same model and harness version, interleaved in time) with repeated runs, compare total cost per successful task, and also report failures. Do not use single runs.",
+    "Estimate (model, not measurement): if the unverified median 2.03x over four runs is read as a log-normal spread, sigma of log cost is about 0.34. Detecting a 20% saving (two-sided 5%, 80% power) then needs about 37 task-runs per arm, for example 12 tasks x 3 runs; detecting 10% needs about 165. Re-estimate sigma from a plain-arm pilot first, since heavy tails or task-by-treatment differences would raise these numbers."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "Claude Code docs: Tools reference (Edit, Glob, Grep, Read behaviour)",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "Claude can also edit a file without a separate Read after viewing it with a Bash command such as `cat` or `grep`... On macOS, Linux, and WSL, Claude Code leaves Glob and Grep out of the default tool set"
+    },
+    {
+      "title": "Claude Code docs: How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "Claude treats CLAUDE.md files and auto memory as context. They aren't enforced configuration. To block an action regardless of what Claude decides, use a PreToolUse hook instead."
+    },
+    {
+      "title": "Claude Code docs: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Replaces the tool's output with the provided value before it is sent to Claude. The value must match the tool's output shape."
+    },
+    {
+      "title": "Claude Code docs: MCP (tool search, exempt a server from deferral)",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "If a server's tools should always be visible to Claude without a search step, set `alwaysLoad` to `true` in that server's configuration."
+    },
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Tools like `gh`, `aws`, `gcloud`, and `sentry-cli` are still more context-efficient than MCP servers because they don't add any per-tool listing."
+    },
+    {
+      "title": "Claude API docs: Define tools",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools",
+      "type": "official-docs",
+      "quote": "Provide extremely detailed descriptions. This is by far the most important factor in tool performance."
+    },
+    {
+      "title": "Anthropic Engineering: Writing effective tools for agents (2025-09-11)",
+      "url": "https://www.anthropic.com/engineering/writing-tools-for-agents",
+      "type": "article",
+      "quote": "When tools overlap in function or have a vague purpose, agents can get confused about which ones to use."
+    },
+    {
+      "title": "Claude API docs: Prompting best practices",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices",
+      "type": "official-docs",
+      "quote": "Never speculate about code you have not opened... Claude 4.6 models are more proactive and might overtrigger on instructions that were needed for previous models."
+    },
+    {
+      "title": "Microsoft Research: How Do AI Agents Spend Your Money? Analyzing and Predicting Token Consumption in Agentic Coding Tasks (Bai et al., April 2026)",
+      "url": "https://www.microsoft.com/en-us/research/?p=1170556",
+      "type": "paper",
+      "quote": "runs on the same task can differ by up to 30x in total tokens"
+    },
+    {
+      "title": "Mibayy/token-savior README (MIT; vendor self-report)",
+      "url": "https://raw.githubusercontent.com/Mibayy/token-savior/main/README.md",
+      "type": "repo",
+      "quote": "across 143 benchmark sessions, exactly one called a Token Savior tool."
+    },
+    {
+      "title": "mneves75/hay README (MIT)",
+      "url": "https://raw.githubusercontent.com/mneves75/hay/main/README.md",
+      "type": "repo",
+      "quote": "Three identical runs over the same repo produced three different orderings."
+    },
+    {
+      "title": "Anthropic Engineering: Quantifying infrastructure noise in agentic coding evals (2026-02-05)",
+      "url": "https://www.anthropic.com/engineering/infrastructure-noise",
+      "type": "article",
+      "quote": "A few-point lead might signal a real capability gap—or it might just be a bigger VM."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

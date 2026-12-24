@@ -1,0 +1,242 @@
+{
+  "summary": "FTS5 ships inside SQLite; the newest release I could verify is 3.55.0, and it fits a deterministic, model-free, rebuildable lexical index if the build controls tokenization, escapes every query and checks the runtime SQLite version. The official SQLite pages (sqlite.org/fts5.html and two sqlite.org mirrors) were refused by the proxy, so the FTS5 behaviour below comes from SQLite's official GitHub source mirror, not from its documentation, and the official-documentation requirement is not met for FTS5 itself. Security matters here: CVE records list three FTS5 memory-safety flaws as affecting 3.55.0 too, and Node's v24.x branch bundles the older 3.54.1.",
+  "key_findings": [
+    "Version: the tag version-3.55.0 has VERSION 3.55.0. The master branch reads 3.56.0, which I take to be unreleased development [uncertain]. The 3.55.0 release date of 2026-12-07 comes from a search summary of the release log, which I could not open [uncertain].",
+    "Enabling: the source build flag is --enable-fts5, off by default unless --all is given. It adds -DSQLITE_ENABLE_FTS5 and needs the math library's log().",
+    "Bundled builds that define SQLITE_ENABLE_FTS5: Node's deps/sqlite/sqlite.gyp (main and v24.x branches) and CPython's Windows PCbuild/sqlite3.vcxproj (3.14 branch). Python on Linux or macOS uses whatever SQLite it was built against, so FTS5 there must be probed at runtime [uncertain].",
+    "Bundled versions: Node main's sqlite3.h says 3.55.0; Node v24.x says 3.54.1. I did not check which versions tagged Node releases ship.",
+    "Table options accepted by the parser: prefix (lengths 1-999, at most 31 indexes), tokenize, content, content_rowid, columnsize (0|1, default 1), detail (none|columns|full, default full), contentless_delete (default 0, contentless only, incompatible with columnsize=0), contentless_unindexed, locale, tokendata.",
+    "Runtime config defaults: pgsz 4050 (32 to 65536), automerge 4, usermerge 4, crisismerge 16, hashsize 1048576, secure-delete 0, deletemerge 10. Setting secure-delete moves the on-disk format version from 4 to 5, and it may not be used with contentless_delete=1.",
+    "unicode61 is the base tokenizer (porter wraps it by default). Its default categories are 'L* N* Co' with remove_diacritics=1, and it accepts tokenchars and separators. Underscore is not in those categories, so by default snake_case names split. Nothing in the options splits camelCase.",
+    "trigram: case-insensitive by default, and strings under 3 characters produce no tokens. The index serves LIKE when case_sensitive=0 and GLOB when case_sensitive=1; with remove_diacritics=1 or 2 it serves neither. A test states that LIKE patterns shorter than 3 characters are not pushed down but still return correct rows.",
+    "Query syntax: barewords may contain only ASCII letters, digits, underscore, the substitute character 0x1A and non-ASCII characters. Strings are double-quoted, with \"\" as the escape. AND, OR, NOT and NEAR are case-sensitive, NEAR defaults to distance 10, a trailing * means prefix, and ^ means start of column. With detail other than full, phrase and NEAR queries fail; with detail=none, column filters fail too.",
+    "Ranking: the default rank function is bm25 with k1=1.2 and b=0.75. It returns the score multiplied by -1, so the best match sorts first ascending. IDF at or below 0 is floored to 1e-6, so terms found in half or more of the rows barely count. Per-column weights are optional arguments, default 1.0.",
+    "highlight() takes 3 arguments after the table name (column, open, close). snippet() takes 5 (column, open, close, ellipsis, max tokens), with max tokens capped at 64.",
+    "External content tables are not synced automatically. The test suite uses AFTER INSERT, DELETE and UPDATE triggers with the 'delete' command. A stale index still returns deleted rows, and reading them fails with 'missing row ... from content table' (SQLITE_CORRUPT_VTAB).",
+    "'delete' on an external content table trusts the old values the caller supplies. It is rejected on contentless_delete=1 tables. 'rebuild' is rejected on contentless tables. 'integrity-check' compares against external content only when a non-zero argument is given.",
+    "contentless_delete=1 allows DELETE; an UPDATE must supply all indexed columns, not a subset. A plain contentless table rejects DELETE and any UPDATE of indexed columns.",
+    "Storage: each index is a set of segment b-trees with fixed-size leaf pages, merged incrementally, with up to 2000 segments. Tokens are truncated at 32768 bytes. Porter does not stem tokens shorter than 3 or longer than 64 bytes.",
+    "Complexity (my estimate from that structure, not documented): build about O(T log T) for T tokens; updating one file costs about O(t log T) amortised for its t tokens, plus merge work; a term query is about O(S log P + M) for S segments, P pages and M matching postings, plus sorting M for rank order [uncertain].",
+    "CVE-2026-11822: an out-of-bounds read before 3.53.2, triggered by a crafted database with a malformed FTS5 leaf page during MATCH.",
+    "CVE-2026-159452 (fts5PoslistFilterCallback) and CVE-2026-159458 (sqlite3Fts5HashWrite) are heap overflows affecting versions before 3.55.0. Both records were published 2026-12-24.",
+    "CVE-2026-154739 (crafted NEAR query), CVE-2026-154740 (crafted index plus prefix MATCH) and CVE-2026-154741 (use-after-free in fts5ApiCallback) are listed as affecting versions through 3.55.0 inclusive. The records link fix commits; I found no 3.55.1 tag (the fetch returned 404)."
+  ],
+  "recommendations": [
+    "Treat the index as a disposable cache built by Harnessify from the current checkout. Never open an index file that arrives with a repository, since two of the CVEs need a crafted database or index. Keep it outside the repository, or verify that Harnessify created it.",
+    "Require SQLite 3.55.0 or later for FTS5, or a vendor build with the fixes backported. Read the runtime version at start and state what happens below the floor. Track the next release for CVE-2026-154739, -154740 and -154741.",
+    "Probe FTS5 at start by creating a temporary fts5 table. If that fails, fall back to a plain scan with a clear message instead of failing the lookup.",
+    "Never pass agent text straight to MATCH. Split it into terms, wrap each in double quotes with internal quotes doubled, and add operators only from code. Do not expose NEAR or raw FTS5 syntax. Bind the string as a SQL parameter.",
+    "For identifier search, use unicode61 with tokenchars '_' and add camelCase and snake_case parts into a second column at indexing time. Add a separate trigram table only if a measured case needs substring search, and handle terms under 3 characters with an exact scan.",
+    "Keep detail=full unless index size is measured to be a problem, because the smaller modes break phrase queries, including multi-trigram substring MATCH (inferred from the parser rules).",
+    "For freshness, key rows by file and chunk with a content hash, and re-index changed files with delete plus insert in one transaction. Either a normal table that stores its own text or contentless_delete=1 avoids the external-content desync hazard. Before returning a line range, re-read the file and compare the hash.",
+    "If snippet() or highlight() output is wanted, store the text in a normal content table. The simpler option is to use FTS5 only to find file and line ranges and read the returned text from disk, which also avoids highlight() (affected by CVE-2026-154741).",
+    "Index only files that pass the ignore and secret filters, so ignored secrets never enter the database. If secrets could be indexed and later removed, delete and rebuild the whole file, because an ordinary delete may leave data on disk [uncertain].",
+    "Keep the default pgsz. Add a deterministic tie-break, such as ORDER BY rank, path, start_line, so identical queries give identical output.",
+    "Before the spec is final, have someone with access read https://sqlite.org/fts5.html and confirm the behaviour taken from source here, and record the licence as public domain for SQLite after checking its copyright page [uncertain]."
+  ],
+  "as_of": "2026-12-24 (SQLite 3.55.0 source tag; CVE records as published through that date)",
+  "sources": [
+    {
+      "title": "SQLite VERSION file at tag version-3.55.0 (official GitHub mirror)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/VERSION",
+      "type": "repo",
+      "quote": "3.55.0"
+    },
+    {
+      "title": "SQLite VERSION file, master branch",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/VERSION",
+      "type": "repo",
+      "quote": "3.56.0"
+    },
+    {
+      "title": "FTS5 configure flags, autosetup/sqlite-config.tcl (3.55.0)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/autosetup/sqlite-config.tcl",
+      "type": "repo",
+      "quote": "Enable the FTS5 extension"
+    },
+    {
+      "title": "FTS5 option and config parsing, fts5_config.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_config.c",
+      "type": "repo",
+      "quote": "contentless_delete=1 requires a contentless table"
+    },
+    {
+      "title": "FTS5 tokenizers, fts5_tokenize.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_tokenize.c",
+      "type": "repo",
+      "quote": "const char *zCat = \"L* N* Co\";"
+    },
+    {
+      "title": "FTS5 trigram LIKE/GLOB pattern support, fts5_tokenize.c (3.55.0)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/ext/fts5/fts5_tokenize.c",
+      "type": "repo",
+      "quote": "\"trigram\" tokenizer, case_sensitive=0 (the default) - FTS5_PATTERN_LIKE"
+    },
+    {
+      "title": "FTS5 query parser, fts5_expr.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_expr.c",
+      "type": "repo",
+      "quote": "fts5: %s queries are not supported (detail!=full)"
+    },
+    {
+      "title": "FTS5 bareword rules, fts5_buffer.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_buffer.c",
+      "type": "repo",
+      "quote": "return (t & 0x80) || aBareword[(int)t];"
+    },
+    {
+      "title": "FTS5 auxiliary functions, fts5_aux.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_aux.c",
+      "type": "repo",
+      "quote": "sqlite3_result_double(pCtx, -1.0 * score);"
+    },
+    {
+      "title": "FTS5 virtual table methods and special commands, fts5_main.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_main.c",
+      "type": "repo",
+      "quote": "'delete' may not be used with a contentless_delete=1 table"
+    },
+    {
+      "title": "FTS5 storage layer, fts5_storage.c (3.55.0)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/ext/fts5/fts5_storage.c",
+      "type": "repo",
+      "quote": "pVal = apVal[iCol-1];"
+    },
+    {
+      "title": "FTS5 internal limits and defaults, fts5Int.h (3.55.0)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/ext/fts5/fts5Int.h",
+      "type": "repo",
+      "quote": "#define FTS5_DEFAULT_RANK     \"bm25\""
+    },
+    {
+      "title": "FTS5 index format overview, fts5_index.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_index.c",
+      "type": "repo",
+      "quote": "all segment b-tree leaf data is stored in fixed size page records"
+    },
+    {
+      "title": "FTS5 external content tests, fts5content.test (3.55.0)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/ext/fts5/test/fts5content.test",
+      "type": "repo",
+      "quote": "fts5: missing row 2 from content table 'main'.'t1'"
+    },
+    {
+      "title": "FTS5 trigram tests, fts5trigram.test (3.55.0)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/ext/fts5/test/fts5trigram.test",
+      "type": "repo",
+      "quote": "Short patterns (fewer than 3 trigram characters) are not pushed down but must still return the right rows."
+    },
+    {
+      "title": "Node.js SQLite documentation (node:sqlite), doc/api/sqlite.md",
+      "url": "https://raw.githubusercontent.com/nodejs/node/main/doc/api/sqlite.md",
+      "type": "official-docs",
+      "quote": "Stability: 2 - Stable."
+    },
+    {
+      "title": "Python sqlite3 documentation source, Doc/library/sqlite3.rst",
+      "url": "https://raw.githubusercontent.com/python/cpython/main/Doc/library/sqlite3.rst",
+      "type": "official-docs",
+      "quote": "is not built with loadable extension support by default"
+    },
+    {
+      "title": "Node.js bundled SQLite build defines (main)",
+      "url": "https://raw.githubusercontent.com/nodejs/node/main/deps/sqlite/sqlite.gyp",
+      "type": "repo",
+      "quote": "SQLITE_ENABLE_FTS5"
+    },
+    {
+      "title": "Node.js bundled SQLite build defines (v24.x)",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v24.x/deps/sqlite/sqlite.gyp",
+      "type": "repo",
+      "quote": "SQLITE_ENABLE_FTS5"
+    },
+    {
+      "title": "Node.js bundled sqlite3.h (main)",
+      "url": "https://raw.githubusercontent.com/nodejs/node/main/deps/sqlite/sqlite3.h",
+      "type": "repo",
+      "quote": "3.55.0"
+    },
+    {
+      "title": "Node.js bundled sqlite3.h (v24.x)",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v24.x/deps/sqlite/sqlite3.h",
+      "type": "repo",
+      "quote": "3.54.1"
+    },
+    {
+      "title": "CPython Windows SQLite build (3.14)",
+      "url": "https://raw.githubusercontent.com/python/cpython/3.14/PCbuild/sqlite3.vcxproj",
+      "type": "repo",
+      "quote": "SQLITE_ENABLE_MATH_FUNCTIONS;SQLITE_ENABLE_FTS4;SQLITE_ENABLE_FTS5;SQLITE_ENABLE_RTREE;"
+    },
+    {
+      "title": "CVE-2026-11822 record (CVE Program)",
+      "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/11xxx/CVE-2026-11822.json",
+      "type": "other",
+      "quote": "SQLite before 3.53.2 contains an out-of-bounds read vulnerability in the FTS5 full-text search extension."
+    },
+    {
+      "title": "CVE-2026-159452 record",
+      "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/159xxx/CVE-2026-159452.json",
+      "type": "other",
+      "quote": "SQLite before 3.55.0 built with FTS5 contains a heap buffer overflow vulnerability in fts5PoslistFilterCallback()"
+    },
+    {
+      "title": "CVE-2026-159458 record",
+      "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/159xxx/CVE-2026-159458.json",
+      "type": "other",
+      "quote": "SQLite before 3.55.0 built with FTS5 contains a heap buffer overflow vulnerability in sqlite3Fts5HashWrite()"
+    },
+    {
+      "title": "CVE-2026-154739 record",
+      "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/154xxx/CVE-2026-154739.json",
+      "type": "other",
+      "quote": "SQLite through 3.55.0 built with FTS5 contains a heap buffer overflow vulnerability"
+    },
+    {
+      "title": "CVE-2026-154740 record",
+      "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/154xxx/CVE-2026-154740.json",
+      "type": "other",
+      "quote": "heap buffer overflow vulnerability in fts5MergePrefixLists()"
+    },
+    {
+      "title": "CVE-2026-154741 record",
+      "url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/154xxx/CVE-2026-154741.json",
+      "type": "other",
+      "quote": "SQLite through 3.55.0 built with FTS5 contains a use-after-free vulnerability in fts5ApiCallback()"
+    }
+  ],
+  "current_version": "SQLite 3.55.0 (FTS5 is versioned with SQLite); release date 2026-12-07 [uncertain]",
+  "api_surface": [
+    "CREATE VIRTUAL TABLE code_fts USING fts5(path UNINDEXED, start_line UNINDEXED, body, idents, tokenize=\"unicode61 tokenchars '_'\")",
+    "Optional substring table: CREATE VIRTUAL TABLE code_tri USING fts5(body, tokenize='trigram'), queried with MATCH or LIKE",
+    "Optional contentless form: fts5(..., content='', contentless_delete=1)",
+    "INSERT INTO code_fts(rowid, path, start_line, body, idents) VALUES (?,?,?,?,?)",
+    "DELETE FROM code_fts WHERE rowid = ? (normal or contentless_delete=1 tables)",
+    "SELECT rowid, path, start_line FROM code_fts WHERE code_fts MATCH ? ORDER BY rank, path, start_line LIMIT ?",
+    "bm25(code_fts, w_path, w_line, w_body, w_idents) for column weights",
+    "INSERT INTO code_fts(code_fts) VALUES('optimize') or ('integrity-check'); ('rebuild') for tables that are not contentless",
+    "Build and runtime: SQLITE_ENABLE_FTS5 (--enable-fts5), runtime SQLite version check, temporary-table probe",
+    "Host bindings: Python sqlite3 or Node node:sqlite (which one depends on the repository's language, not examined here)"
+  ],
+  "pitfalls": [
+    "The official FTS5 documentation was not opened; behaviour taken from source and tests may differ in emphasis from the documented contract.",
+    "Three FTS5 CVEs are listed as affecting 3.55.0, the newest release I found; two more affect everything before it.",
+    "Node v24.x bundles SQLite 3.54.1, below the 3.55.0 fix level for CVE-2026-159452 and -159458. Whether fixes were backported there was not checked [uncertain].",
+    "Default unicode61 splits on underscore, while query barewords allow it, so get_user is searched as a two-token phrase.",
+    "Text with dots, hyphens, parentheses or colons is a syntax error or changes meaning if passed unquoted to MATCH.",
+    "trigram MATCH finds nothing for terms under 3 characters. On a contentless table, a short LIKE has no stored text to scan [uncertain].",
+    "remove_diacritics=1 or 2 on trigram silently removes LIKE/GLOB index support.",
+    "detail=none or columns rejects phrase and NEAR queries.",
+    "External content tables drift unless every change is mirrored with the exact old values; drift returns ghost rows or corruption errors.",
+    "A plain integrity-check does not compare an external content table with its content.",
+    "bm25 gives almost no weight to terms present in half or more of the rows.",
+    "Enabling secure-delete changes the file format version to 5, which older SQLite builds may not read [uncertain].",
+    "The runtime SQLite can differ from the one Python was built against; check sqlite3.sqlite_version, not SQLITE_VERSION."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "current_version",
+    "pitfalls"
+  ]
+}

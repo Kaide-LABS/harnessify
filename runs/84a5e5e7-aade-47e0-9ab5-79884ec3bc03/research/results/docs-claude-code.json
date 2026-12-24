@@ -1,0 +1,194 @@
+{
+  "summary": "Claude Code is at 2.1.358 on the latest channel and 2.1.352 on stable (2026-12-24). On native macOS, Linux and WSL builds the Grep and Glob tools are absent by default, so searching and much file viewing go through Bash; a redirect that covers only Read, Grep or Glob would miss shell reading. The build can offer lookup as an MCP server (set `alwaysLoad`, or its schema is deferred behind tool search) or as a CLI, and can steer reading with PreToolUse/PostToolUse hooks on `Bash` and `Read`. The documented mechanisms show what is possible, not that an agent will choose the tool or that cost will fall, and both still need measuring.",
+  "key_findings": [
+    "VERSION: npm dist-tags on 2026-12-24 read stable 2.1.352, latest 2.1.358, next 2.1.358. The changelog lists 2.1.358 dated 2026-12-24. Docs describe stable as typically about a week old, skipping releases with major regressions.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "SEARCH TOOLS: since v2.1.117 (2026-04-22), native macOS and Linux builds replace Glob and Grep with embedded `bfs` and `ugrep` reached through Bash. The current docs include WSL. Windows and npm-installed builds were unchanged in that release. Naming Grep or Glob in `--tools` or `--allowedTools`, or removing Bash, brings them back.",
+    "HOOK INPUT: PreToolUse receives `tool_name` and `tool_input`. Bash gives `command`, `description`, `timeout`, `run_in_background`. Read gives an absolute `file_path`, `offset`, `limit`. Subagent calls also carry `agent_id` and `agent_type`, so tool hooks see them.",
+    "HOOK OUTPUT: PreToolUse `permissionDecision` is allow, deny, ask or defer (deny wins over the others). `permissionDecisionReason` on deny is shown to Claude. `updatedInput` replaces the whole input object. `additionalContext` adds text next to the result. PostToolUse `updatedToolOutput` replaces what Claude sees and must match the tool's shape (Bash: stdout, stderr, interrupted, isImage; MCP: string or content blocks). PostToolUse runs only after success.",
+    "HOOK LIMITS: `additionalContext` and plain stdout are capped at 10,000 characters. Over that, the text is saved to a file and Claude gets a path plus a 2,000-character preview. Command hooks default to a 600 s timeout. A failed or timed-out hook does not block unless `onFailure: \"block\"` is set.",
+    "MCP ADOPTION: tool search is on by default, so only tool names and server instructions load at session start. `\"alwaysLoad\": true` in the server entry, or `_meta[\"anthropic/alwaysLoad\"]` on a tool, loads the definition upfront. Server instructions and upfront tool descriptions are cut at 4,096 characters; descriptions loaded through tool search at 16,384.",
+    "OUTPUT LIMITS: a successful Bash result is inline up to about 30,000 characters, then saved to a file with a preview of up to 2,000. A failed one is cut to a head-and-tail excerpt of about 10,000. MCP results default to a 25,000-token maximum, and text over 50,000 characters is saved to a file unless the tool declares `anthropic/maxResultSizeChars`.",
+    "EDIT AFTER SHELL READ: viewing one file with `cat`, `nl`, `bat`, `head`, `tail`, `sed -n 'X,Yp'`, `grep` or `rg` (no pipes or redirects) satisfies read-before-edit. Newer models can also edit an unread file when the Read tool is available and reading would not prompt; Opus 4.6, Haiku 4.5 and older always need a read first.",
+    "PERMISSIONS IN -p: since v2.1.302, `claude -p` starts in Manual mode when nothing sets a mode, and a call needing approval is denied. A custom CLI or MCP tool therefore needs an allow entry.",
+    "SECRETS: Read deny rules apply best-effort to built-in file tools and to some recognized Bash commands (cat, head, tail, sed, tee, redirects). They do not stop `grep -r` over a directory or a script that opens files itself. Permission rules govern Claude's tool calls, not the code an MCP server runs, so the tool must enforce its own exclusions. The built-in Grep respects .gitignore.",
+    "SUBAGENTS: the built-in Explore subagent has Bash and MCP tools, runs on the parent's model (with a Fable exception), and starts without CLAUDE.md. A redirect written only in CLAUDE.md does not reach it. The docs also state CLAUDE.md is guidance, not enforcement.",
+    "BUILT-IN COMPETITOR: the LSP tool (definitions, references, symbols) stays inactive until a code intelligence plugin and its language server are installed; Python uses `pyright-lsp`. Anthropic's cost page says it reduces unnecessary file reads, with no figure on that page.",
+    "CACHE TTL: on an API key, usage credits or a cloud provider, the main conversation defaults to a 5-minute cache write, not 1 hour. `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` (v2.1.242+) selects 1 hour. With tool search off or `alwaysLoad` set, adding or removing tool definitions mid-session can invalidate the cache.",
+    "PRICES: the brief's $8 one-hour write, $0.20 read and $20 output match the current list prices of Claude Opus 5.6 and 5.5 (base input $4, 5-minute write $5). Sonnet 5.6 is $4 write, $0.10 read, $10 output.",
+    "COST FIELDS: `claude -p --output-format json` reports `total_cost_usd` and per-model usage. These are client-side estimates. `total_cost_usd` and `modelUsage` include subagents; `usage` does not. `usage.cache_creation` splits 1-hour and 5-minute writes."
+  ],
+  "recommendations": [
+    "State that the agent's reading tools are left in place and that redirection targets the shell. Match `Bash` and `Read` in PreToolUse; a `Read`-only matcher would not see whole-file printing through the shell.",
+    "Specify the hook behaviour as one of three testable modes: deny with a reason naming the lookup command, `updatedInput` rewrite, or PostToolUse `updatedToolOutput` that shortens a large print. Keep a documented escape so a second or ranged read always passes.",
+    "Treat shell-command parsing as best-effort. The docs call the hook `if` filter best-effort and Bash rules not a security boundary, so write no guarantee that all reading is intercepted. Measure the share actually intercepted.",
+    "If using MCP, set `alwaysLoad: true`, keep server instructions well under 4,096 characters, and price the added definition tokens into the arithmetic. If using a CLI, add one short instruction plus a hook; a plugin's `bin/` directory is added to the Bash tool's PATH.",
+    "Allow the tool explicitly in experiment runs, e.g. `--allowedTools \"mcp__<server>__*\"` or `\"Bash(<cli> *)\"`, and do not list Grep or Glob there unless the baseline does too.",
+    "For the experiment: pin one version (install by number, set `DISABLE_AUTOUPDATER=1`), set the cache TTL to 1h to match the brief's prices, use identical `--setting-sources`, `--strict-mcp-config` and `--mcp-config` handling in both arms, and record `modelUsage` plus `stream-json` tool calls to measure whether the tool was called.",
+    "Hold connected-app (claude.ai connector) loading equal in both arms. `--strict-mcp-config`, `disableClaudeAiConnectors: true` or `ENABLE_CLAUDEAI_MCP_SERVERS=false` can turn it off, and any saving from that must not be credited to the retrieval tool.",
+    "Do not use `--bare` for the hook arm, because hooks do not run there. Plan for `--bare` becoming the `-p` default by passing settings and MCP config explicitly and pinning the version.",
+    "Give the tool its own secret and ignored-file exclusions and a test for each, since Read deny rules do not cover its process.",
+    "Cap results well below 30,000 characters (Bash) or 50,000 characters (MCP) so a lookup never turns into a saved file that the agent then reads again.",
+    "Test Edit after a lookup on the target models. Lookup output is not among the documented reads that satisfy read-before-edit, so older models may read the file again [uncertain: inferred from the Edit rules, not tested].",
+    "Mark every Claude Code mechanism as documented but unproven for adoption and saving, and do not carry it over to the second, non-Claude harness without that harness's own documentation."
+  ],
+  "as_of": "2026-12-24 (Claude Code latest 2.1.358, stable 2.1.352)",
+  "current_version": "2.1.358 on the latest channel; 2.1.352 on the stable channel (npm dist-tags, 2026-12-24)",
+  "api_surface": [
+    "Hooks in `.claude/settings.json` under `hooks.PreToolUse` and `hooks.PostToolUse`, each with `matcher` (e.g. `Bash|Read`) and `{\"type\":\"command\",\"command\":...,\"timeout\":...,\"onFailure\":\"block\"|\"continue\"}`",
+    "PreToolUse output: `hookSpecificOutput.{hookEventName, permissionDecision, permissionDecisionReason, updatedInput, additionalContext}`; exit code 2 blocks with stderr as the reason",
+    "PostToolUse output: `hookSpecificOutput.{hookEventName, additionalContext, updatedToolOutput}`",
+    "SessionStart hook: `additionalContext` or plain stdout added before the first prompt; matchers startup, resume, clear, compact, fork",
+    "MCP registration: `claude mcp add --transport stdio <name> -- <command>`, or `.mcp.json` `mcpServers.<name>` with `alwaysLoad`; tool names are `mcp__<server>__<tool>`",
+    "MCP controls: `ENABLE_TOOL_SEARCH`, `MAX_MCP_OUTPUT_TOKENS`, `_meta[\"anthropic/alwaysLoad\"]`, `anthropic/maxResultSizeChars`, server instructions",
+    "CLI flags: `-p`, `--output-format json|stream-json` (with `--verbose`), `--model`, `--allowedTools`, `--disallowedTools`, `--tools`, `--mcp-config`, `--strict-mcp-config`, `--settings`, `--setting-sources`, `--append-system-prompt`, `--permission-mode`, `--max-turns`, `--max-budget-usd`",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Output and cache settings: `bashOutputMaxChars`, `BASH_MAX_OUTPUT_LENGTH`, `CLAUDE_CODE_PROMPT_CACHE_TTL`, `promptCacheTtl`, `DISABLE_AUTOUPDATER`",
+    "Result fields: `total_cost_usd`, `modelUsage`, `usage.cache_creation.ephemeral_1h_input_tokens` / `ephemeral_5m_input_tokens`, `cache_read_input_tokens`, `permission_denials`"
+  ],
+  "pitfalls": [
+    "v2.1.117 removed the default Glob and Grep tools on native macOS/Linux builds. Designs or hooks written for those tool names silently miss shell searches.",
+    "v2.1.63 renamed the Task tool to Agent. `Task(...)` still works as an alias, but the `system/init` tools list still says `Task`.",
+    "v2.0.25 (2025-10-21) removed the legacy SDK entrypoint; use `@anthropic-ai/claude-agent-sdk`.",
+    "v2.1.302+: `claude -p` defaults to Manual mode, so unlisted tool calls that need approval are denied.",
+    "`claude -p` without `--bare` runs a project's hooks and connects its `.mcp.json` servers with no trust prompt. `--bare` skips them, ignores hooks even via `--settings`, and is announced to become the `-p` default.",
+    "v2.1.347: Bash allow rules such as `Bash(rm *)` no longer cover commands run through `xargs`.",
+    "v2.1.354: managed PostToolUse hooks can no longer turn a failed tool call into a success, and the `sonnet` alias (Sonnet 5.6) errors if thinking is set to `disabled` or `between_tools` through `CLAUDE_CODE_EXTRA_BODY`.",
+    "The MCP description cut moved from 2,048 characters to 4,096 / 16,384 (v2.1.296), so behaviour differs across versions.",
+    "Code Mode (experimental, off by default) has Claude write JavaScript that calls the tools. Grep and Glob can then run without a Bash call, and Bash commands can arrive in compound forms such as `cd 'app' && ...`.",
+    "A newly launched model can need a newer version than the stable channel serves. A version upgrade also changes the system prompt or tools and starts a cold cache.",
+    "A Read, Grep or Glob deny rule is not a secret boundary, and `Grep(path)` or `Glob(path)` rules are never matched; use `Read(path)`.",
+    "`total_cost_usd` is computed from a price table bundled in the client and can drift from the bill. Per-step `output_tokens` in the stream is a placeholder."
+  ],
+  "sources": [
+    {
+      "title": "Claude Code docs: Overview",
+      "url": "https://code.claude.com/docs/en/overview",
+      "type": "official-docs",
+      "quote": "`claude-code` tracks the stable release channel, which is typically about a week behind and skips releases with major regressions."
+    },
+    {
+      "title": "Claude Code docs: Advanced setup",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "\"stable\": use a version that is typically about one week old, skipping releases with major regressions"
+    },
+    {
+      "title": "npm registry dist-tags for @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags",
+      "type": "other",
+      "quote": "{\"stable\":\"2.1.352\",\"latest\":\"2.1.358\",\"next\":\"2.1.358\"}"
+    },
+    {
+      "title": "Claude Code changelog (newest entries, read as a page summary)",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "2.1.358, released December 24, 2026 (summary wording, not verbatim)"
+    },
+    {
+      "title": "Docs search result: changelog entry 2.1.117",
+      "url": "https://code.claude.com/docs/.well-known/search?q=[redacted:a long base64-style key]",
+      "type": "official-docs",
+      "quote": "Native builds on macOS and Linux: the `Glob` and `Grep` tools are replaced by embedded `bfs` and `ugrep` available through the Bash tool"
+    },
+    {
+      "title": "Claude Code docs: Tools reference",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "Read only reads files, not directories. Claude lists directory contents with a shell command such as `ls`."
+    },
+    {
+      "title": "Docs search result: Glob tool behavior (tools reference)",
+      "url": "https://code.claude.com/docs/.well-known/search?q=Glob+tool+behavior+absent+by+default+find+grep+embedded+bfs+ugrep",
+      "type": "official-docs",
+      "quote": "On macOS, Linux, and WSL, Claude Code leaves Glob and Grep out of the default tool set, and Claude searches with `find` and `grep` through the Bash tool instead."
+    },
+    {
+      "title": "Docs search result: Read deny rule coverage and Edit tool behavior",
+      "url": "https://code.claude.com/docs/.well-known/search?q=Read+deny+rules+apply+to+Bash+cat+head+tail+sed",
+      "type": "official-docs",
+      "quote": "A subprocess that reads or writes files indirectly, like a Python or Node script that opens files itself"
+    },
+    {
+      "title": "Claude Code docs: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "`updatedInput` replaces the entire input object, so include unchanged fields too."
+    },
+    {
+      "title": "Claude Code docs: MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Tool search keeps MCP context usage low by deferring tool definitions until Claude needs them."
+    },
+    {
+      "title": "Docs search result: MCP output limits and Bash output limits",
+      "url": "https://code.claude.com/docs/.well-known/search?q=Bash+tool+timeout+and+output+limits+characters+saved+to+file+BASH_MAX_OUTPUT_LENGTH",
+      "type": "official-docs",
+      "quote": "Inline up to roughly 30,000 characters by default."
+    },
+    {
+      "title": "Claude Code docs: Run programmatically (headless)",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "`--bare` is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for `-p` in a future release."
+    },
+    {
+      "title": "Claude Code docs: CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Skip the MCP servers configured in places such as `.mcp.json`, `~/.claude.json`, or a plugin, and load the ones you pass with `--mcp-config`."
+    },
+    {
+      "title": "Claude Code docs: Prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "If you sign in with an API key or use a cloud provider, set `promptCacheTtl` to `1h` to give the main conversation a one-hour cache."
+    },
+    {
+      "title": "Claude Code docs: Manage costs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Code intelligence plugins give Claude precise symbol navigation instead of text-based search, reducing unnecessary file reads"
+    },
+    {
+      "title": "Claude Agent SDK docs: Track cost and usage",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Docs search result: built-in subagents",
+      "url": "https://code.claude.com/docs/.well-known/search?q=Explore+and+Plan+built-in+subagents+skip+CLAUDE.md+tools+model",
+      "type": "official-docs",
+      "quote": "Explore and Plan start without your CLAUDE.md files and the git status snapshot"
+    },
+    {
+      "title": "Claude Code docs: Code Mode",
+      "url": "https://code.claude.com/docs/en/code-mode",
+      "type": "official-docs",
+      "quote": "Code Mode is experimental and off by default."
+    },
+    {
+      "title": "Docs search result: code intelligence and LSP tool",
+      "url": "https://code.claude.com/docs/.well-known/search?q=code+intelligence+plugins+LSP+tool+languages+supported+inactive+until+plugin+installed",
+      "type": "official-docs",
+      "quote": "Claude Code keeps the tool inactive until you install a code intelligence plugin for your language."
+    },
+    {
+      "title": "Docs search result: connector loading and settings sources",
+      "url": "https://code.claude.com/docs/.well-known/search?q=--strict-mcp-config+--tools+--disallowedTools+--setting-sources+CLI+flags",
+      "type": "official-docs",
+      "quote": "Set `strictMcpConfig: true`, `disableClaudeAiConnectors: true` in settings, or `ENABLE_CLAUDEAI_MCP_SERVERS=false`"
+    },
+    {
+      "title": "Claude Platform docs: Pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok | $20 / MTok"
+    }
+  ],
+  "uncertain": [
+    "recommendations"
+  ]
+}

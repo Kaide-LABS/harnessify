@@ -1,0 +1,183 @@
+{
+  "summary": "Universal Ctags 6.2.1 can serve as a plain-code symbol indexer for the build. Install it as a system package and run it as a subprocess with `--options=NONE` and JSON output, over an explicit file list. It reliably gives names, kinds, scopes and start lines. It is weaker at returning whole definitions: in the v6.2.1 source I found no end-line recording for TypeScript or JavaScript, and Python end lines need testing. docs.ctags.io was refused by the proxy, so I read the official man-page sources in the project repository and Ubuntu's packaged man pages.",
+  "key_findings": [
+    "The stable version is 6.2.1. The Homebrew formula's stable URL is universal-ctags-6.2.1.tar.gz and Ubuntu 26.04 ships 6.2.1-1. The GitHub releases page returned 403, so I could not read it.",
+    "6.2.1 is reported as a bug-fix release dated 25 October 2025 (search result only) [uncertain].",
+    "The licence text in COPYING is GPL version 2. The Homebrew formula declares it GPL-2.0-or-later.",
+    "JSON output is JSON Lines, one tag per line, written to stdout by default. It exists only if the binary was built with libjansson. `_type` distinguishes `tag` from `ptag`.",
+    "The JSON format version is 1.0, reported by the JSON_OUTPUT_VERSION pseudo-tag. The man page warns that the format can change.",
+    "`--options=NONE` disables preloaded option files only when it is the first option on the command line.",
+    "Without it, ctags preloads *.ctags files from the user's config and home directories and from `.ctags.d/` and `ctags.d/` in the current directory. An indexed repository can therefore change how it is indexed.",
+    "`-L -` reads the list of files to tag from stdin.",
+    "`--fields` letters: n = line, e = end line, S = signature, s = scope (on by default), P = pattern. `+` adds a field and `-` removes it.",
+    "In JSON output, `kind` uses long names, and scope is split into `scope` and `scopeKind`.",
+    "Symbolic links are followed by default. `--links=no` turns this off.",
+    "Files with no name mapping and no guessed parser are silently ignored.",
+    "Python parser kinds at v6.2.1: class, function, member, variable, namespace, module and unknown are on. parameter and local are off.",
+    "Python imports are reference tags or `unknown` kinds. Seeing imported modules needs `--extras=+r`.",
+    "Source reading of parsers/python.c at v6.2.1: end lines are set only when an indent token closes a scope. A file with no final newline may leave its last open definitions without `end` (inferred, not run) [uncertain].",
+    "Source reading of parsers/typescript.c at v6.2.1 and master: no call that sets an end line. TypeScript tags should therefore be expected to lack `end` (inferred, not run) [uncertain].",
+    "Source reading of parsers/jscript.c at v6.2.1: only the start line is set, and I found no end-line call, so JavaScript tags may lack `end` (tool-summarised reading of a large file, not run) [uncertain].",
+    "The unreleased changes after 6.2.0 (news/HEAD.rst) include new `--stack-limit` and `--describe-language` options, regex `--map-<LANG>`, and new GoMod, Odin and Prolog parsers. Do not rely on these with 6.2.1."
+  ],
+  "recommendations": [
+    "Use ctags only as the symbol extractor behind the build's own index and query commands. It is an indexer, not a ranked or plain-language search.",
+    "Invoke it with an argument array and no shell: `ctags --options=NONE --output-format=json --fields=+neS-P --links=no --sort=no -L -`. This exact line is assembled from the man pages and has not been run [uncertain].",
+    "At startup, check that `ctags --version` identifies Universal Ctags and `ctags --list-features` lists `json`. If either fails, return a fixed error text and do not fall back to another ctags.",
+    "Build the file list yourself, for example from git's tracked and non-ignored files, and do not use `-R`. Apply the secrets deny-list before names reach ctags.",
+    "Drop the `pattern` field (`-P`), which is for searching source text and can carry whole source lines, including secrets. Treat `signature` as possibly holding secret default values too, and test both.",
+    "Treat `end` as optional. Define the output and the fallback (for example, up to the next sibling symbol, capped) for a tag without it, and label the range as approximate.",
+    "Before relying on ranges for Python, compare ctags `line`/`end` with a parser-based ground truth on the target repository. Include decorators, the last definition in a file, a missing final newline and trailing blank lines. Python's standard `ast` module is a likely ground truth and a Python-only alternative [uncertain].",
+    "Set a numeric pass mark for that range test before building on it.",
+    "Do not promise whole-definition retrieval for TypeScript or JavaScript from ctags until a test file shows `end` being emitted. Otherwise list them as start-line only, or choose another parser for them.",
+    "For freshness, store a content hash per file and re-run ctags only on changed files, replacing that file's records. Re-verify the hash before returning lines.",
+    "Pin and record the ctags version with the index, and rebuild the index when it changes.",
+    "Run it as an external program and do not copy its GPL source into the repository. This is an engineering judgement, not legal advice.",
+    "Do not depend on options starting with `--_`, such as interactive mode. The man page calls underscore options experimental or for debugging."
+  ],
+  "as_of": "2026-12-24; Universal Ctags 6.2.1 (man-page sources at tag v6.2.1; Ubuntu 26.04 package 6.2.1-1; news files from master)",
+  "current_version": "6.2.1",
+  "api_surface": [
+    "Install on Debian/Ubuntu: package `universal-ctags` (Ubuntu 26.04 ships 6.2.1-1).",
+    "Install on macOS: `brew install universal-ctags` (runtime dependencies jansson, libyaml, pcre2).",
+    "Install from source: `./autogen.sh && ./configure [--prefix=DIR] && make && make install` (GNU make).",
+    "`--options=NONE`: must be the first argument; disables option-file preloading.",
+    "`--output-format=json`: JSON Lines on stdout; requires libjansson.",
+    "`-L -`: read input file names from stdin, one per line.",
+    "`--fields=+neS-P`: add line, end and signature; remove pattern.",
+    "JSON tag keys to read: `_type`, `name`, `path`, `line`, `end` (optional), `kind`, `scope`, `scopeKind`, `signature` (optional).",
+    "`--extras=+r`: reference tags such as imports. `--extras=+p`: pseudo-tags when writing to stdout.",
+    "`--sort=no`, `--links=no`, `--exclude=PATTERN` or `--exclude=@FILE`.",
+    "`--languages=LIST`, `--kinds-<LANG>=+x-y`, `--map-<LANG>`.",
+    "Checks: `ctags --version`, `ctags --list-features`, `ctags --list-languages`, `ctags --list-kinds-full`, `ctags --output-format=json --list-fields`."
+  ],
+  "pitfalls": [
+    "Repository-local `.ctags.d/*.ctags` and `ctags.d/*.ctags` are loaded automatically unless `--options=NONE` comes first. The man page gives no security warning about this.",
+    "A `ctags` on PATH may be Exuberant or another implementation. Universal Ctags also differs from Exuberant: it does not read ~/.ctags or the CTAGS environment variable, and options must come before file names.",
+    "A build without libjansson has no JSON output.",
+    "The man-page sections I read do not mention .gitignore, so do not assume `-R` or `--exclude` defaults keep ignored or secret files out [uncertain].",
+    "Symlinks are followed by default and could lead the indexer outside the repository.",
+    "Unsupported file types produce no tags and no error. The tool must report the language as not covered rather than 'symbol not found'.",
+    "`end` is missing for some languages and cases: TypeScript, probably JavaScript, and possibly Python files without a final newline [uncertain].",
+    "CVE-2026-2641 is reported as a local denial of service (unbounded recursion in the V language parser) affecting versions up to 6.2.1, with no fix listed (search results only). Restrict `--languages` to the covered set and put a timeout on the subprocess [uncertain].",
+    "6.2.0 changes: readtags `-Q` no longer filters pseudo-tags. The JavaScript parser stopped extracting local constants and variables inside arrow functions, so symbol sets differ between versions.",
+    "Unreleased after 6.2.0: broken-symlink messages move from WARNING to NOTICE level (suppress with `--quiet`), and pegof builds need `--with-pegof=PATH`.",
+    "Older distributions package 5.9-era builds (for example Ubuntu 22.04), whose parser output may differ [uncertain].",
+    "The JSON format is documented as subject to change, so check JSON_OUTPUT_VERSION or pin the binary version."
+  ],
+  "sources": [
+    {
+      "title": "ctags(1) man page source, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/man/ctags.1.rst.in",
+      "type": "official-docs",
+      "quote": "if --options=NONE is specified as the first option on the command line, preloading is disabled"
+    },
+    {
+      "title": "ctags-json-output(5) source, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/man/ctags-json-output.5.rst.in",
+      "type": "official-docs",
+      "quote": "ctags --extras=+p --output-format=json --fields=-s input.py"
+    },
+    {
+      "title": "ctags-universal-json-output(5), Ubuntu resolute (6.2.1-1)",
+      "url": "https://manpages.ubuntu.com/manpages/resolute/en/man5/ctags-universal-json-output.5.html",
+      "type": "official-docs",
+      "quote": "The output format can be changed in the future."
+    },
+    {
+      "title": "ctags-universal(1), Ubuntu resolute (6.2.1-1)",
+      "url": "https://manpages.ubuntu.com/manpages/resolute/en/man1/ctags-universal.1.html",
+      "type": "official-docs",
+      "quote": "may be preceded by either '+' to add it to the default set, or '-' to exclude it."
+    },
+    {
+      "title": "ctags-incompatibilities(7) source, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/man/ctags-incompatibilities.7.rst.in",
+      "type": "official-docs",
+      "quote": "Universal Ctags doesn't load ~/.ctags at starting up time."
+    },
+    {
+      "title": "ctags-client-tools(7) source, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/man/ctags-client-tools.7.rst.in",
+      "type": "official-docs",
+      "quote": "Some of pseudo-tags newly introduced in Universal Ctags project are disabled by default."
+    },
+    {
+      "title": "ctags-lang-python(7) source, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/man/ctags-lang-python.7.rst.in",
+      "type": "official-docs",
+      "quote": "PythonEntryPoints parser emits tag entries having this role."
+    },
+    {
+      "title": "ctags-lang-python(7), Ubuntu resolute (6.2.1-1)",
+      "url": "https://manpages.ubuntu.com/manpages/resolute/en/man7/ctags-universal-lang-python.7.html",
+      "type": "official-docs",
+      "quote": "Package: universal-ctags 6.2.1-1; reference tags for imports require --extras=+r (paraphrase)"
+    },
+    {
+      "title": "Universal Ctags README",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/master/README.md",
+      "type": "repo",
+      "quote": "GNU make is assumed as the `make` command."
+    },
+    {
+      "title": "COPYING, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/COPYING",
+      "type": "repo",
+      "quote": "Version 2, June 1991"
+    },
+    {
+      "title": "Homebrew formula universal-ctags.rb",
+      "url": "https://raw.githubusercontent.com/Homebrew/homebrew-core/HEAD/Formula/u/universal-ctags.rb",
+      "type": "repo",
+      "quote": "license \"GPL-2.0-or-later\""
+    },
+    {
+      "title": "News index",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/master/docs/news.rst",
+      "type": "official-docs",
+      "quote": "version 6.2.0 <news/6-2-0.rst>"
+    },
+    {
+      "title": "Changes in 6.2.0",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/master/docs/news/6-2-0.rst",
+      "type": "official-docs",
+      "quote": "JavaScript: don't extract local constants and variables defined in arrow functions"
+    },
+    {
+      "title": "Unreleased changes (HEAD)",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/master/docs/news/HEAD.rst",
+      "type": "official-docs",
+      "quote": "Messages for broken symlinks are now emitted at NOTICE level instead of WARNING."
+    },
+    {
+      "title": "parsers/python.c, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/parsers/python.c",
+      "type": "repo",
+      "quote": "setTagEndLineToCorkEntry (lv->corkIndex, token->lineNumber);"
+    },
+    {
+      "title": "parsers/typescript.c, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/parsers/typescript.c",
+      "type": "repo",
+      "quote": "updateTagLine (&e, token->lineNumber, token->filePosition);"
+    },
+    {
+      "title": "parsers/typescript.c, master",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/master/parsers/typescript.c",
+      "type": "repo",
+      "quote": "No setTagEndLine or endLine call found; emitTag uses updateTagLine (paraphrase)"
+    },
+    {
+      "title": "parsers/jscript.c, v6.2.1",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/v6.2.1/parsers/jscript.c",
+      "type": "repo",
+      "quote": "updateTagLine (&e, token->lineNumber, token->filePosition);"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,190 @@
+{
+  "summary": "Serena's current stable release is 2.1.0 (PyPI, 2026-10-19). It is installed with `uv tool install -p 3.13 serena-agent` and `serena init`, then registered as an MCP server in each client, with optional hooks that block repeated grep or read calls to push the agent back to its symbol tools. For this plan it is best treated as prior art and a comparison point, not as code to reuse: 2.x is GPL-3.0-or-later, it depends on language servers, and v2 adds a Python-executing REPL interface. The docs site was blocked here, so I read the documentation source files and code in the official repository (main branch, which may be ahead of 2.1.0).",
+  "key_findings": [
+    "Version: serena-agent 2.1.0 was uploaded 2026-10-19 and requires Python >=3.11,<3.15. 2.0.0 was released 2026-10-13 and 1.7.0 on 2026-08-09. PyPI showed nothing newer on 2026-12-24.",
+    "Licence: from 2.0 the application is GPL-3.0-or-later and SolidLSP (src/solidlsp) is MIT. Releases through 1.7.0 remain MIT (tag `mit-final`). The combined serena-agent 2.x package is GPL as a whole.",
+    "Install: `uv tool install -p 3.13 serena-agent`, then `serena init` (add `-b JetBrains` for the paid JetBrains backend). The project advises against installing from MCP or plugin marketplaces because their commands are outdated.",
+    "Claude Code: `serena setup claude-code`, or `claude mcp add --scope user serena -- serena start-mcp-server --context claude-code --project-from-cwd`.",
+    "Codex (a non-Claude harness): an entry in ~/.codex/config.toml with command `serena`, args `start-mcp-server --project-from-cwd --context=codex`, and startup_timeout_sec 15. Hooks go in ~/.codex/hooks.json.",
+    "OpenCode: an `mcp` entry of type local in opencode.json running `serena start-mcp-server --context opencode --project-from-cwd`. These client steps are verified from Serena's documentation only, not from each harness's own documentation.",
+    "v2 has two agent interfaces. `tools` exposes one MCP tool per operation. `REPL` exposes a single tool that runs Python and can combine operations. The shipped global config template sets `agent_interface: REPL`; project config or `--agent-interface` can override it.",
+    "The claude-code context excludes six tools: create_text_file, read_file, execute_shell_command, find_file, list_dir and search_for_pattern. The codex context excludes create_text_file, read_file, execute_shell_command, replace_content, find_file and list_dir. In both, Serena's prompt steers the agent towards symbol tools.",
+    "Serena adds its own tools and leaves the harness's native read tools in place. Redirection comes from the context prompt and the optional hooks, which the docs call alpha.",
+    "`serena-hooks remind` denies a call after 3 grep calls, 3 source-file reads, or 4 mixed calls without a Serena symbolic call. Counters reset on time gaps (1000 s, or 2000 s for mixed), and after a deny the hook does nothing for 120 s.",
+    "The hook parses shell commands. cat, head, tail, sed, awk, less, more and bat count as reads; grep, rg, ag and ack count as searches; `sed -i` counts as an edit. A shell read counts towards the code-read limit only if an operand has a source-like extension. This matters because the measured sessions read through the shell.",
+    "Default limits: `default_max_tool_answer_chars: 150000` and `tool_timeout: 240` seconds.",
+    "The oversize reply is `The answer is too long (N characters). You can adjust your query or raise the max_answer_chars parameter.`, sometimes followed by a shortened result (locations, per-file counts or header).",
+    "Nothing found: find_declaration raises `No symbol declaration found at the location of the regex match.` with a location line. No explicit message is defined for find_symbol, find_referencing_symbols or find_implementations; the exact empty-result text is [uncertain].",
+    "Freshness, indexing cost and Big O: I found no statement of these in the pages read, so any complexity figure for Serena would be [uncertain].",
+    "Languages: the default backend uses language servers, and the README says over 40 languages are supported, including Python, TypeScript, Java, Go, Rust, C# and C/C++.",
+    "The evaluation introduction page I read reports call counts, payload sizes and agent verdicts, with no token or dollar saving figure."
+  ],
+  "recommendations": [
+    "In the comparison table, list Serena as existing prior art for symbol-level lookup. Label its expected cost saving a guess or untested, since I found no official cost measurement.",
+    "Do not copy or vendor Serena 2.x application code unless GPL-3.0-or-later is acceptable. State the split licence, and that MIT applies only to SolidLSP and to releases up to 1.7.0.",
+    "If the disproving experiment includes Serena as a comparator, pin serena-agent==2.1.0, set the agent interface explicitly (`--agent-interface`, and check that no project config overrides it), record whether hooks were on, and set SERENA_USAGE_REPORTING=false.",
+    "Borrow the hook lesson as a design input: a redirect must see shell-based reading (cat, sed, head), not only the harness's read tool. Cover scripts such as `python -c` and heredocs separately, since the documented program list does not include them.",
+    "Treat hook-based redirection as unproven for cost. A deny adds a turn, and after it the agent may simply read again. Measure finished-task cost with hooks on and off.",
+    "Do not copy the ignore-rule behaviour for secrets. Refuse ignored and secret files on explicit-path reads as well as in search, resolve symlinks before checking, and test both.",
+    "Define an exact not-found string for every command in the spec instead of relying on an empty collection.",
+    "For harnesses other than Claude Code, confirm each hook and MCP mechanism in that harness's official documentation before marking it verified."
+  ],
+  "as_of": "2026-12-24 (serena-agent 2.1.0, released 2026-10-19; docs and source read from the main branch)",
+  "sources": [
+    {
+      "title": "serena-agent on PyPI",
+      "url": "https://pypi.org/project/serena-agent/",
+      "type": "official-docs",
+      "quote": "uv tool install -p 3.13 serena-agent"
+    },
+    {
+      "title": "serena-agent PyPI JSON metadata",
+      "url": "https://pypi.org/pypi/serena-agent/json",
+      "type": "other",
+      "quote": "info.version 2.1.0; requires_python <3.15,>=3.11"
+    },
+    {
+      "title": "Serena README",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/README.md",
+      "type": "official-docs",
+      "quote": "uv tool install -p 3.13 serena-agent"
+    },
+    {
+      "title": "Serena CHANGELOG",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/CHANGELOG.md",
+      "type": "official-docs",
+      "quote": "configured `ignored_paths` now have the final say"
+    },
+    {
+      "title": "Connecting Your MCP Client (docs source)",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/02-usage/030_clients.md",
+      "type": "official-docs",
+      "quote": "serena start-mcp-server --context claude-code --project-from-cwd"
+    },
+    {
+      "title": "Configuration (docs source)",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/02-usage/050_configuration.md",
+      "type": "official-docs",
+      "quote": "a means of steering the agent, not a security mechanism"
+    },
+    {
+      "title": "Security (docs source)",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/02-usage/070_security.md",
+      "type": "official-docs",
+      "quote": "Untrusted projects are not sandboxed, restricted or otherwise contained."
+    },
+    {
+      "title": "Evaluation introduction (docs source)",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/04-evaluation/000_evaluation-intro.md",
+      "type": "official-docs",
+      "quote": "call counts, payload sizes, and prerequisite steps"
+    },
+    {
+      "title": "Serena LICENSE",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/LICENSE",
+      "type": "repo",
+      "quote": "Application GPL-3.0-or-later starting with v2; SolidLSP MIT"
+    },
+    {
+      "title": "Global config template",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/resources/serena_config.template.yml",
+      "type": "repo",
+      "quote": "agent_interface: REPL"
+    },
+    {
+      "title": "Project config template",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/resources/project.template.yml",
+      "type": "repo",
+      "quote": "whether to use project's .gitignore files to ignore files"
+    },
+    {
+      "title": "claude-code context",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/resources/config/contexts/claude-code.yml",
+      "type": "repo",
+      "quote": "CLI agent where file operations, basic edits, etc. are already covered; single project mode"
+    },
+    {
+      "title": "codex context",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/resources/config/contexts/codex.yml",
+      "type": "repo",
+      "quote": "avoid reading entire source code files unless it is strictly necessary"
+    },
+    {
+      "title": "hooks.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/hooks.py",
+      "type": "repo",
+      "quote": "Too many consecutive read calls of files without using symbolic tools."
+    },
+    {
+      "title": "symbol_tools.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/tools/symbol_tools.py",
+      "type": "repo",
+      "quote": "a JSON object containing symbols grouped by kind in a compact format."
+    },
+    {
+      "title": "lsp_api.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/repl/api/lsp_api.py",
+      "type": "repo",
+      "quote": "No symbol declaration found at the location of the regex match."
+    },
+    {
+      "title": "repl_tools.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/tools/repl_tools.py",
+      "type": "repo",
+      "quote": "apply(self, session: str, code: str) -> str"
+    },
+    {
+      "title": "file_tools.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/tools/file_tools.py",
+      "type": "repo",
+      "quote": "whether to skip ignored sub-paths (default: True)"
+    },
+    {
+      "title": "tools_base.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/tools/tools_base.py",
+      "type": "repo",
+      "quote": "Tool execution timed out after {timeout} seconds."
+    },
+    {
+      "title": "text_utils.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/util/text_utils.py",
+      "type": "repo",
+      "quote": "You can adjust your query or raise the max_answer_chars parameter."
+    }
+  ],
+  "current_version": "2.1.0 (serena-agent on PyPI, released 2026-10-19)",
+  "api_surface": [
+    "Install: `uv tool install -p 3.13 serena-agent`; `serena init`",
+    "Server: `serena start-mcp-server --context <claude-code|codex|opencode|ide|...> --project-from-cwd` or `--project <path>`; `--agent-interface` selects tools or REPL",
+    "Setup helpers: `serena setup claude-code`, `serena setup codex`",
+    "get_symbols_overview(relative_path, depth=-1, max_answer_chars=-1)",
+    "find_symbol(name_path_pattern, depth=0, relative_path='', include_body=False, include_info=False, include_kinds=[], exclude_kinds=[], substring_matching=False, max_matches=-1, max_answer_chars=-1)",
+    "find_referencing_symbols(name_path, relative_path, include_kinds=[], exclude_kinds=[], max_answer_chars=-1)",
+    "find_implementations(name_path, relative_path, include_info=False, include_kinds=[], exclude_kinds=[], max_answer_chars=-1)",
+    "find_declaration(relative_path, regex, containing_symbol_name_path=None, include_body=False, include_info=False); the regex needs exactly one capture group",
+    "REPL tool: apply(session: str, code: str); operations are reached through object `s`, documented with `s.info(...)`. The client-facing name `serena_repl` comes from the changelog and config template.",
+    "Hooks: `serena-hooks remind|auto-approve|activate|cleanup --client=claude-code` (PreToolUse for remind and auto-approve, SessionStart, SessionEnd); Codex uses `--client=codex` with PreToolUse on Bash for remind",
+    "Config: default_max_tool_answer_chars, tool_timeout, ignored_paths, ignore_all_files_in_gitignore, read_only, excluded_tools, included_optional_tools, fixed_tools, included_apis, excluded_apis, trusted_project_path_patterns, language_servers",
+    "Environment: SERENA_USAGE_REPORTING=false disables usage reporting"
+  ],
+  "pitfalls": [
+    "2.0.0 (2026-10-13): relicensed to GPL-3.0-or-later, added the REPL interface and explicit session IDs, stopped following symlinks in untrusted projects, and upgraded `mcp` from 1.28.1 to 2.2.0.",
+    "2.1.0 (2026-10-19): the `session_id` parameter was renamed to `session`.",
+    "1.7.0: project key `languages` was renamed to `language_servers` (migrated automatically).",
+    "1.5.0: the tool check_onboarding_performed was removed. 1.0.0: ReplaceRegexTool was replaced by ReplaceContentTool.",
+    "In the REPL interface, excluded_tools and similar settings do not apply; use included_apis and excluded_apis. The claude-code context file lists only excluded_tools, so how its exclusions carry into REPL mode is [uncertain].",
+    "REPL restrictions and read_only only steer the agent. The docs say submitted code can still run shell commands or modify files.",
+    "Ignore rules are not access control: since 1.7.0, read_file, create_text_file and replace_content no longer skip ignored paths. The pages read describe no secret detection or redaction.",
+    "A reported 2.0 regression (issue #2163) lets project-wide find_symbol return the contents of ignored symlink targets; seen only in a search result, fix status unknown [uncertain].",
+    "CVE-2026-49471 is listed by a third-party site as fixed in 1.5.2; I could not open the entry or an official advisory [uncertain].",
+    "Trusted projects still follow symlinks, and untrusted projects are not sandboxed. Repository contents can influence the model.",
+    "Line numbers in search output are 0-based, as are read_file's start_line and end_line; this can cause off-by-one errors against `sed -n` or `grep -n`.",
+    "The remind hook's thresholds are approximate: they depend on time gaps, and after a deny it is inactive for 120 s. For Claude Code only the shell tool is parsed as a shell, and reads of non-source files do not count towards the code-read limit.",
+    "Hooks are documented as alpha. Codex SessionEnd cleanup needs Codex 0.145.0 or newer."
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface",
+    "pitfalls"
+  ]
+}

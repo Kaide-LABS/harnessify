@@ -1,0 +1,286 @@
+{
+  "summary": "Tree-sitter (MIT, C11) can produce outlines with exact ranges from ordinary deterministic code. It returns usable trees for broken files, and incremental re-parsing only matters if a long-lived process keeps the old tree. For a Node tool, web-tree-sitter with vetted .wasm grammars avoids the peer-version conflicts among the native grammar packages, at a speed cost I could not reliably quantify. I found large vendor-reported token cuts per lookup, but no independent measurement showing that outline plus exact ranges lowers the billed cost of finished tasks at equal quality. The build should treat that saving as untested and prove it in the first experiment.",
+  "key_findings": [
+    "Mechanics: the runtime is pure C11 with no dependencies and is designed to return useful trees despite syntax errors. To re-parse, apply ts_tree_edit to the old tree, then parse with that tree so unchanged structure is shared. ts_tree_get_changed_ranges may return ranges slightly larger than the real change. Trees are cheap to copy, but one TSTree instance is not thread safe (master docs and api.h, read 2026-12-24).",
+    "Big O (estimate, not from an opened source) [uncertain]: first parse is about O(n) in file size for typical code, with worse GLR cases on ambiguous or broken input. Incremental re-parse follows Wagner-Graham, commonly stated as O(t + s log N) for t new tokens and s edit sites; the tree-sitter docs list that paper as underlying research, but I did not open it. A full outline query or walk is about O(n).",
+    "Queries are S-expression patterns with captures and field names. MISSING nodes are not matched by (ERROR) queries, so both must be checked. A query cursor given a match limit silently drops the earliest-starting match when the limit is exceeded; by default there is no limit.",
+    "The tags.scm convention captures @definition.kind, @reference.kind and @name per language. tree-sitter-python's tags.scm covers module-level constants, classes, functions and calls.",
+    "Exact-range trap (Python): decorators sit on a decorated_definition node that wraps function_definition or class_definition, and comments are grammar 'extras'. A range taken from the definition node therefore omits decorators and preceding comments.",
+    "ABI: the current library and web-tree-sitter 0.25+ accept parser ABI 13 to 15. Some prebuilt .wasm grammars use an older dynamic-linking format and must be rebuilt with a current CLI. There are no timeout functions in api.h; a parse is cancelled through progress_callback.",
+    "npm on 2026-12-24, all MIT: web-tree-sitter 0.27.3 (4.7 MB unpacked, no runtime dependencies); tree-sitter native binding 0.25.1 (4.5 MB, depends on node-addon-api and node-gyp-build); tree-sitter-cli 0.27.3. The core repository LICENSE is MIT, copyright 2018 Max Brunsfeld.",
+    "Grammars (version, MIT, unpacked size, native peer range): python 0.25.0, 7.5 MB, ^0.25.0; javascript 0.25.0, 6.5 MB, ^0.25.0; typescript 0.23.2, 38.8 MB, ^0.21.0; go 0.25.0, 3.8 MB, ^0.25.0; rust 0.24.0, 15.0 MB, ^0.22.1; java 0.23.5, 6.2 MB, ^0.21.1; c 0.24.1, 9.0 MB, ^0.22.4.",
+    "More grammars (same fields, all MIT): cpp 0.23.4, 42.4 MB, ^0.21.1; c-sharp 0.25.1, 69.4 MB, ^0.25.0; ruby 0.23.1, 30.8 MB, ^0.21.1; php 0.24.2, 29.8 MB, ^0.22.4; bash 0.25.1, 20.3 MB, ^0.25.0. Unpacked size is the whole npm package, not the per-language binary actually loaded. Per-grammar .wasm sizes were not verified [uncertain].",
+    "Prebuilt WASM bundles: @vscode/tree-sitter-wasm 0.3.1 (MIT per npm, 22.1 MB unpacked) lists Go, CSS, PHP, Bash, Java, Ruby, regex, Python, JavaScript and TypeScript grammars as build dependencies. tree-sitter-wasms 0.1.13 (Unlicense for the package, 51.8 MB) was built with tree-sitter-cli ^0.20.8, so its files may not load in current web-tree-sitter [uncertain].",
+    "Time and memory, one vendor benchmark on an arm64 MacBook Air: parsing and walking one 1.9 MB Go file took 0.31 s (treescan) or 0.75 s (go-tree-sitter) with about 107-108 MiB peak memory, roughly 60 bytes of process peak per source byte by my division. 10,000 generated Go files took 0.47 s or 0.93 s with about 10-11 MiB peak. No measurement for Node or WASM was opened.",
+    "WASM vs native: the web-tree-sitter README says .wasm under Node is 'considerably slower' than the Node bindings. A figure of 1.76x parse-only time on an Apple M4 with Node 24 appeared only in a search summary [uncertain].",
+    "Native binding risks: issue threads report tree-sitter 0.25.0 and 0.22.4 failing to compile on Node 24 because C++20 is not set (tree-sitter/node-tree-sitter#268) [uncertain]. node-tree-sitter master reads string input in 32,768-unit chunks by default; issue #199 reports parse failure at or above the buffer size, and I did not confirm whether a released version still does that [uncertain].",
+    "Grammar failure case: C and C++ macros (export or annotation macros) can turn declarations into ERROR nodes or silently lose a class and its members, per issue reports such as tree-sitter/tree-sitter-cpp#293 [uncertain].",
+    "Per-lookup savings (vendor): jCodeMunch reports 96.3% fewer tokens than grep-top-3 across 15 lookups on three repos. Its own A/B (one codebase, 50 iterations, Claude Sonnet 4.6) reports only 15-25% tool-layer savings after fixed overhead, success up from 72% to 80%, and cache creation down 10.5%. Its licence is free for non-commercial use only.",
+    "Quality trade-off: the Codebase-Memory README reports 10x lower token use and 2.1x fewer tool calls on 31 repos (MIT per README badge). The paper's abstract, seen only via search, gives answer quality of 83% against 92% for plain file exploration [uncertain]. It is a graph tool, not an outline reader.",
+    "Other claims: repomix --compress (tree-sitter signatures, MIT) states about 70% token reduction with no method and calls the feature experimental. tilth (MIT) outlines files over about 6,000 tokens, has retired its cost benchmark and makes no cost claim, and notes that smaller models sometimes use built-in Bash and Grep instead.",
+    "Shipping designs: Zed returns a symbol outline with line ranges for files over 16,384 bytes and the first 1 KB when no symbols exist. Its tool description has to say the outline is a successful response and not to retry without line numbers. Zed issues #60816 and #67081 report agents stuck after getting an outline, one falling back to the terminal [uncertain]. SWE-agent's viewer shows 100 lines per turn; Aider's tree-sitter repo map defaults to about 1k tokens with no published measurement.",
+    "Edit interaction (Claude Code docs): read-before-edit applies, a PARTIAL view read does not count, Claude Opus 4.6, Haiku 4.5 and older always require the read, and newer models may edit an unread file under stated conditions. The docs I read do not say whether an MCP outline or range tool satisfies the check [uncertain].",
+    "Token cuts are not bill cuts: arXiv 2607.12161 reports 38.4% fewer tool-output tokens but 6.8% higher billed cost, and edit success falling from 27/40 to 15/40 when compression altered edit anchors. It tested output compression, not outlines, and was seen only through search summaries (arXiv was blocked) [uncertain].",
+    "Related leads seen only as search summaries: SWE-Pruner (arXiv 2601.16746) says reads are about 76% of tokens in Mini-SWE-Agent; SWELSP (arXiv 2612.29124), an LSP symbol tool, claims 10-30% API cost reduction at maintained performance [uncertain]. None of these measured a tree-sitter outline on its own.",
+    "Break-even model, not a measurement: at $8 cache write, $0.20 cache read and $20 output per million tokens, one extra request at an assumed 60k context with 150 output tokens costs about $0.012 + $0.003 = $0.015. That equals cache-writing about 1,900 tokens. An outline-then-expand sequence that adds a request must avoid more than that plus the outline's own tokens; later re-reads of avoided text lower the threshold."
+  ],
+  "recommendations": [
+    "Use web-tree-sitter (WASM). Build or vendor pinned .wasm grammars with the matching CLI, load each only when first needed, and ship each grammar's MIT notice. Test that every shipped .wasm loads under the minimum supported Node version.",
+    "Measure before fixing limits: on the repository's own files, time grammar load, cold outline and peak memory, both native and WASM. A starting pass mark of p95 under 200 ms per cold call for files up to 5,000 lines is an estimate to be fixed before the run.",
+    "Do not build a daemon or incremental re-parsing in the first phase. Parse the file on each call and cache the outline by content hash. State build and update as O(n) per changed file and lookup as O(1) by hash plus O(k) in returned size.",
+    "Return only byte-exact slices of the current file with real line numbers, never re-rendered or elided code presented as source. Ranges must include decorators and adjacent comments, with a test that compares returned bytes to the file.",
+    "Set explicit fallbacks: whole file below a size threshold (compare about 4k and 6k tokens); line-window output for unsupported languages, files with no symbols or very long lines; and a visible warning on ranges that contain ERROR or MISSING nodes, so the outline is never presented as complete.",
+    "Let one call take several symbols, and consider returning the outline together with the bodies the agent asked for, so the tool does not add a round trip. Count extra requests in the experiment.",
+    "Given the evidence that agents in the measured sessions print whole files through the shell, do not assume a new outline tool will be called. Measure call rate and whole-file re-reads, and state in the tool's output that the outline is a successful answer.",
+    "In the first experiment, include an edit after an outline or range read in each harness, including a Claude model that requires read-before-edit. A forced re-read would cancel the saving.",
+    "Label per-lookup figures such as 96% or 70% as vendor per-lookup claims and keep them out of the target arithmetic. Judge success by billed cost per successfully finished task.",
+    "Start the language list with what the experiment repository needs (Python), then add JavaScript and TypeScript; leave C and C++ on the fallback until macro failures are tested.",
+    "Do not copy code from jCodeMunch (non-commercial licence) or the Serena application (GPL-3.0-or-later; only its SolidLSP part is MIT)."
+  ],
+  "as_of": "2026-12-24 (npm versions and master-branch docs as fetched on that date)",
+  "sources": [
+    {
+      "title": "Tree-sitter documentation: introduction (source file)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/index.md",
+      "type": "official-docs",
+      "quote": "Its runtime library is written in pure C11"
+    },
+    {
+      "title": "Tree-sitter documentation: advanced parsing",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/using-parsers/3-advanced-parsing.md",
+      "type": "official-docs",
+      "quote": "Individual `TSTree` instances are _not_ thread safe"
+    },
+    {
+      "title": "Tree-sitter C API header (api.h)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/lib/include/tree_sitter/api.h",
+      "type": "repo",
+      "quote": "the earliest-starting match will silently be dropped to make room for further matches"
+    },
+    {
+      "title": "Tree-sitter query syntax",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/using-parsers/queries/1-syntax.md",
+      "type": "official-docs",
+      "quote": "(MISSING identifier)"
+    },
+    {
+      "title": "Tree-sitter code navigation (tags)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/4-code-navigation.md",
+      "type": "official-docs",
+      "quote": "Our convention is to use a syntax capture following the `@role.kind` capture name format."
+    },
+    {
+      "title": "Tree-sitter LICENSE",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/LICENSE",
+      "type": "repo",
+      "quote": "Copyright (c) 2018 Max Brunsfeld"
+    },
+    {
+      "title": "web-tree-sitter README",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/lib/binding_web/README.md",
+      "type": "official-docs",
+      "quote": "executing `.wasm` files in Node.js is considerably slower than running Node.js bindings"
+    },
+    {
+      "title": "node-tree-sitter README",
+      "url": "https://raw.githubusercontent.com/tree-sitter/node-tree-sitter/master/README.md",
+      "type": "repo",
+      "quote": "This is much faster than the first parse."
+    },
+    {
+      "title": "node-tree-sitter src/parser.cc",
+      "url": "https://raw.githubusercontent.com/tree-sitter/node-tree-sitter/master/src/parser.cc",
+      "type": "repo",
+      "quote": "buffer.resize(static_cast<uint64_t>(32 * 1024));"
+    },
+    {
+      "title": "tree-sitter-python grammar.js",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/master/grammar.js",
+      "type": "repo",
+      "quote": "decorated_definition: $ => seq( repeat1($.decorator), field('definition', ..."
+    },
+    {
+      "title": "tree-sitter-python queries/tags.scm",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/master/queries/tags.scm",
+      "type": "repo",
+      "quote": "(class_definition name: (identifier) @name) @definition.class"
+    },
+    {
+      "title": "npm: web-tree-sitter latest",
+      "url": "https://registry.npmjs.org/web-tree-sitter/latest",
+      "type": "other",
+      "quote": "version 0.27.3, license MIT, unpackedSize 4710179"
+    },
+    {
+      "title": "npm: tree-sitter (native binding) latest",
+      "url": "https://registry.npmjs.org/tree-sitter/latest",
+      "type": "other",
+      "quote": "version 0.25.1, license MIT"
+    },
+    {
+      "title": "npm: tree-sitter-cli latest",
+      "url": "https://registry.npmjs.org/tree-sitter-cli/latest",
+      "type": "other",
+      "quote": "version 0.27.3, license MIT"
+    },
+    {
+      "title": "npm: tree-sitter-python latest",
+      "url": "https://registry.npmjs.org/tree-sitter-python/latest",
+      "type": "other",
+      "quote": "0.25.0, MIT, peer tree-sitter ^0.25.0"
+    },
+    {
+      "title": "npm: tree-sitter-javascript latest",
+      "url": "https://registry.npmjs.org/tree-sitter-javascript/latest",
+      "type": "other",
+      "quote": "0.25.0, MIT, peer tree-sitter ^0.25.0"
+    },
+    {
+      "title": "npm: tree-sitter-typescript latest",
+      "url": "https://registry.npmjs.org/tree-sitter-typescript/latest",
+      "type": "other",
+      "quote": "0.23.2, MIT, peer tree-sitter ^0.21.0"
+    },
+    {
+      "title": "npm: tree-sitter-go latest",
+      "url": "https://registry.npmjs.org/tree-sitter-go/latest",
+      "type": "other",
+      "quote": "0.25.0, MIT, peer tree-sitter ^0.25.0"
+    },
+    {
+      "title": "npm: tree-sitter-rust latest",
+      "url": "https://registry.npmjs.org/tree-sitter-rust/latest",
+      "type": "other",
+      "quote": "0.24.0, MIT, peer tree-sitter ^0.22.1"
+    },
+    {
+      "title": "npm: tree-sitter-java latest",
+      "url": "https://registry.npmjs.org/tree-sitter-java/latest",
+      "type": "other",
+      "quote": "0.23.5, MIT, peer tree-sitter ^0.21.1"
+    },
+    {
+      "title": "npm: tree-sitter-c latest",
+      "url": "https://registry.npmjs.org/tree-sitter-c/latest",
+      "type": "other",
+      "quote": "0.24.1, MIT, peer tree-sitter ^0.22.4"
+    },
+    {
+      "title": "npm: tree-sitter-cpp latest",
+      "url": "https://registry.npmjs.org/tree-sitter-cpp/latest",
+      "type": "other",
+      "quote": "0.23.4, MIT, peer tree-sitter ^0.21.1"
+    },
+    {
+      "title": "npm: tree-sitter-c-sharp latest",
+      "url": "https://registry.npmjs.org/tree-sitter-c-sharp/latest",
+      "type": "other",
+      "quote": "\"version\":\"0.25.1\", \"license\":\"MIT\", \"unpackedSize\":69409841"
+    },
+    {
+      "title": "npm: tree-sitter-ruby latest",
+      "url": "https://registry.npmjs.org/tree-sitter-ruby/latest",
+      "type": "other",
+      "quote": "0.23.1, MIT, peer tree-sitter ^0.21.1"
+    },
+    {
+      "title": "npm: tree-sitter-php latest",
+      "url": "https://registry.npmjs.org/tree-sitter-php/latest",
+      "type": "other",
+      "quote": "0.24.2, MIT, peer tree-sitter ^0.22.4"
+    },
+    {
+      "title": "npm: tree-sitter-bash latest",
+      "url": "https://registry.npmjs.org/tree-sitter-bash/latest",
+      "type": "other",
+      "quote": "0.25.1, MIT, peer tree-sitter ^0.25.0"
+    },
+    {
+      "title": "npm: @vscode/tree-sitter-wasm latest",
+      "url": "https://registry.npmjs.org/@vscode/tree-sitter-wasm/latest",
+      "type": "other",
+      "quote": "0.3.1, MIT, unpackedSize 22082102"
+    },
+    {
+      "title": "npm: tree-sitter-wasms latest",
+      "url": "https://registry.npmjs.org/tree-sitter-wasms/latest",
+      "type": "other",
+      "quote": "0.1.13, Unlicense, unpackedSize 51769841"
+    },
+    {
+      "title": "treescan README (parse time and memory benchmark)",
+      "url": "https://raw.githubusercontent.com/whaaaley/treescan/main/README.md",
+      "type": "repo",
+      "quote": "One 1.9 MB file | treescan | 0.31 s | 108.4 MiB"
+    },
+    {
+      "title": "jCodeMunch MCP README",
+      "url": "https://raw.githubusercontent.com/jgravelle/jcodemunch-mcp/main/README.md",
+      "type": "repo",
+      "quote": "Against a grep-and-read agent: 96.3% fewer tokens per lookup on average."
+    },
+    {
+      "title": "codebase-memory-mcp README",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/README.md",
+      "type": "repo",
+      "quote": "10× lower token use ... 2.1× fewer tool calls"
+    },
+    {
+      "title": "Repomix README",
+      "url": "https://raw.githubusercontent.com/yamadashy/repomix/main/README.md",
+      "type": "repo",
+      "quote": "Reduces token usage by ~70% while preserving semantic meaning."
+    },
+    {
+      "title": "tilth README",
+      "url": "https://raw.githubusercontent.com/jahala/tilth/main/README.md",
+      "type": "repo",
+      "quote": "tilth makes no cost claim"
+    },
+    {
+      "title": "Zed agent outline.rs",
+      "url": "https://raw.githubusercontent.com/zed-industries/zed/main/crates/agent/src/outline.rs",
+      "type": "repo",
+      "quote": "AUTO_OUTLINE_SIZE, which is 16,384 bytes"
+    },
+    {
+      "title": "Zed agent read_file_tool.rs",
+      "url": "https://raw.githubusercontent.com/zed-industries/zed/main/crates/agent/src/tools/read_file_tool.rs",
+      "type": "repo",
+      "quote": "This outline IS a successful response - use the line numbers to read specific sections with start_line/end_line."
+    },
+    {
+      "title": "Claude Code tools reference (Read and Edit behavior)",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "a read cut short with a [`PARTIAL view` notice](#large-files) doesn't count"
+    },
+    {
+      "title": "Claude Code: manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "reducing unnecessary file reads when exploring unfamiliar code"
+    },
+    {
+      "title": "Aider: building a repository map with tree-sitter (2023-10-22)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_posts/2023-10-22-repomap.md",
+      "type": "article",
+      "quote": "concise map of your whole git repository"
+    },
+    {
+      "title": "SWE-agent: agent-computer interface",
+      "url": "https://raw.githubusercontent.com/SWE-agent/SWE-agent/main/docs/background/aci.md",
+      "type": "official-docs",
+      "quote": "this file viewer works best when displaying just 100 lines in each turn"
+    },
+    {
+      "title": "Serena README",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/README.md",
+      "type": "repo",
+      "quote": "symbol overview (file outline)"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "summary": "I found no published result showing that a pull-style retrieval tool cuts finished-task cost by anything near the 35% reading share at equal quality. The closest controlled ablation I opened (a structural index on vs off) reports cost per task down about 3% (not significant), and cost per solved task down about 19% because more tasks were solved; one 30% saving comes from a setup that removed the local code. Pushing extra context in (repository context files, retrieved code) is reported to raise bills by 20-42% [uncertain], and large token-per-lookup claims do not carry over to dollars. Most arXiv and blog pages could not be opened, so paper figures marked [uncertain] come from search-tool summaries and are leads to verify, not citations.",
+  "key_findings": [
+    "SCALE (arithmetic on the brief's figure, model): reading is 35.0% of cost, so removing all reading text with no other change gives at best 0.65 of baseline. A 0.60 result needs savings outside reading, such as fewer turns. If retrieval still returns half the text, the saving is about 17.5%. I have not seen EVIDENCE.md, so I don't know whether the 35.0% includes later cache re-reads of the read text.",
+    "MEASURED, opened, closest ablation (SuperCoder eval repo; Claude Opus 4.7; 91 instances x 3 arms x 3 seeds; Go, Java, Python), index on vs off: resolve 50.4% vs 41.9% (paired delta +7.9 pp, p=0.003); mean cost per cell $1.15 vs $1.19 (about -3.4%, p=0.73); cost per solved $2.30 vs $2.84 (about -19%); turns 28.3 vs 36.2; tokens 10.1k vs 11.1k as printed. Percentages are my calculation. The index is call graph plus embeddings, so it is not a pure deterministic-lookup test.",
+    "MEASURED, opened (Sourcegraph CodeScaleBench technical report; Claude Haiku 4.5; large and multi-repo tasks): cost per task $0.7333 to $0.5121 (-30.16%, 392 pairs); reward +0.0349 (370 pairs, 95% CI +0.0130 to +0.0579). The MCP arm had local source removed, so retrieval was forced. The report does not say whether server-side search charges are in the cost. It states cache reads at $1/Mtok, so check its pricing before reuse. It is vendor-run.",
+    "The same Sourcegraph benchmark is mixed by suite (official results page, first 100,000 characters read). Baseline vs MCP reward: fix 0.414 vs 0.521; refactor 0.799 vs 0.662; debug 0.667 vs 0.601; feature 0.631 vs 0.596. Several baseline rows are flagged as below the minimum task count.",
+    "MEASURED, opened (claude-context evaluation; GPT-4o-mini; 30 SWE-bench Verified instances needing two file edits; 3 runs): semantic search added to grep cut tokens 73,373 to 44,449 (-39.4%) and tool calls 8.3 to 5.3, with retrieval F1 0.40 in both arms. The table reports no resolve rate and no dollar cost.",
+    "VENDOR, opened (jCodeMunch README): 96.3% fewer tokens per lookup on 15 lookups, but 15-25% tool-layer savings in a 50-iteration A/B on one Vue/Firebase codebase (Claude Sonnet 4.6), with success 80% vs 72% and mean cache creation -10.5%. Licence: free non-commercial, paid for commercial use.",
+    "ADOPTION, opened (jCodeMunch README): \"In the sessions we measured, agents used it when the user asked for it by name\", and installation alone does not break the brute-reading habit. It offers a CLAUDE.md line and opt-in advisory hooks.",
+    "SHELL INTERCEPTION, opened (rtk README): a hook rewrites shell commands such as ls, grep and rg; built-in Read, Grep and Glob pass through by default. The README says a 90% cut in command output is not a 90% cut in cost and gives no end-to-end cost measurement. Licence: Apache-2.0 plus BUSL-1.1 for the engine; rtk-oss is Apache-2.0 only.",
+    "RETRIEVAL QUALITY ONLY, opened (Agent Retrieval Bench, 345 samples): a RepoMap method has Recall@20 0.6333 and the best budgeted yield at 8k tokens (0.3788), against lexical 0.4940 and BM25 0.4452 Recall@20. The README says it does not measure end-to-end repair. Code and docs are MIT.",
+    "Token-only claims with no task outcome (opened): semble about 99% fewer tokens than grep+read, with an assumed full-file-read baseline (MIT). code-review-graph median 63x vs reading the whole codebase but 6.65x vs grep plus top-3 reads (MIT). SWE-Pruner 23-54% token reduction (MIT). FastContext up to 60.3% fewer main-agent tokens and up to +5.5 score (MIT; page read is a copy at evalstate/fastcontext).",
+    "OLDER, 2024, opened (Aider post): 79/300 = 26.3% on SWE-bench Lite using a repository map. The post has no repo-map ablation and no cost figures, so it does not show what the map is worth.",
+    "LEAD, not opened, arXiv 2611.22238 'Context Has a Price': adding a retrieved evidence package cut read and search commands 18-34% but raised bills 33-42% with cached input at one tenth the price, with no measurable resolution gain; mostly open Qwen and Gemma models [uncertain]. This is the most directly relevant counter-evidence. Two versions reportedly differ.",
+    "LEAD, not opened, arXiv 2602.11988 'Evaluating AGENTS.md': repository context files raised inference cost about 20-23% with no meaningful success gain, and repository overviews did not help [uncertain].",
+    "LEAD, not opened, oracle context. SHERLOC (arXiv 2606.24820): oracle findings lifted Qwen3-Coder-30B resolve from 44.7% to 76.0% [uncertain]. SWE Context Bench (arXiv 2602.08316): oracle context cost $0.77 per instance vs $0.79 with none, about -2.5% [uncertain]; it is a context-reuse setting, not gold-file localization. SWE-Explore (arXiv 2606.07297): missing core context is the main failure mode [uncertain].",
+    "LEAD, not opened, arXiv 2607.09691: with gold files already given to a single-shot agent, compressed context matched whole files at 19K vs 94K context tokens per resolved issue [uncertain].",
+    "LEAD, not opened, independent cost tests of the rtk shell compressor: JetBrains (July 2026, 80 clean pairs, Claude Sonnet 5) median cost per task +7.6% at low effort and about unchanged at high effort [uncertain]; Kontext +3.7% with an interval spanning zero [uncertain].",
+    "LEAD, not opened, token mix. arXiv 2604.22750: for Sonnet 4.5 under OpenHands, cache reads are 95% of tokens but 52% of cost; output is 0.8% of tokens but 22% [uncertain]. SWE-Pruner paper: reads are 76.1% of tokens (not dollars) in Mini-SWE-Agent [uncertain].",
+    "LEAD, not opened, arXiv 2612.15434 'Six Pitfalls': ignoring cache accounting flipped the sign of a cost effect for 3 of 6 models, execution order moved mean cost by 1.75x to 3.82x, and cost per solved task differed sharply from cost per task [uncertain]."
+  ],
+  "recommendations": [
+    "Do not promise 0.60. On the brief's 35.0% figure, reading substitution alone cannot reach it (ceiling 0.65, model). Any estimate beyond that must show where fewer turns or fewer re-reads come from and be labelled a guess.",
+    "Define the target as total dollar cost divided by solved tasks, with a separate requirement that the solve rate is not lower than the plain agent's. Also report cost per task, because the index ablation gave about -3% on one and -19% on the other.",
+    "Never use tokens per lookup, tool-output bytes or a tool's own savings counter as the success measure. Price every run by cache write, cache read, uncached input and output.",
+    "Prefer replacing reads over adding context: no automatic repo map or retrieved bundle injected at session start. Return bounded, pulled spans, and give each command a hard size limit.",
+    "Treat adoption as a gate with its own number: the share of read text that goes through the tool. Since the measured sessions read through the shell, test redirection at the shell (hook or wrapper) as well as an instruction line, and count fallbacks to whole-file printing.",
+    "Make the first experiment an upper bound: a hand-built perfect retrieval result delivered through the intended tool, against the plain agent, on fresh tasks. As a proposed stop rule (guess), stop if cost per solved task is above 0.85 of baseline or the solve rate drops.",
+    "Run paired, repeated, order-randomised runs with the same cache conditions, and report an interval. Eight single runs on one repository cannot resolve effects of 3-20%.",
+    "Open and check arXiv 2611.22238, 2602.11988, 2602.08316, 2606.24820, 2604.22750 and 2612.15434 and the JetBrains rtk post before the spec cites them. Until then, keep them marked as unverified."
+  ],
+  "as_of": "2026-12-24",
+  "sources": [
+    {
+      "title": "SuperCoder evaluation repository (Code Isn't Memory: index on/off ablation), README",
+      "url": "https://raw.githubusercontent.com/TransformerOptimus/supercoder-eval/main/README.md",
+      "type": "repo",
+      "quote": "| Mean cost per cell | **$1.15** | $1.19 | $1.32 |"
+    },
+    {
+      "title": "Sourcegraph CodeScaleBench technical report",
+      "url": "https://raw.githubusercontent.com/sourcegraph/CodeScaleBench/public/docs/technical_reports/TECHNICAL_REPORT.md",
+      "type": "repo",
+      "quote": "MCP reduces average cost per task from $0.7333 to $0.5121 (-30.16%)."
+    },
+    {
+      "title": "Sourcegraph CodeScaleBench official results",
+      "url": "https://raw.githubusercontent.com/sourcegraph/CodeScaleBench/main/docs/official_results/README.md",
+      "type": "repo",
+      "quote": "csb_sdlc_fix: baseline 0.414 / 0.515 (33), MCP 0.521 / 0.651 (149)"
+    },
+    {
+      "title": "claude-context evaluation README",
+      "url": "https://raw.githubusercontent.com/zilliztech/claude-context/master/evaluation/README.md",
+      "type": "repo",
+      "quote": "| Average Token Usage | 73,373 | 44,449 | -39.4% |"
+    },
+    {
+      "title": "jCodeMunch MCP README",
+      "url": "https://raw.githubusercontent.com/jgravelle/jcodemunch-mcp/main/README.md",
+      "type": "repo",
+      "quote": "In the sessions we measured, agents used it when the user asked for it by name."
+    },
+    {
+      "title": "rtk README",
+      "url": "https://raw.githubusercontent.com/rtk-ai/rtk/master/README.md",
+      "type": "repo",
+      "quote": "The hook rewrites shell commands."
+    },
+    {
+      "title": "Agent Retrieval Bench README",
+      "url": "https://raw.githubusercontent.com/eyuansu62/agent-retrieval-bench/main/README.md",
+      "type": "repo",
+      "quote": "| RepoMap | 0.6333 | 0.2158 | 0.3788 |"
+    },
+    {
+      "title": "semble README",
+      "url": "https://raw.githubusercontent.com/MinishLab/semble/main/README.md",
+      "type": "repo",
+      "quote": "Uses ~99% fewer tokens than grep+read."
+    },
+    {
+      "title": "code-review-graph README",
+      "url": "https://raw.githubusercontent.com/tirth8205/code-review-graph/main/README.md",
+      "type": "repo",
+      "quote": "| fastapi | 948,793 | 2,653 | 357.6x |"
+    },
+    {
+      "title": "SWE-Pruner README",
+      "url": "https://raw.githubusercontent.com/Ayanami1314/swe-pruner/master/README.md",
+      "type": "repo",
+      "quote": "23-54% token reduction"
+    },
+    {
+      "title": "FastContext README (copy at evalstate/fastcontext)",
+      "url": "https://raw.githubusercontent.com/evalstate/fastcontext/main/README.md",
+      "type": "repo",
+      "quote": "Up to 60.3% fewer main-agent tokens."
+    },
+    {
+      "title": "Aider: SWE-bench Lite results post (May 2024, older than most of the range)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_posts/2024-05-22-swe-bench-lite.md",
+      "type": "article",
+      "quote": "Aider instead uses a repository map to help the LLM understand the layout, code structure, and content of a git repo."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

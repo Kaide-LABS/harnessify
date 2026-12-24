@@ -1,0 +1,177 @@
+{
+  "summary": "Repository maps are deterministic (tree-sitter symbols, a reference graph, usually PageRank, cut to a token budget) and sit in the stable front of the prompt, but I found no measurement showing they reliably lower finished-task cost at equal quality. The with/without results I could open are small, mostly self-reported and mixed: a map or index is cheaper in some large-repo or lookup cases, dearer on several small and mid-size repos, and one project found its ranked map never beat an unranked outline of the same size. For this build, treat a map as at most a small supporting part that must pass its own A/B test, not as the main road; that is my judgement from weak evidence, and none of it reproduces agents that read whole files through the shell.",
+  "key_findings": [
+    "Aider ranking (repomap.py, main branch): a file graph with an edge from each referencing file to each defining file per shared identifier, scored by personalised PageRank. Edge weight is mul × sqrt(num_refs). Multipliers are ×10 for identifiers mentioned in chat, ×10 for snake, kebab or camel names of 8+ characters, ×0.1 for a leading underscore, ×0.1 when defined in more than 5 files, and ×50 when the referencing file is in chat.",
+    "Aider fitting and caching: a binary search over the number of ranked tags fits the token budget and stops within 15% of it. Tokens for long text are estimated from a sample of about 100 lines. Tags are cached on disk by file mtime. Refresh modes are auto (default), always, files and manual.",
+    "Aider budget: the docs and 2023 post say 1k tokens. Current code differs: with --map-tokens unset, main.py calls get_repo_map_tokens(), which returns max_input_tokens/8 clipped to 1024–4096 (1024 if the window is unknown). With no files in chat the budget is multiplied by --map-multiplier-no-files (CLI default 2), capped by the context window minus 4096.",
+    "Aider placement (chat_chunks.py): the order is system, examples, read-only files, repo map, history, chat files, current message, reminder. The map is sent as a user message with a canned assistant reply. With prompt caching on (off by default), a cache breakpoint is set after the map.",
+    "Aider 0.59.0 made the repo map deterministic with improved caching, and 0.51.0 made it recompute less often in large repos or with caching on. The history entries returned give no repo-map success or cost benchmark. Licence: Apache-2.0.",
+    "Map size follows the budget more than the repo size. repoatlas: default 4,000 tokens unsteered and 2,000 steered; a 2,000-token map covers 37 files; the full skeleton of a 363-file app is about 59,277 tokens. Stacklit: derived maps of 137 to 1,351 tokens (bytes/4) across six repos, including 137 for a 19,500-line Go repo. rtk_mult_agent: about 1.6K tokens. OpenClaude: 1,024 auto-injected and 2,048 for /repomap.",
+    "Build time: OpenClaude's docs report about 20–30 s for a cold build on 2,000+ files and under 100 ms cached, with the cache keyed by path, mtime and size. Its auto-injected map is prepended to the system context once per session and is off by default.",
+    "Ranking value, repoatlas (MIT; agent runs on Claude Opus 5, September 2026, Laravel and Vue stack): over 56 paired tasks on two repos a ranked map never beat an unranked outline of the same size. Offline on a 1,832-file repo, however, the ranked map scored 0.345 against 0.000 for the unranked outline. The author says the ranked map does not earn its place at agent level. Token budget, placement and cost for this test were not reported in what I read.",
+    "Stacklit round 1 (MIT; 2026-11-08; claude-sonnet-5-5; map injected by a session hook plus a stacklit command; 30 questions, 150 paired sessions per arm): pooled cost ratio 1.00 [0.93, 1.07]. Audited accuracy was 98.0% without and 95.3% with. By repo: about 16,000 files 0.78 [0.70, 0.86], about 1,300 files 1.10 [0.98, 1.25], about 400 files 1.23 [1.14, 1.33].",
+    "Stacklit round 2 (650 sessions, four repos, 40 new questions): the default wording cost 1.17× control [1.11, 1.24] and the routed wording 1.09× [1.04, 1.14], with equal pooled accuracy at 97.5% for routed versus control. Only the roughly 16,000-file repo was cheaper (0.87–0.89). These are question tasks, not verified code changes, and the control read with Read, Grep and Glob rather than the shell.",
+    "Adoption: in Stacklit round 1 every mapped session ran stacklit commands, but on impact questions agents usually grepped anyway. In round 2, telling the agent to skip the tool for simple lookups cut use to 76 of 200 sessions. repoatlas reports that a hook answering searches scored −0.031 on a re-run and was withdrawn.",
+    "rtk_mult_agent (claude -p, Haiku, orchestrator plus three subagents, 8 interleaved rounds): injecting the roughly 1.6K-token map raised mean context by 8–12% and is off by default. The README says it cost more than it saved but gives no dollar figure or significance test for that row.",
+    "mini-coding-agent (DeepSeek-Chat, 12 bug fixes on a 9-file package, map in the static prefix): with the map, resolve rate went from 9/12 to 12/12, average total tokens from 71,034 to 50,924 (−28.3%), and uncached prompt tokens fell only 9.1%. This is a single small hobby benchmark with no repeats reported.",
+    "Related but not a prompt map: org-code-graph's on-demand graph query server (2026-12-08, Claude Code 2.1.339, Sonnet, 10 code queries × 2) cost $1.36 against $1.86 (−27%) with 20/20 correct in both arms. The codebase-memory-mcp arm in the same test cost 15% more and scored 19/20. Tasks were lookups, not finished changes.",
+    "Related orientation docs, not maps (meabs/repobenchmark, five repos, n=1 per cell): understanding tasks used about 34% fewer tokens at the median, but dollar savings were about 7% because 89–98% of input came from cache. Code-change results were mixed, from 86% more tokens to 64% fewer.",
+    "[uncertain] Search summaries only, pages not opened: the AGENTS.md study (arxiv.org/abs/2602.11988) reports repository context files raising inference cost by over 20% without a general success gain. TokenEconomizer (arxiv.org/html/2610.22732v1) reports Aider RepoMap alone raising cost in 15 of 30 repository-setting cells. arxiv.org/abs/2611.07286 reports 17–26% fewer tokens at about unchanged resolve rate on SWE-bench Pro for queryable representations. An AppliScale blog test (appliscale.io/blog/ai-agents-dont-need-a-map) reports the map raising pre-edit cost by up to 65%.",
+    "Research limit: the fetch proxy refused aider.chat, arxiv.org, iclr.cc, the ETH page and several blogs, and github.com pages returned 403. Verified facts here come from raw.githubusercontent.com files."
+  ],
+  "recommendations": [
+    "Do not make a prompt-injected repository map the main road. Mark it deferred or a supporting part, with an expected saving labelled 'guess' and a range that includes a cost increase.",
+    "State for this candidate that an injected map is seen without being called, which differs from a search tool under the measured behaviour. Seeing it does not mean the agent reads less: the evidence above shows agents searching anyway. Whole-file shell reading still has to be addressed separately.",
+    "Price the map before building it (model, not measured): cost ≈ N × ($8 + $0.20 × (R − 1)) / 1,000,000 for N map tokens, one cache write and R requests with no cache rebuild. At R = 30 (an assumed value), 4,096 tokens costs about $0.057 per task and 1,024 about $0.014. Replace R with the figure from EVIDENCE.md and require measured savings above this amount.",
+    "If a map is tested, build it once per session, keep it byte-identical for the whole session, and place it in the stable cached prefix. Do not re-rank it each turn as chat mentions change: by inference from prefix caching, that would force the later history to be written again.",
+    "Test an unranked, size-capped outline against a PageRank-ranked one at the same token count, and add PageRank only if it wins. Networkx-style ranking is extra code whose agent-level value one project measured as nil.",
+    "Run at least three arms on tasks separate from t1–t8, practice, dev and the sealed 24: plain agent, map injected, and map injected with the lookup tool. Measure finished-task dollar cost with tests passing, and report per repo size, not only pooled.",
+    "Scale the map to the repo: inject nothing, or one orientation line, on small repos. Do not assume a fixed file-count threshold, since the Stacklit results are non-monotonic (the 2,900-file repo was worse than the 400-file one).",
+    "Do not quote token savings as cost savings. Count cache writes, cache reads and output separately.",
+    "If code is reused, Aider (Apache-2.0) is the best-documented reference for tag extraction and budget fitting, and repoatlas and Stacklit (both MIT) for benchmark design. Check the licences of OpenClaude, mini-coding-agent and rtk_mult_agent before any reuse, as I did not."
+  ],
+  "as_of": "2026-12-24. Source files are the main or master branches as fetched that day. Pages were read through a summarising fetch tool, so some quoted excerpts may be close paraphrases; check exact wording and figures against the file before quoting them in the spec.",
+  "sources": [
+    {
+      "title": "Aider repomap.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/repomap.py",
+      "type": "repo",
+      "quote": "Edge weight: mul × sqrt(num_refs); binary search stops once the estimate is within 15% (ok_err = 0.15)"
+    },
+    {
+      "title": "Aider repo map documentation (source markdown)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/repomap.md",
+      "type": "official-docs",
+      "quote": "files are nodes and dependencies are edges; --map-tokens defaults to 1k tokens"
+    },
+    {
+      "title": "Aider blog: Building a better repository map with tree-sitter (2023-10-22, source)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_posts/2023-10-22-repomap.md",
+      "type": "article",
+      "quote": "most often referenced by other portions of the code"
+    },
+    {
+      "title": "Aider models.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/models.py",
+      "type": "repo",
+      "quote": "map_[redacted:a credential assignment] / 8; map_tokens = min(map_tokens, 4096); map_tokens = max(map_tokens, 1024)"
+    },
+    {
+      "title": "Aider args.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/args.py",
+      "type": "repo",
+      "quote": "Multiplier for map tokens when no files are specified (default: 2)"
+    },
+    {
+      "title": "Aider main.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/main.py",
+      "type": "repo",
+      "quote": "if args.map_tokens is None: map_tokens = main_model.get_repo_map_tokens()"
+    },
+    {
+      "title": "Aider chat_chunks.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/coders/chat_chunks.py",
+      "type": "repo",
+      "quote": "system, examples, readonly_files, repo, done, chat_files, cur, reminder"
+    },
+    {
+      "title": "Aider base_coder.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/coders/base_coder.py",
+      "type": "repo",
+      "quote": "adds a user message containing the map, followed by a canned assistant acknowledgment"
+    },
+    {
+      "title": "Aider HISTORY.md",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/HISTORY.md",
+      "type": "repo",
+      "quote": "v0.59.0: Made the repo map deterministic, with improved caching"
+    },
+    {
+      "title": "Aider LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "OpenClaude docs: repo map",
+      "url": "https://raw.githubusercontent.com/Gitlawb/openclaude/main/docs/repo-map.md",
+      "type": "repo",
+      "quote": "Auto-injected map: 1024 tokens; off by default"
+    },
+    {
+      "title": "repoatlas README",
+      "url": "https://raw.githubusercontent.com/Zoyberlo/repoatlas/main/README.md",
+      "type": "repo",
+      "quote": "over 56 paired tasks on two repositories a ranked map never beat an unranked outline"
+    },
+    {
+      "title": "repoatlas article",
+      "url": "https://raw.githubusercontent.com/Zoyberlo/repoatlas/main/docs/article.md",
+      "type": "article",
+      "quote": "never clears zero, on either repository"
+    },
+    {
+      "title": "Stacklit README",
+      "url": "https://raw.githubusercontent.com/glincker/stacklit/master/README.md",
+      "type": "repo",
+      "quote": "The derived map is 137 to 1,351 tokens"
+    },
+    {
+      "title": "Stacklit agent A/B round 1",
+      "url": "https://raw.githubusercontent.com/glincker/stacklit/master/bench/agent-ab/RESULTS.md",
+      "type": "repo",
+      "quote": "featuredrop: 1.23 (the smallest repo; the injected map was mostly overhead)"
+    },
+    {
+      "title": "Stacklit agent A/B round 2",
+      "url": "https://raw.githubusercontent.com/glincker/stacklit/master/bench/agent-ab/RESULTS-round2.md",
+      "type": "repo",
+      "quote": "Pooled cost ratio of e to control was 1.09 [1.04, 1.14]"
+    },
+    {
+      "title": "rtk_mult_agent README",
+      "url": "https://raw.githubusercontent.com/reinanbr/rtk_mult_agent/main/README.md",
+      "type": "repo",
+      "quote": "injecting the full map raised mean context by 8–12%"
+    },
+    {
+      "title": "mini-coding-agent README",
+      "url": "https://raw.githubusercontent.com/chenyukii/mini-coding-agent/main/README.md",
+      "type": "repo",
+      "quote": "repo_map_full 12/12 (100.0%) vs no_repo_map_full 9/12 (75.0%)"
+    },
+    {
+      "title": "org-code-graph agent A/B protocol",
+      "url": "https://raw.githubusercontent.com/AranduLabs/org-code-graph/main/bench/AGENT_AB.md",
+      "type": "repo",
+      "quote": "Arm A had the best possible setup for a baseline"
+    },
+    {
+      "title": "org-code-graph README",
+      "url": "https://raw.githubusercontent.com/AranduLabs/org-code-graph/main/README.md",
+      "type": "repo",
+      "quote": "org-code-graph is Apache-2.0"
+    },
+    {
+      "title": "meabs/repobenchmark README",
+      "url": "https://raw.githubusercontent.com/meabs/repobenchmark/main/README.md",
+      "type": "repo",
+      "quote": "Dollar savings overall: about 7%, because 89–98% of input was served from cache"
+    },
+    {
+      "title": "agentcodemap README",
+      "url": "https://raw.githubusercontent.com/unejourneeavecmoi/agentcodemap/main/README.md",
+      "type": "repo",
+      "quote": "Projects under about 30 files save little; Apache License 2.0"
+    },
+    {
+      "title": "Repomix README",
+      "url": "https://raw.githubusercontent.com/yamadashy/repomix/main/README.md",
+      "type": "repo",
+      "quote": "Reduces token usage by ~70% while preserving semantic meaning (MCP tool description); MIT License"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

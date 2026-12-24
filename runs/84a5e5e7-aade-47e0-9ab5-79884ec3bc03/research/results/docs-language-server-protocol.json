@@ -1,0 +1,186 @@
+{
+  "summary": "The current Language Server Protocol is 3.18, with 3.19 listed as upcoming. It is a JSON-RPC protocol, not an installable library, so the build would also need a server (for Python, for example pyright-langserver) and a client to drive it. It can supply deterministic symbol, definition and reference lookup, but most results are locations or ranges rather than source text, it offers no plain-language search, and freshness depends on the client. Treat it as an optional supporting backend rather than the assumed main road: Claude Code does not start plugin language servers in cloud sessions, and one small pilot study found LSP did not reliably lower cost against grep.",
+  "key_findings": [
+    "Version: the official repository's data file lists LSP 3.18 as Current, 3.19 as Upcoming and 3.17 as Previous. The 3.18 change log entry is 3.18.0, printed as 06/04/2026 (day/month order not stated). Read 2026-12-24 from the gh-pages branch, because microsoft.github.io was refused by the proxy.",
+    "The listed 3.18 changes are additions, including inline completions, dynamic text document content, folding-range refresh, multi-range formatting, snippets in edits and workspace edit metadata. I saw no removed lookup method in that list.",
+    "Transport: a required Content-Length header counted in bytes, then a JSON-RPC 2.0 body in UTF-8 only. JSON-RPC batches are not supported. A server may fail a stale request with ContentModified.",
+    "textDocument/definition returns Location | Location[] | LocationLink[] | null. textDocument/references takes context.includeDeclaration and returns Location[] | null. Neither returns source text, so the tool must read the lines itself.",
+    "textDocument/documentSymbol returns DocumentSymbol[] (hierarchical, with a range enclosing the whole symbol and a selectionRange), SymbolInformation[] (flat, deprecated) or null. The enclosing range is what a tool can use to print just one function or class.",
+    "workspace/symbol takes a query string. The spec asks servers to match it in a relaxed, case-insensitive, characters-in-order way. It matches symbol names, not plain-language descriptions. Since 3.17 a result may lack a range until workspaceSymbol/resolve, if the client advertises support.",
+    "Positions are zero-based line and character. The default encoding is UTF-16, which servers must support; utf-8 and utf-32 are negotiated through general.positionEncodings (added in 3.17).",
+    "initialize must be the first request and is sent only once. rootUri is deprecated in favour of workspaceFolders.",
+    "Freshness: while a document is open the client owns its content and the server must not read it from disk. The spec prefers that the client, not the server, watches files and sends workspace/didChangeWatchedFiles (Created=1, Changed=2, Deleted=3).",
+    "Claude Code has a read-only LSP tool (definition, references, type information, file and workspace symbols, implementations, call hierarchies). It is inactive until a code intelligence plugin is installed and the server binary is installed separately. For Python the plugin is pyright-lsp and the binary is pyright-langserver.",
+    "Claude Code documentation states that in cloud sessions it does not start plugin language servers, so there is no LSP navigation there.",
+    "Claude Code on macOS, Linux and WSL leaves the dedicated Grep and Glob tools out of the default tool set; Claude searches with find and grep through Bash. This fits the measured shell-only behaviour in part, but Read is a separate tool and the docs do not explain why it went unused.",
+    "Claude Code plugins can ship executables in bin/, which are put on the Bash tool's PATH. This offers a lookup as a shell command, the channel the measured agents already used. It does not by itself make them call it.",
+    "Custom servers are declared in .lsp.json or lspServers. Required fields are command and extensionToLanguage; unknown keys are rejected. requestTimeout defaults to 60000 ms (needs v2.1.288 or later), transport is always stdio in practice, and limits are 64 KiB for headers and 32 MiB for a body.",
+    "Pyright's main-branch package.json shows version 1.1.415, MIT licence, Node >=14.0.0 and a pyright-langserver binary. Pyright's install page gives npm install -g pyright or pip install pyright (the pip package is community-maintained). Whether 1.1.415 is the latest published release was not checked.",
+    "A pilot study (pyright and typescript-language-server, one minimal harness, mainly Claude Opus 4.8) reports: localization cost about +6% (Opus) and +118% (Sonnet 4.6) with LSP at equal success; semantic tools chosen in only 0 to 6% of localization cases; reference precision 1.00 against 0.76 for grep, with recall near 0.66.",
+    "The same study reports rename pass@1 of 100% with grep, 67% with a location-only LSP and 83% when each reference's line was returned inline. It found a cost saving only for Haiku 4.5 (about -26%) and for Opus on a noisy TypeScript repo (about -12%).",
+    "Licences: the protocol repository's License.txt is CC BY 4.0. Serena, an open LSP-based agent toolkit, is MIT for its SolidLSP component and GPL-3.0-or-later for the application.",
+    "Non-Claude harness: OpenCode appears to have an experimental lsp tool enabled by OPENCODE_EXPERIMENTAL_LSP_TOOL=true, with LSP also needing to be turned on in config and pyright as the default Python server [uncertain: search summaries only; official pages were refused by the proxy]."
+  ],
+  "recommendations": [
+    "If LSP is used, keep it behind the tool's own command as an optional backend. Do not rely on an agent choosing a harness's LSP tool; under the measured shell-only behaviour it would probably not be called (an inference, not a measurement).",
+    "Return source text with every hit (the referenced line, or the enclosing DocumentSymbol range under a stated size cap), never bare locations.",
+    "Offer the lookup as a shell-callable command and, where a harness supports it, redirect whole-file reads to it. Verify that redirect separately per harness; LSP itself provides no such mechanism.",
+    "Do not depend on a harness's built-in LSP for harness independence or for cloud use. Run your own client, or a non-LSP deterministic index.",
+    "Own freshness: before each query compare file hashes or mtimes, send didChange, didClose or didChangeWatchedFiles for shell-made edits, and return an explicit stale or moved result rather than old line numbers.",
+    "Never report 'no references' on an empty or first answer as proof. Wait for indexing to settle, label the answer possibly incomplete, and give a text-search fallback with a fixed not-found message.",
+    "Negotiate the position encoding and test non-ASCII lines, including characters outside the Basic Multilingual Plane. Convert the protocol's zero-based lines to the one-based lines shown to agents.",
+    "Filter results by your own path, gitignore and secrets rules; a language server does not enforce them.",
+    "State language coverage as 'languages with a configured and installed server', with a defined fallback for all others. Pin the server version in any experiment.",
+    "In the disproving experiment, compare grep alone, the lookup returning locations, and the lookup returning inline text, on fresh tasks. Count cost and success, and count how often the lookup was actually called."
+  ],
+  "as_of": "2026-12-24; LSP 3.18 (change log 3.18.0, printed 06/04/2026) and Claude Code documentation as served that day",
+  "current_version": "3.18 (current); 3.19 is listed as upcoming",
+  "api_surface": [
+    "initialize (general.positionEncodings, workspaceFolders; read the returned positionEncoding, provider capabilities and serverInfo)",
+    "initialized, shutdown, exit [uncertain: lifecycle pages for these not opened]",
+    "textDocument/didOpen; textDocument/didChange and textDocument/didClose [uncertain: didChange and didClose pages not opened, though the didOpen page mentions close]",
+    "workspace/didChangeWatchedFiles",
+    "workspace/symbol {query} and workspaceSymbol/resolve",
+    "textDocument/documentSymbol {textDocument}",
+    "textDocument/definition {textDocument, position}",
+    "textDocument/references {textDocument, position, context.includeDeclaration}",
+    "$/cancelRequest and handling of ContentModified",
+    "Server: pip install pyright or npm install -g pyright; run the pyright-langserver binary (--stdio flag [uncertain: not on an opened page])",
+    "Claude Code: /plugin install pyright-lsp@claude-plugins-official, or a plugin with .lsp.json (command, args, extensionToLanguage, requestTimeout, startupTimeout, initializationOptions, settings, diagnostics)",
+    "Claude Code plugin bin/ directory for a shell-callable lookup command"
+  ],
+  "pitfalls": [
+    "Claude Code cloud sessions do not start plugin language servers.",
+    "Claude Code's plugin server starts the first time Claude edits a matching file, according to the code intelligence page. With a slow server, LSP calls can return 'is still starting'.",
+    "The first references query after start may return only the declaration while indexing is unfinished; reported in Claude Code issue #76870 and related reports [uncertain: search summaries only, issue pages returned 403].",
+    "Edits made outside the client, such as through the shell, can leave server state stale [uncertain: how a given server or harness handles this was not verified].",
+    "Claude Code LSP results may be dropped or empty for files under gitignored directories, including worktrees (issues #76371 and #115987) [uncertain: search summaries only].",
+    "The default position unit is UTF-16 code units, not bytes or characters; an offset past the line end is clamped to the line length.",
+    "SymbolInformation is deprecated and flat, and clients must not infer hierarchy from it. rootUri is deprecated.",
+    "Server capabilities are optional, so check each provider before calling.",
+    "Location-only results can force extra reads and lowered rename success in the pilot study.",
+    "In Claude Code, anything a server writes to stdout other than protocol messages disconnects it and counts as a crash. An unknown key in the config is rejected.",
+    "The LSP evidence found is a small preprint pilot and vendor or blog tests. None measures this build's harness, model and Python repository."
+  ],
+  "sources": [
+    {
+      "title": "LSP official repository: specifications data file (current and upcoming versions)",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_data/specifications.yml",
+      "type": "official-docs",
+      "quote": "title: 3.18 (Current)"
+    },
+    {
+      "title": "LSP 3.18 specification source (base protocol and change log)",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/specification.md",
+      "type": "official-docs",
+      "quote": "3.18.0 (06/04/2026)"
+    },
+    {
+      "title": "LSP 3.18: textDocument/definition",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/language/definition.md",
+      "type": "official-docs",
+      "quote": "Location | Location[] | LocationLink[] | null"
+    },
+    {
+      "title": "LSP 3.18: textDocument/references",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/language/references.md",
+      "type": "official-docs",
+      "quote": "Location[] | null"
+    },
+    {
+      "title": "LSP 3.18: textDocument/documentSymbol",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/language/documentSymbol.md",
+      "type": "official-docs",
+      "quote": "DocumentSymbol[] | SymbolInformation[] | null"
+    },
+    {
+      "title": "LSP 3.18: workspace/symbol",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/workspace/symbol.md",
+      "type": "official-docs",
+      "quote": "interpreted in a *relaxed way*"
+    },
+    {
+      "title": "LSP 3.18: Position and position encoding",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/types/position.md",
+      "type": "official-docs",
+      "quote": "Special values, like `-1` to denote the end of a line, are not supported."
+    },
+    {
+      "title": "LSP 3.18: initialize",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/general/initialize.md",
+      "type": "official-docs",
+      "quote": "@deprecated in favour of `workspaceFolders`"
+    },
+    {
+      "title": "LSP 3.18: workspace/didChangeWatchedFiles",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/workspace/didChangeWatchedFiles.md",
+      "type": "official-docs",
+      "quote": "this problem is better solved on the client side"
+    },
+    {
+      "title": "LSP 3.18: textDocument/didOpen",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.18/textDocument/didOpen.md",
+      "type": "official-docs",
+      "quote": "the server must not try to read the document's content using the document's Uri"
+    },
+    {
+      "title": "LSP repository License.txt",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/License.txt",
+      "type": "repo",
+      "quote": "Creative Commons Attribution 4.0 International Public License"
+    },
+    {
+      "title": "Claude Code docs: Code intelligence plugins",
+      "url": "https://code.claude.com/docs/en/plugins/code-intelligence.md",
+      "type": "official-docs",
+      "quote": "In cloud sessions, Claude Code doesn't start plugin language servers, so Claude gets no diagnostics or code navigation there."
+    },
+    {
+      "title": "Claude Code docs: Tools reference (LSP, Grep, Glob, Read behaviour)",
+      "url": "https://code.claude.com/docs/en/tools-reference.md",
+      "type": "official-docs",
+      "quote": "On macOS, Linux, and WSL, Claude Code leaves Glob and Grep out of the default tool set"
+    },
+    {
+      "title": "Claude Code docs: Add components to a plugin (LSP servers, executables)",
+      "url": "https://code.claude.com/docs/en/plugins/components.md",
+      "type": "official-docs",
+      "quote": "Files in `bin/` at the plugin root are on the `PATH` of the Bash tool's shell while the plugin is enabled"
+    },
+    {
+      "title": "Claude Code docs: Plugin manifest reference (lspServers fields)",
+      "url": "https://code.claude.com/docs/en/plugins/manifest-reference.md",
+      "type": "official-docs",
+      "quote": "Each server config is a strict object with these fields. An unknown key fails validation."
+    },
+    {
+      "title": "Pyright installation docs",
+      "url": "https://raw.githubusercontent.com/microsoft/pyright/main/docs/installation.md",
+      "type": "official-docs",
+      "quote": "npm install -g pyright"
+    },
+    {
+      "title": "Pyright npm package.json (version, licence, binaries)",
+      "url": "https://raw.githubusercontent.com/microsoft/pyright/main/packages/pyright/package.json",
+      "type": "repo",
+      "quote": "version 1.1.415; pyright-langserver: langserver.index.js; MIT"
+    },
+    {
+      "title": "lsp-vs-grep-token-study README (pilot study, preprint by Pengcheng Xu)",
+      "url": "https://raw.githubusercontent.com/agentconnect-md/lsp-vs-grep-token-study/main/lsp-vs-grep-token-study/README.md",
+      "type": "repo",
+      "quote": "Figures as returned by the fetch tool: localization cost about +6% (Opus 4.8) and +118% (Sonnet 4.6) at equal success; the authors call it a pilot."
+    },
+    {
+      "title": "Serena README (LSP-based agent toolkit, licences)",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/README.md",
+      "type": "repo",
+      "quote": "SolidLSP (src/solidlsp) is MIT; the Serena application is GPL-3.0-or-later"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface",
+    "pitfalls"
+  ]
+}

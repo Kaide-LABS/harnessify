@@ -1,0 +1,237 @@
+{
+  "summary": "Tree-sitter is an MIT-licensed parsing library that can supply deterministic symbol outlines and definition and call lookups with no model. The newest core tag I opened is v0.27.3, but the bindings are versioned separately: Python `tree-sitter` 0.27.0, npm `web-tree-sitter` 0.27.3 and npm native `tree-sitter` 0.25.1. The rendered docs site and GitHub release pages could not be opened, so the official documentation here is the Markdown under `docs/` and the source files in the project's repositories. Those pages state no Big O costs, so any complexity figure in the spec must be labelled a model or measured.",
+  "key_findings": [
+    "Core v0.27.3: its `api.h` sets TREE_SITTER_LANGUAGE_VERSION to 15 and TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION to 13, so grammars with ABI 13 to 15 are accepted.",
+    "npm publish dates for `web-tree-sitter`: 0.26.0 on 2025-09-19, 0.27.0 on 2026-08-30, 0.27.1 on 2026-10-08, 0.27.2 on 2026-11-07, 0.27.3 on 2026-12-14.",
+    "Python `tree-sitter` is 0.27.0, requires Python >=3.11 and is MIT. PyPI showed a release date of 2026-11-23. `tree-sitter-python` is 0.25.0 (2025-09-11, MIT).",
+    "npm native `tree-sitter` is 0.25.1 (MIT). `tree-sitter-python` 0.25.0 declares an optional peer `tree-sitter ^0.25.0`, while `tree-sitter-typescript` 0.23.2 declares `^0.21.0`. Both are MIT.",
+    "`web-tree-sitter` 0.24.x loads parser ABI 13 to 14, and 0.25.0 and later loads 13 to 15. Some prebuilt `.wasm` grammars use an older dynamic-linking format that newer versions cannot load; rebuild them with a current CLI.",
+    "Code navigation uses `queries/tags.scm` with `@name`, optional `@doc`, `@definition.{class,function,interface,method,module}` and `@reference.{call,class,implementation}`. The `tree-sitter tags <file>` command runs these queries.",
+    "The Python `tags.scm` has only four patterns: module-level assignment as a constant, class, function, and call reference. It has no separate method kind and captures no imports or non-call references.",
+    "The TypeScript `tags.scm` covers mainly TypeScript-only constructs (signatures, abstract classes, modules, interfaces, type references, `new`). Plain `function_declaration` and `class_declaration` are captured by the JavaScript `tags.scm`.",
+    "The query language has `(ERROR)` and `(MISSING)` nodes, and `(ERROR)` does not match MISSING ones. `ts_node_has_error` (Python `Node.has_error`) reports syntax errors inside a node.",
+    "Query match limit: the C API has no cap by default. Once a set cap is exceeded, the earliest-starting match is silently dropped, and `did_exceed_match_limit` reports it. The Python default `match_limit` is 0xFFFFFFFF.",
+    "Incremental reparse needs `tree.edit(start_byte, old_end_byte, new_end_byte, start_point, old_end_point, new_end_point)` and then `parse(new_source, old_tree)`. `changed_ranges` returns ranges that may be slightly larger than the exact change.",
+    "A single TSTree is not thread-safe; use `ts_tree_copy` (an atomic reference count) per thread. A compiled TSQuery is immutable and shareable, but query cursors should not be shared between threads.",
+    "The `tree-sitter-language-pack` README (main branch) says each parser is downloaded on first use and cached. PyPI shows 2.2.0 (2026-12-12, MIT, Python >=3.11).",
+    "The official docs list official bindings including Python, JavaScript (Node.js and Wasm), Rust and Go, and upstream parsers including Python, JavaScript, TypeScript, Bash, C, C++, Go, Java, Rust and Ruby."
+  ],
+  "recommendations": [
+    "First check which language Harnessify's `src/` is written in (I could not read the repository). If Python, use `tree-sitter` with `tree-sitter-python`. If Node or TypeScript, prefer `web-tree-sitter` with `.wasm` grammars, which avoids native builds and the native peer-version mismatch.",
+    "Pin exact versions of the core binding and every grammar, and at start-up check each grammar's `abi_version` is within 13 to 15. A grammar upgrade can change node types and silently break queries.",
+    "Ship your own query files in the product, starting from upstream `tags.scm` and adding what is missing (methods by enclosing class, decorated definitions, imports). Cover them with fixture tests. For TypeScript, run the JavaScript and TypeScript tag queries together.",
+    "For freshness, store a content hash with each file's extracted symbols and reparse the whole file when the hash differs. Agent edits made through the shell do not supply TSInputEdit values, so avoid incremental parsing unless a measurement shows it is needed.",
+    "When a file's tree has errors, mark the result as partial in the tool output. Define a plain-text or line-range fallback for unsupported languages and parse failures.",
+    "Call reference results 'call sites by name'. Tags queries match identifiers syntactically and do not resolve imports, types or scopes, so do not promise exact find-references.",
+    "Avoid download-on-demand grammar packs in the main path, or prefetch and verify them at install. Otherwise the first lookup depends on the network.",
+    "In the spec, label Big O costs as models: full parse and index build about O(file bytes), update about O(changed file bytes) with full reparse, symbol lookup about O(1) average with a hash map. These are not from tree-sitter documentation [uncertain]. Measure parse time on the target repository.",
+    "Tree-sitter changes how code is retrieved; it does not by itself show any cost saving or make an agent call the tool. Keep the disproving experiment independent of a large parser integration."
+  ],
+  "as_of": "2026-12-24 (core tag v0.27.3; web-tree-sitter 0.27.3 published 2026-12-14; Python tree-sitter 0.27.0)",
+  "sources": [
+    {
+      "title": "Tree-sitter docs: introduction (docs/src/index.md)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/index.md",
+      "type": "official-docs",
+      "quote": "Tree-sitter is a parser generator tool and an incremental parsing library."
+    },
+    {
+      "title": "Tree-sitter docs: Getting Started with parsers",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/using-parsers/1-getting-started.md",
+      "type": "official-docs",
+      "quote": "TSParser: a stateful object that is assigned a language and used to produce a syntax tree (paraphrase)"
+    },
+    {
+      "title": "Tree-sitter docs: Advanced Parsing",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/using-parsers/3-advanced-parsing.md",
+      "type": "official-docs",
+      "quote": "Individual `TSTree` instances are _not_ thread safe."
+    },
+    {
+      "title": "Tree-sitter docs: Query syntax",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/using-parsers/queries/1-syntax.md",
+      "type": "official-docs",
+      "quote": "(ERROR) and (MISSING) node patterns; (ERROR) queries do not capture MISSING nodes (paraphrase)"
+    },
+    {
+      "title": "Tree-sitter docs: Query API",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/using-parsers/queries/4-api.md",
+      "type": "official-docs",
+      "quote": "TSQuery value is immutable and can be safely shared between threads."
+    },
+    {
+      "title": "Tree-sitter docs: Code Navigation",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/4-code-navigation.md",
+      "type": "official-docs",
+      "quote": "Tag queries conventionally live at queries/tags.scm; captures use @role.kind with an inner @name (paraphrase)"
+    },
+    {
+      "title": "Tree-sitter docs: Publishing grammars",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/docs/src/creating-parsers/6-publishing.md",
+      "type": "official-docs",
+      "quote": "Major version increments are for incompatible changes to node types or grammar structure (paraphrase)"
+    },
+    {
+      "title": "tree_sitter/api.h at v0.27.3",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.3/lib/include/tree_sitter/api.h",
+      "type": "repo",
+      "quote": "Check if the node is a syntax error or contains any syntax errors."
+    },
+    {
+      "title": "Rust binding lib.rs at v0.27.0",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.27.0/lib/binding_rust/lib.rs",
+      "type": "repo",
+      "quote": "pub const fn captures(&self) -> &[QueryCapture<'tree>]"
+    },
+    {
+      "title": "Tree-sitter LICENSE",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, copyright 2018 Max Brunsfeld"
+    },
+    {
+      "title": "py-tree-sitter README",
+      "url": "https://raw.githubusercontent.com/tree-sitter/py-tree-sitter/master/README.md",
+      "type": "official-docs",
+      "quote": "query_cursor = QueryCursor(query)"
+    },
+    {
+      "title": "py-tree-sitter type stubs (master)",
+      "url": "https://raw.githubusercontent.com/tree-sitter/py-tree-sitter/master/tree_sitter/__init__.pyi",
+      "type": "repo",
+      "quote": "def __init__(self, query: Query, *, match_limit: int = 0xFFFFFFFF) -> None"
+    },
+    {
+      "title": "py-tree-sitter type stubs at v0.26.0",
+      "url": "https://raw.githubusercontent.com/tree-sitter/py-tree-sitter/v0.26.0/tree_sitter/__init__.pyi",
+      "type": "repo",
+      "quote": "Language has abi_version and semantic_version; no version, query or timeout_micros (paraphrase)"
+    },
+    {
+      "title": "PyPI: tree-sitter",
+      "url": "https://pypi.org/project/tree-sitter/",
+      "type": "other",
+      "quote": "0.27.0; Python >=3.11; MIT"
+    },
+    {
+      "title": "PyPI: tree-sitter-python",
+      "url": "https://pypi.org/project/tree-sitter-python/",
+      "type": "other",
+      "quote": "0.25.0, September 11, 2025, MIT"
+    },
+    {
+      "title": "web-tree-sitter README",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/lib/binding_web/README.md",
+      "type": "official-docs",
+      "quote": "web-tree-sitter 0.25.0 and later supports parser ABI versions 13–15 (paraphrase)"
+    },
+    {
+      "title": "npm registry: web-tree-sitter (publish times)",
+      "url": "https://registry.npmjs.org/web-tree-sitter",
+      "type": "other",
+      "quote": "0.27.3: 2026-12-14T00:48:14.977Z"
+    },
+    {
+      "title": "npm registry: web-tree-sitter latest",
+      "url": "https://registry.npmjs.org/web-tree-sitter/latest",
+      "type": "other",
+      "quote": "version 0.27.3, license MIT"
+    },
+    {
+      "title": "npm registry: tree-sitter latest",
+      "url": "https://registry.npmjs.org/tree-sitter/latest",
+      "type": "other",
+      "quote": "version 0.25.1, license MIT"
+    },
+    {
+      "title": "npm registry: tree-sitter-python latest",
+      "url": "https://registry.npmjs.org/tree-sitter-python/latest",
+      "type": "other",
+      "quote": "peerDependencies tree-sitter ^0.25.0 (optional)"
+    },
+    {
+      "title": "npm registry: tree-sitter-typescript latest",
+      "url": "https://registry.npmjs.org/tree-sitter-typescript/latest",
+      "type": "other",
+      "quote": "peerDependencies tree-sitter ^0.21.0 (optional)"
+    },
+    {
+      "title": "node-tree-sitter index.js",
+      "url": "https://raw.githubusercontent.com/tree-sitter/node-tree-sitter/master/index.js",
+      "type": "repo",
+      "quote": "return this.input.substring(node.startIndex, node.endIndex);"
+    },
+    {
+      "title": "node-tree-sitter src/parser.cc",
+      "url": "https://raw.githubusercontent.com/tree-sitter/node-tree-sitter/master/src/parser.cc",
+      "type": "repo",
+      "quote": "Default input buffer is 32 * 1024 UTF-16 code units; the remainder is kept in partial_string (paraphrase)"
+    },
+    {
+      "title": "tree-sitter-python queries/tags.scm",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/master/queries/tags.scm",
+      "type": "repo",
+      "quote": "(function_definition name: (identifier) @name) @definition.function"
+    },
+    {
+      "title": "tree-sitter-python LICENSE",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-python/master/LICENSE",
+      "type": "repo",
+      "quote": "The MIT License (MIT)"
+    },
+    {
+      "title": "tree-sitter-javascript queries/tags.scm",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-javascript/master/queries/tags.scm",
+      "type": "repo",
+      "quote": "Captures function_declaration as @definition.function and class_declaration as @definition.class (paraphrase)"
+    },
+    {
+      "title": "tree-sitter-typescript queries/tags.scm",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-typescript/master/queries/tags.scm",
+      "type": "repo",
+      "quote": "Patterns for function_signature, abstract classes, modules, interfaces, type references (paraphrase)"
+    },
+    {
+      "title": "tree-sitter-language-pack README",
+      "url": "https://raw.githubusercontent.com/kreuzberg-dev/tree-sitter-language-pack/main/README.md",
+      "type": "repo",
+      "quote": "downloads each parser on first use so the install stays small"
+    },
+    {
+      "title": "PyPI: tree-sitter-language-pack",
+      "url": "https://pypi.org/project/tree-sitter-language-pack/",
+      "type": "other",
+      "quote": "2.2.0, December 12, 2026, MIT"
+    }
+  ],
+  "current_version": "Core library v0.27.3; Python binding tree-sitter 0.27.0; npm web-tree-sitter 0.27.3; npm native tree-sitter 0.25.1; tree-sitter-python grammar 0.25.0",
+  "api_surface": [
+    "Python install: `pip install tree-sitter tree-sitter-python`",
+    "Python: `Language(tree_sitter_python.language())`, then `Parser(language)` and `parser.parse(source_bytes, old_tree=None, encoding='utf8') -> Tree`",
+    "Python: `Query(language, source)`, then `QueryCursor(query, match_limit=...)` with `.captures(node)`, `.matches(node)`, `.set_byte_range()`, `.set_point_range()`, `.set_max_start_depth()`, `.did_exceed_match_limit`",
+    "Python: `Node.start_byte`, `Node.end_byte`, `Node.has_error`, `Node.is_missing`; `Language.abi_version`",
+    "Python, only if incremental parsing is used: `Tree.edit(...)`, `Tree.changed_ranges(new_tree)`",
+    "Node/Wasm: `npm install web-tree-sitter`; `await Parser.init()` once; `await Language.load(path_to_wasm)`; `parser.setLanguage(lang)`; `parser.parse(text)`",
+    "Node native, if chosen: `npm install tree-sitter tree-sitter-<lang>`; `parser.parse(input, oldTree, {bufferSize, includedRanges, progressCallback})`",
+    "Query files: `queries/tags.scm` with `@name`, `@doc`, `@definition.*`, `@reference.*`",
+    "Grammar build for Wasm: `tree-sitter build --wasm`"
+  ],
+  "pitfalls": [
+    "The Python binding no longer has `Language.version`, `Language.query()` or `timeout_micros` as of the v0.26.0 stubs. Use `abi_version`, `Query(language, source)` and a progress callback. Older examples will fail.",
+    "Python 0.27.0 requires Python 3.11 or later.",
+    "Rust 0.27.0: `QueryMatch.captures` is a private field read through `captures()`. That it was public before is from third-party upgrade reports [uncertain].",
+    "The complete 0.27.x breaking-change list was not verified, because the GitHub release pages returned 403 and no changelog was found [uncertain].",
+    "Native npm grammars disagree on peer versions (Python ^0.25.0, TypeScript ^0.21.0 against core 0.25.1). Installing them together may fail with a peer-resolution error [uncertain].",
+    "Older node-tree-sitter releases are reported to throw 'Invalid argument' on strings of about 32 KiB or more unless `bufferSize` is passed [uncertain]. The master source handles the overflow, but I did not check the published 0.25.1. Test with a large file.",
+    "Node binding indexes are used to slice the JavaScript string, so do not treat `startIndex` and `endIndex` as file byte offsets when text is not ASCII. Python's `start_byte` and `end_byte` are byte offsets.",
+    "A query match limit drops matches silently; check `did_exceed_match_limit` and report truncation instead of 'not found'.",
+    "In the Python grammar, a `function_definition` range is expected to exclude its decorators, which sit on a wrapping `decorated_definition` node, so a returned symbol body can lose decorators [uncertain].",
+    "Syntax errors do not stop parsing, so a damaged file can give an incomplete symbol list unless `has_error` is checked.",
+    "`tree-sitter-language-pack` fetches parsers over the network on first use, according to its main-branch README; how this applies to 2.2.0 exactly was not verified [uncertain].",
+    "The official docs give no algorithmic complexity bounds in the pages read, so do not cite them for Big O."
+  ],
+  "uncertain": [
+    "recommendations",
+    "pitfalls"
+  ]
+}

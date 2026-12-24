@@ -1,0 +1,168 @@
+{
+  "summary": "Anthropic's official pricing page (read 2026-12-24) confirms the build's three rates ($8 one-hour cache write, $0.20 cache read, $20 output per MTok) as Claude Opus 5.5 and 5.6 global standard-speed prices, with $4 base input and $5 five-minute write. There is nothing to install for pricing itself: the build should price the `usage` token fields of each request against a dated, pinned price table. The main trap for the experiment is that Claude Code on an API key or cloud provider defaults to the 5-minute cache, so the one-hour TTL behind the $8 figure must be set explicitly.",
+  "key_findings": [
+    "Claude Opus 5.6 and 5.5, per MTok: base input $4, 5-minute cache write $5, 1-hour cache write $8, cache read $0.20 (0.05x), output $20.",
+    "Claude Sonnet 5.6 and 5.5: $2 / $2.50 / $4 / $0.10 / $10. By calculation from the table, every rate is exactly half the Opus 5.6 rate, so identical token counts give identical cost shares on the two.",
+    "Cache multipliers differ by model: 0.1x is the standard read rate, 0.05x applies to Opus and Sonnet 5.5/5.6, and 0.025x to Fable/Mythos 5.1/5.2. Opus 5 is $5 input, $10 1-hour write, $0.50 read, $25 output. Cost shares therefore do not carry across model families unchanged.",
+    "By calculation at Opus 5.6 rates, one token written to the 1-hour cache costs as much as 40 later cache reads of it, and one output token as much as 100 cache reads.",
+    "Usage fields: `input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`, and `cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`. Total input is the sum of cache read, cache creation and `input_tokens`.",
+    "Claude Code requests a 1-hour TTL by default only for the main conversation on a subscription within plan usage. On an API key, usage credits or a cloud provider the default is 5 minutes. Subagents and other side requests default to 5 minutes apart from some server-controlled helpers.",
+    "Claude Code TTL controls: `CLAUDE_CODE_PROMPT_CACHE_TTL` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` (values `5m` or `1h`, v2.1.242+), `ENABLE_PROMPT_CACHING_1H`, and `FORCE_PROMPT_CACHING_5M`, which overrides the others.",
+    "Claude Code and Agent SDK `total_cost_usd` / `costUSD` are client-side estimates from a bundled price table, not billing data. `usage` excludes subagent activity, while `total_cost_usd` and `modelUsage` include it. Per-step `output_tokens` is a placeholder.",
+    "Tool use adds a system prompt of 285 tokens (Opus 5.6 and Sonnet 5.6, tool_choice auto or none). On 4.7 and later models the Anthropic bash tool adds 325 tokens and `text_editor_20250728` adds 974. Custom tool names, descriptions, schemas, calls and results are billed as ordinary tokens.",
+    "Token counting (`POST /v1/messages/count_tokens`) is free, rate-limited separately from messages, and returns an estimate that ignores caching. Claude 4.7 and later tokenizers produce about 30% more tokens than earlier ones for the same text.",
+    "Minimum cacheable prefix is 512 tokens on Opus 5.5/5.6 and Sonnet 5.5/5.6, with at most 4 explicit breakpoints and a 20-position lookback. A change to tool definitions invalidates the cache for tools, system and messages.",
+    "Opus 5.5/5.6, Sonnet 5.5/5.6 and Fable/Mythos 5.1/5.2 return a 400 for `tool_choice` `any` or `tool`, so the API cannot force these models to call a retrieval tool.",
+    "Claude Code defers MCP tool definitions by default on supported models: only tool names and server instructions are in context until a tool is used. Its cost documentation says CLI tools are more context-efficient than MCP servers.",
+    "Claude Code reads back at most 30,000 characters of bash output by default (`BASH_MAX_OUTPUT_LENGTH`, maximum 150,000). This bears on whole-file printing through the shell.",
+    "Modifiers not in the three quoted rates: `inference_geo: \"us\"` is 1.1x on all token categories, fast mode on Opus 5.6 is $8 input / $40 output, Batch is 50% off, and Haiku 5.5 costs 5x more for prompts over 100,000 tokens."
+  ],
+  "recommendations": [
+    "State the price basis in the spec: model ID, standard speed, global inference, 1-hour TTL, list price, read from the pricing page on 2026-12-24. Confirm the model against EVIDENCE.md; the rates alone match both Opus 5.5 and 5.6.",
+    "Compute cost from token counts, not from the client estimate: (input x 4 + write_5m x 5 + write_1h x 8 + cache_read x 0.20 + output x 20) / 1,000,000 for Opus 5.5/5.6. Keep `total_cost_usd` only as a cross-check, and include subagent usage.",
+    "For the experiment, set both TTL variables to `1h` in every arm, and reject any run whose `usage.cache_creation` shows unexpected 5-minute writes on the main conversation. Read the TTL split per request, since it decides $5 versus $8.",
+    "Pin the Claude Code version (install a specific version, set `DISABLE_AUTOUPDATER=1`), the model ID and the effort level, and keep them identical across arms. Upgrades change the system prompt and tools.",
+    "Control cache warmth between arms. Runs in the same directory with the same git status can read each other's cached prefix, so alternate or randomise arm order, or isolate each run the same way, and report first-request writes separately.",
+    "Price the offered tool's overhead in the arithmetic: definition tokens written once and re-read on every later request, plus each result written and re-read. Include the case where an MCP tool is deferred and needs a load step before first use.",
+    "Do not plan on forced tool choice to make the agent use retrieval. Use a tool description, user or system instructions, or harness-level hooks and permission rules, and measure the actual call rate.",
+    "If the design changes reads through hooks, do not use `--bare` for those runs, because hooks do not run in it. A deny rule on a whole tool changes what the model is offered, while a scoped rule such as `Bash(rm *)` does not.",
+    "Append only: never rewrite or compress earlier tool results, system prompt or tools mid-conversation. Return less at the time of the call.",
+    "For harnesses that do not run Claude, price each with its own provider's rate card. Keep the price table as data in the measurement script, and report token counts alongside dollars so results can be repriced."
+  ],
+  "as_of": "2026-12-24. Pricing, caching and Claude Code documentation read on this date; the pricing page carries no version number. Opus 5.6 and Sonnet 5.6 launched 2026-12-21.",
+  "sources": [
+    {
+      "title": "Pricing (Claude Platform docs)",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
+    },
+    {
+      "title": "Prompt caching (Claude Platform docs; first 100,000 characters read)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Writes happen only at breakpoints."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Unless you choose a TTL yourself, Claude Code requests the one-hour TTL only on a Claude subscription within your plan's included usage."
+    },
+    {
+      "title": "Track cost and usage (Agent SDK)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The total_cost_usd and costUSD fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Manage costs effectively (Claude Code)",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "MCP tool definitions are deferred by default, so only tool names and server instructions enter context until Claude uses a specific tool."
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "With --output-format json, the response payload includes total_cost_usd and a per-model cost breakdown"
+    },
+    {
+      "title": "Claude Code environment variables (first 100,000 characters read)",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Maximum number of characters of bash output that Claude Code reads back into a command's result (default: 30000; maximum: 150000)."
+    },
+    {
+      "title": "Claude Code advanced setup",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "The native installer accepts either a specific version number or a release channel (latest or stable)."
+    },
+    {
+      "title": "Define tools",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools",
+      "type": "official-docs",
+      "quote": "return a 400 error for both types regardless of thinking settings"
+    },
+    {
+      "title": "Token counting",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/token-counting",
+      "type": "official-docs",
+      "quote": "token counting provides an estimate without using caching logic"
+    },
+    {
+      "title": "Preserved thinking",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking",
+      "type": "official-docs",
+      "quote": "If any of them changes, the block fails the prefix check, and the request can get a 400 error. So only add to a conversation"
+    },
+    {
+      "title": "Cache diagnostics",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics",
+      "type": "official-docs",
+      "quote": "Pass the id of your previous response, and the API compares the two requests."
+    },
+    {
+      "title": "API versions",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The temperature, top_p, and top_k request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "Python SDK",
+      "url": "https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python",
+      "type": "official-docs",
+      "quote": "Python 3.10 or later is required."
+    },
+    {
+      "title": "Models overview",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "type": "official-docs",
+      "quote": "Every Claude model ID is a pinned snapshot, including the dateless IDs used from the 4.6 generation on."
+    },
+    {
+      "title": "Claude Platform release notes (first 100,000 characters summarised)",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "Paraphrase: Oct 7, 2026, Sonnet 5.5 cache reads dropped from $0.20 to $0.10 per MTok; Dec 21, 2026, Opus 5.6 and Sonnet 5.6 launched."
+    },
+    {
+      "title": "anthropic on PyPI (JSON)",
+      "url": "https://pypi.org/pypi/anthropic/json",
+      "type": "other",
+      "quote": "info.version: 2.25.0; requires_python: >=3.10"
+    },
+    {
+      "title": "@anthropic-ai/claude-code latest (npm registry)",
+      "url": "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
+      "type": "other",
+      "quote": "Version 2.1.358; engines node >=18.0.0"
+    }
+  ],
+  "current_version": "Pricing page: unversioned, as read 2026-12-24. API version header `anthropic-version: 2026-10-21`. Python SDK `anthropic` 2.25.0. Claude Code `@anthropic-ai/claude-code` 2.1.358. Model IDs `claude-opus-5-6` and `claude-sonnet-5-6`.",
+  "api_surface": [
+    "POST /v1/messages with header `anthropic-version: 2026-10-21`: read `usage.input_tokens`, `usage.cache_creation_input_tokens`, `usage.cache_read_input_tokens`, `usage.output_tokens`, `usage.cache_creation.ephemeral_5m_input_tokens`, `usage.cache_creation.ephemeral_1h_input_tokens`",
+    "`cache_control: {\"type\":\"ephemeral\",\"ttl\":\"1h\"}` (only if the build calls the API directly; Claude Code manages breakpoints itself)",
+    "POST /v1/messages/count_tokens (`client.messages.count_tokens`) to size tool definitions and tool results offline",
+    "`diagnostics: {\"previous_message_id\": ...}` for finding cache misses in direct API runs",
+    "`claude -p \"<task>\" --output-format json`: `total_cost_usd`, per-model breakdown, `usage`, `is_error`",
+    "Agent SDK result message: `total_cost_usd`, `modelUsage` / `model_usage` with input, output, cache read and cache creation tokens per model",
+    "Environment: `CLAUDE_CODE_PROMPT_CACHE_TTL=1h`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=1h`, `DISABLE_AUTOUPDATER=1`, `BASH_MAX_OUTPUT_LENGTH`",
+    "Install, only for measurement: `pip install anthropic` (Python 3.10+); Claude Code pinned with `npm install -g @anthropic-ai/claude-code@<version>` or the native installer's version argument"
+  ],
+  "pitfalls": [
+    "The default Claude Code TTL on an API key is 5 minutes ($5 write on Opus 5.6), not the 1 hour ($8) assumed in the build's figures. A mismatch changes every cost share.",
+    "`total_cost_usd` can drift when prices change, when the installed version does not know a model, or when billing rules are not modelled. Opus 5.6 is days old, so check `costBasis` is not `unknown`.",
+    "Per-step `output_tokens` in the SDK is a placeholder, and assistant messages from parallel tool calls share one ID and usage. Deduplicate by ID and take output totals from the result message.",
+    "Cache reads dropped to 0.05x on the 5.5/5.6 Opus and Sonnet models (Sonnet 5.5 on 2026-10-07) and are 0.025x on Fable 5.1/5.2. Cost figures computed with the older 0.1x rule are wrong for these.",
+    "Sonnet 5's $2/$10 became standard; the announced rise to $3/$15 on 2026-09-01 did not happen.",
+    "API version 2026-10-21 rejects `temperature`, `top_p` and `top_k` on every model, so an experiment cannot pin temperature to 0. Plan repeated runs for variance. Python SDK 1.0 removed these parameters too, and 2.0.0 is the first to use the new API version.",
+    "Sonnet 5.6 keeps thinking always on and defaults to `medium` effort (5.5 defaulted to `high`). Set effort explicitly, since thinking tokens bill as output.",
+    "On Opus 5.6 and other models with preserved thinking, editing the system prompt, tools or earlier messages can return a 400 or drop thinking blocks. A design that rewrites history to shrink old reads is unsafe.",
+    "Forced `tool_choice` returns a 400 on current Opus, Sonnet and Fable models.",
+    "Switching model, speed or (on many models) effort, compaction, adding or removing upfront tools, and upgrading Claude Code all rebuild cache and add write cost unrelated to the tool under test.",
+    "The pricing documentation says the Claude 4.7+ tokenizer yields about 30% more tokens. Token counts measured on older models must not be reused."
+  ],
+  "uncertain": []
+}

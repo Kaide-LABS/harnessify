@@ -1,0 +1,253 @@
+{
+  "summary": "Many open projects target agent reading cost, but in the material I could open none shows a lower cost per finished task, at equal quality, for a deterministic code-lookup tool; most claims count tokens or architecture and retrieval questions against a read-whole-files baseline. The finished-task measurements that exist are mostly for output compression and range from no saving to higher cost, with some from vendors or seen only in search results. Ideas and permissively licensed parts are reusable (aider's ranked map, tree-sitter, ast-grep, Serena's reminder hook, CodeGraph's freshness banner), but none of these claims can stand in for the build's own experiment.",
+  "key_findings": [
+    "aider repo map (licence Apache-2.0): a map of files and key symbols, ranked on a file dependency graph and fitted to a token budget; `--map-tokens` defaults to 1k and the map can grow well beyond that when no files are in the chat. The docs pages read give no cost or quality measurement, and I found no with/without-map ablation [uncertain].",
+    "Serena (language-server symbol tools over MCP): v2.1.0, released 2026-10-19. The application is GPL-3.0-or-later from v2, SolidLSP is MIT, and releases up to v1.7.0 remain MIT. No token or cost figure in the README or evaluation intro; the evaluation is the agent assessing its own tool use.",
+    "Serena ships a `remind` hook that nudges the agent after too many consecutive grep or read calls. In Claude Code it also counts searches and source-file reads made through Bash, which matters for agents that read by printing files in the shell.",
+    "LSP-versus-grep pilot (agentconnect-md, June 2026; a few small repositories, one harness): when the issue names the symbol, LSP cost +6% tokens (Opus 4.8) and +118% (Sonnet 4.6) at equal success, and saved 26% only on Haiku 4.5. On multi-file renames grep passed 100%, location-only LSP 67%, and LSP returning reference lines 83%. Unprompted use of the semantic tool was 0–6% on localisation and 45–57% on reference finding.",
+    "CodeGraph (colbymchenry, MIT; changelog shows 1.6.7 dated 2026-11-30): self-reported 44% cheaper and 62% fewer tokens with Claude Opus 4.8 on seven repositories, one architecture question each, median of four runs per arm. These are not finished coding tasks. The README also says its answers leave about 80% more retrieval context resident at session end.",
+    "CodeGraph gets used through MCP `initialize` guidance, a marked section written into CLAUDE.md or AGENTS.md, and an optional prompt hook; built-in Read, Grep and Bash stay available. A file watcher re-syncs after 2000 ms by default, and answers touching a pending file carry a warning telling the agent to read the file directly.",
+    "An independent study (arXiv 2609.30725) reportedly found that adding CodeGraph gave no robust cost reduction on SWE-bench and robust increases of 8.39–28.14% in four of eight settings; arXiv was unreachable, so this is from search results only [uncertain].",
+    "codebase-memory-mcp (MIT): tree-sitter knowledge graph; README cites a preprint reporting 10× lower token use and 2.1× fewer tool calls than file-by-file exploration. The same preprint (arXiv 2603.27277) reportedly gives answer quality of 83% against 92% for the file-exploring agent [uncertain]. Its hooks add graph context to searches and reads without blocking the call.",
+    "code-review-graph (MIT per README): headline 63× fewer tokens is measured against reading the whole codebase; against grep plus the top three files the median is 6.65×. Five sample questions per repository, no finished-task measurement.",
+    "claude-context (MIT): semantic search needing an embedding provider and Milvus or Zilliz Cloud. Its evaluation is a retrieval task on 30 SWE-bench Verified instances with GPT-4o-mini, 3 runs per method: tokens 73,373 to 44,449 (-39.4%), F1 0.40 in both. No solve rate or dollar cost.",
+    "Semble (MIT): claims about 99% fewer tokens than grep plus read, where the baseline assumes whole files are read. Benchmarks measure retrieval only. It uses static embedding and learned sparse models, so it is not model-free retrieval.",
+    "Repomix (MIT): repository packer and MCP server; `--compress` uses tree-sitter and is described as cutting about 70% of tokens, with no benchmark or method given.",
+    "RTK (shell-output proxy): the CLI is Apache-2.0 but links a BUSL-1.1 engine; an `rtk-oss` edition is Apache-2.0 only and `rtk-proxy` is BUSL-1.1. It claims up to 90% less command output and states that this is not a 90% cut in cost. Built-in Read, Grep and Glob pass through untouched by default.",
+    "Dasein compression benchmark (100 SWE-bench Verified tasks, headless Claude Code, claude-sonnet-4-6; sponsored and run by a competing vendor): baseline $147.30 with 57 solved; RTK $165.77 with 54 (cost per solved $3.07 vs $2.58); Headroom $212.14 with 58; Caveman $118.99 with 58. It has no code-index arm.",
+    "JetBrains (July 2026, SkillsBench, Claude Code, claude-sonnet-5) reportedly found RTK +7.6% cost at low effort (p=0.004) and about zero at high effort, quality unchanged, with the hook seeing about a fifth of tool output; seen in search results only, at https://blog.jetbrains.com/ai/2026/07/rtk-claude-code-token-savings/ [uncertain].",
+    "Quesma (Terminal-Bench 2.1) reportedly found per-task cost with RTK up 17% on DeepSeek V4 Pro with OpenCode and about 1% on Claude Fable 5.0 with Claude Code; per successful pass, DeepSeek was 7% dearer and Fable 3% cheaper. Search results only [uncertain].",
+    "context-mode (Elastic License 2.0): its PreToolUse hook stops full-file Reads over 16,384 bytes and one-file shell dumps such as `cat` or `tail`, and names the replacement tool; ranged Reads pass. It reports bytes kept out of context, with no finished-task completion or quality measurement for the plugin.",
+    "Headroom (headroom-ai 0.46.0, 2026-12-09, Apache-2.0): claims 21–57% fewer input tokens on four agent scenarios and little on prose.",
+    "Restricted licences, unsuitable for reuse in a general product: GitNexus (PolyForm Noncommercial 1.0.0), jCodeMunch (Dual-Use 1.3, commercial use is paid), codegraph-engine on PyPI (source-available, all rights reserved). codegraph-engine is a different package from colbymchenry/codegraph.",
+    "Licences of building blocks checked: tree-sitter MIT, ast-grep MIT, probe Apache-2.0, Zoekt Apache-2.0, universal-ctags GPL-2.0. CodeGraphContext lists MIT. No licence was found for the LSP-versus-grep study harness [uncertain]."
+  ],
+  "recommendations": [
+    "State in the spec that no surveyed project supplies a finished-task saving the plan can borrow. Label every vendor token ratio as a claim about a different quantity, and never turn it into an expected cost saving.",
+    "Main road candidate (design judgement, not a measured result): a deterministic symbol or line-range read that returns exact, complete source for the requested part, with a hard size cap. The cap matters because large answers stay in context and are billed again on later turns.",
+    "Offer the redirect on the shell path, since the eight measured sessions read only through the shell. Intercept whole-file printing commands and name the replacement command. context-mode and Serena are precedents for the mechanism; neither shows it lowers finished-task cost.",
+    "Do not rely on instructions or tool descriptions alone to get the tool used: the pilot above saw 0–6% unprompted use on localisation. Count calls in the experiment and treat low use as a failed test of the mechanism, reported separately from the saving.",
+    "Measure billed dollars per successfully finished task against the plain agent, counting turns, cache writes and cache reads. Do not use tool-side counters or bytes removed.",
+    "Write the ranked map and symbol extraction from the ideas in aider (Apache-2.0), using tree-sitter or ast-grep (MIT). Keep required notices if code is copied, and check each grammar's own licence before bundling it.",
+    "Avoid copying code from Serena v2 (GPL-3.0-or-later), universal-ctags (GPL-2.0), RTK's engine (BUSL-1.1), context-mode (ELv2), GitNexus, jCodeMunch or codegraph-engine, unless the owner accepts those terms.",
+    "Keep embedding search (claude-context, Semble) out of the main path: it conflicts with the no-model constraint, and claude-context also needs a vector database.",
+    "Borrow CodeGraph's stale-file rule as a checkable guarantee: when a file changed after indexing, say so or re-read it from disk, and never return old text silently.",
+    "Do not add generic output compression as the main road: the finished-task results found for it show no reliable saving and sometimes higher cost. They do not test symbol-level reads, so they do not settle this design either way."
+  ],
+  "as_of": "2026-12-24 (pages opened that day). arXiv, the JetBrains and Quesma posts and github.com HTML pages could not be opened, so claims from them are marked uncertain.",
+  "sources": [
+    {
+      "title": "aider docs: Repository map",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/repomap.md",
+      "type": "official-docs",
+      "quote": "concise map of your whole git repository"
+    },
+    {
+      "title": "aider LICENSE",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "type": "repo",
+      "quote": "Apache License Version 2.0, January 2004"
+    },
+    {
+      "title": "Serena LICENSE",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/LICENSE",
+      "type": "repo",
+      "quote": "the Serena application under GPL-3.0-or-later"
+    },
+    {
+      "title": "serena-agent on PyPI",
+      "url": "https://pypi.org/project/serena-agent/",
+      "type": "official-docs",
+      "quote": "Released: Oct 19, 2026"
+    },
+    {
+      "title": "Serena docs: clients and hooks",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/02-usage/030_clients.md",
+      "type": "official-docs",
+      "quote": "Nudge the agent to use Serena's symbolic tools when it makes too many consecutive `grep` or `read_file` calls"
+    },
+    {
+      "title": "Serena docs: evaluation intro",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/04-evaluation/000_evaluation-intro.md",
+      "type": "official-docs",
+      "quote": "recording call counts, payload sizes, and prerequisite steps"
+    },
+    {
+      "title": "LSP versus grep token study README",
+      "url": "https://raw.githubusercontent.com/agentconnect-md/lsp-vs-grep-token-study/main/lsp-vs-grep-token-study/README.md",
+      "type": "repo",
+      "quote": "in general, no — and it's conditional"
+    },
+    {
+      "title": "CodeGraph README",
+      "url": "https://raw.githubusercontent.com/colbymchenry/codegraph/main/README.md",
+      "type": "repo",
+      "quote": "88% fewer tool calls · 53% faster · 62% fewer tokens · 44% cheaper"
+    },
+    {
+      "title": "CodeGraph LICENSE",
+      "url": "https://raw.githubusercontent.com/colbymchenry/codegraph/main/LICENSE",
+      "type": "repo",
+      "quote": "Permission is hereby granted, free of charge, to any person obtaining a copy"
+    },
+    {
+      "title": "CodeGraph CHANGELOG",
+      "url": "https://raw.githubusercontent.com/colbymchenry/codegraph/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "a host whose agents ask often and pay for every answer on each later turn"
+    },
+    {
+      "title": "codebase-memory-mcp README",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/README.md",
+      "type": "repo",
+      "quote": "Hook augmentation is context-only and fail-open: it does not replace or block the requested tool call."
+    },
+    {
+      "title": "codebase-memory-mcp LICENSE",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/LICENSE",
+      "type": "repo",
+      "quote": "Permission is hereby granted, free of charge, to any person obtaining a copy of this software"
+    },
+    {
+      "title": "codebase-memory-mcp benchmark report",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/docs/BENCHMARK.md",
+      "type": "repo",
+      "quote": "339.5 of 370 weighted points"
+    },
+    {
+      "title": "code-review-graph README",
+      "url": "https://raw.githubusercontent.com/tirth8205/code-review-graph/main/README.md",
+      "type": "repo",
+      "quote": "a graph answer uses about **63x** fewer tokens than reading the whole codebase"
+    },
+    {
+      "title": "CodeGraphContext README",
+      "url": "https://raw.githubusercontent.com/CodeGraphContext/CodeGraphContext/main/README.md",
+      "type": "repo",
+      "quote": "a queryable graph for AI agents"
+    },
+    {
+      "title": "claude-context README",
+      "url": "https://raw.githubusercontent.com/zilliztech/claude-context/master/README.md",
+      "type": "repo",
+      "quote": "achieves ~40% token reduction under the condition of equivalent retrieval quality"
+    },
+    {
+      "title": "claude-context evaluation README",
+      "url": "https://raw.githubusercontent.com/zilliztech/claude-context/master/evaluation/README.md",
+      "type": "repo",
+      "quote": "We designed a controlled experiment comparing two coding agents performing identical retrieval tasks."
+    },
+    {
+      "title": "claude-context LICENSE",
+      "url": "https://raw.githubusercontent.com/zilliztech/claude-context/master/LICENSE",
+      "type": "repo",
+      "quote": "Permission is hereby granted, free of charge"
+    },
+    {
+      "title": "Semble README",
+      "url": "https://raw.githubusercontent.com/MinishLab/semble/main/README.md",
+      "type": "repo",
+      "quote": "Uses ~99% fewer tokens than grep+read"
+    },
+    {
+      "title": "Repomix README",
+      "url": "https://raw.githubusercontent.com/yamadashy/repomix/main/README.md",
+      "type": "repo",
+      "quote": "Reduces token usage by ~70% while preserving semantic meaning"
+    },
+    {
+      "title": "Repomix LICENSE",
+      "url": "https://raw.githubusercontent.com/yamadashy/repomix/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, copyright Kazuki Yamada (2024)"
+    },
+    {
+      "title": "RTK README",
+      "url": "https://raw.githubusercontent.com/rtk-ai/rtk/master/README.md",
+      "type": "repo",
+      "quote": "a 90% cut in command output is not a 90% cut in cost"
+    },
+    {
+      "title": "RTK LICENSE",
+      "url": "https://raw.githubusercontent.com/rtk-ai/rtk/master/LICENSE",
+      "type": "repo",
+      "quote": "Apache License Version 2.0, January 2004"
+    },
+    {
+      "title": "Dasein Code-Compression Bench README",
+      "url": "https://raw.githubusercontent.com/daseinlabs/code-compression-bench/master/README.md",
+      "type": "repo",
+      "quote": "Sponsored and operated by Dasein."
+    },
+    {
+      "title": "context-mode README",
+      "url": "https://raw.githubusercontent.com/mksglu/context-mode/main/README.md",
+      "type": "repo",
+      "quote": "keeps tool output out of your agent's context window"
+    },
+    {
+      "title": "context-mode LICENSE",
+      "url": "https://raw.githubusercontent.com/mksglu/context-mode/main/LICENSE",
+      "type": "repo",
+      "quote": "Elastic License 2.0 (ELv2)"
+    },
+    {
+      "title": "headroom-ai on PyPI",
+      "url": "https://pypi.org/project/headroom-ai/",
+      "type": "official-docs",
+      "quote": "21–57% fewer input tokens on four agent scenarios"
+    },
+    {
+      "title": "GitNexus LICENSE",
+      "url": "https://raw.githubusercontent.com/abhigyanpatwari/GitNexus/main/LICENSE",
+      "type": "repo",
+      "quote": "PolyForm Noncommercial License 1.0.0"
+    },
+    {
+      "title": "jCodeMunch LICENSE",
+      "url": "https://raw.githubusercontent.com/jgravelle/jcodemunch-mcp/main/LICENSE",
+      "type": "repo",
+      "quote": "Use of this software for any commercial purpose requires a paid license."
+    },
+    {
+      "title": "codegraph-engine on PyPI",
+      "url": "https://pypi.org/project/codegraph-engine/",
+      "type": "official-docs",
+      "quote": "Source-Available (Inspection & Evaluation Only) - All Rights Reserved"
+    },
+    {
+      "title": "tree-sitter LICENSE",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/master/LICENSE",
+      "type": "repo",
+      "quote": "The MIT License (MIT)"
+    },
+    {
+      "title": "ast-grep LICENSE",
+      "url": "https://raw.githubusercontent.com/ast-grep/ast-grep/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License"
+    },
+    {
+      "title": "probe LICENSE",
+      "url": "https://raw.githubusercontent.com/probelabs/probe/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License Version 2.0, January 2004"
+    },
+    {
+      "title": "Zoekt LICENSE",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/LICENSE",
+      "type": "repo",
+      "quote": "Version 2.0, January 2004"
+    },
+    {
+      "title": "universal-ctags COPYING",
+      "url": "https://raw.githubusercontent.com/universal-ctags/ctags/master/COPYING",
+      "type": "repo",
+      "quote": "GNU General Public License, version 2"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

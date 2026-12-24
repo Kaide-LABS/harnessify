@@ -1,0 +1,122 @@
+{
+  "summary": "codebase-memory-mcp (DeusData, MIT) is at stable 0.13.0, published 2026-12-09. It is a local tree-sitter code graph offered to agents as 17 MCP tools or a CLI, and its installer adds instructions, agent profiles and non-blocking hooks that add graph context without blocking or replacing the agent's own reads or searches. For this spec it is the main open comparator and a source of design patterns (bounded output, stale-source withholding, not-found hints). Its token-saving figures are not evidence that the cost of finished tasks on existing codebases goes down.",
+  "key_findings": [
+    "Version: PyPI and the npm `latest` tag both show 0.13.0, published 2026-12-09. Earlier releases were 0.12.1 (2026-10-16), 0.12.0 (2026-10-15) and 0.11.0 (2026-09-15). The PyPI classifier is Beta.",
+    "Licence: MIT, 'Copyright (c) 2025 DeusData'.",
+    "Install routes: the project's install.sh or install.ps1, npm, PyPI (`pip install codebase-memory-mcp`), Homebrew, Scoop, AUR, `go install`, a Nix flake, a Claude Code plugin, or a source build. `install` accepts `--skip-config`, `--dir=<path>`, `--no-hooks` and `--hooks`.",
+    "The 17 MCP tools are index_repository, list_projects, delete_project, index_status, check_index_coverage, search_graph, search_code, get_code_snippet, get_file_outline, trace_path, query_graph, detect_changes, compare_graphs, get_architecture, get_graph_schema, manage_adr and ingest_traces. Each is also callable as `codebase-memory-mcp cli <tool> [flags]`.",
+    "Output limits: `max_output_tokens` is enforced as a ceiling of 4 UTF-8 bytes per requested token. Truncated results report totals, `has_more` and a continuation offset. `trace_path` depth is 1 to 15. On main, full-source mode returns at most 500 lines.",
+    "Hooks are on by default, fail-open and context-only, and never deny or replace a tool call. In Claude Code, PreToolUse on Grep/Glob/Bash injects matching graph symbols as `additionalContext`, PostToolUse on Read adds coverage context, and SessionStart and SubagentStart also run. A reminder appears after 3, 6 and 12 searches with no graph call.",
+    "Non-Claude harnesses, as the project's own README describes them: Codex CLI gets SessionStart, SubagentStart and a PreToolUse lookup on Bash searches, which the user must approve via `/hooks`. Gemini CLI gets BeforeTool, AfterTool (on read_file) and SessionStart. An OpenCode 1.18.x plugin adds grep/glob lookup and post-read coverage. Cursor context hooks are withheld. None of this was checked against those harnesses' own documentation.",
+    "Inference, not tested: under the measured behaviour (all reading through the shell, mostly whole-file prints, dedicated read and search tools never used), the Grep/Glob and post-Read hooks would not fire. Only the Bash-search hook could, and the documentation shows no interception of whole-file printing. The graph tools would be used only if the agent chose to call them.",
+    "Freshness: `auto_index` is off by default (limit 50,000 files when on). `auto_watch` is on by default, and the watcher follows git projects only unless `watch_non_git` is set.",
+    "Stale source, on main at 2026-12-24: get_code_snippet slices the file from disk at the stored line numbers. On detected drift it omits the source, sets `source_drift` and returns `recommended_action: reindex_then_retry`. If the file cannot be verified it proceeds and reports `content_verified` false. [uncertain] whether 0.13.0 behaves identically.",
+    "Not-found text on main: \"symbol not found. Use search_graph(name_pattern=\\\"...\\\") first to discover the exact qualified_name\" (followed by further guidance), \"project not found or not indexed\", and for trace_path \"function not found\". Ambiguous names return status \"ambiguous\" with suggestions. The empty-result output of search_code and search_graph was not read [uncertain].",
+    "Ignore rules: the built-in skip list, then .gitignore files and info/exclude, then .cbmignore, then git global excludes. Symlinks are always skipped. A .cbmignore negation cannot override repo or nested .gitignore rules. discover.c skips git-ignored files unless git tracks them.",
+    "Secrets, from discover.c on main: `.env` is skipped as a directory name, but there is no filename rule for a `.env` file. *.pem, *.key, *.crt, *.cer and *.p12 are excluded only in moderate and fast modes, not in full mode. No `credentials` rule was found, and no redaction was seen in the parts of mcp.c read.",
+    "SECURITY.md lists realpath containment to the project root, shell-injection defences and an SQLite authorizer. It does not address planted instructions in indexed code or secrets inside indexed source.",
+    "Languages: 165 vendored tree-sitter grammars, with Hybrid LSP type resolution for Python, TS/JS, PHP, C#, Go, C, C++, Java, Kotlin, Rust, Ruby and Perl. Other languages fall back to textual resolution.",
+    "The README cites arXiv 2603.27277 (31 repositories) for 10x fewer tokens and 2.1x fewer tool calls than file-by-file exploration. A separate five-query comparison reports about 3,400 against about 412,000 tokens. A search summary of the paper gives answer quality of 83% against 92% for the file-exploring agent [uncertain]; the paper itself could not be opened.",
+    "The README states no saving in dollars or in finished-task cost in the parts read. Its figures concern exploration tokens and tool calls."
+  ],
+  "recommendations": [
+    "Cite it in the spec as an MIT open comparator, pinned to 0.13.0 (2026-12-09).",
+    "Do not use its 10x or 99% token figures in the savings arithmetic. They are exploration-question measurements, not cost per finished task with quality held equal, and the paper's reported quality gap needs checking first.",
+    "Record that offering graph tools plus context-only hooks does not by itself redirect reading. Under the measured shell-printing behaviour, the spec should say how whole-file prints are handled and test adoption in the first experiment.",
+    "If it is used as an experiment arm, pin the version, use `--skip-config` or an isolated home and config directory, and register the MCP server by hand. Decide explicitly whether hooks are on, because a default `install` edits many agent configs.",
+    "In that arm, index the task repository before the run, since auto_index is off by default. Record index_status and count actual tool calls and hook injections.",
+    "Borrow these patterns: a byte-capped output with continuation offsets, withholding source on drift with a stated next action, not-found text that names the next command, and a path-coverage check so that 'no result' is not read as 'does not exist'.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Treat the README's Codex, Gemini CLI and OpenCode mechanisms as leads only. Verify each against that harness's official documentation before marking it verified."
+  ],
+  "as_of": "2026-12-24 (release 0.13.0 of 2026-12-09; README, docs and source read from the main branch, which may be ahead of the release)",
+  "sources": [
+    {
+      "title": "codebase-memory-mcp README (main)",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/README.md",
+      "type": "official-docs",
+      "quote": "auto_index is off by default. ... Claude Code's PreToolUse observes Grep/Glob/Bash and injects matching graph symbols as additionalContext."
+    },
+    {
+      "title": "docs/cbmignore.md",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/docs/cbmignore.md",
+      "type": "official-docs",
+      "quote": ".cbmignore negations (layer 4) can un-skip ordinary built-in skip directories from layer 1 and rescue paths from layer 5."
+    },
+    {
+      "title": "SECURITY.md",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/SECURITY.md",
+      "type": "official-docs",
+      "quote": "reads source files across your entire codebase, writes to agent configuration files, and spawns background processes."
+    },
+    {
+      "title": "docs/BENCHMARK.md",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/docs/BENCHMARK.md",
+      "type": "official-docs",
+      "quote": "PASS = 1.0, PARTIAL = 0.5, FAIL = 0.0 (methodology only; no token results on this page)."
+    },
+    {
+      "title": "src/discover/discover.c (main)",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/src/discover/discover.c",
+      "type": "repo",
+      "quote": "fast discovery applies to both MODERATE and FAST — only FULL keeps everything."
+    },
+    {
+      "title": "src/mcp/mcp.c (main)",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/src/mcp/mcp.c",
+      "type": "repo",
+      "quote": "symbol not found. Use search_graph(name_pattern=\"...\") first to discover the exact qualified_name"
+    },
+    {
+      "title": "LICENSE",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License — Copyright (c) 2025 DeusData"
+    },
+    {
+      "title": "codebase-memory-mcp on PyPI",
+      "url": "https://pypi.org/project/codebase-memory-mcp/",
+      "type": "other",
+      "quote": "0.13.0, Dec 9, 2026; MIT License; pip install codebase-memory-mcp"
+    },
+    {
+      "title": "npm registry metadata: codebase-memory-mcp",
+      "url": "https://registry.npmjs.org/codebase-memory-mcp",
+      "type": "other",
+      "quote": "latest: 0.13.0, published 2026-12-09T20:39:17.411Z; 0.10.7 deprecated"
+    }
+  ],
+  "current_version": "0.13.0",
+  "api_surface": [
+    "Install: `pip install codebase-memory-mcp` or npm, then `codebase-memory-mcp install [--skip-config] [--dir=<path>] [--no-hooks]`",
+    "CLI: `codebase-memory-mcp cli <tool> [flags]`, `cli <tool> --help` for flags, `--format json`",
+    "Index: `cli index_repository --repo-path <absolute path>` (MCP: `async: true`, then poll with `status: true`)",
+    "Freshness and coverage: `index_status`, `check_index_coverage`",
+    "Search: `search_graph` (name_pattern, qn_pattern, file_pattern, query or semantic_query but not both), `search_code` (grep-like, indexed files only)",
+    "Read: `get_code_snippet` (by qualified name; bounded by default, \"full\" source_mode up to 500 lines on main), `get_file_outline` (declarations in one file)",
+    "Relationships: `trace_path` (depth 1-15, tests excluded by default), `detect_changes`, `query_graph` (read-only openCypher subset)",
+    "Config: `config set auto_index|auto_index_limit|auto_watch|watcher_enabled|watch_non_git|ignore_worktrees`",
+    "Environment: `CBM_CACHE_DIR` (default ~/.cache/codebase-memory-mcp), `CBM_ALLOWED_ROOT` (unset means no restriction on indexable paths)",
+    "Ignore file: `.cbmignore` (gitignore syntax)"
+  ],
+  "pitfalls": [
+    "A default `install` writes MCP entries, instructions or skills, agent profiles and hooks into many client configs (the README lists 48 surfaces, 42 auto-detected). This can contaminate a baseline arm on the same machine.",
+    "Hooks are enabled by default, so a 'tool available' arm also includes context injection unless `--no-hooks` is set.",
+    "`auto_index` is off by default, and non-git projects are not watched by default.",
+    "All active CBM processes must use the same version and cache root because of the shared daemon. Daemon-owned environment variables are fixed by the first session.",
+    "Secret exposure: full index mode does not exclude *.pem or *.key by suffix, there is no filename rule for `.env` files, and git-tracked files are indexed even if an ignore pattern matches them.",
+    "A missing result is not proof of absence. check_index_coverage says a clean result is not proof of completeness.",
+    "Static CALLS indexing omits direct self-call edges. Type-resolution depth varies by language. Cypher write clauses, CALL and parameters are unsupported.",
+    "Semantic search works best with individual keywords, not sentences.",
+    "npm 0.10.7 is deprecated because its postinstall fetches a release tag that does not exist.",
+    "The server makes a background GitHub release check after MCP `initialize`.",
+    "SECURITY.md still says only the latest 0.10.x is supported, although 0.13.0 is current. The README's language counts and benchmarks also come from different versions (the language benchmark is from v0.3.0).",
+    "Upgrading to 0.13.0 may need a manual re-index, or the old index keeps answering (a third-party report seen only in a search summary) [uncertain].",
+    "0.13.0 release notes reportedly trade some C# and Rust call-edge recall for precision (seen only in a search summary) [uncertain]. The official release notes and any formal list of breaking changes could not be opened [uncertain].",
+    "The GitHub repository and release pages returned 403, and the docs site and arXiv were refused by the proxy. There are many forks with different tool and language counts, so cite DeusData only."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

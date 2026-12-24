@@ -1,0 +1,182 @@
+{
+  "summary": "SCIP is an Apache-2.0 Protobuf index format with a small CLI, not a lookup tool or server; the current stable release is v0.10.0 (2026-09-03). A build on the measured Python repository would run scip-python 0.6.8 to produce index.scip, then read it with its own code (generated or official bindings) and write its own query, size-limit, not-found and freshness logic. The schema has no content hash and no incremental update, and scip-python sets definition body ranges only for some definitions (functions and classes in the code read), so SCIP can at most be an optional precise-symbol layer under Harnessify's lookup.",
+  "key_findings": [
+    "SCIP v0.10.0 is the latest version of Go module github.com/scip-code/scip, timestamped 2026-09-03T18:38:07Z by the Go module proxy. The npm TypeScript bindings @scip-code/scip are also 0.10.0 (Apache-2.0, depends on @bufbuild/protobuf ^2.11.0).",
+    "The repository LICENSE at v0.10.0 is Apache-2.0.",
+    "Install the CLI from the prebuilt binaries on the project's releases page, or clone github.com/scip-code/scip and run `go build ./cmd/scip`. The releases page itself returned HTTP 403, so asset names and supported platforms were not checked.",
+    "CLI subcommands at v0.10.0: lint, print, snapshot, stats, test, expt-convert (marked EXPERIMENTAL), help. There is no subcommand for go-to-definition, find-references or search by name.",
+    "Official bindings: Go and Rust have full bindings with utility functions; TypeScript and Haskell are auto-generated. The README tells other languages, which includes Python, to generate code from scip.proto.",
+    "Schema: Index{metadata, documents, external_symbols}. Document{relative_path, occurrences, symbols, language, text (optional), position_encoding}. SymbolInformation{symbol, documentation, relationships, kind, display_name, signature_documentation, enclosing_symbol}.",
+    "SymbolRole bit flags: Definition=1, Import=2, WriteAccess=4, ReadAccess=8, Generated=16, Test=32, ForwardDefinition=64.",
+    "Ranges are 0-based and half-open. Typed fields single_line_range / multi_line_range (and typed enclosing equivalents) are absent from scip.proto at v0.8.0 and present at v0.9.0, where `range` and `enclosing_range` are deprecated. Typed fields take precedence when both are set.",
+    "Symbol string grammar: `<scheme> <package> <descriptor>+` or `local <id>`, where the package is manager, name and version. Local symbols are valid only inside one Document.",
+    "The schema has no content hash, checksum or delta-update field. Metadata must come first in the stream, and the Go bindings offer IndexVisitor.ParseStreaming for large indexes.",
+    "scip-python: latest npm version 0.6.8 (published 2026-10-22, MIT per npm metadata). Needs Python 3.10+ and Node 16+. Install with `npm install -g @sourcegraph/scip-python`, then run `scip-python index . --project-name=NAME` with the virtual environment active.",
+    "scip-typescript: npm 0.6.2 (published 2026-11-10, Apache-2.0). The npm manifest requires Node >=22.23.4, and the README says Node v22 or v24. Commands: `scip-typescript index`, or `index --infer-tsconfig` for JavaScript without a tsconfig.json.",
+    "expt-convert writes SQLite tables documents, chunks, global_symbols, mentions and defn_enclosing_ranges, with B-tree indexes. Occurrences are zstd-compressed Protobuf blobs in chunks of about 200, split on line boundaries. It recreates the database on every run.",
+    "Rust crate release dates for earlier versions, seen only in a search summary: 0.7.0 2026-03-24, 0.8.0 2026-06-02, 0.9.0 2026-06-29 [uncertain]."
+  ],
+  "recommendations": [
+    "Treat SCIP as an optional index input behind Harnessify's own lookup, not as the tool the agent calls. The plan must define inputs, outputs, size limits and not-found text itself, because SCIP defines none of these.",
+    "If SCIP is used for the measured Python repository, pin scip-python 0.6.8 and the SCIP schema/bindings at v0.10.0. Record both versions in the index metadata or next to it.",
+    "Accept both the deprecated `range`/`enclosing_range` and the typed fields. Generate any Python bindings from the v0.10.0 scip.proto, so typed fields are not silently left unread.",
+    "Convert 0-based, half-open ranges to the 1-based, inclusive line numbers that shell readers use, and test the off-by-one boundaries. Honour position_encoding before slicing by character.",
+    "Build freshness outside SCIP: store a content hash per indexed file, compare it at query time, and return an explicit stale result on mismatch. Price a full re-index after edits, since neither the format nor expt-convert updates in place.",
+    "Provide a fallback span finder (for example Python's ast module or tree-sitter) where a definition has no enclosing range. Never return a guessed body.",
+    "After indexing, check that the index's document count matches the tracked .py files and fail the build step on a shortfall. Do not rely on exit status alone.",
+    "Do not build on `scip expt-convert` (experimental) or parse non-JSON `scip print` output. Use the bindings, or `print --json` for debugging.",
+    "Apply Harnessify's own ignore and secret filter to index inputs and outputs. Do not assume the indexer skips git-ignored files; this was not documented in anything read.",
+    "Run indexing outside the agent turn, because scip-python inspects the active Python environment for packages. Its --environment=<file> option supplies the package list and skips pip detection.",
+    "In the plan, state no Big O figure as coming from SCIP. The documents read give none, so build, update and query costs must be stated for Harnessify's own structures."
+  ],
+  "as_of": "2026-12-24. SCIP v0.10.0 (2026-09-03); scip-python 0.6.8 (2026-10-22); scip-typescript 0.6.2 (2026-11-10).",
+  "sources": [
+    {
+      "title": "Go module proxy: github.com/scip-code/scip @latest",
+      "url": "https://proxy.golang.org/github.com/scip-code/scip/@latest",
+      "type": "other",
+      "quote": "\"Version\": \"v0.10.0\", \"Time\": \"2026-09-03T18:38:07Z\""
+    },
+    {
+      "title": "SCIP README",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/main/README.md",
+      "type": "official-docs",
+      "quote": "go build ./cmd/scip"
+    },
+    {
+      "title": "SCIP CLI reference (v0.10.0)",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/v0.10.0/docs/CLI.md",
+      "type": "official-docs",
+      "quote": "The TTY output may change over time. Do not rely on non-JSON output in scripts."
+    },
+    {
+      "title": "scip.proto (v0.10.0)",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/v0.10.0/scip.proto",
+      "type": "official-docs",
+      "quote": "New producers SHOULD set `typed_range`"
+    },
+    {
+      "title": "scip.proto (v0.9.0)",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/v0.9.0/scip.proto",
+      "type": "repo",
+      "quote": "Occurrence has single_line_range (8) and multi_line_range (9) in the typed_range oneof (paraphrase of the schema)"
+    },
+    {
+      "title": "scip.proto (v0.8.0)",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/v0.8.0/scip.proto",
+      "type": "repo",
+      "quote": "Occurrence range is `repeated int32`; no typed range fields (paraphrase of the schema)"
+    },
+    {
+      "title": "SCIP LICENSE (v0.10.0)",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/v0.10.0/LICENSE",
+      "type": "repo",
+      "quote": "Apache License Version 2.0, January 2004"
+    },
+    {
+      "title": "SCIP CLI convert.go (v0.10.0)",
+      "url": "https://raw.githubusercontent.com/scip-code/scip/v0.10.0/cmd/scip/convert.go",
+      "type": "repo",
+      "quote": "Tables documents, chunks, global_symbols, mentions, defn_enclosing_ranges (summary of createSQLiteDatabase)"
+    },
+    {
+      "title": "Go Packages: scip-code/scip Go bindings",
+      "url": "https://pkg.go.dev/github.com/scip-code/scip/bindings/go/scip",
+      "type": "official-docs",
+      "quote": "IndexVisitor.ParseStreaming reads an index from an io.Reader (paraphrase)"
+    },
+    {
+      "title": "Go Packages: old module github.com/sourcegraph/scip",
+      "url": "https://pkg.go.dev/github.com/sourcegraph/scip",
+      "type": "other",
+      "quote": "v0.6.1, published Oct 27, 2025"
+    },
+    {
+      "title": "npm registry: @scip-code/scip",
+      "url": "https://registry.npmjs.org/@scip-code/scip/latest",
+      "type": "other",
+      "quote": "version 0.10.0, license Apache-2.0"
+    },
+    {
+      "title": "scip-python README",
+      "url": "https://raw.githubusercontent.com/sourcegraph/scip-python/scip/README.md",
+      "type": "official-docs",
+      "quote": "scip-python index . --project-name=$MY_PROJECT"
+    },
+    {
+      "title": "scip-python CHANGELOG",
+      "url": "https://raw.githubusercontent.com/sourcegraph/scip-python/scip/packages/pyright-scip/CHANGELOG.md",
+      "type": "repo",
+      "quote": "0.6.3 fixes a v0.6.1 bug that produced SCIP indexes with 0 documents on macOS (paraphrase)"
+    },
+    {
+      "title": "scip-python treeVisitor.ts",
+      "url": "https://raw.githubusercontent.com/sourcegraph/scip-python/scip/packages/pyright-scip/src/treeVisitor.ts",
+      "type": "repo",
+      "quote": "range: [0, 0, 0]"
+    },
+    {
+      "title": "npm registry: @sourcegraph/scip-python",
+      "url": "https://registry.npmjs.org/@sourcegraph/scip-python/latest",
+      "type": "other",
+      "quote": "version 0.6.8, license MIT"
+    },
+    {
+      "title": "npm registry: @sourcegraph/scip-python (publish times)",
+      "url": "https://registry.npmjs.org/@sourcegraph/scip-python",
+      "type": "other",
+      "quote": "0.6.8 published 2026-10-22T07:07:09.715Z"
+    },
+    {
+      "title": "scip-typescript README",
+      "url": "https://raw.githubusercontent.com/sourcegraph/scip-typescript/main/README.md",
+      "type": "official-docs",
+      "quote": "scip-typescript index --infer-tsconfig"
+    },
+    {
+      "title": "npm registry: @sourcegraph/scip-typescript latest",
+      "url": "https://registry.npmjs.org/@sourcegraph/scip-typescript/latest",
+      "type": "other",
+      "quote": "Node.js >=22.23.4; version 0.6.2; Apache-2.0"
+    },
+    {
+      "title": "npm registry: @sourcegraph/scip-typescript (publish times)",
+      "url": "https://registry.npmjs.org/@sourcegraph/scip-typescript",
+      "type": "other",
+      "quote": "0.6.2 published 2026-11-10T13:35:01.615Z"
+    }
+  ],
+  "current_version": "SCIP v0.10.0 (2026-09-03). Indexers are versioned separately: scip-python 0.6.8, scip-typescript 0.6.2.",
+  "api_surface": [
+    "npm install -g @sourcegraph/scip-python",
+    "scip-python index . --project-name=<name> [--project-version=<v>] [--target-only=<dir>] [--project-namespace=<prefix>] [--environment=<json>]  (writes the SCIP index; virtual environment active)",
+    "NODE_OPTIONS=\"--max-old-space-size=8192\"  (scip-python out-of-memory remedy)",
+    "scip stats --from index.scip [--project-root <dir>]",
+    "scip lint index.scip",
+    "scip print --json index.scip  (debugging only)",
+    "scip snapshot --from index.scip --to <dir>  /  scip test --from index.scip  (golden tests)",
+    "scip.proto messages: Index, Metadata, Document, Occurrence, SymbolInformation, Relationship, SymbolRole, PositionEncoding",
+    "Occurrence fields: symbol, symbol_roles, single_line_range | multi_line_range | range (deprecated), single_line_enclosing_range | multi_line_enclosing_range | enclosing_range (deprecated)",
+    "Go bindings (only if written in Go): github.com/scip-code/scip/bindings/go/scip: ParseSymbol, IndexVisitor.ParseStreaming",
+    "TypeScript bindings (only if written in TS): @scip-code/scip 0.10.0",
+    "scip-typescript index [--infer-tsconfig] [--no-global-caches]  (only for TS/JS repositories)"
+  ],
+  "pitfalls": [
+    "Module and repo moved: the old Go module github.com/sourcegraph/scip shows v0.6.1 (2025-10-27), while current releases are under github.com/scip-code/scip. The indexers' README and source were still reachable under sourcegraph/.",
+    "v0.9.0 added typed range fields and deprecated `range`/`enclosing_range`. A reader built on v0.8.0 or older bindings will not see typed ranges, and a reader of typed fields only will miss output from scip-python, whose visitor code still writes the deprecated `range`.",
+    "scip-python sets enclosing_range only where a declaration is passed in (function and class definitions in the code read). Module, parameter and variable definitions have no body span. The file was read through a summarising fetch, so check this against a real index.",
+    "Lines and characters are 0-based and half-open. The character unit depends on position_encoding; UTF-32 is suggested for Python indexers and UTF-16 for JavaScript/TypeScript.",
+    "No incremental indexing is described in the format, and no content hashes exist, so a saved index goes stale silently after an edit.",
+    "scip-python 0.6.1 should not be used and 0.6.2 has macOS problems; the changelog says to use 0.6.3 or later.",
+    "scip-python is a fork of pyright supporting Python 3.10+, with pip as the primary environment method. Large repositories can run out of memory.",
+    "A third-party fork (kernoio/scip-python) reports that upstream can silently skip files evicted under memory pressure and still exit 0 [uncertain]. The official README says its pyright changes include not discarding indexed files under high memory use, so verify by counting documents.",
+    "An upstream issue (#228) reports a pyright stack overflow aborting indexing on scikit-learn 1.8, worked around by excluding files [uncertain].",
+    "`scip expt-convert` is experimental and rebuilds the SQLite database from scratch. Its converter never fills the signature or relationships columns.",
+    "scip-typescript 0.6.2 needs a recent Node (manifest >=22.23.4), so older Node 22 installs do not meet it.",
+    "The CHANGELOG and releases page could not be opened, so breaking changes in 0.7.0 to 0.10.0 beyond the range-field change found by comparing schemas are unverified [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

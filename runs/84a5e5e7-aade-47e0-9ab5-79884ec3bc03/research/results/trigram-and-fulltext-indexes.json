@@ -1,0 +1,148 @@
+{
+  "summary": "Trigram indexes and FTS5 trigram are candidate filters: they intersect posting lists for the literals a pattern requires, then check the surviving text, and fall back to scanning everything when no literal of 3 or more characters exists. On published, self-reported benchmarks an index clearly beats ripgrep on very large trees and slow filesystems, but on Linux at about 16k to 62k files the gap is tens of milliseconds or slightly negative, and no source I opened measures git grep against these indexes. For this build (my inference), an index changes search latency and not what the model reads, so with identical output it saves about $0 of the bill: keep ripgrep or git grep as the matcher, do not make an index the main road, and put any effort into what the tool returns and whether the agent calls it.",
+  "key_findings": [
+    "Cox / google/codesearch: a regexp is turned into a conservative AND/OR query over trigrams, and only files matching that query are searched. A string too short to guarantee a trigram becomes ALL (scan everything). Case-folded literals are rewritten as character classes. BSD-3-Clause.",
+    "codesearch build sorts (trigram, file) pairs, flushes to temporary files and merges them. It skips files with invalid UTF-8, lines over 2000 bytes, more than 20000 distinct trigrams, or over 1<<30 bytes, so its results can differ from grep on those files.",
+    "Cox's 2012 article reports about 77 MB of index for about 420 MB of Linux 3.1.3 source, roughly 18-20% [uncertain: seen only in a search summary; the proxy refused swtch.com].",
+    "Zoekt (Apache-2.0) stores positional trigrams and usually checks the two rarest at the right distance. Index is about 3x corpus (2x offsets plus 1x content), a shard about 3.5x, and search RAM about 1.2x corpus. The regex `(Path|PathFragment).*=.*/usr/local` becomes (Path OR PathFragment) AND /usr/local, then the full regex runs. Its stated goal is under 50 ms on corpora such as Android (about 2 GB).",
+    "GitHub code search (2023 post) uses variable-length 'sparse grams' because plain trigrams were not selective enough at 115 TB, and the total index including content is about a quarter of the original data [uncertain: search summaries only; the post was not opened].",
+    "FTS5 trigram, from SQLite master source: only LIKE (default, case-insensitive) or GLOB (case_sensitive=1) is accelerated. On a case-sensitive table LIKE is not index-backed. A nonzero remove_diacritics disables LIKE/GLOB acceleration (the fetch tool's reading of the code).",
+    "FTS5 LIKE/GLOB splits the pattern at wildcards and keeps only literal runs of 3 or more UTF-8 characters. GLOB [..] classes contribute nothing. With no qualifying run, no index expression is built; the test file says short patterns are not pushed down but still return the right rows. With detail other than full, the runs are ANDed instead of matched as phrases.",
+    "FTS5 has no regex acceleration: the tokenizer's pattern modes are only LIKE, GLOB or none. A regex tool on FTS5 must extract literals itself and verify candidates with its own engine. A full-text MATCH string under 3 characters matches no rows [uncertain: docs seen only via search summary].",
+    "FTS5 storage is segmented b-trees grouped into levels and merged incrementally. FTS5 trigram index size on source code: I found no primary figure. Secondary reports say it is often larger than the content and can reach many times the text [uncertain].",
+    "Big O (my analysis; B = corpus bytes, P = postings, at most about B). Trigram build: O(B) extraction plus O(P log P) sort/merge. Query: O(total length of the posting lists read) plus O(candidate bytes) verification, worst case O(B). Update: O(B) full rebuild, or O(changed bytes) with an overlay, plus a periodic merge. FTS5 update: amortised O(t log t) over t inserted tokens through merges. FTS5 query: a b-tree seek per trigram per segment plus doclist merge, O(B) for patterns with no 3-character run. ripgrep and git grep: no build or update, O(B) per query (in parallel).",
+    "tgrep (MIT) sweep of 24 Aug 2026, Linux runners, ripgrep vs tgrep mean per query (my division of published totals): golang/go, 15.8k files, 44 vs 34 ms; kubernetes, 31k, 94 vs 102 ms; rust, 62k, 144 vs 89 ms; Linux kernel, 96k, 427 vs 46 ms. These exclude index build and use an already running server. The publisher is the tool's own authors on shared CI runners, and the ripgrep version was not stated.",
+    "The same sweep on Windows: golang/go 592 vs 79 ms, kubernetes 1.34 s vs 190 ms, kernel 3.3 s vs 94 ms. macOS kernel: 5.4 s vs 256 ms. So the benefit depends heavily on operating system and filesystem, not only repository size.",
+    "tgrep index size and Linux build time: golang/go about 113 MB and 2 s; kubernetes about 215 MB and 4 s; Linux kernel about 1,000 MB and 21 s; Chromium (504k files) about 2,584 MB and 52 s.",
+    "glint, author's benchmark (Apple M5, 98,023 files, 1.25 GB, 10 queries): 151 MB index (about 12%) built in 4 s, versus tgrep's 970 MB and 11 s; 11.1x geomean over ripgrep with freshness checks. The size/mtime check costs about 50 ms per query at 100k files.",
+    "unumsearch, author's benchmark (about 258k files): median 347 ms ripgrep, 91 ms indexed CLI, 64 ms daemon. On a small repo: ripgrep 9.8 ms, daemon 2.3 ms, CLI 12 ms, so a new process per query is slower than ripgrep. It deliberately never indexes .env.example files, one visible difference from rg output.",
+    "ripgrep's own README benchmark on a built Linux kernel tree, one pattern `[A-Z]+_SUSPEND` with -w: ripgrep 0.082 s, git grep -P 0.273 s, git grep -E (C locale) 0.727 s, git grep Unicode 2.670 s. This is one query on a fast desktop; versions and date are not stated there.",
+    "Freshness: tgrep says its indexes can lag filesystem changes and offers --no-index for current reads. glint also searches files whose size or mtime changed, but misses newly added files until reindexing and does not search untracked files.",
+    "For name and alternation patterns (my analysis): `foo_bar|BazQux` filters well if every branch has a literal of 3 or more characters. One branch under 3 characters forces a full scan. Very common names (get, self, test) leave most files as candidates, so the index adds overhead.",
+    "Coverage of the range asked (my estimate): from 10 thousand to several million lines, warm-cache Linux ripgrep should take roughly 10 ms to a few hundred ms per query. The benchmarks report files rather than lines, so this is not measured. I found no controlled study showing that an indexed grep lowers agent tokens or cost."
+  ],
+  "recommendations": [
+    "Do not choose a trigram or FTS5 index as the main road for cost. Mark it deferred, or a later supporting part, with expected bill saving of about 0% when results are identical (label: model). Latency is the only claimed gain.",
+    "Use ripgrep (MIT or Unlicense) as the exact matcher, with git grep as fallback for tracked files. Define the tool by its output: a hard result and byte cap, the total match count, the enclosing function or range, and exact no-match text. That is what can change the bill.",
+    "Before any index, record search wall time and pattern shapes on fresh tasks: share of patterns with a 3+ character literal in every alternation branch, and share of repeats. Proposed trigger (a guess, to be fixed before measuring): reconsider only if warm p95 ripgrep time exceeds 1 s on a target repository and platform.",
+    "If an index is added later, start with a file-level trigram filter verified by the same regex engine, never letting the index decide a match. Test that its output is identical to rg over a fixed pattern set, including case-insensitive, short, alternation, newly created and just-edited cases.",
+    "If SQLite is already used, FTS5 trigram can hold the filter: build MATCH or GLOB candidates from extracted literals, verify with a real regex, and route patterns with a short branch to a scan. Do not rely on SQL REGEXP or LIKE to be indexed, and check the shipped SQLite version's behaviour.",
+    "For freshness, compare size and mtime (or content hash) at query time and scan changed, new and untracked files directly. Do not rely on an asynchronous watcher alone, because the agent searches right after editing.",
+    "Treat any index as a second copy of the source: build it from the same ignore rules as the search, exclude secret files explicitly, keep it out of the repository, and test that ignored secrets never appear in results.",
+    "Do not quote the vendor or author speedups (up to 51.9x) as expected savings. They are warm, self-reported, latency-only figures, mostly on trees larger than this build's range. Any cost conclusion must also carry the build's limit of eight single runs on one Python repository, one model and one harness."
+  ],
+  "as_of": "2026-12-24 (tgrep sweep 2026-08-24; SQLite, Zoekt and codesearch read from their default branches on this date)",
+  "sources": [
+    {
+      "title": "Zoekt design document",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/doc/design.md",
+      "type": "repo",
+      "quote": "(paraphrase) Positional trigrams; index about 3x corpus, 2x offsets and 1x content; literals extracted from the regex and verified against the full expression; goal sub-50ms."
+    },
+    {
+      "title": "Zoekt README",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/README.md",
+      "type": "repo",
+      "quote": "(paraphrase) Fast substring and regexp matching; symbol information from Universal ctags is a key ranking signal."
+    },
+    {
+      "title": "Zoekt query syntax",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/doc/query_syntax.md",
+      "type": "repo",
+      "quote": "Matches content using a regular expression."
+    },
+    {
+      "title": "Zoekt LICENSE",
+      "url": "https://raw.githubusercontent.com/sourcegraph/zoekt/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "google/codesearch index/regexp.go",
+      "url": "https://raw.githubusercontent.com/google/codesearch/master/index/regexp.go",
+      "type": "repo",
+      "quote": "If there is a short string, we can't guarantee that any trigrams must be present, so use ALL."
+    },
+    {
+      "title": "google/codesearch index/write.go",
+      "url": "https://raw.githubusercontent.com/google/codesearch/master/index/write.go",
+      "type": "repo",
+      "quote": "we sort and flush the list to a new temporary file each time it reaches its maximum in-memory size"
+    },
+    {
+      "title": "google/codesearch LICENSE",
+      "url": "https://raw.githubusercontent.com/google/codesearch/master/LICENSE",
+      "type": "repo",
+      "quote": "BSD 3-Clause, copyright The Go Authors"
+    },
+    {
+      "title": "google/codesearch README",
+      "url": "https://raw.githubusercontent.com/google/codesearch/master/README",
+      "type": "repo",
+      "quote": "(paraphrase) Indexes large bodies of source code for regular expression search; points to Russ Cox's regexp4 article for background."
+    },
+    {
+      "title": "SQLite fts5_tokenize.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_tokenize.c",
+      "type": "repo",
+      "quote": "\"trigram\" tokenizer, case_sensitive=1 - FTS5_PATTERN_GLOB; case_sensitive=0 (the default) - FTS5_PATTERN_LIKE"
+    },
+    {
+      "title": "SQLite fts5_expr.c (sqlite3Fts5ExprPattern)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_expr.c",
+      "type": "repo",
+      "quote": "if( fts5ExprCountChar(&zText[iFirst], i-iFirst)>=3 ){"
+    },
+    {
+      "title": "SQLite fts5trigram.test",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/test/fts5trigram.test",
+      "type": "repo",
+      "quote": "Short patterns (fewer than 3 trigram characters) are not pushed down but must still return the right rows."
+    },
+    {
+      "title": "SQLite fts5_main.c (first 100,000 characters)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_main.c",
+      "type": "repo",
+      "quote": "LIKE against other column: \"L<column-number>\""
+    },
+    {
+      "title": "SQLite fts5_index.c (first 100,000 characters)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_index.c",
+      "type": "repo",
+      "quote": "all segment b-tree leaf data is stored in fixed size page records"
+    },
+    {
+      "title": "microsoft/tgrep README",
+      "url": "https://raw.githubusercontent.com/microsoft/tgrep/main/README.md",
+      "type": "repo",
+      "quote": "Indexes can lag filesystem changes."
+    },
+    {
+      "title": "microsoft/tgrep BENCHMARKS.md",
+      "url": "https://raw.githubusercontent.com/microsoft/tgrep/main/BENCHMARKS.md",
+      "type": "repo",
+      "quote": "The large-repo benchmarks measure search time only — the trigram index is built before timing starts."
+    },
+    {
+      "title": "glint README",
+      "url": "https://raw.githubusercontent.com/beingamanforever/glint/main/README.md",
+      "type": "repo",
+      "quote": "(paraphrase) Trigram filter, PCRE2 verifies candidates; 151 MB index on 1.25 GB; untracked files are not searched."
+    },
+    {
+      "title": "unumsearch README",
+      "url": "https://raw.githubusercontent.com/corpunum/unumsearch/main/README.md",
+      "type": "repo",
+      "quote": "(paraphrase) Small repo: ripgrep 9.8 ms, daemon 2.3 ms, CLI 12 ms; Apache-2.0."
+    },
+    {
+      "title": "ripgrep README",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/master/README.md",
+      "type": "repo",
+      "quote": "Dual-licensed under MIT or the UNLICENSE."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

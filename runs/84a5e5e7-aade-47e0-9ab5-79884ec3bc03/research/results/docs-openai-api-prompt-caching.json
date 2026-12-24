@@ -1,0 +1,136 @@
+{
+  "summary": "OpenAI prompt caching is a server-side feature of the API with nothing to install; on `gpt-5.6` and later it is controlled by `prompt_cache_options` (implicit mode by default) and optional `prompt_cache_breakpoint` markers, and measured through cache read and write token counts in `usage`. For this build it matters mainly for an OpenAI-model harness such as Codex: the lookup tool's definitions should stay fixed for the whole session, and cost must be computed from OpenAI's own usage fields and prices, not from EVIDENCE.md's Claude prices. OpenAI's main caching guide and pricing pages could not be opened (the proxy refused them), so API details here come from OpenAI's Agents SDK docs and official SDK source, while prices and minimum prefix length are [uncertain].",
+  "key_findings": [
+    "No separate version number for prompt caching was found. The official Python SDK is openai 3.76.1; the changelog dates it 2026-12-23 and PyPI reports the same version.",
+    "`prompt_cache_options` is documented as supported for `gpt-5.6` and later. Its `mode` is `implicit` (default, one automatic breakpoint) or `explicit` (no automatic breakpoint). With `explicit` and no breakpoints, the request does not use prompt caching.",
+    "Each request can write up to four breakpoints. Matching considers up to the latest 80 breakpoints in the conversation.",
+    "In the Responses API, `ttl` is a minimum lifetime of `30m` (default) or `12h`. The Chat Completions parameter docs say `30m` is currently the only supported value.",
+    "A breakpoint is set on a content block. The Agents SDK docs show `\"prompt_cache_breakpoint\": {\"mode\": \"explicit\"}` on the last part of the reusable prefix. A breakpoint without its own `ttl` inherits the request's `ttl`.",
+    "`prompt_cache_retention` (`in_memory` or `24h`) is deprecated in favour of `prompt_cache_options.ttl`. It is a maximum retention policy, whereas `ttl` is a minimum lifetime. For `gpt-5.5`, `gpt-5.5-pro` and future models only `24h` is supported.",
+    "For older models that accept both retention values, the default is `24h` for organisations without Zero Data Retention and `in_memory` for those with it.",
+    "`prompt_cache_key` is an optional string used to improve cache hit rates. It replaces the older `user` field.",
+    "Responses usage reports `input_tokens`, `input_tokens_details.cached_tokens`, `input_tokens_details.cache_write_tokens`, an optional `cache_write_tokens_details` with `ttl_30m_tokens` and `ttl_12h_tokens`, `output_tokens` and reasoning tokens.",
+    "Chat Completions reports `cached_tokens` and `cache_write_tokens` under prompt token details. The latter is described as the \"unadjusted\" number of prompt tokens written.",
+    "Cache diagnostics are requested with `prompt_cache_options.comparison_response_id`. Results are `cache_hit`, `cache_miss`, `comparison_response_not_found` or `unavailable`.",
+    "Cache miss reasons are `model_changed`, `prompt_cache_key_changed`, `tools_changed`, `text_format_changed`, `reasoning_effort_changed`, `verbosity_changed`, `context_compacted`, `input_changed` and `service_tier_changed`.",
+    "`prompt_cache_options.prewarm: true` prepares the cache without generating output (it forces `generate` to false).",
+    "Codex (main branch, read 2026-12-24) can derive `prompt_cache_key` from session metadata, take a custom key or omit it. It sends `prompt_cache_options` only when a cache TTL is set, and `tool_choice` is `auto`. Tools normally go in the top-level `tools` field; Responses Lite and some replay cases place them in an input item.",
+    "Changelog dates: diagnostics 3.9.0 (2026-09-05), prewarm 3.15.0 (2026-09-18), 30-minute write counts 3.36.0 (2026-10-21), breakpoint TTL options 3.40.0 (2026-10-27), 12-hour Responses caching 3.45.0 (2026-11-03).",
+    "[uncertain] On `gpt-5.6` and later, cache writes are billed at 1.25x the uncached input rate (2.5x for `12h`) and reads at 0.1x, with 0.05x listed for some GPT-6.1 models. Earlier models have no write surcharge. This comes from search results only; the pricing page was not opened.",
+    "[uncertain] The minimum cacheable prefix is 1,024 tokens on `gpt-5.6` and later, and varies with request settings on earlier models. Older material describes hits in 128-token steps above 1,024. This comes from search results only.",
+    "[uncertain] The cached context includes OpenAI-provided instructions, developer messages, tool definitions and conversation history, matched as an exact prefix. This comes from search results of the guide only."
+  ],
+  "recommendations": [
+    "Register the lookup tool at session start and keep its name, description, schema and ordering byte-identical for the whole session. A changed tool list is a documented miss reason (`tools_changed`).",
+    "To limit which tools can be called mid-session, such as when steering away from built-in reading, use `tool_choice` of type `allowed_tools` with mode `auto` or `required` instead of removing definitions. That this preserves the cache is [uncertain], so confirm it with cache diagnostics.",
+    "Count the tool's definition as part of the fixed-start cost in the arithmetic, since it is sent with every request. Keep it short.",
+    "Keep tool results append-only: do not rewrite or trim earlier lookup results mid-session. `input_changed` and `context_compacted` are documented miss reasons.",
+    "Keep model, reasoning effort, verbosity, service tier and `prompt_cache_key` the same in the baseline and tool arms, and within each session.",
+    "If the experiment includes an OpenAI-model harness, record per request: input, cached, cache-write (by TTL), output and reasoning tokens. Price them at the current list price, checked on the day of the run.",
+    "Do not carry EVIDENCE.md's prices ($8 write, $0.20 read, $20 output) or its 35 / 22.6 / 15.9 cost shares over to OpenAI models. Label any cross-provider saving as a model or guess until measured.",
+    "[uncertain] If the quoted multipliers hold, the write-to-read price ratio is about 12.5 to 1 on GPT-5.6 at 30 minutes, against 40 to 1 at the EVIDENCE.md prices. The same token reduction would then split differently in dollars, so show the arithmetic separately per provider.",
+    "Do not make the design depend on OpenAI-only controls (breakpoints, `ttl`, `prewarm`, `allowed_tools`). The retrieval path should work unchanged without them.",
+    "Before the spec states any OpenAI price or minimum length as fact, someone with access should open the official prompt-caching guide and pricing page."
+  ],
+  "as_of": "2026-12-24 (openai-python 3.76.1; Agents SDK docs and Codex source from main on that date)",
+  "sources": [
+    {
+      "title": "OpenAI Agents SDK documentation: Models (prompt caching settings)",
+      "url": "https://raw.githubusercontent.com/openai/openai-agents-python/main/docs/models/index.md",
+      "type": "official-docs",
+      "quote": "add a breakpoint to the content part that ends the reusable prefix."
+    },
+    {
+      "title": "openai-python: Responses create parameters (generated from the API spec)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_create_params.py",
+      "type": "repo",
+      "quote": "Supported values are `30m` (the default) and `12h`."
+    },
+    {
+      "title": "openai-python: Chat Completions create parameters",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/chat/completion_create_params.py",
+      "type": "repo",
+      "quote": "Defaults to `30m`, which is currently the only supported value."
+    },
+    {
+      "title": "openai-python: Responses usage type",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_usage.py",
+      "type": "repo",
+      "quote": "The number of input tokens that were written to the cache."
+    },
+    {
+      "title": "openai-python: Chat completion usage type",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/completion_usage.py",
+      "type": "repo",
+      "quote": "The unadjusted number of prompt tokens written to cache."
+    },
+    {
+      "title": "openai-python: input text content block (prompt_cache_breakpoint)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_input_text.py",
+      "type": "repo",
+      "quote": "Marks the exact end of a reusable prompt prefix."
+    },
+    {
+      "title": "openai-python: Response type (cache options and diagnostics)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response.py",
+      "type": "repo",
+      "quote": "The estimated number of input tokens affected after the first detected divergence."
+    },
+    {
+      "title": "openai-python: allowed_tools tool choice type",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/tool_choice_allowed.py",
+      "type": "repo",
+      "quote": "Constrains the tools available to the model to a pre-defined set."
+    },
+    {
+      "title": "openai-python CHANGELOG",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "add 12-hour Responses caching and cache-write usage"
+    },
+    {
+      "title": "openai package metadata on PyPI",
+      "url": "https://pypi.org/pypi/openai/json",
+      "type": "other",
+      "quote": "info.version: 3.76.1"
+    },
+    {
+      "title": "Codex CLI source: codex-rs/core/src/client.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/client.rs",
+      "type": "repo",
+      "quote": "The caller's policy controls the request body independently of the session-id header."
+    }
+  ],
+  "current_version": "No separate prompt-caching version found; current official Python SDK is openai 3.76.1 (changelog date 2026-12-23)",
+  "api_surface": [
+    "Endpoints: the Responses API and Chat Completions (both take the cache parameters)",
+    "Request: `prompt_cache_key: string` (optional)",
+    "Request (`gpt-5.6`+): `prompt_cache_options: {mode: \"implicit\"|\"explicit\", ttl: \"30m\"|\"12h\" (12h on Responses only), prewarm: bool, comparison_response_id: string}`",
+    "Content block: `prompt_cache_breakpoint: {mode: \"explicit\"}`, up to four writes per request",
+    "Request (older models, deprecated): `prompt_cache_retention: \"in_memory\"|\"24h\"`",
+    "Request: `tools` (keep stable) and `tool_choice: {type: \"allowed_tools\", mode: \"auto\"|\"required\", tools: [...]}`",
+    "Response usage (Responses): `input_tokens`, `input_tokens_details.{cached_tokens, cache_write_tokens, cache_write_tokens_details.{ttl_30m_tokens, ttl_12h_tokens}}`, `output_tokens`, `output_tokens_details.reasoning_tokens`",
+    "Response usage (Chat Completions): `prompt_tokens_details.{cached_tokens, cache_write_tokens}`",
+    "Response: `prompt_cache_options` (applied settings) and `prompt_cache_diagnostics`"
+  ],
+  "pitfalls": [
+    "`prompt_cache_retention` is deprecated; code that relies on it should move to `prompt_cache_options.ttl` for `gpt-5.6`+. The two mean different things (maximum versus minimum).",
+    "The retention enum was corrected from `in-memory` to `in_memory` in SDK 2.33.0 / 2.34.0 (2026-04-28 and 2026-05-04).",
+    "`12h` appears in the Responses parameter docs but not in Chat Completions.",
+    "The Agents SDK docs mention only the `30m` TTL, while the newer SDK parameter docs list `30m` and `12h`. Check model support before using `12h`.",
+    "`mode: \"explicit\"` with no breakpoints turns caching off for that request.",
+    "Changing tools, model, reasoning effort, verbosity, output format, cache key, service tier or earlier input, or compacting context, can cause a miss. [uncertain] OpenAI's GPT-6 announcement is reported to say reasoning effort can change on GPT-6 without breaking the cache; it was not opened.",
+    "`cache_write_tokens` is described as \"unadjusted\" in Chat usage, so do not assume input minus cached minus written gives the uncached count without checking it against a real bill.",
+    "A baseline and a tool arm run close together can share cached prefixes and distort cost. Run them with separate `prompt_cache_key` values, and do not treat a key as guaranteed isolation [uncertain].",
+    "The `ttl` is a minimum lifetime, not an expiry: entries may be retained longer, so waiting 30 minutes does not guarantee a cold cache.",
+    "Agents SDK: do not set a cache field both directly on `ModelSettings` and under the same key in `extra_args`.",
+    "[uncertain] Older OpenAI cookbook pricing tables show no cache-write charge and predate `gpt-5.6`; do not use them to price newer models.",
+    "developers.openai.com, platform.openai.com and openai.com were refused by the proxy, so the main guide, pricing page and announcements were not read."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "pitfalls"
+  ]
+}

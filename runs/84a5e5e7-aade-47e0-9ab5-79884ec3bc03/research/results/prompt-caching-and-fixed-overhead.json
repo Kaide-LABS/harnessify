@@ -1,0 +1,144 @@
+{
+  "summary": "Anthropic and OpenAI (and Gemini's implicit cache) reuse a repeated start of the request; for Anthropic, changing tool definitions invalidates the whole cache, and on Claude Opus 5.6 one 1-hour write ($8/MTok) costs as much as 40 cached re-reads ($0.20). Claude Code already caches and defers MCP tools by default, uses a 1-hour lifetime for the main conversation only on a subscription within plan limits, and uses 5 minutes on API key or cloud. Connector lists, deferred loading, tool restriction and cache lifetime are all settings, so the plan should apply them to baseline and treatment alike and not credit them to Harnessify. API pre-warming needs caller code, and I found no Claude Code setting for it.",
+  "key_findings": [
+    "ANTHROPIC PRICES, $/MTok as input / 5-min write / 1-h write / read / output: Opus 5.6 and 5.5 4/5/8/0.20/20; Sonnet 5.6 and 5.5 2/2.50/4/0.10/10; Fable 5.2 8/10/16/0.20/40; Haiku 4.5 1/1.25/2/0.10/5. The brief's evidence prices (8, 0.20, 20) match Opus 5.5/5.6. That the measured model was one of these is an inference.",
+    "ANTHROPIC RULES: match order is tools, then system, then messages. Up to 4 breakpoints, each looking back at most 20 positions. Lifetime is 5 minutes (default) or 1 hour, refreshed on use and measured from the start of the request. Minimum cacheable prompt is 512 tokens on Opus 5.x, Sonnet 5.5/5.6, Fable 5.x and Haiku 5.5; 1,024 on Sonnet 5 and 4.6 and Opus 4.8; 4,096 on Haiku 4.5 and Opus 4.5/4.6.",
+    "ANTHROPIC INVALIDATION: changing any tool name, description or parameter invalidates the entire cache. Web search or citations toggles and speed changes invalidate system and messages. tool_choice and image changes invalidate messages only. Thinking or effort changes invalidate messages and, on some models, more.",
+    "ANTHROPIC TOOL CHANGES: tools marked defer_loading stay out of the cached prefix and are appended inline when found, so the cache survives. All definitions are still sent on every request, and a deferred tool cannot carry cache_control. A tool can also be added mid-conversation by a system message with the beta header inline-tools-2026-09-15. Anthropic states tool search typically cuts a ~55k-token multiserver definition load by over 85%.",
+    "CLAUDE CODE LIFETIME DEFAULTS: on a subscription within plan usage, the main conversation (including -p and Agent SDK turns) gets 1 hour and subagents get 5 minutes. On API key, cloud provider or usage credits, everything gets 5 minutes. Override with promptCacheTtl / subagentPromptCacheTtl or CLAUDE_CODE_PROMPT_CACHE_TTL / CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL (v2.1.242+), or FORCE_PROMPT_CACHING_5M=1.",
+    "CLAUDE CODE INVALIDATORS: model switch; effort change on most models; fast mode toggle; compaction; upgrading Claude Code; removing many old images. Connecting or removing an MCP server, or denying a whole tool, invalidates only when tools are loaded upfront. With tool search, the first request's tool list is kept for the whole conversation. Editing repository files or CLAUDE.md mid-session does not invalidate.",
+    "CLAUDE CODE CACHE SCOPE: effectively one machine and directory. Parallel sessions in the same directory can read each other's cache, and sequential sessions share the prefix only if the startup git status snapshot matches. This can bias the cost of back-to-back experiment runs.",
+    "CLAUDE CODE TOOL SEARCH: on by default. Only MCP tool names and server instructions load at session start. ENABLE_TOOL_SEARCH accepts unset, true, auto, auto:N and false. A server or tool can be forced upfront with alwaysLoad. Server instructions and upfront tool descriptions are cut at 4,096 characters, deferred descriptions at 16,384.",
+    "CONNECTOR LISTS ARE A SETTING: disableClaudeAiConnectors=true or ENABLE_CLAUDEAI_MCP_SERVERS=false turns off connectors Claude Code fetches itself. Connectors delivered by a cloud host stay on. Individual ones can be blocked with deniedMcpServers or toggled per project in /mcp. The docs also offer --strict-mcp-config to load only the servers passed with --mcp-config.",
+    "OTHER CLAUDE CODE LEVERS: --tools restricts built-in tools only; --disallowedTools \"mcp__*\" removes MCP tools; --disable-slash-commands turns off skills and commands; --exclude-dynamic-system-prompt-sections moves per-user context out of the system prompt for reuse across users and machines. --bare skips hooks, skills, MCP discovery, memory and CLAUDE.md, leaves Bash, read and edit tools, and needs an API key (so the 5-minute default applies).",
+    "THIS AFFECTS THE READING-BEHAVIOUR FINDING: the current CLI reference says that on macOS, Linux and WSL the default tool set leaves out Glob and Grep. 'Dedicated search tools never used' may therefore partly mean they were not offered. It does not explain an unused Read tool. Whether the measured sessions ran a version with this default is unknown.",
+    "WARM STARTS: the API accepts max_tokens: 0 to write the cache without generating output. It is rejected with streaming, enabled extended thinking, structured outputs, forced tool_choice or in batches, and must be repeated to keep a 5-minute cache warm. Claude Code forks reuse the parent's cache; ordinary subagents start their own. I found no Claude Code pre-warm setting in the pages read.",
+    "OPENAI API (official Python SDK types): for gpt-5.6 and later, one implicit breakpoint by default plus up to four explicit ones, a mode of implicit or explicit, minimum lifetime 30m (default) or 12h, and a prewarm flag. prompt_cache_retention is deprecated. allowed_tools restricts callable tools without removing them from the tools list, and functions support defer_loading.",
+    "OPENAI PRICES, $/MTok, from the community registry models.dev and not from OpenAI [uncertain]: gpt-6.1-sol input 2, read 0.10, 30-min write 2.50, 12-h write 5, output 10; gpt-6-astra 10, 1, 12.50, 25, 50. Input and cache rates double above 272K context. Minimum cacheable 1,024 tokens. Tool search and tool updates are Responses API only.",
+    "OPENAI MATCHING: 128-token increments, and changing tool definitions or their order breaking the prefix [uncertain] (seen only in search summaries of the Prompt Caching 201 cookbook, which I could not open). The same applies to Codex PR #2611, which reportedly fixed cache misses by sorting MCP tools by name [uncertain].",
+    "GOOGLE (official cookbook): Gemini 4 and Helium models use implicit caching only, with a 95% discount on repeated prefixes of 4,096 tokens or more. Explicit caches are supported on Gemini 3 models and gemini-2.5-flash-lite, last 1 hour by default, carry a storage fee and are model specific. The models.dev entry for gemini-4-carbon lists input 4, read 0.20, output 20 and a write price of 5 from 2027-01-12 [uncertain]. Implicit cache lifetime and Gemini tool-change rules were not found [uncertain].",
+    "NOT COVERED: DeepSeek, xAI and other providers' rules were not read [uncertain]. OpenAI and Google documentation sites were unreachable from this environment.",
+    "GEMINI CLI: token caching applies to Gemini API key and Vertex AI users, not to Google OAuth (personal or enterprise) users."
+  ],
+  "recommendations": [
+    "State that connector lists (15.9% in the evidence) are removable by a setting. Turn them off in both baseline and treatment arms, or report that saving separately. Do not count it as retrieval's saving.",
+    "Fix and record the cache lifetime in every run. Model: moving 1-hour writes to 5-minute writes cuts write spend on Opus 5.6 by 37.5% (5/8) if no gap exceeds 5 minutes. This is a setting that could be mistaken for, or swamp, the tool's effect.",
+    "In the cost arithmetic, price each new context token as one write plus 0.20 per later request. On Opus 5.6 a write equals 40 reads at 1 hour and 25 at 5 minutes, so smaller returned text and fewer new tokens matter differently from fewer re-reads.",
+    "If Harnessify is offered through MCP in Claude Code, set alwaysLoad for one small tool with a short, fixed description. Otherwise the model sees only the name and must run a tool search first, which adds a step and hurts adoption.",
+    "Also consider offering it as a shell command. The Claude Code docs say CLI tools add no per-tool listing, and the measured agents already read through the shell. It then needs a short instruction in CLAUDE.md or an appended system prompt to be discovered. Test both routes for adoption.",
+    "Keep the tool list, descriptions and ordering byte-identical for the whole session. Do not register, remove or rewrite tool definitions mid-session, and put freshness or index state in tool results instead.",
+    "If redirecting reads relies on hooks, do not run the experiment with --bare, which skips them.",
+    "In the experiment, control cross-run cache reuse: interleave arms, use matching fresh checkouts, and log cache_creation_input_tokens (split 5-minute and 1-hour), cache_read_input_tokens, input and output per request. Report cost from those fields at list price.",
+    "Record in the evidence caveats which built-in tools were actually offered in the eight sessions. Verify whether Grep and Glob existed before concluding the agent refused to use search tools.",
+    "For the second, non-Claude harness, price its own cache rules and do not reuse Claude ratios. On Gemini 4 caching is automatic with a 4,096-token floor. Treat OpenAI prices as provisional until checked on OpenAI's own page.",
+    "Do not propose pre-warming as part of the main build. Within one Claude Code session the prefix is already reused, and pre-warming needs a separate API caller."
+  ],
+  "as_of": "2026-12-24 (pages as fetched that day; Claude Code docs referencing versions up to about v2.1.353)",
+  "sources": [
+    {
+      "title": "Prompt caching (Claude API docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Modifying tool definitions (names, descriptions, parameters) invalidates the entire cache"
+    },
+    {
+      "title": "Tool use with prompt caching",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching",
+      "type": "official-docs",
+      "quote": "Deferred tools are not included in the system-prompt prefix."
+    },
+    {
+      "title": "Tool search tool",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool",
+      "type": "official-docs",
+      "quote": "You still send every tool’s full definition in the `tools` array on every request, including the deferred ones."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Unless you choose a TTL yourself, Claude Code requests the one-hour TTL only on a Claude subscription within your plan's included usage."
+    },
+    {
+      "title": "Claude Code: Connect to tools via MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Only tool names and server instructions load at session start"
+    },
+    {
+      "title": "Claude Code CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "On macOS, Linux, and WSL, the default set leaves out `Glob` and `Grep`"
+    },
+    {
+      "title": "Claude Code settings reference",
+      "url": "https://code.claude.com/docs/en/settings-reference",
+      "type": "official-docs",
+      "quote": "Choose how long the prompt cache holds the main conversation."
+    },
+    {
+      "title": "Claude Code: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Tools like `gh`, `aws`, `gcloud`, and `sentry-cli` are still more context-efficient than MCP servers because they don't add any per-tool listing."
+    },
+    {
+      "title": "Claude Code: Run programmatically (bare mode)",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "skipping auto-discovery of your hooks, skills, custom commands, subagents, MCP servers, auto memory, and CLAUDE.md"
+    },
+    {
+      "title": "openai-python: response_create_params.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_create_params.py",
+      "type": "repo",
+      "quote": "Supported values are `30m` (the default) and `12h`."
+    },
+    {
+      "title": "openai-python: tool_choice_allowed_param.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/tool_choice_allowed_param.py",
+      "type": "repo",
+      "quote": "Constrains the tools available to the model to a pre-defined set."
+    },
+    {
+      "title": "openai-python: function_tool.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/function_tool.py",
+      "type": "repo",
+      "quote": "Whether this function is deferred and loaded via tool search."
+    },
+    {
+      "title": "models.dev: gpt-6-astra.toml (community registry)",
+      "url": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/openai/models/gpt-6-astra.toml",
+      "type": "repo",
+      "quote": "cache.implicit.min_tokens: 1024; cache read 1; 30m write 12.5"
+    },
+    {
+      "title": "models.dev: gpt-6.1-sol.toml (community registry)",
+      "url": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/openai/models/gpt-6.1-sol.toml",
+      "type": "repo",
+      "quote": "input 2; cache read 0.1; 30m write 2.5; output 10"
+    },
+    {
+      "title": "Gemini API cookbook: Caching.ipynb",
+      "url": "https://raw.githubusercontent.com/google-gemini/cookbook/main/quickstarts/Caching.ipynb",
+      "type": "repo",
+      "quote": "use automatic implicit caching (delivering a 95% discount on repeated input prefixes of 4,096 tokens or more)"
+    },
+    {
+      "title": "models.dev: gemini-4-carbon.toml (community registry)",
+      "url": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/google/models/gemini-4-carbon.toml",
+      "type": "repo",
+      "quote": "input 4; output 20; cache read 0.2; implicit only; minimum 4,096"
+    },
+    {
+      "title": "Gemini CLI token caching",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/token-caching.md",
+      "type": "repo",
+      "quote": "the Code Assist API does not support cached content creation at this time."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

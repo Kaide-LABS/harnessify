@@ -1,0 +1,134 @@
+{
+  "summary": "The current stable ripgrep is 16.0.0 (2026-11-22), dual-licensed MIT or Unlicense. It is a standalone `rg` binary with nothing to enable and no index, so a deterministic lookup tool can run it as a subprocess and read `--json` output, with no model involved. The wrapper must neutralise user config, stdin auto-detection, nondeterministic result order and the ways ignore rules are bypassed (explicit paths and `-g` globs). ripgrep does no secret detection and has no total output cap, so the build has to supply both.",
+  "key_findings": [
+    "Version: 16.0.0, dated 2026-11-22. Earlier releases in range: 15.2.0 (2026-07-15), 15.1.0 (2025-10-22), 15.0.0 (2025-10-15), 14.1.1 (2024-09-08), 14.1.0 (2024-01-06), 14.0.0 (2023-11-26).",
+    "Licence: MIT OR Unlicense.",
+    "Install: `brew install ripgrep`, `apt-get install ripgrep`, `dnf install ripgrep`, `pacman -S ripgrep`, `choco install ripgrep`, `scoop install ripgrep`, `winget install BurntSushi.ripgrep.MSVC`, `cargo install ripgrep`, or prebuilt Windows, macOS and Linux archives from GitHub releases. Distro packages may be older than the release.",
+    "Building from source: the stated minimum supported Rust version is 1.96.0.",
+    "16.0.0 adds `--in`/`--in0` (file list read from a file), `-G/--glob-not`, `--max-bytes` (per-file byte limit) and the `RIPGREP_THREADS` environment variable. Its changelog lists no breaking-change section.",
+    "16.0.0 behaviour changes: `--json` now reports multiple matches in multiline mode, control codes are removed from output paths, compressed files are detected by content, and ignore-file parsing changed (invalid UTF-8 lines, trailing spaces, a lone `!`).",
+    "14.0.0 has one breaking change: `-A`/`-B` now only partially override `-C`. 15.x lists none, but 15.0.0 fixes several gitignore bugs, including rules inherited from parent directories.",
+    "Default filtering: skips paths ignored by .gitignore, .ignore or .rgignore, hidden files, binary files (NUL byte) and symlinks. .rgignore outranks .ignore, which outranks .gitignore. `-uuu` turns filtering off.",
+    "Exit status: 0 means a match and no error; 1 means no match and no error; 2 means an error, such as bad regex syntax or an unreadable file. With `-q`, a match returns 0 even if errors occurred.",
+    "`--json` emits JSON Lines messages of type begin, match, context, end and summary. Match data has path, lines, line_number, absolute_offset and submatches (match, start, end). Non-UTF-8 data appears as base64 under `bytes` instead of `text`. Offsets are byte offsets, and submatch offsets are relative to `lines`.",
+    "`--json` cannot be combined with `--files`, `--count` or `-l`, and it implicitly enables `--stats`.",
+    "The default engine is Rust regex, with no look-around or backreferences. The regex crate documents O(m*n) worst case for a single find and O(m*n^2) for iterating all matches (m = pattern size, n = haystack length). The ripgrep man page describes the engine as linear time.",
+    "There is no index: build cost is zero, update cost is zero, and each query scans the files that pass filtering. Treating query cost as roughly linear in bytes searched is an inference from the regex bounds and line-oriented search, not a documented ripgrep guarantee. Results reflect file contents at the moment each file is read.",
+    "Result order is not stable under the default parallel search. `--sort path` makes it stable but forces a single thread. It orders entries directory by directory, so it is not the same as sorting full path strings."
+  ],
+  "recommendations": [
+    "Base search invocation: `rg --no-config --json --sort path --no-require-git --no-mmap --max-filesize <limit> --max-count <n> -e <pattern> ./`, with `-F` added for literal lookups. Spawn it with an argument array (no shell) and stdin closed or set to null.",
+    "Require rg >= 15.0.0 because of its gitignore fixes (this floor is a judgement, not an upstream statement). Pin and record the exact version used in the experiment and benchmarks from `rg --version`. Do not depend on 16.0-only flags (`--in`, `--max-bytes`, `-G`) unless the floor is raised to 16.0.0.",
+    "Never pass an agent-supplied file path straight to rg, because explicit paths override ignore and glob rules. Check it against the file list from `rg --no-config --no-require-git --files ./` first, then search.",
+    "Never pass agent-supplied or positive globs to `-g`, because `-g` overrides all ignore logic. Filter the allowed file list in your own code. Do not offer `-u`, `--no-ignore*`, `--hidden`, `-a`, `-L`, `--pre`, `-z` or `-P` through the tool.",
+    "Add your own secret deny-list and content redaction. ripgrep only applies ignore, hidden and binary rules, so a secret in a tracked, non-ignored file is returned.",
+    "If hidden files such as CI config are needed, add `--hidden` only together with `-g '!.git'` and the secret deny-list, and test that .env stays excluded.",
+    "Enforce a total result and byte cap in the wrapper, since `--max-count` is per file. Sort before truncating, and state what was cut. If single-threaded `--sort path` is too slow, drop it, collect everything, and sort by (path, line) in the wrapper.",
+    "Map exit codes to fixed text: 1 returns the tool's exact 'nothing found' string; 2 returns an error, never 'nothing found', while keeping any matches already received and marking them partial. Decide on exit status, not on empty stdout.",
+    "Tests to write: `.env` ignored and unignored; an ignored file requested by path; a directory without .git; a `!.env` line in .ignore; a pattern starting with `-`; a non-UTF-8 line; a very long line; a piped open stdin; identical output over repeated runs.",
+    "Run benchmarks with a clean HOME and record any parent, global or .git/info/exclude ignore files, since these change which files are searched between machines.",
+    "In the spec, state complexity as: build none, update none, query = scan of eligible bytes, with the documented O(m*n^2) worst case for iterating matches."
+  ],
+  "as_of": "2026-12-24; ripgrep 16.0.0 (released 2026-11-22). Flag documentation was read from the repository's master and 16.0.0 files; regex complexity from rust-lang/regex master.",
+  "sources": [
+    {
+      "title": "ripgrep CHANGELOG (tag 16.0.0)",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/16.0.0/CHANGELOG.md",
+      "type": "official-docs",
+      "quote": "--json should emit multiple matches in multiline mode."
+    },
+    {
+      "title": "ripgrep CHANGELOG (master), 14.x to 16.x",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/master/CHANGELOG.md",
+      "type": "official-docs",
+      "quote": "--json should emit multiple matches in multiline mode."
+    },
+    {
+      "title": "ripgrep README (tag 16.0.0): installation, MSRV, licence",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/16.0.0/README.md",
+      "type": "official-docs",
+      "quote": "Archives of precompiled binaries for ripgrep are available for Windows, macOS and Linux."
+    },
+    {
+      "title": "ripgrep User Guide",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/master/GUIDE.md",
+      "type": "official-docs",
+      "quote": "only applies to files searched by ripgrep as a result of recursive directory traversal"
+    },
+    {
+      "title": "rg(1) man page template (tag 16.0.0): stdin detection, explicit paths",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/16.0.0/crates/core/flags/doc/template.rg.1",
+      "type": "official-docs",
+      "quote": "File paths specified explicitly on the command line override glob and ignore rules."
+    },
+    {
+      "title": "rg(1) man page template (master): exit status, filtering, config, caveats",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/master/crates/core/flags/doc/template.rg.1",
+      "type": "official-docs",
+      "quote": "as faithfully as possible"
+    },
+    {
+      "title": "ripgrep flag definitions (master): --glob, --json, --max-count, --no-require-git, --no-config",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/master/crates/core/flags/defs.rs",
+      "type": "official-docs",
+      "quote": "This always overrides any other ignore logic."
+    },
+    {
+      "title": "ripgrep flag definitions (tag 16.0.0): --sort, --pre, --search-zip, --stats",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/16.0.0/crates/core/flags/defs.rs",
+      "type": "official-docs",
+      "quote": "Sorting results currently always forces ripgrep to abandon parallelism and run in a single thread."
+    },
+    {
+      "title": "ripgrep FAQ",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/master/FAQ.md",
+      "type": "official-docs",
+      "quote": "the only way to make the order of results consistent is to ask ripgrep to sort the output."
+    },
+    {
+      "title": "ripgrep JSON printer source",
+      "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/master/crates/printer/src/json.rs",
+      "type": "repo",
+      "quote": "absolute_offset"
+    },
+    {
+      "title": "Rust regex crate documentation source (complexity and untrusted input)",
+      "url": "https://raw.githubusercontent.com/rust-lang/regex/master/src/lib.rs",
+      "type": "official-docs",
+      "quote": "O(m * n)"
+    }
+  ],
+  "current_version": "16.0.0 (2026-11-22)",
+  "api_surface": [
+    "`rg --version`: check the version floor at start-up and record it",
+    "`rg --no-config --no-require-git --sort path --files ./`: list of eligible files (the allow-list for requested paths)",
+    "`rg --no-config --no-require-git --json --sort path --no-mmap --max-filesize <NUM[K|M|G]> --max-count <n> -e <pattern> ./`: regex search",
+    "`-F/--fixed-strings`: literal search",
+    "`-e/--regexp <pattern>`: pass the pattern safely, repeatable",
+    "`--max-count <n>` (`-m`): matching lines per file, not a total",
+    "`--max-filesize <NUM>`: skip larger files during traversal",
+    "`-g '!<glob>'`: fixed exclusions only, set by the tool, never by the agent",
+    "`--json` messages: begin, match, context, end, summary",
+    "Exit codes: 0 match, 1 no match, 2 error"
+  ],
+  "pitfalls": [
+    "With no path argument and a non-terminal stdin, rg may search stdin instead of the directory, so a subprocess can return nothing or wait for input. Pass `./` and close stdin.",
+    "Explicitly named file paths override ignore and glob rules, so an ignored secrets file is searched if named.",
+    "`-g` overrides all ignore logic, so a positive glob can pull in gitignored files.",
+    "Outside a git repository .gitignore is not applied unless `--no-require-git` is set.",
+    "A `!` whitelist line in an ignore file can bring a hidden file such as .env back into the search. `--hidden` also searches .git.",
+    "Ignored but tracked files are skipped, so rg's file set can differ from git's.",
+    "RIPGREP_CONFIG_PATH silently prepends arguments to every run, including ones such as `--pre` that execute a program. Always pass `--no-config`.",
+    "`--pre` spawns a process per file, and `-z` calls external decompression binaries found on PATH.",
+    "With default settings rg can abort if a file is truncated while being searched (an agent editing files). `--no-mmap` avoids this.",
+    "Parallel output order varies between runs, and `--sort path` costs parallelism.",
+    "`--max-count` limits each file only; total output is unbounded, and very long lines use a lot of memory. Whether `--max-columns` shortens lines in `--json` output was not verified [uncertain], so truncate in the wrapper.",
+    "Passing `./` may prefix returned paths with `./` [uncertain]; normalise paths and cover this in a test.",
+    "JSON offsets are byte offsets, not character offsets, and non-UTF-8 content arrives base64 encoded under `bytes`.",
+    "Pattern syntax is not PCRE: look-around and backreferences fail with exit 2. `-P` depends on how the binary was built.",
+    "Upgrading to 16.0.0 can change results through its ignore-parsing and multiline `--json` fixes, so do not mix versions between benchmark arms."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "summary": "[removed by OSA: this line looked like an instruction aimed at an AI (governance)]",
+  "key_findings": [
+    "Format: the official FAQ says there are no required fields; it is standard Markdown that the agent parses as text. The official how-to suggests sections such as project overview, build and test commands, code style, testing and security (repo main branch, read 2026-12-24).",
+    "Precedence as the official site states it: the closest AGENTS.md to the edited file wins, and explicit user chat prompts override everything. Individual harnesses implement their own loading rules, described below.",
+    "Licence: the agentsmd/agents.md repository is MIT, copyright 2025 OpenAI. The agents.md website was blocked by this session's proxy, so its text was read from the repository source files.",
+    "Governance: AGENTS.md was reportedly contributed to the Linux Foundation's Agentic AI Foundation, announced 2025-12-09 [uncertain: search results only; the press release could not be opened].",
+    "Claude Code reads AGENTS.md directly from v2.1.277. By default it does so only when there is no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md in the working directory or above. The 'Project instructions' value claude-md-and-agents-md loads both.",
+    "Claude Code loads root and ancestor AGENTS.md files at session start. A subdirectory AGENTS.md loads only when Claude opens a file there with the Read tool. For nested CLAUDE.md files the same page says a single-file cat or head also counts, but it does not say so for AGENTS.md.",
+    "Claude Code delivers CLAUDE.md content as a user message after the system prompt, with no guarantee of strict compliance. The docs point to hooks for actions that must happen regardless of the model's choice, and to --append-system-prompt for system-prompt-level text. AGENTS.md is described as project instructions read the same way, apart from two listed differences (--add-dir and external imports).",
+    "Codex (main branch source, 2026-12-24): in each directory it takes AGENTS.override.md first, then AGENTS.md, then project_doc_fallback_filenames (default empty). It searches from the project root (marker .git by default) down to the current directory, and only the current directory if no root marker is found.",
+    "Codex size limit: project_doc_max_bytes defaults to 32 KiB (32*1024), shared across all selected environments. An oversize file is truncated with a warning, later files are skipped with a warning, 0 disables loading, and an untrusted project loads nothing.",
+    "Gemini CLI: the default context file is GEMINI.md, and context.fileName (string or list) makes it read AGENTS.md. Files are sent with every prompt, and more are picked up when a tool accesses a directory; whether a shell command counts as such access is not stated [uncertain]. tools.exclude and tools.core can remove or restrict built-in tools (restart required).",
+    "OpenCode reads AGENTS.md natively. Its v1 docs describe a CLAUDE.md fallback and its V2 docs reportedly drop it [uncertain: search results only; neither page could be opened].",
+    "A 2026 study (arXiv 2602.11988) reportedly found that context files raise inference cost by about 20% with little or no success gain. It also reports that tools named in them are used far more (uv: 1.6 uses per instance when mentioned versus under 0.01 when not) [uncertain: search results only; arXiv could not be opened, and figures differ between paper versions]."
+  ],
+  "recommendations": [
+    "In the spec, name AGENTS.md as the portable advisory channel for offering the lookup, and list its effect on reading behaviour as unproven. It does not change, wrap or limit any reading tool.",
+    "Put the instruction in the repository-root file. Do not rely on nested AGENTS.md files: the measured sessions read through the shell, and Claude Code's documented nested AGENTS.md trigger is the Read tool.",
+    "For Claude Code, say how the text is actually delivered. If any project CLAUDE.md or CLAUDE.local.md exists, either add an @AGENTS.md import to CLAUDE.md or set claude-md-and-agents-md. In the experiment, confirm with /memory or /context all that the file loaded, and record the harness version.",
+    "Use Codex as the non-Claude harness whose loading is verified here (from official source). Mark as unproven whether the agent then calls the lookup instead of printing files with cat. If redirection needs enforcement, verify each harness's hook or tool-configuration mechanism separately from its own documentation; AGENTS.md supplies none.",
+    "Keep the block short: the command name, when to use it instead of printing a whole file, its inputs and its not-found text. It adds to the fixed start (22.6% of cost in EVIDENCE.md). As an estimate, 250 added tokens cost about $0.002 per cache write at $8/M and $0.00005 per cached turn at $0.20/M; behaviour changes are likely to matter more than these bytes.",
+    "In the experiment, separate 'file present and tool offered' from 'tool actually called'. Count lookup calls and whole-file prints per run, give the baseline the same AGENTS.md minus the lookup block, and measure cost on finished tasks rather than assuming the instruction is free.",
+    "Avoid relying on Gemini CLI as the second harness without noting its June 2026 retirement for consumer accounts."
+  ],
+  "as_of": "2026-12-24. Claude Code memory docs as served that day (they reference behaviour up to v2.1.347); openai/codex, google-gemini/gemini-cli and agentsmd/agents.md main branches as read that day.",
+  "sources": [
+    {
+      "title": "Claude Code docs: How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory.md",
+      "type": "official-docs",
+      "quote": "Reading `AGENTS.md` directly requires Claude Code v2.1.277 or later."
+    },
+    {
+      "title": "AGENTS.md official site source: How to use",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/components/HowToUseSection.tsx",
+      "type": "official-docs",
+      "quote": "Agents automatically read the nearest file in the directory tree, so the closest one takes precedence."
+    },
+    {
+      "title": "AGENTS.md official site source: FAQ",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/components/FAQSection.tsx",
+      "type": "official-docs",
+      "quote": "No. AGENTS.md is just standard Markdown. Use any headings you like; the agent simply parses the text you provide."
+    },
+    {
+      "title": "agentsmd/agents.md README",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/README.md",
+      "type": "repo",
+      "quote": "an open format for giving coding agents context and instructions"
+    },
+    {
+      "title": "agentsmd/agents.md LICENSE",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License; copyright 2025 OpenAI"
+    },
+    {
+      "title": "openai/codex: codex-rs/core/src/agents_md.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/agents_md.rs",
+      "type": "repo",
+      "quote": "We do **not** walk past the project root."
+    },
+    {
+      "title": "openai/codex: codex-rs/config/src/config_toml.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/config/src/config_toml.rs",
+      "type": "repo",
+      "quote": "pub const DEFAULT_PROJECT_DOC_MAX_BYTES: usize = 32 * 1024;"
+    },
+    {
+      "title": "Gemini CLI docs: GEMINI.md context files",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/gemini-md.md",
+      "type": "official-docs",
+      "quote": "context.fileName accepts a single name or a list of names; the example lists AGENTS.md, CONTEXT.md and GEMINI.md (paraphrase)"
+    },
+    {
+      "title": "Gemini CLI docs: configuration reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/configuration.md",
+      "type": "official-docs",
+      "quote": "Lists tool names to exclude from discovery."
+    },
+    {
+      "title": "Gemini CLI README",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "repo",
+      "quote": "Free individual access and Google AI Pro / Ultra (Google One) moved to Antigravity CLI on June 18, 2026"
+    }
+  ],
+  "current_version": "No version number: AGENTS.md is a living, unversioned Markdown convention. None appeared in the README, how-to or FAQ sources; the GitHub releases page could not be opened [uncertain].",
+  "api_surface": [
+    "File: AGENTS.md at the repository root, plain Markdown, no required headings or fields",
+    "Claude Code: root AGENTS.md loaded at session start (v2.1.277+) when no project CLAUDE.md or CLAUDE.local.md exists",
+    "Claude Code: @AGENTS.md import line inside CLAUDE.md; @path imports up to four hops",
+    "Claude Code: 'Project instructions' setting via /config, or pluginConfigs['cc-plugin-agents-md@builtin'].options.instructionFiles = claude-md-or-agents-md | claude-md-and-agents-md | claude-md | managed-only (user, --settings or managed settings only)",
+    "Claude Code verification: /memory or /context all",
+    "Codex: AGENTS.override.md > AGENTS.md > project_doc_fallback_filenames, one file per directory, root to current directory",
+    "Codex ~/.codex/config.toml keys: project_doc_max_bytes (default 32768), project_doc_fallback_filenames (default empty), project_root_markers (default .git)",
+    "Gemini CLI .gemini/settings.json: {\"context\": {\"fileName\": \"AGENTS.md\"}}; optional tools.exclude and tools.core",
+    "Aider .aider.conf.yml: read: AGENTS.md"
+  ],
+  "pitfalls": [
+    "In Claude Code, any CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md in the working directory or above silently replaces AGENTS.md by default. A developer's private CLAUDE.local.md is enough.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (override)]",
+    "Claude Code versions before 2.1.277 do not read AGENTS.md. Before 2.1.281, some sessions (such as Amazon Bedrock or telemetry disabled) read CLAUDE.md only. Older advice that Claude Code never reads AGENTS.md is out of date.",
+    "Claude Code's plugin ID for this setting changed at v2.1.285 from agents-md@builtin to cc-plugin-agents-md@builtin; earlier versions ignore the new ID.",
+    "Claude Code /memory and /context did not list a directly read AGENTS.md before v2.1.280, so a load check on older versions can mislead.",
+    "A CLAUDE.md that only says in words to read AGENTS.md does not load it; use the @AGENTS.md import.",
+    "Claude Code subagents that start without project instructions do not get AGENTS.md either, so a delegated reader may never see the lookup instruction.",
+    "Codex truncates or skips content past 32 KiB, counted in bytes across all files, root first. A long root file can push out nested ones.",
+    "Gemini CLI does not read AGENTS.md by default, and it moved free and Google AI Pro/Ultra users to Antigravity CLI on 2026-06-18. Antigravity's AGENTS.md behaviour was not verified [uncertain].",
+    "OpenCode's CLAUDE.md fallback differs between v1 and V2 docs [uncertain]; check the installed version.",
+    "The instruction is advisory in every harness checked: nothing in AGENTS.md makes an agent call a lookup tool or stop printing whole files."
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version",
+    "pitfalls"
+  ]
+}

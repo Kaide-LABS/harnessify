@@ -1,0 +1,143 @@
+{
+  "summary": "[uncertain] I could not open any Kiro page: the fetch tool was refused by the proxy (kiro.dev, AWS, Arm) or got HTTP 403 (GitHub), so everything below comes from web-search digests of official pages and must be rechecked before the spec calls any mechanism verified. [uncertain] The latest Kiro CLI release shown on official pages is 3.13.0 (18 December 2026), and it can take a deterministic lookup as a local MCP server, with PreToolUse hooks and permission rules to steer or block reading. [uncertain] For this build the main traps are that V3 loads MCP tools on demand, headless runs still default to the V2 engine, and usage appears to be reported in credits rather than tokens. [uncertain] No Kiro mechanism here is proven to make a model call the tool instead of printing files through the shell.",
+  "key_findings": [
+    "[uncertain] Version: official changelog, downloads and CLI pages list 3.13.0, dated 18 December 2026, as current. One third-party tracker (OpenNavo) reports 3.14.0 on 23 December 2026; no official 3.14 page was found.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "[uncertain] CLI 3.0.0 replaced the desktop app with a single `kiro-cli` binary; `kiro-cli update` upgrades and `kiro-cli --version` confirms. `kiro-cli doctor` was replaced by `kiro-cli diagnostic`.",
+    "[uncertain] MCP config lives in `.kiro/settings/mcp.json` (workspace) and `~/.kiro/settings/mcp.json` (user). Workspace overrides user, and agent-level `mcpServers` override both. Agents include the files with `includeMcpJson: true`.",
+    "[uncertain] Tool Search: V3 loads MCP tools on demand by default (CLI 2.31+). The model sees a compact list and calls `tool_load` and then `tool_call`. In V2 it is opt-in, triggered above 5% of the context window or 50,000 tokens.",
+    "[uncertain] Built-in reading tools include `read_file`, `list_directory`, `file_search`, `grep_search` and `code`, all under the V3 `read` tag. The shell tool (`execute_bash`, aliases `execute_cmd` and `shell`) is under the `shell` tag.",
+    "[uncertain] Hooks are standalone JSON files in `.kiro/hooks/` or `~/.kiro/hooks/` with `\"version\": \"v1\"` and a `hooks` array. Triggers are PascalCase (PreToolUse, PostToolUse, SessionStart, UserPromptSubmit). Matchers accept a tool ID, a category (read, write, shell, web, spec), `@mcp`, `@builtin`, `@server`, `@server/tool` or a regex.",
+    "[uncertain] A command hook on PreToolUse that exits 2 blocks the call and returns stderr to the agent. The hook receives JSON on stdin with `hook_event_name`, `cwd`, `session_id`, `tool_name` and `tool_input`.",
+    "[uncertain] Headless: `kiro-cli chat --v3 --no-interactive` with `--trust-tools`, `--model` and `--output-format stream-json`. `KIRO_API_KEY` needs a Pro, Pro+, Pro Max or Power plan, and a stored login takes precedence over the key.",
+    "[uncertain] Non-Claude models are selectable (credit multiplier relative to Auto = 1.0x): Qwen3 Coder Next 0.05x, MiniMax M2.1 0.15x, DeepSeek 3.2 0.25x, MiniMax M2.5 0.25x, GLM-5 0.5x. Some are experimental or region-limited. Kiro with one of these can serve as the non-Claude harness.",
+    "[uncertain] No documented token or usage field was found in stream-json records. `/usage` reports credits, and one official page says the CLI saves no token counts.",
+    "[uncertain] No documented byte or token cap on MCP tool responses or line-range limit on the built-in read tool was found. MCP calls have time limits: by default 24 hours total, and idle 5 minutes (remote) or 30 minutes (local).",
+    "[uncertain] Licence: none was found in this research. From background knowledge, Kiro CLI is proprietary under AWS terms and is not an open-source project."
+  ],
+  "recommendations": [
+    "[uncertain] In the spec, mark every Kiro mechanism as documented-but-not-verified (or unproven) until someone opens the pages listed in sources and runs a smoke test on a pinned version.",
+    "[uncertain] Offer the lookup as a local stdio MCP server in `.kiro/settings/mcp.json`. Count the `tool_load` turn in the cost arithmetic, or test with `toolSearch.enabled` set to false and record which setting each run used.",
+    "[uncertain] Do not rely on a `read` matcher alone. The measured sessions read through the shell, so redirection needs a PreToolUse hook on `shell` that inspects `tool_input` for whole-file printing commands, exits 2 and names the lookup tool and its arguments in stderr.",
+    "[uncertain] Treat blocking as a separate experimental condition. A block costs an extra turn, and the model may switch to another command (sed, head, python). Measure call rate, evasion rate and finished-task cost, and keep answer quality equal.",
+    "[uncertain] Leave the built-in reading tools unchanged in the first experiment. Add steering through AGENTS.md or `.kiro/steering/*.md` as the soft arm and the shell hook as the hard arm.",
+    "[uncertain] Pin the CLI version, pass `--v3` and `--model` explicitly in every run, and check that the hooks and MCP server actually loaded before counting a run.",
+    "[uncertain] Do not use Kiro for the dollar-denominated primary objective unless token counts can be obtained. Credits are not the evidence's cache-write, cache-read and output prices. Use Kiro as a portability and adoption check, reporting call rate and credits separately.",
+    "[uncertain] Keep the lookup's core independent of Kiro, with the MCP server and hook script as thin adapters, and enforce output size limits inside the tool."
+  ],
+  "as_of": "Searched 24 December 2026; latest official release seen was 3.13.0 of 18 December 2026. No page was opened [uncertain].",
+  "sources": [
+    {
+      "title": "CLI changelog - Kiro (NOT OPENED, search digest only) [uncertain]",
+      "url": "https://kiro.dev/changelog/cli/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: 3.13.0, dated 18 December 2026, is the top entry."
+    },
+    {
+      "title": "Installation - Get Started - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/getting-started/installation/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: 3.0.0 ships a single kiro-cli binary; upgrade with kiro-cli update."
+    },
+    {
+      "title": "Hooks - Features - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/hooks/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: standalone JSON hook files under .kiro/hooks/."
+    },
+    {
+      "title": "Hook triggers - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/hooks/types/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: PreToolUse can validate and block tool usage; matchers include read, write, shell, @mcp."
+    },
+    {
+      "title": "Exit codes - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/reference/exit-codes/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: exit code 2 blocks a PreToolUse call and stderr goes to the agent."
+    },
+    {
+      "title": "Tool search - MCP - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/mcp/tool-search/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: V3 loads MCP tools on demand by default."
+    },
+    {
+      "title": "MCP configuration - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/mcp/configuration/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: workspace and user mcp.json are merged, workspace taking precedence."
+    },
+    {
+      "title": "Built-in tools reference - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/reference/built-in-tools/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: read_file, list_directory, file_search, grep_search, execute_bash."
+    },
+    {
+      "title": "Custom agents configuration reference - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/custom-agents/configuration-reference/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: CLI V3 does not read toolsSettings; allowedTools migrates to permissions."
+    },
+    {
+      "title": "Headless mode - CLI - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/cli/headless/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: a headless run that names no harness uses V2."
+    },
+    {
+      "title": "Permissions migration - CLI - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/cli/v3/permissions/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: permission rules use capability, match and effect; deny wins."
+    },
+    {
+      "title": "Available models - Kiro (NOT OPENED) [uncertain]",
+      "url": "https://kiro.dev/docs/models/available-models/",
+      "type": "official-docs",
+      "quote": "Not a verified quote. Digest: open-weight DeepSeek, MiniMax, GLM and Qwen models with credit multipliers."
+    },
+    {
+      "title": "Kiro CLI release notes - OpenNavo (NOT OPENED) [uncertain]",
+      "url": "https://opennavo.com/apps/kiro-cli/versions",
+      "type": "other",
+      "quote": "Not a verified quote. Digest: lists 3.14.0 dated 23 December 2026."
+    }
+  ],
+  "current_version": "3.13.0, 18 December 2026 [uncertain]; a third-party tracker reports 3.14.0 on 23 December 2026 [uncertain]",
+  "api_surface": [
+    "[uncertain] `kiro-cli --version`, `kiro-cli update`, `kiro-cli diagnostic`",
+    "[uncertain] `kiro-cli chat --v3 --no-interactive --model <id> --trust-tools <ids> --output-format stream-json \"<prompt>\"`",
+    "[uncertain] `.kiro/settings/mcp.json`, expected shape `{\"mcpServers\":{\"<name>\":{\"command\":\"...\",\"args\":[...]}}}`",
+    "[uncertain] `.kiro/hooks/<name>.json`: `{\"version\":\"v1\",\"hooks\":[{\"name\",\"trigger\":\"PreToolUse\",\"matcher\":\"shell\",\"action\":{\"type\":\"command\",\"command\":\"...\"},\"timeout\",\"enabled\"}]}`; check the exact keys inside `action`",
+    "[uncertain] Hook contract: JSON on stdin; exit 0 allows; exit 2 blocks and sends stderr to the model",
+    "[uncertain] Custom agent fields `tools` (`@server`, `@server/tool`, `@builtin`, `*`), `mcpServers`, `includeMcpJson`",
+    "[uncertain] `~/.kiro/settings/permissions.yaml` rules with `capability` (for example `mcp`), `match` (for example `[\"my-server/*\"]`) and `effect`",
+    "[uncertain] Settings `toolSearch.enabled`, `toolSearch.minPct`, `toolSearch.minTokens`",
+    "[uncertain] `AGENTS.md` and `.kiro/steering/*.md` for instructions to the agent"
+  ],
+  "pitfalls": [
+    "[uncertain] A headless run without `--v3` or `--agent-engine v3` uses the V2 engine, where hook and config formats differ.",
+    "[uncertain] V3 does not read `toolsSettings`. Profiles holding only `allowedTools` or `toolsSettings` are skipped until converted with `/upgrade-agent`.",
+    "[uncertain] Hooks moved from agent configs to standalone files, and triggers were renamed (`preToolUse` to `PreToolUse`, `agentSpawn` to `SessionStart`).",
+    "[uncertain] V3 permissions use globs, not regex, and deny wins across all scopes. Hook matchers, by contrast, accept regex, and a plain name may match any tool ID containing it.",
+    "[uncertain] Tool Search hides full MCP schemas until loaded, which may lower how often the model picks the lookup and adds a load step.",
+    "[uncertain] Sources differ on failures other than exit 2: Crew docs say a crash or timeout also blocks PreToolUse, while IDE docs treat other codes as non-blocking errors. Test this for the CLI.",
+    "[uncertain] No source says whether hooks fire for subagent tool calls, and subagents can run in the background, so reads there may escape redirection.",
+    "[uncertain] A user-filed GitHub issue reports that CLI sessions list steering files and AGENTS.md as context but never read them; not confirmed.",
+    "[uncertain] Headless runs deny subagent tool calls that the parent policy does not allow, so trust the lookup tool explicitly.",
+    "[uncertain] The CLI ships releases every few days in December 2026, so an unpinned version can change behaviour between experiment arms."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "as_of",
+    "sources",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

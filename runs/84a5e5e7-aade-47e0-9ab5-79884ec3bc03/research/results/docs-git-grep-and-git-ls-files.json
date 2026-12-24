@@ -1,0 +1,173 @@
+{
+  "summary": "`git grep` and `git ls-files` are built into Git, so nothing needs enabling, and they can serve as this build's plain, model-free file inventory and exact-text search. I read the official documentation source at tag v2.56.1, because git-scm.com refused the connection. The main limits are that results need your own size caps, the default search covers only tracked files, `ls-files` object names describe the index rather than edited files, and `-m` and `--format` need Git 2.38 or later.",
+  "current_version": "Git 2.56.1. Its release notes exist at tag v2.56.1. That it is still the newest stable release on 2026-12-24, and its release date (about November 2026), are [uncertain] because they rest on search results I did not open.",
+  "key_findings": [
+    "`git grep` searches tracked files in the working tree by default. `--cached` searches index blobs, `<tree>` searches a given tree, `--untracked` adds untracked files, and `--no-index` searches files Git does not manage.",
+    "Ignore rules: standard excludes are on by default when the index is used and off by default with `--no-index` (builtin/grep.c). `--[no-]exclude-standard` cannot be used when searching tracked contents only. A tracked file is searched even if it holds a secret.",
+    "`git grep` exit status is `ret = !hit`: 0 for a match, 1 for no match. `die` exits 128 and `usage` exits 129. The git-grep page has no exit-status section; exit behaviour appears there only under `-q` and `-m`.",
+    "`git grep` pattern modes are basic regex (default), `-E`, `-F` and `-P`; `-P` support is a compile-time option. `-e` is required for patterns that start with `-`.",
+    "With `-z -n --column`, a match line is `path NUL line NUL column NUL text LF`. With `-l`, each path ends in NUL. The message `Binary file <name> matches` does not use NUL separators.",
+    "`--column` is the 1-indexed byte offset of the first match, not a character offset.",
+    "`-m/--max-count` limits matches per file: -1 is unlimited (default) and 0 exits at once with non-zero status. It and `git ls-files --format` arrived in Git 2.38.0.",
+    "Ubuntu 22.04 ships Git 2.34.1, which predates both `-m` and `ls-files --format`.",
+    "`--textconv` is off by default for `git grep`. The threads default is one per logical core when `grep.threads` is unset or 0.",
+    "In the working-tree search, skip-worktree entries and symlinks are skipped. Entries marked assume-unchanged (CE_VALID) are searched from the index blob, so local edits to them are not seen.",
+    "`git ls-files` shows tracked files by default. `-o` shows untracked, `-m` modified, `-d` deleted, `-i` ignored (needs `-c` or `-o` plus an exclude option), `-s` gives mode, object name, stage and path, and `-z` ends records with NUL and disables path quoting.",
+    "`ls-files --format` cannot be combined with `-s`, `-o`, `-k`, `-t`, `--resolve-undo` or `--eol`. `--error-unmatch` returns 1 if a named file is not in the index.",
+    "Config that can change behaviour or output includes `grep.lineNumber`, `grep.column`, `grep.patternType`, `grep.extendedRegexp`, `grep.fullName`, `grep.threads`, `grep.fallbackToNoIndex`, `submodule.recurse`, color settings and `core.quotePath`.",
+    "Git 3.0 has no planned release date. Its planned changes include SHA-256 and reftable as defaults for new repositories, mandatory Rust in the build, and `safe.bareRepository=explicit`. The breaking-changes document lists nothing for `git grep` or `git ls-files`.",
+    "The 2.56.0 release notes include a fix for out-of-bounds access with a negative pathspec and have no `ls-files` entry. 2.56.1 is a security release covering six CVEs; the fixes as described in the 2.50.2 notes do not concern grep or ls-files.",
+    "Install: `sudo apt install git-all` (Debian/Ubuntu) or `sudo dnf install git-all` (Fedora/RHEL). On macOS, running `git --version` prompts for the Xcode Command Line Tools. Windows uses the download from git-scm.com/download/win."
+  ],
+  "api_surface": [
+    "Inventory: `git -C <root> --no-optional-locks -c core.fsmonitor=false ls-files -z -s --full-name` (mode, object name, stage, path; no `--format`, so it works before 2.38)",
+    "Changed and deleted files: `git ... ls-files -z -m -d --deduplicate --full-name`",
+    "Untracked but not ignored: `git ... ls-files -z -o --exclude-standard --full-name`",
+    "Is a path tracked: `git --literal-pathspecs ... ls-files --error-unmatch -- <path>` (returns 1 if not in the index)",
+    "Exact-text search: `git -C <root> --no-optional-locks -c core.fsmonitor=false grep -z -n --column -I -F --no-color --full-name --no-textconv --no-recurse-submodules --untracked --exclude-standard -e <pattern> -- <pathspec>`",
+    "Regex search: the same command with `-E` in place of `-F`; add `-i` or `-w` only when the caller asks",
+    "File names only or counts: `git grep -l ...` or `git grep -c ...`",
+    "Enclosing function or context, if wanted: `-p`, `-W`, `-A <n>`, `-B <n>`, `-C <n>`",
+    "Path scoping: pathspec magic `:(top)`, `:(literal)`, `:(icase)`, `:(glob)`, `:(attr:...)`, `:(exclude)`",
+    "Exit handling: 0 = result, 1 = no match (grep), any other code = error to report"
+  ],
+  "recommendations": [
+    "Always pass the output and matching flags explicitly (`-F` or `-E`, `-n`, `--column`, `--no-color`, `--full-name`, `-z`, `--no-recurse-submodules`), so user or repository config cannot change the result shape.",
+    "Call git with an argument array and no shell. Pass the pattern after `-e` and paths after `--`, and use `--literal-pathspecs` when the input is a real file path. That option also disables `:(exclude)` and other magic.",
+    "Treat exit 1 from `git grep` as 'nothing found' and return the spec's fixed not-found text. Treat other non-zero codes as errors, never as no matches.",
+    "Enforce output limits in your own code: total matches, matches per file, bytes per line and total bytes. `-m` is per file only and is missing before 2.38.",
+    "Either require Git 2.38 or later with a startup version check, or avoid `-m` and `--format` so that 2.34.1 works. The second is preferable.",
+    "Decide untracked-file coverage deliberately. Without `--untracked`, files the agent has just created are not found. With it, keep `--exclude-standard`.",
+    "Do not use `--no-index`, `--no-exclude-standard`, `-O`, `--textconv` or `grep.fallbackToNoIndex` in the lookup path. Outside a Git repository, return a clear unsupported message.",
+    "Keep a separate deny list for secret-like paths. Git ignore rules do not protect a secret that is tracked. Test with both an ignored `.env` and a committed fake secret.",
+    "For freshness, do not treat the `ls-files -s` object name as the current content of an edited file. Hash the bytes actually read, or combine it with `ls-files -m -d`, and return a stale or moved result when they differ.",
+    "Do not hardcode 40-character object names, because SHA-256 repositories use 64.",
+    "Do not blindly set `GIT_CONFIG_GLOBAL=/dev/null` for isolation. It could drop the user's custom global ignore file and `safe.directory` entries (inference from the docs, so test it).",
+    "For the spec's Big O line, label this as a model, not a documented figure: no persistent search index to build or update; a `git grep` query is a scan of roughly O(B) in searched bytes for fixed strings; `ls-files` is O(N) in index entries, plus a directory walk for `-o`.",
+    "Treat matched lines as untrusted repository text when returning them to the agent: delimit them and cap their length."
+  ],
+  "pitfalls": [
+    "Running Git inside an untrusted `.git` directory is risky: the official docs say some config options and hooks can run arbitrary shell commands. `core.fsmonitor` can name a hook command. Whether these exact `grep` and `ls-files` calls would invoke it is [uncertain], so pass `-c core.fsmonitor=false` as a cheap defence, which does not make an untrusted repository safe in general.",
+    "Git refuses repositories owned by another user unless `safe.directory` allows them, which can matter in containers and CI.",
+    "`--untracked` cannot be combined with `--recurse-submodules`, and `submodule.recurse=true` in config turns recursion on. Submodule contents are not searched without recursion.",
+    "`--untracked` and `--no-index` cannot be used with tree revisions, and `--cached` cannot be combined with trees.",
+    "Sparse checkouts: skip-worktree files are silently absent from working-tree searches, so 'no match' does not prove absence.",
+    "Symlinks are skipped, and assume-unchanged files are searched from the index, which can give stale text.",
+    "Without `-z`, unusual and non-ASCII paths are quoted according to `core.quotePath` (default true).",
+    "Without `-I`, a binary hit prints `Binary file X matches`, which breaks a NUL-delimited parser.",
+    "Paths are relative to the current directory by default, and `ls-files` run from a subdirectory is scoped to it. Run from the repository root and pass `--full-name`.",
+    "`ls-files` can list a path more than once (unmerged stages or several selected states). `--deduplicate` works only when names alone are shown.",
+    "`ls-files -i` needs an explicit exclude option as well as `-c` or `-o`.",
+    "`git grep` with no `-F` or `-E` uses basic regex, so characters such as `+`, `(` and `|` do not behave as in extended regex.",
+    "No breaking change to either command turned up in the material I opened for 2023 to 2026. I did not read every release note in that period, so this is not a complete audit [uncertain]."
+  ],
+  "as_of": "2026-12-24; documentation and source read at git/git tag v2.56.1, with version floors from the 2.38.0 release notes",
+  "sources": [
+    {
+      "title": "git-grep documentation source (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/git-grep.adoc",
+      "type": "official-docs",
+      "quote": "A value of -1 will return unlimited results (the default)."
+    },
+    {
+      "title": "git-ls-files documentation source (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/git-ls-files.adoc",
+      "type": "official-docs",
+      "quote": "--format cannot be combined with `-s`, `-o`, `-k`, `-t`, `--resolve-undo` and `--eol`."
+    },
+    {
+      "title": "git(1) documentation source (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/git.adoc",
+      "type": "official-docs",
+      "quote": "Some configuration options and hook files may cause Git to run arbitrary shell commands."
+    },
+    {
+      "title": "grep.* configuration (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/config/grep.adoc",
+      "type": "official-docs",
+      "quote": "grep.fallbackToNoIndex"
+    },
+    {
+      "title": "core.* configuration (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/config/core.adoc",
+      "type": "official-docs",
+      "quote": "this variable contains the pathname of the \"fsmonitor\" hook command."
+    },
+    {
+      "title": "safe.* configuration (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/config/safe.adoc",
+      "type": "official-docs",
+      "quote": "specify Git-tracked directories that are considered safe even if they are owned by someone other than the current user."
+    },
+    {
+      "title": "Git glossary: pathspec (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/glossary-content.adoc",
+      "type": "official-docs",
+      "quote": "Pattern used to limit paths in Git commands."
+    },
+    {
+      "title": "API error handling (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/technical/api-error-handling.adoc",
+      "type": "official-docs",
+      "quote": "prints a message to the user and exits with status 128."
+    },
+    {
+      "title": "builtin/grep.c (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/builtin/grep.c",
+      "type": "repo",
+      "quote": "ret = !hit;"
+    },
+    {
+      "title": "grep.c (v2.56.1)",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/grep.c",
+      "type": "repo",
+      "quote": "opt->output(opt, \"Binary file \", 12);"
+    },
+    {
+      "title": "Git 2.38.0 release notes",
+      "url": "https://raw.githubusercontent.com/git/git/v2.38.0/Documentation/RelNotes/2.38.0.txt",
+      "type": "official-docs",
+      "quote": "\"git ls-files\" learns the \"--format\" option to tweak its output."
+    },
+    {
+      "title": "Git 2.56.0 release notes",
+      "url": "https://raw.githubusercontent.com/git/git/refs/heads/master/Documentation/RelNotes/2.56.0.adoc",
+      "type": "official-docs",
+      "quote": "The pathspec matching logic has been updated to avoid out-of-bounds memory accesses when a negative pathspec"
+    },
+    {
+      "title": "Git 2.56.1 release notes",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/RelNotes/2.56.1.adoc",
+      "type": "official-docs",
+      "quote": "CVE-2026-111760"
+    },
+    {
+      "title": "Git 2.50.2 release notes",
+      "url": "https://raw.githubusercontent.com/git/git/v2.56.1/Documentation/RelNotes/2.50.2.adoc",
+      "type": "official-docs",
+      "quote": "Git can be fooled into overwriting a gitfile"
+    },
+    {
+      "title": "Upcoming breaking changes",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/BreakingChanges.adoc",
+      "type": "official-docs",
+      "quote": "no planned release date"
+    },
+    {
+      "title": "Pro Git: Installing Git",
+      "url": "https://raw.githubusercontent.com/progit/progit2/main/book/01-introduction/sections/installing.asc",
+      "type": "official-docs",
+      "quote": "$ sudo apt install git-all"
+    },
+    {
+      "title": "Ubuntu jammy git package",
+      "url": "https://packages.ubuntu.com/jammy/git",
+      "type": "other",
+      "quote": "1:2.34.1-1ubuntu1.18"
+    }
+  ],
+  "uncertain": [
+    "current_version",
+    "pitfalls"
+  ]
+}

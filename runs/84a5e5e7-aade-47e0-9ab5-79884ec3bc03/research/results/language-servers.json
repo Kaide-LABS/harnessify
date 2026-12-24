@@ -1,0 +1,168 @@
+{
+  "summary": "A language server resolves the symbol at a position by scope and type, so it can return definitions, references, implementations, types and (in some servers) call hierarchies without same-name false hits. It needs a per-language binary and project configuration, can answer partially while still indexing, and still misses dynamic calls, other build configurations, comments and strings. The one pilot study I read found that it usually did not save tokens and that agents often ignored it, so for this build it fits best as an optional, deferred helper for find-references, not as the main retrieval path. Limits: that paper's arXiv page and several vendor pages were refused by the proxy, and no source read here measures dollar cost per finished task at this build's prices.",
+  "key_findings": [
+    "Claude Code's built-in `LSP` tool (docs read 2026-12-24) is read-only. It does go-to-definition, find references, type info, file symbols, workspace symbol search, implementations and call hierarchies, and reports type errors and warnings after edits. It stays inactive until a per-language plugin is installed, and the user installs the server binary.",
+    "Claude Code docs say plugin language servers are not started in cloud sessions, so there is no code navigation there. They also say the server starts the first time Claude edits a matching file, so a read-only phase should not be assumed to have a warm server.",
+    "The official marketplace table lists C/C++, C#, Go, Java, Kotlin, Liquid, Lua, PHP, Python, Ruby, Rust, Swift and TypeScript/JavaScript. Each needs its own binary, for example `pyright-langserver` from `pyright` for `.py`/`.pyi`. Other languages need a hand-written `.lsp.json`.",
+    "On macOS, Linux and WSL, Claude Code now leaves the Grep and Glob tools out by default. Claude searches with `find` and `grep` through Bash, and hooks see these as Bash calls. This fits the build's measured shell-only reading, so any redirect has to cover shell commands.",
+    "What gopls gives beyond name matching has stated limits. A references query covers only the build configuration of the selected file. Call hierarchy excludes dynamic calls. Workspace symbol search uses a fuzzy matcher by default.",
+    "LSP positions are zero-based line and character pairs. The character unit is negotiated, with UTF-16 as the default. A name-only agent request therefore needs a symbol-to-position step before asking for definition or references.",
+    "Pilot study (Pengcheng Xu, June 2026, repository README): for symbol-named localisation at equal success, LSP changed tokens by about +6% on Opus 4.8, +118% on Sonnet 4.6 and -26% on Haiku 4.5. The localisation run was Python `requests`, 6 tasks x 4 arms x 3 rollouts on Opus 4.8. The README states small N and pilot-scale effect sizes.",
+    "Same study, find all call sites: precision was 1.00 with LSP against 0.76 with grep, at about 19% more tokens, and recall did not rise past about 0.66. Value depended on grep noise: F1 gain was +0.000 on the clean repo `remeda` and +0.246 on the noisy `hono`, where LSP was also about 12% cheaper for a strong model.",
+    "Same study, multi-file rename pass@1: grep 100%, location-only LSP 67% (missed call sites), LSP with each reference's line returned inline 83%. Inline lines cut follow-up reads about 5x. Semantic references exclude comments and strings that a rename must also change.",
+    "Same study, unprompted adoption of the semantic tool across the three models: 0%, 4% and 6% on localisation, and 45%, 50% and 57% on reference finding.",
+    "Same study, failure modes: jedi returned only about a third of references (they moved to pyright), and a cold query at a definition returned only that definition until the index was warmed. The README gives no server versions, start-up times or memory figures.",
+    "A failed server can look like an answer. Serena's changelog says a tsserver crash during indexing returned an empty result that looked like 'no references', and now raises an error (v2.0.0, 2026-10-13). It also lists missed cross-file references in Scala and Clojure monorepos, and a fix so external file changes are reported to servers (v1.6.1, 2026-07-21).",
+    "Cold-index partial results were reported against Claude Code's LSP tool: the first findReferences returned only the declaration (anthropics/claude-code #76870, and #44767 for gopls and typescript-lsp). The issue page returned 403, so this comes from search summaries and fix status is unknown [uncertain].",
+    "Claude Code lifecycle limits: LSP requests time out after 60000 ms by default, and a server with `startupTimeout` set is restarted up to 3 times by default. Changelog fixes include `workspaceSymbol` returning nothing (2.1.162), a crashed server staying dead until session restart (2.1.89), Windows file URIs (2.1.74) and a command injection in LSP binary detection (2.1.101).",
+    "Serena waits are long and were tuned over releases: Pyright initial-analysis timeout went from 5 s to 60 s (v1.6.0, 2026-07-16), and the TypeScript cross-file wait has a 30 s default `indexing_timeout`. These are timeouts, not measured start-up times.",
+    "Memory: Claude Code docs say servers such as rust-analyzer and pyright index the whole project and advise disabling the plugin if memory is too high. typescript-language-server's `maxTsServerMemory` is undefined by default, so Node sets it. The Go team reported about 75% average savings in memory and start-up in gopls v0.12 over v0.11 across 28 repos (2023-09-08), with a persistent cache that speeds second starts; this is relative, not absolute.",
+    "User-reported memory extremes, not opened and not typical values: tsserver about 2-4 GB per session and one runaway at 61.5 GB (claude-code #87301), rust-analyzer 40-44 GB under Serena (serena #1556), and Serena's process about 30 GB (serena #944) [uncertain].",
+    "rust-analyzer defaults to running build scripts (`build.rs`), proc-macro support, check-on-save and cache priming, all `true`. Starting it on an untrusted repository can therefore execute project build code, unlike a plain text index.",
+    "Per-language set-up varies widely (Serena language page): Angular returns nothing without installed dependencies, C/C++ works best with `compile_commands.json`, C# needs .NET 10+, Lean needs a prior `lake build`, and Lua misses references when the defining file uses CRLF.",
+    "Project reporting: Serena's evaluation page is agent self-assessment with no token, cost or correctness measurements. The mcp-language-server README reports none either and calls itself beta. Licences: Serena's SolidLSP is MIT and the Serena application GPL-3.0-or-later; mcp-language-server is BSD-style; the pilot study README states no licence.",
+    "How projects push agents to use it: Serena's optional hooks (alpha for Claude Code) deny after 3 consecutive greps, 3 consecutive code-file reads, or 4 mixed calls, then stay inactive for 120 s. Shell `cat`, `head`, `tail`, `sed`, `awk`, `grep` and `rg` count. Hook sets are described for Claude Code, Codex, Grok, VS Code/Copilot CLI and others, but no measured effect is given.",
+    "Other cost figures seen only in search summaries: CircleCI reports 6 tasks on Opus 4.8 and Sonnet 4.6 at $1.88 with LSP against $2.02 with grep. SWElsp (arXiv 2612.29124) reports 10.1-21.3% lower estimated API cost on SWE-bench Multilingual. Octomind reports Serena listing 21 tools at 5,013 tokens [uncertain].",
+    "OpenCode, a harness that can run non-Claude models, reportedly has an LSP tool that is off by default and enabled with `OPENCODE_EXPERIMENTAL_LSP_TOOL=true`. Its official docs were not opened, so treat the mechanism as unproven [uncertain]."
+  ],
+  "recommendations": [
+    "Do not make a language server the main retrieval road. It adds per-language binaries, warm-up and memory costs, is off in Claude Code cloud sessions, and the only detailed study read here found it usually costs more tokens. Mark it deferred, or a supporting part for find-references only.",
+    "Say that under the measured behaviour (all reading through shell commands, mostly whole-file prints), an LSP tool offered on its own would likely not be called. The pilot's 0-6% localisation adoption points the same way, though it is a different setting and is not proof.",
+    "In any lookup result, return the source line, and preferably the enclosing definition within a stated size cap, with each hit. Location-only answers forced follow-up reads and missed rename sites in the pilot.",
+    "Make 'nothing found', 'index not ready', 'server or parser failed', 'language not covered' and 'evidence stale' five distinct fixed strings, each with a test. Never let a failure come back as an empty list.",
+    "State that results are not proof of completeness. Dynamic calls, other build configurations, comments and strings need a text search, so renames and deletions should always add one.",
+    "Before building semantic resolution, measure name-match precision for reference queries on the target repository and on fresh tasks. The pilot suggests little or no gain where grep is already clean. One Python repository cannot settle other languages.",
+    "If redirection is used, intercept shell reads and searches as well as Read and Grep tools. Serena's thresholds are a reference design with no measured saving, so test the redirect's effect on cost and task success as its own arm, including the cost of denied turns.",
+    "Count the tool's definition tokens in the fixed-start cost. Prefer one compact command over a large tool list, and measure the real schema size instead of relying on the unverified 5,013-token figure.",
+    "If a semantic backend is ever tried, keep it optional, use a warm-up and readiness check, set memory and time limits, and do not run build scripts or proc macros on untrusted repositories.",
+    "Do not copy code from the GPL-3.0 Serena application or from the unlicensed study repository. SolidLSP (MIT) and BSD-style mcp-language-server are the reusable candidates, subject to reading their licence files.",
+    "Do not quote the pilot's token percentages as savings or losses for this build. Re-price at $8 cache write, $0.20 cache read and $20 output on finished tasks with quality held equal."
+  ],
+  "as_of": "2026-12-24 (pages read on this date; pilot study June 2026; Serena changelog through v2.1.0, 2026-10-19; gopls scalability post 2023-09-08)",
+  "sources": [
+    {
+      "title": "Claude Code docs: Code intelligence plugins",
+      "url": "https://code.claude.com/docs/en/plugins/code-intelligence.md",
+      "type": "official-docs",
+      "quote": "In cloud sessions, Claude Code doesn't start plugin language servers, so Claude gets no diagnostics or code navigation there."
+    },
+    {
+      "title": "Claude Code docs: Tools reference (LSP, Grep and Glob behaviour)",
+      "url": "https://code.claude.com/docs/en/tools-reference.md",
+      "type": "official-docs",
+      "quote": "Claude Code leaves Glob and Grep out of the default tool set, and Claude searches with `find` and `grep` through the Bash tool instead."
+    },
+    {
+      "title": "Claude Code docs: Troubleshoot plugins (language server section)",
+      "url": "https://code.claude.com/docs/en/plugins/troubleshooting.md",
+      "type": "official-docs",
+      "quote": "Language servers such as `rust-analyzer` and `pyright` index the whole project."
+    },
+    {
+      "title": "Claude Code docs: Add components to a plugin (LSP servers)",
+      "url": "https://code.claude.com/docs/en/plugins/components.md",
+      "type": "official-docs",
+      "quote": "If you don't set `requestTimeout`, requests time out after `60000` milliseconds."
+    },
+    {
+      "title": "pyright-lsp plugin README",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/plugins/pyright-lsp/README.md",
+      "type": "repo",
+      "quote": "npm install -g pyright"
+    },
+    {
+      "title": "Claude Code CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Fixed LSP server zombie state after crash — server now restarts on next request instead of failing until session restart"
+    },
+    {
+      "title": "LSP 3.17: Find References (spec source)",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.17/language/references.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Resolves project-wide references for the symbol at a text document position; returns Location[] or null."
+    },
+    {
+      "title": "LSP 3.17: Position (spec source)",
+      "url": "https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.17/types/position.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Zero-based line and character offset; encoding is negotiated and UTF-16 is the default."
+    },
+    {
+      "title": "gopls features: Navigation",
+      "url": "https://raw.githubusercontent.com/golang/tools/master/gopls/doc/features/navigation.md",
+      "type": "official-docs",
+      "quote": "Dynamic calls are not included, because it is not analytically practical to detect them."
+    },
+    {
+      "title": "The Go Blog: gopls scalability (source)",
+      "url": "https://raw.githubusercontent.com/golang/website/master/_content/blog/gopls-scalability.md",
+      "type": "official-docs",
+      "quote": "average around 75%"
+    },
+    {
+      "title": "rust-analyzer configuration reference",
+      "url": "https://raw.githubusercontent.com/rust-lang/rust-analyzer/master/docs/book/src/configuration_generated.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) cachePriming.enable, procMacro.enable, cargo.buildScripts.enable and checkOnSave default to true."
+    },
+    {
+      "title": "typescript-language-server configuration",
+      "url": "https://raw.githubusercontent.com/typescript-language-server/typescript-language-server/master/docs/configuration.md",
+      "type": "official-docs",
+      "quote": "Increase for very big projects that exceed allowed memory usage."
+    },
+    {
+      "title": "Does a language server save tokens for coding agents? (study README)",
+      "url": "https://raw.githubusercontent.com/agentconnect-md/lsp-vs-grep-token-study/main/lsp-vs-grep-token-study/README.md",
+      "type": "repo",
+      "quote": "(paraphrase) LSP costs tokens at equal success on localisation: about +6% on Opus 4.8 and +118% on Sonnet 4.6."
+    },
+    {
+      "title": "Serena README",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/README.md",
+      "type": "repo",
+      "quote": "(paraphrase) SolidLSP is MIT; the Serena application is GPL-3.0-or-later."
+    },
+    {
+      "title": "Serena CHANGELOG",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "(paraphrase) A tsserver crash during indexing returned an empty result that looked like no references; it now raises."
+    },
+    {
+      "title": "Serena: programming language support",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/01-about/020_programming-languages.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Lean 4 project must be built with lake build first; Lua misses references if the defining file uses CRLF."
+    },
+    {
+      "title": "Serena: client set-up and hooks",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/02-usage/030_clients.md",
+      "type": "official-docs",
+      "quote": "ask the agent to activate your project and read Serena's initial instructions"
+    },
+    {
+      "title": "Serena: hooks.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/hooks.py",
+      "type": "repo",
+      "quote": "Too many consecutive grep calls without using symbolic tools."
+    },
+    {
+      "title": "Serena: evaluation introduction",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/docs/04-evaluation/000_evaluation-intro.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Agent-run self-assessment; no token, cost or correctness measurements are reported."
+    },
+    {
+      "title": "mcp-language-server README",
+      "url": "https://raw.githubusercontent.com/isaacphi/mcp-language-server/main/README.md",
+      "type": "repo",
+      "quote": "permissive BSD style license"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

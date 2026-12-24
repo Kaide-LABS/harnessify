@@ -1,0 +1,207 @@
+{
+  "summary": "The current stable Aider release is aider-chat 0.86.2 (PyPI, 12 Feb 2026), Apache-2.0, installed with aider-install, uv, pipx or pip. The official options and commands pages I read show no MCP, plugin or custom-tool mechanism, and shell commands the model suggests need an explicit human yes. For this build, Aider can be a model-independent second harness only if retrieval is pushed to it (a file or message prepared beforehand, or /run), not called by the agent on its own. Its built-in repo map is the existing deterministic baseline: a tree-sitter and PageRank symbol overview under a token budget, not a query tool.",
+  "key_findings": [
+    "Release: 0.86.2, Thu 12 Feb 2026. The previous one was 0.86.1 on 13 Aug 2025. The PyPI feed showed nothing newer on 2026-12-24.",
+    "Python: published 0.86.2 declares `>=3.10,<3.13`. The main branch pyproject.toml declares `>=3.10,<3.15`, which is not what the PyPI release declares. The install.md page on main still says Python 3.9-3.12 for pip and pipx.",
+    "Licence: Apache License 2.0 (LICENSE.txt; PyPI classifier).",
+    "Install options: aider-install; install.sh or install.ps1; `uv tool install --force --python python3.12 --with pip aider-chat@latest`; `pipx install aider-chat`; `python -m pip install -U --upgrade-strategy only-if-needed aider-chat`. The docs advise against system package managers.",
+    "0.86.2 pins networkx 3.4.2, grep-ast 0.9.0, tree-sitter-language-pack 0.13.0, tree-sitter 0.25.2 (Python 3.10 and later) and litellm 1.81.10.",
+    "Repo map: lists important classes and functions with types and signatures, and is sent with each change request. Files are graph nodes and dependencies are edges; the most relevant parts are fitted to a token budget. Aider can then offer to add files the model identifies.",
+    "Map budget: `--map-tokens` (0 disables). The main branch code derives a model default of max_input_tokens/8, clamped to 1024-4096, falling back to 1024. With no files in the chat it is multiplied: the CLI option `--map-multiplier-no-files` defaults to 2 in the options reference, while the RepoMap class default is 8. The result is capped at context window minus 4096.",
+    "`--map-refresh` accepts auto (default), always, files and manual. In 0.86.2, auto reuses a cached map only if the last generation took more than 1.0 s.",
+    "Tag cache: stored in `.aider.tags.cache.v3`, or v4 with tree-sitter-language-pack. Each file entry is invalidated by comparing modification time.",
+    "Ranking (main branch): PageRank over a networkx MultiDiGraph from referencing file to defining file. Identifiers mentioned in chat weigh x10, references from chat files x50, and private names or names defined in more than 5 files x0.1. Reference counts are square-rooted. A binary search fits the output to the budget within 15%.",
+    "The repo map is off by default for some models (`use_repo_map` defaults to False and is turned on per model family). The FAQ says `--map-tokens 1024` forces it on.",
+    "The model has no file-read call in the prompts inspected. It is told to ask the user to add files to the chat, and added files are sent as file content.",
+    "When the model names a repo file, Aider asks \"Add file to the chat?\". This is an ordinary confirmation, so `--yes-always` answers yes. It can loop back to the model up to 3 reflections.",
+    "Model-suggested shell commands call confirm_ask with `explicit_yes_required=True`. With `--yes-always` they are automatically answered no. So in an unattended run the model cannot run a retrieval CLI by suggesting it.",
+    "`/run <cmd>` (alias `!`) runs a shell command. In 0.86.2 it asks before adding the output to the chat, then appends it as a user message followed by 'Ok.'. `/test` adds output only on a non-zero exit, without asking.",
+    "Conventions and instructions load with `--read FILE`, `/read` or `read:` in `.aider.conf.yml`. Such files are read-only and cached if prompt caching is on.",
+    "Config file search order is home directory, git root, then current directory, with later files taking priority. `--config` loads only the named file.",
+    "Prompt caching is off by default (`--cache-prompts`). It covers the system prompt, read-only files, repo map and editable files. The docs describe a 5-minute Anthropic expiry and `--cache-keepalive-pings N`. Cache statistics and costs are unavailable when streaming.",
+    "Python repo map and tagging rest on tree-sitter. The changelog reports the move to tree-sitter-language-pack (v0.76.0-v0.77.0) and, unreleased on main, Fortran, Haskell, Julia and Zig tagging."
+  ],
+  "recommendations": [
+    "If the spec names Aider as a harness, choose it as the non-Claude one and pin `aider-chat==0.86.2` in a virtual environment on Python 3.10-3.12.",
+    "Mark as verified from official docs or source: passing instructions with `--read`, passing a task with `--message` or `--message-file`, human-typed `/run`, and the built-in repo map.",
+    "State plainly that agent-initiated retrieval is unavailable in unattended Aider runs: no MCP or custom tool is documented, and suggested shell commands are declined under `--yes-always`.",
+    "For unattended tests, have a wrapper run the deterministic retrieval first and give its output to Aider through `--read <file>` or inside the `--message-file` text. This is a proposed design, unproven here, and should be measured before it is relied on.",
+    "Say that Aider's reading tools are left alone. No official option to wrap or redirect file addition was found. Measure how many whole files get auto-added through file mentions, because that can cancel any retrieval saving.",
+    "Treat the repo map as a baseline arm, not as proof of novelty. Run with and without it (`--map-tokens 0` versus a fixed value), and fix `--map-tokens`, `--map-refresh` and `--map-multiplier-no-files` explicitly in every run.",
+    "Do not carry the evidence's cache prices or cost shares over to Aider. Its documented 5-minute caching differs from the one-hour write setting in EVIDENCE.md, and it has a different reading pattern. Use `--no-stream` with `--cache-prompts` when collecting cost data.",
+    "Do not build on the Python `Coder` API. Drive the CLI.",
+    "If the spec borrows ideas or code from the repo map, record Apache-2.0 and keep the required notices. The spec should state its own Big O costs, since the pages read give none."
+  ],
+  "as_of": "2026-12-24; latest release 0.86.2 (12 Feb 2026). Docs and most source were read from the GitHub main branch, which is ahead of that release; commands.py, the confirm calls and the cache and refresh behaviour were also read at tag v0.86.2.",
+  "sources": [
+    {
+      "title": "aider-chat on PyPI",
+      "url": "https://pypi.org/project/aider-chat/",
+      "type": "official-docs",
+      "quote": "Latest version 0.86.2, February 12, 2026; Python 3.10 or newer, earlier than 3.13; Apache Software License"
+    },
+    {
+      "title": "aider-chat PyPI release feed",
+      "url": "https://pypi.org/rss/project/aider-chat/releases.xml",
+      "type": "other",
+      "quote": "0.86.2: Thu, 12 Feb 2026; 0.86.1: Wed, 13 Aug 2025"
+    },
+    {
+      "title": "aider-chat PyPI JSON metadata",
+      "url": "https://pypi.org/pypi/aider-chat/json",
+      "type": "other",
+      "quote": "info.version 0.86.2; requires_python <3.13,>=3.10"
+    },
+    {
+      "title": "Aider docs: Installation (source of aider.chat/docs/install.html)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/install.md",
+      "type": "official-docs",
+      "quote": "System package managers \"often install aider with incorrect dependencies.\""
+    },
+    {
+      "title": "Aider docs: Repository map",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/repomap.md",
+      "type": "official-docs",
+      "quote": "Paraphrase: a compact overview listing the most important classes and functions with types and call signatures"
+    },
+    {
+      "title": "Aider docs: Options reference",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/config/options.md",
+      "type": "official-docs",
+      "quote": "--map-refresh: auto, always, files, manual; --map-multiplier-no-files default 2"
+    },
+    {
+      "title": "Aider docs: In-chat commands",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/commands.md",
+      "type": "official-docs",
+      "quote": "/run: \"Run a shell command and optionally add the output to the chat (alias: !)\""
+    },
+    {
+      "title": "Aider docs: Coding conventions",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/conventions.md",
+      "type": "official-docs",
+      "quote": "Paraphrase: use /read CONVENTIONS.md or aider --read CONVENTIONS.md; the file is read-only and cached if caching is enabled"
+    },
+    {
+      "title": "Aider docs: Scripting",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/scripting.md",
+      "type": "official-docs",
+      "quote": "\"The python scripting API is not officially supported or documented\""
+    },
+    {
+      "title": "Aider docs: FAQ",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/faq.md",
+      "type": "official-docs",
+      "quote": "\"weaker models get easily overwhelmed and confused by the content of the repo map.\""
+    },
+    {
+      "title": "Aider docs: Prompt caching",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/caching.md",
+      "type": "official-docs",
+      "quote": "\"caching statistics and costs are not available when streaming responses.\""
+    },
+    {
+      "title": "Aider docs: Linting and testing",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/lint-test.md",
+      "type": "official-docs",
+      "quote": "\"Aider will try and fix any errors if the command returns a non-zero exit code.\""
+    },
+    {
+      "title": "Aider docs: YAML config file",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/config/aider_conf.md",
+      "type": "official-docs",
+      "quote": "\"Files loaded last will take priority.\""
+    },
+    {
+      "title": "Aider release history (HISTORY.md)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/HISTORY.md",
+      "type": "official-docs",
+      "quote": "Paraphrase: v0.83.0 dropped Python 3.9; v0.59.0 renamed --yes to --yes-always"
+    },
+    {
+      "title": "aider/repomap.py (main)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/repomap.py",
+      "type": "repo",
+      "quote": "TAGS_CACHE_DIR \".aider.tags.cache.v{CACHE_VERSION}\"; entries store {\"mtime\": ..., \"data\": ...}"
+    },
+    {
+      "title": "aider/repomap.py (v0.86.2)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/repomap.py",
+      "type": "repo",
+      "quote": "CACHE_VERSION 3, or 4 if USING_TSL_PACK; default map_tokens 1024"
+    },
+    {
+      "title": "aider/models.py (main)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/models.py",
+      "type": "repo",
+      "quote": "Paraphrase: map [redacted:a credential assignment] clamped to 1024-4096; use_repo_map defaults to False"
+    },
+    {
+      "title": "aider/coders/base_coder.py (v0.86.2)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/coders/base_coder.py",
+      "type": "repo",
+      "quote": "explicit_yes_required=True,"
+    },
+    {
+      "title": "aider/coders/base_prompts.py (main)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/coders/base_prompts.py",
+      "type": "repo",
+      "quote": "\"add them to the chat\""
+    },
+    {
+      "title": "aider/io.py (main)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/io.py",
+      "type": "repo",
+      "quote": "res = \"n\" if explicit_yes_required else \"y\""
+    },
+    {
+      "title": "aider/commands.py (v0.86.2)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/commands.py",
+      "type": "repo",
+      "quote": "\"Add {k_tokens:.1f}k tokens of command output to the chat?\""
+    },
+    {
+      "title": "pyproject.toml (main)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/pyproject.toml",
+      "type": "repo",
+      "quote": "requires-python >=3.10,<3.15"
+    },
+    {
+      "title": "LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0, January 2004"
+    }
+  ],
+  "current_version": "0.86.2 (aider-chat on PyPI, released 12 Feb 2026)",
+  "api_surface": [
+    "Install: `python -m pip install aider-chat==0.86.2` in a virtual environment (the version pin is this research's recommendation; the docs show the unpinned form)",
+    "`aider --message \"<task>\"` (`-m`, `--msg`) or `--message-file <file>` (`-f`): one instruction, then exit",
+    "`--yes-always`: auto-confirms ordinary prompts and declines explicit-yes prompts such as suggested shell commands",
+    "`--read <file>` (repeatable), or `read:` in `.aider.conf.yml`: read-only instructions or prepared retrieval output",
+    "`--map-tokens <n>` (0 disables), `--map-refresh auto|always|files|manual`, `--map-multiplier-no-files <n>`",
+    "`--show-repo-map`: print the map and exit, for inspecting the baseline",
+    "`/run <cmd>` or `!<cmd>`, `/add`, `/read-only`, `/map`, `/map-refresh`, `/tokens`, `/load <file>`",
+    "`--no-suggest-shell-commands`, `--aiderignore <file>`, `--subtree-only`, `--add-gitignore-files` (default False), `--no-gitignore`",
+    "`--cache-prompts`, `--cache-keepalive-pings <n>`, `--no-stream` for cache and cost reporting",
+    "`--test-cmd <cmd>` with `--auto-test`, and `--lint-cmd`: feedback loops, not retrieval hooks"
+  ],
+  "pitfalls": [
+    "No MCP or custom tools appear in the official options or commands pages. A community MCP pull request (#5539) and issue #4506 could not be opened, so their current status is unknown [uncertain].",
+    "No release since 12 Feb 2026. Third-party articles report no commits since about May 2026 and question maintenance [uncertain].",
+    "`--yes-always` declines model-suggested shell commands, yet accepts 'Add file to the chat?'. An unattended run can therefore pull in whole files and never run a retrieval command.",
+    "`--yes` was renamed `--yes-always` in v0.59.0, but the scripting page still mentions `--yes`.",
+    "Python 3.9 was dropped in v0.83.0, while install.md still lists it. 0.86.2 will not install under its declared range on Python 3.13 or later.",
+    "The main branch docs and code include unreleased changes (newer model aliases, Python up to 3.14, Fortran, Haskell, Julia and Zig map tags). Do not assume 0.86.2 has them.",
+    "Model aliases such as sonnet, opus, flash and gemini have been repointed between releases. Use full model IDs in experiments.",
+    "The repo map can be silently off for a given model, so set `--map-tokens` explicitly and confirm with `--show-repo-map`.",
+    "The map budget changes with the model's context window and with whether files are in the chat, which confounds comparisons unless fixed.",
+    "The tag cache is written inside the repository and checks only modification time, so a content change that keeps the same mtime would not be re-parsed (inference from the code).",
+    "`--map-refresh auto` can reuse an earlier map when generation takes more than 1 s, so the map may be stale after edits on larger repos.",
+    "Cost and cache statistics are missing while streaming.",
+    "The Python scripting API is unsupported and may change without backward compatibility."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

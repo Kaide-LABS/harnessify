@@ -1,0 +1,191 @@
+{
+  "summary": "The current stable MCP specification is revision 2026-07-28. It removes the initialize handshake and sessions, so build a local stdio server on an official SDK (TypeScript `@modelcontextprotocol/server` 2.6.0 or Python `mcp` 2.4.1) that also serves the older handshake, because Codex's client code still starts with 2025-06-18. MCP only offers the tool and does not redirect reading; that takes harness-specific configuration such as upfront tool loading, server instructions and pre-tool hooks. No source opened here shows that any of these makes an agent use the tool instead of reading files, so adoption is unproven and belongs in the first experiment.",
+  "key_findings": [
+    "Spec: `LATEST_PROTOCOL_VERSION` is \"2026-07-28\" in the official schema; the changelog compares it with 2025-11-25.",
+    "2026-07-28 removes `initialize`/`notifications/initialized` and protocol sessions. Every request carries the protocol version and client capabilities in `_meta`, servers MUST implement `server/discover`, and every result needs `resultType`.",
+    "A request missing a required `_meta` field is rejected with -32602. New MCP error codes are -32020, -32021 and -32022.",
+    "Tools: `tools/list` returns name, description, `inputSchema`, optional `outputSchema` and annotations. `tools/call` returns `content`, optional `structuredContent` and `isError`. Names SHOULD be 1 to 128 characters.",
+    "`tools/list` SHOULD be in deterministic order, which the spec says helps LLM prompt cache hit rates. List results carry `ttlMs` and `cacheScope`.",
+    "stdio: one JSON-RPC message per line with no embedded newlines; stdout carries only MCP messages; logs go to stderr; the server should exit when stdin closes.",
+    "Roots, Sampling, Logging and the HTTP+SSE transport are deprecated in 2026-07-28. The deprecation policy gives at least twelve months before removal.",
+    "SDKs: TypeScript server package 2.6.0 (Apache-2.0, Node 20 or newer). Python `mcp` 2.4.1, released 2026-12-23 (MIT, Python 3.11 or newer). The spec repository is moving from MIT to Apache-2.0, with non-spec documentation under CC-BY-4.0.",
+    "Claude Code v2.1.323 or later uses a client built on TypeScript SDK 2.x that supports 2026-07-28; other servers connect with the older handshake.",
+    "Claude Code defers MCP tools behind tool search by default: only tool names and server instructions load at session start. `_meta[\"anthropic/alwaysLoad\"]: true` on a tool, or `\"alwaysLoad\": true` on the server entry, loads it upfront. `ENABLE_TOOL_SEARCH` accepts unset, true, auto, auto:N and false.",
+    "Claude Code truncates server instructions and upfront tool descriptions at 4,096 characters, and deferred tool descriptions at 16,384. Before v2.1.296 the shorter limit was 2,048.",
+    "Claude Code warns above 10,000 tokens of MCP output and caps it at 25,000 by default (`MAX_MCP_OUTPUT_TOKENS`). A larger successful non-image result is saved to a file, which Claude then has to read. A tool can set its own text limit with `anthropic/maxResultSizeChars`.",
+    "Claude Code `PreToolUse` hooks can return allow, deny, ask or defer, rewrite arguments with `updatedInput`, and add `additionalContext`. `PostToolUse` can replace what the model sees with `updatedToolOutput`.",
+    "Codex source (main branch): startup timeout 30 s, tool timeout 300 s, client initializes with 2025-06-18, and server instructions become the tool namespace description. Server settings include `enabled_tools`, `disabled_tools`, `required` and `startup_timeout_sec`.",
+    "Codex `PreToolUse` source supports deny, `additionalContext`, and `updatedInput` together with `permissionDecision: \"allow\"`. `ask` is unsupported and fails open.",
+    "Gemini CLI (does not run a Claude model): MCP servers go under `mcpServers` in `settings.json`, tools are named `mcp_{server}_{tool}`, server instructions are appended to the system instructions, and `BeforeTool` hooks can deny a call or override its input."
+  ],
+  "recommendations": [
+    "Judgment: build one local stdio server with an official SDK in whichever of TypeScript or Python the repository already uses. In TypeScript use `serveStdio(() => buildServer())` so both protocol eras work. Keep retrieval logic in a plain library that the server only wraps, so a CLI or another harness can call it.",
+    "Judgment: expose as few tools as possible, ideally one, with a fixed name, short description, fixed ordering and `readOnlyHint: true`. Put when to use it in the first few hundred characters of both the description and the server `instructions`.",
+    "For Claude Code, test with the tool loaded upfront (`anthropic/alwaysLoad`), and count the added definition tokens in the measured cost. A deferred tool shows the model only its name plus the server instructions.",
+    "Judgment: cap every result well below the harness limits (for example about 8,000 tokens, an estimate) with explicit truncation text and a way to ask for the next part. An oversized result saved to a file brings back the whole-file reading the build aims to remove.",
+    "Judgment: return plain compact text in `content` only, without `structuredContent` or `outputSchema`. The spec asks structured results to repeat the JSON as text, and how each harness bills that was not checked. Return 'nothing found' as a normal result with fixed text, and real failures with `isError: true` and an actionable message.",
+    "Do not rely on MCP to change reading behavior. Treat redirection as a separate per-harness layer (Claude Code `PreToolUse`, Codex `PreToolUse`, Gemini `BeforeTool`) and test it as its own experiment arm. Matching shell commands such as `cat` is heuristic (judgment), so measure how many reads slip past it.",
+    "Do not depend on sessions, roots, sampling, MCP logging, resources or elicitation. Take the repository root from launch configuration or a tool argument, and log to stderr.",
+    "In the experiment, pin the harness version, set the Claude Code main cache TTL to 1 hour (`promptCacheTtl`) to match the $8 cache-write price, and use `--strict-mcp-config` with an explicit `--mcp-config` in both arms so other servers do not differ between them.",
+    "Keep the tool set constant during a session so that upfront-loaded definitions do not invalidate the prompt cache."
+  ],
+  "as_of": "2026-12-24: spec revision 2026-07-28; TypeScript server SDK 2.6.0; Python mcp 2.4.1. modelcontextprotocol.io was refused by the proxy, so spec text was read from the official GitHub repository (main branch). Claude Code docs and Codex and Gemini source files are as served on this date.",
+  "sources": [
+    {
+      "title": "MCP specification 2026-07-28: changelog",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/changelog.mdx",
+      "type": "official-docs",
+      "quote": "Make MCP stateless: remove the initialize/notifications/initialized handshake."
+    },
+    {
+      "title": "MCP specification 2026-07-28: Tools",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/server/tools.mdx",
+      "type": "official-docs",
+      "quote": "Clients SHOULD provide tool execution errors to language models to enable self-correction."
+    },
+    {
+      "title": "MCP specification 2026-07-28: stdio transport",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/transports/stdio.mdx",
+      "type": "official-docs",
+      "quote": "The server MUST NOT write anything to its stdout that is not a valid MCP message."
+    },
+    {
+      "title": "MCP specification 2026-07-28: server/discover",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/server/discover.mdx",
+      "type": "official-docs",
+      "quote": "Optional natural-language guidance for LLMs on how to use this server effectively."
+    },
+    {
+      "title": "MCP specification 2026-07-28: base protocol",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/index.mdx",
+      "type": "official-docs",
+      "quote": "Servers MUST NOT rely on prior requests over the same connection to establish context."
+    },
+    {
+      "title": "MCP schema.ts 2026-07-28",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/schema/2026-07-28/schema.ts",
+      "type": "official-docs",
+      "quote": "LATEST_PROTOCOL_VERSION = \"2026-07-28\""
+    },
+    {
+      "title": "MCP repository LICENSE",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/LICENSE",
+      "type": "repo",
+      "quote": "All new code and specification contributions to the project are licensed under Apache-2.0."
+    },
+    {
+      "title": "MCP TypeScript SDK README",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/main/README.md",
+      "type": "official-docs",
+      "quote": "npm install @modelcontextprotocol/server"
+    },
+    {
+      "title": "TypeScript SDK server package.json",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/main/packages/server/package.json",
+      "type": "repo",
+      "quote": "version 2.6.0, license Apache-2.0, Node >=20"
+    },
+    {
+      "title": "TypeScript SDK: supporting protocol revision 2026-07-28",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/main/docs/migration/support-2026-07-28.md",
+      "type": "official-docs",
+      "quote": "connected directly to a `StdioServerTransport` serves only the 2025-era protocol"
+    },
+    {
+      "title": "MCP Python SDK README",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md",
+      "type": "official-docs",
+      "quote": "from mcp.server import MCPServer"
+    },
+    {
+      "title": "PyPI: mcp",
+      "url": "https://pypi.org/project/mcp/",
+      "type": "other",
+      "quote": "mcp 2.4.1, December 23, 2026, MIT, Python 3.11 or later"
+    },
+    {
+      "title": "Claude Code docs: MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Only tool names and server instructions load at session start"
+    },
+    {
+      "title": "Claude Code docs: Hooks",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "precedence is `deny` > `defer` > `ask` > `allow`"
+    },
+    {
+      "title": "Claude Code docs: prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Tool definitions sit in the system prompt layer, so the cache invalidates when the set of tool definitions in the request changes between turns."
+    },
+    {
+      "title": "Codex source: MCP server config types",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/config/src/mcp_types.rs",
+      "type": "repo",
+      "quote": "Explicit allow-list of tools exposed from this server."
+    },
+    {
+      "title": "Codex source: rmcp_client.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/codex-mcp/src/rmcp_client.rs",
+      "type": "repo",
+      "quote": ".with_protocol_version(ProtocolVersion::V_2025_06_18)"
+    },
+    {
+      "title": "Codex source: pre_tool_use.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/pre_tool_use.rs",
+      "type": "repo",
+      "quote": "unsupported permissionDecision:allow"
+    },
+    {
+      "title": "Gemini CLI docs: MCP servers",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/tools/mcp-server.md",
+      "type": "official-docs",
+      "quote": "appended to the system instructions"
+    },
+    {
+      "title": "Gemini CLI docs: hooks reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md",
+      "type": "official-docs",
+      "quote": "merges with and overrides"
+    },
+    {
+      "title": "Gemini CLI README",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "official-docs",
+      "quote": "moved to Antigravity CLI on June 18, 2026"
+    }
+  ],
+  "current_version": "MCP specification 2026-07-28 (SDKs: @modelcontextprotocol/server 2.6.0; Python mcp 2.4.1)",
+  "api_surface": [
+    "Protocol methods: `server/discover`, `tools/list`, `tools/call`; legacy `initialize` for older clients (the SDK handles both)",
+    "Tool definition: `name`, `description`, `inputSchema` (JSON Schema 2020-12), `annotations.readOnlyHint`, `_meta[\"anthropic/alwaysLoad\"]`",
+    "Tool result: `content: [{type: \"text\", text}]`, `isError`, `resultType`; server `instructions`",
+    "TypeScript: `npm install @modelcontextprotocol/server`; `McpServer`, `registerTool(name, {description, inputSchema}, handler)`, `serveStdio` from `@modelcontextprotocol/server/stdio`",
+    "Python: `pip install \"mcp[cli]\"`; `from mcp.server import MCPServer`; `@mcp.tool()`",
+    "Claude Code install: `claude mcp add [options] <name> -- <command> [args...]`, or a project `.mcp.json` with `mcpServers`; scopes local (default), project, user",
+    "Claude Code settings: `alwaysLoad`, `ENABLE_TOOL_SEARCH`, `MAX_MCP_OUTPUT_TOKENS`, `--mcp-config`, `--strict-mcp-config`, `promptCacheTtl`; hooks `PreToolUse` and `PostToolUse`; MCP tool name `mcp__<server>__<tool>`",
+    "Codex: per-server `enabled`, `required`, `enabled_tools`, `disabled_tools`, `startup_timeout_sec`, `tool_timeout_sec`; configured as `[mcp_servers.<name>]` with `command` and `args` in `~/.codex/config.toml` [uncertain]",
+    "Gemini CLI: `gemini mcp add [options] <name> <commandOrUrl> [args...]` or `mcpServers` in `settings.json`; `includeTools`, `excludeTools`; `BeforeTool` hook"
+  ],
+  "pitfalls": [
+    "2026-07-28 is a breaking revision: handshake, sessions, `ping`, SSE resumability and server-initiated requests are gone, and resource-not-found moved from -32002 to -32602.",
+    "In TypeScript SDK v2, connecting a server straight to `StdioServerTransport` serves only the 2025-era protocol, and the README's minimal example does exactly that. Use `serveStdio`.",
+    "v1 names are outdated: TypeScript moved from `@modelcontextprotocol/sdk` to split packages, and Python's example now uses `MCPServer`. Older tutorials will not match.",
+    "A server that supports only 2026-07-28 may fail with clients that still use `initialize`, such as Codex's default path.",
+    "Claude Code defers MCP tools by default, so a tool can be installed and never be loaded or called.",
+    "Oversized results are saved to a file in Claude Code. Codex also truncates tool output, reportedly around 10,000 tokens by default [uncertain].",
+    "With Claude Code tool search off or the tool loaded upfront, adding or removing tool definitions mid-session invalidates the prompt cache.",
+    "On an API key, Claude Code's main-conversation cache TTL defaults to 5 minutes, not the 1 hour assumed by the $8 cache-write price.",
+    "In `claude -p`, Agent SDK and cloud sessions, project `.mcp.json` servers load without an approval prompt.",
+    "A timed-out Claude Code `PreToolUse` command hook generally does not block the call, so redirection can fail open. Codex `ask` decisions also fail open.",
+    "Claude Code moves MCP calls longer than two minutes to the background.",
+    "Gemini CLI: consumer access moved to the closed-track Antigravity CLI on 2026-06-18; the open-source CLI remains for enterprise and paid API-key users. Its server names should not contain underscores."
+  ],
+  "uncertain": [
+    "api_surface",
+    "pitfalls"
+  ]
+}

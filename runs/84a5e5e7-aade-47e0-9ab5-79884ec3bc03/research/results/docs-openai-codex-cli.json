@@ -1,0 +1,248 @@
+{
+  "summary": "Codex CLI is at 0.180.0 (Apache-2.0, npm, published 2026-12-23) and can be offered a deterministic lookup as a local stdio MCP server, steered by AGENTS.md and optionally by PreToolUse hooks. The catalogue entries I could read run models in code-only mode and MCP tools are deferred behind tool search by default, so registering a server does not mean the model will see or call it. No dedicated read or grep tool appeared in the tool-planning source, so reading goes through the shell, and redirection means matching shell commands. OpenAI's documentation sites were refused by the network proxy, so these facts come from the official repository's README, docs/config.md and main-branch source, not the 0.180.0 tag or the hosted docs.",
+  "key_findings": [
+    "Version: npm lists @openai/codex 0.180.0, published 2026-12-23T01:52:57Z, license Apache-2.0, node >=16, binary `codex`.",
+    "Install (README): `npm install -g @openai/codex`, `brew install --cask codex`, or the standalone installer scripts at chatgpt.com/codex/install.sh and install.ps1. Run `codex`, then sign in with ChatGPT or set up an API key.",
+    "Features `shell_tool`, `unified_exec`, `hooks` and `mcp_lazy_stdio_startup` are Stable and on by default. `tool_search` is a removed no-op flag because tool search is now always enabled.",
+    "Tool planning registers `exec_command`, `write_stdin` and `apply_patch` (plus `view_image` and MCP resource tools). No dedicated file-read or grep tool appears.",
+    "Catalogue entries gpt-6.3-astra, gpt-6.2-sol and gpt-6.2-astra show tool_mode `code_mode_only`, as does gpt-6-astra, with a 10,000-token truncation policy. Only part of models.json was read, so other entries are unchecked.",
+    "In code mode the model writes JavaScript in an `exec` tool and calls nested tools as `tools.<name>(...)`. Deferred tools may be omitted from the description and are found through `ALL_TOOLS` or `tools.tool_search({query, limit})`. `max_output_tokens` for exec results defaults to 10000.",
+    "MCP tools get `Deferred` exposure when the model supports tool search and the search tool is allowed, otherwise `Direct`.",
+    "The MCP server's `instructions` from initialize become the tool namespace description. The source read shows no length limit on them.",
+    "Setting `direct_only_tool_namespaces` under the code-mode feature config exposes a namespace only as direct model tools, bypassing deferral and code mode. Its effect on a user's MCP server was read in source, not tested [uncertain].",
+    "MCP naming: the hook name is `mcp__<server>__<tool>`. Names are sanitized, must fit 128 bytes, and get hash suffixes on collision or truncation.",
+    "MCP timeouts in source: startup default 30 s. A 300 s tool-call constant exists, but where it is applied was not seen [uncertain]. A search excerpt of the hosted docs said 10 s and 60 s, which conflicts [uncertain]. Set both explicitly.",
+    "MCP approval: mode `auto` skips approval when `readOnlyHint` is true. Otherwise it asks if `destructiveHint` or `openWorldHint` is true, and both default to true. Under approval policy `never`, a call that needs approval is denied.",
+    "Hook events: PreModelRequest, PostModelRequest, PreToolUse, PermissionRequest, PostToolUse, PreCompact, PostCompact, SessionStart, SessionEnd, UserPromptSubmit, SubagentStart, SubagentStop, Stop, Interrupt. `command` and `mcp_tool` handlers carry settings, and `onFailure` defaults to `continue`, so a failing hook lets the call proceed.",
+    "Shell calls reach hooks as tool_name `Bash` with tool_input `{command}`. `apply_patch` also matches `Write` and `Edit`. No read-tool alias exists in the hook-names file.",
+    "PreToolUse accepts `permissionDecision: deny` with a reason, or `permissionDecision: allow` with `updatedInput`, and extracts `additionalContext`. `ask`, `allow` without `updatedInput`, `continue:false` and `stopReason` are rejected. PostToolUse rejects `updatedMCPToolOutput` and `suppressOutput`, so MCP output cannot be replaced there.",
+    "Nested code-mode calls appear to pass through the same hook dispatch, since the registry does not branch on call source for pre-hooks. This was not confirmed end to end [uncertain].",
+    "Hook additional context defaults to a 2,500-token limit before spilling. SessionStart turns plain stdout on exit 0 into model context; sources are startup, resume, clear, compact and fork.",
+    "AGENTS.md: from the project root (default marker `.git`) down to the working directory, one file per directory, in the order AGENTS.override.md, AGENTS.md, then fallback names. The shared budget `project_doc_max_bytes` defaults to 32 KiB, excess is truncated with a warning, and nothing loads for an untrusted project.",
+    "Providers: the only `wire_api` is `responses`; `chat` errors out. Built-ins are openai, amazon-bedrock, amazon-bedrock-runtime, gcp, ollama and lmstudio. A Codex run is therefore a second, non-Claude harness for the plan.",
+    "`codex exec --json` emits JSONL, and `turn.completed` carries usage: input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, reasoning_output_tokens. This supports finished-task cost accounting."
+  ],
+  "recommendations": [
+    "Offer the lookup as a local stdio MCP server in `[mcp_servers.<name>]`, and keep a plain CLI form of the same lookup that works through `exec_command`. The CLI form does not depend on tool search.",
+    "Keep the tool set small, with `enabled_tools`, short schemas and short server `instructions` that say when to use the lookup instead of printing whole files.",
+    "Test two exposure arms: default deferred, and direct-only for the server's namespace. Count actual calls in each, and count the added fixed-start tokens. The likely namespace string is `mcp__<server>`, to be confirmed on the installed version [uncertain].",
+    "Annotate every lookup tool `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false`, and consider `default_tools_approval_mode = 'approve'` for unattended runs.",
+    "State the lookup rule in a few lines of AGENTS.md and label it advisory. Mark its effect on behaviour as unproven for Codex.",
+    "If reading is to be redirected, treat a `^Bash$` PreToolUse hook as a separate, optional arm. Deny whole-file prints with a reason naming the lookup, or rewrite with `updatedInput`. Do not describe it as enforcement, since shell has many ways to read a file.",
+    "Mark MCP registration and AGENTS.md loading as verified from official source. Mark these as unproven until a live run shows them: the model calling the tool, hooks firing inside code mode, and direct-only exposure.",
+    "For experiments, pin the CLI version and model, and use `--json`, `--ephemeral` and `--ignore-user-config` with the config under test supplied explicitly. Confirm in logs that the MCP server, AGENTS.md and hooks actually loaded.",
+    "Hooks in an unattended benchmark must be trusted beforehand, or run with `--dangerously-bypass-hook-trust` only in an isolated environment with vetted hook sources.",
+    "Price Codex runs from the model provider's own rates. Do not reuse the $8, $0.20 and $20 figures from the Claude evidence, and do not carry its cost shares over to Codex.",
+    "Do not rely on Chat Completions providers, `model_instructions_file` (the source strongly discourages it), or `codex exec` silently having used the MCP tool."
+  ],
+  "as_of": "2026-12-24. npm 0.180.0 was published 2026-12-23. Source files were read from the openai/codex main branch on 2026-12-24.",
+  "sources": [
+    {
+      "title": "openai/codex README.md (install, license)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/README.md",
+      "type": "official-docs",
+      "quote": "npm install -g @openai/codex"
+    },
+    {
+      "title": "openai/codex docs/config.md (links to config guides, managed hooks)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/docs/config.md",
+      "type": "official-docs",
+      "quote": "allow_managed_hooks_only = true"
+    },
+    {
+      "title": "npm registry: @openai/codex latest",
+      "url": "https://registry.npmjs.org/@openai/codex/latest",
+      "type": "other",
+      "quote": "version 0.180.0, license Apache-2.0"
+    },
+    {
+      "title": "npm registry search: publish date",
+      "url": "https://registry.npmjs.org/-/v1/search?text=%40openai%2Fcodex&size=3",
+      "type": "other",
+      "quote": "0.180.0, December 23, 2026"
+    },
+    {
+      "title": "features/src/lib.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/features/src/lib.rs",
+      "type": "repo",
+      "quote": "retained as a no-op now that tool_search is always enabled"
+    },
+    {
+      "title": "features/src/feature_configs.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/features/src/feature_configs.rs",
+      "type": "repo",
+      "quote": "Exact tool namespaces to expose only as direct model tools."
+    },
+    {
+      "title": "core/src/tools/spec_plan.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/spec_plan.rs",
+      "type": "repo",
+      "quote": "model.supports_search_tool"
+    },
+    {
+      "title": "core/src/mcp_tool_exposure.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/mcp_tool_exposure.rs",
+      "type": "repo",
+      "quote": "ToolExposure::Deferred"
+    },
+    {
+      "title": "models-manager/models.json",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json",
+      "type": "repo",
+      "quote": "code_mode_only"
+    },
+    {
+      "title": "code-mode-protocol/src/description.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/code-mode-protocol/src/description.rs",
+      "type": "repo",
+      "quote": "Some deferred nested tools may be omitted from this description."
+    },
+    {
+      "title": "codex-mcp/src/rmcp_client.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/codex-mcp/src/rmcp_client.rs",
+      "type": "repo",
+      "quote": "DEFAULT_STARTUP_TIMEOUT"
+    },
+    {
+      "title": "codex-mcp/src/tools.rs (tool naming)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/codex-mcp/src/tools.rs",
+      "type": "repo",
+      "quote": "unique and <= 128 bytes"
+    },
+    {
+      "title": "config/src/mcp_types.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/config/src/mcp_types.rs",
+      "type": "repo",
+      "quote": "enabled_tools, disabled_tools, default_tools_approval_mode, startup_timeout_sec, tool_timeout_sec"
+    },
+    {
+      "title": "core/src/mcp_tool_call.rs (approval)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/mcp_tool_call.rs",
+      "type": "repo",
+      "quote": "MCP tool call requires approval, but approval policy is never."
+    },
+    {
+      "title": "cli/src/mcp_cmd.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/cli/src/mcp_cmd.rs",
+      "type": "repo",
+      "quote": "codex mcp add [OPTIONS] <NAME> (--url <URL> | -- <COMMAND>...)"
+    },
+    {
+      "title": "protocol/src/hooks.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/protocol/src/hooks.rs",
+      "type": "repo",
+      "quote": "PreToolUse, PermissionRequest, PostToolUse, SessionStart, UserPromptSubmit"
+    },
+    {
+      "title": "hooks/src/engine/output_parser.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/engine/output_parser.rs",
+      "type": "repo",
+      "quote": "PreToolUse hook returned updatedInput without permissionDecision:allow"
+    },
+    {
+      "title": "hooks/src/engine/discovery.rs (hook trust)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/engine/discovery.rs",
+      "type": "repo",
+      "quote": "bypass_hook_trust"
+    },
+    {
+      "title": "hooks/src/events/session_start.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/session_start.rs",
+      "type": "repo",
+      "quote": "hook returned invalid session start JSON output"
+    },
+    {
+      "title": "core/src/tools/hook_names.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/hook_names.rs",
+      "type": "repo",
+      "quote": "the hook identity historically used for shell-like tools"
+    },
+    {
+      "title": "unified_exec/exec_command.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/handlers/unified_exec/exec_command.rs",
+      "type": "repo",
+      "quote": "pre_tool_use_payload, with_updated_hook_input"
+    },
+    {
+      "title": "core/src/tools/registry.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/registry.rs",
+      "type": "repo",
+      "quote": "apply_pre_tool_use"
+    },
+    {
+      "title": "core/src/tools/handlers/mcp.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/handlers/mcp.rs",
+      "type": "repo",
+      "quote": "mcp__memory__create_entities"
+    },
+    {
+      "title": "core/src/agents_md.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/agents_md.rs",
+      "type": "repo",
+      "quote": "We do **not** walk past the project root."
+    },
+    {
+      "title": "config/src/config_toml.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/config/src/config_toml.rs",
+      "type": "repo",
+      "quote": "Maximum total bytes of project instruction content across all selected environments."
+    },
+    {
+      "title": "model-provider-info/src/lib.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/model-provider-info/src/lib.rs",
+      "type": "repo",
+      "quote": "`wire_api = \"chat\"` is no longer supported."
+    },
+    {
+      "title": "exec/src/cli.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/exec/src/cli.rs",
+      "type": "repo",
+      "quote": "--ignore-user-config"
+    },
+    {
+      "title": "utils/cli/src/shared_options.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/utils/cli/src/shared_options.rs",
+      "type": "repo",
+      "quote": "--dangerously-bypass-hook-trust"
+    },
+    {
+      "title": "exec/src/exec_events.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/exec/src/exec_events.rs",
+      "type": "repo",
+      "quote": "cached_input_tokens, cache_write_input_tokens"
+    }
+  ],
+  "current_version": "0.180.0 (npm latest, published 2026-12-23)",
+  "api_surface": [
+    "config.toml: `[mcp_servers.<name>]` with command, args, env, env_vars, cwd (stdio) or url, bearer_token_env_var (HTTP)",
+    "Per server: enabled, required, enabled_tools, disabled_tools, startup_timeout_sec, tool_timeout_sec, default_tools_approval_mode (auto, prompt, writes, approve), tools.<tool>, omit_tools_from, tool_input_schema_max_bytes (default 5,000 bytes)",
+    "`codex mcp add <NAME> -- <COMMAND>...`, `codex mcp list [--json]`, `codex mcp get <NAME>`, `codex mcp remove <NAME>`",
+    "MCP `initialize.instructions` (becomes the namespace description) and tool annotations readOnlyHint, destructiveHint, openWorldHint",
+    "Code-mode config: `direct_only_tool_namespaces`, `excluded_tool_namespaces`; the exact TOML table is taken to be `[features.code_mode]` [uncertain]",
+    "AGENTS.md and AGENTS.override.md; `project_doc_max_bytes`, `project_doc_fallback_filenames`; `developer_instructions`; `tool_output_token_limit`",
+    "Hooks in hooks.json or inline `[hooks]`: e.g. `[[hooks.PreToolUse]]` with matcher `^Bash$` or `mcp__<server>__.*`, handler type `command` with command, timeout, onFailure, additionalContextLimit; matcher regex forms are from a search excerpt [uncertain]",
+    "PreToolUse output: `hookSpecificOutput` with hookEventName, permissionDecision (deny, or allow with updatedInput), permissionDecisionReason, additionalContext",
+    "`codex exec` with --json, --ephemeral, --ignore-user-config, --ignore-rules, --strict-config, --skip-git-repo-check, -o, -m, -s, -C, -p, --dangerously-bypass-hook-trust"
+  ],
+  "pitfalls": [
+    "Deferred MCP tools may never be called. Unopened GitHub issues found by search report missing tool search on some models, `codex exec` finishing empty, and MCP tools ignored unless named (openai/codex #32101, #33608, #24536, #29146) [uncertain].",
+    "Current catalogue models use code mode, so a lookup result reaches the model only through what its JavaScript prints, and exec results default to a 10000-token budget.",
+    "Untrusted or modified hooks are listed but not run. A changed hook definition needs re-trust, so a benchmark arm can silently run without its hook.",
+    "Hooks fail open by default (`onFailure` is `continue`), and output with unsupported fields marks the hook run invalid.",
+    "PreToolUse for the shell sees only the command string. Coverage of `write_stdin` input was not verified, and search excerpts say the hosted docs call tool hooks a guardrail and not a full boundary [uncertain].",
+    "Reports conflict on whether `updatedInput` works and whether hooks fire for unified exec or code mode on some versions and Windows. Current source accepts `updatedInput`; test on the pinned version [uncertain].",
+    "Unannotated MCP tools default to destructive and open-world, so unattended `codex exec` runs with approval policy `never` can deny them.",
+    "Untrusted projects load no AGENTS.md. Project-level `.codex/config.toml` is also reported to require trust [uncertain]. `codex exec --trust` persists trust even with `--ephemeral`.",
+    "AGENTS.md is advisory, and unopened issues report it being ignored or followed only briefly (openai/codex #6259, #54662) [uncertain].",
+    "`wire_api = 'chat'` is removed, so custom or non-OpenAI providers must implement the Responses API. The removal date was not checked.",
+    "`tool_search` as a feature flag is now a no-op, so older configs that disable it no longer prevent deferral.",
+    "The source read is from main, which may differ from the 0.180.0 release. No breaking-change history from release notes was reviewed, because the GitHub releases page returned 403.",
+    "developers.openai.com and learn.chatgpt.com were refused by the proxy, so none of the hosted documentation pages was opened."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

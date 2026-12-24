@@ -1,0 +1,62 @@
+{
+  "queries": [
+    "aider repo map tree-sitter pagerank",
+    "MCP server code symbols outline read symbol body language server agent",
+    "tree-sitter file outline expand range tool for coding agents",
+    "code graph MCP server call graph callers callees",
+    "token reduction proxy CLI output coding agent",
+    "Claude Code hook rewrite Bash cat to outline",
+    "trigram index code search regex zoekt",
+    "repository packer context for LLM tree-sitter compress",
+    "semantic code search MCP server claude code index",
+    "SWE-bench localization retrieval baseline BM25 repository"
+  ],
+  "repos": [
+    {
+      "fullName": "ip2k-lab/rarefaction",
+      "description": "MCP server: LSP call graph for AI coding agents. One symbol’s callers, callees, tests and impacted files in one call instead of reading whole files, saving tokens. Claude Code & Codex plugin.",
+      "stars": 0,
+      "language": "TypeScript",
+      "url": "https://github.com/ip2k-lab/rarefaction",
+      "updatedAt": "2026-11-14T10:50:20Z",
+      "license": "GPL-3.0",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "BetaBots-LLC/callimachus",
+      "description": "One local, searchable index of your AI coding-agent history Claude Code, Codex, Cursor, Gemini & more. Keyword + semantic search, MCP server, CLI & VS Code extension.",
+      "stars": 52,
+      "language": "Rust",
+      "url": "https://github.com/BetaBots-LLC/callimachus",
+      "updatedAt": "2026-12-24T09:11:34Z",
+      "license": "AGPL-3.0",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "GeRiY/callgraph",
+      "description": "A token-efficient code map for AI coding agents: outline, call graph, \"who calls this?\" and impact analysis without reading whole files. PHP, TS/Vue, Rust, Swift, Python, Go. One binary, CLI + MCP.",
+      "stars": 20,
+      "language": "Rust",
+      "url": "https://github.com/GeRiY/callgraph",
+      "updatedAt": "2026-12-16T15:58:35Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    }
+  ],
+  "summary": "**Limit:** all three READMEs were unavailable, so I only had the one-line descriptions. They don't show libraries, internal structure, testing or measured savings.\n\n**Patterns worth borrowing**\n- **One structural query instead of several file reads** (`ip2k-lab/rarefaction`): one symbol returns its callers, callees, tests and impacted files, using LSP (language server) data.\n- **Outline, then drill down** (`GeRiY/callgraph`): file outline, call graph, \"who calls this?\" and impact analysis, without printing whole files.\n- **One core, thin front ends** (`GeRiY/callgraph`): one binary serves both CLI and MCP. For your build, I'd put the CLI first, because the measured agents read through the shell.\n- **Several agent hosts** (`rarefaction`): it is offered for Claude Code and Codex. Verify each mechanism in the official docs before the spec relies on it.\n\n**What not to copy** (my inferences, not observed failures)\n- Don't treat \"token-efficient\" or \"saving tokens\" as evidence. Measure cost per finished task, with quality held equal.\n- Don't assume offering a tool gets it called. Your agents never used the dedicated read or search tools.\n- Don't default to MCP only. Extra tool definitions can add to fixed context cost.\n- Don't take on LSP or six languages without pricing setup, staleness and unsupported-language behaviour.\n- `BetaBots-LLC/callimachus` indexes agent session history, not code. Its semantic search also doesn't fit your no-model retrieval path if it relies on embeddings.\n\n**Licences** (Harnessify is Apache-2.0)\n\n| Repository | Licence | Code reuse |\n|---|---|---|\n| `GeRiY/callgraph` | MIT | Allowed, keeping the copyright and licence notice |\n| `ip2k-lab/rarefaction` | GPL-3.0 | Don't copy; ideas only |\n| `BetaBots-LLC/callimachus` | AGPL-3.0 | Don't copy; ideas only |",
+  "notes": [
+    "Only weak matches for \"aider repo map tree-sitter pagerank\"; also tried \"aider repo map\".",
+    "No repositories matched \"MCP server code symbols outline read symbol body language server agent\"; retried as \"mcp server code\".",
+    "No repositories matched \"tree-sitter file outline expand range tool for coding agents\"; retried as \"tree-sitter file outline\".",
+    "Only weak matches for \"code graph MCP server call graph callers callees\"; also tried \"code graph mcp\".",
+    "No repositories matched \"token reduction proxy CLI output coding agent\"; retried as \"token reduction proxy\".",
+    "No repositories matched \"Claude Code hook rewrite Bash cat to outline\"; retried as \"claude code hook\".",
+    "Only weak matches for \"trigram index code search regex zoekt\"; also tried \"trigram index code\".",
+    "No repositories matched \"repository packer context for LLM tree-sitter compress\"; retried as \"repository packer context\".",
+    "No repositories matched \"SWE-bench localization retrieval baseline BM25 repository\"; retried as \"swe-bench localization retrieval\"."
+  ],
+  "problems": []
+}

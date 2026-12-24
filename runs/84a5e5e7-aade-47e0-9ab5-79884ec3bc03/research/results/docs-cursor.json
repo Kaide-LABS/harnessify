@@ -1,0 +1,143 @@
+{
+  "summary": "Cursor's desktop app is reported renamed to Grok Build on 30 November 2026 [uncertain], and cursor.com, docs.cursor.com and docs.grok.com were all refused by this environment's proxy, so I could not read any official page for the desktop agent (formerly Cursor). What I did read officially is the vendor's SDK (version 1.7.0), its plugin repository and the Grok Build terminal UI (TUI) user guide, which loads Cursor's hook and MCP config files. For this build, the TUI offers documented ways to add a lookup tool (MCP, rules files) and to deny or rewrite reads (PreToolUse hooks), but hooks fail open and adoption is unproven; treat every desktop-app mechanism as unproven in the spec.",
+  "key_findings": [
+    "Verified: the Python SDK `cursor-sdk` is at 1.7.0, listed as released 22 December 2026, installed with `pip install cursor-sdk`, Python 3.10+. The npm package `@cursor/sdk` latest is also 1.7.0, licence field 'SEE LICENSE IN LICENSE.md'. These are SDK versions, not the desktop app version.",
+    "[uncertain] The Cursor desktop app became the Grok Build desktop app on 30 November 2026 and the existing Grok Build TUI became its companion. This comes from search summaries of the Cursor forum announcement and press; none of those pages could be opened.",
+    "[uncertain] The latest desktop release is 3.36, per a search summary of grok.com/product/download, which was not opened.",
+    "Verified (TUI docs): Grok accepts Cursor's camelCase hook event names and `~/.cursor/hooks.json` loads unchanged. Project `.cursor/hooks.json` needs folder trust, and `[compat.cursor] hooks = false` turns scanning off. `beforeReadFile`, `beforeShellExecution` and `beforeMCPExecution` map to `PreToolUse`.",
+    "Verified (TUI docs): `PreToolUse` can return allow, deny, ask or defer. Exit code 2 denies and stderr becomes the reason. `hookSpecificOutput.updatedInput` rewrites tool arguments silently, without telling the model; a rewrite that fails the tool's schema blocks the call.",
+    "Verified (TUI docs): all hook failures (timeout, crash, malformed output, missing env vars) are fail-open. Only an explicit deny blocks.",
+    "Verified (TUI docs): matcher aliases are `Bash` to `run_terminal_command`, `Read` to `read_file`, `Grep` to `grep`. No `Shell` alias is listed.",
+    "Verified (TUI docs): `additionalContext` from `PreToolUse` reaches the model after the call runs, not before, and is dropped on deny. It is discarded on `UserPromptSubmit`, and `SessionStart` stdout is ignored, so neither event can inject a 'use this tool' instruction.",
+    "Verified (TUI docs): MCP servers are read from `~/.grok/config.toml`, project `.grok/config.toml`, `~/.claude.json`, `~/.cursor/mcp.json`, `<project>/.cursor/mcp.json` and `.mcp.json`; priority is config.toml, then Claude, then Cursor, then `.mcp.json`.",
+    "Verified (TUI docs): the model finds MCP tools through `search_tool` and calls them through `use_tool` with the key `server__tool`. MCP output is capped at 20,000 bytes by default (`GROK_MAX_MCP_OUTPUT_BYTES` or `[mcp] max_output_bytes`); startup timeout 30 s, tool timeout 6000 s.",
+    "Verified (TUI docs): rules come from `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md` and `<dir>/.cursor/rules/*.md`, gathered from repo root to current directory, deeper files winning; startup loading needs folder trust.",
+    "Verified (TUI docs): headless `grok -p` supports `--tools` (allowlist), `--disallowed-tools` (denylist, which wins), and `--allow`/`--deny` rules such as `Bash(npm*)`. JSON output reports usage and cost fields; a missing `total_cost_usd` means unreported or incomplete, not free.",
+    "Verified (official SDK reference): MCP config shapes are stdio (`command`, `args`, `env`, `cwd`) and http/sse (`url`, `headers`, `auth`). Local SDK agents load no ambient MCP config unless `local.settingSources` is set; inline `mcpServers` are not persisted across resume.",
+    "Verified: the official plugin repository uses a `.cursor-plugin/plugin.json` manifest per plugin, skills at `skills/<name>/SKILL.md`, `.mdc` rules, and a `hooks.json` with `version: 1`.",
+    "Verified: the xai-org/grok-build first-party code is Apache-2.0.",
+    "[uncertain] Desktop-app (Agents Window) docs: project rules must be `.mdc` and a plain `.md` in `.cursor/rules` is ignored, unlike the TUI. Search summary of docs.grok.com/build/agents-window/rules, not opened.",
+    "[uncertain] Desktop-app docs: `preToolUse` matchers include Shell, Read, Write, Grep, Delete, Task and `MCP:<tool_name>`; permission hooks can set `failClosed: true`; for MCP tools and in cloud agents `updated_input` is ignored. Search summary of docs.grok.com/build/agents-window/hooks, not opened.",
+    "[uncertain] Desktop app ships a built-in indexed exact search, Instant Grep (regex, local index), and the Agent SDK pages say the SemanticSearch tool was removed in favour of Grep, while another docs page still describes search by meaning. Search summary only."
+  ],
+  "recommendations": [
+    "In the spec, list this harness as two surfaces: Grok Build TUI (mechanisms verified from official docs) and Grok Build desktop, formerly Cursor (mechanisms unproven). Name the rename once and give both names.",
+    "It can serve as the non-Claude harness only if run with a non-Claude model; record the model per run, since both surfaces reportedly also offer Claude models [uncertain].",
+    "Offer the lookup as a local stdio MCP server, plus a short `AGENTS.md` line naming when to call it. The TUI hides MCP tools behind `search_tool`/`use_tool`, so measure call rate rather than assume it; also consider offering it as a plain shell command, since that matches the measured shell-reading habit (design inference).",
+    "For redirection, target the shell tool, not only the read tool (design inference): EVIDENCE.md reading happens through shell commands, so a `Read`-only matcher would not see it. In the TUI, match `Bash` and test a `PreToolUse` deny with a reason naming the lookup, or an `updatedInput` rewrite.",
+    "Leave the built-in read tools alone in the first experiment and test hooks as a separate arm, so the saving from the tool and from enforcement can be told apart.",
+    "Do not rest any guarantee (secrets, size limits, freshness) on a hook, because hooks fail open. Enforce them inside the lookup code.",
+    "Keep every response under 20,000 bytes, or state what happens on truncation.",
+    "If comparing cost in this harness, use token counts from headless JSON output and reprice them with the spec's stated prices; treat runs with missing cost or usage data as invalid, not zero. Pricing and cache behaviour differ from the measured Claude harness.",
+    "Before writing the desktop-app row, have someone with access open the hooks, MCP, rules and search pages at docs.grok.com/build/agents-window/ and confirm the uncertain items.",
+    "Credit built-in indexed search (Instant Grep) [uncertain] as part of the plain-agent baseline on the desktop app, so the saving is not measured against a weaker baseline than users have."
+  ],
+  "as_of": "2026-12-24; SDK 1.7.0 (PyPI dated 2026-12-22); TUI user guide as read from the xai-org/grok-build main branch on this date, not pinned to a release",
+  "sources": [
+    {
+      "title": "cursor-sdk on PyPI (official vendor package page)",
+      "url": "https://pypi.org/project/cursor-sdk/",
+      "type": "official-docs",
+      "quote": "pip install cursor-sdk"
+    },
+    {
+      "title": "@cursor/sdk latest, npm registry",
+      "url": "https://registry.npmjs.org/@cursor/sdk/latest",
+      "type": "other",
+      "quote": "SEE LICENSE IN LICENSE.md"
+    },
+    {
+      "title": "Cursor official plugins repository README",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/README.md",
+      "type": "repo",
+      "quote": "Each plugin is a standalone directory at the repository root with its own `.cursor-plugin/plugin.json` manifest."
+    },
+    {
+      "title": "Cursor SDK skill (official plugins repo)",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/cursor-sdk/skills/cursor-sdk/SKILL.md",
+      "type": "official-docs",
+      "quote": "Inline `mcpServers` are not persisted across resume"
+    },
+    {
+      "title": "Cursor SDK MCP reference (official plugins repo)",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/cursor-sdk/skills/cursor-sdk/references/mcp.md",
+      "type": "official-docs",
+      "quote": "Inline mcpServers always win"
+    },
+    {
+      "title": "Cursor plugin scaffold skill",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/create-plugin/skills/create-plugin-scaffold/SKILL.md",
+      "type": "official-docs",
+      "quote": "skills/<skill-name>/SKILL.md"
+    },
+    {
+      "title": "ralph-loop hooks.json (official plugins repo)",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/ralph-loop/hooks/hooks.json",
+      "type": "repo",
+      "quote": "\"version\": 1"
+    },
+    {
+      "title": "Grok Build repository README",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/README.md",
+      "type": "repo",
+      "quote": "First-party code is licensed under the Apache License, Version 2.0"
+    },
+    {
+      "title": "Grok Build user guide: Hooks",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/10-hooks.md",
+      "type": "official-docs",
+      "quote": "Grok accepts Cursor's camelCase hook event names, so `~/.cursor/hooks.json` loads unchanged."
+    },
+    {
+      "title": "Grok Build user guide: MCP servers",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/07-mcp-servers.md",
+      "type": "official-docs",
+      "quote": "replaces it entirely (fields are not merged)"
+    },
+    {
+      "title": "Grok Build user guide: Project rules",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md",
+      "type": "official-docs",
+      "quote": "Project rules are Markdown files that Grok reads and adds to its context."
+    },
+    {
+      "title": "Grok Build user guide: Headless mode",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md",
+      "type": "official-docs",
+      "quote": "Absence means unreported or incomplete, never free."
+    }
+  ],
+  "current_version": "SDK (`cursor-sdk` and `@cursor/sdk`): 1.7.0, verified. Desktop app (now Grok Build): 3.36 [uncertain]. TUI: no version read; check with `grok --version`.",
+  "api_surface": [
+    "`<project>/.cursor/mcp.json` or `~/.cursor/mcp.json` (also `.grok/config.toml`): stdio server with `command`, `args`, `env`",
+    "TUI MCP calls: `search_tool`, then `use_tool` with `server__tool`",
+    "`AGENTS.md` at repo root (read by the TUI; desktop support [uncertain])",
+    "`.cursor/rules/` (`*.md` read by the TUI; desktop requires `.mdc` [uncertain])",
+    "`.cursor/hooks.json` with `version: 1`; TUI native hooks under `.grok/hooks/` [uncertain]",
+    "`PreToolUse` output: allow/deny/ask/defer, `hookSpecificOutput.updatedInput`, `hookSpecificOutput.additionalContext`, exit code 2 to deny",
+    "TUI matchers: `Bash` (`run_terminal_command`), `Read` (`read_file`), `Grep` (`grep`)",
+    "Desktop matchers: `Shell`, `Read`, `Grep`, `MCP:<tool_name>` [uncertain]",
+    "Headless runs: `grok -p`, `--tools`, `--disallowed-tools`, `--allow`, `--deny`, JSON output with `usage` and `total_cost_usd`",
+    "SDK: `Agent` from `@cursor/sdk`, inline `mcpServers`, `local.settingSources`"
+  ],
+  "pitfalls": [
+    "Product rename: Cursor to Grok Build on 30 November 2026 [uncertain]; old cursor.com documentation links reportedly redirect to docs.grok.com [uncertain].",
+    "TUI hooks fail open, and `failClosed` is not a TUI hook setting. The desktop app's `failClosed: true` option [uncertain] does not carry over.",
+    "A `updatedInput` rewrite is silent to the model, so output may not match what the model thinks it asked for.",
+    "The TUI docs disagree on the shell tool's name: the hooks page says `run_terminal_command`, the headless page says `run_terminal_cmd`. Test the exact ID before relying on a matcher or a deny list.",
+    "With `--tools`, MCP meta-tools stay available unless denied.",
+    "The TUI also loads Claude and Cursor MCP config by default, which can add unplanned servers to an experiment; check with `grok inspect`.",
+    "`.md` versus `.mdc` in `.cursor/rules`: the TUI loads `.md`, the desktop app reportedly ignores it [uncertain].",
+    "SDK local agents ignore ambient MCP config unless `settingSources` is set inside `local`; at top level it silently does nothing in JavaScript.",
+    "Cursor forum reports say `updated_input` has been silently ignored for some tools (Task, Write) and that line-range parameters were dropped on ReadFile in v3.2.18 [uncertain]; test rewrites end to end.",
+    "The TUI guide was read from the main branch, so behaviour in an installed release may differ. Pin the version used in any experiment."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

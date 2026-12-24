@@ -1,0 +1,105 @@
+{
+  "summary": "AWS's own Bedrock user guide and pricing page could not be opened (the proxy refused the connection), so this rests on Anthropic's official Bedrock documentation and AWS's public GitHub sources. Bedrock prompt caching is a per-request feature with nothing to install: mark a stable prefix with `cache_control` (InvokeModel or Messages) or `cachePoint` (Converse), with a 5-minute default lifetime and a 1-hour option on some models. For this build, the lookup tool's definition must be byte-identical from the first request, because a tool change invalidates the whole cache. The evidence's $8 / $0.20 / $20 prices match Anthropic's first-party Opus 5.5/5.6 one-hour list prices, but Bedrock prices are unverified and Claude Code on a cloud provider defaults to 5-minute writes.",
+  "key_findings": [
+    "Access gap: docs.aws.amazon.com, aws.amazon.com/bedrock/pricing and two AWS announcement or blog pages were not retrieved. Anything known only from search summaries of them is marked [uncertain].",
+    "Endpoints (Anthropic docs, read 2026-12-24): `bedrock-runtime` serves InvokeModel and Converse. `bedrock-mantle` serves the Messages API at `https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages`. Claude Fable 5.2 and Mythos 5.2 are on `bedrock-runtime` only.",
+    "Automatic (top-level `cache_control`) caching is not available on `bedrock-runtime` and returns a 400 error. Use explicit block-level breakpoints there.",
+    "Limit of 4 explicit breakpoints per request for Claude; exceeding it returns 400. Each breakpoint looks back at most 20 positions, counting itself.",
+    "Cache hierarchy is tools, then system, then messages. Changing tool definitions invalidates all three. `tool_choice` changes and adding or removing images invalidate the messages cache.",
+    "The AWS SDK for Go v2 (main branch) defines `CachePointBlock{Type (required), Ttl (optional)}`, a `ToolMemberCachePoint` for tool configuration, `TokenUsage` with `CacheReadInputTokens`, `CacheWriteInputTokens` and `CacheDetails`, and `CacheDetail{InputTokens, Ttl}`.",
+    "Minimum cacheable prefix in Anthropic's table: 512 tokens (Fable and Mythos 5.x, Opus 5.x, Sonnet 5.5/5.6, Haiku 5.5); 1,024 (Opus 4.8 and 4.1, Sonnet 5 and 4.6); 2,048 (Opus 4.7, Mythos Preview); 4,096 (Opus 4.6 and 4.5, Haiku 4.5). Shorter prompts are processed uncached with no error. Anthropic says `bedrock-mantle` minimums follow AWS's documentation instead.",
+    "Sources conflict: AWS's agent-toolkit reference lists 2,048 for Sonnet 4.6, against 1,024 in Anthropic's table. It also gives a narrower 1-hour TTL list (Sonnet 4.6, Opus 4.6, Sonnet 4.5, Opus 4.5, Haiku 4.5) and no 5.x rows, so it looks behind the current lineup.",
+    "TTL: 5 minutes by default, refreshed on each use; 1 hour optional. The lifetime counts from the start of the request, so long generations use part of it. When TTLs are mixed, the longer one must come first (AWS agent-toolkit reference).",
+    "Anthropic first-party list prices per million tokens for Opus 5.6 and 5.5: input $4, 5-minute write $5, 1-hour write $8, read $0.20, output $20. Sonnet 5.6 and 5.5: $2, $2.50, $4, $0.10, $10. These are not verified Bedrock prices.",
+    "On Bedrock, regional (cross-region geography) endpoints carry a 10 percent premium over global endpoints for Claude 4.5 and later outside GovCloud.",
+    "Claude Code on Bedrock or an API key defaults to the 5-minute TTL. `ENABLE_PROMPT_CACHING_1H=1` requests 1 hour. `promptCacheTtl` (v2.1.242+) sets the main conversation, and subagents stay at 5 minutes unless set separately.",
+    "Claude Code: when MCP tools load upfront, connecting a server or removing it on purpose invalidates the cache. When tool search defers them, the tool list stays fixed from the first request and definitions load on demand. Editing a repository file does not invalidate the cache.",
+    "Usage accounting (Anthropic format): total input = `cache_read_input_tokens` + `cache_creation_input_tokens` + `input_tokens`, where `input_tokens` counts only what follows the last breakpoint.",
+    "[uncertain] 1-hour TTL on Bedrock was announced on 2026-01-26 for Claude Sonnet 4.5, Haiku 4.5 and Opus 4.5.",
+    "[uncertain] Non-Claude models: AWS's guide shows OpenAI models with a 1,024-token minimum and no `cachePoint` support under Converse; AWS material cites a 90% cached-input discount and a 30-minute minimum TTL for GPT-5.6; Codex can use Bedrock as its model backend from CLI 0.128.0."
+  ],
+  "recommendations": [
+    "State the TTL in the cost arithmetic. EVIDENCE.md prices writes at the 1-hour $8 rate; a Bedrock run of Claude Code at defaults would use 5-minute writes ($5 at Anthropic's Opus list price). Either set `ENABLE_PROMPT_CACHING_1H=1` in both arms or recompute the shares.",
+    "Carry the evidence limit: the shares come from eight single-run sessions, one Python repository, one model and one harness. Nothing here shows they hold on Bedrock or for a non-Claude model.",
+    "Keep the lookup tool's name, description and schema static and present from the first request. Do not put index state, timestamps, commit hashes or file counts in the definition or system prompt. Put freshness information in tool results.",
+    "Keep output deterministic (stable ordering and formatting) so identical lookups produce identical text and no needless cache differences.",
+    "Price each retrieved token as one cache write plus one cache read for every later request that carries it. Fewer requests and smaller results both matter.",
+    "Count the tool's own definition as added fixed-start cost, and measure it. Check whether the harness defers MCP tool definitions, since a deferred description may not be visible enough to get the tool called.",
+    "In the experiment, log cache write, cache read, uncached input and output tokens per request, with model, endpoint, region and TTL. Compute cost from those counts with a fixed price table, and use the same settings in both arms.",
+    "Do not make any guarantee of the lookup depend on Bedrock or on `cachePoint`. Caching is a property of the harness and provider, and the retrieval path should work without it.",
+    "Before relying on any Bedrock-specific price, minimum or TTL row, have someone with access open the AWS prompt caching guide and pricing page."
+  ],
+  "pitfalls": [
+    "A prefix below the model's minimum is silently uncached. Zero in both cache write and cache read fields is the sign.",
+    "Any byte difference in the prefix (timestamps, whitespace, reordered JSON keys, session tokens) causes a miss.",
+    "Top-level automatic `cache_control` returns 400 on `bedrock-runtime`.",
+    "With more than 20 blocks since the last cache write, one breakpoint falls outside the lookback window; long agent turns may need an extra breakpoint.",
+    "Changing model, and on most models changing effort level, rebuilds the cache. Compaction rebuilds the conversation layer. These can distort single-run cost comparisons.",
+    "A gateway that strips `cache_control` while returning success bills the whole history as uncached input every turn.",
+    "The current Anthropic SDK sends API version `2026-10-21` by default. Models numbered 4.6 or lower on Bedrock can return 400, so pin the SDK for them. With boto3 InvokeModel you set `anthropic_version` (`bedrock-2023-05-31`) yourself.",
+    "AWS's agent-toolkit table warns that it goes stale, and it disagrees with Anthropic's table on Sonnet 4.6.",
+    "Claude Code docs say Opus 5.6 on Bedrock runs only with data retention enabled unless the account is confirmed for zero data retention. This matters if the experiment reads private code.",
+    "Prompt caching may not be available in every Bedrock region."
+  ],
+  "as_of": "2026-12-24 (pages read on this date; AWS GitHub files are from the main branch; the AWS user guide was not read)",
+  "sources": [
+    {
+      "title": "Prompt caching (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Automatic caching is not available on Amazon Bedrock (`bedrock-runtime`). A top-level `cache_control` returns a 400 error."
+    },
+    {
+      "title": "Claude on Amazon Bedrock (bedrock-runtime)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock-legacy",
+      "type": "official-docs",
+      "quote": "Carry a 10 percent pricing premium over global endpoints on Claude 4.5 and later models outside AWS GovCloud"
+    },
+    {
+      "title": "Claude in Amazon Bedrock (bedrock-mantle)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock",
+      "type": "official-docs",
+      "quote": "Amazon Bedrock serves Claude Fable 5.2 and Claude Mythos 5.2 on that endpoint only."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Amazon Bedrock: prompt caching support, minimum cacheable prefix length, and one-hour TTL availability all vary by model."
+    },
+    {
+      "title": "Claude Code on Amazon Bedrock",
+      "url": "https://code.claude.com/docs/en/amazon-bedrock",
+      "type": "official-docs",
+      "quote": "Optional: Request 1-hour prompt cache TTL instead of the 5-minute default"
+    },
+    {
+      "title": "AWS agent-toolkit-for-aws: Bedrock prompt caching reference",
+      "url": "https://raw.githubusercontent.com/aws/agent-toolkit-for-aws/main/skills/core-skills/amazon-bedrock/references/prompt-caching.md",
+      "type": "repo",
+      "quote": "Paraphrase from the fetch tool: mixed TTLs require the longer one first; content below the model's minimum is silently ignored; the minimum table can go stale."
+    },
+    {
+      "title": "aws-sdk-go-v2: bedrockruntime types.go",
+      "url": "https://raw.githubusercontent.com/aws/aws-sdk-go-v2/main/service/bedrockruntime/types/types.go",
+      "type": "repo",
+      "quote": "Optional TTL duration for cache entries. When specified, enables extended TTL caching with the specified duration."
+    }
+  ],
+  "current_version": "No library-style version: Bedrock prompt caching is a managed service feature. Read on 2026-12-24: Messages API header `anthropic-version: 2026-10-21` in the bedrock-mantle example; InvokeModel body `anthropic_version: bedrock-2023-05-31` in the bedrock-runtime example. [uncertain] AWS publishes no separate feature version.",
+  "api_surface": [
+    "InvokeModel / InvokeModelWithResponseStream (`bedrock-runtime`): `\"cache_control\": {\"type\": \"ephemeral\"}` on tool, system or message blocks; [uncertain] optional `\"ttl\": \"5m\" | \"1h\"`",
+    "Converse / ConverseStream: `{\"cachePoint\": {\"type\": \"default\" [uncertain], \"ttl\": \"5m\" | \"1h\"}}` placed after the content to cache, in system, messages or tool configuration",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "IAM for Claude Code on the Invoke API: `bedrock:InvokeModel`, `bedrock:InvokeModelWithResponseStream`, `bedrock:ListInferenceProfiles`, `bedrock:GetInferenceProfile`",
+    "Converse usage fields: `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheDetails[].{inputTokens, ttl}`",
+    "InvokeModel usage fields: `cache_read_input_tokens`, `cache_creation_input_tokens`, `input_tokens`",
+    "Claude Code settings: `ENABLE_PROMPT_CACHING_1H`, `FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_PROMPT_CACHE_TTL` / `promptCacheTtl`, `DISABLE_PROMPT_CACHING`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_MANTLE`, `AWS_REGION`",
+    "Model ID prefixes: `anthropic.` on Mantle; `global.`, `us.`, `eu.`, `apac.`, `jp.`, `au.` inference profiles on `bedrock-runtime`"
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version",
+    "api_surface"
+  ]
+}
