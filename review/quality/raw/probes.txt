@@ -1,0 +1,36 @@
+BUG  callers after a string like '/api/*' (JS)  ->  routes.js:3-5 util.js:1-3 | no call of loaduser was found in the indexed code
+BUG  callers after a string like "/api/*" (Go)  ->  r.go:8-11 u.go:3-6 | no call of loaduser was found in the indexed code
+BUG  python file with a line starting with //  ->  c.py:1-6
+BUG  over 400 references, tests sorted before src  ->  __tests__/t0.py:1-2 __tests__/t1.py:1-2 __tests__/t10.py:1-2 | no call of saveitem was found in the indexed code
+BUG  caller form: generic call parse<number>(1)  ->  a.ts:1-3 b.ts:1-3 | no call of parse was found in the indexed code
+BUG  caller form: one-word function passed as a value  ->  a.ts:4-6 c.ts:1-3 | no call of audit was found in the indexed code
+BUG  caller form: optional call cached?.(1)  ->  a.ts:7-9 d.ts:1-3 | no call of cached was found in the indexed code
+BUG  plain question with 'used' and a word that is also a symbol  ->  callers: z.py:1-2 | match: ok
+BUG  definition of a class returns the whole class  ->  k.py:1-2 | match: ok
+BUG  end of function: Python, flush-left text in a triple-quoted string  ->  ends at 2, should be 7
+BUG  end of function: JS, flush-left text in a template literal  ->  ends at 2, should be 7
+BUG  end of function: Go, label at column 0  ->  ends at 3, should be 11
+BUG  end of function: Python, comment at column 0 inside a function  ->  ends at 2, should be 4
+OK   end of function: Python, one-line def then code  ->  ends at 1, should be 1
+OK   end of function: Java, brace on its own line  ->  ends at 10, should be 10
+BUG  cited file deleted, an identical copy always existed  ->  MOVED: file renamed from a.py
+INFO cited text edited, old text pasted lower in the file (gap named in the report)  ->  MOVED
+OK   fetch l2:1-1  ->  STALE
+OK   fetch g/config:1-1  ->  STALE
+OK   fetch s/l3:1-1  ->  STALE
+OK   fetch ev/x.txt:1-1  ->  STALE
+OK   fetch s/../../o.txt:1-1  ->  STALE
+OK   fetch s\..\..\o.txt:1-1  ->  STALE
+OK   fetch ./.git/config:1-1  ->  STALE
+OK   fetch /proc/self/environ:1-1  ->  STALE
+OK   fetch s//../a.py:1-1  ->  STALE
+OK   fetch .git//config:1-1  ->  STALE
+INFO fetch of a git-ignored .env inside the repo  ->  RAW (serves it)
+OK   repo opened through a symlink
+BUG  a repo whose .hfy is a symlink makes hfy write outside the repo  ->  exit 0
+BUG  fetch of a named pipe hangs
+OK   text -> binary -> text -> too big  ->  1,0,1,0
+INFO fetch from a file that turned binary  ->  OK
+OK   3 updates and 8 packs at once  ->  all exit 0
+OK   odd queries do not throw
+BUG  a file name is not read as the symbol 'ts'  ->  name: o.ts:1-3

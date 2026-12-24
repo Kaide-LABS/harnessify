@@ -1,0 +1,83 @@
+# Every missed range of the hidden set: range number, cause, rank and score of its chunk, share of the question's words in it
+ex-h02 
+   #2 cut by the stop rule, rank 16, score 35%, words 1/9
+   #3 never a candidate, rank -, score -, words 0/9
+ex-h03 
+   #1 wrong kind of question, rank 12, score 49%, words 0/5
+   #2 wrong kind of question, rank 12, score 49%, words 0/5
+ex-h04 
+   #1 never a candidate, rank -, score -, words 0/12
+ex-h05 
+   #1 cut by the stop rule, rank 15, score 40%, words 2/9
+   #3 cut by the stop rule, rank 11, score 46%, words 1/9
+   #4 cut by the stop rule, rank 13, score 43%, words 2/9
+ex-h06 
+   #2 candidate, ranked too low even for a full 8k pack, rank 49, score 20%, words 0/8
+   #3 candidate, ranked too low even for a full 8k pack, rank 55, score 19%, words 0/8
+   #4 candidate, ranked too low even for a full 8k pack, rank 56, score 19%, words 0/8
+mz-h01 
+   #1 candidate, ranked too low even for a full 8k pack, rank 23, score 16%, words 4/9
+   #3 cut by the stop rule, rank 18, score 21%, words 1/9
+mz-h03 
+   #1 never a candidate, rank -, score -, words 3/17
+   #2 never a candidate, rank -, score -, words 1/17
+   #3 never a candidate, rank -, score -, words 1/17
+mz-h04 
+   #1 never a candidate, rank -, score -, words 2/12
+   #3 never a candidate, rank -, score -, words 2/12
+   #4 never a candidate, rank -, score -, words 1/12
+   #6 never a candidate, rank -, score -, words 1/12
+mz-h05 
+   #1 cut by the stop rule, rank 9, score 70%, words 4/16
+   #2 candidate, ranked too low even for a full 8k pack, rank 58, score 23%, words 0/16
+   #3 cut by the stop rule, rank 16, score 62%, words 3/16
+   #4 candidate, ranked too low even for a full 8k pack, rank 32, score 53%, words 2/16
+mz-h06 
+   #2 never a candidate, rank -, score -, words 2/10
+   #3 never a candidate, rank -, score -, words 2/10
+cd-h02 
+   #1 never a candidate, rank -, score -, words 1/11
+   #2 candidate, ranked too low even for a full 8k pack, rank 30, score 61%, words 4/11
+   #3 never a candidate, rank -, score -, words 2/11
+   #4 never a candidate, rank -, score -, words 1/11
+   #5 never a candidate, rank -, score -, words 1/11
+cd-h05 
+   #1 never a candidate, rank -, score -, words 3/14
+   #3 candidate, ranked too low even for a full 8k pack, rank 28, score 49%, words 1/14
+cd-h06 
+   #1 cut by the stop rule, rank 12, score 71%, words 4/14
+   #2 never a candidate, rank -, score -, words 1/14
+   #4 never a candidate, rank -, score -, words 1/14
+dj-h01 
+   #1 never a candidate, rank -, score -, words 1/8
+   #2 candidate, ranked too low even for a full 8k pack, rank 38, score 54%, words 2/8
+   #3 never a candidate, rank -, score -, words 2/8
+dj-h04 
+   #3 cut by the stop rule, rank 20, score 51%, words 1/15
+   #4 never a candidate, rank -, score -, words 1/15
+   #5 never a candidate, rank -, score -, words 1/15
+   #6 never a candidate, rank -, score -, words 1/15
+dj-h05 
+   #1 never a candidate, rank -, score -, words 0/12
+   #2 never a candidate, rank -, score -, words 1/12
+   #3 never a candidate, rank -, score -, words 1/12
+   #4 never a candidate, rank -, score -, words 1/12
+   #5 never a candidate, rank -, score -, words 2/12
+   #6 never a candidate, rank -, score -, words 1/12
+   #7 never a candidate, rank -, score -, words 1/12
+   #8 never a candidate, rank -, score -, words 1/12
+   #9 never a candidate, rank -, score -, words 1/12
+dj-h06 
+   #1 never a candidate, rank -, score -, words 4/10
+   #2 never a candidate, rank -, score -, words 2/10
+   #3 never a candidate, rank -, score -, words 3/10
+   #4 never a candidate, rank -, score -, words 4/10
+   #5 never a candidate, rank -, score -, words 4/10
+   #6 never a candidate, rank -, score -, words 2/10
+35  never a candidate | few shared words
+9  cut by the stop rule (in the pack if 8k is filled) | few shared words
+7  candidate, ranked too low even for a full 8k pack | few shared words
+3  never a candidate | shares a third or more of the words
+2  wrong kind of question
+2  candidate, ranked too low even for a full 8k pack | shares a third or more of the words
+share of the question's words found in the chunk that holds the range: found ranges 37% (under a third: 15/38), missed 14% (under a third: 53/58)

@@ -1,0 +1,6 @@
+== mizan
+{'ClassDef': 172, 'FunctionDef': 1335} {('ClassDef', 'cut short'): 35, ('FunctionDef', 'too long'): 110, ('ClassDef', 'too long'): 10, ('FunctionDef', 'cut short'): 4}
+== django
+{'FunctionDef': 31801, 'ClassDef': 11106, 'AsyncFunctionDef': 816} {('ClassDef', 'cut short'): 5216, ('FunctionDef', 'too long'): 2258, ('FunctionDef', 'cut short'): 142, ('AsyncFunctionDef', 'too long'): 175, ('ClassDef', 'too long'): 2844, ('ClassDef', 'not in table'): 1}
+== caddy
+{'func': 3986} {('func', 'cut short'): 37, ('func', 'too long'): 3}

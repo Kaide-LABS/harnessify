@@ -1,0 +1,16 @@
+## express
+code lines 2326, blanked by the tool as if comment or doc string 7 [["examples/downloads/index.js",7]]
+names asked 55; call sites 258, returned 223 (86.4%); tool said "no call was found" though there is one: 2 authenticate path ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":16,"method of the language":16,"line taken for a comment":2,"other":1} examples: download examples/downloads/index.js:27; router lib/application.js:74; send examples/downloads/index.js:32
+## mizan
+code lines 6997, blanked by the tool as if comment or doc string 20 [["mizan/data/db.py",17],["mizan/events/store.py",3]]
+names asked 319; call sites 664, returned 650 (97.9%); tool said "no call was found" though there is one: 1 _verify_columns ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":5,"line taken for a comment":4,"other":5} examples: ensure_schema mizan/data/db.py:135; fetch mizan/events/collect.py:191; fetch mizan/events/collect.py:531; Portfolio mizan/backtest/clock.py:351; Portfolio mizan/crypto/backtest.py:216; _raw_ref mizan/events/collect.py:576
+## caddy
+code lines 49081, blanked by the tool as if comment or doc string 512 [["modules/caddyhttp/encode/encode.go",391],["modules/caddyhttp/urlpatternmatcher.go",121]]
+names asked 514; call sites 2828, returned 2268 (80.2%); tool said "no call was found" though there is one: 4 isSSE mask openResponseWriter Revoke ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":25,"other":522,"line taken for a comment":13} examples: AppConfigDir cmd/main.go:480; Args modules/caddyhttp/celmatcher.go:1096; Args modules/caddyhttp/urlpatternmatcher.go:209; Args modules/caddyhttp/urlpatternmatcher.go:216; CleanPath modules/caddyhttp/urlpatternmatcher.go:118; contains admin.go:350
+## django
+code lines 114684, blanked by the tool as if comment or doc string 1303 [["django/db/backends/sqlite3/operations.py",179],["django/db/backends/oracle/features.py",167],["scripts/do_django_release.py",157],["django/db/backends/mysql/introspection.py",156]]
+names asked 456; call sites 1753, returned 1687 (96.2%); tool said "no call was found" though there is one: 5 add_usage expand_to_include __instancecheck__ __references_graph set_rollback ; not treated as a caller question: 0
+lost because: {"inside the function's own chunk":38,"other":21,"line taken for a comment":7} examples: _comment_sql django/db/backends/base/schema.py:1496; compiler django/db/models/fields/generated.py:56; compiler django/db/models/query.py:229; Counter django/core/checks/urls.py:45; decorator_from_middleware django/views/decorators/csrf.py:22; decorator_from_middleware django/views/decorators/csrf.py:42

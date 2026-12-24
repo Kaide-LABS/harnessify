@@ -1,0 +1,10 @@
+express: "what charset is used for a JSON reply" -> callers, 3 ranges (examples/content-negotiation/index.js:18-30, examples/error-pages/index.js:65-77), match: ok
+express: "what runs when no route matches the request" -> callers, 2 ranges (lib/application.js:472-482, lib/application.js:489-503), match: ok
+caddy: "which storage is used for certificates when nothing is configured" -> callers, 3 ranges (modules/caddytls/ech.go:540-552, modules/caddytls/ech.go:722-734), match: ok
+caddy: "what compression is used when the client accepts several" -> callers, 1 ranges (modules/caddyhttp/reverseproxy/httptransport.go:449-461), match: ok
+caddy: "which port is used for the admin endpoint by default" -> callers, 4 ranges (filesystem.go:19-24, modules/caddyhttp/metrics.go:191-203), match: ok
+caddy: "what runs before the config is swapped during a reload" -> callers, 5 ranges (caddy.go:336-348, caddy.go:350-365), match: ok
+django: "which cache backend is used by default" -> callers, 2 ranges (django/contrib/auth/checks.py:86-98, django/forms/renderers.py:35-43), match: ok
+django: "which template engine is used when several are configured" -> callers, 1 ranges (django/core/management/__init__.py:234-245), match: ok
+django: "what is used to escape text in a template" -> callers, 27 ranges (django/conf/urls/static.py:22-30, django/contrib/admin/options.py:2259-2264), match: ok
+9 of 20 taken over

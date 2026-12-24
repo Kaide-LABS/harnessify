@@ -1,0 +1,24 @@
+# Ceilings, hidden set. Names chosen by hand, 24 of 33 defined in or around a key range (optimistic)
+0 first pack                                         recall 39.6 (38/96)  precision 17.7  tokens/question 1846
+a1 question + names, second pack alone               recall 65.6 (63/96)  precision 37.4  tokens/question 1563
+a2 first pack and second pack together               recall 67.7 (65/96)  precision 23.8  tokens/question 2550
+a3 definitions of the names only                     recall 63.5 (61/96)  precision 37.0  tokens/question 1355
+a4 a1 and a3 together                                recall 78.1 (75/96)  precision 33.6  tokens/question 1985
+b1 rule: 1 name, both packs                          recall 41.7 (40/96)  precision 16.9  tokens/question 2134
+b2 rule: 2 names, both packs                         recall 42.7 (41/96)  precision 15.1  tokens/question 2306
+b3 rule: 3 names, both packs                         recall 42.7 (41/96)  precision 16.0  tokens/question 2327
+b4 best single name chosen with the key, both packs  recall 67.7 (65/96)  precision 22.2  tokens/question 2573
+
+# Same, names defined in a key range removed (8 questions still have a name)
+0 first pack                                         recall 39.6 (38/96)  precision 17.7  tokens/question 1846
+a1 question + names, second pack alone               recall 41.7 (40/96)  precision 21.0  tokens/question 1638
+a2 first pack and second pack together               recall 44.8 (43/96)  precision 17.8  tokens/question 2152
+a3 definitions of the names only                     recall 42.7 (41/96)  precision 24.4  tokens/question 1397
+a4 a1 and a3 together                                recall 43.8 (42/96)  precision 20.4  tokens/question 1751
+
+# Practice set (idea b only)
+0 first pack                                         recall 60.9 (28/46)  precision 23.4  tokens/question 1508
+b1 rule: 1 name, both packs                          recall 60.9 (28/46)  precision 21.8  tokens/question 1617
+b2 rule: 2 names, both packs                         recall 60.9 (28/46)  precision 19.9  tokens/question 1777
+b3 rule: 3 names, both packs                         recall 60.9 (28/46)  precision 19.6  tokens/question 1805
+b4 best single name chosen with the key, both packs  recall 76.1 (35/46)  precision 26.6  tokens/question 1796
