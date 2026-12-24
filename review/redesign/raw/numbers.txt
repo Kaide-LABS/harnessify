@@ -1,0 +1,57 @@
+## 1. map sizes (tokens, chars/4)
+
+| repo | files | symbols (code, not tests) | distinct names | directory tree | every file path | every path + its symbols |
+|---|---:|---:|---:|---:|---:|---:|
+| express | 177 | 135 | 112 | 345 | 1100 | 1384 |
+| mizan | 418 | 438 | 390 | 642 | 5247 | 7109 |
+| caddy | 510 | 2774 | 1720 | 472 | 4889 | 13398 |
+| django | 4247 | 11487 | 5997 | 7521 | 42434 | 76457 |
+
+## 2. practice questions (bounds made with the answer key)
+
+| id | kind | group | ranges | first pack | defs of K | q + K and defs | names in K | tokens first / defs / q+K |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| ex-p01 | how-it-works | plain words | 2 | 2 | 2 | 2 | 2 | 1829 / 1365 / 1707 |
+| ex-p02 | callers | plain words | 2 | 2 | 2 | 2 | 2 | 204 / 2194 / 2194 |
+| ex-p03 | call-path | name in question | 3 | 3 | 2 | 3 | 3 | 982 / 1037 / 1603 |
+| ex-p04 | config-default | plain words | 2 | 2 | 2 | 2 | 2 | 1717 / 762 / 950 |
+| mz-p01 | exact-name | name in question | 1 | 1 | 1 | 1 | 1 | 191 / 191 / 191 |
+| mz-p02 | callers | name in question | 2 | 2 | 2 | 2 | 2 | 228 / 1211 / 1627 |
+| mz-p03 | cross-file | plain words | 3 | 3 | 3 | 3 | 3 | 2215 / 1375 / 2079 |
+| mz-p04 | how-it-works | plain words | 2 | 0 | 2 | 2 | 2 | 2582 / 1604 / 2498 |
+| cd-p01 | call-path | plain words | 3 | 3 | 3 | 3 | 3 | 2480 / 3937 / 4545 |
+| cd-p02 | cross-file | name in question | 5 | 1 | 2 | 2 | 3 | 2939 / 3966 / 4922 |
+| cd-p03 | config-default | plain words | 3 | 1 | 0 | 1 | 1 | 2618 / 2369 / 5429 |
+| cd-p04 | how-it-works | plain words | 3 | 3 | 2 | 3 | 3 | 2136 / 5433 / 6438 |
+| dj-p01 | exact-name | name in question | 1 | 1 | 1 | 1 | 1 | 229 / 229 / 229 |
+| dj-p02 | callers | name in question | 3 | 3 | 2 | 3 | 2 | 199 / 3333 / 4034 |
+| dj-p03 | call-path | plain words | 7 | 0 | 7 | 7 | 7 | 1475 / 3325 / 3325 |
+| dj-p04 | cross-file | plain words | 4 | 1 | 4 | 4 | 4 | 2102 / 2741 / 3048 |
+
+| group | arm | questions | recall | precision | tokens per question |
+|---|---|---:|---:|---:|---:|
+| all | defs of K only | 16 | 80.4 (37/46) | 25.5 | 2192 |
+| all | first pack | 16 | 60.9 (28/46) | 23.4 | 1508 |
+| all | question + K, and defs | 16 | 89.1 (41/46) | 21.9 | 2801 |
+| name in question | defs of K only | 6 | 66.7 (10/15) | 24.3 | 1661 |
+| name in question | first pack | 6 | 73.3 (11/15) | 35.9 | 795 |
+| name in question | question + K, and defs | 6 | 80.0 (12/15) | 21.9 | 2101 |
+| plain words | defs of K only | 10 | 87.1 (27/31) | 26.0 | 2511 |
+| plain words | first pack | 10 | 54.8 (17/31) | 20.3 | 1936 |
+| plain words | question + K, and defs | 10 | 93.5 (29/31) | 21.9 | 3221 |
+
+## 3. could a reader see the right names?
+
+key ranges: 46; inside a named symbol of the symbol table: 44
+right names not already in the question: 37
+- appear in the text of the first pack: 22
+- appear in a 2000-token map (most-referenced names first): 18; questions with at least one key FILE in that map: 14 of 16
+- appear in a 4000-token map (most-referenced names first): 18; questions with at least one key FILE in that map: 16 of 16
+- appear in a 8000-token map (most-referenced names first): 26; questions with at least one key FILE in that map: 16 of 16
+- appear in a 16000-token map (most-referenced names first): 29; questions with at least one key FILE in that map: 16 of 16
+
+## 4. spread of per-question recall and of the paired gain (q + K and defs, minus first pack)
+
+all: 16 questions; per-question recall mean 0.74 sd 0.41; paired gain mean 0.18 sd 0.37
+plain words: 10 questions; per-question recall mean 0.66 sd 0.45; paired gain mean 0.28 sd 0.45
+name in question: 6 questions; per-question recall mean 0.87 sd 0.33; paired gain mean 0.03 sd 0.08
