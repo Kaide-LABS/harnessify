@@ -139,7 +139,7 @@ test("finding 3: calls inside a function of the same name are counted, not dropp
 });
 
 test("finding 3: a call with a function as its last argument is not taken for a definition", () => {
-  const { ix } = repo({ "a.js": "function hash(o, fn) {\n  fn(o);\n}\n", "b.js": "function login(user) {\n  hash({ password: user.pw }, function (err, out) {\n    user.done(out);\n  });\n}\n" });
+  const { ix } = repo({ "a.js": "function hash(o, fn) {\n  fn(o);\n}\n", "b.js": "app.post('/login', function (req, res) {\n  hash(req.body.password, function (err, out) {\n    res.send(out);\n  });\n});\n" });
   assert.deepEqual(ask(ix, "what calls hash()?").at, ["b.js:1-5"]);
 });
 
@@ -307,7 +307,7 @@ test("finding 7: fetch refuses what git ignores, also through a symlink and by e
   assert.equal(fetchEvidence(ix, id).lines, null);
 });
 
-test("finding 7: files are still served where git does not decide what is indexed", () => {
+test("guard for finding 7 (passes on the old code too): files are still served where git does not decide what is indexed", () => {
   const { d } = repo({ ".gitignore": "sub/\n", "sub/a.py": "x = 1\n" }, true);
   const sub = new HfyIndex(join(d, "sub"), join(d, "x.db"));
   sub.update();
