@@ -1,0 +1,434 @@
+{
+  "schema_version": 1,
+  "set": "practice",
+  "repos": {
+    "express": {
+      "remote": "expressjs/express",
+      "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6"
+    },
+    "mizan": {
+      "remote": "Kaide-LABS/mizan",
+      "commit": "f30f0f321f19fdefbbe69fddecf64ca2450d5be1"
+    },
+    "caddy": {
+      "remote": "caddyserver/caddy",
+      "commit": "5d7ae8cad6598afddddab8fe68dcae058d67b0d6"
+    },
+    "django": {
+      "remote": "django/django",
+      "commit": "bb4be85f88aa6535bcebf2cf2f7ea5661d8b45b5"
+    }
+  },
+  "queries": [
+    {
+      "id": "ex-p01",
+      "repo": "express",
+      "kind": "how-it-works",
+      "query": "If I ask the framework to remove a cookie, what does it actually send to the browser, and what happens to a lifetime I pass along with it?",
+      "expect": [
+        {
+          "path": "lib/response.js",
+          "startLine": 715,
+          "endLine": 722
+        },
+        {
+          "path": "lib/response.js",
+          "startLine": 765,
+          "endLine": 778
+        }
+      ],
+      "answer": "clearCookie sends the same cookie name with an empty value and an expiry date in 1970, on path / unless told otherwise, and deletes any maxAge. It has to, because the normal cookie writer recomputes the expiry from maxAge before appending the Set-Cookie header."
+    },
+    {
+      "id": "ex-p02",
+      "repo": "express",
+      "kind": "callers",
+      "query": "Within lib/, which response methods go through the private stringify helper?",
+      "expect": [
+        {
+          "path": "lib/response.js",
+          "startLine": 236,
+          "endLine": 242
+        },
+        {
+          "path": "lib/response.js",
+          "startLine": 264,
+          "endLine": 270
+        }
+      ],
+      "answer": "Two: res.json and res.jsonp. Both read the json escape, json replacer and json spaces settings and pass them in."
+    },
+    {
+      "id": "ex-p03",
+      "repo": "express",
+      "kind": "call-path",
+      "query": "We run behind a load balancer that handles TLS. Follow how the value I give the 'trust proxy' setting ends up deciding whether req.protocol says https.",
+      "expect": [
+        {
+          "path": "lib/application.js",
+          "startLine": 370,
+          "endLine": 371
+        },
+        {
+          "path": "lib/utils.js",
+          "startLine": 194,
+          "endLine": 214
+        },
+        {
+          "path": "lib/request.js",
+          "startLine": 297,
+          "endLine": 315
+        }
+      ],
+      "answer": "app.set compiles the value into a function stored as 'trust proxy fn'. compileTrust turns true, a hop count, or an address list into that function. req.protocol calls it with the socket address and only reads X-Forwarded-Proto (first value) if it returns true."
+    },
+    {
+      "id": "ex-p04",
+      "repo": "express",
+      "kind": "config-default",
+      "query": "What settings does a brand new app start with, and which one is different in production?",
+      "expect": [
+        {
+          "path": "lib/application.js",
+          "startLine": 90,
+          "endLine": 99
+        },
+        {
+          "path": "lib/application.js",
+          "startLine": 133,
+          "endLine": 140
+        }
+      ],
+      "answer": "x-powered-by on, weak etag, env from NODE_ENV or development, simple query parser, subdomain offset 2, trust proxy off, views in ./views, JSONP callback name 'callback'. In production the view cache is also enabled."
+    },
+    {
+      "id": "ex-p05",
+      "repo": "express",
+      "kind": "not-in-repo",
+      "query": "Which setting makes the app compress response bodies before they are sent?",
+      "expect": [],
+      "answer": "Nothing does this in the repository. There is no such setting and no compression code or dependency.",
+      "note": "Absent. Checked: git grep -i for compress, gzip, zlib, brotli and deflate. Hits are only changelog entries for old bundled middleware and tests, mostly about inflating compressed request bodies. No hit in lib/ sets Content-Encoding, and package.json has no compression package."
+    },
+    {
+      "id": "mz-p01",
+      "repo": "mizan",
+      "kind": "exact-name",
+      "query": "What does resolve_code_version do and what does it fall back to?",
+      "expect": [
+        {
+          "path": "mizan/crypto/gate/gate_run.py",
+          "startLine": 54,
+          "endLine": 74
+        }
+      ],
+      "answer": "It returns the short git commit hash of the repo root, else the installed mizan package version, else the string 'unknown'."
+    },
+    {
+      "id": "mz-p02",
+      "repo": "mizan",
+      "kind": "callers",
+      "query": "Outside the tests, what calls read_closes?",
+      "expect": [
+        {
+          "path": "mizan/crypto/gate/evaluate.py",
+          "startLine": 76,
+          "endLine": 80
+        },
+        {
+          "path": "mizan/crypto/gate/gate_run.py",
+          "startLine": 77,
+          "endLine": 88
+        }
+      ],
+      "answer": "Two callers: evaluate_forecaster, once per symbol before building the splits, and read_data_window in gate_run.py, to find the first and last candle time."
+    },
+    {
+      "id": "mz-p03",
+      "repo": "mizan",
+      "kind": "cross-file",
+      "query": "How do fees and slippage eat into what the portfolio holds after a crypto rebalance, and what stops somebody setting them to zero?",
+      "expect": [
+        {
+          "path": "mizan/crypto/backtest.py",
+          "startLine": 52,
+          "endLine": 53
+        },
+        {
+          "path": "mizan/crypto/backtest.py",
+          "startLine": 105,
+          "endLine": 122
+        },
+        {
+          "path": "mizan/backtest/portfolio.py",
+          "startLine": 139,
+          "endLine": 158
+        }
+      ],
+      "answer": "apply_allocation_with_costs raises the price of each ticker being bought and lowers the price of each being sold, then calls the shared apply_allocation, which sizes holdings and cash at those prices. The cost model fields must be greater than zero, so zero fails on construction."
+    },
+    {
+      "id": "mz-p04",
+      "repo": "mizan",
+      "kind": "how-it-works",
+      "query": "When we grade a price predictor on past data, how is history cut into test stretches, and what keeps a forecast from seeing the value it is graded on?",
+      "expect": [
+        {
+          "path": "mizan/crypto/gate/splits.py",
+          "startLine": 55,
+          "endLine": 83
+        },
+        {
+          "path": "mizan/crypto/gate/evaluate.py",
+          "startLine": 92,
+          "endLine": 105
+        }
+      ],
+      "answer": "walk_forward_splits puts a run of consecutive test blocks after a minimum training length plus a gap of horizon + embargo. For every test position t, evaluate_forecaster passes only closes before t and scores against the close at t + horizon - 1."
+    },
+    {
+      "id": "mz-p05",
+      "repo": "mizan",
+      "kind": "not-in-repo",
+      "query": "Where does the crypto backtest sell a token early because its price has dropped too far below what we paid for it?",
+      "expect": [],
+      "answer": "Nowhere. Holdings change only on the fixed rebalance dates and nothing looks at the entry price.",
+      "note": "Absent. Checked: git grep -iE 'stop.?loss|take.?profit|drawdown|cost basis|entry price' finds no such code in mizan/. run_crypto_backtest was read in full: the only trade is the rebalance on interval dates, and Holding stores just ticker and quantity."
+    },
+    {
+      "id": "cd-p01",
+      "repo": "caddy",
+      "kind": "call-path",
+      "query": "I push a new config to a running server and one of its apps fails to start. Trace what gets undone so that the old config keeps serving.",
+      "expect": [
+        {
+          "path": "caddy.go",
+          "startLine": 430,
+          "endLine": 466
+        },
+        {
+          "path": "caddy.go",
+          "startLine": 362,
+          "endLine": 375
+        },
+        {
+          "path": "caddy.go",
+          "startLine": 245,
+          "endLine": 265
+        }
+      ],
+      "answer": "run stops the apps it had already started, cancels the new context and restores the default storage, then returns the error. unsyncedDecodeAndRun returns before swapping contexts or stopping the old apps. changeConfig then restores the raw config from the last good JSON."
+    },
+    {
+      "id": "cd-p02",
+      "repo": "caddy",
+      "kind": "cross-file",
+      "query": "Someone connects with a hostname we have never seen. How does the server use the URL we configured to decide whether it may get a certificate for it, and what counts as a no?",
+      "expect": [
+        {
+          "path": "modules/caddytls/tls.go",
+          "startLine": 282,
+          "endLine": 292
+        },
+        {
+          "path": "modules/caddytls/tls.go",
+          "startLine": 326,
+          "endLine": 339
+        },
+        {
+          "path": "modules/caddytls/automation.go",
+          "startLine": 350,
+          "endLine": 399
+        },
+        {
+          "path": "modules/caddytls/ondemand.go",
+          "startLine": 119,
+          "endLine": 169
+        },
+        {
+          "path": "modules/caddytls/ondemand.go",
+          "startLine": 176,
+          "endLine": 184
+        }
+      ],
+      "answer": "At provisioning the URL ends up in a PermissionByHTTP module, either loaded as the configured permission module or built from the older ask setting. The on-demand decision function calls its CertificateAllowed, which requests the URL with ?domain=<name>. Any status outside 2xx, a redirect, or a request error or timeout means no certificate."
+    },
+    {
+      "id": "cd-p03",
+      "repo": "caddy",
+      "kind": "config-default",
+      "query": "If I set no limits on a web server, how long may slow or idle connections hang around and how large can the request headers get?",
+      "expect": [
+        {
+          "path": "modules/caddyhttp/app.go",
+          "startLine": 269,
+          "endLine": 273
+        },
+        {
+          "path": "modules/caddyhttp/app.go",
+          "startLine": 401,
+          "endLine": 415
+        },
+        {
+          "path": "modules/caddyhttp/app.go",
+          "startLine": 947,
+          "endLine": 968
+        }
+      ],
+      "answer": "Idle connections are closed after 5 minutes. Reading headers, and a stall while reading the body or writing the response, are each limited to 1 minute. Headers are limited to 16 KB."
+    },
+    {
+      "id": "cd-p04",
+      "repo": "caddy",
+      "kind": "how-it-works",
+      "query": "Could somebody find out which usernames exist by timing failed logins? What does the password check do about that?",
+      "expect": [
+        {
+          "path": "modules/caddyhttp/caddyauth/basicauth.go",
+          "startLine": 95,
+          "endLine": 98
+        },
+        {
+          "path": "modules/caddyhttp/caddyauth/basicauth.go",
+          "startLine": 143,
+          "endLine": 164
+        },
+        {
+          "path": "modules/caddyhttp/caddyauth/basicauth.go",
+          "startLine": 193,
+          "endLine": 211
+        }
+      ],
+      "answer": "It hashes anyway. For an unknown user a fake hash prepared at startup is compared, so the work is similar, and the result is refused. Failed comparisons are never cached, so they stay slow for real and unknown users alike."
+    },
+    {
+      "id": "cd-p05",
+      "repo": "caddy",
+      "kind": "not-in-repo",
+      "query": "Where does the reverse proxy store upstream responses so it can serve them again without asking the backend?",
+      "expect": [],
+      "answer": "Nowhere. There is no HTTP response cache in this repository.",
+      "note": "Absent. Checked: listed every registered http.handlers.* module and none is a cache. git grep -i cache under modules/caddyhttp gives password hash, template, certificate and matcher caches plus Cache-Control headers. The proxy handler streams or buffers a response for one request only."
+    },
+    {
+      "id": "dj-p01",
+      "repo": "django",
+      "kind": "exact-name",
+      "query": "What is mark_for_rollback_on_error for and where is it defined?",
+      "expect": [
+        {
+          "path": "django/db/transaction.py",
+          "startLine": 114,
+          "endLine": 140
+        }
+      ],
+      "answer": "A context manager in django/db/transaction.py. If the block raises while inside an atomic block, it sets needs_rollback and rollback_exc on the connection and re-raises. It does not start a transaction itself."
+    },
+    {
+      "id": "dj-p02",
+      "repo": "django",
+      "kind": "callers",
+      "query": "Outside the tests, what code calls mail_admins()?",
+      "expect": [
+        {
+          "path": "django/core/management/commands/sendtestemail.py",
+          "startLine": 56,
+          "endLine": 57
+        },
+        {
+          "path": "django/utils/log.py",
+          "startLine": 167,
+          "endLine": 173
+        },
+        {
+          "path": "django/utils/log.py",
+          "startLine": 175,
+          "endLine": 178
+        }
+      ],
+      "answer": "Three call sites: the sendtestemail command with its admins option, and two in AdminEmailHandler.send_mail, one for the deprecated connection setup and one for configured mailers."
+    },
+    {
+      "id": "dj-p03",
+      "repo": "django",
+      "kind": "call-path",
+      "query": "A form post is refused with a 403 because its hidden anti-forgery value is wrong. Trace how the submitted value is compared with the one we hold for that visitor, up to the refusal.",
+      "expect": [
+        {
+          "path": "django/middleware/csrf.py",
+          "startLine": 467,
+          "endLine": 470
+        },
+        {
+          "path": "django/middleware/csrf.py",
+          "startLine": 351,
+          "endLine": 401
+        },
+        {
+          "path": "django/middleware/csrf.py",
+          "startLine": 223,
+          "endLine": 253
+        },
+        {
+          "path": "django/middleware/csrf.py",
+          "startLine": 130,
+          "endLine": 140
+        },
+        {
+          "path": "django/middleware/csrf.py",
+          "startLine": 143,
+          "endLine": 157
+        },
+        {
+          "path": "django/middleware/csrf.py",
+          "startLine": 71,
+          "endLine": 81
+        },
+        {
+          "path": "django/middleware/csrf.py",
+          "startLine": 211,
+          "endLine": 221
+        }
+      ],
+      "answer": "process_view calls _check_token, which gets the stored secret from the cookie or session, reads the submitted value from the form or header, checks its format and calls _does_token_match. That unmasks a long token and compares in constant time. A mismatch raises RejectRequest, and _reject returns the failure view."
+    },
+    {
+      "id": "dj-p04",
+      "repo": "django",
+      "kind": "cross-file",
+      "query": "We raised the cost of our password hashing. When and how do the stored passwords of existing users get upgraded?",
+      "expect": [
+        {
+          "path": "django/contrib/auth/base_user.py",
+          "startLine": 97,
+          "endLine": 109
+        },
+        {
+          "path": "django/contrib/auth/hashers.py",
+          "startLine": 61,
+          "endLine": 72
+        },
+        {
+          "path": "django/contrib/auth/hashers.py",
+          "startLine": 83,
+          "endLine": 86
+        },
+        {
+          "path": "django/contrib/auth/hashers.py",
+          "startLine": 361,
+          "endLine": 364
+        }
+      ],
+      "answer": "At their next successful login check. User.check_password passes a setter to hashers.check_password. verify_password reports must_update when the algorithm differs or the hasher's must_update sees a different iteration count, and if the password was right the setter re-hashes it and saves only that field."
+    },
+    {
+      "id": "dj-p05",
+      "repo": "django",
+      "kind": "not-in-repo",
+      "query": "Where are cached query results thrown away automatically when a row in the same table is saved?",
+      "expect": [],
+      "answer": "Nowhere. The cache framework has no link to model saves.",
+      "note": "Absent. Checked: git grep -iE 'invalidat' and every use of django.core.cache under django/db and django/dispatch. Model save touches no cache. A QuerySet keeps results on its own instance only, and the database cache backend stores whatever callers put in it."
+    }
+  ]
+}
