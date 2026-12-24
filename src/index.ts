@@ -15,6 +15,9 @@ import { tokenize } from "./tokenize.ts";
 
 export const SCHEMA_VERSION = "2";
 
+/** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
+export const DF_CAP = 3000;
+
 export interface UpdateStats {
   readonly files: number;
   readonly chunks: number;
@@ -91,7 +94,6 @@ export class HfyIndex {
       CREATE INDEX symbols_lname ON symbols(lname);
       CREATE INDEX symbols_file ON symbols(file_id);
       CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
-      CREATE VIRTUAL TABLE fts_v USING fts5vocab(fts, 'row');
       CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT, weak INTEGER);
       CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, PRIMARY KEY(pack_id, eid));
       INSERT INTO meta VALUES('schema','${SCHEMA_VERSION}');
@@ -225,14 +227,18 @@ export class HfyIndex {
     return n;
   }
 
-  /** Document frequency of an indexed term (number of chunks containing it). O(log n). */
-  df(term: string): number {
-    const r = this.dfStmt().get(term) as { doc: number } | undefined;
-    return r?.doc ?? 0;
+  /**
+   * Document frequency of an indexed term, counted only up to `cap` (so the answer is min(df, cap)). The vocabulary table (fts5vocab) was tried first and rejected:
+   * it counts a term's documents by walking its whole posting list, which made every query linear in the length of its most common word. Counting with LIMIT stops
+   * after `cap` postings, so this costs O(min(df, cap)) and the exact size of a long list is never needed (long lists are skipped by the query, see search.ts).
+   */
+  df(term: string, cap: number = DF_CAP): number {
+    const r = this.dfStmt().get(`"${term}"`, cap) as { c: number };
+    return r.c;
   }
   private _df: ReturnType<DatabaseSync["prepare"]> | null = null;
   private dfStmt(): ReturnType<DatabaseSync["prepare"]> {
-    return (this._df ??= this.db.prepare("SELECT doc FROM fts_v WHERE term = ?"));
+    return (this._df ??= this.db.prepare("SELECT count(*) AS c FROM (SELECT 1 FROM fts WHERE fts MATCH ? LIMIT ?)"));
   }
 
   chunkById(id: number): ChunkRow | undefined {

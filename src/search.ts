@@ -6,6 +6,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { DF_CAP } from "./index.ts";
 import type { HfyIndex } from "./index.ts";
 import { queryTerms } from "./query-terms.ts";
 import { expandConcepts, stem, tokenize } from "./tokenize.ts";
@@ -106,11 +107,17 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   const present = scored.filter((s) => s.df > 0);
   const notFound = scored.filter((s) => s.df === 0).map((s) => s.term);
   const coverage = scored.length === 0 ? 0 : present.length / scored.length;
-  // 2. drop terms found in over 30% of chunks (their postings are the long ones and they carry almost no signal), keep the rarest MAX_TERMS
-  let use = present.filter((s) => s.df / N <= COMMON_SHARE);
-  if (use.length === 0) use = present.slice().sort((a, b) => a.df - b.df).slice(0, 2);
+  // 2. drop common terms (in over 30% of chunks, or in DF_CAP chunks or more): their posting lists are the long ones and they carry the least signal.
+  //    The work of the BM25 channels is therefore at most MAX_TERMS * DF_CAP postings, whatever the repository size. If every term is common, the two
+  //    rarest are used anyway (that case is linear in the length of those two lists).
+  let use = present.filter((s) => s.df < DF_CAP && s.df / N <= COMMON_SHARE);
+  if (use.length === 0) use = present.slice().sort((a, b) => a.df - b.df || (a.term < b.term ? -1 : 1)).slice(0, 2);
   use = use.sort((a, b) => b.idf - a.idf || (a.term < b.term ? -1 : 1)).slice(0, MAX_TERMS);
 
+  const PROF = process.env.HFY_PROF !== undefined;
+  let tp = performance.now();
+  const lap = (l: string): void => { if (PROF) { const n = performance.now(); console.error(`  ${l} ${(n - tp).toFixed(0)}ms`); tp = n; } };
+  lap("terms+df");
   const lists: { channel: Channel; ids: number[] }[] = [];
   const db = ix.db;
   if (use.length > 0) {
@@ -121,6 +128,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     lists.push({ channel: "name", ids: nm.map((r) => r.id) });
   }
 
+  lap("bm25+name");
   // 2b. file expansion: the files that hold the most BM25-ranked chunks contribute their other relevant chunks too
   if (use.length > 0 && w.file > 0) {
     const m = use.map((s) => q1(s.term)).join(" OR ");
@@ -132,12 +140,20 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
       if (f !== undefined) fileScore.set(f, (fileScore.get(f) ?? 0) + 1 / (w.rrfK + i + 1));
     });
     const top = [...fileScore.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, w.fileTop).map(([f]) => f);
-    if (top.length > 0) {
-      const r = db.prepare(`SELECT rowid AS id FROM fts WHERE fts MATCH ? AND rowid IN (SELECT id FROM chunks WHERE file_id IN (${top.map(() => "?").join(",")})) ORDER BY bm25(fts, 1.0, ?, ?) LIMIT ?`).all(m, ...top, w.colSym, w.colPath, k) as { id: number }[];
-      lists.push({ channel: "file", ids: r.map((x) => x.id) });
+    // chunk ids of one file are consecutive, so "this file's chunks" is a rowid range, which FTS5 seeks to instead of walking every posting
+    const span = db.prepare("SELECT min(id) AS lo, max(id) AS hi FROM chunks WHERE file_id = ?");
+    const inFile = db.prepare("SELECT rowid AS id, bm25(fts, 1.0, ?, ?) AS s FROM fts WHERE fts MATCH ? AND rowid BETWEEN ? AND ? ORDER BY s LIMIT ?");
+    const rows: { id: number; s: number }[] = [];
+    for (const f of top) {
+      const sp = span.get(f) as { lo: number | null; hi: number | null };
+      if (sp.lo === null || sp.hi === null) continue;
+      rows.push(...(inFile.all(w.colSym, w.colPath, m, sp.lo, sp.hi, 15) as { id: number; s: number }[]));
     }
+    rows.sort((a, b) => a.s - b.s || a.id - b.id);
+    if (rows.length > 0) lists.push({ channel: "file", ids: rows.slice(0, k).map((x) => x.id) });
   }
 
+  lap("file-expansion");
   // 3. exact symbol table
   let exactIdentifier = false;
   const symIds: number[] = [];
@@ -158,13 +174,14 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   }
   if (symIds.length > 0) lists.push({ channel: "symbol", ids: symIds.slice(0, k) });
 
+  lap("symbol");
   // 4. concept expansion (low weight): related words, same BM25 machinery
   if (w.concept > 0 && tokens.length > 0) {
     const have = new Set(tokens);
     const ex = expandConcepts(tokens)
       .filter((t) => !have.has(t))
       .map((term) => ({ term, df: ix.df(term) }))
-      .filter((s) => s.df > 0 && s.df / N <= COMMON_SHARE)
+      .filter((s) => s.df > 0 && s.df < DF_CAP && s.df / N <= COMMON_SHARE)
       .sort((a, b) => a.df - b.df)
       .slice(0, 8);
     if (ex.length > 0) {
@@ -174,6 +191,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     }
   }
 
+  lap("concept");
   // 5. literal text (git grep): identifiers as written plus the rarest words
   if (opts.grep === true) {
     const g = grepChannel(ix, qt.identifiers, use.slice(0, 4).map((s) => s.term), qt.words, k);
@@ -181,6 +199,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     if (g.identifierHit) exactIdentifier = true;
   }
 
+  lap("grep");
   // 6. reciprocal-rank fusion + the test-file prior
   const fused = new Map<number, { score: number; ranks: Partial<Record<Channel, number>> }>();
   for (const { channel, ids } of lists) {
@@ -206,6 +225,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   rows.sort((a, b) => b.fused - a.fused || (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start - b.start));
   const hits = rows.slice(0, k);
 
+  lap("fuse");
   // 7. how well do the best hits cover the query? (idf-weighted)
   let topCover = 0;
   const wTotal = scored.reduce((n, s) => n + (s.df === 0 ? idfOf(N, 0) : s.idf), 0);
