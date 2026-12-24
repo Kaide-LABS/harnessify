@@ -2,7 +2,7 @@
 
 Branch `fix/search-faults`, made from `main` at `c1e1351`. Findings are those of `docs/results/PHASE1A_FINAL_REVIEW.md` on branch `review/index-v2-quality`. No model or paid service was called, no dependency was added, and the sealed question file was not opened. Raw output: `docs/results/search-faults-raw/`.
 
-> **Corrected after the second review** (`SEARCH_FAULTS_REVIEW.md` on branch `review/search-faults`). Five claims below were too strong; each is marked "Corrected". What was done about them is in `SEARCH_FAULTS_FIXES_2.md`.
+> **Corrected after the second review** (`SEARCH_FAULTS_REVIEW.md` on branch `review/search-faults`). Some claims below were too strong; each is marked "Corrected". What was done about them is in `SEARCH_FAULTS_FIXES_2.md`.
 
 ## Summary
 
