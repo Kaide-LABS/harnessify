@@ -10,7 +10,7 @@ The full spec / swarm / review stack that used to be called Harnessify now lives
 
 Apache-2.0.
 
-## The retrieval core (branch `feat/index-v2-quality`)
+## The retrieval core
 
 Deterministic code only. No model calls, no paid dependencies. Node 22.18+ (`node:sqlite` with FTS5). Run the TypeScript files directly, no build step.
 
@@ -24,18 +24,20 @@ hfy fetch src/osa/lock.ts:75-87
 hfy stats
 ```
 
-The index lives in `<repo>/.hfy/index.db` (override with `HFY_DB`). Tests: `npm test`. CI runs them on every push.
+The index lives in `<repo>/.hfy/index.db` (override with `--db` or `HFY_DB`). An index path that is a symlink, or passes through one, is refused before anything is opened or written, because a cloned repository could ship one that points at a file of yours. Tests: `npm test`. CI runs them on every push.
 
 ### How a question is answered
 
-1. **Kind of question.** "What calls X" is answered with the lines around each call of X. "What does X do" is answered with the definition of X. Everything else is ranked.
-2. **Candidates.** About 80 chunks from an inverted index (SQLite FTS5, BM25 over text, symbol name and path), plus the definitions and mentions of names written in the question. Who mentions a name is stored at build time in a `refs` column, so finding callers is a lookup and not a scan of the repo.
+1. **Kind of question.** "What calls X" is answered with the lines around each call of X. "What does X do" is answered with the whole definition of X. Everything else is ranked. A question counts as "what calls X" only if its wording clearly asks for callers and X is a name from the code; in doubt it is ranked.
+2. **Candidates.** About 80 chunks from an inverted index (SQLite FTS5, BM25 over text, symbol name and path), plus the definitions and mentions of names written in the question. Who mentions a name is stored at build time in a `refs` column. For "what calls X" every code file that holds the name is read (at most 3,000), with strings and comments of 11 language families left out.
 3. **Scoring.** Every candidate is read live and scored with all the question's words. Tests, prose and import blocks are marked down, unless the question asks for them. What the best 16 chunks call gains a quarter of their score.
 4. **Stopping.** The budget is a ceiling, not a target. A hit is added while `its score / best score > tokens used / patience` (patience is 4,000). Higher patience gives more recall and less precision.
-5. **Pack.** Live lines from disk, with ids, paths, line ranges and hashes, in order of path and line. It lists query words that occur nowhere, and says NO STRONG MATCH if a named symbol is missing, if words that matter are missing, or if no single place holds half of the question. The last ground also fires on many real answers. Lines that look like instructions to an AI are replaced in place.
-6. **Fetch.** OK, MOVED (the same text at other lines, or in a renamed file) or STALE (changed or gone; nothing is served). If the cited text had copies in the file and one copy was edited, the answer is STALE.
+5. **Pack.** Live lines from disk, with ids, paths, line ranges and hashes, in order of path and line. It lists the words and names of the question that occur nowhere in the index, as a plain fact: hfy gives no verdict on whether the thing exists. For callers and definitions it says how many were found and how many are shown, and "none found" comes with what was searched. A definition that does not fit is shown from its start, marked CUT, with the other members and their lines. Lines that look like instructions to an AI are replaced in place.
+6. **Fetch.** OK, MOVED (the same text at other lines, or in a renamed file) or STALE (changed, gone or not allowed; nothing is served). If the cited text had copies in the file and one copy was edited, the answer is STALE.
 
-Files are only read inside the repo: symlinks that leave it, `..` and `.git` are refused.
+Files are only read inside the repo: symlinks that leave it, `..`, `.git` and anything that is not a regular file are refused. `fetch` also refuses files that git ignores, such as `.env`, since the index never lists them.
+
+What the caller lookup does not see: calls made by a name in a string, through reflection or from templates and other files that are not code; Ruby calls without brackets are listed as uses without a call. It matches names, not types: calls of another function with the same name are listed too, and `readCloses` and `read_closes` count as one name.
 
 ### Complexity
 
@@ -45,7 +47,7 @@ L = lines, F = files, C = chunks, S = symbols.
 |---|---|
 | full build | about linear in L (measured slope in the results document) |
 | update | scan O(F), one stat per file, plus work that depends on the changed bytes only |
-| query | at most 24 words x 3,000 postings, then about 100 to 300 chunks read and scored, whatever the size of the repo. If every word is in 3,000+ chunks, the two rarest lists are read in full |
+| query | at most 24 words x 3,000 postings, then about 100 to 300 chunks read and scored, whatever the size of the repo; for "what calls X", every code file that holds X. If every word is in 3,000+ chunks, the two rarest lists are read in full |
 | fetch | O(lines of the file) |
 
-Results: `docs/results/PHASE1A_RESULTS.md` (first version), `docs/results/PHASE1A_QUALITY.md` (this version). To score any question file: `bench/score.ts`.
+Results: `docs/results/PHASE1A_RESULTS.md` (first version), `docs/results/PHASE1A_QUALITY.md` (second version), `docs/results/SEARCH_FAULTS_REPORT.md` (faults fixed after the final review). To score any question file: `bench/score.ts`.

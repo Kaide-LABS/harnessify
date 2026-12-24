@@ -1,5 +1,5 @@
 // "What calls X?": reads every indexed code file that holds the name and sorts the places where it occurs.
-//   call     X(...), X<T>(...), X?.(...), X!(...), @X
+//   call     X(...), X<T>(...), X?.(...), X!(...), @X, <X ...> in JSX
 //   value    X handed over without being called: map(X), { onSave: X }, return X; for compound names any other mention (a type, a re-export)
 //   import   import, require, use
 // Strings, comments and the definitions of X do not count. Calls inside X itself and in tests are counted, not listed. What was not read is reported, so
@@ -84,6 +84,7 @@ function classify(path: string, lang: string, line: string, code: string, at: nu
     return TYPED.has(lang) && TYPE_BEFORE.test(before) && !NOT_A_TYPE.test(before) ? null : "call";
   }
   if (/^\s*@[\w.]*$/.test(before)) return "call"; // a decorator is called with what it stands on
+  if (lang === "js" && !/\.[mc]?ts$/.test(path) && /(?:^|[\s(>{])<$/.test(before) && /^(?:[\s/>]|$)/.test(after)) return "call"; // <X ...>, a component
   if (IMPORTS.test(code)) return "import";
   if (compound) return "value";
   if (/^\s*(?:async\s+)?(?:def|function|func|fn)\b/.test(line)) return "unclear"; // a parameter

@@ -122,11 +122,13 @@ test("finding 3: generic, optional and decorator calls, and a one-word function 
     "c.ts": "// audit everything\nexport function two(xs: any[]) {\n  return xs.map(audit);\n}\n",
     "d.ts": "export function three() {\n  return cached?.(1);\n}\n",
     "e.py": `def traced(f):\n    return f\n${filler}\n@traced\ndef job():\n    return 1\n`,
+    "g.jsx": "export function Card(p) {\n  return <div>{p.t}</div>;\n}\n\nexport function App() {\n  return <Card t=\"it's\" />;\n}\n",
     "f.go": "package a\n\n// Pick picks.\nfunc Pick[T any](x T) T {\n\treturn x\n}\n\n// Four.\nfunc Four() int {\n\treturn Pick[int](4)\n}\n",
   });
   assert.deepEqual(ask(ix, "what calls parse()?").at, ["b.ts:1-3", "b2.ts:1-5"]);
   assert.deepEqual(ask(ix, "what calls cached()?").at, ["d.ts:1-3"]);
   assert.deepEqual(ask(ix, "what calls Pick()?").at, ["f.go:8-11"]);
+  assert.deepEqual(ask(ix, "who uses the `Card` component?").at, ["g.jsx:5-7"]);
   assert.match(ask(ix, "what calls traced()?").text, /^calls of traced: 1 found, shown/m);
   const r = ask(ix, "what calls audit()?");
   assert.deepEqual([r.intent, r.at], ["callers", ["c.ts:1-4"]]);
@@ -256,6 +258,8 @@ test("finding 6: a pack states which words occur nowhere and draws no conclusion
   const r = ask(ix, "where are Zeppelins and invoices settled by close_everything");
   assert.match(r.text, /^words of the question that occur nowhere in the index: zeppelins$/m);
   for (const q of ["zeppelin mooring", "what does close_ledger do?", "what calls close_ledger?", "invoice"]) assert.doesNotMatch(ask(ix, q).text, /STRONG MATCH|^match:|weak/im);
+  // "settle" occurs, though not as a function, and "or" is too common to index: neither may be said to occur nowhere
+  assert.doesNotMatch(ask(ix, "what do settle() and or() do?").text, /^names in the question/m);
   const j = JSON.parse(cli(d, "pack", "zeppelin", "--json").stdout) as Record<string, unknown>;
   assert.deepEqual([j.notFound, "weak" in j], [["zeppelin"], false]);
 });

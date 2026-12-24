@@ -76,7 +76,7 @@ export interface SearchResult {
   readonly direct: number;
   /** Words of the question, as written, that occur nowhere in the index. A fact about words: the thing may still be there under another name. */
   readonly notFound: readonly string[];
-  /** Names written in the question (camelCase, snake_case, or with "()") that occur nowhere in the index as a name, though their parts may. */
+  /** Names written in the question (camelCase or snake_case) that occur nowhere in the index as a name, though their parts may. */
   readonly unknownNames: readonly string[];
   /** One entry for each name whose callers the question asks for. */
   readonly callers: readonly Callers[];
@@ -211,7 +211,7 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
   };
   const names = new Map<string, Name>();
   const unknownNames: string[] = [];
-  const written = new Set([...query.matchAll(/([\p{L}_$][\p{L}\p{N}_$.]*)\(\)/gu)].map((m) => m[1] as string));
+  const written = new Set([...query.matchAll(/([\p{L}_$][\p{L}\p{N}_$.]{0,200})\(\)/gu)].map((m) => m[1] as string));
   const targets = opts.plain === true ? [] : callerTargets(query);
   for (const i of new Set([...qt.identifiers, ...written, ...targets.filter((t) => t.coded).map((t) => t.text)])) {
     const file = written.has(i) ? null : fileNameIn(i);
@@ -219,7 +219,12 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
     if (i.includes("/") && !/[^_]_+[^_]|[a-z][A-Z]/.test(i.slice(i.lastIndexOf("/") + 1))) continue; // "read/write"
     const n = nameOf(i);
     if (n !== null) names.set(n.key, n);
-    else if (/^\w+$/.test(i) && (/[^_]_[^_]|[a-z][A-Z]/.test(i) || written.has(i)) && !tokenize(i).some(absent)) unknownNames.push(i); // with a missing word the name is in the other list
+    else {
+      // only compound names: every mention of one is indexed. Of "load()" all that is known is that nothing defines or calls it; the word may well occur.
+      // A name with a word that is missing altogether is in the other list.
+      const last = i.split(/[./]/).pop() as string;
+      if (/^\w+$/.test(last) && /[^_]_[^_]|[a-z][A-Z]/.test(last) && !tokenize(last).some(absent)) unknownNames.push(last);
+    }
   }
 
   // stage 1: candidates
