@@ -1,0 +1,20 @@
+plain JavaScript                     60 B: 11 ms, 90 B: 1 ms, 10 KB: 5 ms, 100 KB: 29 ms, 390 KB: 82 ms
+one long line                        60 B: 1 ms, 90 B: 1 ms, 10 KB: 13 ms, 100 KB: 47 ms, 390 KB: 377 ms
+/* never closed                      60 B: 1 ms, 90 B: 1 ms, 10 KB: 20 ms, 100 KB: 1789 ms, 390 KB: over 8 s
+nested /* never closed (Rust)        60 B: 1 ms, 90 B: 1 ms, 10 KB: 58 ms, 100 KB: 4727 ms, 390 KB: over 8 s
+one unclosed backtick, holes         60 B: 1 ms, 90 B: 1 ms, 10 KB: 4 ms, 100 KB: 18 ms, 390 KB: 43 ms
+nested open templates `${            60 B: 15 ms, 90 B: 807 ms, 10 KB: over 8 s
+unclosed holes ${ in one template    60 B: 1 ms, 90 B: 2 ms, 10 KB: 787 ms, 100 KB: over 8 s
+unclosed holes (Kotlin)              60 B: 1 ms, 90 B: 2 ms, 10 KB: 812 ms, 100 KB: over 8 s
+f-string with open braces            60 B: 1 ms, 90 B: 1 ms, 10 KB: 533 ms, 100 KB: over 8 s
+quotes and { in f-strings            60 B: 16 ms, 90 B: 835 ms, 10 KB: over 8 s
+C# holes                             60 B: 20 ms, 90 B: 804 ms, 10 KB: over 8 s
+Ruby heredocs never closed           60 B: 1 ms, 90 B: 1 ms, 10 KB: 6 ms, 100 KB: 220 ms, 390 KB: 3024 ms
+Ruby =begin never closed             60 B: 1 ms, 90 B: 1 ms, 10 KB: 4 ms, 100 KB: 198 ms, 390 KB: 3243 ms
+comments before a slash              60 B: 1 ms, 90 B: 1 ms, 10 KB: 7 ms, 100 KB: 44 ms, 390 KB: 283 ms
+backslashes                          60 B: 1 ms, 90 B: 1 ms, 10 KB: 1 ms, 100 KB: 3 ms, 390 KB: 6 ms
+Rust quotes                          60 B: 1 ms, 90 B: 1 ms, 10 KB: 94 ms, 100 KB: 7655 ms, 390 KB: over 8 s
+C raw strings never closed           60 B: 1 ms, 90 B: 1 ms, 10 KB: 88 ms, 100 KB: 6597 ms, 390 KB: over 8 s
+PHP tags                             60 B: 1 ms, 90 B: 1 ms, 10 KB: 5 ms, 100 KB: 31 ms, 390 KB: 224 ms
+regex slashes                        60 B: 1 ms, 90 B: 1 ms, 10 KB: 67 ms, 100 KB: 5531 ms, 390 KB: over 8 s
+regex slashes 2                      60 B: 1 ms, 90 B: 1 ms, 10 KB: 2 ms, 100 KB: 9 ms, 390 KB: 18 ms

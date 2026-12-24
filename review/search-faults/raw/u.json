@@ -1,0 +1,354 @@
+{
+ "express": {
+  "files": 177,
+  "chunks": 877,
+  "noChange": {
+   "scanMs": 6.820452000000046,
+   "workMs": 0.12158899999997175
+  },
+  "cases": {
+   "control: 1 changed 20 KB file": {
+    "scanMs": 5.839324999999974,
+    "workMs": 9.48208900000003,
+    "totalMs": 15.553886000000034,
+    "changed": 1,
+    "ms_per_kb_work": 0.19376302879607335,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 50111
+   },
+   "1 changed file": {
+    "scanMs": 5.600109000000032,
+    "workMs": 0.6861389999999687,
+    "totalMs": 6.419185000000027,
+    "changed": 1,
+    "ms_per_kb_work": 0.5080306117136428,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 1383
+   },
+   "10 changed files": {
+    "scanMs": 5.731430999999986,
+    "workMs": 9.159669000000008,
+    "totalMs": 15.40820199999996,
+    "changed": 10,
+    "ms_per_kb_work": 0.26560290694908556,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 35314
+   },
+   "100 changed files": {
+    "scanMs": 6.485087000000021,
+    "workMs": 27.050211999999988,
+    "totalMs": 33.53529900000001,
+    "changed": 50,
+    "ms_per_kb_work": 0.2376204605644676,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 116570
+   },
+   "1 widely imported file": {
+    "scanMs": 5.595399000000043,
+    "workMs": 0.7738990000000285,
+    "totalMs": 6.369298000000072,
+    "changed": 1,
+    "ms_per_kb_work": 0.4694742748815339,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 1688
+   },
+   "1 deleted file": {
+    "scanMs": 5.841194999999971,
+    "workMs": 0.3105600000000095,
+    "totalMs": 6.15175499999998,
+    "changed": 0,
+    "ms_per_kb_work": null,
+    "added": 0,
+    "removed": 1,
+    "renamed": 0,
+    "bytesRead": 0
+   },
+   "1 renamed file": {
+    "scanMs": 5.24235299999998,
+    "workMs": 0.4905629999999519,
+    "totalMs": 5.727504000000067,
+    "changed": 0,
+    "ms_per_kb_work": 4.368143582608267,
+    "added": 0,
+    "removed": 0,
+    "renamed": 1,
+    "bytesRead": 115
+   }
+  },
+  "probeFound": true
+ },
+ "mizan": {
+  "files": 418,
+  "chunks": 3711,
+  "noChange": {
+   "scanMs": 7.090623999999934,
+   "workMs": 0.12952100000006794
+  },
+  "cases": {
+   "control: 1 changed 20 KB file": {
+    "scanMs": 7.918231000000105,
+    "workMs": 15.452469999999948,
+    "totalMs": 23.968440999999984,
+    "changed": 1,
+    "ms_per_kb_work": 0.315765585999081,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 50111
+   },
+   "1 changed file": {
+    "scanMs": 7.266006000000061,
+    "workMs": 1.4430600000000595,
+    "totalMs": 8.671440000000075,
+    "changed": 1,
+    "ms_per_kb_work": 0.3361450045496044,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 4396
+   },
+   "10 changed files": {
+    "scanMs": 7.772114000000101,
+    "workMs": 8.241174,
+    "totalMs": 16.036057000000028,
+    "changed": 10,
+    "ms_per_kb_work": 0.22314080689600468,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 37819
+   },
+   "100 changed files": {
+    "scanMs": 10.327661999999918,
+    "workMs": 107.83008500000005,
+    "totalMs": 118.15774699999997,
+    "changed": 75,
+    "ms_per_kb_work": 0.25393432139990674,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 434829
+   },
+   "1 widely imported file": {
+    "scanMs": 7.176676999999927,
+    "workMs": 2.7774530000001505,
+    "totalMs": 9.954130000000077,
+    "changed": 1,
+    "ms_per_kb_work": 0.17998429768384724,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 15802
+   },
+   "1 deleted file": {
+    "scanMs": 6.760338000000047,
+    "workMs": 0.3849279999999453,
+    "totalMs": 7.193749000000025,
+    "changed": 0,
+    "ms_per_kb_work": null,
+    "added": 0,
+    "removed": 1,
+    "renamed": 0,
+    "bytesRead": 0
+   },
+   "1 renamed file": {
+    "scanMs": 7.276826000000256,
+    "workMs": 1.1887699999997494,
+    "totalMs": 8.465596000000005,
+    "changed": 0,
+    "ms_per_kb_work": 0.2840178441436639,
+    "added": 0,
+    "removed": 0,
+    "renamed": 1,
+    "bytesRead": 4286
+   }
+  },
+  "probeFound": true
+ },
+ "caddy": {
+  "files": 510,
+  "chunks": 6546,
+  "noChange": {
+   "scanMs": 9.028248000000076,
+   "workMs": 0.17050099999960366
+  },
+  "cases": {
+   "control: 1 changed 20 KB file": {
+    "scanMs": 10.82294499999989,
+    "workMs": 15.161367000000155,
+    "totalMs": 26.499816000000465,
+    "changed": 1,
+    "ms_per_kb_work": 0.30981700241464266,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 50111
+   },
+   "1 changed file": {
+    "scanMs": 8.928119000000152,
+    "workMs": 0.8739739999996345,
+    "totalMs": 9.702998999999636,
+    "changed": 1,
+    "ms_per_kb_work": 1.0566108335296645,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 847
+   },
+   "10 changed files": {
+    "scanMs": 11.052949999999782,
+    "workMs": 15.922937000000275,
+    "totalMs": 26.975887000000057,
+    "changed": 10,
+    "ms_per_kb_work": 0.3463787625177975,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 47073
+   },
+   "100 changed files": {
+    "scanMs": 11.753142999999909,
+    "workMs": 239.36141099999986,
+    "totalMs": 251.11455399999977,
+    "changed": 100,
+    "ms_per_kb_work": 0.2594239522104466,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 944809
+   },
+   "1 widely imported file": {
+    "scanMs": 8.98004200000014,
+    "workMs": 7.3151779999998325,
+    "totalMs": 16.917247999999745,
+    "changed": 1,
+    "ms_per_kb_work": 0.18099263710826657,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 41387
+   },
+   "1 deleted file": {
+    "scanMs": 7.9259970000002795,
+    "workMs": 0.48621800000000803,
+    "totalMs": 8.378928000000997,
+    "changed": 0,
+    "ms_per_kb_work": null,
+    "added": 0,
+    "removed": 1,
+    "renamed": 0,
+    "bytesRead": 0
+   },
+   "1 renamed file": {
+    "scanMs": 7.869171999999708,
+    "workMs": 0.7477509999998802,
+    "totalMs": 8.606276000000435,
+    "changed": 0,
+    "ms_per_kb_work": 1.4640478470360943,
+    "added": 0,
+    "removed": 0,
+    "renamed": 1,
+    "bytesRead": 523
+   }
+  },
+  "probeFound": true
+ },
+ "django": {
+  "files": 4247,
+  "chunks": 49402,
+  "noChange": {
+   "scanMs": 69.2609420000008,
+   "workMs": 0.2117180000004737
+  },
+  "cases": {
+   "control: 1 changed 20 KB file": {
+    "scanMs": 71.20255600000019,
+    "workMs": 35.280587000001105,
+    "totalMs": 100.72430300000087,
+    "changed": 1,
+    "ms_per_kb_work": 0.7188801330813079,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 50255
+   },
+   "1 changed file": {
+    "scanMs": 71.99272199999905,
+    "workMs": 5.219482000000426,
+    "totalMs": 77.21220399999947,
+    "changed": 1,
+    "ms_per_kb_work": 0.22363904631994794,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 23899
+   },
+   "10 changed files": {
+    "scanMs": 67.10958000000028,
+    "workMs": 16.800952999999936,
+    "totalMs": 91.58850299999904,
+    "changed": 10,
+    "ms_per_kb_work": 0.2519281867330493,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 68290
+   },
+   "100 changed files": {
+    "scanMs": 68.89215899999908,
+    "workMs": 118.87828500000069,
+    "totalMs": 189.0064360000015,
+    "changed": 100,
+    "ms_per_kb_work": 0.20562765112779025,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 591999
+   },
+   "1 widely imported file": {
+    "scanMs": 70.18652900000052,
+    "workMs": 4.036549000000377,
+    "totalMs": 74.2527910000008,
+    "changed": 1,
+    "ms_per_kb_work": 0.2658835826579433,
+    "added": 0,
+    "removed": 0,
+    "renamed": 0,
+    "bytesRead": 15546
+   },
+   "1 deleted file": {
+    "scanMs": 72.67560700000104,
+    "workMs": 0.3827049999999872,
+    "totalMs": 73.05831200000102,
+    "changed": 0,
+    "ms_per_kb_work": 2.7214577777776867,
+    "added": 0,
+    "removed": 1,
+    "renamed": 0,
+    "bytesRead": 144
+   },
+   "1 renamed file": {
+    "scanMs": 66.98292699999911,
+    "workMs": 0.46310100000118837,
+    "totalMs": 67.4460280000003,
+    "changed": 0,
+    "ms_per_kb_work": 3.2931626666751175,
+    "added": 0,
+    "removed": 0,
+    "renamed": 1,
+    "bytesRead": 144
+   }
+  },
+  "probeFound": true
+ }
+}

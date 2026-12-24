@@ -1,0 +1,76 @@
+alamofire swift {'compared': 1683, 'late': 18, 'not matched': 5, 'files not parsed': 6}
+alamofire js {'compared': 116, 'not matched': 26, 'late': 2, 'into next': 12}
+     swift late Source/Core/DataStreamRequest.swift:527 serialize ends 528, true 527; Source/Core/SessionDelegate.swift:74 cancelRequestsForSessionInvalidation ends 75, true 74; Source/Features/AuthenticationInterceptor.swift:141 isRequest ends 142, true 141; Source/Features/RequestInterceptor.swift:54 adapt ends 55, true 54
+     js late docs/docsets/Alamofire.docset/Contents/Resources/Documents/js/typeahead.jquery.js:267 EventBus ends 294, true 272; docs/js/typeahead.jquery.js:267 EventBus ends 294, true 272
+     js into next docs/docsets/Alamofire.docset/Contents/Resources/Documents/js/typeahead.jquery.js:485 Input ends 708, true 515; docs/docsets/Alamofire.docset/Contents/Resources/Documents/js/typeahead.jquery.js:1072 Status ends 1118, true 1095; docs/js/typeahead.jquery.js:485 Input ends 708, true 515; docs/js/typeahead.jquery.js:1072 Status ends 1118, true 1095
+caddy js {'compared': 7, 'not matched': 1}
+caddy go {'compared': 3988, 'not matched': 575, 'late': 2, 'short': 1}
+     go late logging.go:968 HonorsLogLevelAndSampling ends 969, true 968; modules/caddytls/connpolicy.go:319 HandshakeContext ends 320, true 319
+     go short modules/caddyhttp/caddyhttp.go:80 Handler ends 68, true 80
+excalidraw js {'compared': 3155, 'not matched': 972, 'short': 23, 'late': 50, 'files not parsed': 6}
+     js short excalidraw-app/components/TopErrorBoundary.tsx:12 TopErrorBoundary ends 14, true 146; packages/excalidraw/clipboard.ts:418 getDataTransferItemData ends 419, true 434; packages/excalidraw/subset/woff2/woff2-loader.ts:47 Vector ends 16, true 47; packages/math/src/ellipse.ts:210 ellipseLineIntersectionPoints ends 211, true 244
+     js late excalidraw-app/tests/collabMessageFormat.test.tsx:94 rectangle ends 102, true 97; packages/element/src/elbowArrow.ts:1838 m_dist ends 1845, true 1839; packages/excalidraw/components/App.modifiers.ts:18 pick ends 25, true 19; packages/excalidraw/data/library.ts:116 cloneLibraryItems ends 121, true 117
+express js {'compared': 184, 'not matched': 67}
+gson java {'compared': 3783, 'not matched': 13, 'late': 7, 'short': 1}
+     java late gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:472 readIntoArray ends 478, true 473; gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:479 readIntoField ends 481, true 480; gson/src/test/java/com/google/gson/InnerClassExclusionStrategyTest.java:82 StaticNestedClass ends 83, true 82; gson/src/test/java/com/google/gson/internal/ConstructorConstructorTest.java:49 Interface ends 54, true 49
+     java short test-graal-native-image/src/test/java/com/google/gson/native_test/Java17RecordReflectionTest.java:125 RecordWithCustomClassAdapter ends 120, true 125
+laravel php {'compared': 22170, 'into next': 21, 'not matched': 16, 'late': 6, 'short': 19}
+laravel js {'not matched': 2, 'compared': 2}
+     php into next src/Illuminate/Foundation/Exceptions/Renderer/Mappers/BladeMapper.php:224 addStatementLineNumbers ends 322, true 242; src/Illuminate/View/Compilers/Concerns/CompilesAuthorizations.php:13 compileCan ends 102, true 16; src/Illuminate/View/Compilers/Concerns/CompilesHelpers.php:14 compileCsrf ends 93, true 17; src/Illuminate/View/Compilers/Concerns/CompilesStacks.php:15 compileStack ends 45, true 18
+     php late src/Illuminate/View/Compilers/Concerns/CompilesClasses.php:13 compileClass ends 19, true 18; src/Illuminate/View/Compilers/Concerns/CompilesInjections.php:13 compileInject ends 23, true 22; src/Illuminate/View/Compilers/Concerns/CompilesJs.php:16 compileJs ends 23, true 22; src/Illuminate/View/Compilers/Concerns/CompilesJson.php:20 compileJson ends 30, true 29
+     php short src/Illuminate/View/Compilers/Concerns/CompilesComponents.php:13 CompilesComponents ends 158, true 220; src/Illuminate/View/Compilers/Concerns/CompilesErrors.php:13 compileError ends 17, true 22; src/Illuminate/View/DynamicComponent.php:16 DynamicComponent ends 72, true 230; tests/View/Blade/BladeEscapedTest.php:5 BladeEscapedTest ends 28, true 36
+newtonsoft cs {'compared': 7929, 'not matched': 233, 'late': 11, 'short': 3}
+     cs late Src/Newtonsoft.Json.Tests/Issues/Issue3080.cs:401 ExtractValue ends 402, true 401; Src/Newtonsoft.Json.Tests/Serialization/MemoryTests.cs:458 ReadJson ends 459, true 458; Src/Newtonsoft.Json.Tests/TestObjects/PrivateImplementationBClass.cs:51 IPrivateOverriddenImplementation ends 55, true 51; Src/Newtonsoft.Json/Linq/JContainer.cs:1153 IBindingList ends 1171, true 1153
+     cs short Src/Newtonsoft.Json/Linq/IJEnumerable.cs:34 IJEnumerable ends 34, true 45; Src/Newtonsoft.Json/Serialization/DefaultSerializationBinder.cs:41 DefaultSerializationBinder ends 41, true 217; Src/Newtonsoft.Json/Utilities/DictionaryWrapper.cs:170 TryGetValue ends 170, true 198
+okhttp kotlin {'compared': 4253, 'not matched': 103, 'late': 167, 'files not parsed': 7}
+okhttp java {'compared': 194}
+     kotlin late android-test/src/test/kotlin/okhttp/android/test/AndroidSocketAdapterTest.kt:100 data ends 106, true 105; okhttp/src/commonJvmAndroid/kotlin/okhttp3/Callback.kt:42 onResponse ends 46, true 45; okhttp/src/commonJvmAndroid/kotlin/okhttp3/Interceptor.kt:154 withDns ends 158, true 154; okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RoutePlanner.kt:61 plan ends 68, true 61
+osa js {'compared': 994, 'not matched': 95, 'late': 1}
+     js late src/research/net/http.ts:37 realSleep ends 43, true 37
+play java {'compared': 5952, 'late': 12, 'not matched': 1, 'into next': 8}
+play kotlin {'compared': 6410, 'late': 978, 'short': 413, 'into next': 1, 'not matched': 2}
+play js {'compared': 2}
+     kotlin late cache/play-cache/src/main/scala/play/api/cache/AsyncCacheApi.scala:30 set ends 34, true 30; core/play/src/main/scala/play/api/http/HttpErrorHandler.scala:185 setPlayEditor ends 193, true 185; core/play/src/main/scala/play/api/mvc/Request.scala:77 body ends 81, true 77; documentation/manual/working/scalaGuide/main/forms/code/ScalaForms.scala:203 unapply ends 204, true 203
+     kotlin short cache/play-cache/src/main/scala/play/api/cache/Cached.scala:80 empty ends 85, true 86; core/play/src/main/scala/play/api/http/HttpErrorHandler.scala:168 this ends 174, true 177; core/play/src/main/scala/play/api/mvc/request/RemoteInfo.scala:159 ip ends 160, true 163; testkit/play-test/src/main/scala/play/api/test/Helpers.scala:226 writeableOf_AnyContentAsJson ends 227, true 229
+     kotlin into next core/play-guice/src/main/scala/play/api/inject/guice/GuiceApplicationBuilder.scala:264 isDefinedAt ends 269, true 264
+     java late core/play-guice/src/test/java/play/inject/guice/GuiceApplicationLoaderTest.java:82 B1 ends 83, true 82; core/play-java/src/main/java/play/routing/RequestFunctions.java:27 Params0 ends 36, true 27; core/play-java/src/main/java/play/routing/RequestFunctions.java:62 Params3 ends 64, true 63; documentation/manual/working/javaGuide/main/dependencyinjection/code/javaguide/di/noscope/FreshHelloModule.java:29 EnglishHello ends 30, true 29
+     java into next core/play/src/main/java/play/mvc/Http.java:207 PeerEndpoint ends 221, true 214; core/play/src/main/java/play/mvc/Http.java:353 TransportConnection ends 362, true 356; core/play/src/main/java/play/mvc/Http.java:492 AuthorityPort ends 519, true 497; core/play/src/main/java/play/mvc/Http.java:650 RemoteEndpoint ends 662, true 653
+rails js {'compared': 1427, 'not matched': 143}
+rails ruby {'compared': 45447, 'not matched': 4867, 'short': 2782, 'late': 271, 'into next': 23}
+     ruby short actioncable/lib/action_cable/channel/base.rb:223 unsubscribe_from_channel ends 227, true 234; activejob/test/cases/structured_event_subscriber_test.rb:323 test_step_interrupted_job ends 329, true 335; activerecord/test/cases/bind_parameter_test.rb:404 assert_filtered_log_binds ends 410, true 425; activerecord/test/cases/test_case.rb:218 with_db_warnings_action ends 226, true 231
+     ruby late actioncable/lib/action_cable/channel/test_case.rb:27 stream_names ends 28, true 27; actionpack/test/controller/resources_test.rb:17 ImagesController ends 18, true 17; activerecord/lib/active_record/connection_adapters/statement_pool.rb:19 key ends 21, true 19; activesupport/lib/active_support/cache/serializer_with_fallback.rb:60 dumped ends 62, true 60
+     ruby into next actionpack/test/controller/send_file_test.rb:139 test_send_file_headers_bang ends 156, true 150; actionview/test/template/navigation_helper_test.rb:439 test_button_to_with_content_exfiltration_prevention ends 545, true 446; actionview/test/template/translation_helper_test.rb:109 test_returns_missing_translation_message_with_unescaped_interpolation ends 466, true 113; activerecord/test/cases/adapters/sqlite3/quoting_test.rb:17 test_quote_column_name ends 30, true 22
+redis c {'files not parsed': 176, 'not matched': 1257, 'compared': 385, 'late': 22, 'short': 2, 'into next': 8}
+redis py {'compared': 371}
+redis ruby {'compared': 18, 'short': 10}
+redis js {'compared': 1}
+     c late deps/hiredis/adapters/ivykis.h:9 iv_fd ends 10, true 9; modules/vector-sets/hnsw.h:84 HNSW ends 90, true 84; src/ae_kqueue.c:38 kevent ends 42, true 38; src/latency.h:30 latencySample ends 31, true 30
+     c short deps/jemalloc/include/msvc_compat/strings.h:55 ffs ends 20, true 55; deps/jemalloc/include/msvc_compat/strings.h:53 ffsll ends 50, true 53
+     c into next modules/vector-sets/vset.c:238 vsetObject ends 256, true 238; src/sparkline.c:40 sequence ends 48, true 40; tests/modules/datatype2.c:115 MemBlock ends 128, true 115; tests/modules/defragtest.c:268 FragObject ends 279, true 268
+     ruby short src/redis-trib.rb:3 colorized ends 16, true 19; src/redis-trib.rb:86 command_example ends 92, true 102; utils/generate-module-api-doc.rb:45 linebreak_proto ends 65, true 67; utils/hyperloglog/hll-gnuplot-graph.rb:45 filter_samples ends 51, true 85
+ripgrep rust {'compared': 3480, 'not matched': 224, 'late': 4}
+ripgrep ruby {'compared': 2}
+     rust late crates/core/flags/mod.rs:178 update ends 183, true 182; crates/ignore/src/walk.rs:1399 build ends 1400, true 1399; crates/ignore/src/walk.rs:1418 visit ends 1419, true 1418; crates/printer/src/util.rs:412 fmt ends 415, true 414
+sinatra ruby {'compared': 769, 'not matched': 240, 'short': 56, 'late': 13, 'into next': 2}
+     ruby short lib/sinatra/base.rb:85 params ends 86, true 91; rack-protection/lib/rack/protection/escaped_params.rb:95 call ends 103, true 107; sinatra-contrib/lib/sinatra/webdav.rb:89 unlock ends 80, true 89; test/rabl_test.rb:11 rabl_app ends 15, true 17
+     ruby late lib/sinatra/base.rb:275 http_status ends 276, true 275; lib/sinatra/indifferent_hash.rb:92 value ends 94, true 92; test/helpers_test.rb:1999 two ends 2000, true 1999; test/mapped_error_test.rb:14 code ends 15, true 14
+     ruby into next sinatra-contrib/spec/okjson.rb:199 tok ends 245, true 217; sinatra-contrib/spec/okjson.rb:440 strenc ends 495, true 479
+swiftnio swift {'compared': 3750, 'late': 56, 'files not parsed': 116, 'short': 3, 'not matched': 9}
+swiftnio c {'files not parsed': 11, 'compared': 15, 'late': 8}
+swiftnio py {'compared': 7}
+swiftnio ruby {'compared': 11}
+     swift late Benchmarks/Benchmarks/NIOPosixBenchmarks/Benchmarks.swift:124 handleScheduledCallback ends 125, true 124; Sources/NIOCore/ChannelInvoker.swift:284 fireUserInboundEventTriggered ends 285, true 284; Sources/NIOFS/FileHandleProtocol.swift:531 close ends 532, true 531; Sources/NIOPosix/SocketProtocols.swift:80 ignoreSIGPIPE ends 81, true 80
+     c late Sources/CNIODarwin/shim.c:57 cmsghdr ends 60, true 57; Sources/CNIOLinux/shim.c:129 cmsghdr ends 132, true 129; Sources/CNIOOpenBSD/shim.c:54 cmsghdr ends 57, true 54; Sources/CNIOWASI/include/CNIOWASI.h:22 CNIOWASI_gettime ends 25, true 22
+     swift short Sources/NIOCore/AsyncSequences/NIOAsyncSequenceProducer.swift:96 NIOAsyncSequenceProducer ends 99, true 208; Sources/NIOCore/AsyncSequences/NIOAsyncWriter.swift:134 NIOAsyncWriter ends 136, true 335; Sources/NIOCore/NIODecodedAsyncSequence.swift:65 NIODecodedAsyncSequence ends 67, true 82
+tokio rust {'compared': 9205, 'not matched': 1632, 'short': 117, 'late': 153, 'into next': 4}
+     rust short benches/sync_mpsc.rs:37 Default ends 12, true 37; tokio-util/src/codec/framed.rs:44 Framed ends 41, true 303; tokio/src/io/uring/read.rs:103 Cancellable ends 91, true 103; tokio/src/net/addr.rs:127 to_socket_addrs ends 116, true 130
+     rust late examples/tinyhttp.rs:261 fmt ends 274, true 273; tokio/src/io/uring/read.rs:22 uring_read_complete ends 23, true 22; tokio/src/runtime/jspi.rs:56 emscripten_clear_immediate ends 57, true 56; tokio/src/task/task_local.rs:450 fmt ends 453, true 452
+     rust into next tokio/src/net/unix/listener.rs:62 UnixListener ends 233, true 62; tokio/src/runtime/local_runtime/runtime.rs:67 LocalRuntime ends 398, true 72; tokio/src/runtime/runtime.rs:149 Runtime ends 518, true 153; tokio/src/runtime/task/error.rs:22 JoinError ends 133, true 25
+wordpress php {'compared': 11406, 'late': 24, 'not matched': 39, 'into next': 21, 'short': 2, 'files not parsed': 1}
+wordpress js {'compared': 3007, 'not matched': 990, 'short': 2, 'late': 2, 'files not parsed': 1, 'into next': 4}
+     php late wp-admin/includes/class-ftp.php:921 ftp ends 922, true 921; wp-admin/includes/deprecated.php:1275 wp_dashboard_incoming_links ends 1281, true 1275; wp-admin/includes/deprecated.php:1317 wp_dashboard_secondary_control ends 1327, true 1317; wp-includes/SimplePie/src/Misc.php:15 Misc ends 2233, true 2231
+     php into next wp-admin/includes/class-wp-upgrader.php:1295 maintenance_mode ends 1606, true 1331; wp-includes/PHPMailer/PHPMailer.php:1528 validateAddress ends 5882, true 1604; wp-includes/class-snoopy.php:673 _striptext ends 1257, true 732; wp-includes/formatting.php:446 wpautop ends 6479, true 605
+     php short wp-includes/IXR/class-IXR-request.php:9 IXR_Request ends 22, true 54; wp-includes/IXR/class-IXR-request.php:18 __construct ends 22, true 36
+     js short wp-includes/js/autosave.js:37 autosave ends 9, true 904; wp-includes/js/underscore.js:672 toPath ends 667, true 674
+     js late wp-includes/js/clipboard.js:141 _typeof ends 149, true 141; wp-includes/js/clipboard.js:216 _getPrototypeOf ends 227, true 216
+     js into next wp-includes/js/mediaelement/mediaelement-and-player.js:1059 Renderer ends 1146, true 1064; wp-includes/js/mediaelement/mediaelement-and-player.js:3636 MediaElementPlayer ends 5307, true 3701; wp-includes/js/mediaelement/mediaelement-and-player.js:5332 DefaultPlayer ends 5488, true 5345; wp-includes/js/mediaelement/mediaelement.js:1059 Renderer ends 1146, true 1064

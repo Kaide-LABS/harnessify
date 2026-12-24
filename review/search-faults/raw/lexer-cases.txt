@@ -1,0 +1,34 @@
+BAD js: regex after ) of if: hidden 1 of 1, leaked 1
+BAD js: regex after ) of if, holding a quote and /*: hidden 1 of 2, leaked 0
+BAD js: regex at start after }: hidden 1 of 1, leaked 1
+BAD js: x++ / y: hidden 1 of 1, leaked 0
+BAD js: url in string and label:// comment: hidden 0 of 1, leaked 1
+BAD js: object key colon followed by // comment: hidden 0 of 1, leaked 1
+BAD js: hashbang: hidden 0 of 1, leaked 1
+BAD js: one quote in JSX text, call on the same line: hidden 1 of 2, leaked 0
+BAD js: backtick in JSX text: hidden 1 of 2, leaked 1
+BAD js: /* in JSX text: hidden 2 of 3, leaked 0
+BAD js: // in JSX text: hidden 2 of 2, leaked 0
+BAD js: JSX multi-line attribute string: hidden 0 of 1, leaked 2
+BAD js: unclosed template, a good one after: hidden 1 of 3, leaked 1
+BAD rs: byte and c strings: hidden 0 of 1, leaked 2
+BAD rs: unclosed string, then good strings after: hidden 1 of 2, leaked 1
+BAD swift: raw string #""#: hidden 0 of 1, leaked 1
+BAD cs: raw string with 4 quotes: hidden 0 of 1, leaked 1
+BAD cs: $$ raw string: hidden 1 of 2, leaked 1
+BAD c: line continued in a // comment: hidden 0 of 1, leaked 1
+BAD c: prefix strings L u8 and wide chars: hidden 0 of 1, leaked 1
+BAD c: multi-character literal: hidden 0 of 1, leaked 1
+BAD php: ?> inside a string: hidden 2 of 2, leaked 0
+BAD php: ?> inside a block comment: hidden 1 of 1, leaked 1
+BAD php: <?xml in a string: hidden 1 of 1, leaked 1
+BAD php: ${} in a string: hidden 1 of 2, leaked 0
+BAD rb: %w %q %Q literals: hidden 0 of 1, leaked 3
+BAD rb: heredoc with method and more args: hidden 1 of 2, leaked 0
+BAD rb: bare heredoc <<SQL: hidden 0 of 1, leaked 1
+BAD rb: two heredocs on a line: hidden 0 of 1, leaked 1
+BAD rb: ?' character literal: hidden 1 of 2, leaked 1
+BAD rb: regex after a method name: hidden 0 of 2, leaked 1
+BAD rb: $' and $" globals: hidden 1 of 2, leaked 1
+BAD rb: #{} inside a regex and __END__: hidden 1 of 1, leaked 1
+33 of 116 cases wrong

@@ -1,0 +1,25 @@
+caddy js {'compared': 7, 'not matched': 1}
+caddy go {'compared': 3988, 'not matched': 575, 'short': 60, 'late': 4}
+excalidraw js {'compared': 3155, 'not matched': 976, 'short': 167, 'late': 141, 'into next': 69, 'files not parsed': 6}
+laravel php {'compared': 22425, 'short': 2196, 'into next': 48, 'late': 37, 'not matched': 19}
+laravel js {'not matched': 2, 'compared': 2, 'into next': 1, 'late': 1}
+newtonsoft cs {'compared': 7929, 'short': 1732, 'not matched': 233, 'late': 17}
+okhttp kotlin {'compared': 4253, 'short': 418, 'not matched': 103, 'into next': 157, 'late': 175, 'files not parsed': 7}
+okhttp java {'compared': 194, 'short': 57, 'into next': 3, 'late': 1}
+osa js {'compared': 994, 'not matched': 111, 'short': 16, 'into next': 19, 'late': 10}
+play java {'compared': 5952, 'short': 852, 'into next': 92, 'late': 44, 'not matched': 2}
+play kotlin {'compared': 6410, 'short': 1652, 'late': 692, 'into next': 96, 'not matched': 12}
+play js {'not matched': 168, 'compared': 2, 'short': 1}
+rails js {'compared': 1427, 'short': 97, 'not matched': 147, 'late': 16, 'into next': 1}
+rails ruby {'compared': 45692, 'short': 6267, 'not matched': 5881, 'late': 509, 'into next': 168}
+redis c {'files not parsed': 177, 'compared': 1633, 'late': 1276, 'into next': 34, 'not matched': 10, 'short': 12}
+redis py {'compared': 371, 'short': 59, 'into next': 7, 'late': 9}
+redis ruby {'compared': 18, 'short': 2}
+redis js {'compared': 1}
+swiftnio swift {'compared': 3750, 'short': 398, 'late': 182, 'files not parsed': 116, 'into next': 46, 'not matched': 9}
+swiftnio c {'files not parsed': 11, 'compared': 15, 'late': 8}
+swiftnio py {'compared': 7}
+swiftnio ruby {'compared': 11}
+tokio rust {'compared': 9205, 'short': 891, 'not matched': 1636, 'late': 169, 'into next': 282}
+wordpress php {'compared': 11841, 'not matched': 66, 'short': 750, 'late': 2, 'files not parsed': 1}
+wordpress js {'compared': 3007, 'not matched': 1175, 'short': 76, 'late': 165, 'into next': 88, 'files not parsed': 1}

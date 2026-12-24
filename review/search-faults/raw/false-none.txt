@@ -1,0 +1,24 @@
+NEW
+PHP, "?>" in a string above: calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+PHP, "?>" in a regular expression: calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+C, a line "ok && target_fn(n)": calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+C, a line "n * target_fn(n)": calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+C#, a line "? target_fn(1)": calls of target_fn: 1 found, shown | 1
+C#, a line "? target_fn(1)", no class: calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+Java, a line ": target_fn(1)": calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+Rust, two b'"': calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+Ruby, ?' and a later quote: calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+JavaScript, a regular expression after if (...): calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+JSX, a back quote in text: calls of target_fn: none found; every indexed code file that holds the name was read (2) | 1
+OLD
+PHP, "?>" in a string above: match: ok | 1
+PHP, "?>" in a regular expression: match: ok | 1
+C, a line "ok && target_fn(n)": match: ok | 1
+C, a line "n * target_fn(n)": match: ok | 1
+C#, a line "? target_fn(1)": match: ok | 1
+C#, a line "? target_fn(1)", no class: match: ok | 1
+Java, a line ": target_fn(1)": match: ok | 1
+Rust, two b'"': match: ok | 1
+Ruby, ?' and a later quote: match: ok | 1
+JavaScript, a regular expression after if (...): match: ok | 1
+JSX, a back quote in text: match: ok | 1

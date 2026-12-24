@@ -1,0 +1,15 @@
+{
+ "vscode": {
+  "runs": 1,
+  "files": 7109,
+  "chunks": 75127,
+  "lines": 2062031,
+  "wallMedianS": 9.763246835,
+  "wallMinS": 9.763246835,
+  "wallMaxS": 9.763246835,
+  "cpuMedianS": 10.162792999999999,
+  "peakRssMB": 265.76953125,
+  "dbMB": 36.032512,
+  "linesPerSec": 211203.40751888815
+ }
+}
