@@ -31,7 +31,7 @@ const COMPOUND = /[^_$]_+[^_$]|[a-z][A-Z]/;
 const NOT_A_REF = new Set("if for while switch catch return function def func fn and or not in is with elif else await typeof assert print super new do async lambda except yield raise throw".split(" "));
 
 /** Words that the index does not look up as names, even before "(". */
-export const isKeyword = (name: string): boolean => NOT_A_REF.has(name);
+export const isKeyword = (name: string): boolean => NOT_A_REF.has(name.toLowerCase());
 
 /** The names a piece of code calls or mentions: anything followed by "(", and every name of two or more parts. Its own definition does not count. */
 export function references(text: string, own: string | null = null): string[] {

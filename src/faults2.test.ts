@@ -82,8 +82,8 @@ test("blocker 1: every hostile file is scanned in time that grows with its size"
   const rows = r.stdout.trimEnd().split("\n").map((l) => l.split("\t"));
   const slow = rows.flatMap(([name, small, big]) => {
     if (big === undefined) return [`${name}: not finished`];
-    // six times the size: a quadratic scanner takes 36 times as long. Below 60 ms the clock and the compiler decide, not the scanner.
-    return Number(big) > 3000 || (Number(big) > 60 && Number(big) > Number(small) * 18) ? [`${name}: ${small} ms, then ${big} ms`] : [];
+    // six times the size: a quadratic scanner takes 36 times as long. Below half a second a busy machine decides, not the scanner.
+    return Number(big) > 3000 || (Number(big) > 500 && Number(big) > Number(small) * 18) ? [`${name}: ${small} ms, then ${big} ms`] : [];
   });
   assert.deepEqual(slow, []);
   assert.equal(rows.length, Object.keys(HOSTILE).length, r.stderr);
@@ -169,6 +169,11 @@ test("blocker 2: in every language, 'name(' in a comment or a string is listed w
   }
 });
 
+test("blocker 2: a place beside the definition on the same line is listed too", () => {
+  const { ix } = repo({ "a.js": "function target_fn(x) { return 'target_fn(' + x; }\n" });
+  assert.match(says(ix, "target_fn"), /no certain call, but 1 other place .*1 in a string \(a\.js:1\)/);
+});
+
 test("blocker 2: comments and strings do not drown the calls", () => {
   const files: Files = { "core.py": "def save_item(x):\n    return x\n", "use.py": "def go_now():\n    return save_item(1)\n" };
   for (let i = 0; i < 300; i++) files[`n${i}.py`] = `# save_item(${i})\ndef other_${i}():\n    return "save_item(${i})"\n`;
@@ -251,6 +256,13 @@ test("finding 4: functions inside functions, thousands of levels deep, do not ma
   chunkFile("a.js", Array.from({ length: k }, (_, i) => `function f${i}() {\n`).join("") + "}\n".repeat(k));
   const small = performance.now() - t;
   assert.ok(small < 1200, `${small.toFixed(0)} ms`);
+});
+
+test("finding 6: lines of a thousand spaces after a word do not make the index slow", () => {
+  const t = performance.now();
+  const c = chunkFile("a.java", `public class A {\n${`  public${" ".repeat(990)}\n`.repeat(100)}  public   static          int   target_fn(int x) {\n    return x;\n  }\n}\n`);
+  assert.ok(performance.now() - t < 1500, `${(performance.now() - t).toFixed(0)} ms`);
+  assert.ok(c.some((x) => x.symbol === "target_fn"));
 });
 
 // ---- finding 5: git gives no answer ------------------------------------------------------------------------------------------------

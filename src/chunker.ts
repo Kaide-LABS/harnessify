@@ -92,9 +92,12 @@ function windows(path: string, lines: readonly string[], startLine: number, symb
   return out;
 }
 
-/** A definition is recognised by the start of its line. The patterns can take time that grows with the square of a line, so no more than this is read. */
+/** A definition is recognised by the start of its line. The patterns can take time that grows faster than the line, most of all on spaces, so no more than this is read. */
 const MAX_LINE = 500;
-const head = (line: string): string => (line.length > MAX_LINE ? line.slice(0, MAX_LINE) : line);
+function head(line: string): string {
+  const l = line.length > MAX_LINE ? line.slice(0, MAX_LINE) : line;
+  return /\S\s{9}/.test(l) ? l.replace(/(\S)\s{2,}/g, "$1 ") : l;
+}
 
 /** The name that this line defines, if it does, by the rules of the file's language. */
 export const definedOn = (path: string, line: string): string | null => {

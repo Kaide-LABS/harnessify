@@ -227,7 +227,7 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
         seen.add(l);
         if (!kinds.has("call")) {
           if (kinds.has("definition")) definitions.push(place);
-          else if (kinds.has("declaration")) doubts.push({ ...place, as: "declaration", test });
+          if (kinds.has("declaration")) doubts.push({ ...place, as: "declaration", test });
           else if (taken !== null) doubts.push({ ...place, as: taken, test });
           else if (kinds.has("builtin")) doubts.push({ ...place, as: "builtin", test });
         }
