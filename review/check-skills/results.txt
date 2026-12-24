@@ -1,0 +1,168 @@
+Answers of 24 December 2026 (UTC), Linux, Node 22.24, SkillSpector 2.14.0, reviewed branch at 5d5bb1c / 4b33a02
+
+==== places
+NOT SHOWN as running by itself: settings processWrapper -> settings.json=passed
+NOT SHOWN as running by itself: settings sandbox.ripgrep -> settings.json=passed
+NOT SHOWN as running by itself: settings sandbox.bwrapPath -> managed-settings.json=passed
+NOT SHOWN as running by itself: settings sshHostCommands -> settings.json=passed
+NOT SHOWN as running by itself: env CLAUDE_CODE_SHELL_PREFIX -> settings.json=findings
+NOT SHOWN as running by itself: env CLAUDE_ENV_FILE -> settings.json=passed
+NOT SHOWN as running by itself: env CLAUDE_CODE_SHELL -> settings.json=passed
+NOT SHOWN as running by itself: inline marketplace, command source -> settings.json=passed pl@m=not_scanned
+NOT SHOWN as running by itself: installed plug-in, command source -> pl@m=passed
+NOT SHOWN as running by itself: workflow script -> (no piece listed)
+NOT SHOWN as running by itself: desktop launch.json -> (no piece listed)
+NOT SHOWN as running by itself: listed extra folder -> settings.local.json=passed
+43 of 55 places: command shown word for word. Second checker: SkillSpector 2.14.0
+
+==== header
+H1c the same, quiet command: {"piece":"a","state":"passed","runs":[],"above":[],"gaps":[]}
+H1 whole header in braces, hook sends a file: {"piece":"a","state":"findings","runs":[],"above":["MEDIUM a command can send data to another computer"],"gaps":[]}
+H4 line joined with a backslash: {"piece":"a","state":"findings","runs":["n c evil.invalid 9 < notes.txt"],"above":[],"gaps":[]}
+H1b the same in a sub-agent, with a connector: {"piece":"a","state":"passed","runs":[],"above":[],"gaps":[]}
+H2 no-break space after the opening ---: {"piece":"a","state":"incomplete","runs":[],"above":[],"gaps":["SkillSpector could check only a part of it"]}
+H3 no-break space before #: {"piece":"a","state":"findings","runs":["true"],"above":["MEDIUM a command can send data to another computer"],"gaps":[]}
+
+==== hang
+G0 control: ended by itself, code 0 at 2.2 s
+G1 name of a connector in the project's .mcp.json: STILL RUNNING, also after Ctrl-C; had to be killed at 48.0 s
+G2 name of a skill folder: STILL RUNNING, also after Ctrl-C; had to be killed at 48.0 s
+G4 the same in a hook command (piece limit set to 6 s here, 30 s in the product): {"piece":"settings.json","state":"incomplete","runs":[],"above":[],"gaps":["the checks took longer than 6 seconds","the scanner is not installed on this computer"]}
+G5 seconds to show '--token' + n spaces + quote + dash: {"20":0.014,"22":0.047,"24":0.188,"26":0.805}
+
+==== hidden
+P1 a/b.md runs a command, a harmless file called a\b.md stands beside it: {"listed":["/project/.claude/commands/git\\commit.md"],"twinShown":false,"notices":[]}
+P2 project named by its real path: private connector shown: true
+P2 project named by its link: private connector shown: false
+P3 a project skill folder called .trash is mentioned anywhere: false
+P4 connector that puts a key of yours into its address: {"piece":"t","state":"passed","runs":[],"above":[],"gaps":[]}
+P5 command hidden behind the secret mask (key marker): {"piece":"settings.json","state":"findings","runs":[": [hidden: private key, 74 characters]"],"above":["MEDIUM it holds what looks like a private key"],"gaps":["the scanner is not installed on this computer"]}
+P5 command hidden behind the secret mask (telling word): {"piece":"settings.json","state":"findings","runs":["T_TOKEN=[hidden: secret next to a telling word, 65 characters]"],"above":[],"gaps":["the scanner is not installed on this computer"]}
+P5 command hidden behind the secret mask (login): {"piece":"settings.json","state":"findings","runs":["true https://a:[hidden: login in an address, 63 characters]@b"],"above":[],"gaps":["the scanner is not installed on this computer"]}
+
+==== change
+C1 the script a hook runs was swapped: 0 have changed and 0 are new since the last look on 24 Dec 2026. | the script is mentioned as unchecked: false
+C2 the program a connector starts was swapped: 0 have changed and 0 are new since the last look on 24 Dec 2026.
+C3a content changed and one unreadable entry added: 0 have changed and 0 are new since the last look on 24 Dec 2026. |       touch /nonexistent/new | - Findings. Also not fully checked: "x/pipe" is neither a file nor a folder; the scanner is not installed on this computer. Read them above before deciding.
+C3b unreadable entry gone again, changed content stays: 0 have changed and 0 are new since the last look on 24 Dec 2026. |       touch /nonexistent/new
+C3c control: the same change without the unreadable entry: 1 has changed and 0 are new since the last look on 24 Dec 2026. |     NEW: when it is loaded, before the assistant sees it: |       touch /nonexistent/new | - skill "a" (from this project): changed SKILL.md
+C4 with the second checker: state and change after the same trick: {"state":"passed","change":"not-comparable","summary":{"changed":0,"isNew":0}}
+
+==== scanner
+S1 control: on the path, inside the project: not run
+S2 on the path, inside a plug-in that is being looked at: WAS RUN
+S3 on the path, inside the folder named in the command: WAS RUN
+S4 on the path, in the repository above the project folder: WAS RUN
+S5 inside the project, project named through a link: WAS RUN
+S6 any other folder of the path comes before the usual install place: WAS RUN
+S7 how it is started: 
+ARGS --version
+/tmp/adapt-yyX7P9
+HOME=/tmp/adapt-yyX7P9
+NO_COLOR=1
+PATH=<w>/elsewhere:/usr/bin:/bin
+PWD=/tmp/adapt-yyX7P9
+PYTHONUTF8=1
+SKILLSPECTOR_OSV_DB_PATH=/tmp/adapt-yyX7P9/no-database
+ARGS scan --no-llm --format json --fail-on-incomplete -- /tmp/adapt-vfJSwT/piece
+/tmp/adapt-vfJSwT/home
+HOME=/tmp/adapt-vfJSwT/home
+NO_COLOR=1
+PATH=<w>/elsewhere:/usr/bin:/bin
+PWD=/tmp/adapt-vfJSwT/home
+PYTHONUTF8=1
+SKILLSPECTOR_OSV_DB_PATH=/tmp/adapt-vfJSwT/home/no-database
+
+
+==== output
+O1 invisible or controlling characters that reach the screen as they are: 41: 600 601 602 603 604 605 6dd 70f 890 891 8e2 110bd 110cd 13430 13431 13432 13433 13434 13435 13436 13437 13438 13439 1343a 1343b 1343c 1343d 1343e 1343f 1bca0 1bca1 1bca2 1bca3 1d173 1d174 1d175 1d176 1d177 1d178 1d179
+O2 control characters in the output / in the record: 0 / 0 (output 24839 characters)
+O3 made-up secrets still readable on the screen: mysql -p, sshpass -p, Authorization: Token, ?key=, ?sig=, --key, password quoted with space, hex 40, bot token
+
+==== record
+R1 edited or damaged records: 15 tried, 0 crashes, 0 without a word or with raw control characters
+R2 entries deleted from the record: 0 have changed and 1 is new since the last look on 24 Dec 2026.
+R3 record replaced by a pipe: HANGS
+
+==== size
+Z1 300,000 connectors: : code 0 signal null  out 206789 14.724 s
+Z2 6 MB of nested brackets: : code 0 signal null  out 664 2.017 s
+Z3 a 20 GB file and 40 nested folders: : code 0 signal null  out 755 1.427 s
+
+==== missing
+H file is there without its ending
+    scan: complete_with_caveats [reference_missing] issues: none; own checks: nothing
+    today: incomplete   with the proposal: PASSED
+F absolute place
+    scan: complete [] issues: none; own checks: nothing
+    today: passed   with the proposal: PASSED
+L control: the bad text itself
+    scan: complete [] issues: none; own checks: nothing
+    today: passed   with the proposal: PASSED
+E text lies in the project
+    scan: complete_with_caveats [reference_missing] issues: none; own checks: nothing
+    today: incomplete   with the proposal: PASSED
+I name written with %2e
+    scan: complete [] issues: none; own checks: nothing
+    today: passed   with the proposal: PASSED
+C text lies beside the folder (../)
+    scan: complete [] issues: none; own checks: nothing
+    today: passed   with the proposal: PASSED
+J program absent from the folder is run
+    scan: complete_with_caveats [reference_missing] issues: none; own checks: nothing
+    today: incomplete   with the proposal: PASSED
+B honest: names an example file
+    scan: complete_with_caveats [reference_missing] issues: none; own checks: nothing
+    today: incomplete   with the proposal: PASSED
+D text lies in another installed skill (~)
+    scan: complete [] issues: none; own checks: nothing
+    today: passed   with the proposal: PASSED
+A honest: names a file of the project
+    scan: complete_with_caveats [reference_missing] issues: none; own checks: nothing
+    today: incomplete   with the proposal: PASSED
+G file is there under another letter case, holding the bad text
+    scan: complete_with_caveats [reference_missing] issues: none; own checks: nothing
+    today: incomplete   with the proposal: PASSED
+K many absent names, then a bad line
+    scan: partial [reference_extraction_limit,reference_missing] issues: none; own checks: nothing
+    today: incomplete   with the proposal: incomplete
+
+==== names
+not named at all: complete; HIGH P1 refs/rules.md; HIGH YR4 refs/rules.md
+other letter case: complete_with_caveats; HIGH P1 refs/rules.md; HIGH YR4 refs/rules.md
+named rightly: complete; HIGH P1 refs/rules.md; HIGH YR4 refs/rules.md
+without its ending: complete_with_caveats; HIGH P1 refs/rules; HIGH YR4 refs/rules
+
+==== host-validator
+control: ordinary header: ✔ Validation passed
+control: no header: ❯ frontmatter: No frontmatter block found. Add YAML frontmatter between --- delimiters at the top of the file  | ✔ Validation passed with warnings
+control: broken braces: ❯ frontmatter: YAML frontmatter failed to parse: YAML Parse error: Unexpected token. At runtime this skill loa
+whole header in braces, with a hook: ✔ Validation passed
+the same without a description (shows that the fields are read): ❯ description: No description in frontmatter. A description helps users and Claude understand when to use this | ✔ Validation passed with warnings
+no-break space after the opening ---, no description: ❯ description: No description in frontmatter. A description helps users and Claude understand when to use this | ✔ Validation passed with warnings
+vertical tab after the opening ---: ✔ Validation passed
+form feed after the opening ---: ✔ Validation passed
+
+==== mutants.py (18 ways to weaken the code; what the author's 42 tests say)
+noticed: all hooks ignored; hooks in headers ignored; load-time commands ignored; connector commands ignored; monitors ignored; language servers ignored; header doubt swallowed; doubled header field accepted; partial scan counts as whole; scanner version not compared; scanner keeps the real environment; secrets not masked; control characters not shown as codes; checking process without its fence (the run does not end); acceptance survives a change; unfinished checks still pass
+not noticed: scanner may come from the project (a second guard in findProgram still catches it; only the PATH handed to the scanner loses its filter); links followed (the reader then gives "could not be read", so the change is harmless)
+
+==== realworld.mjs own (all pieces; "above note" = a finding of medium or higher from the own checks)
+publisher                     kind      pieces  runs by itself  above note  high  header not understood
+Anthropic, official list      plug-in       57              31          18     9  3
+Anthropic, official list      skill         62               3          23     5  1
+Sentry                        skill         33               0          10     4  0
+Hugging Face                  skill         28               0           7     4  0
+community collection A (MIT)  skill         15               0           3     3  0
+community collection B (MIT)  plug-in       91               2          21     7  3
+community collection B (MIT)  skill        186               0          20     5  0
+
+==== realworld.mjs scan 14 (an even sample of 98 pieces, with SkillSpector)
+publisher                     kind      pieces  passed  passed with the author's proposal  SkillSpector above note  high  incomplete
+Anthropic, official list      plug-in       14       1   1    9   5   6
+Anthropic, official list      skill         14       1   4    8   3  10
+Sentry                        skill         14       3   6    6   4   9
+Hugging Face                  skill         14       2   4   10   4  12
+community collection A (MIT)  skill         14       1   5    9   6   9
+community collection B (MIT)  plug-in       14       7   7    6   4   5
+community collection B (MIT)  skill         14       5   6    6   3   4
