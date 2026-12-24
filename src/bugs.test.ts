@@ -137,7 +137,7 @@ test("finding 13: the rendered pack, gutters and headings included, stays within
   for (let i = 0; i < 30; i++) files[`src/m${i}.py`] = Array.from({ length: 5 }, (_, j) => `def koala_${i}_${j}():\n    a = 1\n    b = 2\n    c = 3\n    return a + b + c\n\n`).join("");
   const { ix } = repo(files);
   for (const budget of [400, 700, 1000]) {
-    const p = buildPack(ix, "koala", { budget, ratio: 0, maxRanges: 100 });
+    const p = buildPack(ix, "koala", { budget, fill: true, ratio: 0, maxRanges: 100 } as object);
     assert.ok(p.items.length > 1);
     assert.ok(p.text.length / 4 <= budget, `${p.text.length / 4} > ${budget}`);
   }
@@ -217,10 +217,4 @@ test("finding 16: an unreadable file is skipped, the rest of the update goes on"
   const r = spawnSync("setpriv", ["--reuid=65534", "--clear-groups", process.execPath, "--no-warnings", CLI, "index", "--repo", d, "--db", db], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).files, 1);
-});
-
-test("finding 14: the grep channel survives color.ui=always and finds paths with letters outside ASCII", () => {
-  const { d, ix } = repo({ "café.py": "def penguin_fn():\n    return 1\n" }, true);
-  execFileSync("git", ["config", "color.ui", "always"], { cwd: d });
-  assert.equal(searchIndex(ix, "penguin", { grep: true }).hits[0]?.ranks.grep, 1);
 });

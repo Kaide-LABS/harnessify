@@ -10,10 +10,13 @@ import type { Hit, SearchOptions, SearchResult } from "./search.ts";
 export interface PackOptions extends SearchOptions {
   /** Token budget (estimated as characters / 4). Default 8000. */
   readonly budget?: number;
-  /** Hits below this share of the best fused score are not added. */
-  readonly ratio?: number;
-  /** Most ranges in a pack. */
+  /** Most ranges in a pack. No limit by default. */
   readonly maxRanges?: number;
+  /**
+   * When to stop. A hit is added while its share of the best score is above (tokens already used / patience): the more a pack holds, the better a hit must be.
+   * So a pack never grows much beyond `patience` tokens, and stops far earlier when the scores fall off. Higher gives more recall and less precision.
+   */
+  readonly patience?: number;
   /** Keep adding ranges in rank order until the budget is full, whatever their score. Default false: a budget is a ceiling, not a target. */
   readonly fill?: boolean;
   /** Pack this search result instead of searching again. */
@@ -22,11 +25,15 @@ export interface PackOptions extends SearchOptions {
   readonly save?: boolean;
 }
 
-export const PACK_DEFAULTS = { budget: 8000, ratio: 0.2, maxRanges: 10 };
+export const PACK_DEFAULTS = { budget: 8000, patience: 4000 };
 
-/** Thresholds of the "no strong match" flag. */
-/** Chosen by looking at the dev set (27 positives, 24 negatives) only; see docs/results. */
-export const WEAK = { missingShare: 0.2, topCover: 0.15 };
+/**
+ * When a pack says NO STRONG MATCH. Two different grounds, told apart in the text:
+ *   missing    words that make up this share (idf-weighted) of the question occur nowhere: good evidence that the thing is not here
+ *   scattered  no single place holds half of the question. That is all it says. It fires for most absent features whose words all occur somewhere, and also
+ *              for many real answers that are spread out or worded differently (see docs/results/PHASE1A_QUALITY.md for both rates).
+ */
+export const WEAK = { missing: 0.2, scattered: 0.5 };
 
 export interface Evidence {
   id: string;
@@ -73,18 +80,21 @@ interface Range {
   score: number;
 }
 
+const pct = (x: number): string => `${Math.round(x * 100)}%`;
+
 export function isWeak(s: SearchResult): { weak: boolean; reason: string } {
   if (s.hits.length === 0) return { weak: true, reason: "nothing in the index matched any query term" };
-  if (s.exactIdentifier) return { weak: false, reason: "" };
-  if (s.missingShare >= WEAK.missingShare) return { weak: true, reason: `${Math.round(s.missingShare * 100)}% (idf-weighted) of the query terms occur nowhere in the indexed code: ${s.notFound.join(", ")}` };
-  if (s.topCover < WEAK.topCover) return { weak: true, reason: `the best hits contain only ${Math.round(s.topCover * 100)}% (idf-weighted) of the query terms` };
+  if (s.direct > 0) return { weak: false, reason: "" };
+  if (s.unknownNames.length > 0) return { weak: true, reason: `this name occurs nowhere in the indexed code: ${s.unknownNames.join(", ")}` };
+  if (s.uncalled.length > 0) return { weak: true, reason: `no call of ${s.uncalled.join(", ")} was found in the indexed code` };
+  if (s.missingShare >= WEAK.missing) return { weak: true, reason: `${pct(s.missingShare)} (idf-weighted) of the query terms occur nowhere in the indexed code: ${s.notFound.join(", ")}` };
+  if (s.topCover < WEAK.scattered) return { weak: true, reason: `no single place holds more than ${pct(s.topCover)} (idf-weighted) of the question: the answer may be spread out, or not exist here` };
   return { weak: false, reason: "" };
 }
 
 export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): Pack {
   const budget = opts.budget ?? PACK_DEFAULTS.budget;
-  const ratio = opts.ratio ?? PACK_DEFAULTS.ratio;
-  const maxRanges = opts.maxRanges ?? PACK_DEFAULTS.maxRanges;
+  const maxRanges = opts.maxRanges ?? Infinity;
   const s = opts.search ?? searchIndex(ix, query, opts);
   const { weak, reason } = isWeak(s);
   const load = (path: string): { lines: string[]; sha: string } | null => s.files.get(path);
@@ -92,12 +102,16 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
   // choose ranges by score, within the budget
   const top = s.hits[0]?.score ?? 0;
   let seen = 0;
+  let shown = 0;
+  const patience = opts.patience ?? PACK_DEFAULTS.patience;
   const chosen: Range[] = [];
   const head = { query, budget, notFound: s.notFound.slice(), weak, weakReason: reason, packId: null, search: s };
   let used = estimateTokens(renderPack({ ...head, usedTokens: budget, items: [] })) + 2;
   for (const h of s.hits) {
-    if (opts.fill !== true && s.direct > 0 && ++seen > s.direct) break; // the call sites, or the definition, are the answer
-    if (opts.fill !== true && s.direct === 0 && (chosen.length >= maxRanges || h.score < top * ratio)) break;
+    if (chosen.length >= maxRanges) break;
+    if (opts.fill !== true) {
+      if (s.direct > 0 ? seen++ >= s.direct : h.score / top < shown / patience) break; // call sites and definitions are the whole answer
+    }
     const f = load(h.path);
     if (f === null) continue;
     const start = Math.min(h.start, f.lines.length);
@@ -113,6 +127,7 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
       if (end - start < 4) continue;
     }
     used += cost;
+    shown += cost;
     chosen.push({ path: h.path, start, end, score: h.score });
   }
   // merge overlapping or touching ranges of one file, then fix the order: path, then line

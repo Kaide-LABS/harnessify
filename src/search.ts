@@ -11,7 +11,7 @@ import { isCodeFile } from "./chunker.ts";
 import { DF_CAP } from "./index.ts";
 import type { HfyIndex } from "./index.ts";
 import { queryTerms } from "./query-terms.ts";
-import { isAscii, nameKey, references, tokenize } from "./tokenize.ts";
+import { nameKey, references, tokenize } from "./tokenize.ts";
 import { stem } from "./stem.ts";
 import { sha256, splitLines } from "./hash.ts";
 import { decode } from "./safe-read.ts";
@@ -34,7 +34,7 @@ export interface Weights {
   readonly prose: number;
   readonly preamble: number;
 }
-export const DEFAULT_WEIGHTS: Weights = { k1: 1.5, b: 0.75, sym: 3, path: 1, define: 2, mention: 1, callee: 0.25, spread: 16, test: 0.35, prose: 0.3, preamble: 0.25 };
+export const DEFAULT_WEIGHTS: Weights = { k1: 2, b: 0.75, sym: 3, path: 1, define: 2, mention: 1, callee: 0.25, spread: 16, test: 0.35, prose: 0.3, preamble: 0.25 };
 
 export interface SearchOptions {
   /** Hits in the list. */
@@ -68,10 +68,13 @@ export interface SearchResult {
   readonly notFound: readonly string[];
   /** Idf-weighted share of the query terms that occur nowhere in the index (0..1). */
   readonly missingShare: number;
-  /** Best idf-weighted share of the query terms held by one of the top hits. */
+  /** Best idf-weighted share of the query terms held by one of the top 5 hits. */
   readonly topCover: number;
-  /** A name in the question is defined, called or mentioned in the indexed code. */
-  readonly exactIdentifier: boolean;
+
+  /** Names written in the question (camelCase, snake_case, or with "()") that occur nowhere in the indexed code. */
+  readonly unknownNames: readonly string[];
+  /** The question asks who calls these names, and nothing does (outside tests, unless it asks for tests). */
+  readonly uncalled: readonly string[];
   readonly terms: readonly string[];
   readonly files: LiveFiles;
   readonly ms: number;
@@ -193,7 +196,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   const skipTest = (path: string): boolean => !askTests && isTestFile(path);
 
   // the question's words
-  const tokens = [...new Set([...qt.words.flatMap((x) => (isAscii(x) ? [stem(x)] : tokenize(x))), ...tokenize(qt.identifiers.join(" "))])];
+  const tokens = [...new Set([...qt.words.flatMap((x) => tokenize(x)), ...tokenize(qt.identifiers.join(" "))])];
   const all: Term[] = tokens.slice(0, 64).map((term) => {
     const d = ix.dfOf(quote(term));
     return { term, df: d.seen, idf: idfOf(N, d.estimate) };
@@ -213,9 +216,12 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     return d.seen === 0 && defs.length === 0 ? null : { key, idf: idfOf(N, d.estimate), defs, parts: tokenize(text) };
   };
   const names = new Map<string, Name>();
+  const unknownNames: string[] = [];
+  let uncalled: string[] = [];
   for (const i of [...qt.identifiers, ...[...query.matchAll(/([\p{L}_$][\p{L}\p{N}_$]*)\(\)/gu)].map((m) => m[1] as string)]) {
     const n = nameOf(i);
     if (n !== null) names.set(n.key, n);
+    else if (/^\w+$/.test(i) && (/[^_]_[^_]|[a-z][A-Z]/.test(i) || query.includes(`${i}()`))) unknownNames.push(i);
   }
 
   // stage 1: candidates
@@ -291,6 +297,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
       const word = own.length > 0 ? [] : qt.words.map((x) => nameOf(x)).filter((n): n is Name => n !== null && n.defs.length > 0 && n.defs.length <= 2 && n.idf > 0).sort((a, b) => b.idf - a.idf || (a.key < b.key ? -1 : 1)).slice(0, 1);
       direct = [...own, ...word].flatMap((n) => callSites(ix, files, n, skipTest, new Map(ranked.map((h) => [h.chunkId, h]))));
       if (direct.length > 0) intent = "callers";
+      else uncalled = own.map((n) => n.key);
     } else if (own.length > 0) {
       const inNames = new Set(own.flatMap((n) => n.parts));
       const beside = new Set(qt.inOrder.map((x) => stem(x)).filter((t) => !inNames.has(t)));
@@ -306,9 +313,9 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   return {
     intent, hits, notFound, files,
     direct: Math.min(direct.length, hits.length),
-    exactIdentifier: names.size > 0,
+    unknownNames, uncalled,
     missingShare: missing / total,
-    topCover: Math.max(0, ...hits.slice(0, 5).map((h) => h.cover)),
+    topCover: Math.max(0, ...hits.filter((h) => isCodeFile(h.path) || specQ).slice(0, 5).map((h) => h.cover)),
     terms: use.map((t) => t.term),
     ms: performance.now() - t0,
   };

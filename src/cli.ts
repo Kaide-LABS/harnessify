@@ -4,14 +4,14 @@ import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
 
-const SWITCHES = new Set(["json", "no-grep", "no-update"]);
+const SWITCHES = new Set(["json", "no-grep", "no-update"]); // --no-grep is accepted and ignored: there is no grep channel any more;
 const VALUES = new Set(["repo", "db", "budget", "pack"]);
 const flags = new Map<string, string>();
 const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-grep] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats');
   process.exit(2);
 }
 

@@ -34,7 +34,7 @@ while (queries.length < 100) {
 interface Ptr { pack: number; id: string; path: string; start: number; end: number; oldRaw: string[]; oldFileSha: string; rangeSha: string }
 const ptrs: Ptr[] = [];
 for (const q of queries) {
-  const p = buildPack(ix, q, { budget: 4000, grep: false });
+  const p = buildPack(ix, q, { budget: 4000 });
   for (const it of p.items) {
     const raw = splitLines(readFileSync(`${dir}/${it.path}`, "utf8")).slice(it.start - 1, it.end);
     ptrs.push({ pack: p.packId!, id: it.id, path: it.path, start: it.start, end: it.end, oldRaw: raw, oldFileSha: it.fileSha, rangeSha: it.rangeSha });

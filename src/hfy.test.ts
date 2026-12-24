@@ -26,7 +26,7 @@ function fixture(): { dir: string; ix: HfyIndex } {
 }
 
 test("tokenizer splits identifiers into stemmed sub-words", () => {
-  assert.deepEqual(tokenize("computeInvoiceTotals parse_args"), ["compute", "invoice", "total", "parse", "arg"]);
+  assert.deepEqual(tokenize("computeInvoiceTotals parse_args"), ["comput", "invoic", "total", "pars", "arg"]);
 });
 
 test("chunker attaches the doc comment above a symbol to its chunk", () => {
@@ -40,7 +40,7 @@ test("index: symbol lookup and BM25 find the right chunk, top-k is bounded", () 
   const r = searchIndex(ix, "computeInvoiceTotal", { k: 5 });
   assert.equal(r.hits[0]?.path, "src/billing.ts");
   assert.equal(r.hits[0]?.symbol, "computeInvoiceTotal");
-  assert.ok(r.exactIdentifier);
+  assert.equal(r.intent, "name");
   assert.ok(r.hits.length <= 5);
   const p = searchIndex(ix, "how are failed uploads retried", { k: 5 });
   assert.equal(p.hits[0]?.path, "src/notes.md");
