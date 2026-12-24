@@ -1,0 +1,239 @@
+=== 1. CHECK OF THE FIGURES ===
+
+1a. Which price makes cost = cache write + cache read + output?
+   free fit over the 8 rows: write 7.99, read 0.201, output 20.05 dollars per million
+   (8 rows, 3 unknowns, costs rounded to 3 places: the fit is loose, it is here only to pick between the two list prices)
+   task  reported   at 5-min write $5   at 1-hour write $8
+   t1    0.871      0.648 ( -25.6%)    0.871 (  0.0%)
+   t2    0.658      0.505 ( -23.2%)    0.658 ( -0.0%)
+   t3    0.783      0.579 ( -26.0%)    0.783 (  0.0%)
+   t4    0.845      0.629 ( -25.6%)    0.845 ( -0.0%)
+   t5    0.845      0.676 ( -20.0%)    0.844 ( -0.1%)
+   t6    0.627      0.479 ( -23.5%)    0.627 ( -0.1%)
+   t7    0.403      0.282 ( -30.1%)    0.403 (  0.1%)
+   t8    0.507      0.384 ( -24.2%)    0.507 ( -0.1%)
+   total 5.539      4.183                  5.537
+   => the costs were priced with the 1-HOUR cache write ($8), not the 5-minute one ($5) that the earlier plan used.
+   => no room is left for uncached input: it was under 137 tokens per session.
+
+1b. Where the money went, by billing line (at $8 / $0.20 / $20):
+   cache writes 65.2%   cache reads 15.5%   output 19.3%
+
+1c. Simple sums:
+   total cost 5.539 (stated 5.54)   median retrieval share 55.3% (stated 55.3)
+   shares add to: t1 0.999  t2 1.000  t3 0.998  t4 1.000  t5 0.999  t6 0.998  t7 0.998  t8 0.999
+   (there is no class for the user prompt; it is small and must sit inside one of the four)
+
+1d. Generation share against the floor that billed output sets (output tokens x $20 / cost):
+   task  reported generation   floor from billed output   short by
+   t1      9.3%                16.5%                      7.2 points
+   t2     17.1%                24.4%                      7.3 points
+   t3      6.3%                16.6%                     10.3 points
+   t4     11.1%                18.3%                      7.2 points
+   t5     28.0%                26.4%                      0.0 points
+   t6     17.9%                19.4%                      1.5 points
+   t7      7.3%                10.7%                      3.4 points
+   t8     17.5%                18.2%                      0.7 points
+   median floor 18.3%, median reported 14.1%.
+   => in 7 of 8 sessions the generation share is BELOW what the output tokens alone cost. The split under-counts output
+      (thinking is billed but is mostly not in the transcript text), so fixed and retrieval are over-stated.
+
+1e. Cold-start bound: if request 1 read nothing from cache, cache reads cannot exceed (requests - 1) x cache writes.
+   task  cache read   (n-1) x write   ratio
+   t1     657602       818631       0.80
+   t2     454062       457443       0.99  <-- only if nearly all was written at request 1
+   t3     548185       611181       0.90
+   t4     572442       719070       0.80
+   t5     861826       897376       0.96  <-- only if nearly all was written at request 1
+   t6     562859       539407       1.04  <-- impossible for a cold start
+   t7     179034       162128       1.10  <-- impossible for a cold start
+   t8     442412       407490       1.09  <-- impossible for a cold start
+   => 3 sessions break the bound and 3 more only just keep it. Either request 1 read part of the fixed prompt from a
+      warm cache left by an earlier job in the same folder, or some requests are missing from the "requests" column.
+
+1f. Fixed tokens implied by the fixed share, if all of it had been written cold at request 1:
+   task  fixed $   implied tokens   (stated range 23,600 to 32,400)
+   t1    0.290      28436
+   t2    0.183      18666
+   t3    0.186      18936
+   t4    0.201      20111
+   t5    0.248      22106
+   t6    0.196      19179
+   t7    0.134      15204
+   t8    0.190      18962
+   => median 19070 tokens: 6 of 8 are under the stated range. Consistent with 1e: a warm start of part of the prefix,
+      or the even scaling moved cost from fixed to the other classes. A cold start would have cost more than was billed.
+
+1g. Retrieval share under corrections (median, and range over the 8):
+   as reported                                          median  55.3%   range 27 to 70   inv 61  chg 45
+   S1 generation raised to the billed floor             median  50.7%   range 27 to 62   inv 56  chg 44
+   S2 = S1 + output re-entering as input (GUESS 60%)    median  47.6%   range 25 to 59   inv 53  chg 41
+   S2, retrieval text scaled 0.75 x the rest (GUESS)    median  42.2%   range 21 to 54   inv 48  chg 36
+   S2, retrieval text scaled 1.33 x the rest (GUESS)    median  52.6%   range 30 to 63   inv 58  chg 46
+   S1, retrieval text scaled 1.33 x the rest (GUESS)    median  55.9%   range 32 to 66   inv 61  chg 50
+   How far could uneven scaling move it? The scale was 1.9 to 3.6, so one class could in principle be off by 1.9x against
+   another. At 1.9x either way the reported 55.3 would become 42 or 67. That is the outer limit, not a likely value.
+
+=== 2. COST MODEL ===
+
+2a. Calibration: the model at 11 requests against the eight sessions.
+   profile         cost $    fixed  retrieval  generation  other   write tok  read tok  output tok   tokens per reading request
+   model inv        0.877    24%    53%       21%        1%      76889    574847     7359       5730
+   actual inv median 0.814    22%    53%       22%                69908    560314     7475   (shares as corrected in S2)
+   model chg        0.628    34%    41%       22%        3%      53734    459069     5335       5224
+   actual chg median 0.567    30%    41%       24%                44893    502636     5349   (shares as corrected in S2)
+
+2b. What single events cost in such a session (1-hour write price):
+   one more request at 60000 tokens of context, 300 tokens out:        $0.0180
+   1,000 tokens read once (write) + re-read on 6 later requests:      $0.0092
+   1,000 tokens read once + re-read on 50 later requests:             $0.0180
+   a pack of 1900 tokens + 6 re-reads:                              $0.0175
+   the fixed prompt, 28,000 tokens written cold:                      $0.2240   (warm: $0.0056)
+   => in short sessions a token of reading costs almost only its first write. Re-reading matters after about 40 requests.
+
+2c. Saving on total session cost, percent. Mixed work = half investigation, half change, as in the eight.
+    "central" = every guess at its middle value. "likely range" = 10th to 90th percentile over all 729 combinations
+    of low / middle / high for the six uncertain inputs. "all" = the worst and best combination.
+    Long sessions: context compacts at 170,000 tokens (GUESS); the share of requests that read stays as in the eight.
+
+   search          requests   central   likely range     all combinations     requests saved (central)
+   today              11        6.8     -3.8 to  19.1     -10.1 to  29.2        -0.7
+   today              30       10.4     -4.4 to  23.3     -12.7 to  35.3         1.0
+   today              60        6.8     -5.2 to  20.5     -13.9 to  32.7         0.2
+   today             100        6.8     -4.5 to  20.6     -13.6 to  33.1        -0.2
+   marks              11       13.2     -1.7 to  26.7     -11.9 to  38.3         9.2
+   marks              30       18.7     -1.9 to  34.4     -14.6 to  46.2        10.7
+   marks              60       13.9     -2.8 to  32.7     -13.9 to  44.0         9.8
+   marks             100       15.9     -2.0 to  31.7     -14.5 to  42.6        10.0
+   perfect            11       36.9     19.8 to  45.2      14.1 to  52.3        42.9
+   perfect            30       47.4     26.9 to  55.5      19.4 to  62.6        43.7
+   perfect            60       47.7     25.6 to  57.8      19.2 to  64.0        44.2
+   perfect           100       44.3     25.0 to  56.1      19.1 to  62.2        43.3
+
+2d. By kind of work, central values:
+   search          requests   investigation   change
+   today              11          7.9           5.6
+   today              30         13.4           7.4
+   today              60         10.0           3.5
+   today             100          7.0           6.6
+   marks              11         15.3          11.2
+   marks              30         22.6          14.8
+   marks              60         19.2           8.6
+   marks             100         17.2          14.7
+   perfect            11         41.5          32.3
+   perfect            30         53.1          41.8
+   perfect            60         51.0          44.3
+   perfect           100         50.2          38.5
+
+2e. Long sessions under other shapes (central values, mixed work):
+   shape                                               search    30      60     100
+   as 2c: compaction at 170k, reading rate constant    today     10.4    6.8    6.8
+   as 2c: compaction at 170k, reading rate constant    marks     18.7   13.9   15.9
+   as 2c: compaction at 170k, reading rate constant    perfect   47.4   47.7   44.3
+   no compaction (1M window), reading rate constant    today      8.5    9.5   10.2
+   no compaction (1M window), reading rate constant    marks     17.0   19.5   21.4
+   no compaction (1M window), reading rate constant    perfect   46.4   52.4   56.8
+   compaction at 170k, reading halves after request 12 today      6.5    5.6    3.7
+   compaction at 170k, reading halves after request 12 marks     12.6   11.0    7.5
+   compaction at 170k, reading halves after request 12 perfect   34.6   32.0   27.5
+   no compaction, reading halves after request 12      today      6.5    6.7    7.0
+   no compaction, reading halves after request 12      marks     12.6   13.1   13.9
+   no compaction, reading halves after request 12      perfect   34.6   35.5   37.5
+   5-minute cache write ($5), otherwise as 2c          today      9.8    5.3    5.3
+   5-minute cache write ($5), otherwise as 2c          marks     18.4   12.4   14.7
+   5-minute cache write ($5), otherwise as 2c          perfect   47.5   46.7   42.6
+   cold start of the fixed prompt, otherwise as 2c     today     10.0    6.6    6.7
+   cold start of the fixed prompt, otherwise as 2c     marks     18.1   13.7   15.8
+   cold start of the fixed prompt, otherwise as 2c     perfect   45.9   46.9   43.9
+
+   baseline cost and shares of the long sessions (mixed work, as 2c):
+     11 requests: cost $0.75   fixed 29%  retrieval 47%  generation 21%  other 2%
+     30 requests: cost $2.08   fixed 16%  retrieval 58%  generation 23%  other 3%
+     60 requests: cost $4.18   fixed 12%  retrieval 62%  generation 23%  other 3%
+    100 requests: cost $6.94   fixed 11%  retrieval 63%  generation 23%  other 3%
+
+2f. Which assumption moves the result most? One input at a time from low to high, the rest at middle. Points of saving.
+   input                                   today (11 req)      marks (11 req)      marks (60 req)      perfect (11 req)
+   true reading share (-8 / +6 points)                    4.1 to   8.7      9.2 to  16.2     12.5 to  15.5     33.2 to  39.7
+   coverage c (how much it finds)                         0.7 to  14.2      9.5 to  18.0     10.4 to  21.9     36.9 to  36.9
+   displacement d (does the agent skip its own reading)  -0.9 to  13.0      1.0 to  23.2      0.2 to  28.5     25.0 to  42.8
+   pack size / needed share                               6.8 to   6.8     11.5 to  14.7     12.6 to  15.1     30.2 to  41.4
+   requests per question in the baseline                  4.0 to   9.4      9.7 to  16.8     10.1 to  20.5     35.7 to  38.1
+   tool description tokens (1,500 / 300 / 0)              5.5 to   7.1     12.0 to  13.6     13.8 to  14.0     35.8 to  37.2
+   order by swing at marks, 11 requests: d 22.2, c 8.5, kb 7.1, share 7.0, pack 3.2, tool 1.5
+
+2g. Break-even: the value of c x d below which the search costs more than it saves (mixed work, middle values otherwise):
+   today    11 requests: c x d must exceed 0.13   (this case at its middle values: 0.24)
+   marks    11 requests: c x d must exceed 0.18   (this case at its middle values: 0.39)
+   marks    60 requests: c x d must exceed 0.19   (this case at its middle values: 0.39)
+
+=== 3. CEILING FOR ANY READING AID ===
+
+3a. Absolute bound: all reading tokens AND all reading requests vanish (impossible; the agent must see the code):
+   reading share low  : 11 req 53.5%   30 req 66.6%   60 req 72.4%   100 req 73.0%
+   reading share mid  : 11 req 59.5%   30 req 72.4%   60 req 76.3%   100 req 77.0%
+   reading share high : 11 req 64.1%   30 req 75.6%   60 req 78.7%   100 req 79.4%
+3b. Practical bound: a perfect search, fully trusted, one call per question, hands over only the needed lines:
+   needed lines = 20% of what the agent reads itself: 11 req 47.2%   30 req 59.0%   60 req 61.2%   100 req 59.4%
+   needed lines = 30% of what the agent reads itself: 11 req 42.8%   30 req 54.1%   60 req 55.6%   100 req 53.2%
+   needed lines = 45% of what the agent reads itself: 11 req 36.1%   30 req 46.8%   60 req 45.9%   100 req 44.9%
+3c. The original goal is cost at most 60% of baseline, a saving of 40%. Combinations in the "perfect" grid that reach it:
+     11 requests: mixed 192 of 729   investigation only 333 of 729   change only 81 of 729
+     30 requests: mixed 441 of 729   investigation only 540 of 729   change only 336 of 729
+     60 requests: mixed 429 of 729   investigation only 495 of 729   change only 405 of 729
+    100 requests: mixed 414 of 729   investigation only 495 of 729   change only 333 of 729
+    and in the "marks" grid:
+     11 requests: mixed 0 of 729   investigation only 8 of 729;  reaching a 20% saving: mixed 187, investigation 243;  reaching 10%: mixed 404, investigation 434
+     60 requests: mixed 21 of 729   investigation only 35 of 729;  reaching a 20% saving: mixed 255, investigation 292;  reaching 10%: mixed 429, investigation 460
+
+3d. Time. Requests saved, as a share of all requests (a request is one wait for the model):
+   today    investigation -11 to 7%, central -1%;   change -6 to 5%, central -0%
+   marks    investigation -5 to 25%, central 11%;   change -3 to 15%, central 7%
+   perfect  investigation 37 to 62%, central 53%;   change 22 to 38%, central 33%
+
+=== 4. WRITING LESS ===
+
+4a. Output (thinking included) as a share of cost, from billed tokens:
+   investigations: 17, 24, 17, 18  median 17.5%     changes: 26, 19, 11, 18  median 18.8%     all: median 18.3%
+   with its re-entry into the context (S2): median 23.2%
+4b. Code as a share of output tokens is NOT measured. GUESS: 0 to 5% on investigations, 15 to 40% on changes
+    (the rest is thinking, prose, and tool calls that are not code).
+    A code token costs $20 as output, then $8 to enter the context, then $0.20 per later request: x1.4 + 0.01 per later request.
+   case                              code share of cost      saved by halving the code
+   investigation, 11 requests         0.0 to  1.3%            0.0 to  0.6%
+   change, 11 requests                4.1 to 10.9%            2.0 to  5.5%
+   change, 60 requests                4.8 to 12.8%            2.4 to  6.4%
+   the eight as a mix                 2.0 to  6.0%            1.0 to  3.0%
+4c. Later reading. A line that was never written is never read again. 1,000 tokens of code not written save
+    $0.020 once at writing, and $0.0092 each time a later session would have read them in full.
+    So after about 2 full later reads the reading side is the larger half. But a limit on one change does not halve the
+    code base: it only slows its growth. 100 changes of 150 lines, halved, leave 7,500 lines unwritten. Whether that is
+    a large or a small part of what later sessions read depends on the size of the repository, which is not measured here.
+
+=== 5. THE FIXED PART ===
+
+5a. The 1-hour cache write. The same eight sessions priced with the 5-minute write ($5):
+   total $5.537 -> $4.183: 24.5% less. Per session: 26, 23, 26, 26, 20, 23, 30, 24%.
+   Holds only if no pause inside a session is longer than 5 minutes. One expiry at 60,000 tokens of context costs
+   $0.288 to rebuild; the 1-hour price costs $3 per million more on every write (about $0.160 per session here).
+5b. Cold against warm start of the fixed prompt (28,000 tokens):
+   cold $0.224, warm $0.0056. As a share of the median session ($0.721): 30%.
+   The eight sessions already look partly warm (1e, 1f), so less than this is left to gain; how much is not known.
+5c. A shorter tool list. Each 1,000 tokens of fixed prompt:
+    11 requests: $0.0100 cold, $0.0022 warm
+    30 requests: $0.0138 cold, $0.0060 warm
+   100 requests: $0.0278 cold, $0.0200 warm
+   Cutting 8,000 tokens (GUESS at what could go) from a cold 11-request session: $0.080 = 11% of the median session.
+   The other way round: a helper that ADDS 1,500 tokens of tool descriptions costs $0.015 = 2.1% of the median session.
+5d. Fewer requests. One request less at 60,000 tokens of context saves $0.018 = 2.5% of the median session.
+5e. Many short sessions against one long one, same work (8 x 11 requests against 1 x 88, mixed, model of section 2):
+   8 short, each cold: $6.55    8 short, fixed prompt warm: $4.80    1 long with compaction: $6.20    1 long, no compaction: $7.83
+   => short fresh sessions are the cheaper shape, as long as the fixed prompt starts warm. Long sessions pay for re-reading.
+
+=== 6. THE EARLIER ESTIMATE, SIDE BY SIDE ===
+
+   earlier plan: saving = reading share (10 to 25%) x 0.7 x share of searches where the pack is enough (60 to 80%) = 4 to 14%
+   same formula with the measured share (S2 range 33 to 59%): 14 to 33%
+   this model, search at its marks, sessions like the eight: central 13.2%, likely -1.7 to 26.7%
+   this model, search as today:                              central 6.8%, likely -3.8 to 19.1%
+   this model, perfect search:                               central 36.9%, likely 19.8 to 45.2%
