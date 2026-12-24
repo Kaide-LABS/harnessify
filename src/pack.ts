@@ -66,7 +66,7 @@ export interface Pack {
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
 /** What a range costs in the rendered pack: its heading, fences and line-number gutters included. */
 function rangeCost(path: string, start: number, lines: readonly string[]): number {
-  let chars = path.length + 68; // blank line, "## E12345678 path:s-e file=<12> range=<16>", two fences
+  let chars = path.length + `${start}-${start + lines.length - 1}`.length + 66; // blank line, "## E12345678 path:s-e file=<12> range=<16>", two fences
   for (let i = 0; i < lines.length; i++) chars += (lines[i] as string).length + String(start + i).length + 3;
   return chars / 4;
 }

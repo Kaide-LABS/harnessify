@@ -33,8 +33,10 @@ export interface Weights {
   readonly test: number;
   readonly prose: number;
   readonly preamble: number;
+  /** Chunks taken from the inverted index to be read and scored. */
+  readonly pool: number;
 }
-export const DEFAULT_WEIGHTS: Weights = { k1: 2, b: 0.75, sym: 3, path: 1, define: 2, mention: 1, callee: 0.25, spread: 16, test: 0.35, prose: 0.3, preamble: 0.25 };
+export const DEFAULT_WEIGHTS: Weights = { k1: 2, b: 0.75, sym: 3, path: 1, define: 2, mention: 1, callee: 0.25, spread: 16, test: 0.35, prose: 0.3, preamble: 0.25, pool: 80 };
 
 export interface SearchOptions {
   /** Hits in the list. */
@@ -176,7 +178,7 @@ const byPlace = (a: Place, b: Place): number => (a.path < b.path ? -1 : a.path >
 
 interface Term { term: string; idf: number; df: number }
 interface Name { key: string; idf: number; defs: number[]; parts: string[] }
-interface Cand { id: number; path: string; start: number; end: number; symbol: string | null; score: number; cover: number; refs: Set<string> }
+interface Cand { id: number; path: string; start: number; end: number; symbol: string | null; score: number; cover: number; text: string }
 
 /** Lines shown on each side of a call. */
 const CALL_CONTEXT = 6;
@@ -231,8 +233,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   const use = walk.length > 0 || names.size > 0 ? walk : present.slice(0, 2);
   if (use.length > 0) {
     const m = use.map((t) => quote(t.term)).join(" OR ");
-    for (const r of topChunks(ix, `{body sym path} : (${m})`, [1, w.sym, w.path, 0], 150)) ids.add(r.id);
-    for (const r of topChunks(ix, `sym : (${m})`, [0, 1, 0, 0], 40)) ids.add(r.id);
+    for (const r of topChunks(ix, `{body sym path} : (${m})`, [1, w.sym, w.path, 0], w.pool)) ids.add(r.id);
   }
   for (const n of names.values()) {
     for (const id of n.defs) ids.add(id);
@@ -260,10 +261,10 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
     for (const [t, n] of tf) score += ((idfBy.get(t) as number) * n * (w.k1 + 1)) / (n + norm);
     const code = isCodeFile(c.path);
     score *= (skipTest(c.path) ? w.test : 1) * (!code && !specQ ? w.prose : 1) * (code && c.kind === "preamble" ? w.preamble : 1);
-    const refs = new Set(references(text, c.symbol));
+    const refs = names.size === 0 ? null : new Set(references(text, c.symbol));
     const key = c.symbol === null ? "" : nameKey(c.symbol);
-    for (const n of names.values()) score += n.idf * (n.key === key ? w.define : refs.has(n.key) ? w.mention : 0) * (skipTest(c.path) ? w.test : 1) * (c.kind === "preamble" ? w.preamble : 1);
-    const cand: Cand = { id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score, cover, refs };
+    for (const n of names.values()) score += n.idf * (n.key === key ? w.define : refs?.has(n.key) === true ? w.mention : 0) * (skipTest(c.path) ? w.test : 1) * (c.kind === "preamble" ? w.preamble : 1);
+    const cand: Cand = { id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score, cover, text };
     cands.set(id, cand);
     return cand;
   };
@@ -274,7 +275,7 @@ export function searchIndex(ix: HfyIndex, query: string, opts: SearchOptions = {
   if (w.callee > 0) {
     const gain = new Map<number, number>();
     for (const c of [...cands.values()].sort(order).slice(0, w.spread)) {
-      for (const r of [...c.refs].slice(0, 60)) {
+      for (const r of [...new Set(references(c.text, c.symbol))].slice(0, 60)) {
         const defs = definitions(r, 6);
         if (defs.length === 0 || defs.length > 5) continue; // a name with many meanings says little
         for (const d of defs) if (d !== c.id) gain.set(d, Math.max(gain.get(d) ?? 0, (w.callee * c.score) / defs.length));
