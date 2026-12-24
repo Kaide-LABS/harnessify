@@ -10,7 +10,7 @@ const a = args(process.argv);
 const files = a.many("questions");
 if (files.some((f) => /heldout|hidden/.test(f))) throw new Error("tuning on a held-out set is not allowed");
 const roots = rootsFrom(a.many("root"));
-const { qs } = loadQuestions([...files, ...a.many("negatives")], roots);
+const { qs } = loadQuestions(files, roots);
 /** hms and mizan are two commits of one repo: they are left out together. */
 export const groupOf = (repo: string): string => (repo === "hms" ? "mizan" : repo);
 const CUTS = [1000, 1500, 2000, 3000, 4000, 8000];
@@ -19,15 +19,14 @@ const settings = JSON.parse(raw.startsWith("[") ? raw : readFileSync(raw, "utf8"
 const b = new Bench(roots, 100, a.one("db", `${tmpdir()}/hfy-bench`), resolve(new URL("../src", import.meta.url).pathname));
 await b.init();
 const code = qs.filter(isCode);
-const neg = qs.filter((q) => q.expect.length === 0);
 const groups = [...new Set(code.map((q) => groupOf(q.repo)))].sort();
 const f1 = (x: number): string => (100 * x).toFixed(1).padStart(5);
-const out = [`| setting | ${CUTS.map((c) => `recall@${c / 1000}k`).join(" | ")} | mean | ${groups.map((g) => `${g} mean`).join(" | ")} | default pack: recall / precision / mean tokens | file@10 | flags neg, pos | ms/query |`, `|---|${"---:|".repeat(CUTS.length + groups.length + 5)}`];
+const out = [`| setting | ${CUTS.map((c) => `recall@${c / 1000}k`).join(" | ")} | mean | ${groups.map((g) => `${g} mean`).join(" | ")} | default pack: recall / precision / mean tokens | file@10 | ms/query |`, `|---|${"---:|".repeat(CUTS.length + groups.length + 4)}`];
 console.log(out.join("\n"));
 for (const s of settings) {
   const { name, ...cfg } = s as { name?: string };
   const per = new Map<string, { n: number; found: number[] }>();
-  let pf = 0, good = 0, all = 0, n = 0, file = 0, weakPos = 0;
+  let pf = 0, good = 0, all = 0, n = 0, file = 0;
   const t0 = performance.now();
   for (const q of code as Question[]) {
     const g = per.get(groupOf(q.repo)) ?? { n: 0, found: CUTS.map(() => 0) };
@@ -39,15 +38,13 @@ for (const s of settings) {
     pf += q.expect.filter((e) => isFound(e, p.ranges)).length;
     const pr = precisionOf(q.expect, p.ranges, (x) => b.linesOf(q.repo, x));
     good += pr.good; all += pr.all;
-    if (p.weak) weakPos++;
     const top = new Set(b.hits(q, cfg).slice(0, 10).map((h) => h.path));
     if (q.expect.some((e) => top.has(e.path))) file++;
   }
   const ms = (performance.now() - t0) / (code.length * (CUTS.length + 2));
   const at = CUTS.map((_, i) => [...per.values()].reduce((x, g) => x + g.found[i]!, 0) / n);
   const mean = (xs: number[]): number => xs.reduce((x, y) => x + y, 0) / xs.length;
-  const flagged = neg.filter((q) => b.pack(q, 8000, cfg).weak).length;
-  const row = `| ${name ?? JSON.stringify(cfg)} | ${at.map(f1).join(" | ")} | ${f1(mean(at))} | ${groups.map((g) => f1(mean(per.get(g)!.found.map((x) => x / per.get(g)!.n)))).join(" | ")} | ${f1(pf / n)} / ${f1(good / all)} / ${Math.round(all / code.length)} | ${f1(file / code.length)} | ${flagged}/${neg.length}, ${weakPos}/${code.length} | ${ms.toFixed(0)} |`;
+  const row = `| ${name ?? JSON.stringify(cfg)} | ${at.map(f1).join(" | ")} | ${f1(mean(at))} | ${groups.map((g) => f1(mean(per.get(g)!.found.map((x) => x / per.get(g)!.n)))).join(" | ")} | ${f1(pf / n)} / ${f1(good / all)} / ${Math.round(all / code.length)} | ${f1(file / code.length)} | ${ms.toFixed(0)} |`;
   console.log(row);
   out.push(row);
 }

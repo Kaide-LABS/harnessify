@@ -1,18 +1,18 @@
 // Plan 3.5: stale pointers. 100 packs, then edit inside cited ranges, insert lines above, delete files, rename files, and ask for the same evidence ids again.
-//   node --no-warnings bench/stale35.ts --repo /path --out file.json
-import { cpSync, readFileSync, renameSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+//   node --no-warnings bench/stale35.ts --repo /path [--work DIR] [--out file.json]
+import { cpSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { HfyIndex } from "../src/index.ts";
 import { buildPack } from "../src/pack.ts";
 import { fetchEvidence } from "../src/fetch.ts";
 import { sha256, splitLines } from "../src/hash.ts";
 
-const arg = (n: string, d: string): string => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? (process.argv[i + 1] as string) : d; };
-const src = arg("repo", "/home/user/repos/mizan");
-const dir = "/home/user/work/stale/repo";
-rmSync("/home/user/work/stale", { recursive: true, force: true });
-mkdirSync("/home/user/work/stale", { recursive: true });
+import { arg, workDir, writeResult } from "./work.ts";
+const src = arg("repo", "");
+if (src === "") throw new Error("usage: stale35.ts --repo DIR [--work DIR] [--out FILE]");
+rmSync(workDir("stale"), { recursive: true, force: true });
+const dir = `${workDir("stale")}/repo`;
 cpSync(src, dir, { recursive: true });
-const ix = new HfyIndex(dir, "/home/user/work/stale/idx.db");
+const ix = new HfyIndex(dir, `${workDir("stale")}/idx.db`);
 ix.update();
 
 // 100 queries: 50 identifiers and 50 phrases drawn from the index itself
@@ -101,4 +101,4 @@ for (const p of ptrs) {
 }
 const out = { pointers: ptrs.length, packs: queries.length, edits: { editIn: editIn.length, insertAbove: insertAbove.length, deleted: deleted.length, renamed: renamed.length }, changedTextPointers: changedN, changedFlagged, staleTextServed: staleServed, unchangedTextPointers: unchangedN, falseStale, falseStaleRate: falseStale / Math.max(1, unchangedN), movedPointers: movedN, movedServedCorrectly: movedOk, fileHashWouldFalselyFlag: fileHashFalse, fileHashFalseRate: fileHashFalse / Math.max(1, unchangedN), perClass, bad: bad.slice(0, 20) };
 console.log(JSON.stringify(out, null, 1));
-writeFileSync(arg("out", "/home/user/work/out/stale35.json"), JSON.stringify(out, null, 1));
+writeResult("stale35.json", out);
