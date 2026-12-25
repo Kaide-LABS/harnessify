@@ -27,6 +27,16 @@ test("the same value gets the same label, another value another one", () => {
   assert.equal(filter("a@x.example b@x.example a@x.example").text, "[[EMAIL_1]] [[EMAIL_2]] [[EMAIL_1]]");
 });
 
+test("a card is called a card, and another long number is not", () => {
+  assert.equal(filter("pay with 4111 1111 1111 1111").text, "pay with [[CARD_1]]");
+  assert.equal(filter("order 4111 1111 1111 1112").text, "order [[NUMBER_1]]");
+});
+
+test("the last look: what only shows after the first round is not let through", () => {
+  // the name is part of a longer word until the number before it is gone
+  assert.throws(() => filter("+49 171 1234567jane", ["jane"]), /still finds something/);
+});
+
 test("hidden characters do not hide a key", () => {
   const k = KEYS[0] as string;
   assert.equal(filter(`${k.slice(0, 9)}\u200b${k.slice(9)}`).text, "[[KEY_1]]");

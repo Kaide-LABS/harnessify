@@ -109,7 +109,9 @@ test("a hook whose input never ends is over after its deadline", async () => {
   d.ok("on", "hooks");
   const from = performance.now();
   const p = spawn(process.execPath, ["--no-warnings", d.hookFile(), d.store], { env: d.env, stdio: ["pipe", "ignore", "ignore"] });
+  const stop = setTimeout(() => p.kill("SIGKILL"), 8000);
   assert.equal(await new Promise((done) => p.on("close", done)), 0);
+  clearTimeout(stop);
   assert.ok(performance.now() - from < 6000);
 });
 

@@ -185,6 +185,7 @@ test("a hostile project: none of its programs runs, for the command and for the 
   s.prompt("again").edit("b.ts", NEW).answer();
   const hook = (name: string) => spawnSync(process.execPath, ["--no-warnings", d.hookFile(), d.store], { cwd: d.project, env: { ...d.env, ...env }, input: d.payload(name, s), encoding: "utf8" });
   hook("Stop");
+  assert.match(readFileSync(join(d.folder, "git-waiting.json"), "utf8"), /"branch":"refs\/heads\/main"/, "git was asked about this project, not about the one that the session names");
   put(d.project, { "b.ts": "mine\n" });
   hook("UserPromptSubmit");
   assert.equal(outcomes(d).filter((r) => r.kind === "outcome.edit_reverted").length, 1);

@@ -36,7 +36,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 
 In `.adapt/collect` in your home folder, or in `collect` below the folder named by `ADAPT_HOME`. Only your user can read it (an administrator of the computer always can). While `hooks` or `git` is on, there is also a folder `skills/harnessify-adapt` in Claude Code's own folder. No settings file of Claude Code is touched.
 
-Each event is deleted after 90 days, your answers about yourself after a year. That happens when you use `adapt` or start a session.
+Each event is deleted after 90 days, your answers about yourself after a year. That happens the next time you use `adapt count`, or start a session while `hooks` or `git` is on.
 
 ## Every field that is stored
 
