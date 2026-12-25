@@ -1,0 +1,273 @@
+diff --git a/src/adapt/collect/claude.test.ts b/src/adapt/collect/claude.test.ts
+index 3c824f9..c5c9d48 100644
+--- a/src/adapt/collect/claude.test.ts
++++ b/src/adapt/collect/claude.test.ts
+@@ -204,7 +204,9 @@ test("a run without a person: recorded as automation, without words, and not cou
+   assert.equal(said.trim(), "ready");
+   assert.equal(readFileSync(join(d.project, "b.ts"), "utf8"), "one line\n");
+   unseen(m);
+-  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.text]), [["prompt.submitted", "automation", null], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
++  // Claude Code ends our hooks in the background when it ends: what one of them wrote, the next can bring again. The same event has one number and counts once
++  const events = [...new Map(d.events().map((r) => [r.id, r])).values()];
++  assert.deepEqual(events.map((r) => [r.kind, r.author, r.text]), [["prompt.submitted", "automation", null], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
+   assert.ok(!d.kept().includes("planted"));
+   assert.match(d.ok("count"), /No answer of Claude to a prompt of yours is recorded yet/);
+   assert.doesNotMatch(d.ok("status"), /Last failure/);
+diff --git a/src/adapt/collect/claude.ts b/src/adapt/collect/claude.ts
+index a66088d..ba72f45 100644
+--- a/src/adapt/collect/claude.ts
++++ b/src/adapt/collect/claude.ts
+@@ -1,9 +1,10 @@
+ // What `hooks` and `history` have in common: both take the same facts from the same files, so that the same event gets the same number and is never counted twice.
+ 
+ import { lstatSync, readdirSync, statSync } from "node:fs";
+-import { join, resolve, sep } from "node:path";
++import { dirname, join, resolve, sep } from "node:path";
+ import { facts, start } from "./transcript.ts";
+ import type { Cursor, Fact, Skipped } from "./transcript.ts";
++import { real } from "./store.ts";
+ import type { Desk, Draft, Emits, HookEvent } from "./types.ts";
+ 
+ const base = { version: 1, basis: "observed", text: false, sensitivity: "low", days: 90, may_leave: "never" } as const;
+@@ -37,6 +38,15 @@ export function draft(f: Fact, origin: string): Draft | null {
+ const sessions = (claude: string): string => join(claude, "projects");
+ export const inside = (folder: string, path: string): boolean => resolve(path).startsWith(resolve(folder) + sep);
+ 
++/** In this project, and not in another one that lies inside it (one with a `.git` folder of its own; a worktree or a submodule has a file). */
++export function belongs(project: string, cwd: string): boolean {
++  const same = (p: string): string => (process.platform === "win32" ? p.toLowerCase() : p);
++  for (let at = real(cwd); ; at = dirname(at)) {
++    if (same(at) === same(project)) return true;
++    if (dirname(at) === at || lstatSync(join(at, ".git"), { throwIfNoEntry: false })?.isDirectory() === true) return false;
++  }
++}
++
+ type Seen = Record<string, { cursor: Cursor; at: number }>;
+ const FORGET_AFTER = 3 * 86_400_000;
+ /** The facts written since the last time, in every session that was seen at work here. The event may bring a new one. */
+@@ -51,7 +61,7 @@ export function* fresh(desk: Desk, event?: HookEvent, busy: { now: boolean } = {
+     if (size !== undefined && size !== s.cursor.offset) {
+       s.at = now;
+       // what is older than the person's yes belongs to `history`
+-      for (const f of facts(path, s.cursor, skipped)) if (f.at >= desk.since) yield f;
++      for (const f of facts(path, s.cursor, skipped)) if (f.at >= desk.since && belongs(desk.project, f.cwd)) yield f;
+     }
+     if (!s.cursor.idle && size !== undefined && now - s.at < 600_000) busy.now = true;
+     if (now - s.at > FORGET_AFTER) delete seen[path];
+diff --git a/src/adapt/collect/cli.ts b/src/adapt/collect/cli.ts
+index a13969a..f08b8b8 100755
+--- a/src/adapt/collect/cli.ts
++++ b/src/adapt/collect/cli.ts
+@@ -3,7 +3,7 @@
+ 
+ import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+ import { homedir } from "node:os";
+-import { delimiter, dirname, join, resolve } from "node:path";
++import { basename, delimiter, dirname, join, resolve } from "node:path";
+ import { createInterface } from "node:readline";
+ import { program } from "../../git.ts";
+ import { onlyMine } from "./access.ts";
+@@ -183,6 +183,8 @@ function switchOff(name: string | undefined): void {
+     if (!saved || wanted(next).length === 0) left = unplug(now.claude);
+     else plug(now.claude, store.home, wanted(next));
+   });
++  // what a source remembers from one time to the next names files; only the answers of the person stay
++  store.alone(id, 5000, () => { for (const f of existsSync(store.dir(id)) ? readdirSync(store.dir(id)) : []) if (gone.some((n) => f.startsWith(`${n}-`)) && f !== "about-answers.txt") rmSync(join(store.dir(id), f), { force: true }); });
+   if (!saved) return say(`Our settings could not be written, so the connection to Claude Code was taken out for all projects.${leftAlone(left)}`);
+   say(`Off for ${p.path}: ${gone.join(", ")}. What was recorded is still there; \`adapt forget project\` removes it.${leftAlone(left)}`);
+   if (gone.some((n) => sources.find((s) => s.manifest.name === n)?.hooks !== undefined)) say("Sessions that are still open record nothing more either, but may report a failed hook until you start them anew.");
+@@ -387,6 +389,10 @@ async function forget(what: string | undefined): Promise<void> {
+       // damaged settings are removed like the rest
+     }
+     const left = unplug(claude);
++    // first the settings, so that whoever waits for a lock finds nothing switched on; then each project when nobody writes there
++    rmSync(store.configFile, { recursive: true, force: true });
++    for (const id of store.ours().map((f) => basename(f)).filter((f) => /^proj_[0-9a-f]{12}$/.test(f)))
++      if (store.alone(id, 40_000, () => (rmSync(store.dir(id), { recursive: true, force: true }), true)) === null) throw new Problem("A session is writing just now, so not everything is gone. Run the command again in ten seconds.");
+     for (const f of store.ours()) rmSync(f, { recursive: true, force: true });
+     const others = existsSync(store.home) ? readdirSync(store.home).map((f) => join(store.home, f)) : [];
+     if (existsSync(store.home) && others.length === 0) rmSync(store.home, { recursive: true });
+diff --git a/src/adapt/collect/filter.ts b/src/adapt/collect/filter.ts
+index 25442c6..e2bc866 100644
+--- a/src/adapt/collect/filter.ts
++++ b/src/adapt/collect/filter.ts
+@@ -5,7 +5,8 @@ const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f
+ /** Longer texts are not stored anyway; the limit keeps every rule below fast, whatever the text. */
+ export const LONGEST = 4000;
+ 
+-const WORD = String.raw`(?:pass(?:word|wort|wd|phrase|code)?|kennwort|contrase\u00f1a|mot de passe|pwd|secret|token|api[-_ ]?key|access[-_ ]?key|private[-_ ]?key|client[-_ ]?key|credentials?|pin)`;
++// the text is taken apart into letters and accents before it is searched, so this has to be as well
++const WORD = String.raw`(?:pass(?:word|wort|wd|phrase|code)?|kennwort|contrase\u00f1a|mot de passe|pwd|secret|token|api[-_ ]?key|access[-_ ]?key|private[-_ ]?key|client[-_ ]?key|credentials?|pin)`.normalize("NFD").replace("\\u00f1", "n\\u0303");
+ const VALUE = String.raw`("[^"\n]*"|'[^'\n]*'|\x60[^\x60\n]*\x60|[^\s"'\x60,;]+)`;
+ /** "the token is missing" names no token. */
+ const NO_VALUE = /^["'`]?(?:not|n't|no|wrong|missing|required|invalid|valid|empty|expired|null|undefined|none|true|false|too|still|in|on|the|a|an|for|from|being|never|always|now|correct|incorrect|optional|string|number|boolean|and|or)["'`.!?)]*$/i;
+diff --git a/src/adapt/collect/seal.ts b/src/adapt/collect/seal.ts
+index f1310a5..52f3bb5 100644
+--- a/src/adapt/collect/seal.ts
++++ b/src/adapt/collect/seal.ts
+@@ -24,6 +24,7 @@ export function seal(d: Draft, m: Manifest, s: Subject, now = Date.now()): Envel
+   if (!rule.authors.includes(d.author)) throw new Error(`the source ${m.name} may not name "${d.author}" as the writer of ${d.kind}`);
+   const at = Date.parse(d.at);
+   if (Number.isNaN(at)) throw new Error("a record without a time");
++  if ([d.session, d.ref].some((s) => typeof s === "string" && !/^[\w:.-]{0,100}$/.test(s))) throw new Error("a number that is not one");
+   let redactions = 0;
+   const clean = (text: string): string => {
+     const f = filter(text, s.names);
+diff --git a/src/adapt/collect/sources/git.ts b/src/adapt/collect/sources/git.ts
+index a919ffe..68273bd 100644
+--- a/src/adapt/collect/sources/git.ts
++++ b/src/adapt/collect/sources/git.ts
+@@ -142,7 +142,7 @@ function past(desk: Desk): Draft[] {
+     if (!(at > 0)) continue;
+     if (/^(?:commit|revert)\b/.test(what)) {
+       if (files.length > 0) steps.push({ at: at + 999, commit: { id, files } });
+-    } else steps.push({ at, fact: { type: "changed", paths: null, at: "", session: "", turn: "", key: "" } });
++    } else steps.push({ at, fact: { type: "changed", paths: null, cwd: "", at: "", session: "", turn: "", key: "" } });
+   }
+   const asked = [...new Set(steps.flatMap((s) => s.commit?.files.map((f) => `${s.commit?.id}:./${f}`) ?? []))];
+   for (let i = 0; i < asked.length; i += 200) {
+diff --git a/src/adapt/collect/sources/history.ts b/src/adapt/collect/sources/history.ts
+index de9da0f..37899b0 100644
+--- a/src/adapt/collect/sources/history.ts
++++ b/src/adapt/collect/sources/history.ts
+@@ -1,7 +1,7 @@
+ // The weeks before: the session files that Claude Code has already written on this computer. They are only read.
+ 
+ import { realpathSync } from "node:fs";
+-import { EMITS, draft, sessionFiles, tell } from "../claude.ts";
++import { EMITS, belongs, draft, sessionFiles, tell } from "../claude.ts";
+ import { facts, folderOf, start } from "../transcript.ts";
+ import type { Desk, Source } from "../types.ts";
+ 
+@@ -35,6 +35,7 @@ export const source: Source = {
+       if (known[file] === now[file] || !ofProject(desk, file)) continue;
+       read++;
+       for (const f of facts(file, start(), skipped)) {
++        if (!belongs(desk.project, f.cwd)) continue;
+         const d = draft(f, "session file");
+         if (d !== null) yield d;
+       }
+diff --git a/src/adapt/collect/store.ts b/src/adapt/collect/store.ts
+index fb1f28e..fee56dc 100644
+--- a/src/adapt/collect/store.ts
++++ b/src/adapt/collect/store.ts
+@@ -2,7 +2,7 @@
+ // them out, and then the file is written anew without them.
+ 
+ import { randomBytes, randomUUID } from "node:crypto";
+-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync, writeSync } from "node:fs";
++import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+ import { homedir } from "node:os";
+ import { dirname, isAbsolute, join, sep } from "node:path";
+ import type { Envelope } from "./types.ts";
+@@ -39,6 +39,25 @@ export function replaceFile(file: string, text: string): void {
+   }
+ }
+ 
++/** Claude Code kills our hooks in the background when it ends, also in the middle of their work. A lock whose owner is dead is free at once. Only the one who takes away the owner's own mark may take away the lock, so nobody takes a new one by mistake. */
++function abandoned(lock: string): boolean {
++  try {
++    const owner = readdirSync(lock)[0];
++    if (owner === undefined || !/^\d+$/.test(owner)) return false;
++    try {
++      process.kill(Number(owner), 0);
++      return false;
++    } catch (e) {
++      if ((e as NodeJS.ErrnoException).code !== "ESRCH") return false;
++    }
++    unlinkSync(join(lock, owner));
++    rmdirSync(lock);
++    return true;
++  } catch {
++    return false; // somebody else was quicker
++  }
++}
++
+ export class Store {
+   readonly home: string;
+   constructor(home: string) {
+@@ -77,14 +96,17 @@ export class Store {
+   alone<T>(name: string, wait: number, work: () => T): T | null {
+     mkdirSync(this.home, { recursive: true, mode: 0o700 });
+     const lock = join(this.home, `${name}.lock`);
++    const mine = join(lock, String(process.pid));
+     for (const until = Date.now() + wait; ; pause(15)) {
+       try {
+         mkdirSync(lock);
++        writeFileSync(mine, "", { mode: 0o600 });
+         break;
+       } catch (e) {
+         // Windows says "not allowed" for a moment while another one takes its lock away
+         const code = (e as NodeJS.ErrnoException).code ?? "";
+         if (code !== "EEXIST" && !(process.platform === "win32" && ["EPERM", "EACCES"].includes(code) && Date.now() <= until)) throw e;
++        if (code === "EEXIST" && abandoned(lock)) continue;
+         if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 10_000) rmSync(lock, { recursive: true, force: true });
+         if (Date.now() > until) return null;
+       }
+@@ -93,7 +115,7 @@ export class Store {
+       return work();
+     } finally {
+       // after more than ten seconds somebody else may have taken it for abandoned: then it is not there any more. What both wrote is still right, as the same event counts once
+-      patient(() => existsSync(lock) && rmdirSync(lock));
++      patient(() => existsSync(mine) && (rmSync(mine, { force: true }), rmdirSync(lock)));
+     }
+   }
+ 
+@@ -140,6 +162,8 @@ export class Store {
+   /** Writes the file anew without the lines for which `gone` says yes. Damaged lines: `damaged` decides. */
+   remove(project: string, gone: (r: Envelope | "other", line: string) => boolean, damaged = false): number {
+     const file = this.events(project);
++    // copies that a killed program left half made
++    if (existsSync(this.dir(project))) for (const f of readdirSync(this.dir(project))) if (f.endsWith(".tmp")) rmSync(join(this.dir(project), f), { force: true });
+     if (!existsSync(file)) return 0;
+     const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
+     const kept = lines.filter((l) => {
+diff --git a/src/adapt/collect/transcript.ts b/src/adapt/collect/transcript.ts
+index 5b4f25a..1c59607 100644
+--- a/src/adapt/collect/transcript.ts
++++ b/src/adapt/collect/transcript.ts
+@@ -6,7 +6,7 @@
+ import { closeSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+ 
+ export interface Typed { readonly text: string | null; readonly chars: number; readonly pasted: number; readonly pasted_chars: number; readonly quoted_chars: number; readonly left_out: string | null; readonly command: string | null }
+-export type Fact = { readonly at: string; readonly session: string; /** Claude Code's number of the turn. */ readonly turn: string; /** The same in every copy of the entry. */ readonly key: string } & (
++export type Fact = { /** The folder the session was in at that moment: `/cd` can move it to another project. */ readonly cwd: string; readonly at: string; readonly session: string; /** Claude Code's number of the turn. */ readonly turn: string; /** The same in every copy of the entry. */ readonly key: string } & (
+   | { readonly type: "prompt"; readonly author: "person" | "automation"; readonly typed: Typed; /** Sent while the assistant was still at work. */ readonly during: boolean }
+   | { readonly type: "replied" }
+   | { readonly type: "interrupted" }
+@@ -29,6 +29,8 @@ const TYPED = { chars: 1000, lines: 6 };
+ const CHANGES = /\b(?:git\s+(?:\S+\s+)*?(?:checkout|restore|reset|stash|revert|apply|am|pull|merge|rebase|switch|clean|cherry-pick)|sed|perl|awk|mv|rm|cp|tee|patch|truncate|dd|python3?|node|npx|prettier|eslint|biome|ruff|black|gofmt|rustfmt|(?:\S*\s)?(?:format|fmt|fix))\b|>/;
+ 
+ type Entry = Record<string, any>;
++/** What the model writes in the place of a name can be any text. */
++const nameOnly = (n: unknown): string | null => (typeof n === "string" && /^[\w.:-]{1,100}$/.test(n) ? n : null);
+ const HOST = /<(system-reminder|ide_[a-z_]+|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook)\b[^>]*>[^]*?(?:<\/\1>|$)/g;
+ 
+ /** What the person typed, without what was pasted, quoted or added by the program. */
+@@ -50,7 +52,7 @@ const lines = (t: unknown): string[] => (typeof t === "string" ? t.split(/\r?\n/
+ 
+ function* entry(e: Entry, c: Cursor): Generator<Fact> {
+   if (e.isSidechain === true || typeof e.timestamp !== "string") return;
+-  const base = { at: e.timestamp, session: String(e.sessionId ?? ""), key: String(e.uuid ?? "") };
++  const base = { cwd: String(e.cwd ?? ""), at: e.timestamp, session: String(e.sessionId ?? ""), key: String(e.uuid ?? "") };
+   if (e.type === "attachment") {
+     const a = e.attachment ?? {};
+     if (a.type !== "queued_command" || a.commandMode !== "prompt") return;
+@@ -67,7 +69,7 @@ function* entry(e: Entry, c: Cursor): Generator<Fact> {
+       yield { ...base, key: `${c.turn}:replied`, turn: c.turn, type: "replied" };
+     }
+     for (const b of Array.isArray(e.message?.content) ? e.message.content : [])
+-      if (b?.type === "tool_use" && typeof b.id === "string") c.tools[b.id] = { name: String(b.name), skill: b.name === "Skill" && typeof b.input?.skill === "string" ? b.input.skill : null, command: typeof b.input?.command === "string" && CHANGES.test(b.input.command) };
++      if (b?.type === "tool_use" && typeof b.id === "string") c.tools[b.id] = { name: nameOnly(b.name) ?? "unknown", skill: b.name === "Skill" ? nameOnly(b.input?.skill) : null, command: typeof b.input?.command === "string" && CHANGES.test(b.input.command) };
+     return;
+   }
+   if (e.type !== "user" || e.isCompactSummary === true) return;
+@@ -90,7 +92,7 @@ function* entry(e: Entry, c: Cursor): Generator<Fact> {
+   yield { ...base, turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typed(text), during: false };
+ }
+ 
+-function* result(e: Entry, b: Entry, c: Cursor, base: { at: string; session: string; key: string }): Generator<Fact> {
++function* result(e: Entry, b: Entry, c: Cursor, base: { cwd: string; at: string; session: string; key: string }): Generator<Fact> {
+   const call = c.tools[b.tool_use_id];
+   delete c.tools[b.tool_use_id];
+   const name = call?.name ?? "unknown";

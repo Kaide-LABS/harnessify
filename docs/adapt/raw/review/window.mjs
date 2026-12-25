@@ -4,7 +4,8 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { Desk, put } from "../../../../src/adapt/collect/testkit.ts";
+// ADAPT_ROOT: another copy of the repository, for example one with repairs.patch
+const { Desk, put } = await import(join(process.env.ADAPT_ROOT ?? new URL("../../../../", import.meta.url).pathname, "src/adapt/collect/testkit.ts"));
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const say = (text) => ({ type: "text", text });
 const use = (name, input) => ({ type: "tool_use", name, input });

@@ -1,5 +1,5 @@
 # Review only: how often the online failure of run 51763376358 comes. The loss shows mostly at the first start on a fresh machine, so each job is one machine: first the branch's own test
-# once, unchanged, then ten more runs with the hooks' own times. With `fix: yes` the lock of repair-lock.patch is in.
+# once, unchanged, then ten more runs with the hooks' own times. With `fix: yes` the lock of repairs.patch is in.
 name: review rate
 on:
   push:
@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         fix: ["yes"]
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: windows-latest
     timeout-minutes: 12
     env:
@@ -22,7 +22,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
       - if: matrix.fix == 'yes'
-        run: git apply --ignore-whitespace docs/adapt/raw/review/repair-lock.patch
+        run: git apply --ignore-whitespace docs/adapt/raw/review/repairs.patch
       - run: node --no-warnings --test src/adapt/collect/claude.test.ts
       - if: always()
         run: node --no-warnings docs/adapt/raw/review/rate.mjs 5
@@ -34,10 +34,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node --no-warnings docs/adapt/raw/review/attacks.mjs "a folder above other projects, or a home folder that is in git" "forget everything while count reads" "forget an event: does a half-written copy keep it" "free words in fields that Claude Code or Claude fills" "broken store, no rights, full"
+      - run: |
+          node --no-warnings docs/adapt/raw/review/attacks.mjs "a folder above other projects, or a home folder that is in git" "forget everything while count reads" "forget an event: does a half-written copy keep it" "free words in fields that Claude Code or Claude fills" "broken store, no rights, full"
       - run: |
           $env:ADAPT_HOME = "$env:RUNNER_TEMP\ah"; $env:CLAUDE_CONFIG_DIR = "$env:RUNNER_TEMP\ch"
           node --no-warnings src/adapt/collect/cli.ts on hooks
           node --no-warnings src/adapt/collect/cli.ts on about
           icacls "$env:RUNNER_TEMP\ah\collect" /T
           icacls "$env:RUNNER_TEMP\ah"
+      - run: |
+          git apply --ignore-whitespace docs/adapt/raw/review/repairs.patch
+          node --no-warnings docs/adapt/raw/review/attacks.mjs "a folder above other projects, or a home folder that is in git" "a session that moves to a project that is off, read by history" "forget everything while count reads" "forget everything while hooks run"

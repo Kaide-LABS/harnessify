@@ -2,7 +2,9 @@
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, openSync, writeSync, closeSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync, cpSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CLI, Desk, git, print, put, tmp } from "../../../../src/adapt/collect/testkit.ts";
+import { fileURLToPath, pathToFileURL } from "node:url";
+// ADAPT_ROOT: another copy of the repository, for example one with repairs.patch
+const { CLI, Desk, git, print, put, tmp } = await import(pathToFileURL(join(process.env.ADAPT_ROOT ?? fileURLToPath(new URL("../../../../", import.meta.url)), "src/adapt/collect/testkit.ts")).href);
 const ms = (work) => { const t = Date.now(); work(); return Date.now() - t; };
 const soon = () => new Date(Date.now() + 1000);
 const run = (d, args, more = {}) => new Promise((ok) => { const p = spawn(process.execPath, ["--no-warnings", CLI, ...args], { env: { ...d.env, ...more }, cwd: d.home, stdio: ["ignore", "pipe", "pipe"] }); let o = ""; p.stdout.on("data", (b) => (o += b)); p.stderr.on("data", (b) => (o += b)); p.on("close", () => ok(o)); });
