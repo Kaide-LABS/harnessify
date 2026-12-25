@@ -1,10 +1,10 @@
 // The four states of A4, how results map to them, and the only sentences that may be shown for them.
 // Plain code decides. Any doubt gives "incomplete" or "not scanned", never "passed".
 
-import type { AutoRun, Finding, OwnResult, ScannerOutcome, Severity, State } from "./types.ts";
+import type { AutoRun, Finding, Mention, OwnResult, ScannerOutcome, Severity, State } from "./types.ts";
 
 export const SCANNER_VERSION = "2.14.0";
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 export const OWN_CHECKS = 11;
 
 const RANK: Record<Severity, number> = { LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3 };
@@ -24,6 +24,9 @@ export interface Verdict {
 export function verdict(own: OwnResult, scanner: ScannerOutcome, accepted: ReadonlySet<string> = new Set()): Verdict {
   const reasons: string[] = [...own.unfinished];
   if (own.hash === null && reasons.length === 0) reasons.push("no fingerprint of its files could be made");
+  // a text that is absent may be passed with its name on the screen; a program that is absent may not
+  const programs = own.mentions.filter((m) => m.runs).map((m) => m.name);
+  if (programs.length > 0) reasons.push(`it says to run ${programs.length === 1 ? "a program that is" : "programs that are"} not in its folder: ${namesOf(programs)}. Nobody has looked at ${programs.length === 1 ? "that program" : "those programs"}`);
   const ownWhole = reasons.length === 0;
   if (scanner.status !== "complete") reasons.push(scanner.reason);
 
@@ -36,6 +39,18 @@ export function verdict(own: OwnResult, scanner: ScannerOutcome, accepted: Reado
   if (scanner.status === "not_run") return { state: "not_scanned", reasons, mayEnable: "no" };
   return { state: "passed", reasons: [], mayEnable: "with-approval" };
 }
+
+const namesOf = (names: readonly string[]): string => {
+  const shown = names.slice(0, 3).map((n) => `\`${n}\``).join(", ");
+  return names.length > 3 ? `${shown} and ${names.length - 3} more (--details)` : shown;
+};
+/** Texts the piece names and that nobody has looked at. Programs are a reason of their own, see `verdict`. */
+export const unseen = (own: Pick<OwnResult, "mentions">, scanner: ScannerOutcome): string[] => {
+  const programs = new Set(own.mentions.filter((m: Mention) => m.runs).map((m) => m.name));
+  return [...new Set([...own.mentions.map((m) => m.name), ...(scanner.status === "complete" ? (scanner.absent ?? []) : [])])].filter((n) => !programs.has(n));
+};
+export const unseenText = (names: readonly string[]): string =>
+  names.length === 0 ? "" : names.length === 1 ? ` It names a file that is not in its folder: ${namesOf(names)}. Nobody has looked at that file.` : ` It names ${names.length} files that are not in its folder: ${namesOf(names)}. Nobody has looked at those files.`;
 
 export const allFindings = (own: OwnResult, scanner: ScannerOutcome): Finding[] => [...own.findings, ...(scanner.status === "not_run" ? [] : scanner.findings)].sort(bySeverity);
 
@@ -66,27 +81,32 @@ export interface TextInput {
   readonly reasons: readonly string[];
   readonly findings: readonly Finding[];
   readonly autoRuns: readonly AutoRun[];
+  /** Files it names that are not in its folder. */
+  readonly unseen?: readonly string[];
+  /** Words that only SkillSpector takes for a file. */
+  readonly guessed?: readonly string[];
 }
 
 /** The full text of a state. The reasons are our own fixed sentences; the only foreign words are the quoted finding, sanitised by the caller. */
 export function stateText(i: TextInput): string {
   const why = i.reasons.length === 0 ? "" : ` ${i.reasons.map((r) => `${r[0]?.toUpperCase() ?? ""}${r.slice(1)}.`).join(" ")}`;
   const no = "Adapt will not switch this on.";
+  const names = unseenText(i.unseen ?? []) + ((i.guessed ?? []).length === 0 ? "" : ` SkillSpector takes ${namesOf(i.guessed ?? [])} for the name of a file that is not in its folder. If it is one, nobody has looked at it.`);
   switch (i.state) {
     case "passed":
-      return `Passed the checks that ran (${OWN_CHECKS} of ours, SkillSpector ${SCANNER_VERSION} without AI) on ${day(i.date)}. ${NOT_PROOF}`;
+      return `Passed the checks that ran (${OWN_CHECKS} of ours, SkillSpector ${SCANNER_VERSION} without AI) on ${day(i.date)}.${names} ${NOT_PROOF}`;
     case "findings": {
       const serious = i.findings.filter((f) => aboveLow(f.severity)).sort(bySeverity);
       const n = serious.length + i.autoRuns.length;
       const run = i.autoRuns[0];
       const top = serious[0];
       const first = top !== undefined && (run === undefined || RANK[top.severity] >= 2) ? `${top.message}${top.line > 0 ? ` (line ${top.line})` : ""}` : run !== undefined ? `this runs a command by itself ${run.when}${run.line > 0 ? ` (line ${run.line})` : ""}` : "";
-      return `${plural(n, "finding")}. ${n === 1 ? "It is" : "The most serious"}: ${first}. Read ${n === 1 ? "it" : "them"} before deciding.${why === "" ? "" : ` Also not fully checked:${why}`}`;
+      return `${plural(n, "finding")}. ${n === 1 ? "It is" : "The most serious"}: ${first}. Read ${n === 1 ? "it" : "them"} before deciding.${why === "" ? "" : ` Also not fully checked:${why}`}${names}`;
     }
     case "incomplete":
-      return `Could not be fully checked.${why} Nothing was found in the part that was checked. ${no}`;
+      return `Could not be fully checked.${why}${names} The part that was checked holds nothing above a note; the part that was not may hold anything, also a command that runs by itself. ${no}`;
     case "not_scanned":
-      return `Not scanned.${why} Adapt's own ${OWN_CHECKS} checks ran and found nothing. ${no}`;
+      return `Not scanned.${why} Adapt's own ${OWN_CHECKS} checks ran and found nothing above a note.${names} ${no}`;
   }
 }
 

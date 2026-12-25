@@ -4,9 +4,10 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { sha256 } from "../hash.ts";
 import { DEPENDENCY_FILE } from "./check.ts";
+import { looksLikeFile, mentions } from "./mentions.ts";
 import { SCANNER_VERSION, aboveLow } from "./states.ts";
 import { maskSecrets, show } from "./text.ts";
 import { readTree, type Tree } from "./tree.ts";
@@ -21,7 +22,8 @@ export interface Program {
   readonly file: string;
   readonly args: readonly string[];
 }
-export type Scanner = { readonly program: Program } | { readonly missing: string };
+/** `shown`: the program as the person should see it, with the place it really lies in. */
+export type Scanner = { readonly program: Program; readonly shown?: string } | { readonly missing: string };
 
 // ---- mapping an answer to an outcome ---------------------------------------------------------------------------------------
 
@@ -30,8 +32,12 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 const notRun = (reason: string): ScannerOutcome => ({ status: "not_run", reason });
 
-/** Every condition of A4 has to hold for "complete". `code` is the exit code, null when it was ended by a signal. */
-export function mapReport(code: number | null, stdout: string): ScannerOutcome {
+/** Names what a line speaks of, when the scanner says only that "a named file is missing" there. An empty answer: it cannot be named, so the look does not count as whole. */
+export type Namer = (path: string, line: number) => { readonly names: readonly string[]; readonly guess: string | null };
+
+/** Every condition of A4 has to hold for "complete". One is relaxed by the owner's decision of 24 December 2026: a file that the text names and that is not in the folder is no gap,
+ * as long as it is the ONLY kind of gap and every such file can be named to the person. `code` is the exit code, null when it was ended by a signal. */
+export function mapReport(code: number | null, stdout: string, nameAt: Namer = () => ({ names: [], guess: null })): ScannerOutcome {
   if (code !== 0 && code !== 1) return notRun("SkillSpector ended with an error");
   let r: Obj;
   try {
@@ -63,20 +69,36 @@ export function mapReport(code: number | null, stdout: string): ScannerOutcome {
   }
   const partial = (reason: string): ScannerOutcome => ({ status: "partial", reason, findings });
   if (!Array.isArray(r.issues) || r.issues.length > 200) return partial("the list of SkillSpector's findings is not whole");
+  const absent = new Set<string>();
+  const guessed = new Set<string>();
   if (whole.is_complete !== true || whole.status !== "complete") {
-    const gaps = Array.isArray(whole.ledger_exceptions) ? whole.ledger_exceptions.map((g) => obj(g).reason_code) : [];
-    return partial(gaps.length > 0 && gaps.every((g) => g === "reference_missing") ? "its text names a file that is not in its folder, so SkillSpector does not count its look as whole" : "SkillSpector could check only a part of it");
+    const gaps = Array.isArray(whole.ledger_exceptions) ? whole.ledger_exceptions.map(obj) : [];
+    const only = gaps.length > 0 && gaps.every((g) => g.reason_code === "reference_missing");
+    if (!only || whole.is_complete !== true || whole.status !== "complete_with_caveats") return partial("SkillSpector could check only a part of it");
+    for (const g of gaps) {
+      const at = typeof g.path === "string" && typeof g.start_line === "number" ? nameAt(g.path, g.start_line) : { names: [], guess: null };
+      if (at.names.length === 0 && at.guess === null) return partial("its text names a file that is not in its folder, and these checks cannot say which");
+      for (const n of at.names) absent.add(show(n, 200));
+      if (at.names.length === 0) guessed.add(show(at.guess as string, 200));
+    }
   }
   if (!Array.isArray(whole.scope_exclusions) || whole.scope_exclusions.length > 0) return partial("SkillSpector left some files out");
   if (r.suppressed_count !== 0) return partial("SkillSpector left some findings out");
   const serious = findings.some((f) => aboveLow(f.severity));
   if (!serious && (code !== 0 || !["NONE", "LOW"].includes(String(obj(r.risk_assessment).max_issue_severity)))) return partial("SkillSpector's answer contradicts itself");
-  return { status: "complete", findings };
+  return { status: "complete", findings, ...(absent.size > 0 ? { absent: [...absent] } : {}), ...(guessed.size > 0 ? { guessed: [...guessed] } : {}) };
 }
 
 /** `mapReport`, and our own rule on top: packages are named and nobody was asked about them, so it is not whole, whatever the scanner says. */
-export function judge(code: number | null, stdout: string, files: readonly string[], lookup: boolean): ScannerOutcome {
-  const mapped = mapReport(code, stdout);
+export function judge(code: number | null, stdout: string, files: readonly string[], lookup: boolean, textOf: (path: string) => string | null = () => null): ScannerOutcome {
+  const paths = new Set(files);
+  const mapped = mapReport(code, stdout, (path, line) => {
+    const text = textOf(path);
+    if (text === null) return { names: [], guess: null };
+    const one = text.split("\n")[line - 1] ?? "";
+    const names = mentions(one, path, paths).list.map((m) => m.name);
+    return { names, guess: names.length > 0 ? null : looksLikeFile(one, 1) };
+  });
   return !lookup && mapped.status !== "not_run" && files.some((f) => DEPENDENCY_FILE.test(f)) ? { status: "partial", reason: NO_LOOKUP, findings: mapped.findings } : mapped;
 }
 
@@ -86,25 +108,47 @@ const inside = (child: string, parent: string): boolean => {
   const r = relative(resolve(parent), resolve(child));
   return r === "" || (!r.startsWith(`..${sep}`) && r !== ".." && !isAbsolute(r));
 };
+/** The real place, also when the last parts of it do not exist. */
+const real = (path: string): string => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return dirname(path) === path ? path : join(real(dirname(path)), basename(path));
+  }
+};
+type Roots = string | readonly string[];
+/** Does it lie in one of the places that are being looked at? Compared as written and by its real place, so neither a link to it nor a link around it helps. */
+function within(path: string, roots: Roots): boolean {
+  const forms = [path, real(path)];
+  return [roots].flat().some((r) => {
+    const parents = [r, real(r)];
+    return forms.some((f) => parents.some((p) => inside(f, p)));
+  });
+}
 
-/** Folders of PATH that may be used: absolute, and not inside the project that is being looked at, which could plant a program of that name. */
-export const trustedPath = (path: string, project: string): string[] => path.split(delimiter).filter((d) => isAbsolute(d) && !inside(d, project));
+/** Folders of PATH that may be used: absolute, and not inside anything that is being looked at (the project, its repository, a named folder, a plug-in), which could plant a program of that name. */
+export const trustedPath = (path: string, roots: Roots): string[] => path.split(delimiter).filter((d) => isAbsolute(d) && !within(d, roots));
 
-export function findProgram(project: string, env: NodeJS.ProcessEnv = process.env): Program | null {
+/** The first SkillSpector that lies outside `roots`. `passed`: one that was found inside them and is not used. */
+export function lookForProgram(roots: Roots, env: NodeJS.ProcessEnv = process.env, home = homedir()): { readonly program: Program | null; readonly passed: string | null } {
   const name = process.platform === "win32" ? "skillspector.exe" : "skillspector";
-  for (const dir of [...trustedPath(env.PATH ?? env.Path ?? "", project), join(homedir(), ".local", "bin")]) {
+  let passed: string | null = null;
+  for (const dir of [...(env.PATH ?? env.Path ?? "").split(delimiter).filter((d) => isAbsolute(d)), join(home, ".local", "bin")]) {
     const file = join(dir, name);
     try {
-      if (statSync(file).isFile() && !inside(realpathSync(file), project)) return { file, args: [] };
+      if (!statSync(file).isFile()) continue;
+      if (within(file, roots) || within(dir, roots)) passed ??= file;
+      else return { program: { file, args: [] }, passed };
     } catch {
       /* not here */
     }
   }
-  return null;
+  return { program: null, passed };
 }
+export const findProgram = (roots: Roots, env: NodeJS.ProcessEnv = process.env): Program | null => lookForProgram(roots, env).program;
 
 /** An emptied environment: no keys, no provider choice, no tracing, no proxy can reach the scanner. */
-export function emptyEnv(home: string, project: string, lookup: boolean): NodeJS.ProcessEnv {
+export function emptyEnv(home: string, project: Roots, lookup: boolean): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { PATH: trustedPath(process.env.PATH ?? process.env.Path ?? "", project).join(delimiter), HOME: home, PYTHONUTF8: "1", NO_COLOR: "1" };
   // Pointed at a database that does not exist, the scanner asks nobody and reports its dependency check as failed.
   if (!lookup) env.SKILLSPECTOR_OSV_DB_PATH = join(home, "no-database");
@@ -174,13 +218,17 @@ async function withTemp<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 }
 
 /** Is the pinned version here? Asked once per run. */
-export async function prepare(project: string, program = findProgram(project), limitMs = 30_000): Promise<Scanner> {
-  if (program === null) return { missing: "the scanner is not installed on this computer" };
+export async function prepare(project: Roots, given?: Program | null, limitMs = 30_000): Promise<Scanner> {
+  const seen = given === undefined ? lookForProgram(project) : { program: given, passed: null };
+  const program = seen.program;
+  if (program === null)
+    return { missing: seen.passed === null ? "the scanner is not installed on this computer" : `a program of that name lies in a place that is being looked at (${show(seen.passed, 300)}), so it was not started` };
   const a = await withTemp((home) => call(program, ["--version"], emptyEnv(home, project, false), home, limitMs));
   if (a.problem !== undefined || a.code !== 0) return { missing: "the scanner is on this computer but does not start" };
   const v = /\bv?(\d+\.\d+\.\d+\S*)/.exec(a.out)?.[1];
   if (v !== SCANNER_VERSION) return { missing: `the scanner on this computer is not the expected version (SkillSpector ${SCANNER_VERSION} is expected)` };
-  return { program };
+  const at = real(program.file);
+  return { program, shown: show(at === program.file ? at : `${program.file}, which leads to ${at}`, 700) };
 }
 
 /** Where a single file goes in the copy, so that the scanner sees it as what it is. */
@@ -193,7 +241,7 @@ function withoutValues(text: string): string {
 }
 
 /** Copies what was read into a private folder and lets the scanner look at the copy. The caller has compared the fingerprint. */
-export async function scanRaw(piece: Piece, tree: Tree, program: Program, project: string, limitMs: number): Promise<Answer> {
+export async function scanRaw(piece: Piece, tree: Tree, program: Program, project: Roots, limitMs: number): Promise<Answer> {
   return withTemp(async (dir) => {
     const copy = join(dir, "piece");
     const home = join(dir, "home");
@@ -212,14 +260,14 @@ export async function scanRaw(piece: Piece, tree: Tree, program: Program, projec
   });
 }
 
-export async function scan(piece: Piece, hash: string | null, scanner: Scanner, project: string, limitMs = SCAN_LIMIT_MS): Promise<ScannerOutcome> {
+export async function scan(piece: Piece, hash: string | null, scanner: Scanner, project: Roots, limitMs = SCAN_LIMIT_MS): Promise<ScannerOutcome> {
   if ("missing" in scanner) return notRun(scanner.missing);
   if (hash === null) return notRun("SkillSpector was not asked, because no fingerprint of its files could be made");
   try {
     const tree = readTree(piece);
     if (tree.hash !== hash) return notRun("it changed while it was being checked");
     const a = await scanRaw(piece, tree, scanner.program, project, limitMs);
-    return a.problem !== undefined ? notRun(a.problem) : judge(a.code, a.out, tree.files.map((f) => f.path), piece.publicSource);
+    return a.problem !== undefined ? notRun(a.problem) : judge(a.code, a.out, tree.files.map((f) => f.path), piece.publicSource, (p) => tree.read.find((f) => placeOf(piece, f.path) === p)?.bytes?.toString("utf8") ?? null);
   } catch {
     return notRun("the copy for the scanner could not be made");
   }

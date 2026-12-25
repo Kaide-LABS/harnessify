@@ -8,7 +8,7 @@ import type { OwnResult, Piece } from "./types.ts";
 
 export const PIECE_LIMIT_MS = 30_000;
 const WORKER = fileURLToPath(new URL("./worker.ts", import.meta.url));
-const NOTHING: OwnResult = { hash: null, files: [], autoRuns: [], findings: [], unfinished: [] };
+const NOTHING: OwnResult = { hash: null, files: [], started: [], mentions: [], autoRuns: [], findings: [], unfinished: [] };
 
 type Answer = { readonly n: number; readonly early?: OwnResult; readonly result?: OwnResult };
 

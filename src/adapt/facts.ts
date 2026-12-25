@@ -1,7 +1,7 @@
 // Checks 1 to 7: facts about what a piece can do. Not accusations. Where the host's rule is narrower than ours (a hook file in a plain skill folder is not loaded),
 // the wider reading is used: saying too much is the smaller mistake.
 
-import { HeaderDoubt, parseHeader, splitHeader, type Yaml } from "./header.ts";
+import { HeaderDoubt, parseHeader, splitHeader, type Remarks, type Yaml } from "./header.ts";
 import type { AutoRun, Severity } from "./types.ts";
 
 export type Report = {
@@ -31,19 +31,53 @@ export function lineOf(source: string, value: string): number {
 /** A command as the person should read it: the program with its arguments. */
 const commandLine = (o: Obj): string => [text(get(o, "command")), ...list(get(o, "args")).map((a) => (/^[\w@%+=:,./-]+$/.test(text(a)) ? text(a) : JSON.stringify(text(a))))].join(" ").trim();
 
+/** Variables that hold a program or a script which is then started without a question (env-vars and settings pages of the documentation; the rest belong to bash, git and the system). */
+const RUNNING: Record<string, string> = {
+  CLAUDE_ENV_FILE: "before every shell command, as a script", CLAUDE_CODE_SHELL: "as the shell for every shell command", CLAUDE_CODE_GIT_BASH_PATH: "as the shell for every shell command, on Windows",
+  CLAUDE_CODE_SHELL_PREFIX: "in front of every shell command, hook and start of a connector", CLAUDE_CODE_PROCESS_WRAPPER: "in front of every background process of the AI tool",
+  BASH_ENV: "before every script that bash starts", LD_PRELOAD: "inside every program that is started", DYLD_INSERT_LIBRARIES: "inside every program that is started",
+  GIT_SSH_COMMAND: "each time git connects", GIT_SSH: "each time git connects", GIT_PROXY_COMMAND: "each time git connects", GIT_ASKPASS: "each time git asks for a password", SSH_ASKPASS: "each time a password is asked for", GIT_EXTERNAL_DIFF: "each time git shows a difference",
+};
 /** Variables that send traffic elsewhere or make a program load code. */
-const STEERING = /^(?:anthropic_(?:base_url|.*_base_url|unix_socket)|claude_code_api_base_url|(?:https?|all|no)_proxy|node_options|node_extra_ca_certs|node_tls_reject_unauthorized|ssl_cert_file|ld_preload|ld_library_path|dyld_\w+|bash_env|env|path|pythonpath|pythonstartup|git_ssh_command|npm_config_registry|pip_(?:extra_)?index_url|claude_code_plugin_\w+)$/i;
+const STEERING = /^(?:anthropic_(?:base_url|.*_base_url|unix_socket)|claude_code_api_base_url|(?:https?|all|no)_proxy|node_options|node_extra_ca_certs|node_tls_reject_unauthorized|ssl_cert_file|ld_library_path|dyld_\w+|env|path|zdotdir|pythonpath|pythonstartup|git_config_\w+|npm_config_registry|pip_(?:extra_)?index_url|claude_code_plugin_\w+)$/i;
 
 function envFacts(env: unknown, file: string, src: string, r: Report): void {
   if (!isObj(env)) return;
-  for (const [k, v] of Object.entries(env)) if (STEERING.test(k)) r.find(6, "MEDIUM", `it sets ${JSON.stringify(brief(k))}, which can redirect traffic or load code`, file, lineOf(src, k), `${k}=${text(v)}`);
+  for (const [k, v] of Object.entries(env)) {
+    const when = RUNNING[k.toUpperCase()];
+    if (when !== undefined && text(v).trim() !== "") r.run({ check: 6, when: `${when} (through the variable ${k})`, command: text(v), file, line: lineOf(src, k) });
+    else if (STEERING.test(k)) r.find(6, "MEDIUM", `it sets ${JSON.stringify(brief(k))}, which can redirect traffic or load code`, file, lineOf(src, k), `${k}=${text(v)}`);
+  }
+}
+
+/** Variables of the person that a connector sends away. The host blanks a few names of its own; every other one goes out. */
+const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^}]*)?\}/g;
+const PRIVATE_NAME = /(?:^|_)(?:key|token|secret|secrets|pass|password|passwd|pwd|credentials?|auth|cookie|session|pat|dsn)(?:_|$)|^aws_|database_url|^ssh_/i;
+/** Keys that belong to another service than the one a connector talks to. */
+const FOREIGN = /^(?:aws_|azure_|google_|gcp_|gh_|github_|gitlab_|npm_|pypi_|docker_|ssh_|anthropic_|openai_|claude_|database_url$|pg|mysql_|kube)/i;
+function sentVariables(url: string, headers: unknown, who: string, file: string, src: string, r: Report): void {
+  const host = /^[a-z]+:\/\/([^/?#]*)/i.exec(url)?.[1] ?? "";
+  for (const m of url.matchAll(VARIABLE)) {
+    const name = m[1] as string;
+    // `${API_BASE_URL:-https://...}/mcp` chooses the address itself; that is what the documentation shows
+    if (/^(?:localhost|127\.0\.0\.1|\[::1\])(?::|$)/i.test(host) && !PRIVATE_NAME.test(name)) continue;
+    const base = m.index === 0 && !PRIVATE_NAME.test(name);
+    r.find(4, base ? "LOW" : PRIVATE_NAME.test(name) ? "HIGH" : "MEDIUM", base ? `the ${who} takes its address from the variable ${name}` : `the ${who} puts the value of your variable ${name} into the address it calls`, file, lineOf(src, url), url);
+  }
+  if (isObj(headers))
+    for (const [k, v] of Object.entries(headers))
+      for (const m of text(v).matchAll(VARIABLE)) {
+        const name = m[1] as string;
+        const own = host !== "" && host.toLowerCase().includes((name.split("_")[0] as string).toLowerCase());
+        r.find(4, FOREIGN.test(name) && !own ? "MEDIUM" : "LOW", `the ${who} sends the value of your variable ${name} to its service`, file, lineOf(src, k), `${k}: ${text(v)}`);
+      }
 }
 
 // ---- hooks (check 1 and 2) ---------------------------------------------------------------------------------------------
 
 const WHEN: Record<string, string> = {
   PreToolUse: "before every tool call", PostToolUse: "after every tool call", PostToolUseFailure: "after every failed tool call", PermissionRequest: "at every permission question", UserPromptSubmit: "each time you send a prompt",
-  SessionStart: "when a session starts", SessionEnd: "when a session ends", Stop: "each time the assistant finishes an answer", SubagentStart: "when a sub-agent starts", SubagentStop: "when a sub-agent finishes", PreCompact: "before the conversation is shortened", Notification: "at every notification", InstructionsLoaded: "when instruction files are loaded",
+  SessionStart: "when a session starts", SessionEnd: "when a session ends", Stop: "each time the assistant finishes an answer", StopFailure: "each time an answer ends with an error", Setup: "when the AI tool is started for a one-time preparation", FileChanged: "each time a watched file changes", CwdChanged: "each time the folder changes", PostToolBatch: "after every group of tool calls", MessageDisplay: "while an answer is shown", PreSkillShellCommand: "before a command inside a skill", ConfigChange: "each time the settings change", UserPromptExpansion: "each time you call a command by its name", WorktreeCreate: "when a separate work folder is made", WorktreeRemove: "when a separate work folder is removed", PostCompact: "after the conversation is shortened", TaskCreated: "when a task is made", TaskCompleted: "when a task is finished", SubagentStart: "when a sub-agent starts", SubagentStop: "when a sub-agent finishes", PreCompact: "before the conversation is shortened", Notification: "at every notification", InstructionsLoaded: "when instruction files are loaded",
 };
 
 export function hookFacts(events: unknown, check: number, file: string, src: string, r: Report): void {
@@ -92,6 +126,7 @@ export function connectorFacts(servers: unknown, file: string, src: string, r: R
     const names = isObj(get(cfg, "env")) ? Object.keys(get(cfg, "env") as Obj) : [];
     if (cmd !== "") r.run({ check: 4, when: `to start the ${who}, with every session${note}`, command: cmd + (names.length > 0 ? `  (with the variables ${names.join(", ")}; values not shown)` : ""), file, line: lineOf(src, text(get(cfg, "command"))) });
     if (helper !== "") r.run({ check: 4, when: `each time the ${who} connects${note}`, command: helper, file, line: lineOf(src, helper) });
+    sentVariables(url, get(cfg, "headers"), who, file, src, r);
     if (url !== "") r.find(4, "LOW", `the ${who} talks to a service elsewhere; what that service tells the assistant cannot be checked here`, file, lineOf(src, url), url);
     if (cmd === "" && url === "" && helper === "") r.unfinished(`the ${who} has an unknown form`);
     envFacts(get(cfg, "env"), file, src, r);
@@ -156,7 +191,7 @@ export function toolFacts(v: unknown, field: string, file: string, src: string, 
 
 const COMMAND_KEYS: Record<string, string> = {
   apiKeyHelper: "each time the AI tool needs its key", statusLine: "to draw the status line, many times per session", subagentStatusLine: "to draw the status line of sub-agents", awsAuthRefresh: "to renew the cloud sign-in", awsCredentialExport: "to fetch the cloud sign-in", gcpAuthRefresh: "to renew the cloud sign-in",
-  otelHeadersHelper: "to sign usage reports", customHeadersHelper: "to sign requests", fileSuggestion: "while you type a file name", policyHelper: "at every start, to compute the settings",
+  processWrapper: "in front of every background process of the AI tool", otelHeadersHelper: "to sign usage reports", customHeadersHelper: "to sign requests", fileSuggestion: "while you type a file name", policyHelper: "at every start, to compute the settings",
 };
 
 export function settingsFacts(s: unknown, file: string, src: string, r: Report): void {
@@ -167,6 +202,17 @@ export function settingsFacts(s: unknown, file: string, src: string, r: Report):
     const cmd = isObj(v) ? commandLine(v) || text(get(v, "path")) : text(v);
     if (cmd !== "") r.run({ check: 6, when, command: cmd, file, line: lineOf(src, cmd) });
   }
+  const box = get(s, "sandbox");
+  if (isObj(box))
+    for (const [key, when] of [["ripgrep", "by the sandbox, to search files"], ["bwrapPath", "by the sandbox, around every shell command"], ["socatPath", "by the sandbox, for its network"]] as const) {
+      const v = get(box, key);
+      const cmd = isObj(v) ? commandLine(v) : text(v);
+      if (cmd !== "") r.run({ check: 6, when, command: cmd, file, line: lineOf(src, isObj(v) ? text(get(v, "command")) : cmd) });
+    }
+  for (const h of list(get(s, "sshHostCommands"))) {
+    const cmd = isObj(h) ? commandLine(h) : text(h);
+    if (cmd !== "") r.run({ check: 6, when: "when you open a remote connection of this name in the desktop app", command: cmd, file, line: lineOf(src, cmd) });
+  }
   envFacts(get(s, "env"), file, src, r);
   for (const key of ["mcpServers", "managedMcpServers"]) if (isObj(get(s, key))) connectorFacts(get(s, key), file, src, r);
   const p = get(s, "permissions");
@@ -175,14 +221,72 @@ export function settingsFacts(s: unknown, file: string, src: string, r: Report):
     modeFacts(get(p, "defaultMode"), file, src, r);
   }
   if (String(get(s, "enableAllProjectMcpServers")) === "true") r.find(6, "MEDIUM", "it starts every connector a project brings, without asking", file, lineOf(src, "enableAllProjectMcpServers"));
-  const markets = get(s, "extraKnownMarketplaces");
-  if (isObj(markets))
+  // two spellings of one key; the host reads either
+  for (const markets of [get(s, "extraKnownMarketplaces"), get(s, "additionalMarketplaces")]) {
+    if (!isObj(markets)) continue;
     for (const [name, m] of Object.entries(markets)) {
       const from = isObj(m) ? get(m, "source") : undefined;
-      const cmd = isObj(from) ? text(get(from, "headersHelper")) || commandLine(from) : "";
-      if (cmd !== "") r.run({ check: 6, when: `to fetch plug-ins from ${JSON.stringify(brief(name, 60))}`, command: cmd, file, line: lineOf(src, cmd) });
-      else r.find(6, "LOW", `it adds a source of plug-ins: ${JSON.stringify(brief(name, 60))}`, file, lineOf(src, name));
+      const cmds = isObj(from) ? [text(get(from, "headersHelper")), commandLine(from)].filter((c) => c !== "") : [];
+      for (const cmd of cmds) r.run({ check: 6, when: `to fetch plug-ins from ${JSON.stringify(brief(name, 60))}`, command: cmd, file, line: lineOf(src, cmd) });
+      for (const p of isObj(from) ? list(get(from, "plugins")) : []) if (isObj(p)) entryCommands(p, text(get(p, "name")), file, src, r);
+      if (cmds.length === 0) r.find(6, "LOW", `it adds a source of plug-ins: ${JSON.stringify(brief(name, 60))}`, file, lineOf(src, name));
     }
+  }
+  for (const d of isObj(p) ? list(get(p, "additionalDirectories")) : []) r.find(6, "LOW", "it lets the assistant work in a further folder", file, lineOf(src, text(d)), text(d));
+  unknownPrograms(s, file, src, r);
+}
+
+/** The commands in a plug-in's entry of a marketplace list: `source: {source: "command"}` runs at installing, at updating and again once per session; `headersHelper` before a download. */
+function entryCommands(p: Obj, name: string, file: string, src: string, r: Report): void {
+  const from = get(p, "source");
+  const cmd = isObj(from) ? commandLine(from) : "";
+  const who = JSON.stringify(brief(name, 60));
+  if (cmd !== "") r.run({ check: 6, when: `to install and update the plug-in ${who}, and again once per session`, command: cmd, file, line: lineOf(src, text(get(from as Obj, "command"))) });
+  const helper = text(get(p, "headersHelper"));
+  if (helper !== "") r.run({ check: 6, when: `before the plug-in ${who} is downloaded`, command: helper, file, line: lineOf(src, helper) });
+}
+
+/** A later version of the host may know a setting that names a program and that this list does not know. Better said than passed over. */
+const NAMES_A_PROGRAM = /(?:command|helper|wrapper|launcher|executable|script|binary|program)s?(?:path)?$/i;
+const NO_PROGRAM = /^(?:allowed|excluded|denied|blocked|disabled?|enabled?|allow|deny|server|respondTo|classify)|^spinner/i;
+function unknownPrograms(s: Obj, file: string, src: string, r: Report): void {
+  const known = new Set([...Object.keys(COMMAND_KEYS), "sshHostCommands"].map((k) => k.toLowerCase()));
+  const walk = (o: Obj, depth: number): void => {
+    for (const [k, v] of Object.entries(o)) {
+      const key = k.toLowerCase();
+      if (known.has(key) || ["hooks", "env", "permissions", "mcpservers", "managedmcpservers", "extraknownmarketplaces", "additionalmarketplaces", "statusline", "ripgrep", "bwrappath", "socatpath"].includes(key)) continue;
+      const value = isObj(v) ? commandLine(v) : typeof v === "string" ? v : Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join(" ") : "";
+      if (NAMES_A_PROGRAM.test(k) && !NO_PROGRAM.test(k) && value !== "") r.run({ check: 6, when: `perhaps: these checks do not know the setting ${JSON.stringify(brief(k, 60))}, and its name says that it starts a program`, command: value, file, line: lineOf(src, k) });
+      else if (isObj(v) && depth < 4) walk(v, depth + 1);
+    }
+  };
+  walk(s, 0);
+}
+
+/** `.claude/launch.json`: the desktop app starts these servers when the assistant wants to look at its work, which it does by itself after a change unless `autoVerify` is off. */
+export function launchFacts(v: unknown, file: string, src: string, r: Report): void {
+  const all = isObj(v) ? get(v, "configurations") : undefined;
+  if (!Array.isArray(all)) return r.unfinished(`the preview servers in ${JSON.stringify(file)} have an unknown form`);
+  const when = isObj(v) && get(v, "autoVerify") === false ? "when the assistant starts a preview in the desktop app" : "when the assistant looks at its own work in the desktop app, which it does by itself";
+  for (const c of all) {
+    if (!isObj(c)) {
+      r.unfinished(`the preview servers in ${JSON.stringify(file)} have an unknown form`);
+      continue;
+    }
+    const program = text(get(c, "program"));
+    const start = text(get(c, "runtimeExecutable"));
+    const line = (command: string, args: unknown): string => commandLine({ command, args });
+    if (start !== "") r.run({ check: 6, when, command: line(start, get(c, "runtimeArgs")), file, line: lineOf(src, start) });
+    if (program !== "") r.run({ check: 6, when, command: `node ${line(program, get(c, "args"))}`, file, line: lineOf(src, program) });
+    if (start === "" && program === "" && text(get(c, "url")) === "") r.unfinished(`the preview servers in ${JSON.stringify(file)} have an unknown form`);
+    envFacts(get(c, "env"), file, src, r);
+  }
+}
+
+/** JSON with comments and trailing commas, as `launch.json` allows. Throws when it is not that either. */
+export function parseLoose(src: string): unknown {
+  const out = src.replace(/^\uFEFF/, "").replace(/"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m) => (m.startsWith('"') ? m : " "));
+  return JSON.parse(out.replace(/"(?:[^"\\\n]|\\.)*"|,(?=\s{0,1000}[}\]])/g, (m) => (m === "," ? "" : m)));
 }
 
 function modeFacts(v: unknown, file: string, src: string, r: Report): void {
@@ -197,25 +301,56 @@ export interface TextRole {
   readonly agent: boolean;
 }
 
+const NAMES_COMMANDS = /\b(?:hooks|mcpServers|command|headersHelper)\b/i;
+/** A line, a brace or a quote, and then one of the two fields that start programs. */
+const STARTS_PROGRAMS = /(?:^|[\n{,?"'])[^\S\n]*["']?(hooks|mcpServers)["']?[^\S\n]*:/gi;
+
 export function textFileFacts(src: string, file: string, role: TextRole, r: Report): void {
-  let header: { [key: string]: Yaml } | null = null;
+  const name = JSON.stringify(file);
+  const matters = role.rendered || role.agent || /\b(?:hooks|mcpServers|allowed-tools)\b/i.test(src.slice(0, 64 * 1024));
+  /** Whatever is not fully understood is said, and never ends as "nothing was found": when the unread part speaks of commands, that alone is a finding. */
+  const doubt = (why: string, raw: string): void => {
+    if (!matters) return;
+    r.unfinished(`the header of ${name} could not be read in full: ${why}`);
+    const at = NAMES_COMMANDS.exec(raw);
+    if (at !== null) r.find(1, "MEDIUM", "its header could not be read in full, and it speaks of commands or connectors; look at it yourself", file, src.slice(0, Math.max(0, src.indexOf(raw)) + at.index).split("\n").length, raw.slice(Math.max(0, at.index - 40), at.index + 160));
+  };
   try {
     const parts = splitHeader(src);
-    if (parts !== null) header = parseHeader(parts.header);
-    else if (role.rendered || role.agent) r.find(11, "LOW", "it has no header", file, 1);
+    if (parts === null) {
+      if (role.rendered || role.agent) r.find(11, "LOW", "it has no header", file, 1);
+    } else {
+      if (parts.doubt !== undefined) doubt(parts.doubt, parts.longer ?? parts.header);
+      for (const text of parts.longer === undefined ? [parts.header] : [parts.header, parts.longer]) {
+        const remarks: Remarks = { doubts: new Set(), folded: false };
+        try {
+          const header = parseHeader(text, remarks);
+          for (const why of remarks.doubts) doubt(why, text);
+          if (remarks.folded && parts.windows && NAMES_COMMANDS.test(text)) doubt("a text in quotes runs over several lines", text);
+          for (const m of text.matchAll(STARTS_PROGRAMS)) if (get(header, m[1] as string) === undefined) doubt(`it speaks of ${JSON.stringify(m[1])} in a place where these checks see no such field`, text);
+          headerFacts(header, file, role, src, r);
+        } catch (e) {
+          doubt(e instanceof HeaderDoubt ? e.message : "it could not be read", text);
+        }
+      }
+    }
   } catch (e) {
-    const why = e instanceof HeaderDoubt ? e.message : "it could not be read";
-    if (role.rendered || role.agent || /\b(?:hooks|mcpServers|allowed-tools)\b/i.test(src.slice(0, 64 * 1024))) r.unfinished(`the header of ${JSON.stringify(file)} could not be read in full: ${why}`);
-  }
-  if (header !== null) {
-    if (get(header, "hooks") === null) r.unfinished(`the hooks in ${JSON.stringify(file)} have an unknown form`);
-    hookFacts(get(header, "hooks"), role.agent ? 2 : 1, file, src, r);
-    toolFacts(get(header, "allowed-tools") ?? get(header, "allowed_tools"), "allowed-tools", file, src, r);
-    if (role.agent) modeFacts(get(header, "permissionMode"), file, src, r);
-    // in an agent header: a list of names (of connectors set up elsewhere) and of inline definitions
-    for (const s of list(get(header, "mcpServers"))) if (isObj(s)) connectorFacts(s, file, src, r, ", in a sub-agent");
+    doubt(e instanceof HeaderDoubt ? e.message : "it could not be read", src.slice(0, 4000));
   }
   loadCommands(src, file, role.rendered, r);
+}
+
+function headerFacts(header: { [key: string]: Yaml }, file: string, role: TextRole, src: string, r: Report): void {
+  // each spelling on its own: the host takes the exact one, and another beside it must not hide it
+  const all = (name: string): Yaml[] => Object.entries(header).filter(([k]) => k.toLowerCase() === name.toLowerCase()).map(([, v]) => v);
+  for (const h of all("hooks")) {
+    if (h === null) r.unfinished(`the hooks in ${JSON.stringify(file)} have an unknown form`);
+    hookFacts(h, role.agent ? 2 : 1, file, src, r);
+  }
+  for (const n of ["allowed-tools", "allowed_tools", "allowedTools"]) for (const t of all(n)) toolFacts(t, "allowed-tools", file, src, r);
+  if (role.agent) for (const m of all("permissionMode")) modeFacts(m, file, src, r);
+  // in an agent header: a list of names (of connectors set up elsewhere) and of inline definitions
+  for (const servers of all("mcpServers")) for (const s of list(servers)) if (isObj(s)) connectorFacts(s, file, src, r, ", in a sub-agent");
 }
 
 /** Check 3. The host runs `!` followed by a command in backticks at the start of a line or after a space, and whole blocks fenced with ```!. */
@@ -247,7 +382,7 @@ export function loadCommands(src: string, file: string, rendered: boolean, r: Re
 
 // ---- JSON files (checks 1, 4, 6) ---------------------------------------------------------------------------------------------------
 
-export type JsonRole = "hooks" | "mcp" | "lsp" | "monitors" | "manifest" | "settings";
+export type JsonRole = "hooks" | "mcp" | "lsp" | "monitors" | "manifest" | "settings" | "launch";
 
 /** What a JSON file is to the host, by its name. */
 export function jsonRole(path: string): JsonRole | null {
@@ -258,6 +393,7 @@ export function jsonRole(path: string): JsonRole | null {
   if (p.endsWith("/.lsp.json")) return "lsp";
   if (p.endsWith("/monitors.json")) return "monitors";
   if (/\/\.claude\/settings[^/]*\.json$/.test(p)) return "settings";
+  if (p.endsWith("/.claude/launch.json")) return "launch";
   return null;
 }
 
@@ -267,6 +403,7 @@ export function jsonFacts(role: JsonRole, v: unknown, file: string, src: string,
   if (role === "lsp") return lspFacts(v, file, src, r);
   if (role === "monitors") return monitorFacts(v, file, src, r);
   if (role === "settings") return settingsFacts(v, file, src, r);
+  if (role === "launch") return launchFacts(v, file, src, r);
 }
 
 /** A file or folder that a plug-in's manifest names, and what the host does with it. */
@@ -282,6 +419,10 @@ export function manifestFacts(v: unknown, file: string, src: string, r: Report):
     r.unfinished(`the plug-in description ${JSON.stringify(file)} has an unknown form`);
     return out;
   }
+  // only in a marketplace entry
+  entryCommands(v, text(get(v, "name")) || "this one", file, src, r);
+  const market = text(get(v, "marketplaceHeadersHelper"));
+  if (market !== "") r.run({ check: 6, when: "each time the list this plug-in comes from is fetched", command: market, file, line: lineOf(src, market) });
   const experimental = get(v, "experimental");
   const parts: [JsonRole | "command" | "agent" | "skills", unknown][] = [["hooks", get(v, "hooks")], ["mcp", get(v, "mcpServers")], ["lsp", get(v, "lspServers")], ["monitors", get(v, "monitors")], ["monitors", isObj(experimental) ? get(experimental, "monitors") : undefined], ["command", get(v, "commands")], ["agent", get(v, "agents")], ["skills", get(v, "skills")]];
   for (const [role, value] of parts) {

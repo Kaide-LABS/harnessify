@@ -15,11 +15,11 @@ import type { Piece, ScannerOutcome, State } from "./types.ts";
 const skip = process.env.ADAPT_LIVE_SCANNER !== "1" && "ADAPT_LIVE_SCANNER is not set";
 const recorded = JSON.parse(readFileSync(new URL("./recorded-scans.json", import.meta.url), "utf8")) as Record<string, { code: number | null; answer: string }>;
 
-async function run(names: readonly string[], lookup: boolean): Promise<Map<string, { state: State; outcome: ScannerOutcome; files: string[] }>> {
+async function run(names: readonly string[], lookup: boolean): Promise<Map<string, { state: State; outcome: ScannerOutcome; files: string[]; textOf: (p: string) => string | null }>> {
   const scanner: Scanner = await prepare(temp());
   assert.ok("program" in scanner, "missing" in scanner ? scanner.missing : "");
   const root = temp();
-  const out = new Map<string, { state: State; outcome: ScannerOutcome; files: string[] }>();
+  const out = new Map<string, { state: State; outcome: ScannerOutcome; files: string[]; textOf: (p: string) => string | null }>();
   const todo = names.flatMap((g) => (groups[g] ?? []).map((s) => ({ key: `${g}/${s.name}`, s })));
   const lane = async (): Promise<void> => {
     for (let t = todo.shift(); t !== undefined; t = todo.shift()) {
@@ -29,7 +29,7 @@ async function run(names: readonly string[], lookup: boolean): Promise<Map<strin
       const piece = givenPiece(dir, lookup) as Piece;
       const own = checkPiece(piece);
       const outcome = await scan(piece, own.hash, scanner, root);
-      out.set(t.key, { state: verdict(own, outcome).state, outcome, files: own.files.map((f) => f.path) });
+      out.set(t.key, { state: verdict(own, outcome).state, outcome, files: own.files.map((f) => f.path), textOf: (p) => t.s.files[p] ?? null });
     }
   };
   await Promise.all(Array.from({ length: availableParallelism() + 1 }, lane));
@@ -37,11 +37,11 @@ async function run(names: readonly string[], lookup: boolean): Promise<Map<strin
 }
 
 test("live: the real scanner gives what was recorded, on every sample", { skip }, async () => {
-  const brief = (o: ScannerOutcome): unknown => (o.status === "not_run" ? o : [o.status, o.status === "partial" ? o.reason : "", o.findings.map((f) => `${f.severity} ${f.message} ${f.file}`).sort()]);
+  const brief = (o: ScannerOutcome): unknown => (o.status === "not_run" ? o : [o.status, o.status === "partial" ? o.reason : "", o.status === "complete" ? [o.absent ?? [], o.guessed ?? []] : [], o.findings.map((f) => `${f.severity} ${f.message} ${f.file}`).sort()]);
   for (const [key, r] of await run(Object.keys(groups), false)) {
     const was = recorded[key];
     assert.ok(was !== undefined);
-    assert.deepEqual(brief(r.outcome), brief(judge(was.code, was.answer, r.files, false)), key);
+    assert.deepEqual(brief(r.outcome), brief(judge(was.code, was.answer, r.files, false, r.textOf)), key);
   }
 });
 
