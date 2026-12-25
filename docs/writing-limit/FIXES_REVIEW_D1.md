@@ -10,7 +10,7 @@
 
 `zdiff3` was right before too; its test only guards it. In the third case the total was right, but own commits were taken for other people's.
 
-**Other settings.** I ran `check` with 81 settings, one at a time, on 9 kinds of task, among them `diff.*`, `merge.*`, `core.autocrlf`, `core.quotePath`, `log.*` and `color.ui`. Apart from the third case, only `core.excludesFile` changes a size: files it ignores are not counted. The README names that already, so I left it. 15 settings that were there from before the start, also with `measure`, changed nothing.
+**Other settings.** I ran `check` with 81 settings, one at a time, on 12 kinds of task, among them `diff.*`, `merge.*`, `core.autocrlf`, `core.quotePath`, `log.*` and `color.ui`. Apart from the third case, only `core.excludesFile` changes a size: files it ignores are not counted. The README names that already, so I left it. 15 settings that were there from before the start, also with `measure`, changed nothing.
 
 **README:** says that the check needs a temporary folder it can write to.
 
