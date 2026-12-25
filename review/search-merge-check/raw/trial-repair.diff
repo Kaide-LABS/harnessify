@@ -1,0 +1,13 @@
+375c375
+<   for (const { path, words } of rest.texts) {
+---
+>   for (const { path, words, zeros } of rest.texts) {
+377c377,378
+<     if (!holds(has, spellings)) continue;
+---
+>     const odd = zeros === 1 && !name.sure; // UTF-16: letters of other scripts can not be told from its bytes
+>     if (!odd && !holds(has, spellings)) continue;
+384c385
+<     if (all.length === 0 && holds(has, spellings.filter((s) => s.sure))) unseen.push(`${path} (${UNCLEAR})`);
+---
+>     if (all.length === 0 && (odd || holds(has, spellings.filter((s) => s.sure)))) unseen.push(`${path} (${UNCLEAR})`);

@@ -1,0 +1,9 @@
+Newtonsoft.Json https://github.com/JamesNK/Newtonsoft.Json 52fa3aef1f2cadcd3a3f874251eddc98d3efbbaa
+Pillow https://github.com/python-pillow/Pillow 40b3f6af4269472d6b18b181d7c5d6b9848951ed
+flask https://github.com/pallets/flask 49943b5a94413a530761350f04e896f76e8d620e
+framework https://github.com/laravel/framework 140cabc12ca4dacf61c87e63390694dafa89ff8f
+gson https://github.com/google/gson e44a74aa314719656369f5f6773fe0d358f8a8cd
+hugo https://github.com/gohugoio/hugo 6db7f67a95e7fe431df9c2b83e88aa4befdd832e
+lobsters https://github.com/lobsters/lobsters af5497b5caad2f5a601737e382b692d389a8d10f
+pip https://github.com/pypa/pip 4a58567566995695d5b3ca5c7699316cc92a30c0
+serde https://github.com/serde-rs/serde 8efca92505350244fc238dedb719d9d28b00bb21

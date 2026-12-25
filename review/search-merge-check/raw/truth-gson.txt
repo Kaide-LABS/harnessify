@@ -1,0 +1,5 @@
+gson once 134 also outside the code 70 asked 400
+gson 320 files 400 names {'none found': 188, 'no certain call': 175, 'at least N': 101, 'calls found': 37, 'asked twice': 200} median 25 ms, slowest 138 ms
+-- check.py of the last review, second-answer.py of the author
+gson 320 files {'none found': 261, 'no certain call': 237, 'calls': 52, 'place where the exact name does not stand (other spelling)': 3}
+gson {'asked twice': 150, 'second answer differs': 0, 'at least': 101}

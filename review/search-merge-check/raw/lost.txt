@@ -1,0 +1,13 @@
+flask: 300 names, 146 calls of main, not certain now: {"named as: string":2}; calls that only this version has: 6
+   named as: string | Response src/flask/json/provider.py:79: raise TypeError("app.json.response() takes either args or kwargs, not both")
+   named as: string | route src/flask/sansio/app.py:627: ' example: @app.route(..., methods=["POST"])'
+   named as: string | route src/flask/sansio/app.py:627: ' example: @app.route(..., methods=["POST"])'
+gson: 301 names, 470 calls of main, not certain now: {"named as: declaration":9,"definition":14}; calls that only this version has: 16
+   named as: declaration | check gson/src/main/java/com/google/gson/ReflectionAccessFilter.java:227: FilterResult check(Class<?> rawClass);
+   named as: declaration | shouldSkipClass gson/src/main/java/com/google/gson/ExclusionStrategy.java:110: boolean shouldSkipClass(Class<?> clazz);
+   named as: declaration | value gson/src/main/java/com/google/gson/annotations/Until.java:69: double value();
+lobsters: 301 names, 156 calls of main, not certain now: {"definition":1,"named as: string":4}; calls that only this version has: 47
+   named as: string | replace db/old_migrations/20220128133226_fix_story_mod_notes.rb:6: replace(
+   named as: string | replace db/old_migrations/20220128133226_fix_story_mod_notes.rb:8: replace(
+   named as: string | replace db/old_migrations/20220128133226_fix_story_mod_notes.rb:9: replace(
+Newtonsoft.Json: 300 names, 507 calls of main, not certain now: {"definition":4}; calls that only this version has: 42

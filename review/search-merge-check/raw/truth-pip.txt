@@ -1,0 +1,6 @@
+pip once 134 also outside the code 68 asked 400
+   set aside: TestPackageIndex ['tests/data/packages/setuptools-0.9.8-py2.py3-none-any.whl:317', 'tests/data/packages/setuptools-0.9.8-py2.py3-none-any.whl:865']
+pip 1102 files 400 names {'none found': 65, 'no certain call': 297, 'at least N': 170, 'calls found': 38, 'exactly N': 2, '   of these: it stands in a file that the same answer says was not opened': 1, 'asked twice': 200} median 31 ms, slowest 318 ms
+-- check.py of the last review, second-answer.py of the author
+pip 1102 files {'none found': 89, 'no certain call': 415, 'calls': 46, 'place where the exact name does not stand (other spelling)': 12}
+pip {'asked twice': 150, 'second answer differs': 0, 'at least': 170, 'exact': 2}

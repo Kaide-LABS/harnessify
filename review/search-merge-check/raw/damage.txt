@@ -1,0 +1,15 @@
+noticed | pairs joined by a hyphen are not kept | 2 tests | not ok 20 - finding 3: a file that holds the single words of a name is not read again for each question
+noticed | after a backslash the shortened word counts as a new one | 1 tests | not ok 21 - finding 3: the words that are kept of a text never miss a name that stands in it
+noticed | a dot joins pairs, not a hyphen | 2 tests | not ok 20 - finding 3: a file that holds the single words of a name is not read again for each question
+NOT NOTICED | the limit for zero bytes is a thousand times smaller | 0 tests | 
+noticed | files over the limit for zero bytes are not named | 5 tests | not ok 22 - finding 4: a tar and programs are named and not read as text, and other files with zero bytes have a small l
+noticed | programs are not named | 4 tests | not ok 22 - finding 4: a tar and programs are named and not read as text, and other files with zero bytes have a small l
+noticed | a file once over the limit is never read later | 1 tests | not ok 22 - finding 4: a tar and programs are named and not read as text, and other files with zero bytes have a small l
+noticed | another spelling is not told | 5 tests | not ok 32 - every sentence is true, whatever could not be looked at and wherever the name stands, the first time and the
+noticed | git's silence about ignored files is not told | 1 tests | not ok 16 - safe git: if git lists the files but fails, or warns, when it is asked what it ignores, 'none found' is not 
+NOT NOTICED | other spellings count as the name | 0 tests | 
+noticed | once, though there are other places | 12 tests | not ok 2 - decision 1: a tracked file in an ignored or generated folder is looked at
+NOT NOTICED | texts that were not searched are not counted | 0 tests | 
+noticed | the mark for the wipe is never set | 1 tests | not ok 24 - finding 6: if the process dies between the two steps of the wipe, the next update finishes it
+noticed | the mark is never taken away | 1 tests | not ok 27 - guard: when only the words of a file with the name of a secret go, the index is wiped too
+noticed | the finished wipe does not overwrite free parts | 1 tests | not ok 24 - finding 6: if the process dies between the two steps of the wipe, the next update finishes it

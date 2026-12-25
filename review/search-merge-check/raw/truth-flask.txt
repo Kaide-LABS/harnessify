@@ -1,0 +1,5 @@
+flask once 134 also outside the code 81 asked 400
+flask 236 files 400 names {'no certain call': 175, 'at least N': 121, 'calls found': 52, 'none found': 173, 'asked twice': 200} median 21 ms, slowest 97 ms
+-- check.py of the last review, second-answer.py of the author
+flask 236 files {'no certain call': 233, 'place where the exact name does not stand (other spelling)': 12, 'calls': 71, 'none found': 246}
+flask {'asked twice': 150, 'second answer differs': 0, 'at least': 121}

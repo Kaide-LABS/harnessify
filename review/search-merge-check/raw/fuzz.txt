@@ -1,0 +1,16 @@
+== rev
+6000000 pairs of text and name, stands in 521658, wrongly ruled out 0
+== before
+RULED OUT: with hyphens a_x "get a-x$"
+RULED OUT: with hyphens a_x "get_a\\a-x-\\a-x_get-field\\n-Tar-_"
+RULED OUT: with hyphens a_x "a--a-x$k2\\-"
+RULED OUT: with hyphens a_x "get_a-\\a-x\\u{67}a-xget\u0000"
+RULED OUT: with hyphens a_x "9_field\\u{67}a-x\\"
+RULED OUT: with hyphens a_x "k2\u0000a-x k2\\u{67}Display\\u{67}"
+RULED OUT: with hyphens a_x "a k2_n\\a-x-"
+RULED OUT: with hyphens a_x "a-x field\\"
+RULED OUT: with hyphens a_x "a-x.Display--"
+RULED OUT: with hyphens a_x "x\\a-x-tar\\u{67}get_a_-x$x-_k2_-9-"
+RULED OUT: with hyphens a_x "x-A9\\getX-Display-a-x-TarAttribute$nTarx\\u{67}"
+RULED OUT: with hyphens a_x "a-x\\na-x-field-k2-"
+6000000 pairs of text and name, stands in 521658, wrongly ruled out 1262

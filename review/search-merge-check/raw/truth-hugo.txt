@@ -1,0 +1,8 @@
+hugo once 134 also outside the code 133 asked 400
+hugo 2715 files 400 names {'calls found': 73, 'no certain call': 323, 'at least N': 112, 'one place only': 131, 'no word about callers': 4, 'exactly N': 2, 'asked twice': 200} median 40 ms, slowest 490 ms
+-- check.py of the last review, second-answer.py of the author
+hugo 2715 files {'calls': 96, 'no certain call': 449, 'seen in one place only': 177, 'no word about callers': 5}
+   NOT TRUE: "one place only", but it stands elsewhere in plain text: 14
+       (0, '__domTree', 'calls of __domTree: no certain call; every indexed code file that the name leads to was read (1); uses without a call (passed on, assigned, or a type): 1 found, 0 shown, 1 NOT shown; the name was seen in one place only, but this was not looked at, or not clear, and may hold it: internal/warpc/wasm/avif.wasm (too large); 2 packed files were not opened: fs.zip, resource.pdf; 4 programs or libraries were not searched: g')
+       (0, '__defineFunction', 'calls of __defineFunction: no certain call; every indexed code file that the name leads to was read (126); uses without a call (passed on, assigned, or a type): 1 found, 0 shown, 1 NOT shown; the name was seen in one place only, but this was not looked at, or not clear, and may hold it: internal/warpc/wasm/avif.wasm (too large); 2 packed files were not opened: fs.zip, resource.pdf; 4 programs or libraries were not se')
+hugo {'asked twice': 150, 'second answer differs': 0, 'at least': 112, 'exact': 2}

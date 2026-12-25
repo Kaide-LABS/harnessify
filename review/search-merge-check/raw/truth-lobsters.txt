@@ -1,0 +1,11 @@
+lobsters once 134 also outside the code 133 asked 400
+   set aside: get_bot_credentials ['config/credentials.yml.enc.sample:19']
+lobsters 868 files 400 names {'no certain call': 291, 'at least N': 122, 'calls found': 35, 'none found': 50, 'exactly N': 20, 'no word about callers': 24, '   of these: it stands in a file that the same answer says was not opened': 1, 'asked twice': 200} median 17 ms, slowest 124 ms
+-- check.py of the last review, second-answer.py of the author
+lobsters 868 files {'no certain call': 389, 'calls': 49, 'none found': 76, 'no word about callers': 36, 'place where the exact name does not stand (other spelling)': 13}
+   NOT TRUE: pictures: 76
+       (0, 'AddOrigin', 'calls of AddOrigin: none found outside db/old_migrations/20240926150737_add_origin.rb:1, the only place of the name in the 868 files that git does not ignore; 1 packed file was not opened: titled.pdf; 8 pictures, sounds or fonts were not searched; 13 files whose names look like secrets were not looked at: .git-blame-ignore-revs, .github/workflows/check/credentials.yml.enc, .github/workflows/check/master.key and 10 mo')
+       (0, 'conn_address', 'calls of conn_address: none found outside extras/sponge.rb:35, the only place of the name in the 868 files that git does not ignore; 1 packed file was not opened: titled.pdf; 8 pictures, sounds or fonts were not searched; 13 files whose names look like secrets were not looked at: .git-blame-ignore-revs, .github/workflows/check/credentials.yml.enc, .github/workflows/check/master.key and 10 more\nThat line, which the in')
+   NOT TRUE: only place: 1
+       (0, 'get_bot_credentials', 'calls of get_bot_credentials: none found outside extras/mastodon.rb:146, the only place of the name in the 868 files that git does not ignore; 1 packed file was not opened: titled.pdf; 8 pictures, sounds or fonts were not searched; 13 files whose names look like secrets were not looked at: .git-blame-ignore-revs, .github/workflows/check/credentials.yml.enc, .github/workflows/check/master.key and 10 more\nThat line: de')
+lobsters {'asked twice': 150, 'second answer differs': 0, 'at least': 122, 'exact': 20}

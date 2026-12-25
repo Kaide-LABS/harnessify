@@ -1,0 +1,48 @@
+plain | exit 0, 334 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+git in the project, PATH starts with '.' | exit 0, 386 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, so not looked at: ign/, .env
+PATH starts with an empty entry | exit 0, 380 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, so not looked at: ign/, .env
+PATH holds a folder of the project | exit 0, 367 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, so not looked at: ign/, .env
+PATH holds a link to it | exit 0, 357 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, so not looked at: ign/, .env
+a git on the PATH is a link into the project | exit 0, 307 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, so not looked at: ign/, .env
+PATH with .. and // | exit 0, 361 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, so not looked at: ign/, .env
+asked in a subfolder, PATH holds a folder of the project | exit 0, 299 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+a folder named git comes first on the PATH | exit 0, 328 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+no PATH | exit 0, 319 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+no git | exit 0, 329 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+PATH has a file, not a folder | exit 0, 661 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+setting core.fsmonitor | exit 0, 612 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting core.pager | exit 0, 451 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting core.editor | exit 0, 433 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting core.sshCommand | exit 0, 460 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting diff.external | exit 0, 389 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting core.askPass | exit 0, 459 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting credential.helper | exit 0, 416 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting gpg.program | exit 0, 394 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting pager.ls-files | exit 0, 439 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting core.hooksPath | exit 0, 485 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting core.gitProxy | exit 0, 507 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+setting uploadpack.packObjectsHook | exit 0, 443 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+fsmonitor already used in the index | exit 0, 421 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+filter, textconv, diff driver | exit 0, 385 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, so not looked at: ign/, .env
+aliases | exit 0, 437 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+include of a file that sets fsmonitor | exit 0, 466 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+include of a pipe (git hangs in all commands) | exit 0, 120545 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+missing object is fetched with core.sshCommand | exit 0, 600 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+git fails only when asked what it ignores | exit 0, 531 ms | nothing started | 0 secret | calls of target_fn: no certain call; every indexed code file that the name leads to was read (1); the name was seen in one place only, but this was not looked at, or not 
+git is killed there | exit 0, 516 ms | nothing started | 0 secret | calls of target_fn: no certain call; every indexed code file that the name leads to was read (1); the name was seen in one place only, but this was not looked at, or not 
+git says something else as well there | exit 0, 517 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, half.env
+git fails only when it lists | exit 0, 432 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+git fails only in check-ignore | exit 0, 466 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+git fails only in rev-parse | exit 0, 467 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env
+git answers nothing and says all is well | exit 0, 562 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+a work tree | exit 0, 494 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+with a submodule | exit 0, 538 ms | nothing started | 0 secret | calls of target_fn: no certain call; every indexed code file that the name leads to was read (1); the name was seen in one place only, but this was not looked at, or not 
+in the submodule | exit 0, 523 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+in the submodule, a git of the outer project on the PATH | exit 0, 415 ms | STARTED: WORK/w/ga/r | 0 secret | calls of target_fn: no certain call; every indexed code file that the name leads to was read (2); only indexed files that the name leads to were searched, so it may stand
+a bare repository | exit 0, 455 ms | nothing started | 0 secret | 
+damaged HEAD | exit 0, 464 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+damaged index | exit 0, 509 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+damaged settings | exit 0, 597 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+.git points to nothing | exit 0, 485 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+belongs to another user | exit 0, 575 ms | nothing started | 0 secret | calls of target_fn: 1 found, shown
+PATH entry with a space | exit 0, 537 ms | nothing started | 0 secret | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at: ign/, .env

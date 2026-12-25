@@ -1,0 +1,10 @@
+sinatra | build | main 239 ms (min 235) 99 MB | before 299 ms (min 291) 99 MB | now 295 ms (min 287) 101 MB
+sinatra | first caller question | main 186 ms (min 156) 91 MB | before 228 ms (min 215) 97 MB | now 234 ms (min 226) 99 MB
+sinatra | none found | main 162 ms (min 155) 92 MB | before 216 ms (min 197) 96 MB | now 207 ms (min 193) 96 MB
+sinatra | with calls | main 130 ms (min 122) 89 MB | before 182 ms (min 168) 93 MB | now 179 ms (min 172) 92 MB
+sinatra | other | main 153 ms (min 147) 92 MB | before 190 ms (min 187) 90 MB | now 190 ms (min 182) 93 MB
+phpmyadmin | build | main 1465 ms (min 1455) 143 MB | before 1908 ms (min 1869) 146 MB | now 1715 ms (min 1561) 145 MB
+phpmyadmin | first caller question | main 257 ms (min 243) 106 MB | before 5620 ms (min 4662) 200 MB | now 3073 ms (min 2842) 167 MB
+phpmyadmin | none found | main 244 ms (min 211) 105 MB | before 2702 ms (min 2427) 163 MB | now 311 ms (min 264) 119 MB
+phpmyadmin | with calls | main 206 ms (min 203) 100 MB | before 255 ms (min 236) 106 MB | now 246 ms (min 236) 103 MB
+phpmyadmin | other | main 214 ms (min 182) 99 MB | before 257 ms (min 230) 102 MB | now 239 ms (min 225) 102 MB

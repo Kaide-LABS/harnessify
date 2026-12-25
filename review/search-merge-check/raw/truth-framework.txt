@@ -1,0 +1,5 @@
+framework once 134 also outside the code 133 asked 400
+framework 3556 files 400 names {'one place only': 156, 'no certain call': 299, 'at least N': 106, 'no word about callers': 48, 'calls found': 53, 'exactly N': 1, 'asked twice': 200} median 34 ms, slowest 536 ms
+-- check.py of the last review, second-answer.py of the author
+framework 3556 files {'no certain call': 409, 'seen in one place only': 211, 'no word about callers': 66, 'calls': 75, 'place where the exact name does not stand (other spelling)': 5}
+framework {'asked twice': 150, 'second answer differs': 0, 'at least': 106, 'exact': 1}

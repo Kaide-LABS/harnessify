@@ -1,0 +1,53 @@
+secret words in the bytes before: 41
+ignored: whole update 0.69 s, writing 0.07 s, words left 0
+ignored, and 200 files changed: whole update 0.95 s, writing 0.33 s, words left 0
+ignored, and 100 files deleted: whole update 0.66 s, writing 0.10 s, words left 0
+killed 2 | unfinished mark 0 | secret words 41 | next update: exit 0, 1.0 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.9 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.6 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 0.9 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.8 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.4 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 1.0 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.6 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.9 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 1.0 s, secret words 0, database ok, mark 0 | ignored
+killed 2 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.7 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.7 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 1.2 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.6 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 1 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.6 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 2 | unfinished mark 0 | secret words 41 | next update: exit 0, 0.8 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 1.1 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.7 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 0.9 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.7 s, secret words 0, database ok, mark 0 | ignored
+killed 2 | unfinished mark 0 | secret words 41 | next update: exit 0, 0.7 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 1.2 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.6 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.6 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 0.8 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 2 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.6 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.4 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 0.4 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored
+killed 2 | unfinished mark 0 | secret words 41 | next update: exit 0, 0.6 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 1 | unfinished mark 1 | secret words 0 | next update: exit 0, 0.5 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.4 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.2 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 0 | secret words 41 | next update: exit 0, 0.4 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored, and 200 files changed
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 0 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.2 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.4 s, secret words 0, database ok, mark 0 | ignored, and 100 files deleted
+killed 1 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 0 | secret words 0 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored
+killed 1 | unfinished mark 1 | secret words 42 | next update: exit 0, 0.3 s, secret words 0, database ok, mark 0 | ignored
+TOTAL 48 tries, 32 killed in time, 13 with the mark set; words left after the next update in 0 ; failed or hung 0 ; damaged 0 ; mark left 0

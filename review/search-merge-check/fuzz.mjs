@@ -1,0 +1,11 @@
+// Random texts from hostile pieces: does the word list of a file ever rule out a text in which the name stands, as it is or with hyphens between all its parts?   node fuzz.mjs <src dir> <how many texts>
+import { pathToFileURL } from "node:url"; const { wordsOf, spelling, otherSpellings, linesWith } = await import(pathToFileURL(`${process.argv[2]}/words.ts`).href);
+let s = 20241225; const r = (n) => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) >>> 8) % n, pick = (l) => l[r(l.length)];
+const parts = ["get", "a", "x", "Display", "field", "n", "9", "é", "имя", "ß", "数据", "tar", "ﬁ", "k2"], seps = ["-", "-", "-", "_", "--", "-_", "_-", "$", "", "\\", "\\n", "\\-", "-\\", "\n", " ", "\u00ad", "\u200b", "－", "\\u005f", "\\u{67}", ".", "\0", "́"];
+const names = ["getDisplayField", "get_a", "a_x", "xA9", "имяField", "имя_n", "数据_tar", "größeA", "getX", "TarAttribute", "x_get_x", "k2_n", "nTar", "é_get", "$get_a", "a-x"];
+let n = 0, hit = 0, miss = 0; const has = (t) => { const w = wordsOf(Buffer.from(t), t), u = new Uint32Array(w.buffer, w.byteOffset, w.length >> 2); return (sp) => sp.words.every((x) => u.includes(x)); };
+const fold = (x) => x.replace(/[_$]/g, "").toLowerCase();
+const SP = names.filter((x) => x !== "a-x").map((name) => { const parts = name.replace("$", "").replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1_$2").toLowerCase().split("_"); return { name, key: fold(name), hy: new RegExp(`(?<![\\p{L}\\p{N}_])${parts.join("-")}(?![\\p{L}\\p{N}_])`, "iu"), l: [spelling(fold(name)), ...otherSpellings(name, "a.py")] }; });
+for (let k = 0; k < Number(process.argv[3]); k++) { let t = ""; for (let i = 2 + r(9); i > 0; i--) t += (r(4) ? pick(parts) : pick(names).replace(/([a-z])([A-Z])/g, r(2) ? "$1-$2" : "$1$2")) + pick(seps); if (r(2)) t = t.toLowerCase();
+  const h = has(t), words = new Set((t.match(/[\p{L}\p{N}_]+/gu) ?? []).map(fold)); for (const { name, key, hy, l } of SP) { n++; const as = words.has(key), hyphens = hy.test(t); if (!as && !hyphens) continue; hit++; if (!l.some(h)) { if (miss++ < 12) console.log("RULED OUT:", as ? "the name itself" : "with hyphens", name, JSON.stringify(t)); } } }
+console.log(`${n} pairs of text and name, stands in ${hit}, wrongly ruled out ${miss}`);

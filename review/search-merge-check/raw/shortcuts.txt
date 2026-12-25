@@ -1,0 +1,38 @@
+324 cases {'named': 291, 'not claimed': 9, 'HIDDEN': 24}
+not claimed | target_fn | plain | py | calls of target_fn: 1 found, shown
+not claimed | getDisplayField | plain | py | calls of getDisplayField: 1 found, shown
+not claimed | x_y_zed | plain | py | calls of x_y_zed: 1 found, shown
+not claimed | $target_fn | plain | py | calls of $target_fn: 1 found, shown; also without a call, not shown: a.php:2
+not claimed | größe_fn | plain | py | calls of größe_fn: 1 found, shown
+not claimed | имя_функции | plain | py | calls of имя_функции: 1 found, shown
+HIDDEN | имя_функции | hyphens, UTF-16 LE | erb | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | hyphens, UTF-16 LE | py | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | hyphens, UTF-16 LE | dat | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 LE with mark | erb | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 LE with mark | py | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 LE with mark | dat | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 BE with mark | erb | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 BE with mark | py | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 BE with mark | dat | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 LE without mark | erb | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 LE without mark | py | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | имя_функции | UTF-16 LE without mark | dat | calls of имя_функции: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+not claimed | 数据_fn | plain | py | calls of 数据_fn: 1 found, shown
+HIDDEN | 数据_fn | hyphens, UTF-16 LE | erb | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | hyphens, UTF-16 LE | py | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | hyphens, UTF-16 LE | dat | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 LE with mark | erb | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 LE with mark | py | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 LE with mark | dat | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 BE with mark | erb | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 BE with mark | py | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 BE with mark | dat | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 LE without mark | erb | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 LE without mark | py | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+HIDDEN | 数据_fn | UTF-16 LE without mark | dat | calls of 数据_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+not claimed | a2b_c3D | plain | py | calls of a2b_c3D: 1 found, shown
+not claimed | target__fn | plain | py | calls of target__fn: 1 found, shown
+
+real	1m36.609s
+user	2m59.364s
+sys	0m25.135s

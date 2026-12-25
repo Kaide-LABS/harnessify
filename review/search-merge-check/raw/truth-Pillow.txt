@@ -1,0 +1,5 @@
+Pillow once 134 also outside the code 133 asked 400
+Pillow 1823 files 400 names {'no certain call': 344, 'at least N': 181, 'calls found': 56, 'one place only': 102, 'exactly N': 1, 'asked twice': 200} median 26 ms, slowest 2329 ms
+-- check.py of the last review, second-answer.py of the author
+Pillow 1823 files {'no certain call': 471, 'calls': 79, 'seen in one place only': 133, 'place where the exact name does not stand (other spelling)': 2}
+Pillow {'asked twice': 150, 'second answer differs': 0, 'at least': 181, 'exact': 1}

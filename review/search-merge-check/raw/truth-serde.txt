@@ -1,0 +1,5 @@
+serde once 134 also outside the code 6 asked 400
+serde 361 files 400 names {'calls found': 91, 'no certain call': 155, 'none found': 154, 'at least N': 43, 'exactly N': 1, 'asked twice': 200} median 21 ms, slowest 92 ms
+-- check.py of the last review, second-answer.py of the author
+serde 361 files {'calls': 126, 'no certain call': 209, 'none found': 215, 'place where the exact name does not stand (other spelling)': 3}
+serde {'asked twice': 150, 'second answer differs': 0, 'at least': 43, 'exact': 1}
