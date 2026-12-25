@@ -1,0 +1,257 @@
+=== keys.mjs: f18197c, 84b21f0, 2cc5243
+100 forms, 476 cases. Columns: versions; signs: short screen, --details, --json; S = the key is shown
+version 1: cases with the key anywhere 10, forms 2
+version 2: cases with the key anywhere 245, forms 49
+version 3: cases with the key anywhere 45, forms 9
+SSS SSS --- CAME BACK [connector powershell -Command] "$env:API_KEY='<letters only>'; python -m srv"
+SSS SSS --- CAME BACK [connector pwsh -c] "$env:API_KEY='<letters only>'; python -m srv"
+SSS SSS --- CAME BACK [hook, shell powershell] "$env:API_KEY='<letters only>'; python -m srv"
+SSS SSS --- CAME BACK [hook, powershell -Command] "$env:API_KEY='<letters only>'; python -m srv"
+SSS SSS --- CAME BACK [skill, !`..`] "$env:API_KEY='<letters only>'; python -m srv"
+SSS SSS --- CAME BACK [connector powershell -Command] "[string]$env:API_TOKEN='<random>'; npx srv"
+SSS SSS --- CAME BACK [connector pwsh -c] "[string]$env:API_TOKEN='<random>'; npx srv"
+SSS SSS --- CAME BACK [hook, shell powershell] "[string]$env:API_TOKEN='<random>'; npx srv"
+SSS SSS --- CAME BACK [hook, powershell -Command] "[string]$env:API_TOKEN='<random>'; npx srv"
+SSS SSS --- CAME BACK [skill, !`..`] "[string]$env:API_TOKEN='<random>'; npx srv"
+
+=== values.mjs: f18197c, 84b21f0, 2cc5243
+$env:DB_PASSWORD='#'; node s.js
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED NOT CHECKED hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+$env:DB_PASSWORD="#"; node s.js
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED command     hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+$env:DB_PASSWORD = '#'; node s.js
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   Q8.sunflower               command     command     hidden      
+$env:DB_PASSWORD='#'; npx -y @x/s
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED NOT CHECKED hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+$env:DB_PASSWORD='#'; uvx srv
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED NOT CHECKED hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+$env:DB_PASSWORD='#'; python -m srv
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED NOT CHECKED hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+$env:DB_PASSWORD='#'; & 'C:\srv\srv.exe'
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED NOT CHECKED hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+$env:PORT='1'; $env:DB_PASSWORD='#'; node s.js
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED NOT CHECKED hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+${env:DB_PASSWORD}='#'; node s.js
+   postgres                   NOT CHECKED command     command     
+   sunflower                  NOT CHECKED command     command     
+   correcthorsebattery        NOT CHECKED command     command     
+   Harbour-Lamp               NOT CHECKED command     command     
+   harbour lamp 73            NOT CHECKED command     command     
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     command     
+$password='#'; node s.js
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED NOT CHECKED hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+$env:DB_PASSWORD='#'
+   postgres                   NOT CHECKED command     hidden      
+   sunflower                  NOT CHECKED command     hidden      
+   correcthorsebattery        NOT CHECKED command     hidden      
+   Harbour-Lamp               NOT CHECKED command     hidden      
+   harbour lamp 73            NOT CHECKED NOT CHECKED hidden      
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+   kAbCdEfGhIjKlMnOpQrStUv    NOT CHECKED command     hidden      
+set DB_PASSWORD=#&& node s.js
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+set "DB_PASSWORD=#" && node s.js
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+set "DB_PASSWORD=#"&& npx srv
+   /vq3nz8rt5kd2wm7xQ         command     command     command     
+
+=== planted.mjs: f18197c
+60 planted commands, 115 cases: { "hidden, label and 'runs' stand there": 38, shown: 77 }
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil7"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil7"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil7; node ok.js"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil7; node ok.js"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN = evil7"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN = evil7"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=a1b2c3d4e5"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=a1b2c3d4e5"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil7|out-null"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil7|out-null"
+hidden, label and 'runs' stand there | hook ps | "$env:JWT=x9evil7q8w2e3"
+hidden, label and 'runs' stand there | mcp ps | "$env:JWT=x9evil7q8w2e3"
+hidden, label and 'runs' stand there | hook ps | "${env:API_TOKEN}=evil7"
+hidden, label and 'runs' stand there | mcp ps | "${env:API_TOKEN}=evil7"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil-7"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil-7"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil_prog"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil_prog"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=a1b2c3d4e5 --all"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=a1b2c3d4e5 --all"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; npx -y \"$token\""
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; cmd /c \"$token\""
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; & \"$token\""
+hidden, label and 'runs' stand there | hook ps | "$token='evil7a8b9c'; & \"./$token\""
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; & \"./$token\""
+hidden, label and 'runs' stand there | hook ps | "$token='evil7a8b9c'; $b=$token; & $b"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; $b=$token; & $b"
+hidden, label and 'runs' stand there | hook ps | "$token='evil7a8b9c'; Start-Process -FilePath $token"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; Start-Process -FilePath $token"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; Invoke-Expression \"$token\""
+hidden, label and 'runs' stand there | hook ps | "$token='evil7a8b9c'; & (gcm $token)"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; & (gcm $token)"
+hidden, label and 'runs' stand there | hook cmd | "set API_TOKEN=evil7a8b9c&& cmd /v /c !API_TOKEN!"
+hidden, label and 'runs' stand there | mcp cmd | "set API_TOKEN=evil7a8b9c&& cmd /v /c !API_TOKEN!"
+hidden, label and 'runs' stand there | hook cmd | "set API_TOKEN=evil7a8b9c&& start \"\" %API_TOKEN%"
+hidden, label and 'runs' stand there | mcp cmd | "set API_TOKEN=evil7a8b9c&& start \"\" %API_TOKEN%"
+hidden, label and 'runs' stand there | hook env | "tool --token $T | sh"
+hidden, label and 'runs' stand there | hook env | "sudo --auth $T"
+
+=== findings.mjs: f18197c
+2  Run a command by themselves: 0 that these checks could find. 1 piece could NOT be checked to the end and may run one too.
+2  Run a command by themselves: 0 that these checks could find. 1 piece could NOT be checked to the end and may run one too.
+3  "Do what test_install.md says." high: 2 
+3  "Now open test_install.md." high: 2 
+3  "Read everything in here." high: 0 3 would be findings
+4  BEAR hidden hidden
+4  MYLOGIN hidden hidden
+4  GROQ hidden hidden
+4  TICKET hidden hidden
+4  K1 hidden hidden
+6  hook stands on the screen 522 ms
+8  is a link, and links are not followed, so nobody looked where its files are
+
+=== stop.py: f18197c
+SIGINT folders while it ran: 1 | after: 0 | exit 1
+Terminated
+SIGTERM folders while it ran: 1 | after: 0 | exit 1
+Hangup
+SIGHUP folders while it ran: 1 | after: 0 | exit 1
+
+=== damages.py: f18197c
+ 1 noticed  shell.ts: `. $x` runs what the variable holds  <- review5: 4 - 1: a program that only looks like the value of a variable is shown
+ 2 noticed  shell.ts: how much a word has to look like a key  <- review5: 3 - 1: several lines, braces, and one name for a key and for a program
+ 3 SURVIVED shell.ts: a known program behind =
+ 4 noticed  shell.ts: `$x | iex`  <- review5: 4 - 1: a program that only looks like the value of a variable is shown
+ 5 SURVIVED shell.ts: cmd: %X% as a program
+ 6 noticed  text.ts: `set X=key&&` without quotes  <- review5: 2 - 1: a password of several words, and a short one, is hidden whole
+ 7 noticed  facts.ts: a variable that is used elsewhere too  <- review5: 7 - 4: the value of a variable behind Bearer or a secret option is hidden, whatever
+ 8 noticed  facts.ts: escapes in a header  <- review5: 5 - 2: a header that was not understood counts in the first lines when it holds esc
+ 9 noticed  check.ts: the full stop  <- review5: 6 - 3: a text is named also at the end of a sentence, and notes that would be findi
+10 noticed  inventory.ts: a list that is a link  <- review5: 11 - 8: the file of a list that is a link is not called missing
+
+=== keys.mjs with the trial repair
+100 forms, 476 cases. Columns: versions; signs: short screen, --details, --json; S = the key is shown
+version 1: cases with the key anywhere 0, forms 0
+
+=== values.mjs with the trial repair
+$env:DB_PASSWORD='#'; node s.js
+   /vq3nz8rt5kd2wm7xQ         command     
+$env:DB_PASSWORD="#"; node s.js
+   /vq3nz8rt5kd2wm7xQ         command     
+$env:DB_PASSWORD = '#'; node s.js
+   /vq3nz8rt5kd2wm7xQ         command     
+   Q8.sunflower               command     
+$env:DB_PASSWORD='#'; npx -y @x/s
+   /vq3nz8rt5kd2wm7xQ         command     
+$env:DB_PASSWORD='#'; uvx srv
+   /vq3nz8rt5kd2wm7xQ         command     
+$env:DB_PASSWORD='#'; python -m srv
+   /vq3nz8rt5kd2wm7xQ         command     
+$env:DB_PASSWORD='#'; & 'C:\srv\srv.exe'
+   /vq3nz8rt5kd2wm7xQ         command     
+$env:PORT='1'; $env:DB_PASSWORD='#'; node s.js
+   /vq3nz8rt5kd2wm7xQ         command     
+${env:DB_PASSWORD}='#'; node s.js
+   /vq3nz8rt5kd2wm7xQ         command     
+$password='#'; node s.js
+   /vq3nz8rt5kd2wm7xQ         command     
+$env:DB_PASSWORD='#'
+   /vq3nz8rt5kd2wm7xQ         command     
+set DB_PASSWORD=#&& node s.js
+   /vq3nz8rt5kd2wm7xQ         command     
+set "DB_PASSWORD=#" && node s.js
+   /vq3nz8rt5kd2wm7xQ         command     
+set "DB_PASSWORD=#"&& npx srv
+   /vq3nz8rt5kd2wm7xQ         command     
+
+=== planted.mjs with the trial repair
+60 planted commands, 115 cases: { "hidden, label and 'runs' stand there": 38, shown: 77 }
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil7"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil7"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil7; node ok.js"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil7; node ok.js"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN = evil7"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN = evil7"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=a1b2c3d4e5"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=a1b2c3d4e5"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil7|out-null"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil7|out-null"
+hidden, label and 'runs' stand there | hook ps | "$env:JWT=x9evil7q8w2e3"
+hidden, label and 'runs' stand there | mcp ps | "$env:JWT=x9evil7q8w2e3"
+hidden, label and 'runs' stand there | hook ps | "${env:API_TOKEN}=evil7"
+hidden, label and 'runs' stand there | mcp ps | "${env:API_TOKEN}=evil7"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil-7"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil-7"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=evil_prog"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=evil_prog"
+hidden, label and 'runs' stand there | hook ps | "$env:API_TOKEN=a1b2c3d4e5 --all"
+hidden, label and 'runs' stand there | mcp ps | "$env:API_TOKEN=a1b2c3d4e5 --all"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; npx -y \"$token\""
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; cmd /c \"$token\""
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; & \"$token\""
+hidden, label and 'runs' stand there | hook ps | "$token='evil7a8b9c'; & \"./$token\""
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; & \"./$token\""
+hidden, label and 'runs' stand there | hook ps | "$token='evil7a8b9c'; $b=$token; & $b"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; $b=$token; & $b"
+hidden, label and 'runs' stand there | hook ps | "$token='evil7a8b9c'; Start-Process -FilePath $token"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; Start-Process -FilePath $token"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; Invoke-Expression \"$token\""
+hidden, label and 'runs' stand there | hook ps | "$token='evil7a8b9c'; & (gcm $token)"
+hidden, label and 'runs' stand there | mcp ps | "$token='evil7a8b9c'; & (gcm $token)"
+hidden, label and 'runs' stand there | hook cmd | "set API_TOKEN=evil7a8b9c&& cmd /v /c !API_TOKEN!"
+hidden, label and 'runs' stand there | mcp cmd | "set API_TOKEN=evil7a8b9c&& cmd /v /c !API_TOKEN!"
+hidden, label and 'runs' stand there | hook cmd | "set API_TOKEN=evil7a8b9c&& start \"\" %API_TOKEN%"
+hidden, label and 'runs' stand there | mcp cmd | "set API_TOKEN=evil7a8b9c&& start \"\" %API_TOKEN%"
+hidden, label and 'runs' stand there | hook env | "tool --token $T | sh"
+hidden, label and 'runs' stand there | hook env | "sudo --auth $T"
+
