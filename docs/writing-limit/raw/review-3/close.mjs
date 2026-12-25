@@ -1,0 +1,37 @@
+// Does close always close, and write one line? And records of the version before.  TOOL=repo OLD=repo_at_b656cda node close.mjs [part of a name]
+import { desk, git, put, commit, code, line, tmp, cases } from "./kit.mjs";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, renameSync, mkdirSync, writeFileSync, chmodSync, readdirSync } from "node:fs";
+const win = process.platform === "win32";
+const P = ["--units", "600", "--kind", "feature"];
+const begin = (d, dir = d.dir, id = "t") => { const r = d.runIn(dir, "start", "--task", id, ...P); if (r.s) throw new Error(r.err); };
+const mine = (dir) => put(dir, { "mine.ts": code(20, "mine") });
+const all = (d) => { const h = join(d.home, "state/hfy-limit"); return readdirSync(h).map((f) => { try { return readFileSync(join(h, f, "ledger.jsonl"), "utf8").trim().split("\n").length; } catch { return 0; } }).reduce((a, b) => a + b, 0); };
+const end = (d, dir = d.dir) => { const r = d.runIn(dir, "close"); const again = d.runIn(dir, "close", "--task", "t"); return `${line(r).slice(0, 330)}\n   lines in the ledger ${all(d)}; again: ${line(again).slice(0, 60)}`; };
+await cases([
+  [".git deleted", () => { const d = desk(); begin(d); mine(d.dir); rmSync(join(d.dir, ".git"), { recursive: true, force: true }); return end(d); }],
+  [".git deleted, inside another repository", () => { const o = tmp(); git(o, "init", "-q", "-b", "main"); commit(o, { "o.ts": "1\n" }); const dir = join(o, "in"); mkdirSync(dir); const d = desk({ "a.ts": "1\n" }, {}, dir); begin(d); mine(dir); rmSync(join(dir, ".git"), { recursive: true, force: true }); return end(d); }],
+  ["HEAD deleted, inside another repository", () => { const o = tmp(); git(o, "init", "-q", "-b", "main"); commit(o, { "o.ts": "1\n" }); const dir = join(o, "in"); mkdirSync(dir); const d = desk({ "a.ts": "1\n" }, {}, dir); begin(d); mine(dir); rmSync(join(dir, ".git/HEAD")); return end(d); }],
+  ["index is rubbish", () => { const d = desk(); begin(d); writeFileSync(join(d.dir, ".git/index"), "x"); return end(d); }],
+  ["objects deleted", () => { const d = desk(); begin(d); rmSync(join(d.dir, ".git/objects"), { recursive: true, force: true }); return end(d); }],
+  ["logs deleted", () => { const d = desk(); begin(d); mine(d.dir); commit(d.dir); rmSync(join(d.dir, ".git/logs"), { recursive: true, force: true }); return end(d); }],
+  ["config is rubbish", () => { const d = desk(); begin(d); writeFileSync(join(d.dir, ".git/config"), "[x"); return end(d); }],
+  ["a name with line breaks and colours in the error", () => { const d = desk(); begin(d); writeFileSync(join(d.dir, ".git/config"), "[\u001b[31mx\ny\r\nz"); const r = d.run("close"); return JSON.stringify(r.j?.summary) + ` one line: ${!/[\n\r\u001b]/.test(r.j?.summary ?? "\n")}`; }],
+  ["too much of its own", () => { const d = desk(); begin(d); const big = "abcdefg\n".repeat(560000); for (let i = 0; i < 46; i++) put(d.dir, { [`b${i}.ts`]: big }); return end(d); }],
+  ["git not on the PATH", () => { const d = desk(); begin(d); mine(d.dir); const k = Object.keys(d.env).find((x) => x.toUpperCase() === "PATH"); d.env[k] = tmp(); return end(d); }],
+  ["settings are no JSON", () => { const d = desk(); begin(d); mine(d.dir); put(d.home, { "config/hfy-limit/config.json": "{" }); return end(d); }],
+  ["a setting of the version before: reference_rate", () => { const d = desk(); begin(d); mine(d.dir); put(d.home, { "config/hfy-limit/config.json": '{"reference_rate":0}' }); return line(d.run("status")) + "\n" + end(d) + "\nnext start: " + line(d.run("start", "--task", "u")); }],
+  ["HFY_LIMIT has a wrong value", () => { const d = desk(); begin(d); d.env.HFY_LIMIT = "yes"; return end(d); }],
+  ["switched off while the task is open", () => { const d = desk(); begin(d); mine(d.dir); d.env.HFY_LIMIT = "0"; const r = d.run("close"); d.env.HFY_LIMIT = "1"; return `${line(r)}; afterwards ${line(d.run("start", "--task", "u"))}`.slice(0, 200) + " " + line(d.run("status", "--task", "u")); }],
+  ["the start was killed", () => { const d = desk(); put(d.dir, Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`x/${i}.ts`, "f();\n"]))); let r; for (let ms = 150; ms < 900; ms += 60) { spawnSync(process.execPath, ["--no-warnings", join(process.env.TOOL, "src/limit/cli.ts"), "start", "--task", "t", "--repo", d.dir], { env: d.env, timeout: ms, killSignal: "SIGKILL" }); const rec = d.rec(); if (rec && existsSync(join(rec, "tasks/t.json"))) break; } r = d.rec() && existsSync(join(d.rec(), "lock")); if (r) rmSync(join(d.rec(), "lock"), { force: true }); return end(d); }],
+  ["the copies of the start deleted", () => { const d = desk(); put(d.dir, { "dirty.ts": code(3) }); begin(d); rmSync(join(d.rec(), "base"), { recursive: true }); return end(d); }],
+  ["the work folder deleted", () => { const d = desk(); begin(d); rmSync(d.dir, { recursive: true, force: true }); const r = d.run("close"); mkdirSync(d.dir); return `${line(r)} | after making the folder again: ${line(d.run("close")).slice(0, 200)}`; }],
+  ["a linked work tree removed by git", () => { const d = desk(); const w = join(tmp(), "w"); git(d.dir, "worktree", "add", "-q", "-b", "s", w); begin(d, w); mine(w); commit(w); git(d.dir, "worktree", "remove", "--force", w); return line(d.runIn(w, "close")); }],
+  ["a plain folder that becomes part of a repository above it", () => { const o = tmp(); const dir = join(o, "app"); mkdirSync(dir); const d = desk(null, {}, dir); begin(d); mine(dir); git(o, "init", "-q"); commit(o, {}); return end(d); }],
+  ["merge head is rubbish", () => { const d = desk(); begin(d); writeFileSync(join(d.dir, ".git/MERGE_HEAD"), "0".repeat(39) + "1\n"); return end(d); }],
+  ["FETCH_HEAD and a server's branch name nothing", () => { const d = desk(); begin(d); mine(d.dir); commit(d.dir); writeFileSync(join(d.dir, ".git/FETCH_HEAD"), "0".repeat(39) + "1\t\tbranch\n"); put(d.dir, { ".git/refs/remotes/origin/x": "0".repeat(39) + "1\n" }); return end(d); }],
+  ["several tasks open, close without a name", () => { const d = desk(); begin(d); begin(d, d.dir, "two"); return `${line(d.run("close"))} | ${line(d.run("close", "--task", "t")).slice(0, 160)} | ${line(d.run("close")).slice(0, 160)}`; }],
+  ["OLD: a task opened by the version before", () => { const tool = process.env.OLD; if (!tool) return "no OLD given"; const d = desk(); put(d.dir, { "dirty.ts": code(5, "d"), ...Object.fromEntries(Array.from({ length: 600 }, (_, i) => [`node_modules/p/${i}.js`, "f();\n"])) }); const old = (...a) => spawnSync(process.execPath, ["--no-warnings", join(tool, "src/limit/cli.ts"), ...a, "--repo", d.dir], { env: d.env, encoding: "utf8" }); const s = old("start", "--task", "t", ...P); if (s.status) return s.stderr; old("start", "--task", "u"); old("close", "--task", "u"); mine(d.dir); return `check ${line(d.run("check", "--task", "t")).slice(0, 300)}\n${end(d)}\nclosed one of before: ${line(d.run("status", "--task", "u")).slice(0, 200)}\nnext: ${line(d.run("start", "--task", "v")).slice(0, 80)} notes ${d.run("close").j?.notes}`; }],
+  ["OLD: a start by the version before cut short, closed by this one; and a task of this one closed by the one before", () => { const tool = process.env.OLD; if (!tool) return "no OLD given"; const d = desk(); begin(d); mine(d.dir); const r = spawnSync(process.execPath, ["--no-warnings", join(tool, "src/limit/cli.ts"), "close", "--repo", d.dir], { env: d.env, encoding: "utf8" }); return (r.stdout || r.stderr).slice(-200); }],
+]);
