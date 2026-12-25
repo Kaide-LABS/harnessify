@@ -1,5 +1,5 @@
 #!/bin/bash
-# kill -9 every 4 ms over the whole update that wipes; the index is copied back before each.   bash kill-wipe.sh <src> <work folder> <first ms> <last ms> <step>
+# kill -9 every STEP ms over the whole update that wipes; the index is copied back before each.   bash kill-wipe.sh <src> <work folder> <first ms> <last ms> <step>
 N="node --no-warnings"; C=$1/cli.ts; W=$2; mkdir -p $W; cd $W; rm -rf k; mkdir k; git -C k init -q; printf 'def target_fn(x):\n    return x\n' > k/a.py
 python3 -I - <<'P'
 for i in range(3000): open(f'k/m{i}.py','w').write(''.join(f'def fun_{i}_{j}(a):\n    return other_{i}_{j}(a)\n' for j in range(12)))

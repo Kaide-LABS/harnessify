@@ -35,3 +35,6 @@ xl-kubernetes 32132 files {'no word about callers': 122, 'no certain call': 156,
    NOT TRUE: "one place only" beside "also stands in N other places": 1
    NOT TRUE: stands in N other places: more in files outside the index: 6
    NOT TRUE: "one place only", but it stands elsewhere in plain text: 1
+big-openfoodnetwork 4171 files {'no certain call': 362, 'no word about callers': 88, 'calls': 46, 'none found': 54, 'place where the exact name does not stand (other spelling)': 13}
+   NOT TRUE: stands in N other places: more in files outside the index: 37
+   NOT TRUE: stands in N other places: more in the very files that are named: 3
