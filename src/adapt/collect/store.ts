@@ -92,7 +92,8 @@ export class Store {
     try {
       return work();
     } finally {
-      patient(() => rmdirSync(lock));
+      // after more than ten seconds somebody else may have taken it for abandoned: then it is not there any more. What both wrote is still right, as the same event counts once
+      patient(() => existsSync(lock) && rmdirSync(lock));
     }
   }
 

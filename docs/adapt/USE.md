@@ -10,7 +10,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 
 | Command | What it does |
 |---|---|
-| `adapt on history` | Reads the sessions of this project that Claude Code still has on this computer (about 30 days), and counts them at once. Those files are never changed. |
+| `adapt on history` | Reads the sessions of this project that Claude Code still has on this computer (about 30 days), and counts them at once. While it is on, each `adapt count` also reads the sessions that came since. Those files are never changed. |
 | `adapt on hooks` | Records from now on, in every session that you **start after this**. |
 | `adapt on git` | Sees whether an edit by Claude was undone or mostly rewritten within 30 minutes. Needs `hooks` or `history`. |
 | `adapt on about` | What you say about yourself. Then `adapt ask` asks three questions; you can also edit the file that it names. |

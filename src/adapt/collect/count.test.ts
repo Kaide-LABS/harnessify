@@ -59,6 +59,16 @@ test("what is not a turn of the person's: automation, an error of the service, a
   assert.match(d.ok("count"), /Left out: 2 prompts without an answer[^]*Left out: 1 answer to something that you did not type/);
 });
 
+test("a message sent into a turn whose beginning we did not see does not make it the person's", () => {
+  const d = new Desk();
+  const s = d.session();
+  s.turn = "11111111-1111-4111-8111-111111111111";
+  s.tool("Bash", { command: "ls" }, {}).tool("Bash", { command: "ls" }, {}).queued("add a button").answer();
+  d.ok("on", "history");
+  const c = counted(d);
+  assert.deepEqual([c.turns.length, c.others], [0, 1]);
+});
+
 test("stopped by something else than the person: no correction. A refused step: unclear", () => {
   const d = new Desk();
   d.ok("on", "hooks");
@@ -115,6 +125,8 @@ test("A/A: sessions that differ in nothing show no difference, more often than a
   for (let i = 0; i < 300; i++) if ((splitAA(made(48, i, (_, next) => 0.1 + 0.3 * next()), i + 1000, 300)?.p ?? 1) <= 0.05) found++;
   assert.ok(found >= 3 && found <= 27, `${found} of 300`);
   assert.equal(splitAA(made(7, 1, () => 0.3), 1), null);
+  // sessions with nothing but unclear turns say nothing
+  assert.equal(splitAA(made(40, 1, () => 0.3).map((t) => ({ ...t, verdict: "unclear" as const })), 1), null);
 });
 
 test("A/A: the same test does see a real difference, so its silence means something", () => {

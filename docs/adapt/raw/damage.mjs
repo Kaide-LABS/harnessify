@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 // file, old text, new text, the test file that should notice, what it means
 const ALL = [
+  // no damage: these have to come out as NOT SEEN, or "noticed" means nothing
+  ...["record", "store", "count", "git", "switch", "filter"].map((t) => ["types.ts", "export type Author", "export type Author", t, `control, nothing changed (${t})`]),
   ["transcript.ts", 'e.origin?.kind === "human" && e.isMeta !== true &&', 'e.origin?.kind !== "task-notification" &&', "record", "a planned prompt counts as typed"],
   ["transcript.ts", 'if (e.isSidechain === true ||', 'if (', "record", "prompts to sub-agents count as typed"],
   ["transcript.ts", 'a.origin?.kind === "human" && a.isMeta !== true', 'true', "record", "a queued message of a program counts as typed"],
