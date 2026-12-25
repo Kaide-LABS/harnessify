@@ -1,0 +1,63 @@
+not ok 1 - blocker 2: 'none found' is not said, and the place is listed: Kotlin, a block
+not ok 2 - blocker 2: 'none found' is not said, and the place is listed: Kotlin, between two values
+not ok 3 - blocker 2: 'none found' is not said, and the place is listed: Kotlin, 'by' and a block
+not ok 4 - blocker 2: 'none found' is not said, and the place is listed: Kotlin, a reference
+not ok 5 - blocker 2: 'none found' is not said, and the place is listed: Swift, a block
+not ok 6 - blocker 2: 'none found' is not said, and the place is listed: Swift, handed over
+not ok 7 - blocker 2: 'none found' is not said, and the place is listed: Scala, a block
+not ok 8 - blocker 2: 'none found' is not said, and the place is listed: Scala, between two values
+not ok 9 - blocker 2: 'none found' is not said, and the place is listed: Ruby, alone
+not ok 10 - blocker 2: 'none found' is not said, and the place is listed: Ruby, with an argument
+not ok 11 - blocker 2: 'none found' is not said, and the place is listed: Ruby, after 'require'
+not ok 12 - blocker 2: 'none found' is not said, and the place is listed: Ruby, after 'private'
+not ok 13 - blocker 2: 'none found' is not said, and the place is listed: Ruby, a symbol
+not ok 14 - blocker 2: 'none found' is not said, and the place is listed: Ruby, in a string after 'def'
+not ok 15 - blocker 2: 'none found' is not said, and the place is listed: Ruby, only in a test
+not ok 16 - blocker 2: 'none found' is not said, and the place is listed: PHP, a property
+not ok 17 - blocker 2: 'none found' is not said, and the place is listed: JavaScript, 'new' without brackets
+not ok 18 - blocker 2: 'none found' is not said, and the place is listed: JavaScript, a tagged template
+not ok 19 - blocker 2: 'none found' is not said, and the place is listed: JavaScript, require(name)
+not ok 20 - blocker 2: 'none found' is not said, and the place is listed: JavaScript, import(name)
+not ok 21 - blocker 2: 'none found' is not said, and the place is listed: JavaScript, a name taken out of an object
+not ok 22 - blocker 2: 'none found' is not said, and the place is listed: Python, the end of a condition
+not ok 23 - blocker 2: a call in the definition itself, in a test, and the languages are named
+not ok 24 - blocker 2: a name too common to index is not said to have no calls: only one form of it was looked up
+not ok 25 - blocker 2: beside a certain call, the places without brackets are not said to be no calls
+not ok 26 - blocker 2: this is a call: Go, a pointer as type argument
+not ok 27 - blocker 2: this is a call: Go, pointers inside type arguments
+not ok 28 - blocker 2: this is a call: Kotlin, stars as type arguments
+not ok 29 - blocker 2: this is a call: C++, a pointer as type argument
+not ok 30 - blocker 2: this is a call: Rust, a pointer as type argument
+not ok 31 - blocker 2: this is a call: TypeScript, an object as type argument
+not ok 32 - blocker 2: this is a call: Kotlin, private val x by
+not ok 33 - blocker 2: this is a call: Kotlin, private var x by, with a block
+not ok 34 - blocker 2: this is a call: Ruby, private helper name(1)
+not ok 35 - blocker 2: this is a call: Ruby, a name that ends in '?'
+not ok 36 - blocker 2: this is a call: Ruby, in a string after .type
+ok 37 - guard for blocker 2: this is a call: Ruby, in a string after 'class'
+not ok 38 - blocker 2: this is a call: Ruby, after .type without brackets
+not ok 39 - blocker 2: this is a call: JavaScript, in a template after .type
+not ok 40 - blocker 2: this is a call: Python, in an f-string after {type}
+ok 41 - guard for blocker 2: this is a call: PHP, in a string after $type
+ok 42 - guard for blocker 2: this is a call: Scala, the class that is extended
+not ok 43 - blocker 2: a property that is delegated in Kotlin is not a definition of the function it calls
+not ok 44 - blocker 2: 'none found' is still said where the name is only defined and imported
+not ok 45 - blocker 2: the answer stays short when a name stands everywhere
+not ok 46 - blocker 3: with a damaged index git knows the repository but lists nothing: secrets are refused, with a warning
+not ok 47 - blocker 3: a list from git that can not be right counts as no answer
+not ok 48 - blocker 3: a file with ignore rules that is a link, which git does not follow
+ok 49 - guard for blocker 3: a healthy repository has no warning, and an ignored file is refused as ignored
+not ok 50 - finding 4: well-known secret files, and unknown files that start with a dot, look like secrets
+ok 51 - guard for finding 4: source code, ordinary files and harmless dotfiles do not look like secrets, and the old names still do
+not ok 52 - finding 5: in C, 'struct item *x' among parameters is not marked END UNCERTAIN; a definition that may go on still is
+not ok 53 - finding 6: where the scanner misreads a page, an element and a call with a space or type arguments are listed too
+not ok 54 - finding 7: a TypeScript type that ends in '>' on a line of its own keeps that line
+# pass 5
+# fail 49
+not ok 1 - blocker 1: runs of one and of two characters, in every language, take time that grows with their size
+    SLOW swift 50000 times "#", then "": 4121 ms
+    SLOW swift 50000 times "#", then "": 4121 ms
+not ok 2 - blocker 1: long runs of quotes, '\#' and '$' that open a string, and lines that almost end a here-document
+ok 3 - guard for blocker 1 (passes on the old code too): raw strings are still read as strings, with one or more marks
+# pass 1
+# fail 2

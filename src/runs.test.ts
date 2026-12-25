@@ -72,7 +72,7 @@ test("blocker 1: long runs of quotes, '#' and '$' that open a string, and lines 
   }
 });
 
-test("blocker 1: raw strings are still read as strings, with one or more marks", async () => {
+test("guard for blocker 1 (passes on the old code too): raw strings are still read as strings, with one or more marks", async () => {
   const { lex } = await import("./lexer.ts");
   const hidden: [string, string][] = [
     ["cs", 'var a = """no(1) "" no(2)"""; yes(1);'], ["cs", 'var a = $$"""no(1) {no(2)} {{yes(2)}} no(3)"""; yes(1);'], ["cs", 'var a = $@"no(1) ""no(2) {yes(2)}"; yes(1);'], ["cs", 'var a = @$"no(1)"; yes(1);'], ["cs", `var a = ${'"'.repeat(5)}no(1) """" no(2)${'"'.repeat(5)}; yes(1);`],
