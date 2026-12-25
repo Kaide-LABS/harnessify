@@ -1,0 +1,8 @@
+arrow | called 1395: none 0 weak 149 calls 1236 unknown 10 | never called 940: none 0 weak 862 | chars p50/p95/max: all 494/833/4017, calls 130/808/1299, weak 514/907/4017, none - | 5.8 ms a name, unparsed 112
+clap | called 1136: none 0 weak 17 calls 1115 unknown 4 | never called 324: none 0 weak 321 | chars p50/p95/max: all 156/764/1780, calls 88/434/838, weak 375/1200/1780, none - | 6.2 ms a name, unparsed 13
+click | called 530: none 0 weak 9 calls 520 unknown 1 | never called 108: none 0 weak 103 | chars p50/p95/max: all 91/572/1483, calls 86/344/593, weak 325/1030/1483, none - | 3.7 ms a name, unparsed 0
+cobra | called 284: none 0 weak 6 calls 277 unknown 1 | never called 40: none 0 weak 40 | chars p50/p95/max: all 88/449/819, calls 86/229/396, weak 401/693/819, none - | 3.0 ms a name, unparsed 0
+core | called 1764: none 0 weak 35 calls 1724 unknown 5 | never called 730: none 0 weak 714 | chars p50/p95/max: all 224/725/2064, calls 95/449/861, weak 357/1270/2064, none - | 5.2 ms a name, unparsed 2
+guice | called 1926: none 0 weak 41 calls 1880 unknown 5 | never called 234: none 0 weak 233 | chars p50/p95/max: all 100/811/2299, calls 93/559/1160, weak 669/1613/2299, none - | 3.6 ms a name, unparsed 0
+guzzle | called 857: none 0 weak 0 calls 856 unknown 1 | never called 30: none 0 weak 30 | chars p50/p95/max: all 86/311/957, calls 85/252/436, weak 689/929/957, none - | 3.7 ms a name, unparsed 0
+serilog | called 1253: none 0 weak 29 calls 1224 unknown 0 | never called 339: none 0 weak 335 | chars p50/p95/max: all 177/929/2168, calls 90/625/1253, weak 498/1357/2168, none - | 5.7 ms a name, unparsed 2

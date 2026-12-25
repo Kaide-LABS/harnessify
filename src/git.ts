@@ -31,7 +31,7 @@ export function program(dir: string): string {
     programs.set(dir, real ?? file);
     return real ?? file;
   }
-  throw new Error("git was not found on the PATH outside the project");
+  throw new Error("git was not found on the PATH outside the measured project");
 }
 
 /** The longest one call of git may take. A pipe or an endless file in place of one of git's own files would hold it for ever. */

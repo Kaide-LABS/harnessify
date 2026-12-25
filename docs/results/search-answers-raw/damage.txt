@@ -1,0 +1,21 @@
+noticed | git.ts: the project's monitor may run | not ok 7 - safe git: a monitor that the project names in the settings of its repository is not started
+noticed | git.ts: git from the project is taken | not ok 6 - safe git: a program named git that lies in the project is never started, as the current folder or t
+NOT NOTICED | git.ts: relative folders on the PATH count | 
+noticed | git.ts: no time limit | not ok 8 - safe git: git is stopped after a time, not waited for again, and never taken to say that nothing is
+noticed | git.ts: git can refuse to be stopped | not ok 8 - safe git: git is stopped after a time, not waited for again, and never taken to say that nothing is
+noticed | git.ts: a git that hangs is asked again | not ok 8 - safe git: git is stopped after a time, not waited for again, and never taken to say that nothing is
+NOT NOTICED | git.ts: a stopped git counts as an answer | 
+noticed | files.ts: a warning while listing what is ignored does not count | not ok 9 - safe git: if git lists the files but fails, or warns, when it is asked what it ignores, 'none found
+noticed | files.ts: a failure means that nothing is ignored | not ok 8 - safe git: git is stopped after a time, not waited for again, and never taken to say that nothing is
+noticed | files.ts: what is in an ignored folder is named again | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, and counts t
+noticed | words.ts: packed files are not named | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, and counts t
+noticed | words.ts: pictures are not named | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, and counts t
+noticed | words.ts: packed files without a mark are taken for text | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, and counts t
+noticed | words.ts: what git ignores is not named | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, and counts t
+noticed | words.ts: a missing submodule is not named | not ok 4 - decision 1: a submodule that is not checked out is named
+noticed | words.ts: a file that is too large is passed over | not ok 3 - decision 1: with packed and ignored files about, everything else still weakens the answer
+noticed | words.ts: secret names left out do not weaken | not ok 3 - decision 1: with packed and ignored files about, everything else still weakens the answer
+noticed | callers.ts: no limit for all places together | not ok 5 - decision 2: a name that stands everywhere gets a short answer, in which every certain call is count
+noticed | callers.ts: places in text do not count for the limit | not ok 5 - decision 2: a name that stands everywhere gets a short answer, in which every certain call is count
+noticed | callers.ts: certain calls in tests are not told | not ok 5 - decision 2: a name that stands everywhere gets a short answer, in which every certain call is count
+NOT NOTICED | index.ts: (Windows only) .gitignore is written through a link | 
