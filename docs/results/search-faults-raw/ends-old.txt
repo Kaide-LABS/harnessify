@@ -1,0 +1,11 @@
+== mizan
+{'ClassDef': 172, 'FunctionDef': 1335} {('ClassDef', 'cut short'): 35, ('FunctionDef', 'too long'): 110, ('ClassDef', 'too long'): 10, ('FunctionDef', 'cut short'): 4}
+  ('ClassDef', 'short') ['mizan/backtest/strategy.py:36 ends 47, true 64', 'mizan/crypto/gate/timesfm_forecaster.py:42 ends 48, true 113', 'mizan/events/http.py:83 ends 84, true 235', 'tests/events/helpers.py:62 ends 63, true 85', 'tests/test_gate_timesfm.py:22 ends 22, true 27']
+  ('FunctionDef', 'short') ['mizan/events/collect.py:510 ends 531, true 591', 'mizan/events/http.py:108 ends 152, true 220', 'mizan/events/safe_xml.py:83 ends 96, true 206', 'tests/test_ingest_tiingo.py:64 ends 64, true 68']
+== django
+{'FunctionDef': 31801, 'ClassDef': 11106, 'AsyncFunctionDef': 816} {('ClassDef', 'cut short'): 5216, ('FunctionDef', 'too long'): 2258, ('FunctionDef', 'cut short'): 142, ('AsyncFunctionDef', 'too long'): 175, ('ClassDef', 'too long'): 2844, ('ClassDef', 'not in table'): 1}
+  ('ClassDef', 'short') ['django/apps/config.py:13 ends 14, true 274', 'django/test/utils.py:972 ends 987, true 1000', 'tests/file_uploads/uploadhandler.py:15 ends 21, true 34', 'tests/order_with_respect_to/base_tests.py:9 ends 15, true 277']
+  ('FunctionDef', 'short') ['django/contrib/admin/options.py:1309 ends 1315, true 1413', 'django/utils/decorators.py:123 ends 123, true 201', 'tests/forms_tests/tests/test_forms.py:3359 ends 3374, true 3408', 'tests/migrations/test_autodetector.py:1687 ends 1687, true 1780', 'tests/test_utils/tests.py:1229 ends 1233, true 1240']
+== caddy
+{'func': 3986} {('func', 'cut short'): 37, ('func', 'too long'): 3}
+  ('func', 'short') ['admin.go:1202 ends 1244, true 1379', 'caddytest/integration/acmeserver_test.go:20 ends 42, true 44', 'modules/caddyhttp/reverseproxy/command.go:37 ends 42, true 85', 'modules/caddytls/leafpemloader_test.go:13 ends 15, true 54', 'replacer.go:179 ends 200, true 304']

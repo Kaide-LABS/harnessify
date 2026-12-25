@@ -89,12 +89,12 @@ test("pack: exact live lines, sorted by path then line, within budget", () => {
   assert.equal(buildPack(ix, "invoice total tax discount", { budget: 400, save: false }).text, p.text);
 });
 
-test("pack: nothing relevant gives a no-strong-match flag and a not-found list", () => {
+test("pack: nothing relevant names the words that occur nowhere, as they were written, and gives no verdict", () => {
   const { ix } = fixture();
   const p = buildPack(ix, "kubernetes operator reconcile webhook certificate", {});
-  assert.ok(p.weak);
-  assert.ok(p.notFound.includes("kubernete") || p.notFound.length > 0);
-  assert.match(p.text, /NO STRONG MATCH/);
+  assert.deepEqual(p.notFound, ["kubernetes", "operator", "reconcile", "webhook", "certificate"]);
+  assert.match(p.text, /^words of the question that occur nowhere in the index: kubernetes, operator, reconcile, webhook, certificate$/m);
+  assert.doesNotMatch(p.text, /STRONG MATCH|^match:/m);
 });
 
 test("guard: instruction-like line is replaced in place and marked in the pack", () => {

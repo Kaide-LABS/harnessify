@@ -1,0 +1,6 @@
+new 302 ms  old 269 ms  | arrow
+new 268 ms  old 257 ms  | clap
+new 271 ms  old 283 ms  | core-installed
+new 472 ms  old 406 ms  | django
+new 310 ms  old 265 ms  | http4s
+new 375 ms  old 352 ms  | django-called

@@ -1,0 +1,13 @@
+clean build ok 1 44b51f57a2, 471 ms
+first build killed 8 of 10 times; right afterwards 10 of 10
+update of 36 files killed 8 of 10 times; right afterwards 10 of 10
+four packs at once on an index of a3510d6: the same answer true, index as clean true
+four packs at once on an index of main: the same answer true, index as clean true
+devise: rounds 8, index differs from a clean rebuild 0; packs 72, different 0; pointers 288, wrong text served 0, stale 10, stale though its file was not touched 0
+cobra: rounds 8, index differs from a clean rebuild 0; packs 72, different 0; pointers 209, wrong text served 0, stale 41, stale though its file was not touched 0
+clap callers: 34/34 the same
+     name: 32/32 the same
+     behaviour: 184/184 the same
+core callers: 32/32 the same
+     name: 24/24 the same
+     behaviour: 194/194 the same

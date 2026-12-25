@@ -20,7 +20,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i] as string;
   const name = a.slice(2);
   if (a === "--") {
-    words.push(...argv.slice(i + 1));
+    for (const w of argv.slice(i + 1)) words.push(w);
     break;
   }
   if (!a.startsWith("--")) words.push(a);
@@ -41,17 +41,24 @@ const positional = words.slice(1);
 const repo = flag("repo", process.cwd());
 
 if (cmd === undefined) usage();
-const ix = new HfyIndex(repo, flag("db", process.env.HFY_DB ?? `${repo}/.hfy/index.db`));
+let ix: HfyIndex;
+try {
+  ix = new HfyIndex(repo, flag("db", process.env.HFY_DB ?? `${repo}/.hfy/index.db`));
+} catch (e) {
+  console.error(`hfy: ${(e as Error).message}`);
+  process.exit(2);
+}
 try {
   if (cmd === "index" || cmd === "update") {
     const s = ix.update();
+    if (ix.warning !== "") console.error(`hfy: warning: ${ix.warning}.`);
     console.log(JSON.stringify({ ...s, scanMs: Math.round(s.scanMs), workMs: Math.round(s.workMs), totalMs: Math.round(s.totalMs) }));
   } else if (cmd === "pack") {
     const q = positional.join(" ");
     if (q === "") usage();
     if (!has("no-update")) ix.update();
     const p = buildPack(ix, q, { budget: positive("budget", "8000") });
-    if (has("json")) console.log(JSON.stringify({ packId: p.packId, weak: p.weak, notFound: p.notFound, items: p.items.map(({ lines: _l, ...r }) => r) }, null, 1));
+    if (has("json")) console.log(JSON.stringify({ packId: p.packId, ...(p.warning !== "" ? { warning: p.warning } : {}), notes: p.notes, notFound: p.notFound, unknownNames: p.unknownNames, items: p.items.map(({ lines: _l, ...r }) => r) }, null, 1));
     else process.stdout.write(p.text);
   } else if (cmd === "fetch") {
     const spec = positional[0];

@@ -1,0 +1,64 @@
+caddy        js      files     2 (not parsed 0), calls    1985, hidden     0, leaked 0
+caddy        go      files   432 (not parsed 0), calls   42275, hidden     0, leaked 0
+django       js      files    38 (not parsed 2), calls    2086, hidden     0, leaked 0
+django       py      files  2167 (not parsed 1), calls  228878, hidden     0, leaked 0
+excalidraw   js      files   772 (not parsed 6), calls   79322, hidden     0, leaked 0
+express      js      files   140 (not parsed 0), calls   13508, hidden     0, leaked 0
+gson         java    files   263 (not parsed 0), calls   28824, hidden     0, leaked 0
+laravel      php     files  2960 (not parsed 0), calls  223613, hidden  2427, leaked 1502
+laravel      js      files     2 (not parsed 0), calls      21, hidden     0, leaked 0
+     hidden 521 leaked 176 tests/View/Blade/BladeComponentTagCompilerTest.php [(143, 'trim'), (146, 'testNestedDefaultComponentParsing'), (149, 'for')]
+     hidden 204 leaked 3 tests/View/ViewBladeCompilerTest.php [(77, 'compile'), (80, 'testCompileCompilesFileAndReturnsContentsCreatingDirectory'), (82, 'BladeCompiler')]
+     hidden 179 leaked 5 src/Illuminate/View/Compilers/ComponentTagCompiler.php [(147, 'preg_replace_callback'), (150, 'getAttributesFromAttributeString'), (152, 'componentString')]
+     hidden 173 leaked 13 src/Illuminate/View/Compilers/BladeCompiler.php [(251, 'getOpenAndClosingPhpTokens'), (255, 'token_get_all'), (256, 'in_array')]
+     hidden 155 leaked 1 tests/Filesystem/FilesystemTest.php [(412, 'assertSame'), (412, 'getRequire'), (415, 'testGetRequireThrowsExceptionNonExistingFile')]
+     hidden 94 leaked 0 src/Illuminate/Mail/Mailer.php [(267, 'array_unique'), (269, 'getContentId'), (269, 'getFilename')]
+mizan        py      files   153 (not parsed 0), calls    8727, hidden     0, leaked 0
+newtonsoft   cs      files   764 (not parsed 0), calls   54475, hidden     0, leaked 0
+njson        swift   files     2 (not parsed 0), calls      12, hidden     0, leaked 0
+njson        c       files   626 (not parsed 245), calls    3259, hidden     0, leaked 0
+njson        py      files    29 (not parsed 0), calls    3555, hidden     0, leaked 0
+njson        js      files     9 (not parsed 0), calls    1005, hidden     0, leaked 0
+njson        rust    files     1 (not parsed 0), calls     778, hidden   348, leaked 1
+     hidden 348 leaked 1 tests/benchmarks/json_view/others/rust/src/main.rs [(617, 'push'), (652, 'push'), (655, 'is_none')]
+okhttp       kotlin  files   613 (not parsed 8), calls   61778, hidden     0, leaked 0
+okhttp       java    files    70 (not parsed 0), calls    1608, hidden     0, leaked 0
+play         java    files   744 (not parsed 0), calls   37565, hidden     0, leaked 0
+play         kotlin  files   823 (not parsed 0), calls   53568, hidden     3, leaked 0
+play         js      files    19 (not parsed 0), calls    1905, hidden     0, leaked 0
+     hidden 1 leaked 0 core/play/src/test/scala/play/api/mvc/ResultsSpec.scala [(400, 'Seq')]
+     hidden 1 leaked 0 core/play/src/main/scala/play/api/routing/JavascriptReverseRouter.scala [(47, 'm')]
+     hidden 1 leaked 0 core/play/src/main/scala-2/play/api/routing/sird/macroimpl/QueryStringParameterMacros.scala [(82, 'call')]
+rails        ruby    files  2957 (not parsed 0), calls  109189, hidden  1252, leaked 1346
+rails        js      files    54 (not parsed 2), calls    6024, hidden     0, leaked 0
+     hidden 289 leaked 3 activerecord/test/cases/arel/visitors/to_sql_test.rb [(346, 'compile'), (346, 'build_quoted'), (351, 'new')]
+     hidden 97 leaked 0 actiontext/lib/action_text/markdown_conversion.rb [(134, 'markdown_for_node'), (141, 'escape_markdown_text'), (141, 'strip_pretty_print_indentation')]
+     hidden 90 leaked 19 activerecord/lib/active_record/connection_adapters/abstract_mysql_adapter.rb [(97, 'sub'), (650, 'quote_table_name'), (650, 'quote_column_name')]
+     hidden 83 leaked 4 actionview/test/template/translation_helper_test.rb [(112, 'translate'), (117, 'translate'), (120, 'translate')]
+     hidden 68 leaked 1 activerecord/test/cases/migration/check_constraint_test.rb [(72, 'remove_check_constraint'), (79, 'add_check_constraint'), (82, 'check_constraints')]
+     hidden 55 leaked 5 actionview/test/template/navigation_helper_test.rb [(443, 'button_to'), (449, 'initialize'), (467, 'assert_dom_equal')]
+redis        c       files   816 (not parsed 401), calls   36987, hidden     1, leaked 0
+redis        py      files    52 (not parsed 0), calls    3079, hidden     0, leaked 0
+redis        ruby    files     9 (not parsed 0), calls     124, hidden     0, leaked 2
+redis        js      files     1 (not parsed 0), calls      16, hidden     0, leaked 0
+     hidden 1 leaked 0 deps/hiredis/examples/example-push.c [(39, 's')]
+ripgrep      rust    files   102 (not parsed 0), calls   25781, hidden     0, leaked 0
+sinatra      ruby    files   135 (not parsed 0), calls    4630, hidden    33, leaked 8
+     hidden 22 leaked 0 sinatra-contrib/spec/okjson.rb [(210, 'strtok'), (215, 'numtok'), (220, 'nulltok')]
+     hidden 8 leaked 1 lib/sinatra/base.rb [(1273, 'quote'), (1275, 'lines'), (1283, 'strftime')]
+     hidden 1 leaked 0 sinatra-contrib/spec/namespace_spec.rb [(100, 'send')]
+     hidden 1 leaked 0 rack-protection/spec/lib/rack/protection/cookie_tossing_spec.rb [(49, 'split')]
+     hidden 1 leaked 0 rack-protection/lib/rack/protection/host_authorization.rb [(73, 'escape')]
+swiftnio     swift   files   547 (not parsed 119), calls   38280, hidden     0, leaked 0
+swiftnio     c       files    33 (not parsed 16), calls     542, hidden     0, leaked 0
+swiftnio     py      files     1 (not parsed 0), calls      86, hidden     0, leaked 0
+swiftnio     ruby    files     1 (not parsed 0), calls      37, hidden     0, leaked 0
+tokio        rust    files   820 (not parsed 0), calls   70688, hidden     0, leaked 0
+wordpress    php     files  1827 (not parsed 1), calls  176408, hidden  5292, leaked 103
+wordpress    js      files   253 (not parsed 1), calls   62515, hidden     0, leaked 0
+     hidden 1061 leaked 0 wp-includes/formatting.php [(490, 'preg_replace'), (493, 'preg_replace'), (496, 'preg_replace')]
+     hidden 1013 leaked 0 wp-includes/PHPMailer/PHPMailer.php [(1577, 'preg_match'), (1594, 'preg_match'), (1602, 'filter_var')]
+     hidden 753 leaked 4 wp-includes/html-api/class-wp-html-processor.php [(1438, 'get_tag'), (1439, 'get_namespace'), (1440, 'strtolower')]
+     hidden 448 leaked 0 wp-includes/kses.php [(1840, 'get_comment_type'), (1845, 'substr'), (1852, 'strlen')]
+     hidden 347 leaked 66 wp-includes/html-api/class-wp-html-tag-processor.php [(980, 'next_token'), (981, 'base_class_next_token'), (998, 'base_class_next_token')]
+     hidden 218 leaked 0 wp-includes/class-snoopy.php [(704, 'array'), (712, 'chr'), (713, 'chr')]

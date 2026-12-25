@@ -1,0 +1,27 @@
+out arrow.json 2335 p50/p95/max 494/833/4017 -> 351/567/1888 | none 0 -> 671 of 940 | answers that lost something 0
+out clap.json 1460 p50/p95/max 156/764/1780 -> 150/587/973 | none 115 -> 115 of 324 | answers that lost something 0
+out click.json 638 p50/p95/max 91/572/1483 -> 91/506/1022 | none 24 -> 24 of 108 | answers that lost something 0
+out cobra.json 324 p50/p95/max 88/449/819 -> 88/435/581 | none 0 -> 0 of 40 | answers that lost something 0
+out core.json 2494 p50/p95/max 224/725/2064 -> 181/604/1156 | none 10 -> 10 of 730 | answers that lost something 0
+out devise.json 707 p50/p95/max 364/1044/1502 -> 348/781/981 | none 21 -> 21 of 109 | answers that lost something 0
+out guice.json 2160 p50/p95/max 100/811/2299 -> 100/667/1243 | none 11 -> 11 of 234 | answers that lost something 0
+out guzzle.json 887 p50/p95/max 86/311/957 -> 86/208/815 | none 0 -> 0 of 30 | answers that lost something 0
+out http4s.json 2571 p50/p95/max 284/1071/2469 -> 241/784/1260 | none 0 -> 143 of 652 | answers that lost something 0
+out jq.json 479 p50/p95/max 83/383/1213 -> 83/394/845 | none 5 -> 5 of 290 | answers that lost something 0
+out serilog.json 1592 p50/p95/max 177/929/2168 -> 159/708/1156 | none 49 -> 49 of 339 | answers that lost something 0
+out swift-composable-architecture.json 1058 p50/p95/max 354/1043/2516 -> 243/675/1557 | none 73 -> 73 of 280 | answers that lost something 0
+out all 16705 196/857/4017 mean 300 -> 16705 179/653/1888 mean 240
+out calls 12144 90/626/1377 mean 196 -> 12144 90/386/959 mean 150
+out weak 4211 507/1318/4017 mean 598 -> 3397 435/931/1888 mean 505
+out none 308 381/437/478 mean 384 -> 1122 436/479/522 mean 421
+outw arrow.json 2335 p50/p95/max 494/833/4017 -> 351/567/1888 | none 0 -> 671 of 940 | answers that lost something 0
+outw clap.json 1460 p50/p95/max 156/764/1780 -> 150/587/973 | none 0 -> 115 of 324 | answers that lost something 0
+outw click.json 638 p50/p95/max 91/572/1483 -> 91/506/1022 | none 0 -> 24 of 108 | answers that lost something 0
+outw cobra.json 324 p50/p95/max 88/449/819 -> 88/435/581 | none 0 -> 0 of 40 | answers that lost something 0
+outw core.json 2494 p50/p95/max 224/725/2064 -> 181/604/1156 | none 0 -> 10 of 730 | answers that lost something 0
+outw guice.json 2160 p50/p95/max 100/811/2299 -> 100/667/1243 | none 0 -> 11 of 234 | answers that lost something 0
+outw guzzle.json 887 p50/p95/max 86/311/957 -> 86/208/815 | none 0 -> 0 of 30 | answers that lost something 0
+outw serilog.json 1592 p50/p95/max 177/929/2168 -> 159/708/1156 | none 0 -> 49 of 339 | answers that lost something 0
+outw all 11890 164/777/4017 mean 276 -> 11890 156/595/1888 mean 227
+outw calls 8936 90/601/1299 mean 183 -> 8936 90/372/901 mean 143
+outw weak 2924 504/1232/4017 mean 562 -> 2044 428/913/1888 mean 496

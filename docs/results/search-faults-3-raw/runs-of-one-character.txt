@@ -1,0 +1,17 @@
+== before (a3510d6)
+cs-dollars 50 KB: 6133 ms
+cs-dollars 100 KB: 37906 ms
+cs-quotes 50 KB: 806 ms
+cs-quotes 100 KB: 1768 ms
+swift-hashes 50 KB: 6955 ms
+swift-hashes 100 KB: 37459 ms
+== after
+cs-dollars 50 KB: 261 ms
+cs-dollars 100 KB: 238 ms
+cs-dollars 390 KB: 237 ms
+cs-quotes 50 KB: 229 ms
+cs-quotes 100 KB: 307 ms
+cs-quotes 390 KB: 379 ms
+swift-hashes 50 KB: 226 ms
+swift-hashes 100 KB: 234 ms
+swift-hashes 390 KB: 205 ms

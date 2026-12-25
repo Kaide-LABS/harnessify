@@ -1,0 +1,15 @@
+core.bare = true: fetch refused | pack ok | warning yes
+core.worktree elsewhere: fetch refused | pack ok | warning no
+core.worktree missing: fetch refused | pack ok | warning yes
+unknown repository format: fetch refused | pack ok | warning yes
+unknown extension: fetch refused | pack ok | warning yes
+index of another repository: fetch refused | pack ok | warning no
+GIT_INDEX_FILE broken: fetch refused | pack ok | warning yes
+GIT_DIR of nowhere: fetch refused | pack ok | warning yes
+GIT_LITERAL_PATHSPECS: fetch refused | pack ok | warning no
+.gitignore is a folder: fetch LEAK | pack LEAK | warning no
+excludesFile not readable: fetch refused | pack ok | warning yes
+damaged, asked from a folder inside: fetch refused | pack ok | warning yes
+damaged submodule in a healthy repository: fetch refused | pack ok | warning yes
+.git is an empty folder: fetch refused | pack ok | warning yes
+PATH without git: fetch refused | pack ok | warning yes

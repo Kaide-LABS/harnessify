@@ -30,6 +30,9 @@ const NAME = /([\p{L}_$][\p{L}\p{N}_$]*)(\s?\()?/gu;
 const COMPOUND = /[^_$]_+[^_$]|[a-z][A-Z]/;
 const NOT_A_REF = new Set("if for while switch catch return function def func fn and or not in is with elif else await typeof assert print super new do async lambda except yield raise throw".split(" "));
 
+/** Words that the index does not look up as names, even before "(". */
+export const isKeyword = (name: string): boolean => NOT_A_REF.has(name.toLowerCase());
+
 /** The names a piece of code calls or mentions: anything followed by "(", and every name of two or more parts. Its own definition does not count. */
 export function references(text: string, own: string | null = null): string[] {
   const out: string[] = [];
@@ -69,7 +72,7 @@ export function tokenize(text: string): string[] {
   const plain = isPlain(text);
   for (const raw of text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").match(plain ? PLAIN_WORD : ANY_WORD) ?? []) {
     if (!plain && CJK.test(raw)) {
-      out.push(...pairs(raw.toLowerCase()));
+      for (const p of pairs(raw.toLowerCase())) out.push(p); // not push(...): a long run has more pairs than a call takes arguments
       continue;
     }
     const t = termOf(raw);

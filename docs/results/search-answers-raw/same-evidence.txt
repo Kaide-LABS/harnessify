@@ -1,0 +1,6 @@
+clap callers: 34/34 the same
+     name: 32/32 the same
+     behaviour: 184/184 the same
+core callers: 33/33 the same
+     name: 24/24 the same
+     behaviour: 193/193 the same

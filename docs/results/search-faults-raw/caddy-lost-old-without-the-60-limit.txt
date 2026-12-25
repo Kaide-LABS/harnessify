@@ -1,0 +1,54 @@
+LOST other | AppConfigDir cmd/main.go:480 | "fmt.Printf(\"caddy.AppConfigDir=%s\\n\", caddy.AppConfigDir())" | masked: "fmt.Printf(\"caddy.AppConfigDir=%s\\n\", caddy.AppConfigDir())" | chunk printEnvironment
+LOST other | Args modules/caddyhttp/celmatcher.go:1096 | "if args := e.AsCall().Args(); len(args) == 2 && isCELStringLiteral(args[1]) {" | masked: "if args := e.AsCall().Args(); len(args) == 2 && isCELStringL" | chunk celPlaceholderNames
+LOST line taken for a comment | Args modules/caddyhttp/urlpatternmatcher.go:209 | "if !d.Args(&m.Pattern) {" | masked: "" | chunk UnmarshalCaddyfile
+LOST line taken for a comment | Args modules/caddyhttp/urlpatternmatcher.go:216 | "if !d.Args(&m.BaseURL) {" | masked: "" | chunk UnmarshalCaddyfile
+LOST line taken for a comment | CleanPath modules/caddyhttp/urlpatternmatcher.go:118 | "Path:     CleanPath(normalizeWindowsPath(r.URL.Path), m.mergeSlashes)," | masked: "" | chunk MatchWithError
+LOST line taken for a comment | contains modules/caddyhttp/urlpatternmatcher.go:85 | "m.mergeSlashes = !strings.Contains(patternPath, \"//\")" | masked: "" | chunk Provision
+LOST other | Context modules/caddyhttp/replacer.go:53 | "ctx := context.WithValue(req.Context(), caddy.ReplacerCtxKey, repl)" | masked: "ctx := context.WithValue(req.Context(), caddy.ReplacerCtxKey" | chunk NewTestReplacer
+LOST other | Context modules/caddyhttp/reverseproxy/reverseproxy.go:1310 | "ctx := context.WithValue(req.Context(), dialInfoCtxKey, di)" | masked: "ctx := context.WithValue(req.Context(), dialInfoCtxKey, di)" | chunk reverseProxy
+LOST other | Context modules/caddyhttp/server.go:1845 | "ctx := context.WithValue(r.Context(), caddy.ReplacerCtxKey, repl)" | masked: "ctx := context.WithValue(r.Context(), caddy.ReplacerCtxKey, " | chunk prepareRequest
+LOST other | Context modules/caddyhttp/tracing/tracer.go:139 | "ot.handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), nextCallCtxKey, n)))" | masked: "ot.handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Co" | chunk ServeHTTP
+LOST line taken for a comment | Context modules/caddyhttp/urlpatternmatcher.go:127 | "if repl, ok := r.Context().Value(caddy.ReplacerCtxKey).(*caddy.Replacer); ok {" | masked: "" | chunk MatchWithError
+LOST line taken for a comment | copyBuffer modules/caddyhttp/encode/encode.go:475 | "ns, err = io.CopyBuffer(writerOnly{rw}, io.LimitReader(r, sniffLen), buf[:])" | masked: "" | chunk ReadFrom
+LOST other | Duration modules/caddyhttp/reverseproxy/reverseproxy.go:1908 | "duration >= time.Duration(h.HealthChecks.Passive.UnhealthyLatency) {" | masked: "duration >= time.Duration(h.HealthChecks.Passive.UnhealthyLa" | chunk recordUpstreamRoundTrip
+LOST other | Duration modules/caddyhttp/server.go:756 | "duration < time.Duration(s.WriteTimeout) {" | masked: "duration < time.Duration(s.WriteTimeout) {" | chunk ServeHTTP
+LOST other | Duration modules/caddypki/acmeserver/acmeserver.go:184 | "DefaultTLSDur: &provisioner.Duration{Duration: time.Duration(ash.Lifetime)}," | masked: "DefaultTLSDur: &provisioner.Duration{Duration: time.Duration" | chunk Provision
+LOST other | Fails modules/caddyhttp/reverseproxy/admin.go:104 | "Fails:       upstream.Fails()," | masked: "Fails:       upstream.Fails()," | chunk handleUpstreams
+LOST other | Fails modules/caddyhttp/reverseproxy/admin.go:130 | "Fails:       entry.host.Fails()," | masked: "Fails:       entry.host.Fails()," | chunk handleUpstreams
+LOST other | Fails modules/caddyhttp/reverseproxy/reverseproxy.go:877 | "repl.Set(\"http.reverse_proxy.upstream.fails\", upstream.Host.Fails())" | masked: "repl.Set(\"http.reverse_proxy.upstream.fails\", upstream.Host." | chunk proxyLoopIteration
+LOST other | Flags cmd/cobra.go:151 | "status, err := f(Flags{cmd.Flags()})" | masked: "status, err := f(Flags{cmd.Flags()})" | chunk WrapCommandFuncForCobra
+LOST line taken for a comment | isSSE modules/caddyhttp/encode/encode.go:313 | "(rw.incremental || isSSE(firstValue(h[\"Content-Type\"]))) {" | masked: "" | chunk WriteHeader
+LOST other | ModTime modules/caddyhttp/fileserver/browsetplcontext.go:73 | "modTime := info.ModTime()" | masked: "modTime := info.ModTime()" | chunk directoryListing
+LOST other | ModTime modules/caddyhttp/fileserver/staticfiles.go:632 | "modTime := info.ModTime()" | masked: "modTime := info.ModTime()" | chunk ServeHTTP
+LOST other | Network modules/caddyhttp/proxyprotocol/listenerwrapper.go:107 | "if network := options.Upstream.Network(); caddy.IsUnixNetwork(network) || caddy.IsFdNetwork(network) {" | masked: "if network := options.Upstream.Network(); caddy.IsUnixNetwor" | ch
+LOST line taken for a comment | NewEncoder modules/caddyhttp/encode/encode.go:227 | "return e.NewEncoder()" | masked: "" | chunk addEncoding
+LOST line taken for a comment | NewEncoder modules/caddyhttp/encode/encode.go:689 | "NewEncoder() Encoder" | masked: "" | chunk Encoding
+LOST line taken for a comment | NewMatcherCELLibrary modules/caddyhttp/urlpatternmatcher.go:198 | "return NewMatcherCELLibrary(envOpts, prgOpts), nil" | masked: "" | chunk CELLibrary
+LOST line taken for a comment | NextArg modules/caddyhttp/urlpatternmatcher.go:220 | "if d.NextArg() {" | masked: "" | chunk UnmarshalCaddyfile
+LOST line taken for a comment | openResponseWriter modules/caddyhttp/encode/encode.go:199 | "w = enc.openResponseWriter(encodingName, w, r.Method == http.MethodConnect)" | masked: "" | chunk ServeHTTP
+LOST other | Origin modules/caddyevents/app.go:239 | "if origin := e.Origin(); origin != nil {" | masked: "if origin := e.Origin(); origin != nil {" | chunk Emit
+LOST other | PublisherKey modules/caddytls/ech.go:430 | "publisherKey := publisher.PublisherKey()" | masked: "publisherKey := publisher.PublisherKey()" | chunk publishECHConfigs
+LOST other | RemoteAddr modules/caddytls/matchers.go:358 | "remoteAddr := hello.Conn.RemoteAddr().String()" | masked: "remoteAddr := hello.Conn.RemoteAddr().String()" | chunk Match
+LOST line taken for a comment | ReplaceAll modules/caddyhttp/encode/encode.go:188 | "stripped := strings.ReplaceAll(etag, \"-\"+encName+`\"`, `\"`)" | masked: "" | chunk ServeHTTP
+LOST other | Size modules/caddyhttp/fileserver/browsetplcontext.go:79 | "size := info.Size()" | masked: "size := info.Size()" | chunk directoryListing
+LOST other | Size modules/caddyhttp/fileserver/browsetplcontext.go:113 | "size = targetInfo.Size()" | masked: "size = targetInfo.Size()" | chunk directoryListing
+LOST other | Size modules/caddyhttp/server.go:1456 | "size := wrec.Size()" | masked: "size := wrec.Size()" | chunk logRequest
+LOST other | splitPos modules/caddyhttp/reverseproxy/fastcgi/fastcgi.go:316 | "if splitPos := t.splitPos(fpath); splitPos > -1 {" | masked: "if splitPos := t.splitPos(fpath); splitPos > -1 {" | chunk buildEnv
+LOST other | Storage modules/caddypki/ca.go:123 | "ca.storage = ctx.Storage()" | masked: "ca.storage = ctx.Storage()" | chunk Provision
+LOST other | Storage modules/caddytls/automation.go:255 | "storage = tlsApp.ctx.Storage()" | masked: "storage = tlsApp.ctx.Storage()" | chunk Provision
+LOST other | Storage modules/caddytls/automation.go:329 | "storage = tlsApp.ctx.Storage()" | masked: "storage = tlsApp.ctx.Storage()" | chunk makeCertMagicConfig
+LOST other | Storage modules/caddytls/capools.go:419 | "ca.storage = ctx.Storage()" | masked: "ca.storage = ctx.Storage()" | chunk Provision
+LOST other | Storage modules/caddytls/distributedstek/distributedstek.go:89 | "s.storage = ctx.Storage()" | masked: "s.storage = ctx.Storage()" | chunk Provision
+LOST other | Storage modules/caddytls/ech.go:99 | "storage := ctx.Storage()" | masked: "storage := ctx.Storage()" | chunk Provision
+LOST other | Storage modules/caddytls/ech.go:151 | "storage := ctx.Storage()" | masked: "storage := ctx.Storage()" | chunk setConfigsFromStorage
+LOST other | Storage modules/caddytls/ech.go:199 | "storage := ctx.Storage()" | masked: "storage := ctx.Storage()" | chunk rotateECHKeys
+LOST other | Storage modules/caddytls/ech.go:353 | "storage := t.ctx.Storage()" | masked: "storage := t.ctx.Storage()" | chunk publishECHConfigs
+LOST other | Storage modules/caddytls/ech.go:571 | "storage := ctx.Storage()" | masked: "storage := ctx.Storage()" | chunk loadECHConfig
+LOST other | Storage modules/caddytls/leafstorageloader.go:70 | "sl.storage = ctx.Storage()" | masked: "sl.storage = ctx.Storage()" | chunk Provision
+LOST other | Storage modules/caddytls/storageloader.go:54 | "sl.storage = ctx.Storage()" | masked: "sl.storage = ctx.Storage()" | chunk Provision
+LOST other | Storage modules/caddytls/tls.go:258 | "Storage:        ctx.Storage()," | masked: "Storage:        ctx.Storage()," | chunk Provision
+LOST other | Storage modules/caddytls/tls.go:1029 | "if storage := t.ctx.Storage(); storage != nil {" | masked: "if storage := t.ctx.Storage(); storage != nil {" | chunk cleanStorageUnits
+LOST other | Storage modules/caddytls/zerosslissuer.go:79 | "iss.storage = ctx.Storage()" | masked: "iss.storage = ctx.Storage()" | chunk Provision
+LOST other | Token caddyconfig/caddyfile/dispenser.go:423 | "msg := fmt.Sprintf(\"syntax error: unexpected token '%s', expecting '%s', at %s:%d import chain: ['%s']\", d.Val" | masked: "msg := fmt.Sprintf(\"syntax error: unexpected token '%s', exp" | chunk Syn
+LOST other | Token caddyconfig/caddyfile/parse.go:234 | "token := p.Token()" | masked: "token := p.Token()" | chunk addresses
+LOST other | Token caddyconfig/caddyfile/parse.go:511 | "token.importAncestry = p.Token().importAncestry" | masked: "token.importAncestry = p.Token().importAncestry" | chunk doImport

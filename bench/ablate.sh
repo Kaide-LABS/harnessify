@@ -21,11 +21,11 @@ elif name == 'common-words':  # words in over 30% of chunks are dropped again
     sub('search.ts', '  const present = all.filter((t) => t.df > 0)', '  const present = all.filter((t) => t.df > 0 && t.df / N <= 0.3)')
 elif name == 'chunker': pass  # chunker.ts of the bug-fix commit is copied in
 elif name == 'callers-only': sub('search.ts', 'if (beside.size <= NAME_ONLY_WORDS)', 'if (false)')
-elif name == 'name-only': sub('search.ts', 'if (asksCallers(query))', 'if (false)')
+elif name == 'name-only': sub('search.ts', 'if (asked.size > 0)', 'if (false)')
 P
 run() { # label, patch or "", cfg
   local s="$H/src"
-  if [ -n "$2" ]; then s="$D/$2"; rm -rf "$s"; cp -r "$H/src" "$s"; [ "$2" = chunker ] && git -C "$H" show 38f5aee:src/chunker.ts > "$s/chunker.ts" && echo 'export const isCodeFile = (p: string): boolean => (EXT_TO_FINDER[extensionOf(p)] ?? "md") !== "md";' >> "$s/chunker.ts"; python3 -I "$D/patch.py" "$s" "$2" || return; fi
+  if [ -n "$2" ]; then s="$D/$2"; rm -rf "$s"; cp -r "$H/src" "$s"; [ "$2" = chunker ] && git -C "$H" show 38f5aee:src/chunker.ts > "$s/chunker.ts" && echo 'export const isCodeFile = (p: string): boolean => (EXT_TO_FINDER[extensionOf(p)] ?? "md") !== "md"; export const definedOn = (): string | null => null;' >> "$s/chunker.ts"; python3 -I "$D/patch.py" "$s" "$2" || return; fi
   node --no-warnings "$H/bench/score.ts" --engines hfy --src "$s" --db "$D/db-${2:-main}" --cfg "$3" "${A[@]}" | grep -m1 '^| hfy' | sed "s/^| hfy/| $1/" > "$D/out-$4"
 }
 A=("$@")

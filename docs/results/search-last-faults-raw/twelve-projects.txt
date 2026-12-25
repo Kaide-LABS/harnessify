@@ -1,0 +1,13 @@
+arrow | called 1908: none 0 weak 285 calls 1613 unknown 10 | never called 859: none 671 weak 179 | chars p50/p95/max: all 305/611/1888, calls 96/465/874, weak 411/975/1888, none 516/595/674 | 4.7 ms a name, unparsed 112
+clap | called 1090: none 0 weak 20 calls 1066 unknown 4 | never called 348: none 115 weak 194 | chars p50/p95/max: all 149/702/973, calls 88/290/462, weak 459/807/973, none 699/740/760 | 4.7 ms a name, unparsed 13
+click | called 542: none 1 weak 10 calls 530 unknown 1 | never called 106: none 24 weak 78 | chars p50/p95/max: all 91/500/1022, calls 86/255/466, weak 417/677/1022, none 396/414/424 | 3.5 ms a name, unparsed 0
+   FALSE? gt src/click/types.py:649
+cobra | called 284: none 0 weak 6 calls 277 unknown 1 | never called 40: none 0 weak 40 | chars p50/p95/max: all 88/435/581, calls 86/212/261, weak 401/579/581, none - | 2.7 ms a name, unparsed 0
+core | called 1790: none 0 weak 43 calls 1742 unknown 5 | never called 719: none 10 weak 704 | chars p50/p95/max: all 181/612/1156, calls 95/318/658, weak 352/863/1156, none 489/524/524 | 5.0 ms a name, unparsed 2
+devise | called 598: none 0 weak 380 calls 215 unknown 3 | never called 109: none 21 weak 88 | chars p50/p95/max: all 356/779/981, calls 95/316/442, weak 448/795/981, none 605/631/642 | 3.1 ms a name, unparsed 9
+guice | called 1926: none 0 weak 41 calls 1880 unknown 5 | never called 234: none 11 weak 222 | chars p50/p95/max: all 100/667/1243, calls 93/380/901, weak 580/999/1243, none 489/543/543 | 3.3 ms a name, unparsed 0
+guzzle | called 885: none 0 weak 5 calls 879 unknown 1 | never called 30: none 0 weak 30 | chars p50/p95/max: all 86/223/815, calls 86/178/340, weak 577/755/815, none - | 3.1 ms a name, unparsed 0
+http4s | called 2184: none 0 weak 239 calls 1940 unknown 5 | never called 570: none 143 weak 417 | chars p50/p95/max: all 245/795/1260, calls 94/445/959, weak 487/1031/1260, none 636/684/707 | 4.7 ms a name, unparsed 0
+jq | called 872: none 0 weak 6 calls 866 unknown 0 | never called 123: none 6 weak 110 | chars p50/p95/max: all 105/294/845, calls 66/200/311, weak 288/537/845, none 596/628/628 | 3.0 ms a name, unparsed 27
+serilog | called 1274: none 0 weak 31 calls 1242 unknown 1 | never called 332: none 49 weak 281 | chars p50/p95/max: all 158/701/1137, calls 90/393/822, weak 511/961/1137, none 450/508/541 | 5.2 ms a name, unparsed 2
+swift-composable-architecture | called 1103: none 0 weak 110 calls 990 unknown 3 | never called 210: none 73 weak 130 | chars p50/p95/max: all 242/677/1545, calls 202/448/937, weak 480/1008/1545, none 447/520/534 | 6.2 ms a name, unparsed 49

@@ -1,12 +1,12 @@
 // Plan 3.3: incremental update. Copies the repo, builds, then edits N files and times update() split into scan (list+stat+hash movers) and work (chunk+write).
-//   node --no-warnings bench/update33.ts --repos name=dir,... --out file.json
-import { cpSync, readFileSync, renameSync, rmSync, writeFileSync, mkdirSync, existsSync, utimesSync } from "node:fs";
+//   node --no-warnings bench/update33.ts --repos name=dir,... [--work DIR] [--out file.json]
+import { cpSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { HfyIndex } from "../src/index.ts";
 import { searchIndex } from "../src/search.ts";
 import { isIndexable } from "../src/files.ts";
+import { arg, workDir, writeResult } from "./work.ts";
 
-const arg = (n: string, d: string): string => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? (process.argv[i + 1] as string) : d; };
 const repos = arg("repos", "").split(",").filter(Boolean).map((s) => s.split("=") as [string, string]);
 const WIDE: Record<string, string> = { express: "lib/express.js", mizan: "mizan/config/fiqh_params.py", caddy: "caddy.go", django: "django/utils/functional.py", vscode: "src/vs/base/common/lifecycle.ts" };
 const med = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
@@ -19,11 +19,10 @@ function probeText(path: string, i: number): string {
 
 const result: Record<string, any> = {};
 for (const [name, src] of repos) {
-  const dir = `/home/user/work/upd/${name}`;
+  const dir = `${workDir("upd")}/${name}`;
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync("/home/user/work/upd", { recursive: true });
   cpSync(src, dir, { recursive: true });
-  const db = `/home/user/work/db/upd-${name}.db`;
+  const db = `${workDir("db")}/upd-${name}.db`;
   for (const e of ["", "-wal", "-shm"]) rmSync(db + e, { force: true });
   const ix = new HfyIndex(dir, db);
   const full = ix.update();
@@ -76,4 +75,4 @@ for (const [name, src] of repos) {
   ix.close();
   rmSync(dir, { recursive: true, force: true });
 }
-writeFileSync(arg("out", "/home/user/work/out/update33.json"), JSON.stringify(result, null, 1));
+writeResult("update33.json", result);

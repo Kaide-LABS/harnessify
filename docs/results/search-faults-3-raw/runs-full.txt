@@ -1,0 +1,4 @@
+swift,cs,scala lex 5040 samples in 51.7 s; slowest: cs "\"" then "\"" 253 ms | cs "\"\n" then "\"" 214 ms | cs "\"" then "a" 186 ms | scala "'" then "\"" 186 ms | cs "'" 173 ms | scala "'" then "a" 165 ms
+rs,java,kt lex 5040 samples in 52.6 s; slowest: kt "'\"" then "\"" 169 ms | kt "'" then "a" 160 ms | kt "'" then "\"" 155 ms | kt "'/" then "\"" 154 ms | kt ":\"" then "\"" 150 ms | kt "<'" then "\"" 148 ms
+js,py,go lex 5040 samples in 68.1 s; slowest: go "'/" then "\"" 192 ms | go "\n\"" then "\"" 182 ms | go "\"]" then "\"" 179 ms | py "\"\n" then "\"" 179 ms | js "`" then "\"" 178 ms | js "`" 177 ms
+cpp,php,rb lex 5040 samples in 81.3 s; slowest: rb "%{" then "\"" 182 ms | rb "\"/" then "\"" 163 ms | rb "\"" then "a" 156 ms | rb "<%" then "\"" 154 ms | rb "%|" then "\"" 154 ms | php "!\"" then "\"" 154 ms
