@@ -43,6 +43,13 @@ const first = (m: RegExpMatchArray | null, ...groups: number[]): string | null =
   return null;
 };
 
+/** In Kotlin, Swift, Scala, PHP and Ruby a word says what is defined. Without one, "private val x by name(1)" defines x, and calls name. */
+const KEYWORD = /\b(?:def|fun|func|function|init|subscript|constructor|class|interface|object|trait|struct|enum|actor)\b/;
+const generic = (l: string): string | null =>
+  first(l.match(/^\s*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async|suspend)\s+)*(?:class|interface|struct|enum|object|trait)\s+(\w+)/), 1) ??
+  first(l.match(/^\s*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async)\s+)+[\w<>\[\],.?\s]+?\s+(\w+)\s*\([^)]*\)\s*(?:throws\s+[\w., ]+)?\s*\{?\s*$/), 1) ??
+  first(l.match(/^\s*(?:def|fun|func|function|sub)\s+(\w+)/), 1);
+
 const FINDERS: Readonly<Record<string, SymbolFinder>> = {
   js: (l) =>
     first(l.match(/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\*?\s+(\w+)/), 1) ??
@@ -57,17 +64,15 @@ const FINDERS: Readonly<Record<string, SymbolFinder>> = {
   py: (l) => first(l.match(/^\s*(?:async\s+)?def\s+(\w+)/), 1) ?? first(l.match(/^\s*class\s+(\w+)/), 1),
   go: (l) => first(l.match(/^func\s+(?:\([^)]*\)\s*)?(\w+)/), 1) ?? first(l.match(/^type\s+(\w+)\s+(?:struct|interface)/), 1),
   rust: (l) => first(l.match(/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)/), 1) ?? first(l.match(/^\s*(?:pub\s+)?(?:struct|enum|trait|impl)\s+(\w+)/), 1),
-  generic: (l) =>
-    first(l.match(/^\s*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async|suspend)\s+)*(?:class|interface|struct|enum|object|trait)\s+(\w+)/), 1) ??
-    first(l.match(/^\s*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async)\s+)+[\w<>\[\],.?\s]+?\s+(\w+)\s*\([^)]*\)\s*(?:throws\s+[\w., ]+)?\s*\{?\s*$/), 1) ??
-    first(l.match(/^\s*(?:def|fun|func|function|sub)\s+(\w+)/), 1),
+  generic,
+  keyword: (l) => (KEYWORD.test(l) ? generic(l) : null),
   md: (l) => first(l.match(/^#{1,3}\s+(.+?)\s*#*\s*$/), 1),
 };
 
 const EXT_TO_FINDER: Readonly<Record<string, string>> = {
   ts: "js", tsx: "js", js: "js", jsx: "js", mjs: "js", cjs: "js", mts: "js", cts: "js",
   py: "py", go: "go", rs: "rust",
-  java: "generic", kt: "generic", kts: "generic", cs: "generic", swift: "generic", php: "generic", rb: "generic", scala: "generic", c: "generic", h: "generic", cpp: "generic", hpp: "generic", cc: "generic",
+  java: "generic", cs: "generic", kt: "keyword", kts: "keyword", swift: "keyword", php: "keyword", rb: "keyword", scala: "keyword", c: "generic", h: "generic", cpp: "generic", hpp: "generic", cc: "generic",
   md: "md", markdown: "md", mdx: "md",
 };
 
@@ -190,6 +195,7 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
     const stop = (end: number): { end: number; sure: boolean } => {
       const l = (code[lastCode] as string).trimEnd();
       const first = code[def] as string;
+      if (lang === "c" && lastCode === def && TYPE_IN_USE.test(first)) return { end, sure: !limited };
       let sure = !limited && open[lastCode + 1] === base;
       if (lang === "ruby") sure = false; // only its "end" ends it; "def x; end" on one line is seen to below
       else if (!byIndent) {
@@ -215,6 +221,7 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
       if (!byIndent && lang !== "ruby" && balanced && nested && (open[i + 1] as number) === base && /^\s*\}/.test(c) && !(indent > own && GOES_ON.test(code[i + 1] ?? ""))) return closed(i);
       if (!nested && indent <= own) {
         if (/^\s*[)\]]/.test(c) || (!byIndent && /^\s*>/.test(c))) { // the end of a list of parameters or type parameters
+          if (/^\s*>/.test(c)) last = i; // also "type A = B<", "  C", ">;", which ends here
           lastCode = i;
           continue;
         }
@@ -243,6 +250,8 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
 const GOES_ON = /^\s*(?:\.[\w?]|\?\.|[?:]\s|&&|\|\||[+*]\s)/;
 /** Ruby: "def x; 1; end" and "def x(a) = 1", but not "def x(a = 1)". */
 const ONE_LINE = /[;)\s]end\s*$|^\s*def\s+[\w.]+[?!]?(?:\([^()]*(?:\([^()]*\)[^()]*)*\))?\s+=\s/;
+/** C: "struct item *x," on a line of its own is one parameter, and does not go on. "struct item {" and "struct item" do. */
+const TYPE_IN_USE = /^\s*(?:struct|enum|class)\s+\w+(?:\s*[*&]|\s+(?!final\b)\w)[^{]*$/;
 /** Definitions that have a body, or end in ";". */
 const NEEDS_BODY = /\b(?:class|interface|enum|trait|impl|namespace|function|fn|struct)\b/;
 

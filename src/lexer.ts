@@ -8,6 +8,9 @@
 // Time: a file can hold anything, so no input may make this slow. Three things keep it in step with the size of the file: an opening that has no end is
 // remembered (`find`, `failed`, `neverClosed`), so it is looked for once; nesting stops at MAX_NESTING; and all work is counted against a limit that is a
 // multiple of the size of the file. At the limit the file is treated as plain text, and `limited` says so.
+//
+// That limit does not see the work inside a pattern. So no pattern here may start again inside a run that it has already read: a pattern with "+" or "*" either
+// begins only where the run begins (a look at the character before), or takes at most MARKS characters. runs.test.ts tries every run of one and two characters.
 
 export type TextKind = "comment" | "string" | "regex" | "page";
 /** From, to (exclusive), and what stands there. */
@@ -71,6 +74,10 @@ interface Lang {
   readonly ruby?: boolean;
 }
 
+/** Most "#", "$" or quotes that open one raw string. Real code has one to three; a longer run is no opening. */
+const MARKS = 64;
+const marks = (pattern: string, flags: string): RegExp => new RegExp(pattern.replaceAll("MARKS", String(MARKS)), flags);
+
 const rule = (open: RegExp, body: Body): StringRule => ({ open, body: () => body });
 const quote = (q: string, more: Partial<Body> = {}): StringRule => rule(new RegExp(q === "'" ? "'" : `\\u{${q.codePointAt(0)?.toString(16)}}`, "uy"), { close: q, ...more });
 const DOLLAR: readonly Hole[] = [{ open: "${", close: "}" }];
@@ -94,15 +101,15 @@ const LANGS: Readonly<Record<string, Lang>> = {
   go: { ...SLASHES, stops: /["'`/{}()]/g, strings: [quote('"'), quote("`", { multiline: true, escapes: false }), CHAR] },
   rust: {
     ...SLASHES, nested: true, stops: /["'/{}()]|\b(?:[bc]?r(?=["#])|b(?='))/g,
-    strings: [{ open: /[bc]?r(#*)"/y, body: (m) => ({ close: `"${m[1] as string}`, multiline: true, escapes: false }) }, quote('"', { multiline: true }), rule(/b?'(?=(?:\\[^\n]{1,10}?|[^\\'\n])')/uy, { close: "'" })],
+    strings: [{ open: marks('[bc]?r(#{0,MARKS})"', "y"), body: (m) => ({ close: `"${m[1] as string}`, multiline: true, escapes: false }) }, quote('"', { multiline: true }), rule(/b?'(?=(?:\\[^\n]{1,10}?|[^\\'\n])')/uy, { close: "'" })],
   },
   java: { ...SLASHES, stops: /["'/{}()]/g, strings: [rule(/"""/y, { close: '"""', multiline: true }), quote('"'), CHAR] },
   kotlin: { ...SLASHES, nested: true, stops: /["'/{}()]/g, strings: [rule(/"""/y, { close: '"""', multiline: true, escapes: false, holes: DOLLAR }), quote('"', { holes: DOLLAR }), CHAR] },
-  swift: { ...SLASHES, nested: true, stops: /["/{}()]|#+(?=")/g, strings: [{ open: /(#*)("""|")/y, body: swift }] },
+  swift: { ...SLASHES, nested: true, stops: marks('["/{}()]|(?<!#)#{1,MARKS}(?=")', "g"), strings: [{ open: marks('(#{0,MARKS})("""|")', "y"), body: swift }] },
   cs: {
-    ...SLASHES, stops: /["'/{}()]|[$@]+(?=")/g,
+    ...SLASHES, stops: marks('["\'/{}()]|(?<![$@])[$@]{1,MARKS}(?=")', "g"),
     strings: [
-      { open: /(\$*)("{3,})/y, body: (m) => ({ close: m[2] as string, multiline: true, escapes: false, ...(m[1] === "" ? {} : { holes: [{ open: "{".repeat((m[1] as string).length), close: "}", times: (m[1] as string).length }] }) }) },
+      { open: marks('(\\${0,MARKS})(?<!")("{3,MARKS})(?!")', "y"), body: (m) => ({ close: m[2] as string, multiline: true, escapes: false, ...(m[1] === "" ? {} : { holes: [{ open: "{".repeat((m[1] as string).length), close: "}", times: (m[1] as string).length }] }) }) },
       { open: /(?:\$@|@\$?)"/y, body: (m) => ({ close: '"', multiline: true, escapes: false, doubled: true, ...(m[0].includes("$") ? { holes: BRACE } : {}) }) },
       { open: /\$?"/y, body: (m) => ({ close: '"', ...(m[0].startsWith("$") ? { holes: BRACE } : {}) }) },
       CHAR,
@@ -439,11 +446,11 @@ class Scanner {
       else hi = mid;
     }
     for (; lo < lines.length; lo++) {
-      this.spend(1);
       const l = lines[lo] as number;
       if (this.lang.ruby !== true) return l;
-      const end = this.lineEnd(l);
-      const line = t.slice(l, Math.min(end, l + 200)).replace(/\s+$/, "");
+      const end = Math.min(this.lineEnd(l), l + 200);
+      this.spend(end - l + 1);
+      const line = t.slice(l, end).trimEnd();
       if ((exact ? line : line.trimStart()) === tag) return l;
     }
     return -1;

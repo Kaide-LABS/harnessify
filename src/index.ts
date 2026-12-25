@@ -9,12 +9,12 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { chunkFile } from "./chunker.ts";
-import { MAX_FILE_BYTES, gitIsSilent, isIndexable, listCandidateFiles } from "./files.ts";
+import { MAX_FILE_BYTES, isIndexable, listFiles } from "./files.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
 
-export const SCHEMA_VERSION = "9";
+export const SCHEMA_VERSION = "10";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;
@@ -135,7 +135,7 @@ export class HfyIndex {
 
   /** There is a repository, but git does not say what it ignores. Asked once for each update. */
   get gitSilent(): boolean {
-    return (this._gitSilent ??= gitIsSilent(this.repoDir));
+    return (this._gitSilent ??= listFiles(this.repoDir).silent);
   }
 
   private createTables(): void {
@@ -203,8 +203,9 @@ export class HfyIndex {
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
     this.reader.reset();
-    this._gitSilent = null;
-    const listed = listCandidateFiles(this.repoDir).filter(isIndexable);
+    const { files, silent } = listFiles(this.repoDir);
+    this._gitSilent = silent;
+    const listed = files.filter(isIndexable);
     type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
     const todo: Todo[] = [];
     const seen = new Set<string>();

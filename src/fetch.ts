@@ -5,7 +5,7 @@
 
 import { guardLines } from "./guard.ts";
 import { lineHash, occurrences, sha256, short, splitLines } from "./hash.ts";
-import { GIT_SILENT, gitIsSilent, isIgnored } from "./files.ts";
+import { GIT_SILENT, gitVerdict } from "./files.ts";
 import type { HfyIndex } from "./index.ts";
 import { decode } from "./safe-read.ts";
 import { sep } from "node:path";
@@ -28,15 +28,16 @@ export interface FetchResult {
 }
 
 const IGNORED = "git ignores this file (it may hold secrets), so it is neither indexed nor served";
-const refusal = (ix: HfyIndex): string => (gitIsSilent(ix.repoDir) ? `this file looks like it holds secrets, and ${GIT_SILENT}` : IGNORED);
+const SECRET = `this file looks like it holds secrets, and ${GIT_SILENT}`;
 
-/** Null if there is no readable file; "ignored" if there is one that git ignores. */
-function readFile(ix: HfyIndex, path: string): { lines: string[]; sha: string } | "ignored" | null {
+/** Null if there is no readable file; the reason if there is one that must not be served. `silent`: git could not say whether it ignores the file. */
+function readFile(ix: HfyIndex, path: string): { lines: string[]; sha: string; silent: boolean } | string | null {
   const real = ix.reader.realPath(path);
   if (real === null) return null;
-  if (isIgnored(ix.repoDir, real.split(sep).join("/"))) return "ignored";
+  const { ignored, silent } = gitVerdict(ix.repoDir, real.split(sep).join("/"));
+  if (ignored) return silent ? SECRET : IGNORED;
   const buf = ix.reader.read(path);
-  return buf === null ? null : { lines: splitLines(decode(buf)), sha: sha256(buf) };
+  return buf === null ? null : { lines: splitLines(decode(buf)), sha: sha256(buf), silent };
 }
 
 function render(r: Omit<FetchResult, "text">): FetchResult {
@@ -84,26 +85,27 @@ export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): Fetc
     const path = m[1] as string;
     const start = Number(m[2]);
     const f = readFile(ix, path);
-    if (f === "ignored") return stale(spec, path, start, Number(m[3]), refusal(ix));
+    if (typeof f === "string") return stale(spec, path, start, Number(m[3]), f);
     if (f === null) return stale(spec, path, start, Number(m[3]), "no readable file at this path inside the repository");
     const end = Math.min(Number(m[3]), f.lines.length);
     if (start < 1 || start > f.lines.length || end < start) return stale(spec, path, start, Number(m[3]), `range is outside the file (${f.lines.length} lines)`);
     const raw = f.lines.slice(start - 1, end);
     const g = guardLines(raw);
-    return render({ status: "RAW", id: spec, path, start, end, reason: gitIsSilent(ix.repoDir) ? GIT_SILENT : "", lines: g.lines, removed: g.removed, fileSha: f.sha, rangeSha: short(raw.join("\n")) });
+    return render({ status: "RAW", id: spec, path, start, end, reason: f.silent ? GIT_SILENT : "", lines: g.lines, removed: g.removed, fileSha: f.sha, rangeSha: short(raw.join("\n")) });
   }
   const id = spec.toUpperCase();
   const ev = lookup(ix, id, packId);
   if (typeof ev === "string") return stale(id, "", 0, 0, ev);
   const hashes = ev.line_hashes.split(",");
-  const serve = (status: FetchStatus, path: string, f: { lines: string[]; sha: string }, start: number, reason: string): FetchResult => {
+  const serve = (status: FetchStatus, path: string, f: { lines: string[]; sha: string; silent: boolean }, start: number, why: string): FetchResult => {
+    const reason = [why, f.silent ? GIT_SILENT : ""].filter((x) => x !== "").join("; ");
     const end = start + hashes.length - 1;
     const raw = f.lines.slice(start - 1, end);
     const g = guardLines(raw);
     return render({ status, id, path, start, end, reason, lines: g.lines, removed: g.removed, fileSha: f.sha, rangeSha: short(raw.join("\n")) });
   };
   let f = readFile(ix, ev.path);
-  if (f === "ignored") return stale(id, ev.path, ev.start, ev.end, refusal(ix));
+  if (typeof f === "string") return stale(id, ev.path, ev.start, ev.end, f);
   if (f !== null) {
     if (ev.end <= f.lines.length && short(f.lines.slice(ev.start - 1, ev.end).join("\n")) === ev.range_sha) {
       return serve("OK", ev.path, f, ev.start, f.sha === ev.file_sha ? "" : "file changed elsewhere; this range is unchanged");
@@ -118,7 +120,7 @@ export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): Fetc
   const same = (ix.db.prepare("SELECT path FROM files WHERE sha = ? ORDER BY path").all(ev.file_sha) as { path: string }[]).sort((a, b) => Number(twins.has(a.path)) - Number(twins.has(b.path)));
   for (const s of same) {
     f = readFile(ix, s.path);
-    if (f === null || f === "ignored") continue;
+    if (f === null || typeof f === "string") continue;
     const at = relocate(f.lines, hashes, ev.range_sha, ev.start, ev.copies, ev.ordinal);
     if (at !== null) return serve("MOVED", s.path, f, at, twins.has(s.path) ? `${ev.path} was deleted; this is an identical copy that already existed when the text was cited` : `${ev.path} is gone; this file, which was not there when the text was cited, has the same content`);
   }

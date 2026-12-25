@@ -132,7 +132,9 @@ test("finding 3: generic, optional and decorator calls, and a one-word function 
   assert.match(ask(ix, "what calls traced()?").text, /^calls of traced: 1 found, shown/m);
   const r = ask(ix, "what calls audit()?");
   assert.deepEqual([r.intent, r.at], ["callers", ["c.ts:1-4"]]);
-  assert.match(r.text, /calls of audit: none found.*uses without a call .*: 1 found, shown/);
+  // the place is no call, but it is not certainly a definition or an import either (third review round, blocker 2)
+  assert.match(r.text, /calls of audit: no certain call; every indexed code file .*uses without a call .*: 1 found, shown/);
+  assert.doesNotMatch(r.text, /none found/);
 });
 
 test("finding 3: a call is found on a line where a variable of the same name comes first", () => {
