@@ -6,7 +6,7 @@
   "type": "module",
   "license": "Apache-2.0",
   "engines": { "node": ">=22.18" },
-  "bin": { "hfy": "src/cli.ts" },
+  "bin": { "hfy": "src/cli.ts", "adapt": "src/adapt/collect/cli.ts" },
   "scripts": {
     "test": "node --no-warnings --test \"src/**/*.test.ts\""
   }

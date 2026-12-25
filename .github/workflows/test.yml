@@ -20,3 +20,65 @@ jobs:
           node-version: 22
       - run: node --version
       - run: npm test
+  # adapt, the collector. The unit tests on Linux run in the job `test` above.
+  collect-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [record, store, count, git, switch, filter] # side by side: process starts are slow here
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test src/adapt/collect/${{ matrix.part }}.test.ts
+  collect-time:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test --test-name-pattern="the time of each hook" src/adapt/collect/switch.test.ts
+        env: { ADAPT_QUIET: "1" }
+  # Claude Code itself in an empty home, with a listener on the same machine in place of the model. No sign-in, no model call; on Linux without a network.
+  collect-claude-code:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions: { contents: read }
+    env:
+      ADAPT_CLAUDE: ${{ github.workspace }}/../claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - if: runner.os == 'Linux'
+        run: sh src/adapt/collect/claude-test.sh
+      - if: runner.os == 'Windows'
+        run: node --no-warnings --test src/adapt/collect/claude.test.ts
+  collect-types:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Only here: the package itself has no dependencies.
+      - run: npm install --no-save --no-package-lock typescript@6.0.3 @types/node@22
+      - run: npx tsc -p src/adapt/collect
