@@ -1,0 +1,6 @@
+## second half of a merged file moved to a new file, not committed; own code 0
+[send_back] Size check: this task added 800 units of non-test code. Budget 450. Your estimate was 600. Largest additions: half.ts 800. / One revision is asked for. After it the work is accep
+[accept] hfy-limit: 800 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 200. Refusals 0. Sent back once. What a merge brought in from commits that were there at the start is not in this size. Findings: over-line.
+## second half of a merged file moved to a new file, committed; own code 0
+[send_back] Size check: this task added 800 units of non-test code. Budget 450. Your estimate was 600. Largest additions: half.ts 800. / One revision is asked for. After it the work is accep
+[accept] hfy-limit: 800 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 200. Refusals 0. Sent back once. What a merge brought in from commits that were there at the start is not in this size. Findings: over-line.

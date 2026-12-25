@@ -1,0 +1,15 @@
+noticed | tree | the version at the start is not kept | N1: a merge: packages of others in Cargo.toml are never charged, the task's own always
+noticed | tree | a file from elsewhere is not marked | N6: a file that is not here has no new name: nobody is asked about its tests, and its code
+noticed | tree | only files that are gone get credit | N1: a merge: packages of others in Cargo.toml are never charged, the task's own always
+noticed | tree | the credit for files changed at the start runs backwards | N1: files that were changed at the start and put aside for a pull: what the pull brought i
+noticed | tree | key.ppk is copied | N7: more files that hold secrets are not copied; code with such a word in its name is
+noticed | stranded | a repository made around the folder is taken for it | N2: close closes when the folder is gone, when git is gone inside another repository, and 
+NOT NOTICED | deps | a list that is still there also makes packages known | 
+noticed | tree | before and after of the others exchanged | N1: a list of packages that one side moved to another folder is still known, and so is one
+noticed | tree | .kube/config is copied | N7: more files that hold secrets are not copied; code with such a word in its name is
+NOT NOTICED | stranded | a relative link is read from the wrong folder | 
+noticed | stranded | only a named task is found | N2: close closes when the folder is gone, when git is gone inside another repository, and 
+NOT NOTICED | task | every command looks for a lost folder, not only close | 
+noticed | measure | the mark of a file from elsewhere is lost | N6: a file that is not here has no new name: nobody is asked about its tests, and its code
+noticed | findings | from . import a_test is not seen | N3: code in a file named like a test is charged with every usual way to import it in TypeS
+noticed | findings | a name that ends in test, as in latest(, counts as a test | R-F1: the patterns are the recorded ones, and their recorded cases hold

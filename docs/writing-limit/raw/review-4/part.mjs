@@ -1,0 +1,4 @@
+// Part of a merged file moved into a new one, before and after a commit; and what the last line says.  TOOL=repo node part.mjs
+import { desk, git, put, commit, code, line, cases } from "./kit.mjs";
+const TH = code(200, "th");
+await cases([false, true].map((c) => [`second half of a merged file moved to a new file, ${c ? "committed" : "not committed"}; own code 0`, () => { const d = desk(); git(d.dir, "checkout", "-qb", "feat"); commit(d.dir, { "x.ts": code(5, "x") }); git(d.dir, "checkout", "-q", "main"); commit(d.dir, { "th.ts": TH }); git(d.dir, "checkout", "-q", "feat"); d.run("start", "--task", "t", "--units", "600"); git(d.dir, "merge", "-q", "--no-edit", "main"); const f = { "th.ts": code(100, "th"), "half.ts": TH.split("\n").slice(100).join("\n") }; c ? commit(d.dir, f) : put(d.dir, f); return line(d.run("check")).slice(0, 190) + "\n" + line(d.run("close")); }]));

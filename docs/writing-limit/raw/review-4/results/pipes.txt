@@ -1,0 +1,14 @@
+## B4 pipe in place of .git/HEAD
+60882 ms hfy-limit: git rev-parse did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?) (exit 2); git left: 7
+## B4 pipe in place of .gitignore
+60911 ms [] hfy-limit: the size count did not run (git ls-files did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?)). This task is not limited. Details in /tmp/rv-7we8Vm/state/hfy-limit/56; git left: 8
+## B4 pipe in place of .git/info/exclude
+60927 ms [] hfy-limit: the size count did not run (git diff-index did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?)). This task is not limited. Details in /tmp/rv-gO7cfW/state/hfy-limit/; git left: 5
+## B4 pipe in place of .git/index
+61005 ms [] hfy-limit: the size count did not run (git diff-index did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?)). This task is not limited. Details in /tmp/rv-4tqyjr/state/hfy-limit/; git left: 4
+## B4 pipe in place of .git/packed-refs
+61053 ms hfy-limit: git rev-parse did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?) (exit 2); git left: 3
+## B4 pipe in place of .gitattributes
+61131 ms [] hfy-limit: the size count did not run (git diff-index did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?)). This task is not limited. Details in /tmp/rv-Pe90ga/state/hfy-limit/; git left: 3
+## B4 pipe in place of .git/config
+61165 ms hfy-limit: git rev-parse did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?) (exit 2); git left: 1

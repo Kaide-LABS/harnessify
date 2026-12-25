@@ -1,0 +1,23 @@
+stub ;*2000 a.ts 1 ms
+stub ;*2000 a.foo 4 ms
+stub ;*2000 a.vue 0 ms
+stub ;*8000 a.ts 0 ms
+stub ;*8000 a.foo 6 ms
+stub ;*8000 a.vue 0 ms
+stub ;*32000 a.ts 0 ms
+stub ;*32000 a.foo 17 ms
+stub ;*32000 a.vue 0 ms
+stub " ;"*20000 a.foo 4 ms
+stub ";a "*20000 a.foo 5 ms
+stub "\";\" ;"*20000 a.foo 14 ms
+stub " ; f()"*20000 a.foo 8 ms
+stub " ;"*200000 a.foo 46 ms
+stub ";a "*200000 a.foo 41 ms
+stub "\";\" ;"*200000 a.foo 60 ms
+stub " ; f()"*200000 a.foo 42 ms
+import a_ 10000 0 ms
+import words 10000 0 ms
+case 10000 0 ms
+import a_ 100000 1 ms
+import words 100000 4 ms
+case 100000 2 ms

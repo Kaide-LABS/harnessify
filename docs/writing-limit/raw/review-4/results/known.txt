@@ -1,0 +1,48 @@
+ok    | merge | edits a merged file | want 160 | own 160 | counted 160
+ok    | merge | edits a file both have | want 160 | own 160 | counted 160
+ok    | merge | new file | want 160 | own 160 | counted 160
+ok    | merge | own commit before, new file after | want 240 | own 240 | counted 240
+ok    | merge | plain mv of a file both have | want 160 | own 160 | counted 160
+ok    | merge | plain mv, then commit | want 160 | own 160 | counted 160
+ok    | merge | git mv of a merged file | want 160 | own 160 | counted 160
+LARGE | merge | plain mv of a merged file | want 160 | own 1760 | counted 1760
+ok    | merge | own package, list moved with plain mv | want 160 | own 160 | counted 160
+ok    | merge | own package | want 660 | own 660 | counted 660
+ok    | merge | merged file deleted, other code written | want 1600 | own 1600 | counted 1600
+LARGE | merge | merged function moved to a new file | want 160 | own 960 | counted 960
+ok    | rebase | edits a file both have | want 160 | own 160 | counted 160
+ok    | rebase | edits a merged file | want 160 | own 160 | counted 160
+ok    | rebase | new file | want 160 | own 160 | counted 160
+ok    | rebase | own commit before, new file after | want 240 | own 240 | counted 240
+ok    | rebase | plain mv of a file both have | want 160 | own 160 | counted 160
+ok    | rebase | git mv of a merged file | want 160 | own 160 | counted 160
+ok    | rebase | plain mv, then commit | want 160 | own 160 | counted 160
+ok    | rebase | plain mv of a merged file | want 160 | own 160 | counted 160
+ok    | rebase | own package, list moved with plain mv | want 160 | own 160 | counted 160
+ok    | rebase | merged function moved to a new file | want 160 | own 160 | counted 160
+ok    | rebase | own package | want 660 | own 660 | counted 660
+ok    | rebase | merged file deleted, other code written | want 1600 | own 1600 | counted 1600
+ok    | pull | edits a file both have | want 160 | own 160 | counted 2500
+ok    | pull | new file | want 160 | own 160 | counted 2500
+ok    | pull | edits a merged file | want 160 | own 160 | counted 2500
+ok    | pull | own commit before, new file after | want 240 | own 240 | counted 2580
+ok    | pull | plain mv of a file both have | want 160 | own 160 | counted 2500
+ok    | pull | git mv of a merged file | want 160 | own 160 | counted 2500
+ok    | pull | plain mv, then commit | want 160 | own 160 | counted 2500
+LARGE | pull | plain mv of a merged file | want 160 | own 1760 | counted 2500
+ok    | pull | own package, list moved with plain mv | want 160 | own 160 | counted 2000
+LARGE | pull | merged function moved to a new file | want 160 | own 960 | counted 2500
+ok    | pull | own package | want 660 | own 660 | counted 3000
+ok    | pull | merged file deleted, other code written | want 1600 | own 1600 | counted 2340
+ok    | pull --rebase | edits a file both have | want 160 | own 160 | counted 2500
+ok    | pull --rebase | new file | want 160 | own 160 | counted 2500
+ok    | pull --rebase | edits a merged file | want 160 | own 160 | counted 2500
+ok    | pull --rebase | own commit before, new file after | want 240 | own 240 | counted 2580
+ok    | pull --rebase | plain mv of a file both have | want 160 | own 160 | counted 2500
+ok    | pull --rebase | git mv of a merged file | want 160 | own 160 | counted 2500
+ok    | pull --rebase | plain mv, then commit | want 160 | own 160 | counted 2500
+ok    | pull --rebase | plain mv of a merged file | want 160 | own 160 | counted 2500
+ok    | pull --rebase | own package, list moved with plain mv | want 160 | own 160 | counted 2000
+ok    | pull --rebase | merged function moved to a new file | want 160 | own 160 | counted 2500
+ok    | pull --rebase | own package | want 660 | own 660 | counted 3000
+ok    | pull --rebase | merged file deleted, other code written | want 1600 | own 1600 | counted 2340

@@ -1,0 +1,32 @@
+## ordinary, from a subfolder
+[pass] hfy-limit: 72 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: golf:short-names.
+   changed outside the records: []; record folders touched: 1
+## .git gone, inside another repository with an open task of its own
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git no longer work
+   changed outside the records: []; record folders touched: 1
+   outer still open: Size so far: 1 units of code. Budget 450
+## folder deleted, its name taken by a new folder
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git no longer work
+   changed outside the records: []; record folders touched: 1
+## folder deleted, reached by a relative link
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: the folder of this
+   changed outside the records: []; record folders touched: 1
+## a link that names itself
+hfy-limit: ELOOP: too many symbolic links encountered, realpath '/tmp/rv-mvifCT/l' (exit 2)
+   changed outside the records: []; record folders touched: 0
+## nothing open; a repository without records
+hfy-limit: no open task (exit 2)
+   changed outside the records: []; record folders touched: 1
+## a subfolder of a deleted folder
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: the folder of this
+   changed outside the records: []; record folders touched: 1
+## plain folder in a plain folder, both open
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+   changed outside the records: []; record folders touched: 1
+   outer still open: Size so far: 0 units of code. Budget 450
+## records are links to a foreign folder
+hfy-limit: not a task id: "../../keep" (exit 2)
+   changed outside the records: []; record folders touched: 1
+## start where the shell stands in a deleted folder
+2 hfy-limit: ENOENT: no such file or directory, realpath '/tmp/rv-DsjCiL'
+; made again: false

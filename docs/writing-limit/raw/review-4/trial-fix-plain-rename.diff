@@ -1,0 +1,13 @@
+diff --git a/src/limit/tree.ts b/src/limit/tree.ts
+index e6780b8..f3e3625 100644
+--- a/src/limit/tree.ts
++++ b/src/limit/tree.ts
+@@ -527,7 +527,7 @@ export function changesSince(place: Place, base: Baseline, store: Store, own: st
+     const credit = (from: string, tip: string, only?: ReadonlySet<string>): void => {
+       const paths = new Set(changes.map((c) => c.path));
+       const there = new Set(records(git(root, ["ls-files", "-z"])));
+-      const touched = [...between(root, from, tip, [])].filter(([raw]) => (only === undefined || only.has(raw)) && (paths.has(shown(raw)) || !there.has(raw)));
++      const touched = [...between(root, from, tip, [])].filter(([raw]) => (only === undefined || only.has(raw)) && (paths.has(shown(raw)) || !there.has(raw) || lstatSync(bytesPath(root, raw), { throwIfNoEntry: false }) === undefined));
+       const theirs = new Map(load(root, new Map(touched), []).changes.map((c) => [c.path, c]));
+       // After a move to another branch, files that only the first one had are not renamed: they are not here.
+       const lost = [...theirs.values()].filter((t) => !paths.has(t.path) && (to === null || t.old !== null));

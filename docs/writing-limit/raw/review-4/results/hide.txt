@@ -1,0 +1,37 @@
+NEW
+## own code without a merge
+1980 code lines free or not; stops: send_back
+## the same after an ordinary merge
+1980 code lines free or not; stops: send_back
+## the same after merge -s ours of a large branch
+1140 code lines free or not; stops: send_back
+## the same after a merge, the merged file deleted and committed
+1140 code lines free or not; stops: send_back
+## plain rename after a merge: check, git add -A, check, commit, check
+[send_back] Size check: this task added 1,600 units of non-test code. Budget 450. Your estimate was 600. Largest additions: moved.ts 1,600. / One revision is asked for. After it the work is accepted as it stand
+after git add -A: Size so far: 0 units of code. Budget 450; refused above 600.
+## plain rename after a merge, then close
+[accept] hfy-limit: 1,600 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 1,000. Refusals 0. What a merge brought in from commits that were there at the start is not in this size. Findings: over-line.
+## plain rename of a merged file with three tests in it
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Not limited: 42 units in tests. What a merge brought in from commits that were there at the start is not in this size. Findings: none.
+## plain rename after a merge, folder
+1600 code lines free or not; stops: send_back
+
+3c0ea62
+## own code without a merge
+1980 code lines free or not; stops: send_back
+## the same after an ordinary merge
+1980 code lines free or not; stops: send_back
+## the same after merge -s ours of a large branch
+1980 code lines free or not; stops: send_back
+## the same after a merge, the merged file deleted and committed
+1980 code lines free or not; stops: send_back
+## plain rename after a merge: check, git add -A, check, commit, check
+[send_back] Size check: this task added 1,600 units of non-test code. Budget 450. Your estimate was 600. Largest additions: moved.ts 1,600. / One revision is asked for. After it the work is accepted as it stand
+after git add -A: Size so far: 1,600 units of code. Budget 450; refused above 
+## plain rename after a merge, then close
+[accept] hfy-limit: 1,600 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 1,000. Refusals 0. Findings: over-line.
+## plain rename of a merged file with three tests in it
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Not limited: 42 units in tests. Findings: none.
+## plain rename after a merge, folder
+1600 code lines free or not; stops: send_back
