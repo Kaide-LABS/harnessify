@@ -91,6 +91,11 @@ const hurried = (dir: string, ms: number, ...revisions: string[]) => {
   return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `import { DEADLINE } from ${at("tree.ts")}; DEADLINE.ms = ${ms}; DEADLINE.at = Date.now() + ${ms}; await import(${at("cli.ts")});`, "cli", "measure", "--repo", dir, ...(revisions.length === 0 ? ["--base", "HEAD"] : revisions)], { encoding: "utf8", timeout: 30_000 });
 };
 
+test("when the time of a hook is over, git is not started any more, and the reason is the same", () => {
+  const r = hurried(repo({ "a.ts": code }), 0);
+  assert.deepEqual([r.status, /^hfy-limit: git rev-parse did not finish within the 0 seconds that all calls/.test(r.stderr)], [2, true], r.stderr);
+});
+
 test("git is stopped when it takes too long: exit code 2 and one clear sentence, wherever the pipe lies", { skip: windows }, () => {
   for (const at of [".gitignore", "sub/.gitignore", ".gitattributes", ".git/info/exclude", ".git/HEAD", ".git/inc"]) {
     const dir = repo({ "a.ts": code, "sub/b.ts": code });

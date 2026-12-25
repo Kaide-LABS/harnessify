@@ -431,7 +431,7 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   const e = desk(undefined, usual);
   prompt(e);
   put(e.dir, { "b.ts": units(100) });
-  rmSync(seen);
+  rmSync(seen, { force: true });
   const from = Date.now();
   assert.match(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH })?.systemMessage ?? "", /within the 5 seconds/);
   assert.ok(Date.now() - from < 6900);
