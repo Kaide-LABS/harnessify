@@ -20,7 +20,7 @@ hfy-limit measure --base HEAD~1 --head HEAD        # one commit
 hfy-limit measure --base main --max-units 2000     # exit code 1 above 2,000 units, for CI
 ```
 
-The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was checked is in `docs/writing-limit/BUILD_1_2.md`.
+The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was checked is in `docs/writing-limit/BUILD_1_2.md` and `docs/writing-limit/COUNTER_FIXES.md`.
 
 ## The retrieval core (branch `feat/index-v2-quality`)
 

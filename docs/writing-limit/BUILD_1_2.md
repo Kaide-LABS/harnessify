@@ -19,7 +19,7 @@ A unit is about one word, number or symbol. A few comments are free (up to 15 pe
 
 **How good is it?** Every requirement of the two phases is met, on Linux and Windows. Three requirements were worded more strongly than can be true and are tested in a corrected form (below). On 1,599 real commits of three public projects the size was the same as from a second, separate calculation in 1,591; the other 8 are changes that partly only re-wrap lines, which the rule is meant to leave out.
 
-**What to know before using it as a limit.** The check found two cases where the size is wrong, both easy to fix: updating Go packages counts as code, and updating pinned GitHub Actions can add a false charge of about 1,000 units. The *findings* are hints, not verdicts: of the four alarms in the hand check that would stop work, three were false. I recommend settling the first five points under "What is open" before phase 4.
+**What to know before using it as a limit.** The check found two cases where the size is wrong, both easy to fix: updating Go packages counts as code, and updating pinned GitHub Actions can add a false charge of about 1,000 units. The *findings* are hints, not verdicts: of the four alarms in the hand check that would stop work, three were false. I recommend settling the first five points under "What is open" before phase 4. **Since then:** those five are fixed; see [COUNTER_FIXES.md](COUNTER_FIXES.md). The tables below describe the counter as it was first built.
 
 ## Requirements
 
@@ -123,14 +123,12 @@ Three public repositories: flask (Python, BSD-3-Clause), gin (Go, MIT) and expre
 
 ## What is open
 
-In order of weight. None was changed, because each is a rule the spec fixes.
+In order of weight. The first five points of the earlier list (the blob charge for pinned commit ids, `go.mod` as code, guards reading comments, the wide `STUB` pattern, zero bytes) are closed; [COUNTER_FIXES.md](COUNTER_FIXES.md) has the evidence and what each fix still misses.
 
-1. **False blob charge.** Start at 65 characters, or skip runs that are only hexadecimal.
-2. **`go.mod` is code.** It should be `config`; `.gitmodules` too.
-3. **Guards read comments.** Leaving comment lines out would remove one of the three false blocking alarms.
-4. **`STUB` is too wide.** `XXX` and `TODO` in any case match ordinary words. Ask for capitals.
-5. **A source file with a zero byte near its start counts 0.** That is the binary rule, and it is a cheap hiding place. For now such a file gets the note `source-not-counted`; so does a source file above 5,000,000 bytes or in UTF-16.
-6. **`NESTED` misses and over-reports.** It misses `a ? (b ? 1 : 2) : 3`, and takes two optional TypeScript parameters on one line (`a?: string, b?: string`) for nested conditions.
-7. **An edited line counts in full,** as designed. A rename across many lines therefore looks like new code (flask 91044c4d).
-8. **Merge commits** are measured against the revision you name. Against the first parent, everything merged counts.
-9. **Unseen, as the spec accepts:** ignored files, the inside of submodules and nested repositories (both are named in `notes`), and dependencies under `[target.….dependencies]` in Cargo.
+1. **`NESTED` misses and over-reports.** It misses `a ? (b ? 1 : 2) : 3`, and takes two optional TypeScript parameters on one line (`a?: string, b?: string`) for nested conditions.
+2. **Long names look like packed data.** A line that is mostly one name of 40 characters or more (long test names) is called a blob. It does not stop work, but 1,000 such characters would be charged.
+3. **Guard findings count words.** A check written in another form (`try` turned into `?`) is reported as removed.
+4. **Hiding places left:** a source file above 5,000,000 bytes counts 0 (a note says so); a file of a kind not known here with a zero byte counts 0 without a note.
+5. **An edited line counts in full,** as designed. A rename across many lines therefore looks like new code (flask 91044c4d).
+6. **Merge commits** are measured against the revision you name. Against the first parent, everything merged counts.
+7. **Unseen, as the spec accepts:** ignored files, the inside of submodules and nested repositories (both are named in `notes`), and dependencies under `[target.….dependencies]` in Cargo.
