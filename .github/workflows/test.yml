@@ -3,6 +3,14 @@ on:
   push:
   workflow_dispatch:
 jobs:
+  search-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test "src/*.test.ts"
   test:
     runs-on: ubuntu-latest
     steps:

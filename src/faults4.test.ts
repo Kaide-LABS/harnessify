@@ -13,7 +13,7 @@ import { lex } from "./lexer.ts";
 import { buildPack } from "./pack.ts";
 import { linesWith, spelling, wordsOf } from "./words.ts";
 
-const HERE = new URL(".", import.meta.url).pathname;
+const HERE = import.meta.dirname;
 type Files = Record<string, string | Buffer>;
 function put(d: string, files: Files): void {
   for (const [p, t] of Object.entries(files)) {
@@ -43,7 +43,7 @@ function says(d: string, name = "target_fn", update = true): string {
   ix.close();
   return (t.split("\nwords of the question")[0] as string).split("\n").slice(3).join("\n");
 }
-const NONE = /^calls of \w+: none found; every indexed code file that holds the name was read/m;
+const NONE = /^calls of \w+: none found in the \d+ files? (?:that git does not ignore|of this folder)/m;
 const WEAK = /^calls of \w+: no certain call/m;
 const cli = (d: string, a: string[], env: NodeJS.ProcessEnv = process.env) => spawnSync(process.execPath, ["--no-warnings", join(HERE, "cli.ts"), ...a, "--repo", d], { encoding: "utf8", timeout: 20_000, env });
 
@@ -89,8 +89,6 @@ test("rule 1: marks that a call can drop, and names that a call spells in anothe
 
 test("rule 1: what was not looked at is named, and 'none found' is not said", { skip: process.platform === "win32" }, () => {
   const CASES: [string, Files, (d: string) => void, RegExp][] = [
-    ["git ignores a file", { ".gitignore": "out/\n" }, (d) => put(d, { "out/b.js": "target_fn(1);\n" }), /out\/ \(git ignores it\)/],
-    ["a packed file", { "b.jar": Buffer.from("PK\x03\x04abc", "latin1") }, () => {}, /b\.jar \(packed\)/],
     ["a very large file", { "b.log": "x\n".repeat(3_000_000) }, () => {}, /b\.log \(too large\)/],
     ["a repository inside", {}, (d) => { put(d, { "in/b.py": "target_fn(1)\n" }); git(join(d, "in"), "init", "-q"); }, /in\/ \(a folder that is not searched\)/],
     ["a link that leads outside", {}, (d) => symlinkSync(tmpdir(), join(d, "b")), /b \(a link to something that is not searched\)/],

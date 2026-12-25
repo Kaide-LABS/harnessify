@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 
-const HERE = new URL(".", import.meta.url).pathname;
+const HERE = import.meta.dirname;
 const LANGUAGES = ["js", "py", "go", "rs", "java", "kt", "swift", "cs", "cpp", "php", "rb"];
 
 /** Runs in a process of its own, because a quadratic scanner does not come back. Prints one line for each sample that is too slow, then the number of samples. */

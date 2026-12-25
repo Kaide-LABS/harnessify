@@ -16,7 +16,7 @@ export const groupOf = (repo: string): string => (repo === "hms" ? "mizan" : rep
 const CUTS = [1000, 1500, 2000, 3000, 4000, 8000];
 const raw = a.one("settings", "[{}]");
 const settings = JSON.parse(raw.startsWith("[") ? raw : readFileSync(raw, "utf8")) as Record<string, unknown>[];
-const b = new Bench(roots, 100, a.one("db", `${tmpdir()}/hfy-bench`), resolve(new URL("../src", import.meta.url).pathname));
+const b = new Bench(roots, 100, a.one("db", `${tmpdir()}/hfy-bench`), resolve(import.meta.dirname, "../src"));
 await b.init();
 const code = qs.filter(isCode);
 const groups = [...new Set(code.map((q) => groupOf(q.repo)))].sort();

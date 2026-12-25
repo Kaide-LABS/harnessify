@@ -11,7 +11,7 @@ import { HfyIndex } from "./index.ts";
 import { lex } from "./lexer.ts";
 import { buildPack } from "./pack.ts";
 
-const HERE = new URL(".", import.meta.url).pathname;
+const HERE = import.meta.dirname;
 type Files = Record<string, string>;
 function repo(files: Files, git = false): { d: string; ix: HfyIndex } {
   const d = join(mkdtempSync(join(tmpdir(), "hfy-fault2-")), "repo");
@@ -188,7 +188,7 @@ test("guard for blocker 2 (passes on the old code too): 'none found' is still sa
   const { ix } = repo({ "a.py": "def lonely_one(x):\n    return x\n", "b.py": "# lonely_one is not used\nx = 1\n" });
   // the comment is enough to weaken the answer (rule of the third review); without it the name stands nowhere else
   assert.match(says(ix, "lonely_one"), /^calls of lonely_one: no certain call; .*1 in a comment \(b\.py:1\)/m);
-  assert.match(says(repo({ "a.py": "def lonely_one(x):\n    return x\n", "b.py": "x = 1\n" }).ix, "lonely_one"), /^calls of lonely_one: none found; every indexed code file that holds the name was read \(1\)$/m);
+  assert.match(says(repo({ "a.py": "def lonely_one(x):\n    return x\n", "b.py": "x = 1\n" }).ix, "lonely_one"), /^calls of lonely_one: none found in the 2 files of this folder$/m);
 });
 
 // ---- finding 3: calls taken for declarations ---------------------------------------------------------------------------------------

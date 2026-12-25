@@ -1,6 +1,7 @@
 // Plan 3.2: full build time, CPU, peak memory, index size, lines/s, N runs each, and the log-log slope of build time vs lines.
 //   node --no-warnings bench/build32.ts --repos name=dir,... --runs 5 [--work DIR] [--out file.json]
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { arg, workDir, writeResult } from "./work.ts";
 
 const runs0 = Number(arg("runs", "5"));
@@ -15,7 +16,7 @@ if (process.argv[1]?.endsWith("build32.ts")) {
 const out: Record<string, any> = {};
 for (const [name, dir, runs] of repos) {
   const rs: any[] = [];
-  for (let i = 0; i < runs; i++) rs.push(JSON.parse(execFileSync("node", ["--no-warnings", new URL("./build-one.ts", import.meta.url).pathname, dir, `${workDir("db")}/build-${name}.db`], { maxBuffer: 1 << 24 }).toString().trim().split("\n").pop()!));
+  for (let i = 0; i < runs; i++) rs.push(JSON.parse(execFileSync("node", ["--no-warnings", join(import.meta.dirname, "build-one.ts"), dir, `${workDir("db")}/build-${name}.db`], { maxBuffer: 1 << 24 }).toString().trim().split("\n").pop()!));
   const w = rs.map((r) => r.wallMs);
   out[name] = { runs: rs.length, files: rs[0].files, chunks: rs[0].chunks, lines: rs[0].lines, wallMedianS: med(w) / 1000, wallMinS: Math.min(...w) / 1000, wallMaxS: Math.max(...w) / 1000, cpuMedianS: med(rs.map((r) => r.cpuMs)) / 1000, peakRssMB: Math.max(...rs.map((r) => r.peakRssMB)), dbMB: rs[0].dbBytes / 1e6, linesPerSec: rs[0].lines / (med(w) / 1000) };
   console.log(name, JSON.stringify(out[name]));

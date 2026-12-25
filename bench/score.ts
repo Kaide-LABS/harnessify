@@ -15,7 +15,7 @@
 // older versions (--src). This version gives no such verdict, so the measure is reported as removed, never as passed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export interface Expect { path: string; startLine: number; endLine: number }
@@ -228,7 +228,7 @@ if (process.argv[1]?.endsWith("score.ts")) {
   const k = Number(a.one("k", "100"));
   const cfg = JSON.parse(a.one("cfg", "{}")) as Record<string, unknown>;
   const dbDir = a.one("db", `${tmpdir()}/hfy-bench`);
-  const b = new Bench(roots, k, dbDir, resolve(a.one("src", new URL("../src", import.meta.url).pathname)));
+  const b = new Bench(roots, k, dbDir, resolve(a.one("src", join(import.meta.dirname, "../src"))));
   await b.init();
   const pos = qs.filter((q) => q.expect.length > 0);
   const base = await baselineHits(kstack, engines.filter((e) => e !== "hfy"), pos, roots, k, a.one("cache", `${dbDir}/baselines.json`));

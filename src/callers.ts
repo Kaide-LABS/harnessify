@@ -6,7 +6,7 @@
 //
 // Telling code from text is done by a scanner that can be wrong, and in many languages a call needs no brackets. So that no language and no form has to be known,
 // "none found" does not rest on any of this: it is said only if the name, as a word in the plain text (words.ts), stands nowhere but once, at its own definition, and if
-// everything in the folder was looked at. In every other case the answer is "no certain call", with the places where the name stands, the likeliest first.
+// every file of the project was looked at. What git ignores and packed files are not looked at, and the same sentence says so. In every other case the answer is "no certain call", with the places where the name stands, the likeliest first.
 
 import { definedOn, isCodeFile } from "./chunker.ts";
 import type { HfyIndex } from "./index.ts";
@@ -14,7 +14,7 @@ import { languageOf } from "./lexer.ts";
 import type { TextKind } from "./lexer.ts";
 import { isKeyword, nameKey, tokenize } from "./tokenize.ts";
 import { UNCLEAR, columnOf, elsewhere, filesWith, linesWith, otherSpellings, spelling } from "./words.ts";
-import type { Spelling } from "./words.ts";
+import type { Scope, Spelling } from "./words.ts";
 
 export interface Place { readonly path: string; readonly line: number }
 
@@ -60,8 +60,8 @@ export interface Callers {
   readonly more: boolean;
   /** Why the name may stand elsewhere though it was not seen: what was not looked at. Only filled if the name was seen nowhere but at its definition. */
   readonly unseen: readonly string[];
-  /** The one place where the name stands, its definition. Set only if everything was looked at: "none found". */
-  readonly only: Place | null;
+  /** The one place where the name stands, its definition, and what was looked at. Set only if that is every file but those that `scope` names: "none found". */
+  readonly only: (Place & { readonly scope: Scope }) | null;
   /** Calls inside a definition of the same name: recursion, or a wrapper around another function of that name. */
   readonly own: readonly Place[];
   /** Calls in tests. Only looked for if there are no others; until then `testFiles` are unread. */
@@ -364,6 +364,7 @@ function plainText(ix: HfyIndex, codeOf: (path: string) => CodeFile | null, name
   const unseen: string[] = [];
   let seen = 0;
   let more = false;
+  let scope: Scope | null = null;
   const look = (paths: Iterable<string>, spellings: readonly Spelling[]): void => {
     const rank = (p: string): number => (isCodeFile(p) ? 0 : 2) + (first.has(p) ? 0 : 1);
     const files = [...paths].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
@@ -393,14 +394,21 @@ function plainText(ix: HfyIndex, codeOf: (path: string) => CodeFile | null, name
       const e = elsewhere(ix, [name, ...others]);
       mentions.push(...e.places.map((p) => ({ ...p, test: isTest(p.path), as: "other" as const })));
       unseen.push(...e.unseen);
+      scope = e.scope;
     }
   }
-  const only = own !== undefined && seen === 1 && !more && mentions.length + unseen.length === 0 ? { path: own.path, line: own.line } : null;
+  const only = own !== undefined && scope !== null && seen === 1 && !more && mentions.length + unseen.length === 0 ? { path: own.path, line: own.line, scope } : null;
   mentions.sort((a, b) => Number(a.test) - Number(b.test) || ORDER.indexOf(a.as) - ORDER.indexOf(b.as)); // keeps the order of the files
   return { mentions, more, unseen, only };
 }
 
-const some = (p: readonly Place[], max = 5): string => p.slice(0, max).map((x) => `${x.path}:${x.line}`).join(", ") + (p.length > max ? `, and ${p.length - max} more` : "");
+/** Places as text, the lines of one file together: "a.ts:3,7, b.ts:1". */
+function join(p: readonly Place[]): string {
+  const files = new Map<string, number[]>();
+  for (const { path, line } of p) files.set(path, [...(files.get(path) ?? []), line]);
+  return [...files].map(([path, lines]) => `${path}:${lines.join(",")}`).join(", ");
+}
+const some = (p: readonly Place[], max: number): string => (max > 0 ? join(p.slice(0, max)) + (p.length > max ? `, and ${p.length - max} more` : "") : String(p.length));
 /** The most likely hidden calls first. */
 const ORDER: readonly Taken[] = ["inserted", "declaration", "code", "string", "regex", "page", "other", "comment", "builtin"];
 const TAKEN_AS: Readonly<Record<Taken, string>> = { inserted: "put into a string with $, which can run it", code: "in code", other: "in a file that is not read as code", declaration: "looks like a declaration", string: "in a string", regex: "in a regular expression", page: "in page text outside the code tags", comment: "in a comment", builtin: "method of a built-in object, such as JSON" };
@@ -411,60 +419,73 @@ function describeDoubts(d: readonly Mention[], max: number): string {
   for (const test of [false, true]) for (const as of ORDER) {
     const all = d.filter((x) => x.as === as && x.test === test);
     if (all.length === 0) continue;
-    const named = all.slice(0, Math.min(5, left));
-    left -= named.length;
-    const rest = all.length - named.length;
-    out.push(`${all.length} ${TAKEN_AS[as]}${test ? ", in tests" : ""}${named.length > 0 ? ` (${named.map((x) => `${x.path}:${x.line}`).join(", ")}${rest > 0 ? `, and ${rest} more` : ""})` : ""}`);
+    out.push(`${all.length} ${TAKEN_AS[as]}${test ? ", in tests" : ""}${left > 0 ? ` (${some(all, left)})` : ""}`);
+    left -= Math.min(all.length, left);
   }
   return out.join(", ");
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
+/** Most places that are named in the text. The rest are counted. */
+const MOST_NAMED = 8;
+
 /** What was found and what is shown, as plain facts. `shown` counts the listed places that the pack holds. */
 export function describeCallers(c: Callers, shown: number): string {
+  if (c.only !== null) {
+    const { files, git, not } = c.only.scope;
+    return `calls of ${c.name}: none found in the ${count(files, "file")} ${git ? "that git does not ignore" : "of this folder"}${not.map((n) => `; ${n}`).join("")}\nThere the name stands only at its definition, ${at(c.only)}, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen`;
+  }
   const listed = c.calls.length > 0 ? c.calls : c.values.length > 0 ? c.values : c.imports;
   const show = shown === listed.length ? (shown === 1 ? "shown" : "all shown") : `${shown} shown, ${listed.length - shown} NOT shown`;
   const out: string[] = [];
+  let left = MOST_NAMED;
+  /** At most `max` of these places, and no more than are left. */
+  const name = (p: readonly Place[], max: number): string => {
+    const n = Math.min(max, left);
+    left -= Math.min(n, p.length);
+    return some(p, n);
+  };
+  const doubts = (d: readonly Mention[], max: number): string => {
+    const n = Math.min(max, left);
+    left -= Math.min(n, d.length);
+    return describeDoubts(d, n);
+  };
   // in some languages a place without brackets can be a call, and which it is can not be told from the text
   const languages = [...new Set(c.loose.filter((l) => l.open).map((l) => openIn(l.path) as string))].sort().join(", ");
-  const other = c.oneWord ? "; some may be another thing of that name" : "";
   const places = `${count(c.doubts.length, "other place")} with ${[...new Set(c.doubts.map((d) => `"${d.form}"`))].join(" or ")} not counted as ${c.doubts.length === 1 ? "a call" : "calls"}`;
   if (c.calls.length > 0) {
     out.push(`calls of ${c.name}: ${c.calls.length} found, ${show}`);
     // here the comments are only counted: there are calls to look at
-    if (c.doubts.length > 0) out.push(`${places}: ${describeDoubts(c.doubts, Math.min(5, c.doubts.filter((d) => d.as !== "comment" && d.as !== "builtin" && !d.test).length))}`);
+    if (c.doubts.length > 0) out.push(`${places}: ${doubts(c.doubts, Math.min(5, c.doubts.filter((d) => d.as !== "comment" && d.as !== "builtin" && !d.test).length))}`);
   } else if (c.notIndexed) out.push(`calls of ${c.name}: not known, because "${c.name}" is also a keyword and is not indexed`);
   else {
     const all = c.filesUnread === 0 && !c.onlyCallForm;
     const where = c.testCalls.length + c.own.length > 0 || c.testFilesUnread > 0 ? " outside tests and its own definition" : "";
-    if (c.only !== null) {
-      return `calls of ${c.name}: none found; every indexed code file that holds the name was read (${c.filesRead})\n${at(c.only)} defines ${c.name}, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen`;
-    }
-    if (c.doubts.length > 0) {
-      out.push(`calls of ${c.name}: no certain call${where}${all ? "" : " in what was searched"}, but ${places}, check before you rely on this: ${describeDoubts(c.doubts, 10)}`);
-      if (all) out.push(`every indexed code file that holds the name was read (${c.filesRead})`);
-    } else out.push(`calls of ${c.name}: no certain call${where}${all ? `; every indexed code file that holds the name was read (${c.filesRead})` : " in what was searched"}`);
-    if (listed.length > 0) out.push(`${c.values.length > 0 ? (languages === "" ? `uses without a call (passed on, assigned, or a type${other})` : `uses without brackets (in ${languages} these can be CALLS; or passed on, assigned, a type${other})`) : "imports"}: ${listed.length} found, ${show}`);
-  }
-  if (c.calls.length === 0) {
-    if (c.unclear.length > 0) out.push(`the name also stands in code in ${count(c.unclear.length, "other place")}, ${languages === "" ? "" : "perhaps a call without brackets, "}perhaps another thing: ${some(c.unclear)}`);
-    for (const [where, text] of [["test", "in tests"], ["own", "inside its own definition"]] as const) {
-      const at = c.loose.filter((l) => l.where === where);
-      if (at.length > 0) out.push(`without brackets ${text}: ${some(at, 3)}`);
-    }
+    out.push(`calls of ${c.name}: no certain call${where}${all ? "" : " in what was searched"}${c.doubts.length > 0 ? `, but ${places}, the likeliest first: ${doubts(c.doubts, 5)}` : ""}`);
+    if (all) out.push(`every indexed code file that holds the name was read (${c.filesRead})`);
+    if (listed.length > 0) out.push(`${c.values.length > 0 ? (languages === "" ? "uses without a call (passed on, assigned, or a type)" : `uses without brackets (in ${languages} these can be CALLS; or passed on, assigned, a type)`) : "imports"}: ${listed.length} found, ${show}`);
   }
   if (c.filesUnread > 0) out.push(`searched ${c.filesRead} of ${c.filesRead + c.filesUnread} code files that hold the name, so there may be more`);
-  if (c.plainFiles.length > 0) out.push(`${count(c.plainFiles.length, "file")} too tangled to tell code from comments and strings, read as plain text, so what is listed there may be no call: ${c.plainFiles.slice(0, 5).join(", ")}${c.plainFiles.length > 5 ? ", ..." : ""}`);
   if (c.onlyCallForm && !c.notIndexed) out.push(`only the form "${c.name}(" was looked up, because the name is a word too common to index`);
-  if (c.mentions.length > 0) out.push(`the name also stands in the text in ${c.more ? "at least " : ""}${count(c.mentions.length, "other place")}: ${describeDoubts(c.mentions, 5)}`);
-  if (c.unseen.length > 0) out.push(`the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: ${c.unseen.slice(0, 5).join(", ")}${c.unseen.length > 5 ? `, and ${c.unseen.length - 5} more` : ""}`);
-  else if (c.calls.length === 0 && !c.notIndexed) out.push("some of the places named here may be calls");
-  const beside = c.loose.filter((l) => l.where === "");
-  if (c.calls.length > 0 && beside.some((l) => l.open)) out.push(`without brackets in ${count(beside.length, "other place")} (in ${languages} these can be CALLS${other}), not shown: ${some(beside)}`);
-  else if (c.calls.length > 0 && c.values.length > 0) out.push(`also used without a call${c.oneWord ? " (some may be another thing of that name)" : ""}, not shown: ${some(c.values)}`);
-  if (c.own.length > 0) out.push(`calls inside a definition of ${c.name} itself, not shown: ${some(c.own)}`);
-  if (c.testCalls.length > 0) out.push(`calls in tests, not shown: ${some(c.testCalls)}`);
+  // the certain ones first
+  if (c.own.length > 0) out.push(`calls inside a definition of ${c.name} itself, not shown: ${name(c.own, 3)}`);
+  if (c.testCalls.length > 0) out.push(`calls in tests, not shown: ${name(c.testCalls, 5)}`);
   if (c.testFilesUnread > 0) out.push(`${count(c.testFilesUnread, "test file")} with the name not read`);
+  if (c.calls.length === 0) {
+    if (c.unclear.length > 0) out.push(`the name also stands in code in ${count(c.unclear.length, "other place")}: ${name(c.unclear, 5)}`);
+    for (const [where, text] of [["test", "in tests"], ["own", "inside its own definition"]] as const) {
+      const there = c.loose.filter((l) => l.where === where);
+      if (there.length > 0) out.push(`without brackets ${text}: ${name(there, 3)}`);
+    }
+    if (c.mentions.length > 0) out.push(`the name also stands in the text in ${c.more ? "at least " : ""}${count(c.mentions.length, "other place")}: ${doubts(c.mentions, 5)}`);
+  } else {
+    const beside = c.loose.filter((l) => l.where === "");
+    if (beside.some((l) => l.open)) out.push(`without brackets in ${count(beside.length, "other place")} (in ${languages} these can be CALLS${c.oneWord ? "; or another thing" : ""}), not shown: ${name(beside, 3)}`);
+    else if (c.values.length > 0) out.push(`also without a call, not shown: ${name(c.values, 3)}`);
+  }
+  if (c.plainFiles.length > 0) out.push(`${count(c.plainFiles.length, "file")} too tangled to tell code from comments and strings, read as plain text, so what is listed there may be no call: ${c.plainFiles.slice(0, 2).join(", ")}${c.plainFiles.length > 2 ? ", ..." : ""}`);
+  if (c.unseen.length > 0) out.push(`the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: ${c.unseen.slice(0, 3).join(", ")}${c.unseen.length > 3 ? `, and ${c.unseen.length - 3} more` : ""}`);
+  else if (c.calls.length === 0 && !c.notIndexed) out.push("some of the places named here may be calls");
   // a line of its own: "X(" stands there too, but it is what the question is about
-  return out.join("; ") + (c.calls.length === 0 && c.definitions.length > 0 ? `\ndefinition of ${c.name}, not a call: ${some(c.definitions)}` : "");
+  return out.join("; ") + (c.calls.length === 0 && c.definitions.length > 0 ? `\ndefinition of ${c.name}, not a call: ${some(c.definitions, 3)}` : "");
 }

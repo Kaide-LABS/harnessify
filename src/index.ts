@@ -14,7 +14,7 @@ import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
 
-export const SCHEMA_VERSION = "11";
+export const SCHEMA_VERSION = "12";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;

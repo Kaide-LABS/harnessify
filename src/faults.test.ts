@@ -12,7 +12,7 @@ import { searchIndex } from "./search.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
 
-const CLI = new URL("./cli.ts", import.meta.url).pathname;
+const CLI = join(import.meta.dirname, "cli.ts");
 type Files = Record<string, string>;
 function repo(files: Files, git = false): { d: string; ix: HfyIndex } {
   const d = join(mkdtempSync(join(tmpdir(), "hfy-fault-")), "repo");
@@ -334,7 +334,7 @@ test("guard for finding 7 (passes on the old code too): files are still served w
 });
 
 test("finding 7: no script in bench/ has a fixed folder, and the build script runs without one", () => {
-  const bench = new URL("../bench/", import.meta.url).pathname;
+  const bench = join(import.meta.dirname, "../bench");
   for (const f of readdirSync(bench)) if (/\.(?:ts|sh)$/.test(f)) assert.doesNotMatch(readFileSync(join(bench, f), "utf8"), /\/home\/|\/Users\//, f);
   const { d } = repo({ "a.py": "x = 1\n" });
   const r = spawnSync(process.execPath, ["--no-warnings", join(bench, "build32.ts"), "--repos", `t=${d}`, "--runs", "1"], { encoding: "utf8" });
@@ -346,7 +346,7 @@ test("finding 6: the scorer runs and reports the not-found measure as removed", 
   const { d } = repo({ "a.py": "def alpha_fn():\n    return 1\n" });
   const q = join(d, "../q.json");
   writeFileSync(q, JSON.stringify({ queries: [{ id: "1", repo: "t", kind: "exact-name", query: "alpha_fn", expect: [{ path: "a.py", startLine: 1, endLine: 2 }] }, { id: "2", repo: "t", kind: "not-in-repo", query: "zeppelin", expect: [] }] }));
-  const r = spawnSync(process.execPath, ["--no-warnings", new URL("../bench/score.ts", import.meta.url).pathname, "--questions", q, "--root", `t=${d}`, "--db", join(d, "../db")], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, ["--no-warnings", join(import.meta.dirname, "../bench/score.ts"), "--questions", q, "--root", `t=${d}`, "--db", join(d, "../db")], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /not-found measure: REMOVED .*1 not-found question/);
   assert.match(r.stdout, /\| hfy \| 100\.0 .* removed \|/);

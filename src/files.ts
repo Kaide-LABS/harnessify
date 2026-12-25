@@ -1,10 +1,10 @@
 // File listing and the "should this file be indexed" rule. Reused from KStack src/code-index/indexer.ts (git listing, exclusions);
 // listing is synchronous here because the whole index path is one synchronous pass over node:sqlite.
 
-import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { INDEXED_EXTENSIONS, extensionOf, isCodeFile } from "./chunker.ts";
+import { askGit } from "./git.ts";
 
 /** Largest file indexed (bytes). Bigger files are almost always generated or data. */
 export const MAX_FILE_BYTES = 400_000;
@@ -28,15 +28,14 @@ export function isIndexable(path: string): boolean {
  */
 function gitLists(repoDir: string, path?: string): { paths: string[] | null; sure: boolean } {
   const only = path === undefined ? [] : ["--", `:(literal)${path}`];
-  const r = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...only], { cwd: repoDir, maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } });
+  const { status, out, warned } = askGit(repoDir, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...only]);
   const none = { paths: null, sure: false };
-  if (r.error !== undefined || r.status !== 0) return none;
-  const out = r.stdout.toString("utf8");
+  if (status !== 0) return none;
   if (out !== "" && !out.endsWith("\0")) return none; // cut off
   const paths = [...new Set(out.split("\0").filter((p) => p !== ""))].map((p) => p.replace(/\\/g, "/")).sort();
   if (paths.some((p) => p.startsWith("/") || p.startsWith("../"))) return none;
   if (path === undefined && paths.length > 0 && !paths.some((p) => lstatSync(join(repoDir, p), { throwIfNoEntry: false }) !== undefined)) return none; // the list of another folder
-  return { paths, sure: !/^(?:warning|error|fatal):/m.test(r.stderr.toString("utf8")) };
+  return { paths, sure: !warned };
 }
 
 /** The nearest folder, from this one upwards, that has a ".git", whether or not git can read it. */
@@ -51,7 +50,7 @@ function gitFolder(from: string): string | null {
 function answersForAnother(repoDir: string): boolean {
   const own = gitFolder(realpathSync(repoDir));
   if (own === null || dirname(own) === own || gitFolder(dirname(own)) === null) return false;
-  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: repoDir, encoding: "utf8" }).stdout?.replace(/\r?\n$/, "") ?? "";
+  const top = askGit(repoDir, ["rev-parse", "--show-toplevel"]).out.replace(/\r?\n$/, "");
   return top === "" || !existsSync(top) || realpathSync(top) !== own;
 }
 
@@ -63,7 +62,9 @@ export const NO_REPOSITORY = "this folder is in no git repository, so nothing sa
 /** Why git does not say which files are private, or "" if it does. */
 function doubt(repoDir: string, { paths, sure }: ReturnType<typeof gitLists>): string {
   if (!sure || paths === null || answersForAnother(repoDir)) return gitFolder(realpathSync(repoDir)) !== null ? GIT_SILENT : NO_REPOSITORY;
-  return paths.length === 0 && ignoredByParent(repoDir) ? IGNORED_WHOLE : "";
+  if (paths.length > 0) return "";
+  const { status } = askGit(repoDir, ["check-ignore", "-q", "."]);
+  return status === 0 ? IGNORED_WHOLE : status === 1 ? "" : GIT_SILENT;
 }
 
 const SECRET_EXTENSIONS = new Set(["pem", "key", "p12", "pfx", "jks", "keystore", "kdbx", "ppk", "asc", "gpg", "tfvars", "tfstate", "ovpn", "p8"]);
@@ -101,20 +102,15 @@ export function listFiles(repoDir: string): { files: string[]; warning: string }
 }
 export const listCandidateFiles = (repoDir: string): string[] => listFiles(repoDir).files;
 
-/** What git ignores and is there: files, and folders as one name that ends in "/". Null if git does not say. */
-export function gitIgnores(repoDir: string): string[] | null {
-  if (gitFolder(realpathSync(repoDir)) === null) return [];
-  const r = spawnSync("git", ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], { cwd: repoDir, maxBuffer: 1 << 29, encoding: "utf8" });
-  return r.error !== undefined || r.status !== 0 ? null : r.stdout.split("\0").filter((p) => p !== "");
-}
+/** Does the folder lie in a repository? */
+export const inRepository = (repoDir: string): boolean => gitFolder(realpathSync(repoDir)) !== null;
 
-function ignoredByParent(repoDir: string): boolean {
-  try {
-    execFileSync("git", ["check-ignore", "-q", "."], { cwd: repoDir, stdio: "ignore" });
-    return true; // exit code 0: ignored
-  } catch {
-    return false;
-  }
+/** What git ignores and is there: files, and folders as one name that ends in "/". Null if git does not say, or not for certain. */
+export function gitIgnores(repoDir: string): string[] | null {
+  const { status, out, warned } = askGit(repoDir, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]);
+  if (status !== 0 || warned) return null;
+  let folder = "\0"; // git names a folder and then what is in it, if the folder holds nothing else
+  return out.split("\0").filter((p) => p !== "" && !p.startsWith(folder) && (!p.endsWith("/") || (folder = p) !== ""));
 }
 
 function walkFiles(repoDir: string): string[] {
@@ -144,7 +140,7 @@ export function gitVerdict(repoDir: string, path: string): { ignored: boolean; w
     const secret = looksSecret(path);
     return { ignored: secret, warning: why === NO_REPOSITORY && !secret ? "" : why };
   }
-  const ask = (cwd: string, p: string): number | null => spawnSync("git", ["check-ignore", "-q", "--", `./${p}`], { cwd, stdio: "ignore" }).status;
+  const ask = (cwd: string, p: string): number | null => askGit(repoDir, ["check-ignore", "-q", "--", `./${p}`], cwd).status;
   let answer = ask(repoDir, path);
   if (answer !== 0 && answer !== 1) answer = ask(join(repoDir, dirname(path)), path.slice(path.lastIndexOf("/") + 1)); // git will not answer for a file in a submodule from outside it
   return { ignored: answer !== 1, warning: "" }; // git works but gave no answer about this file: refuse

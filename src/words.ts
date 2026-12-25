@@ -5,7 +5,7 @@
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { relative } from "node:path";
-import { gitIgnores } from "./files.ts";
+import { gitIgnores, inRepository } from "./files.ts";
 import type { HfyIndex } from "./index.ts";
 import { decode } from "./safe-read.ts";
 import { nameKey } from "./tokenize.ts";
@@ -174,34 +174,45 @@ export function linesWith(text: string, spellings: readonly Spelling[]): Map<num
 
 /** The largest file outside the index that is looked at. */
 const LARGEST = 5_000_000;
-/** zip (also jar, docx), gzip, bzip2, xz, 7z, zstd, rar: what is inside can not be seen. */
-const PACKED = /^(?:PK\x03\x04|\x1f\x8b|BZh[1-9]1AY|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|Rar!)/;
+/** zip (also jar, docx), gzip, compress, bzip2, xz, 7z, zstd, lz4, rar, cab: what is inside can not be seen. */
+const PACKED = /^(?:PK\x03\x04|\x1f[\x8b\x9d]|BZh[1-9]1AY|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|Rar!|MSCF\0)/;
+/** Packed files that do not say so in their first bytes. */
+const PACKED_NAME = /\.(?:br|lzma|deb|rpm|dmg)$/i;
 /** Pictures, sound, film and fonts hold no code. */
 const MEDIA = /^(?:\x89PNG|\xff\xd8\xff|GIF8|RIFF|OggS|ID3|\xff\xfb|wOF[F2]|\0\x01\0\0\0|OTTO|....ftyp)/s;
 
 export const UNCLEAR = "holds its letters, in text that is not clear";
 
+const PACKED_AWAY = "packed";
+const NO_CODE = "a picture, sound or font";
 /** Reads a file: its words, or why they can not be told. */
 function examine(ix: HfyIndex, path: string, size: number): { words: Uint8Array | null; why: string | null } {
   if (size > LARGEST) return { words: null, why: "too large" };
   const buf = ix.reader.read(path);
   if (buf === null) return { words: null, why: "not readable" };
   const start = buf.toString("latin1", 0, 16);
-  if (PACKED.test(start)) return { words: null, why: "packed" };
-  if (buf.includes(0) && MEDIA.test(start)) return { words: null, why: null };
+  if (PACKED.test(start) || PACKED_NAME.test(path)) return { words: null, why: PACKED_AWAY };
+  if (buf.includes(0) && MEDIA.test(start)) return { words: null, why: NO_CODE };
   const all = buf.includes(0) ? Buffer.concat([buf, Buffer.from("\n"), Buffer.from(buf.toString("latin1").replaceAll("\0", ""), "latin1")]) : buf; // in UTF-16 there is a zero byte beside every letter
   const words = wordsOf(all, decode(all));
   return words === null ? { words, why: "too large" } : { words, why: null };
 }
 
+/** What "none found" covers: the number of files, whether git told which, and what among them or beside them was not looked at. */
+export interface Scope { readonly files: number; readonly git: boolean; readonly not: readonly string[] }
+/** At most three names, and how many there are. */
+const named = (paths: readonly string[]): string => paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "");
+const several = (n: number, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
 /**
  * The files that are not indexed. `places`: where they hold the name. `unseen`: what was not looked at, and why, so that it may hold the name. Asked only when the name stands
  * nowhere in the index but at its definition. What the files hold is kept, so each is read once; the reasons that end the search at once are tried first.
+ * Packed files and what git ignores do not end it: they are told in `scope`, which is set if there is neither a place nor anything unseen.
  */
-export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { places: { path: string; line: number }[]; unseen: string[] } {
+export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { places: { path: string; line: number }[]; unseen: string[]; scope: Scope | null } {
   const places: { path: string; line: number }[] = [];
   const unseen: string[] = [];
-  const done = () => ({ places, unseen });
+  const done = (scope: Scope | null = null) => ({ places, unseen, scope });
   if (ix.listed === null) unseen.push("what changed since the last update");
   else if (ix.warning !== "") unseen.push("files left out because their names look like secrets, or that git does not list");
   if (ix.listed === null || unseen.length > 0) return done();
@@ -213,11 +224,14 @@ export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { place
   const load = (more: string) => void (others = new Map((ix.db.prepare("SELECT path, size, mtime, ctime, words, why FROM words" + more).all() as unknown as Known[]).map((r) => [r.path, r])));
   load(" WHERE why IS NOT NULL");
   const read: Known[] = [];
+  const packed = new Set<string>();
+  const missing = new Set<string>();
+  const media = new Set<string>();
   const look = (path: string): void => {
     let st: Stats;
     try {
       st = lstatSync(`${ix.repoDir}/${path}`);
-      if (st.isDirectory()) return void (readdirSync(`${ix.repoDir}/${path}`).length > 0 && unseen.push(`${path} (a folder that is not searched)`));
+      if (st.isDirectory()) return void (readdirSync(`${ix.repoDir}/${path}`).length > 0 ? unseen.push(`${path} (a folder that is not searched)`) : path.endsWith("/") || missing.add(path));
     } catch {
       return void unseen.push(`${path} (missing or not readable)`);
     }
@@ -228,6 +242,8 @@ export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { place
     }
     let o = others.get(path);
     if (o === undefined || o.size !== st.size || o.mtime !== st.mtimeMs || o.ctime !== st.ctimeMs) read.push((o = { path, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, ...examine(ix, path, st.size) }));
+    if (o.why === PACKED_AWAY) return void packed.add(path);
+    if (o.why === NO_CODE) return void media.add(path);
     if (o.why !== null) return void unseen.push(`${path} (${o.why})`);
     if (o.words === null || !holds(asWords(o.words), spellings)) return;
     const buf = ix.reader.read(path);
@@ -243,8 +259,17 @@ export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { place
   for (const p of rest) look(p);
   keep(ix, read);
   if (places.length + unseen.length > 0) return done();
-  const ignored = gitIgnores(ix.repoDir);
-  if (ignored === null) unseen.push("files that git ignores (it did not list them)");
-  else for (const p of ignored) if (!ofIndex(p)) unseen.push(`${p} (git ignores it)`);
-  return done();
+  const git = inRepository(ix.repoDir);
+  const ignored = git ? gitIgnores(ix.repoDir)?.filter((p) => !ofIndex(p)) : [];
+  if (ignored === undefined) {
+    unseen.push("files that git ignores (it did not list them)");
+    return done();
+  }
+  const not: string[] = [];
+  if (packed.size > 0) not.push(`${several(packed.size, "packed file was", "packed files were")} not opened: ${named([...new Set([...packed].map((p) => p.slice(p.lastIndexOf("/") + 1)))])}`);
+  if (media.size > 0) not.push(`${several(media.size, "picture, sound or font was", "pictures, sounds or fonts were")} not searched`);
+  if (missing.size > 0) not.push(`submodules that are not checked out: ${named([...missing])}`);
+  if (rest.length + indexed.size < ix.listed.length) not.push("the index of hfy itself was not searched");
+  if (ignored.length > 0) not.push(`git ignores, so not looked at: ${named([...ignored.filter((p) => p.endsWith("/")), ...ignored.filter((p) => !p.endsWith("/"))])}`);
+  return done({ files: ix.listed.length, git, not });
 }
