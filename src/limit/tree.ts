@@ -53,23 +53,21 @@ const records = (out: Buffer): string[] => out.toString("latin1").split("\0").sl
 const shown = (raw: string): string => Buffer.from(raw, "latin1").toString("utf8");
 const one = (out: Buffer): string => out.toString("utf8").replace(/\r?\n$/, "");
 
-/** The trees that revisions name, in one start of git. Read from standard input, a revision can never be taken for an option. */
-function treesOf(dir: string, revs: readonly string[]): string[] {
-  const bad = (rev: string): Error => new Error(`no such revision: ${JSON.stringify(rev)}`);
-  for (const rev of revs) if (/[\r\n]/.test(rev)) throw bad(rev);
-  const found = one(git(dir, ["cat-file", "--batch-check"], revs.map((rev) => `${rev}^{tree}\n`).join(""))).split(/\r?\n/);
-  const trees = revs.map((rev, i) => {
-    const tree = /^([0-9a-f]{40,64}) tree \d+$/.exec(found[i] ?? "")?.[1];
-    if (tree !== undefined) return tree;
+/** The tree a revision names, in words git takes. A few small trees that name each other can unfold into billions of paths. Comparing them would fill the memory; listing one stops at the ceiling. */
+function treeOf(dir: string, rev: string): string {
+  const tree = `${rev}^{tree}`;
+  try {
+    if (rev.startsWith("-")) throw new Error("it would be taken for an option");
+    namesIn(dir, tree);
+    return tree;
+  } catch (e) {
+    if (e instanceof TooLarge) throw e;
     // Before the first commit HEAD names nothing; everything is new.
     if (rev === "HEAD" && one(git(dir, ["rev-list", "-n", "1", "--all"])) === "") return emptyTree(dir);
-    throw bad(rev);
-  });
-  for (const tree of new Set(trees)) namesIn(dir, tree);
-  return trees;
+    throw new Error(`no such revision: ${JSON.stringify(rev)}`);
+  }
 }
 const emptyTree = (dir: string): string => one(git(dir, ["hash-object", "-t", "tree", "--stdin"]));
-/** A few small trees that name each other can unfold into billions of paths. Comparing them would fill the memory; listing one stops at the ceiling. */
 const namesIn = (dir: string, tree: string): string[] => records(git(dir, ["ls-tree", "-r", "-z", "--name-only", tree]));
 
 /** A work tree, or a plain folder. `head` and `tree` are null before the first commit. */
@@ -242,11 +240,11 @@ export function readChanges(repo: string, base: string, head?: string): Changes 
   const notes: string[] = [];
   if (head !== undefined) {
     const dir = realpathSync.native(repo);
-    return load(dir, rawEntries(git(dir, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", ...treesOf(dir, [base, head])]), notes), notes);
+    return load(dir, rawEntries(git(dir, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", treeOf(dir, base), treeOf(dir, head)]), notes), notes);
   }
   const { root, git: repository } = placeOf(repo);
   if (repository === null) throw new Error("this is not a git repository");
-  return load(root, workEntries(root, treesOf(root, [base])[0] as string, notes).entries, notes);
+  return load(root, workEntries(root, treeOf(root, base), notes).entries, notes);
 }
 
 /** A file that was not as in the commit, or not in git, when the task began. `sha256` names its copy; without one it was not copied. `bytes` is null when no such file was there. */
@@ -383,7 +381,7 @@ export function changesSince({ root, git: repository }: Place, base: Baseline, s
     if (to !== null) {
       moved = true;
       notes.push("head-moved");
-      tree = treesOf(root, [to])[0] as string;
+      tree = treeOf(root, to);
     }
     let ignore: string;
     try {

@@ -77,6 +77,7 @@ export function start(a: At, id: string, estimate?: { units: number; kind: Kind 
     // A start that was cut short is no task at work.
     const others = tasks.filter((o) => !o.closed && o.task !== id && since(o.updated) < (o.starting === null ? SHARED_MS : START_MS));
     for (const o of others) {
+      if (o.notes.includes("shared-tree")) continue;
       add(o, "shared-tree");
       saveTask(box, o);
     }
