@@ -1,0 +1,24 @@
+# Review only: how often the online failure of run 51763376358 comes, and whether the events come back.
+name: review rate
+on:
+  push:
+    paths: [docs/adapt/raw/review/rate.mjs, .github/workflows/review-rate.yml]
+permissions: { contents: read }
+jobs:
+  rate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        part: [1, 2, 3, 4, 5]
+        include: [{ os: ubuntu-latest, part: 1 }]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      ADAPT_CLAUDE: ${{ github.workspace }}/../claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - run: node --no-warnings docs/adapt/raw/review/rate.mjs 20
