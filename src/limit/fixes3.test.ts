@@ -111,6 +111,27 @@ test("N1: a list of packages that one side moved to another folder is still know
   }
 });
 
+test("N1: packages of two merged branches are both known, and a list that was moved says nothing about one of another kind", () => {
+  const C = "Cargo.toml";
+  const two = desk({ [C]: cargo(deps) });
+  for (const [branch, names] of [["one", ["yyy", ...deps]], ["two", [...deps, "zzz"]]] as const) {
+    git(two.dir, "checkout", "-qb", branch, "main");
+    commit(two.dir, { [C]: cargo(names) });
+  }
+  git(two.dir, "checkout", "-qb", "feat", "main");
+  two.json("start", "--task", "t", ...PLAN);
+  git(two.dir, "merge", "-q", "--no-ff", "--no-edit", "one");
+  git(two.dir, "merge", "-q", "--no-ff", "--no-edit", "two");
+  put(two.dir, { [C]: cargo(["yyy", ...deps, "own", "zzz"]) });
+  assert.deepEqual(own(two), [500, ["own"]]);
+
+  const json = LISTS["package.json"] as (names: readonly string[]) => string;
+  const other = sides({ [C]: cargo(deps), "package.json": json(deps) }, writes({ [C]: cargo(["aaa", ...deps]) }), moves(C, `app/${C}`));
+  merge(other.dir);
+  put(other.dir, { "package.json": json([...deps, "own"]) });
+  assert.deepEqual(own(other), [500, ["own"]]);
+});
+
 test("N1: a write that is only planned knows the packages of others too: the old side carries all it takes", () => {
   const d = sides({ "Cargo.toml": cargo(deps) }, writes({ "Cargo.toml": cargo(["aaa", ...deps]) }), writes({ "Cargo.toml": cargo([...deps, "zzz"]) }));
   merge(d.dir);
@@ -137,13 +158,16 @@ test("N1: files that were changed at the start and put aside for a pull: what th
 
   const e = desk(old);
   git(e.dir, "branch", "feat");
-  commit(e.dir, theirs);
+  commit(e.dir, { ...theirs, "b.ts": code(10, "b") });
   git(e.dir, "checkout", "-q", "feat");
   put(e.dir, dirty);
   e.json("start", "--task", "t", ...PLAN);
   git(e.dir, "merge", "-q", "--autostash", "main");
   put(e.dir, { "mine.ts": code(20) });
   assert.deepEqual(own(e), [160, []]);
+  // What the others wrote is theirs once. The same again, in a file that was not put aside, is the task's.
+  put(e.dir, { "b.ts": code(10, "b") + code(10, "b") });
+  assert.deepEqual(own(e), [240, []]);
 });
 
 test("N6: what others changed is not the task's when the file has another name by now", () => {
@@ -236,6 +260,7 @@ test("N2: close closes a task after the limit was switched off, and finds one th
   const dir = join(outer.dir, "in");
   mkdirSync(dir);
   git(dir, "init", "-q");
+  put(outer.dir, { ".git/config": "[broken\n" });
   assert.match((await later({ ...outer, dir }, ["close"])).stderr, /no open task/);
 
   if (!posix) return;
@@ -308,21 +333,23 @@ test("the part of a server is left out where a replan is judged and where a writ
   assert.match(d.run("replan", "--units", "800", "--reason", "there is more to it than was known").stdout, /^Replan refused: too-early\./);
 });
 
-test("after a move to another branch it is that branch the task is compared with, also when a new branch of its own was merged there", () => {
-  for (const first of ["own", "other"]) {
-    const d = desk({ "a.ts": "1;\n" });
-    git(d.dir, "checkout", "-qb", "other");
-    commit(d.dir, { "theirs.ts": code(400, "th") });
-    git(d.dir, "checkout", "-q", "main");
-    d.json("start", "--task", "t", ...PLAN);
-    const steps: Record<string, () => void> = {
-      own: () => { git(d.dir, "checkout", "-qb", "own", "main"); commit(d.dir, { "one.ts": code(10, "one") }); },
-      other: () => { git(d.dir, "checkout", "-q", "other"); commit(d.dir, { "two.ts": code(10, "two") }); },
-    };
-    for (const s of [first, first === "own" ? "other" : "own"]) (steps[s] as () => void)();
-    git(d.dir, "checkout", "-q", "other");
-    git(d.dir, "merge", "-q", "--no-edit", "own");
-    const v = d.json("check");
-    assert.deepEqual([v.counted, v.notes], [160, ["head-moved"]], first);
+test("which branch a task is on is told by the first parents alone, whichever branch was merged into the other", () => {
+  for (const [on, merged, note] of [["other", "own", "head-moved"], ["own", "other", "merged"]] as const) {
+    for (const order of [["own"], ["own", "other"], ["other", "own"]]) {
+      const d = desk({ "a.ts": "1;\n" });
+      git(d.dir, "checkout", "-qb", "other");
+      commit(d.dir, { "theirs.ts": code(400, "th") });
+      git(d.dir, "checkout", "-q", "main");
+      d.json("start", "--task", "t", ...PLAN);
+      git(d.dir, "branch", "own");
+      for (const branch of order) {
+        git(d.dir, "checkout", "-q", branch);
+        commit(d.dir, { [`${branch}.ts`]: code(10, branch) });
+      }
+      git(d.dir, "checkout", "-q", on);
+      git(d.dir, "merge", "-q", "--no-ff", "--no-edit", merged);
+      const v = d.json("check");
+      assert.deepEqual([v.counted, v.notes], [80 * order.length, [note]], `${merged} into ${on}, ${order}`);
+    }
   }
 });
