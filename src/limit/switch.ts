@@ -22,14 +22,11 @@ function files(): [string, string][] {
   const hooks = {
     UserPromptSubmit: [{ hooks: [run] }],
     SessionStart: [{ matcher: "compact", hooks: [run] }],
-    PreToolUse: [
-      { matcher: "Write|Edit", hooks: [quick] },
-      ...["Bash", "PowerShell"].map((tool) => ({ matcher: tool, hooks: [{ ...quick, if: `${tool}(${NAME} *)` }] })),
-    ],
+    PreToolUse: [{ matcher: "Write|Edit", hooks: [quick] }, { matcher: "Bash", hooks: [{ ...quick, if: `Bash(${NAME} *)` }] }],
     Stop: [{ hooks: [run] }],
     SessionEnd: [{ hooks: [run] }],
   };
-  // In a folder of the plugin that is on the path of the agent's shell.
+  // Claude Code puts this folder on the path of the Bash tool.
   const program = [process.execPath, "--no-warnings", path("./cli.ts")].map((p) => `'${p.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`).join(" ");
   return [
     [join("bin", NAME), `#!/bin/sh\nexec ${program} "$@"\n`],

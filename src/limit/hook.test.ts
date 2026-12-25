@@ -52,9 +52,8 @@ test("R-S1, R-H5: where the limit is off, and for input that is none, nothing is
 
 test("only our own commands, alone in the line, need no question to the person", () => {
   const d = desk();
-  const asks = (command: string, name = "Bash"): string | undefined => tool(d, name, { command })?.hookSpecificOutput?.permissionDecision;
+  const asks = (command: string): string | undefined => tool(d, "Bash", { command })?.hookSpecificOutput?.permissionDecision;
   for (const command of ["hfy-limit plan --units 4000 --kind feature", "hfy-limit status", 'hfy-limit except --reason "the old form must be read, too"']) assert.equal(asks(command), "allow", command);
-  assert.equal(asks("hfy-limit status", "PowerShell"), "allow");
   for (const command of ["hfy-limit off", "hfy-limit raise --units 9 --reason x", "hfy-limit close", "hfy-limit plan --units 1; rm -rf x", "hfy-limit status && ls", "hfy-limit status | sh", "hfy-limit status > a.ts", "hfy-limit plan --units $(id)", "hfy-limit status\nrm x", "hfy-limit status & x", "hfy-limit statusx", "x hfy-limit status"])
     assert.equal(asks(command), undefined, command);
 });

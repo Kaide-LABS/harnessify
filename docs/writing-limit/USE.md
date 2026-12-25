@@ -7,7 +7,7 @@ It fits work that has tests or that somebody checks. It counts code; it cannot t
 ## You need
 
 - Claude Code 2.1.358. Other versions may work, but were not tried.
-- Node 22.18 or newer, and git (also works in a folder without git).
+- Node 22.18 or newer, and git; on Windows that is Git for Windows, with its Bash. The folder itself need not use git.
 - A copy of this repository that stays where it is.
 
 ## Switch on

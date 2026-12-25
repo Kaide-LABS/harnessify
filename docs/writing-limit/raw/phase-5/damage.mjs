@@ -43,10 +43,12 @@ const DAMAGE = [
   ["switch", "a folder of someone else is taken over", "if (strange.length > 0) throw", "if (strange.length > 99) throw"],
 ];
 
-const run = (dir) =>
+/** The tests that look at each file. */
+const TESTS = { hook: ["hook"], task: ["hook"], budget: ["budget"], switch: ["switch", "hook"] };
+const run = (dir, file) =>
   new Promise((done) => {
-    const files = ["hook", "switch", "budget", ...(process.env.HFY_CLAUDE ? ["claude"] : [])].map((f) => join(dir, `src/limit/${f}.test.ts`));
-    const p = spawn(process.execPath, ["--no-warnings", "--test", "--test-concurrency=1", "--test-skip-pattern=the time of each hook", ...files], { cwd: dir });
+    const files = [...TESTS[file], ...(process.env.HFY_CLAUDE ? ["claude"] : [])].map((f) => join(dir, `src/limit/${f}.test.ts`));
+    const p = spawn(process.execPath, ["--no-warnings", "--test", "--test-concurrency=1", ...files], { cwd: dir });
     let out = "";
     p.stdout.on("data", (b) => (out += b));
     p.on("close", () => done(/^ *not ok \d+ - (?!in Claude Code)(?!.*test\.ts$)(.*)$/m.exec(out)?.[1]));
@@ -54,7 +56,7 @@ const run = (dir) =>
 let noticed = 0;
 const lines = [];
 const todo = DAMAGE.map((d, i) => [i, ...d]);
-await Promise.all([1, 2, 3].map(async () => {
+await Promise.all([1, 2, 3, 4].map(async () => {
   for (let next = todo.shift(); next !== undefined; next = todo.shift()) {
     const [i, file, name, from, to] = next;
     const dir = join(work, String(i));
@@ -65,7 +67,7 @@ await Promise.all([1, 2, 3].map(async () => {
     const text = readFileSync(path, "utf8");
     const fits = text.split(from).length > 1;
     if (fits) writeFileSync(path, text.split(from).join(to));
-    const by = fits ? await run(dir) : undefined;
+    const by = fits ? await run(dir, file) : undefined;
     if (by !== undefined) noticed++;
     lines.push(`${!fits ? "NOT APPLIED" : by === undefined ? "NOT NOTICED" : "noticed"} | ${file} | ${name}${by === undefined ? "" : ` | ${by}`}`);
   }

@@ -17,6 +17,10 @@ jobs:
         env: { HFY_QUIET: "1" }
       - run: npm test
   limit-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [speed, 1/3, 2/3, 3/3] # side by side: process starts are slow here
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +29,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # The speed tests first, while the machine is quiet: it has a fixed mark, and process starts are slow here. Then every other test.
-      - run: node --no-warnings --test --test-name-pattern="under 10 seconds" src/limit/measure.test.ts
-      - run: node --no-warnings --test --test-name-pattern="the time of each hook" src/limit/hook.test.ts
+      # The speed tests have fixed marks and get a quiet machine of their own.
+      - if: matrix.part == 'speed'
+        run: node --no-warnings --test --test-name-pattern="under 10 seconds" src/limit/measure.test.ts
+      - if: matrix.part == 'speed'
+        run: node --no-warnings --test --test-name-pattern="the time of each hook" src/limit/hook.test.ts
         env: { HFY_QUIET: "1" }
-      - run: node --no-warnings --test --test-skip-pattern="under 10 seconds" "src/limit/*.test.ts"
+      - if: matrix.part != 'speed'
+        run: node --no-warnings --test --test-skip-pattern="under 10 seconds" --test-shard=${{ matrix.part }} "src/limit/*.test.ts"
   # The hooks in Claude Code itself, with a listener on the same machine in place of the model. No sign-in, no model call.
   limit-claude-code:
     strategy:
