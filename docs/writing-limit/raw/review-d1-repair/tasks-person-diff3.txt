@@ -1,0 +1,45 @@
+right  1 table: squash 5 functions | true 920 | given 920
+right  2 table: squash 20 functions | true 920 | given 920
+right  3 table: squash 60 functions | true 920 | given 920
+right  4 table: squash-rebase 5 functions | true 920 | given 920
+right  5 table: squash-rebase 20 functions | true 920 | given 920
+right  6 table: squash-rebase 60 functions | true 920 | given 920
+right  7 table: squash the same 50 lines once more | true 400 | given 400
+right  8 table: squash-rebase the same 50 lines once more | true 400 | given 400
+right  9 merge: main has more on top | true 920 | given 920
+right 10 merge: nothing own | true 0 | given 0
+right 11 merge: file new on both sides, same | true 920 | given 920
+WRONG 12 merge: file new on both sides, clash | true 920 | given 921 clash
+WRONG 13 merge: clash, both kept | true 920 | given 921 clash
+WRONG 14 merge: clash, both kept, main's first | true 920 | given 921 clash
+WRONG 15 merge: clash, both kept, nothing own | true 0 | given 1 clash
+right 16 merge: clash, a line each | true 920 | given 920 clash
+right 17 merge: no last line end | true 920 | given 920
+right 18 merge: no last line end, on one side only | true 920 | given 920 clash
+right 19 merge: Windows line ends | true 920 | given 920
+right 20 merge: Windows line ends on main only | true 920 | given 920 clash
+WRONG 21 merge: main put it at another place | true 920 | given 700
+right 22 merge: own code in the middle | true 920 | given 920
+right 23 merge: committed | true 920 | given 920
+right 24 rebase: main has more on top | true 920 | given 920
+right 25 rebase: nothing own | true 0 | given 0
+right 26 rebase: file new on both sides, same | true 920 | given 920
+WRONG 27 rebase: file new on both sides, clash | true 920 | given 921 clash
+WRONG 28 rebase: clash, both kept | true 920 | given 921 clash
+WRONG 29 rebase: clash, both kept, main's first | true 920 | given 921 clash
+WRONG 30 rebase: clash, both kept, nothing own | true 0 | given 1 clash
+right 31 rebase: clash, a line each | true 920 | given 920 clash
+right 32 rebase: no last line end | true 920 | given 920
+right 33 rebase: no last line end, on one side only | true 920 | given 920 clash
+right 34 rebase: Windows line ends | true 920 | given 920
+right 35 rebase: Windows line ends on main only | true 920 | given 920 clash
+WRONG 36 rebase: main put it at another place | true 920 | given 700
+right 37 rebase: own code in the middle | true 920 | given 920
+right 38 rebase: committed | true 920 | given 920
+right 39 large file, 150,000 lines | true 920 | given 920
+right 40 very large file, over the limit of reading | true 0 | given 0
+right 41 a zero byte late in the file | true 920 | given 920
+right 42 binary file, the same on both sides | true 0 | given 0
+right 43 the same twice in both, the task adds it a third time | true 460 | given 460
+WRONG 44 main took the first part changed | true 920 | given 860 clash
+33 of 44 right

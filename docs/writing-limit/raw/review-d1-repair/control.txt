@@ -1,0 +1,20 @@
+no merge at all: 6 functions deleted, 40 written | true 920 | given 854
+no merge at all: 10 functions deleted, 40 written | true 920 | given 810
+zero byte, start, conflict, usual style | true 920 | given 921
+zero byte, start, conflict, diff3 | true 920 | given 921
+zero byte, middle, conflict, usual style | true 920 | given 921
+zero byte, middle, conflict, diff3 | true 920 | given 921
+zero byte, end, conflict, usual style | true 920 | given 921
+zero byte, end, conflict, diff3 | true 920 | given 921
+pushed own commits, i18n.logOutputEncoding=unset | true 160 | given 160
+pushed own commits, i18n.logOutputEncoding=UTF-16 | true 160 | given 160
+pushed own commits, i18n.logOutputEncoding=UTF-16LE | true 160 | given 160
+pushed own commits, i18n.logOutputEncoding=UTF-32 | true 160 | given 160
+pushed own commits, i18n.logOutputEncoding=ISO-8859-1 | true 160 | given 160
+pushed own commits, i18n.logOutputEncoding=no-such-code | true 160 | given 160
+pushed own commits, i18n.commitEncoding=unset | true 160 | given 160
+pushed own commits, i18n.commitEncoding=UTF-16 | true 160 | given 160
+pushed own commits, i18n.commitEncoding=UTF-16LE | true 160 | given 160
+pushed own commits, i18n.commitEncoding=UTF-32 | true 160 | given 160
+pushed own commits, i18n.commitEncoding=ISO-8859-1 | true 160 | given 160
+pushed own commits, i18n.commitEncoding=no-such-code | true 160 | given 160

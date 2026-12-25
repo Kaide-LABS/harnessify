@@ -1,0 +1,13 @@
++1     1 merge.conflictStyle=diff3 | merge, both kept, 40 own | true 920 | given 921 | without the setting 921
++1     2 merge.conflictStyle=diff3 | rebase, both kept, 40 own | true 920 | given 921 | without the setting 921
++1     3 merge.conflictStyle=zdiff3 + rerere | merge, main's first | true 920 | given 921 | without the setting 921
++1     4 diff.algorithm=histogram | merge, own in the middle | true 920 | given 921 | without the setting 921
++1     5 diff.algorithm=patience + indentHeuristic off | rebase, nothing own | true 0 | given 1 | without the setting 1
++1     6 core.autocrlf=true, diff3 | merge, Windows line ends in the work tree | true 920 | given 921 | without the setting 921
++1     7 core.whitespace + apply.whitespace=fix, diff3 | merge, file new since a one-line base | true 920 | given 921 | without the setting 921
++1     8 diff.renames=copies, merge.renames=false, diff3 | rebase --apply | true 920 | given 921 | without the setting 921
++1     9 i18n UTF-16 log, log.showSignature, color.ui=always, diff3 | merge | true 920 | given 921 | without the setting 921
++1    10 diff.external, merge driver, pager, diff3 | merge, only mine kept | true 810 | given 811 | without the setting 811
++1    11 diff.context=0, interHunkContext=50, noprefix, diff3 | merge, only main's kept | true 854 | given 855 | without the setting 855
+right 12 merge.conflictStyle=diff3 written in capitals, ff=false, log=true | merge, a line each | true 920 | given 920 | without the setting 920
+12 of 12 right or one unit too many
