@@ -32,7 +32,7 @@ Branch `feat/check-skills`. Answers the fifth review (`docs/results/CHECK_SKILLS
 
 # Where I decided
 
-**Without quotes, PowerShell does not set a value: it starts it.** `$env:TOKEN=evilprog` runs `evilprog`. So your two rules (hide the key, never hide a program) collide there. A lone word with digits is hidden as a key. A word of letters only, a script, a known program, or a word with something behind it stays visible.
+**Without quotes, PowerShell does not set a value: it starts it.** `$env:TOKEN=evilprog` runs `evilprog`. So your two rules (hide the key, never hide a program) collide there. A lone word with digits is hidden as a key. A word of letters only, a script, a known program, or a word with something behind it stays visible, unless its letters and digits change places as in a key: `$env:TOKEN=a1b2c3d4e5 --all` is hidden too.
 
 - A password of letters only, without quotes, is therefore shown. `2cc5243` hid it. In quotes it is hidden.
 - A program is hidden there when it stands alone and has a digit in its name (`$env:TOKEN=evil7`), or when its name looks like a key (`a1b2c3d4`). `84b21f0` showed these. Commands behind it are still shown.

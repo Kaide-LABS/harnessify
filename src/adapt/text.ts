@@ -43,15 +43,17 @@ const NO_OPTION = /(?:^|[\s"'`(])--?(?:no-[\w-]*|(?:proxy-)?anyauth)["']?[=\s]*[
 /** Less sure, so only hidden and no finding: `--key x`, `--pat x`, `X-Key: x`, a key alone before the computer, and what follows `Bearer` in the value of a variable or a header. */
 const MASK_ONLY: typeof TELLING = [
   // PowerShell, `$env:X_TOKEN='...'`, and cmd, `set "X_TOKEN=..."`: with a brace, short values, and values of several words
-  ...["'", '"'].map((q) => ({ kind: "value of a variable", re: new RegExp(`(\\$\\{?(?:\\w{1,20}:)?\\w{0,40}(?:${WORDS})\\w{0,40}\\}?[ \\t]{0,4}\\+?=[ \\t]{0,4}\\\\?${q})([^${q}\n|;&<>()$\`\\\\]{4,200})(?=\\\\?${q})`, "gi") })),
-  { kind: "value of a variable", re: new RegExp(`(\\$\\{?(?:\\w{1,20}:)?\\w{0,40}(?:${WORDS})\\w{0,40}\\}?[ \\t]{0,4}\\+?=[ \\t]{0,4}\\\\?["']?)([^,\\\\${END}]{4,})`, "gi") },
+  ...["'", '"'].map((q) => ({ kind: "value of a variable", re: new RegExp(`(\\$\\{?(?:\\w{1,20}:)?\\w{0,40}(?:${WORDS})\\w{0,40}\\}?[ \\t]{0,4}\\+?=[ \\t]{0,4}\\\\{0,7}${q})([^${q}\n|;&<>()$\`\\\\]{4,200})(?=\\\\{0,7}${q})`, "gi") })),
+  { kind: "value of a variable", re: new RegExp(`(\\$\\{?(?:\\w{1,20}:)?\\w{0,40}(?:${WORDS})\\w{0,40}\\}?[ \\t]{0,4}\\+?=[ \\t]{0,4}(?:\\\\{2,7}(?=["'])|\\\\?)["']?)([^,\\\\${END}]{4,})`, "gi") },
   // whatever the name is, when letters and digits change places as in a key
-  { kind: "value of a variable", re: new RegExp(`(\\$\\{?env:\\w{1,60}\\}?[ \\t]{0,4}=[ \\t]{0,4}\\\\?["']?)(?=[\\w.-]{0,30}[a-z]\\d{1,20}[a-z]{1,20}\\d)([^,\\\\${END}]{12,})`, "gi") },
-  { kind: "value of a variable", re: new RegExp(`(\\bset[ \\t]{1,4}\\\\?"?\\w{0,40}(?:${WORDS})\\w{0,40}=)([^"'\n|;&<>()$\`\\\\]{4,200})(?=\\\\?"|[|&\n]|$)`, "gi") },
+  { kind: "value of a variable", re: new RegExp(`(\\$\\{?env:\\w{1,60}\\}?[ \\t]{0,4}=[ \\t]{0,4}(?:\\\\{2,7}(?=["'])|\\\\?)["']?)(?=[\\w.-]{0,30}[a-z]\\d{1,20}[a-z]{1,20}\\d)([^,\\\\${END}]{12,})`, "gi") },
+  { kind: "value of a variable", re: new RegExp(`(\\bset[ \\t]{1,4}(?:\\\\{2,7}(?=")|\\\\?)"?\\w{0,40}(?:${WORDS})\\w{0,40}=)([^"'\n|;&<>()$\`\\\\]{4,200})(?=\\\\{0,7}"|[|&\n]|$)`, "gi") },
   { kind: "secret option", re: new RegExp(`((?<![\\w-])--?(?:[a-z0-9]{1,20}-){0,4}(?:key|pat|\\w{0,20}bearer)[= \\t]{1,8}["']?)([^${END}-][^${END}]{5,})`, "gi") },
   { kind: "access header", re: new RegExp(`(\\bx-[\\w-]{0,40}(?:key|token|auth)["']?:[ \\t]{0,4}["']?)([^${END}]{6,})`, "gi") },
   { kind: "key in an address", re: /(:\/\/)([\w.~%+-]{16,})(?=@)/g },
   { kind: "bearer token", re: new RegExp(`([:=][ \\t]{0,4}["']?(?:bearer|basic|token)[ \\t]{1,8})([^${END}]{4,})`, "gi") },
+  // the line of a settings file that a finding quotes: a quote within a quote stands there as `\\\"`
+  { kind: "value of a variable", re: new RegExp(`((?:${WORDS})\\w{0,40}=\\\\{2,7}")([^"\n|;&<>()$\`\\\\]{4,200})`, "gi") },
 ];
 /** `make auth:build`, `uvicorn auth:app`: a task or a part of a program, and no value. */
 const TASK = /^[a-z_][a-z_:./-]*$/;
@@ -175,6 +177,16 @@ export function maskSecrets(text: string, reading: Reading = "text"): string {
     at = h.to;
   }
   return out + text.slice(at);
+}
+
+/** For a line that repeats words of a command without what stood around them: what is hidden in the command is hidden there too. */
+export function hideAsIn(command: string): (line: string) => string {
+  const values = new Map(hiddenParts(command, "command").map((h) => [command.slice(h.from, h.to), h.kind] as const).filter(([v]) => v.length >= 4));
+  const longest = [...values].sort((a, b) => b[0].length - a[0].length);
+  return (line) => {
+    for (const [v, kind] of longest) if (line.includes(v)) line = line.replace(new RegExp(`(?<![\\w-])${v.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")}(?![\\w-])`, "g"), () => label(kind, v));
+    return line;
+  };
 }
 
 /** Some services put the key into the path of their address (`https://hooks.example/services/<key>`). For the value of a variable: the computer stays, and a part of the path that is no word goes. */

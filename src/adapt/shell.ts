@@ -149,8 +149,8 @@ export const SCRIPT_NAME = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cj
 const ENDS_THERE = /^(?:cargo|dotnet)$/i;
 const NAMES_LAUNCHER = /(?:^|[\s;&|(])(?:npx|pnpx|bunx|uvx|pipx|npm|pnpm|yarn|uv|docker|podman|python[\d.]*|node|deno|sudo|(?:ba|z)?sh)\s/i;
 
-/** PowerShell sets a variable: `$env:NAME=`, `${env:NAME} = `, `$name +=`, also right behind a brace. Group 1 is all that another shell would put a value in for. */
-const POWERSHELL_SETS = /(?:[\w-]*\{)?(\$\{?\w+)(?::(\w+))?\}?[ \t]*\+?=(?!=)[ \t]*/y;
+/** PowerShell sets a variable: `$env:NAME=`, `${env:NAME} = `, `$name +=`, `[string]$name =`, also right behind a brace. Group 1 is all that another shell would put a value in for. */
+const POWERSHELL_SETS = /(?:[\w-]*\{)?(?:\[[\w.]{1,40}\][ \t]*)?(\$\{?\w+)(?::(\w+))?\}?[ \t]*\+?=(?!=)[ \t]*/y;
 const HOLDS_SETS = /\$\{?\w+(?::\w+)?\}?[ \t]*\+?=(?!=)/;
 /** Their next word is run, also when a variable holds it. */
 const RUNS_NEXT = /^(?:\.|iex|invoke-expression|icm|invoke-command|saps|start-process|start|call)$/i;

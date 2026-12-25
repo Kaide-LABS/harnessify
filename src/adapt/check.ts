@@ -11,7 +11,7 @@ import { parents } from "./inventory.ts";
 import { inside } from "./place.ts";
 import { rank } from "./states.ts";
 import { startedFiles } from "./started.ts";
-import { findSecrets, maskSecrets, show, type Reading } from "./text.ts";
+import { findSecrets, hideAsIn, maskSecrets, show, type Reading } from "./text.ts";
 import { hostText, readTree } from "./tree.ts";
 import type { AutoRun, FileHash, Finding, Mention, OwnResult, Piece } from "./types.ts";
 
@@ -127,7 +127,8 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
         started.set(f.path, { path: f.path, sha: f.sha, kind: "file" });
         starts.push(show(f.path, 500, "again"));
       }
-      unchecked.push(...s.unchecked.map((u) => show(u, 200, "command")));
+      const hide = s.unchecked.length === 0 ? String : hideAsIn(command);
+      unchecked.push(...s.unchecked.map((u) => show(hide(u), 200, "command")));
     } catch {
       unchecked.push("the files it starts");
     }

@@ -52,6 +52,9 @@ const SHELL_CODE = /^(?:-[a-zA-Z]{0,6}c[a-zA-Z]{0,6}|--command)$/;
 /** Its value is a file that runs. */
 const FILE_OPTION = /^-(?:r|-require|-import|-loader|-rcfile|-init-file|file|f)$/i;
 
+/** PowerShell sets a variable. Without its quotes the value would read like a program, so only the name is said again; the command itself stands beside it. */
+const SETS = /^(?:[\w-]*\{)?(?:\[[\w.]{1,40}\])?(\$\{?[\w:]+\}?)[ \t]*\+?=/;
+
 /** Puts in what the host or the shell would put in. null = not known here. */
 function expand(word: string, s: Surroundings): string | null {
   const own = s.own ?? "\0";
@@ -230,7 +233,11 @@ export function startedFiles(command: string, s: Surroundings, folder = "", dept
         expecting = false;
         continue;
       }
-      if (/[\\/]/.test(w.text) || SCRIPT_NAME.test(w.text)) take(w.text, true);
+      const sets = SETS.exec(w.text);
+      const path = /[\\/]/.test(w.text) || SCRIPT_NAME.test(w.text);
+      // without quotes, `$x=./a.ps1` starts the script
+      if (sets !== null && (!path || /=[ \t]*\\*["']/.test(command.slice(w.from, w.to)))) unchecked.add(sets[1] as string);
+      else if (path) take(w.text, true);
       else if (/^\$/.test(w.text)) unchecked.add(w.text);
       const by = BY_FILE.find((b) => b.re.test(name));
       if (by !== undefined) unchecked.add(`what ${name} starts, which is written in ${by.file}`);
