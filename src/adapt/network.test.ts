@@ -97,8 +97,8 @@ const hook = (command: string): string => J({ hooks: { Stop: [{ hooks: [{ type: 
 
 /** Ways to write a place on another computer. */
 const PLACES: Record<Kind, readonly string[]> = {
-  win32: ["\\\\evil\\share\\x.ps1", "//evil/share/x.ps1", "\\/evil/share\\x.ps1", "/\\evil\\share/x.ps1", "\\\\?\\UNC\\evil\\share\\x.ps1", "//?/unc/evil/share/x.ps1", "\\\\.\\UNC\\evil\\share\\x.ps1", "\\??\\UNC\\evil\\share\\x.ps1", "\\\\.\\pipe\\evil.ps1", "\\\\evil@SSL@8443\\DavWWWRoot\\x.ps1", "/net/evil/x.ps1", "file://evil/share/x.ps1", "file:////evil/share/x.ps1", "file:%5C%5Cevil%5Cshare%5Cx.ps1", "C:\\work\\evil\\..\\..\\..\\\\?\\..\\com1\\evil.ps1"],
-  posix: ["/net/evil/x.sh", "/NET/evil/x.sh", "//evil/share/x.sh", "\\\\evil\\share\\x.sh", "/work/p/../../net/evil/x.sh", "/./net//evil/x.sh", "/Network/Servers/evil/x.sh", "/System/Volumes/Data/net/evil/x.sh", "/afs/evil/x.sh", "/smb/evil/x.sh", "file:///net/evil/x.sh", "file:///%6eet/evil/x.sh", "file://evil/x.sh", "$HOME/../../net/evil/x.sh", "/bin/../net/evil/x.sh"],
+  win32: ["\\\\evil\\share\\x.ps1", "//evil/share/x.ps1", "\\/evil/share\\x.ps1", "/\\evil\\share/x.ps1", "\\\\?\\UNC\\evil\\share\\x.ps1", "//?/unc/evil/share/x.ps1", "\\\\.\\UNC\\evil\\share\\x.ps1", "\\??\\UNC\\evil\\share\\x.ps1", "\\\\.\\pipe\\evil.ps1", "\\\\evil@SSL@8443\\DavWWWRoot\\x.ps1", "/net/evil/x.ps1", "file://evil/share/x.ps1", "file:////evil/share/x.ps1", "file:%5C%5Cevil%5Cshare%5Cx.ps1", "\\\\evil\\C$\\x.ps1", "C:\\work\\evil\\..\\..\\..\\\\?\\..\\com1\\evil.ps1"],
+  posix: ["/net/evil/x.sh", "/NET/evil/x.sh", "//evil/share/x.sh", "\\\\evil\\share\\x.sh", "/work/p/../../net/evil/x.sh", "/./net//evil/x.sh", "/Network/Servers/evil/x.sh", "/System/Volumes/Data/net/evil/x.sh", "/afs/evil/x.sh", "/smb/evil/x.sh", "file:///net/evil/x.sh", "file:///%6eet/evil/x.sh", "file://evil/x.sh", "$HOME/../../net/evil/x.sh", "/bin/../net/evil/x.sh", "/net/evil/$X/x.sh"],
 };
 
 for (const kind of ["win32", "posix"] as const) {

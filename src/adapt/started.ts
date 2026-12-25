@@ -133,7 +133,8 @@ function expand(word: string, s: Surroundings): string | null {
     .replace(/\$(?:PWD\b|\{PWD\})|\$\(pwd\)/g, () => s.project);
   if (/^~(?=[\\/]|$)/.test(w)) w = s.home + w.slice(1);
   if (/^file:/i.test(w)) w = fromAddress(w);
-  return /[$`*?\0]|%[A-Za-z_]\w*%|\$\(/.test(w) ? null : w;
+  // a `$` before a slash is only a sign: `\\computer\C$\x`
+  return /[`*?\0]|\$(?![\\/]|$)|%[A-Za-z_]\w*%/.test(w) ? null : w;
 }
 
 /** `file:///a/b` is `/a/b`; `file://computer/share` is `//computer/share`. */
@@ -205,8 +206,9 @@ export function startedFiles(command: string, s: Surroundings, folder = "", dept
   const take = (raw: string, sure: boolean): void => {
     const word = expand(raw, s);
     const script = SCRIPT_NAME.test(raw);
+    // as it is written, too: what is not known in it does not change the computer
+    if (gate.far(raw) || (word !== null && gate.far(word))) return void unchecked.add(`${raw} (${ELSEWHERE})`);
     if (word === null) return void (sure || script || /[\\/]/.test(raw) ? unchecked.add(raw) : 0);
-    if (gate.far(word)) return void unchecked.add(`${raw} (${ELSEWHERE})`);
     // after `..` is worked out: `/bin/../tmp/x` is no program of the system
     if (word === "" || SYSTEM.test(posix.normalize(word.replaceAll("\\", "/")))) return;
     const places = absolute(word) ? [word] : [here, s.own, ...into].flatMap((d) => (d === null ? [] : [from(d, word)]));
