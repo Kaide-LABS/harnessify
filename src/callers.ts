@@ -355,7 +355,7 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
 
 const at = (p: Place): string => `${p.path}:${p.line}`;
 /** Most places that are gathered from the plain text. */
-const MAX_MENTIONS = 200;
+const MAX_MENTIONS = 50;
 
 /** Where the name stands in the plain text of all files. `known`: the places that are listed already. `defined`: those that define it. `inText`: the files that the index
  * names, which are read first. If they do not settle it, all others are asked for by their words. */

@@ -1,9 +1,10 @@
 // The plain text behind "none found": which files hold a word. No parser and no language: every run of letters and digits in the bytes of a file counts, in code, strings,
-// comments and prose alike. The index keeps the words of each file as 32-bit hashes, so a question reads only the files that can hold the name, and then looks at their text.
+// comments and prose alike. The words of each file are kept in the index as 32-bit hashes, but only from the first question that needs them, so a build takes no longer.
 // Whatever is unclear makes a file a candidate, never the other way round.
 
-import { lstatSync, readdirSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
+import { relative } from "node:path";
 import { gitIgnores } from "./files.ts";
 import type { HfyIndex } from "./index.ts";
 import { decode } from "./safe-read.ts";
@@ -115,14 +116,36 @@ export function otherSpellings(name: string, path: string): Spelling[] {
 const asWords = (u8: Uint8Array): Uint32Array => (u8.byteOffset % 4 === 0 ? new Uint32Array(u8.buffer, u8.byteOffset, u8.length >> 2) : new Uint32Array(u8.slice().buffer));
 const holds = (words: Uint32Array, spellings: readonly Spelling[]): boolean => spellings.some((s) => s.words.every((w) => words.includes(w)));
 
+/** What is known of a file: its words, or `why` they can not be told. It holds as long as size and times are the same. */
+interface Known { path: string; size: number; mtime: number; ctime: number; words: Uint8Array | null; why: string | null }
+
+function keep(ix: HfyIndex, read: readonly Known[]): void {
+  if (read.length === 0) return;
+  try {
+    const put = ix.db.prepare("INSERT OR REPLACE INTO words(path, size, mtime, ctime, words, why) VALUES(?,?,?,?,?,?)");
+    for (const o of read) put.run(o.path, o.size, o.mtime, o.ctime, o.words, o.why);
+  } catch {
+    // another process is writing: they are read again next time
+  }
+}
+
 /** For each group of spellings, the indexed files that can hold one of them. */
 export function filesWith(ix: HfyIndex, groups: readonly (readonly Spelling[])[]): string[][] {
-  const rows = ix.db.prepare("SELECT f.path AS path, w.words AS words FROM words w JOIN files f ON f.id = w.file_id WHERE w.words IS NOT NULL").iterate() as Iterable<{ path: string; words: Uint8Array }>;
   const out = groups.map((): string[] => []);
-  for (const { path, words } of rows) {
-    const all = asWords(words);
-    groups.forEach((g, i) => holds(all, g) && (out[i] as string[]).push(path));
+  const sort = ({ path, words, why }: Known): void => {
+    const all = words === null ? null : asWords(words);
+    groups.forEach((g, i) => (why !== null || (all !== null && holds(all, g))) && (out[i] as string[]).push(path));
+  };
+  const files = new Map((ix.db.prepare("SELECT path, size, mtime, ctime FROM files").all() as unknown as Known[]).map((f) => [f.path, f]));
+  for (const w of ix.db.prepare("SELECT path, size, mtime, ctime, words, why FROM words").iterate() as Iterable<Known>) {
+    const f = files.get(w.path);
+    if (f === undefined || f.size !== w.size || f.mtime !== w.mtime || f.ctime !== w.ctime) continue;
+    sort(w);
+    files.delete(w.path);
   }
+  const read = [...files.values()].map((f): Known => ({ ...f, ...examine(ix, f.path, f.size) }));
+  read.forEach(sort);
+  keep(ix, read);
   return out;
 }
 
@@ -152,22 +175,20 @@ export function linesWith(text: string, spellings: readonly Spelling[]): Map<num
 /** The largest file outside the index that is looked at. */
 const LARGEST = 5_000_000;
 /** zip (also jar, docx), gzip, bzip2, xz, 7z, zstd, rar: what is inside can not be seen. */
-const PACKED = /^(?:PK\x03\x04|\x1f\x8b|BZh|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|Rar!)/;
+const PACKED = /^(?:PK\x03\x04|\x1f\x8b|BZh[1-9]1AY|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|Rar!)/;
 /** Pictures, sound, film and fonts hold no code. */
 const MEDIA = /^(?:\x89PNG|\xff\xd8\xff|GIF8|RIFF|OggS|ID3|\xff\xfb|wOF[F2]|\0\x01\0\0\0|OTTO|....ftyp)/s;
 
 export const UNCLEAR = "holds its letters, in text that is not clear";
 
-interface Other { path: string; size: number; mtime: number; ctime: number; words: Uint8Array | null; why: string | null }
-
-/** Reads a file outside the index: its words, or why they can not be told. */
+/** Reads a file: its words, or why they can not be told. */
 function examine(ix: HfyIndex, path: string, size: number): { words: Uint8Array | null; why: string | null } {
   if (size > LARGEST) return { words: null, why: "too large" };
   const buf = ix.reader.read(path);
   if (buf === null) return { words: null, why: "not readable" };
   const start = buf.toString("latin1", 0, 16);
   if (PACKED.test(start)) return { words: null, why: "packed" };
-  if (MEDIA.test(start)) return { words: null, why: null };
+  if (buf.includes(0) && MEDIA.test(start)) return { words: null, why: null };
   const all = buf.includes(0) ? Buffer.concat([buf, Buffer.from("\n"), Buffer.from(buf.toString("latin1").replaceAll("\0", ""), "latin1")]) : buf; // in UTF-16 there is a zero byte beside every letter
   const words = wordsOf(all, decode(all));
   return words === null ? { words, why: "too large" } : { words, why: null };
@@ -175,7 +196,7 @@ function examine(ix: HfyIndex, path: string, size: number): { words: Uint8Array 
 
 /**
  * The files that are not indexed. `places`: where they hold the name. `unseen`: what was not looked at, and why, so that it may hold the name. Asked only when the name stands
- * nowhere in the index but at its definition. What the files hold is kept in the index, so each is read once; the reasons that end the search at once are tried first.
+ * nowhere in the index but at its definition. What the files hold is kept, so each is read once; the reasons that end the search at once are tried first.
  */
 export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { places: { path: string; line: number }[]; unseen: string[] } {
   const places: { path: string; line: number }[] = [];
@@ -185,11 +206,13 @@ export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { place
   else if (ix.warning !== "") unseen.push("files left out because their names look like secrets, or that git does not list");
   if (ix.listed === null || unseen.length > 0) return done();
   const listed = new Set(ix.listed);
+  const db = relative(realpathSync(ix.repoDir), ix.dbPath).replaceAll("\\", "/");
+  const ofIndex = (path: string): boolean => path.startsWith(db) || /(?:^|\/)\.hfy\/(?:$|\.gitignore$|index\.db)/.test(path);
   const indexed = new Set((ix.db.prepare("SELECT path FROM files").all() as { path: string }[]).map((r) => r.path));
-  let others = new Map<string, Other>();
-  const load = (more: string) => void (others = new Map((ix.db.prepare("SELECT path, size, mtime, ctime, words, why FROM others" + more).all() as unknown as Other[]).map((r) => [r.path, r])));
+  let others = new Map<string, Known>();
+  const load = (more: string) => void (others = new Map((ix.db.prepare("SELECT path, size, mtime, ctime, words, why FROM words" + more).all() as unknown as Known[]).map((r) => [r.path, r])));
   load(" WHERE why IS NOT NULL");
-  const read: Other[] = [];
+  const read: Known[] = [];
   const look = (path: string): void => {
     let st: Stats;
     try {
@@ -213,22 +236,15 @@ export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { place
     if (line !== undefined) places.push({ path, line });
     else if (holds(asWords(o.words), spellings.filter((s) => s.sure))) unseen.push(`${path} (${UNCLEAR})`);
   };
-  const rest = ix.listed.filter((p) => !indexed.has(p) && !ix.isOwnFile(p));
+  const rest = ix.listed.filter((p) => !indexed.has(p) && !ofIndex(p));
   for (const p of rest) if (p.endsWith("/") || others.has(p)) look(p);
   if (unseen.length > 0) return done();
-  load("");
+  load(" WHERE path NOT IN (SELECT path FROM files)");
   for (const p of rest) look(p);
-  if (read.length > 0) {
-    try {
-      const put = ix.db.prepare("INSERT OR REPLACE INTO others(path, size, mtime, ctime, words, why) VALUES(?,?,?,?,?,?)");
-      for (const o of read) put.run(o.path, o.size, o.mtime, o.ctime, o.words, o.why);
-    } catch {
-      // another process is writing: they are read again next time
-    }
-  }
+  keep(ix, read);
   if (places.length + unseen.length > 0) return done();
   const ignored = gitIgnores(ix.repoDir);
   if (ignored === null) unseen.push("files that git ignores (it did not list them)");
-  else for (const p of ignored) if (!ix.isOwnFile(p)) unseen.push(`${p} (git ignores it)`);
+  else for (const p of ignored) if (!ofIndex(p)) unseen.push(`${p} (git ignores it)`);
   return done();
 }

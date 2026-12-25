@@ -113,7 +113,7 @@ test("rule 1: what was not looked at is named, and 'none found' is not said", { 
 });
 
 test("guard for rule 1: 'none found' is said where the name is defined and stands nowhere else, whatever other files there are", () => {
-  const files: Files = { "b.md": "other_target_fn target_fns\n", "Makefile": "all:\n", "b.png": Buffer.from("\x89PNG target_fn", "latin1"), "b.js": "x(1);\n" };
+  const files: Files = { "b.md": "other_target_fn target_fns\n", "Makefile": "all:\n", "b.png": Buffer.from("\x89PNG\0 target_fn", "latin1"), "b.js": "x(1);\n" };
   const DEF: [string, string][] = [["a.py", PY], ["a.js", JS], ["a.rb", "def target_fn\n  1\nend\n"], ["a.go", "package a\n\nfunc target_fn(x int) int {\n\treturn x\n}\n"], ["a.rs", "pub fn target_fn(x: u8) -> u8 {\n    x\n}\n"], ["a.c", "int target_fn(int x)\n{\n  return x;\n}\n"], ["a.scala", "object A {\n  def target_fn: Int = 1\n}\n"], ["a.php", "<?php\nfunction target_fn($x) {\n  return $x;\n}\n"], ["A.java", "class A {\n  static int target_fn(int x) {\n    return x;\n  }\n}\n"], ["a.swift", "func target_fn() -> Int {\n    return 1\n}\n"]];
   for (const [path, def] of DEF) {
     const d = committed({ ...files, [path]: def });
@@ -209,7 +209,7 @@ test("finding 7: an index of the format before is built again", () => {
   const d = folder({ "a.py": PY });
   says(d);
   const db = new DatabaseSync(join(d, ".hfy/index.db"));
-  db.exec("UPDATE meta SET v = '10' WHERE k = 'schema'; DROP TABLE words; DROP TABLE others; DELETE FROM chunks;"); // format 10 had no words
+  db.exec("UPDATE meta SET v = '10' WHERE k = 'schema'; DROP TABLE words; DELETE FROM chunks;"); // format 10 had no words
   db.close();
   assert.match(says(d), NONE);
   const now = new DatabaseSync(join(d, ".hfy/index.db"));
