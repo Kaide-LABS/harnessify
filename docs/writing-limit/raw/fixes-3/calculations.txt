@@ -1,0 +1,30 @@
+Second calculations. Of the second review (second.py, 100 commits a project), after second-names.py:
+bat commits 100 same 100
+caddy commits 100 same 100
+clap commits 100 same 100
+click commits 100 same 100
+express commits 100 same 100
+fd commits 100 same 100
+gin commits 100 same 100
+gson commits 100 same 100
+http commits 100 same 100
+httpx commits 100 same 100
+pinia commits 100 same 100
+prometheus commits 100 same 100
+pytest commits 100 same 100
+ripgrep commits 100 same 100
+sinatra commits 100 same 100
+webpack commits 100 same 100
+
+Of the first review (second.py and compare.py, 240 commits a project):
+click: 240 commits: same in every class, comments and file classes 240; code units 36773 / 36773; same as git's diff 238, the rest explained by the re-wrap rule 2
+express: 240 commits: same in every class, comments and file classes 240; code units 2565 / 2565; same as git's diff 240, the rest explained by the re-wrap rule 0
+gson: 240 commits: same in every class, comments and file classes 240; code units 33924 / 33924; same as git's diff 239, the rest explained by the re-wrap rule 1
+pinia: 240 commits: same in every class, comments and file classes 240; code units 19226 / 19226; same as git's diff 237, the rest explained by the re-wrap rule 3
+ripgrep: 240 commits: same in every class, comments and file classes 240; code units 79539 / 79539; same as git's diff 240, the rest explained by the re-wrap rule 0
+
+Random kills (state.mjs of the third review), two runs:
+{"start SIGKILL":27,"close SIGKILL":21,"start 0":13,"close 0":10}
+wrong: none
+{"start 0":21,"close 0":7,"close SIGKILL":29,"start SIGKILL":19}
+wrong: none

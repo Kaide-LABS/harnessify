@@ -1,0 +1,15 @@
+NOT NOTICED | tree | files that are there get credit on another branch too | 
+NOT NOTICED | tree | large folders of others are read | 
+noticed | deps | a list that is still there also makes packages known | after a merge, a package named in one list is not free in another list of the same name th
+noticed | stranded | a relative link is read from the wrong folder | close finds the task of a deleted folder through a relative link, wherever the shell stand
+noticed | task | every command looks for a lost folder, not only close | only close looks for a lost folder: where git is gone inside another repository, a new tas
+noticed | tree | a file that is there counts as gone | C1: own code is not free after a merge: what both sides had added, what two merged branche
+noticed | tree | a line that both sides added is free | C1: own code is not free after a merge: what both sides had added, what two merged branche
+noticed | tree | a line that is still there is free | C1: own code is not free after a merge: what both sides had added, what two merged branche
+noticed | tree | a renamed file is looked for in the index only | C1: a file or folder that a merge brought in is not the task's when it is renamed without 
+noticed | tree | links in the path are not looked for | C1: a file or folder that a merge brought in is not the task's when it is renamed without 
+noticed | tree | only the last part of a path is looked at for a link | C1: a file or folder that a merge brought in is not the task's when it is renamed without 
+noticed | tree | the index is not asked | C1: a file or folder that a merge brought in is not the task's when it is renamed without 
+noticed | tree | the moved part also counts on another branch | C1: own code is not free after a merge: what both sides had added, what two merged branche
+noticed | tree | the moved part is charged | C1: a part of what a merge brought in is not the task's when it is moved to another file; 
+noticed | tree | what is missing is counted the wrong way round | C1: a part of what a merge brought in is not the task's when it is moved to another file; 
