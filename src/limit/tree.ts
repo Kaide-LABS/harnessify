@@ -4,16 +4,19 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { sep } from "node:path";
-import { MAX_TEXT_BYTES, isBinary } from "./classify.ts";
+import { MAX_TEXT_BYTES, isBinary, textBehindZeros } from "./classify.ts";
 
-/** One side of a changed file. `text` is null for a binary file. */
-export interface Side { readonly text: string | null; readonly bytes: number }
+/** One side of a changed file. `text` is null for a binary file, and `behindZeros` then holds what it says if it is text but for its zero bytes. */
+export interface Side { readonly text: string | null; readonly bytes: number; readonly behindZeros?: string | null }
 export interface Change { readonly path: string; readonly old: Side | null; readonly now: Side | null }
 export interface Changes { readonly changes: Change[]; readonly notes: string[] }
 
 /** Most text read in one run: bytes, and 32 more for each line. A larger change is refused with a clear error rather than left to run out of memory. */
 const MAX_TOTAL = 200_000_000;
-const cost = (s: Side): number => (s.text === null ? 0 : s.bytes + 32 * s.text.split("\n").length);
+const cost = (s: Side): number => {
+  const text = s.text ?? s.behindZeros;
+  return typeof text === "string" ? s.bytes + 32 * text.split("\n").length : 0;
+};
 /** Longest list of paths taken from git: over a million files. */
 const MAX_LIST_BYTES = 1 << 27;
 const BATCH_BYTES = 1 << 26;
@@ -113,7 +116,7 @@ function workEntries(root: string, base: string, notes: string[]): Map<string, E
 }
 
 const bytesPath = (root: string, raw: string): Buffer => Buffer.concat([Buffer.from(`${root}/`), Buffer.from(raw, "latin1")]);
-const side = (bytes: Buffer): Side => ({ text: isBinary(bytes) ? null : bytes.toString("utf8"), bytes: bytes.length });
+const side = (bytes: Buffer): Side => (isBinary(bytes) ? { text: null, bytes: bytes.length, behindZeros: textBehindZeros(bytes) } : { text: bytes.toString("utf8"), bytes: bytes.length });
 
 /** Reads the objects a change names. Sizes come first, so a huge object is never unpacked. */
 function readObjects(dir: string, oids: readonly string[], spend: (amount: number) => void): Map<string, Side> {

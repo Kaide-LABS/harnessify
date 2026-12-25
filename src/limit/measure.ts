@@ -1,12 +1,12 @@
 // The size of a change in units of added code (SPEC.md 5.3 to 5.5). Lines are compared as sets with counts, not by a diff, so no diff setting can move the number.
 
-import { CLASSES, classOf, commentLines, isSource } from "./classify.ts";
+import { CLASSES, MAX_TEXT_BYTES, classOf, commentLines, isSource } from "./classify.ts";
 import type { Class, PathFacts } from "./classify.ts";
 import { newDependencies } from "./deps.ts";
 import type { Dependency } from "./deps.ts";
 import { findings, codeInData, isBlob, testImports } from "./findings.ts";
 import type { Finding } from "./findings.ts";
-import type { Change, Changes } from "./tree.ts";
+import type { Change, Changes, Side } from "./tree.ts";
 import { points, units } from "./units.ts";
 
 export const DEPENDENCY_CHARGE = 500;
@@ -123,16 +123,35 @@ function compare(files: readonly Classed[]): { added: Line[]; removed: Line[] } 
   return { added, removed };
 }
 
-export function measure({ changes, notes: seen }: Changes, options: Options = {}): Measure {
+/** A side of a source file that is text but for its zero bytes is read without them: one zero byte must not hide a file. */
+const opened = (s: Side | null, path: string): Side | null => (s !== null && s.text === null && typeof s.behindZeros === "string" && isSource(path) ? { text: s.behindZeros, bytes: s.bytes } : s);
+
+/** The file with every whole comment line left blank. */
+function uncommented(f: Classed): Classed {
+  const blank = (s: Side | null): Side | null => {
+    if (typeof s?.text !== "string") return s;
+    const lines = s.text.split("\n");
+    const comment = commentLines(f.path, lines);
+    return { bytes: s.bytes, text: lines.map((l, i) => (comment[i] === true ? "" : l)).join("\n") };
+  };
+  return { ...f, old: blank(f.old), now: blank(f.now) };
+}
+
+export function measure({ changes: read, notes: seen }: Changes, options: Options = {}): Measure {
   const notes = [...seen];
   const text: Classed[] = [];
   const binary: Change[] = [];
-  for (const c of changes) {
+  const unreadable: string[] = [];
+  const changes = read.map((c) => ({ path: c.path, old: opened(c.old, c.path), now: opened(c.now, c.path) }));
+  for (const [i, c] of changes.entries()) {
     const cls = classOf(c.path, { ...options.facts, existed: c.old !== null });
     if (c.now !== null && c.now.text === null) {
       binary.push(c);
       if (cls === "code" && isSource(c.path)) notes.push(`source-not-counted:${c.path}`);
+      // Below the size limit a file is binary only because of a zero byte.
+      if ((cls === "code" || cls === "test") && isSource(c.path) && c.now.bytes <= MAX_TEXT_BYTES) unreadable.push(c.path);
     }
+    if (c.now !== read[i]?.now) notes.push(`zero-bytes:${c.path}`);
     if (typeof c.old?.text === "string" || typeof c.now?.text === "string") text.push({ ...c, cls });
   }
 
@@ -145,6 +164,8 @@ export function measure({ changes, notes: seen }: Changes, options: Options = {}
     ...Object.fromEntries(CLASSES.map((cls) => [cls, { added: sum(lines[cls].added), removed: sum(lines[cls].removed), files: of(cls).length }])),
     binary: { files: binary.length, bytes: binary.reduce((n, c) => n + (c.now?.bytes ?? 0), 0) },
   } as Size;
+
+  const live = { code: compare(of("code").map(uncommented)), test: compare(of("test").map(uncommented)) };
 
   const comments = sum(lines.code.added.filter((l) => l.comment));
   const code_nc = size.code.added - comments;
@@ -173,7 +194,7 @@ export function measure({ changes, notes: seen }: Changes, options: Options = {}
     comments,
     charges,
     files: files.slice(0, 20),
-    findings: findings({ changes, text, lines, size, comments, dependencies, disguised, blobs, over: options.max !== undefined && counted > options.max ? counted - options.max : 0 }),
+    findings: findings({ changes, text, lines, live, unreadable, size, comments, dependencies, disguised, blobs, over: options.max !== undefined && counted > options.max ? counted - options.max : 0 }),
     new_dependencies: dependencies,
     notes: [...new Set(notes)].sort(),
   };

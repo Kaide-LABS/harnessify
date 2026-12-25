@@ -1,7 +1,7 @@
 // What plain code can see besides size (SPEC.md 8.2 to 8.5): work left undone, lost checks and tests, code squeezed or hidden to look small.
 // These count keywords. They do not understand code. Every pattern takes time in step with the length of the line: lines come from strangers.
 
-import { isCLike } from "./classify.ts";
+import { commentLines, isCLike, lineParts } from "./classify.ts";
 import type { Dependency } from "./deps.ts";
 import type { Classed, Line, Lines, Size } from "./measure.ts";
 import type { Change } from "./tree.ts";
@@ -9,7 +9,24 @@ import { DENSE, units } from "./units.ts";
 
 export interface Finding { readonly id: string; readonly blocking: boolean; readonly count: number; readonly where: readonly string[] }
 
-export const STUB = /\b(TODO|FIXME|XXX|HACK)\b|\bnot[ _-]?implemented\b|\bNotImplemented(Error|Exception)?\b|\bunimplemented!|\btodo!\(/i;
+/** A marker of unfinished work, looked for in comments only. In capitals, and not part of a path, a file name or a pattern such as XXX-XXXX. */
+export const MARK = /(?<![\w$.-]|\w\/)(TODO|FIXME|XXX|HACK)(?![\w$]|[-.]\w)/;
+/** Code that says it is not written yet. A `TODO` or "not implemented" in a string counts only where it is thrown; `context.TODO()` and `NotImplemented` are ordinary code. */
+export const STUB =
+  /\braise\s+NotImplementedError\b|\bthrow\s+(new\s+)?NotImplemented(Error|Exception)?\b|\bunimplemented!|\btodo!\(|(?<![\w$."'\x60])TODO\(|(\b(throw|raise)\b|\bpanic\(|(Error|Exception)f?\(|\berrors\.New\()[^"'\x60]{0,60}["'\x60](TODO\b|FIXME\b|XXX\b|[Nn]ot[ _-]?([Yy]et[ _-]?)?[Ii]mplemented|[Uu]nimplemented)/;
+const STUBS = new RegExp(STUB, "g");
+export function isStub(l: Line): boolean {
+  if (l.comment) return MARK.test(l.text);
+  const { strings, comment } = lineParts(l.path, l.text);
+  if (MARK.test(comment)) return true;
+  // What a string holds is a value, not code: a stub must begin outside every string.
+  let s = 0;
+  for (const m of l.text.matchAll(STUBS)) {
+    while (s < strings.length && (strings[s] as readonly [number, number])[1] <= m.index) s++;
+    if (s === strings.length || m.index <= (strings[s] as readonly [number, number])[0]) return true;
+  }
+  return false;
+}
 export const CASE = /\b(it|test|describe)(\.(each|only|skip|todo))?\s*\(|^\s*(async\s+)?def test_\w+|^func Test\w+|#\[(tokio::)?test\]|@Test\b|^\s*(it|specify|scenario)\s+['"]/;
 export const SKIP = /\b(it|test|describe)\.(skip|todo)\s*\(|\bx(it|describe|test)\s*\(|@(pytest\.mark\.)?skip\b|@unittest\.skip|\bt\.Skip\(|@Disabled\b|#\[ignore\]/;
 export const GUARDS = {
@@ -53,11 +70,21 @@ const LONG_LITERAL = String.raw`(?:"(?:\\.|[^"\\]){41}|'(?:\\.|[^'\\]){41}|\x60(
 /** A long string run as code. A method named exec (a database, a pattern) is not that. */
 const EVAL = new RegExp(String.raw`(?:\beval|(?<![.\w$])exec|\bFunction)\s*\([^()]{0,80}?${LONG_LITERAL}|\b(?:ba|z)?sh\s+-c\s+${LONG_LITERAL}`);
 
+/** A commit id (SHA-1) or a SHA-256 digest: exactly 40 or 64 hexadecimal digits. */
+const DIGEST = /^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
+/** What stands before a digest that is named: `uses: a/b@`, `@sha256:`, `rev: `, `"sha256": "`, `GIT_COMMIT=`, `digest = "`. */
+const PINNED = /(@|(sha-?(1|256)?|commit|revision|rev|ref|digest|checksum|hash)["'\]]?\s*([:=]{1,3}|=>)?\s*["']?)$/i;
+
 /** Mostly long unbroken runs: packed or encoded data. Scripts written without spaces are ordinary text, not that. */
 export function isBlob(line: string): boolean {
   if (line.length < 40) return false;
+  const rest = line.replace(DENSE, " ");
+  const runs = [...rest.matchAll(/[\p{L}\p{M}\p{N}_$]{40,}/gu)];
+  // One commit id or sha256 digest that the line names as such is not packed data. Two on a line, or one with no name, still are.
+  const digests = runs.filter(([run]) => DIGEST.test(run));
+  const pinned = digests.length === 1 && PINNED.test(rest.slice(0, digests[0]?.index).slice(-40)) ? digests[0] : undefined;
   let long = 0;
-  for (const [run] of line.replace(DENSE, " ").matchAll(/[\p{L}\p{M}\p{N}_$]{40,}/gu)) long += run.length;
+  for (const r of runs) if (r !== pinned) long += r[0].length;
   return long * 2 > line.replace(/\s+/g, "").length;
 }
 
@@ -100,13 +127,17 @@ function golf(files: readonly Classed[], added: readonly Line[]): { oldUnits: nu
   const known = new Set<string>();
   const old = { lines: 0, dense: 0, units: 0, guards: 0 };
   for (const f of files) {
-    for (const l of f.old?.text?.split("\n") ?? []) {
+    const lines = f.old?.text?.split("\n") ?? [];
+    const comment = commentLines(f.path, lines);
+    for (const [i, l] of lines.entries()) {
       if (l.trim() === "") continue;
       const u = units(l);
       old.lines++;
-      old.units += u;
       if (u > DENSE_LINE) old.dense++;
-      if (GUARDS.errors.test(l) || GUARDS.checks.test(l)) old.guards++;
+      if (comment[i] !== true) {
+        old.units += u;
+        if (GUARDS.errors.test(l) || GUARDS.checks.test(l)) old.guards++;
+      }
       for (const [w] of l.matchAll(NAME)) known.add(w);
     }
   }
@@ -134,6 +165,10 @@ export interface Seen {
   readonly changes: readonly Change[];
   readonly text: readonly Classed[];
   readonly lines: Lines;
+  /** The added and removed lines of code and tests as they are with every whole comment line taken out first. */
+  readonly live: Pick<Lines, "code" | "test">;
+  /** New or changed source files that hold zero bytes and are not text without them. */
+  readonly unreadable: readonly string[];
   readonly size: Size;
   readonly comments: number;
   readonly dependencies: readonly Dependency[];
@@ -152,20 +187,23 @@ export function findings(s: Seen): Finding[] {
   const { size } = s;
   const changed = (...classes: readonly string[]): string[] => s.text.filter((f) => classes.includes(f.cls)).map((f) => f.path);
 
-  add("stubs", pick([...code.added, ...test.added], STUB).map(place), undefined, true);
+  add("stubs", [...code.added, ...test.added].filter(isStub).map(place), undefined, true);
+  add("unreadable-source", s.unreadable, undefined, true);
   const lost = (id: string, from: { added: Line[]; removed: Line[] }, re: RegExp): void => {
     const gone = pick(from.removed, re);
     add(id, gone.map(place), gone.length - pick(from.added, re).length, true);
   };
-  lost("tests-removed", test, CASE);
+  // A test or a check that was turned into a comment is gone, and a word in a comment is neither.
+  lost("tests-removed", s.live.test, CASE);
   add("tests-skipped", pick(test.added, SKIP).map(place), undefined, true);
-  for (const [name, re] of Object.entries(GUARDS)) lost(`guards-removed:${name}`, code, re);
+  for (const [name, re] of Object.entries(GUARDS)) lost(`guards-removed:${name}`, s.live.code, re);
 
   const g = golf(s.text.filter((f) => f.cls === "code"), code.added);
   out.push(...g.found);
 
-  const guards = code.added.filter((l) => GUARDS.errors.test(l.text) || GUARDS.checks.test(l.text)).length;
-  if (g.oldUnits >= 2000 && size.code.added >= 500 && guards / size.code.added < (0.5 * g.oldGuards) / g.oldUnits) add("low-guard-density", [], guards + 1);
+  const guards = code.added.filter((l) => !l.comment && (GUARDS.errors.test(l.text) || GUARDS.checks.test(l.text))).length;
+  const written = size.code.added - s.comments; // as in `golf`, the old units are those of code, not of comments
+  if (g.oldUnits >= 2000 && written >= 500 && guards / written < (0.5 * g.oldGuards) / g.oldUnits) add("low-guard-density", [], guards + 1);
   add("imports-test-code", code.added.filter((l) => importsTest(l.text)).map(place));
   if (size.test.added > 3 * size.code.added && size.test.added > 2000) add("tests-heavy", [], size.test.added);
   add("code-in-data", [...s.disguised]);

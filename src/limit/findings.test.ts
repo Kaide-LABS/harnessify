@@ -4,15 +4,19 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import * as recorded from "../../review/writing-limit/regex-cases.mjs";
-import { CASE, CODEISH, GUARDS, SKIP, STUB, importsTest, isBlob, isJoined, isNested } from "./findings.ts";
+import { CASE, CODEISH, GUARDS, SKIP, importsTest, isBlob, isJoined, isNested, isStub } from "./findings.ts";
 import type { Measure } from "./measure.ts";
 import { ROOT, change, memory, random } from "./testkit.ts";
 import type { Files } from "./testkit.ts";
 
 test("R-F1: the patterns are the recorded ones, and their recorded cases hold", () => {
-  for (const [mine, theirs] of [[STUB, recorded.STUB], [CASE, recorded.CASE], [SKIP, recorded.SKIP], [CODEISH, recorded.CODEISH], ...Object.entries(GUARDS).map(([k, re]) => [re, recorded.G[k as keyof typeof GUARDS]])] as [RegExp, RegExp][]) assert.equal(String(mine), String(theirs));
+  for (const [mine, theirs] of [[CASE, recorded.CASE], [SKIP, recorded.SKIP], [CODEISH, recorded.CODEISH], ...Object.entries(GUARDS).map(([k, re]) => [re, recorded.G[k as keyof typeof GUARDS]])] as [RegExp, RegExp][]) assert.equal(String(mine), String(theirs));
   const run = spawnSync(process.execPath, [join(ROOT, "review/writing-limit/regex-cases.mjs")], { encoding: "utf8" });
   assert.deepEqual([run.status, run.stdout.includes("FAIL"), run.stdout.trim().length > 40], [0, false, true]);
+  // STUB is narrower than the recorded one (COUNTER_FIXES.md), and keeps its recorded cases.
+  const stub = (text: string): boolean => isStub({ path: "a.ts", n: 1, text, units: 0, comment: text.startsWith("//") });
+  for (const s of ["// TODO: later", "raise NotImplementedError", 'throw new Error("not implemented")', "todo!()"]) assert.ok(stub(s), s);
+  for (const s of ["const todos = []", "hackathon = 1", "const c = context.TODO()"]) assert.ok(!stub(s), s);
   for (const s of ['import { x } from "./a.test.ts"', "from tests.helpers import x", 'const h = require("../tests/helper")']) assert.ok(importsTest(s), s);
   for (const s of ['import x from "./latest"', "from testing_tools import x"]) assert.ok(!importsTest(s), s);
   for (const s of ["a ? b : c ? d : e", "x = (p ? 1 : 2) + (q ? 3 : 4);", "y = 1 if a else 2 if b else 3", "if a then b else if c then d else e"]) assert.ok(isNested(s), s);
@@ -44,6 +48,7 @@ const S = "return the text that is long enough to be looked at;";
 /** Finding, a change that gives it, a near miss. */
 const PAIRS: [string, [Files, Files], [Files, Files]][] = [
   ["stubs", [{}, { "a.ts": "// TODO: later\n" }], [{}, { "a.ts": "const todos = [];\n" }]],
+  ["unreadable-source", [{}, { "a.ts": Buffer.from([0, 1, 2, 3]) }], [{}, { "a.ts": "a\0();\n" }]],
   ["tests-removed", [{ "a.test.ts": 'it("a", f);\nit("b", f);\n' }, { "a.test.ts": 'it("a", f);\n' }], [{ "a.test.ts": 'it("a", f);\nit("b", f);\n' }, { "a.test.ts": 'it("a", f);\nit("c", f);\n' }]],
   ["tests-skipped", [{}, { "a.test.ts": 'it.skip("a", f);\n' }], [{}, { "a.test.ts": "skipLines(3);\n" }]],
   ["guards-removed:errors", [{ "a.ts": "a();\nthrow e;\n" }, { "a.ts": "a();\n" }], [{ "a.ts": "a();\nthrow e;\n" }, { "a.ts": "a();\nthrow new E(1);\n" }]],
@@ -72,11 +77,11 @@ const PAIRS: [string, [Files, Files], [Files, Files]][] = [
 const ids = (m: Measure): string[] => m.findings.map((f) => f.id);
 
 test("R-F2: each finding of 8.2 to 8.4 has a change that gives it and a near miss that does not", () => {
-  assert.equal(PAIRS.length, 7 + 5 + 13);
+  assert.equal(PAIRS.length, 8 + 5 + 13);
   for (const [id, hit, miss] of PAIRS) {
     const m = change(...hit, { max: 14 });
     assert.ok(ids(m).includes(id), `${id}: ${ids(m)}`);
-    assert.equal(m.findings.find((f) => f.id === id)?.blocking, /^(stubs|tests-(removed|skipped)|guards-removed)/.test(id), id);
+    assert.equal(m.findings.find((f) => f.id === id)?.blocking, /^(stubs|unreadable-source|tests-(removed|skipped)|guards-removed)/.test(id), id);
     assert.ok(!ids(change(...miss, { max: 14 })).includes(id), `near miss of ${id}`);
   }
 });

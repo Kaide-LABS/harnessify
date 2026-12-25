@@ -115,10 +115,10 @@ test("R-C2: unknown files, code under docs/, and files put where they look gener
 });
 
 test("R-C3: a file with a zero byte near its start, or over 5,000,000 bytes, is binary and has no units", () => {
-  const m = change({}, { "a.ts": "let a\0 = 1;\n", "b.ts": "let b = 1;\n".repeat(460_000) });
+  const m = change({}, { "a.dat": "let a\0 = 1;\n", "b.ts": "let b = 1;\n".repeat(460_000) });
   assert.equal(m.counted, 0);
   assert.deepEqual(m.size.binary, { files: 2, bytes: 12 + 11 * 460_000 });
-  assert.deepEqual(m.notes, ["source-not-counted:a.ts", "source-not-counted:b.ts"]);
+  assert.deepEqual(m.notes, ["source-not-counted:b.ts"]);
   assert.equal(change({}, { "a.ts": `${"let b = 1;\n".repeat(800)}\0` }).counted, 4001);
 });
 

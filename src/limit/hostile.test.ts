@@ -148,7 +148,7 @@ test("empty repositories, first commits, merge commits, submodules and nested re
   put(dir, { "nested/n.ts": code });
   const m = size(dir);
   assert.deepEqual(m.notes, ["nested-repository:nested/", "submodule:sub"]);
-  assert.deepEqual(added(m), { ".gitmodules": m.counted });
+  assert.deepEqual([Object.keys(added(m)), m.size.config.added > 0, m.counted], [[".gitmodules"], true, 0]);
   // A bare repository has no working tree, but two revisions can be compared.
   const bare = join(tmp(), "bare.git");
   git(dir, "clone", "-q", "--bare", dir, bare);
@@ -174,8 +174,8 @@ test("odd encodings and odd names", () => {
   commit(dir, { ...names, "ünï/日本.ts": code, "latin.ts": Buffer.from("let \xe9 = 1;\n", "latin1"), "bom.ts": `\ufeff${code}`, "cr.ts": "let a = 1;\rlet b = 2;\r", "utf16.ts": Buffer.from(code, "utf16le"), "surrogate.ts": Buffer.from([0xed, 0xa0, 0x80, 0x0a]) });
   const m = size(dir, "HEAD~1", "HEAD");
   for (const n of [...Object.keys(names), "ünï/日本.ts", "latin.ts", "cr.ts", "surrogate.ts"]) assert.ok(n in added(m), n);
-  assert.equal(m.size.code.added, 5 * (Object.keys(names).length + 1) + 5 + 5 + 10 + 3);
-  assert.deepEqual(m.notes, ["source-not-counted:utf16.ts"]);
+  assert.equal(m.size.code.added, 5 * (Object.keys(names).length + 1) + 5 + 5 + 10 + 3 + 5);
+  assert.deepEqual(m.notes, ["zero-bytes:utf16.ts"]);
   if (process.platform === "linux") {
     writeFileSync(Buffer.concat([Buffer.from(`${dir}/`), Buffer.from([0x66, 0xff, 0x2e, 0x74, 0x73])]), "f(1);\n");
     assert.deepEqual(added(size(dir)), { "f\ufffd.ts": 5 });

@@ -4,13 +4,13 @@ export const CLASSES = ["code", "test", "docs", "config", "data", "generated", "
 export type Class = (typeof CLASSES)[number];
 
 const VENDORED = /(^|\/)(node_modules|vendor|third_party)\//;
-const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Gemfile\.lock|composer\.lock)$/;
+const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Gemfile\.lock|composer\.lock|go\.work\.sum)$/;
 const GENERATED = /\.min\.(js|css)$|\.map$|\.snap$|\.pb\.go$|_pb2(_grpc)?\.py$|\.generated\.[A-Za-z0-9]+$|(^|\/)(generated|__generated__|__snapshots__)\//;
 const BY_NAME: readonly (readonly [Class, RegExp])[] = [
   ["docs", /\.(md|mdx|rst|txt|adoc)$|(^|\/)(LICENSE|NOTICE|COPYING|CHANGELOG|AUTHORS)[^\/]*$/i],
   ["test", /(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[A-Za-z0-9]+$|(^|\/)test_[^\/]+\.py$|_test\.(py|go|rb)$|(^|\/)conftest\.py$|Tests?\.(java|kt|cs)$/],
   ["data", /\.(csv|tsv|jsonl|ndjson|svg|ipynb|xml)$|(^|\/)(fixtures?|testdata)\//],
-  ["config", /\.(json|ya?ml|toml|ini|cfg|conf|properties|plist|env)$|(^|\/)(Dockerfile|Makefile|\.[^\/]+rc|\.gitignore|\.gitattributes|\.editorconfig)$/],
+  ["config", /\.(json|ya?ml|toml|ini|cfg|conf|properties|plist|env)$|(^|\/)(Dockerfile|Makefile|\.[^\/]+rc|\.gitignore|\.gitattributes|\.editorconfig)$|(^|\/)(go\.mod|go\.work|\.gitmodules|Pipfile|requirements[^\/]*\.in)$/],
 ];
 
 export interface PathFacts {
@@ -40,6 +40,21 @@ export function classOf(path: string, facts: PathFacts = {}): Class {
 /** Larger files are binary, whatever they hold. */
 export const MAX_TEXT_BYTES = 5_000_000;
 export const isBinary = (bytes: Uint8Array): boolean => bytes.length > MAX_TEXT_BYTES || bytes.subarray(0, 8000).includes(0);
+
+/** Bytes text does not hold: control characters other than tab, line ends, form feed and escape, and what is no UTF-8. */
+const ODD = /[\x01-\x08\x0e-\x1a\x1c-\x1f\x7f\ufffd]/g;
+/** At most one such character in twenty. */
+const readsAsText = (s: string): boolean => s.length > 0 && (s.match(ODD)?.length ?? 0) * 20 <= s.length;
+/** What a binary file says with its zero bytes left out, if that is text: a source file with a zero byte put in it, or saved as UTF-16. Else null. */
+export function textBehindZeros(bytes: Uint8Array): string | null {
+  if (bytes.length > MAX_TEXT_BYTES) return null;
+  const marked = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff); // UTF-16
+  const read = (part: Uint8Array): string => Buffer.from(part.filter((b) => b !== 0)).toString("utf8");
+  const body = bytes.subarray(marked ? 2 : 0);
+  if (!readsAsText(read(body.subarray(0, 8000)))) return null; // most binary files end here, unread
+  const text = read(body);
+  return readsAsText(text) ? text : null;
+}
 
 interface Family { readonly files: RegExp; readonly line?: string; readonly blocks: readonly (readonly [string, string])[] }
 const C_LIKE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|java|kt|kts|swift|c|h|cc|cpp|hpp|cs|go|rs|scala|php|css|scss|less|dart|zig|proto)$/;
@@ -76,9 +91,36 @@ function leftOpen(line: string): string | null {
   return open;
 }
 
+const familyOf = (path: string): Family | undefined => FAMILIES.find((f) => f.files.test(path));
+
+// A string, or the start of a comment. A quote left open takes the rest of the line, so each pattern reads a line once.
+const QUOTES = String.raw`"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\x60(?:\\.|[^\x60\\])*\x60?`;
+const scan = (markers: string, quotes = QUOTES): RegExp => new RegExp(`${quotes}|(${markers})`, "g");
+const C_TOKEN = scan(String.raw`\/\/|\/\*`);
+/** In Rust `'a` is a lifetime, and in a page an apostrophe is a letter: there only a closed pair is a string. */
+const RUST_TOKEN = scan(String.raw`\/\/|\/\*`, String.raw`"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])'`);
+const PAGE_TOKEN = scan(String.raw`<!--|\/\/|\/\*`, String.raw`"[^"]*"|'[^']*'`);
+const HASH_TOKEN = scan("#");
+const DASH_TOKEN = scan("--");
+const ANY_TOKEN = scan(String.raw`<!--|\/\/|\/\*|#|--|;`);
+
+/** Where the strings and the comment of a line of code are. For a file of no known family any usual comment sign will do. */
+export function lineParts(path: string, line: string): { strings: readonly (readonly [number, number])[]; comment: string } {
+  const family = familyOf(path);
+  const token =
+    family === undefined ? ANY_TOKEN : path.endsWith(".rs") ? RUST_TOKEN : family.files === C_LIKE ? C_TOKEN : family.line === "#" ? HASH_TOKEN : family.line === "--" ? DASH_TOKEN : PAGE_TOKEN;
+  const strings: (readonly [number, number])[] = [];
+  token.lastIndex = 0;
+  for (let t = token.exec(line); t !== null; t = token.exec(line)) {
+    if (t[1] !== undefined) return { strings, comment: line.slice(t.index) };
+    strings.push([t.index, token.lastIndex]);
+  }
+  return { strings, comment: "" };
+}
+
 /** For each line of a file: is the whole line comment? Code on the same line, before or after, makes it code. */
 export function commentLines(path: string, lines: readonly string[]): boolean[] {
-  const family = FAMILIES.find((f) => f.files.test(path));
+  const family = familyOf(path);
   if (family === undefined) return lines.map(() => false);
   const python = family.files === PYTHON;
   let close: string | null = null;
