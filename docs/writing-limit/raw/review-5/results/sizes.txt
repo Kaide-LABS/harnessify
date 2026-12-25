@@ -1,0 +1,8 @@
+commits 62 without product code 22 middle 245
+above 300: 27 (44 %)
+above 683: 25 (40 %)
+above 1000: 24 (39 %)
+above 1500: 21 (34 %)
+above 2000: 20 (32 %)
+above 3000: 17 (27 %)
+above 6000: 12 (19 %)

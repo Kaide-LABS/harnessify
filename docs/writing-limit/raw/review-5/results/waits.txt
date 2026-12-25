@@ -1,0 +1,68 @@
+### off in a running session, what the hooks say (3.7 s)
+{
+ "waits": [
+  "UserPromptSubmit: 0.5 s, success, exit 0",
+  "PreToolUse: 0.0 s, error, exit 1, Failed to run: Plugin directory does not exist: /tmp/hfy-r5-wNaJWH/.claude/skills/hfy-limit (hfy-limit@skills-dir — run /plugin to reinstall)",
+  "Stop: 0.0 s, error, exit 1, Failed to run: Plugin directory does not exist: /tmp/hfy-r5-wNaJWH/.claude/skills/hfy-limit (hfy-limit@skills-dir — run /plugin to reinstall)"
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin gave no usable answer, so it didn't check this action."
+ ]
+}
+
+### git hangs (12.5 s)
+{
+ "waits": [
+  "UserPromptSubmit: 5.3 s, success, exit 0",
+  "PreToolUse: 0.5 s, success, exit 0",
+  "PreToolUse: 0.3 s, success, exit 0",
+  "PreToolUse: 0.3 s, success, exit 0",
+  "Stop: 0.4 s, success, exit 0"
+ ],
+ "notices": [
+  "UserPromptSubmit says: hfy-limit: the size count did not run (git rev-parse did not finish within 5 seconds and was stopped (is there a pipe where git expects a file?)). Nothing is held up, and nothing is limited any more in this session. Details in /tmp/hfy-r"
+ ]
+}
+
+### git takes 1 second a call (35.5 s)
+{
+ "waits": [
+  "UserPromptSubmit: 6.4 s, success, exit 0",
+  "PreToolUse: 1.4 s, success, exit 0",
+  "PreToolUse: 6.3 s, success, exit 0",
+  "PreToolUse: 6.3 s, success, exit 0",
+  "Stop: 9.2 s, success, exit 0"
+ ],
+ "notices": [
+  "Stop says: hfy-limit: 1,400 units of code (budget 1,125, refused above 1,500, estimate 1,500): within the line. Refusals 1. No plan was given; 1,500 was assumed. Findings: none."
+ ]
+}
+
+### our program hangs (75.0 s)
+{
+ "waits": [
+  "UserPromptSubmit: 30.0 s, cancelled, exit 1",
+  "PreToolUse: 10.0 s, cancelled, exit 1",
+  "Stop: 30.0 s, cancelled, exit 1"
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin didn't answer in time, so it didn't check this action."
+ ]
+}
+
+### git takes 2.5 seconds a call (79.4 s)
+{
+ "waits": [
+  "UserPromptSubmit: 15.7 s, success, exit 0",
+  "PreToolUse: 2.7 s, success, exit 0",
+  "PreToolUse: 10.0 s, cancelled, exit 1",
+  "PreToolUse: 10.0 s, cancelled, exit 1",
+  "Stop: 12.7 s, success, exit 0",
+  "Stop: 22.7 s, success, exit 0"
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin didn't answer in time, so it didn't check this action.",
+  "Stop says: hfy-limit: 3,400 units of code (budget 1,125, refused above 1,500, estimate 1,500): over its own estimate by 1,900. Refusals 0. Sent back once. No plan was given; 1,500 was assumed. Findings: over-line."
+ ]
+}
+

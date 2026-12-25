@@ -1,0 +1,32 @@
+### what a sub-agent is told (3.5 s)
+{
+ "firstText": false,
+ "refused": "Write refused, this once; nothing was written. It takes this task above 1,500 units of non-test code, and there is no size plan. Run `hfy-limit plan --units N --kind K`, N being your estimate for the whole task, then write a"
+}
+
+### interrupted, then a quite different job (5.6 s)
+{
+ "refused": "Write refused; nothing was written. It would add 1,000 units to 1,500. Budget 1,125; refused above 2,00",
+ "notices": [
+  "Stop says: hfy-limit: 1,500 units of code (budget 1,125, refused above 2,000, estimate 2,000): within the line. Refusals 1. Findings: none."
+ ]
+}
+
+### records: who can read them, and what is left of an uncommitted secret (2.6 s)
+{
+ "open": [
+  2,
+  [
+   "700",
+   "600"
+  ],
+  1
+ ],
+ "closed": 0
+}
+
+### 300 lines stated as 300 units (6.6 s)
+[
+ "Stop says: hfy-limit: 3,000 units of code (budget 300, refused above 450, estimate 300): over its own estimate by 2,700, 3,000 units after the last refusal. Refusals 3. Sent back once. Findings: over-line."
+]
+

@@ -1,0 +1,45 @@
+### off where a folder of the same name is somebody else's (0.4 s)
+{
+ "out": "The writing limit is off for /tmp/hfy-r5-jymten. Nothing of it is left in Claude Code.\n",
+ "stillThere": false
+}
+
+### skills is a link into a folder with dotfiles (0.6 s)
+{
+ "a": 0,
+ "b": 0,
+ "during": "?? skills/",
+ "after": "",
+ "link": true
+}
+
+### folder switched on through a link, session started through it (1.6 s)
+{
+ "on": "The writing limit is on for /tmp/hfy-r5-Z7Wvti. It works in every session of Claude Code that starts there from now on. To switch it off: the same command with \"off\".\n",
+ "first": true,
+ "off": "The writing limit is off for /tmp/hfy-r5-Z7Wvti. Nothing of it is left in Claude Code.\n"
+}
+
+### a deny rule of the person stands (1.6 s)
+{
+ "planned": false,
+ "tail": "least code that does the job well.\n\nToday's date is 2026-12-25.\n\nPermission to use Bash with command hfy-limit plan --units 3000 --kind feature has been denied."
+}
+
+### 120,000 random lines the rule lets through, run in bash with a harmless hfy-limit (24.7 s)
+{
+ "passed": 25581,
+ "ran": 23111,
+ "bash": {
+  "status": 0,
+  "out": 0,
+  "made": []
+ }
+}
+
+### on for two folders at once (32.9 s)
+0 of 15: both said "on", only one folder is on; errors 0
+
+### off for one folder while on for another (33.4 s)
+0 of 15 end wrong
+

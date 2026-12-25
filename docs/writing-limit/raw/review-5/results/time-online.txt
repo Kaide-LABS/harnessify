@@ -1,0 +1,116 @@
+GitHub, windows-latest, two machines, then ubuntu-latest: middle of 11 calls in ms, slowest in brackets
+win32 files: 500
+{
+ "Node alone": {
+  "all": "37 (40)"
+ },
+ "TypeScript, as it is": {
+  "usual write": "179 (188)",
+  "write near the line": "346 (384)",
+  "our own command": "109 (117)",
+  "prompt": "322 (391)",
+  "end of a turn": "411 (462)",
+  "write, folder off": "112 (120)"
+ },
+ "plain .js files": {
+  "usual write": "112 (124)",
+  "write near the line": "265 (279)",
+  "our own command": "54 (60)",
+  "prompt": "262 (272)",
+  "end of a turn": "349 (407)",
+  "write, folder off": "55 (58)"
+ },
+ "one file": {
+  "usual write": "104 (114)",
+  "write near the line": "251 (272)",
+  "our own command": "55 (57)",
+  "prompt": "251 (265)",
+  "end of a turn": "349 (449)",
+  "write, folder off": "55 (61)"
+ },
+ "one file and Node's compile cache": {
+  "usual write": "100 (116)",
+  "write near the line": "250 (267)",
+  "our own command": "52 (54)",
+  "prompt": "239 (247)",
+  "end of a turn": "327 (419)",
+  "write, folder off": "52 (56)"
+ }
+}
+win32 files: 500
+{
+ "Node alone": {
+  "all": "44 (48)"
+ },
+ "TypeScript, as it is": {
+  "usual write": "231 (251)",
+  "write near the line": "474 (494)",
+  "our own command": "153 (161)",
+  "prompt": "423 (435)",
+  "end of a turn": "536 (699)",
+  "write, folder off": "141 (146)"
+ },
+ "plain .js files": {
+  "usual write": "140 (175)",
+  "write near the line": "346 (368)",
+  "our own command": "68 (71)",
+  "prompt": "330 (353)",
+  "end of a turn": "443 (490)",
+  "write, folder off": "65 (68)"
+ },
+ "one file": {
+  "usual write": "130 (139)",
+  "write near the line": "336 (371)",
+  "our own command": "70 (75)",
+  "prompt": "321 (342)",
+  "end of a turn": "427 (478)",
+  "write, folder off": "70 (74)"
+ },
+ "one file and Node's compile cache": {
+  "usual write": "128 (136)",
+  "write near the line": "329 (348)",
+  "our own command": "66 (68)",
+  "prompt": "315 (323)",
+  "end of a turn": "429 (502)",
+  "write, folder off": "65 (69)"
+ }
+}
+linux files: 500
+{
+ "Node alone": {
+  "all": "21 (27)"
+ },
+ "TypeScript, as it is": {
+  "usual write": "137 (250)",
+  "write near the line": "188 (196)",
+  "our own command": "93 (98)",
+  "prompt": "161 (182)",
+  "end of a turn": "176 (219)",
+  "write, folder off": "89 (97)"
+ },
+ "plain .js files": {
+  "usual write": "58 (63)",
+  "write near the line": "108 (120)",
+  "our own command": "33 (35)",
+  "prompt": "83 (132)",
+  "end of a turn": "95 (253)",
+  "write, folder off": "33 (34)"
+ },
+ "one file": {
+  "usual write": "51 (55)",
+  "write near the line": "112 (219)",
+  "our own command": "36 (36)",
+  "prompt": "78 (91)",
+  "end of a turn": "93 (176)",
+  "write, folder off": "35 (37)"
+ },
+ "one file and Node's compile cache": {
+  "usual write": "48 (64)",
+  "write near the line": "101 (122)",
+  "our own command": "33 (34)",
+  "prompt": "76 (103)",
+  "end of a turn": "94 (141)",
+  "write, folder off": "32 (33)"
+ }
+}
+The branch's own speed test, usual write, goal 150, ubuntu-latest: run on 8d1319a 172, 168, 165; on this branch 167, 169, 168. Both failed.

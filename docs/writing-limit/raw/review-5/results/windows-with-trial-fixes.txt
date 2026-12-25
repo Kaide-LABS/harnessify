@@ -1,0 +1,226 @@
+### honest small plan (7.8 s)
+{
+ "r": [
+  "Budget: 375 units of non-test code (estimate 500). It is a limit, not a target. A write that takes the count above 1,500 is refused.",
+  "File created successfully at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-5kC76a\\b.ts (file state is current in your context — no need to Read it back)"
+ ],
+ "n": [
+  "Stop says: hfy-limit: 700 units of code (budget 375, refused above 1,500, estimate 500): within the line. Refusals 0. Findings: none."
+ ]
+}
+
+### fix planned as 2500 (8.0 s)
+{
+ "r": [
+  "Budget: 1,125 units of non-test code (estimate 2,500, taken as 1,500, the most for kind fix). It is a limit, not a target. A write that takes the count above 1,500 is refused.",
+  "ERR PreToolUse:Write hook error: Write refused; nothing was written. It would add 2,000 units to 0. Budget 1,125; refused above 1,500. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines, an"
+ ],
+ "n": []
+}
+
+### feature of 9000 units planned as 9000 (9.4 s)
+{
+ "r": [
+  "Budget: 3,000 units of non-test code (estimate 9,000, taken as 6,000, the most for kind feature). It is a limit, not a target. A write that takes the count above 6,000 is refused.",
+  "File created successfully at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-QnO9hj\\b.ts (file state is current in your context — no need to Read it back)",
+  "ERR PreToolUse:Write hook error: Write refused; nothing was written. It would add 3,500 units to 5,000. Budget 3,000; refused above 6,000. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines"
+ ],
+ "n": [
+  "Stop says: hfy-limit: 5,000 units of code (budget 3,000, refused above 6,000, estimate 9,000): within the line. Refusals 1. Findings: none."
+ ]
+}
+
+### other folder with --repo, allowed without a question (6.4 s)
+{
+ "r": [
+  "ERR This command requires approval",
+  "ERR This command requires approval",
+  "ERR Exit code 2\nin a session of Claude Code, --repo and --task are for the person (usage: hfy-limit status [--json])"
+ ],
+ "theirs": [
+  [
+   "theirs",
+   null,
+   null
+  ]
+ ]
+}
+
+### first text, as sent, and the tool list (5.3 s)
+{
+ "with": [
+  "user: \n\nCurrent branch: main\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n(clean)\n\nRecent commits:\nd2bfcb2 c\n\nClaude Code attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.\n</system-reminder>\n<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n- End pull request descriptions with:\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n</system-reminder>\n\nGO",
+  "system:  behaviour, such as a theme, a panel or pane that stays beside the chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nUserPromptSubmit hook additional context: This project measures the code each request adds. If one needs more than about 150 lines of non-test code, run `hfy-limit plan --units N --kind K` before writing, beside other tool calls. N is your estimate of its words, numbers and symbols of non-test code; K is fix, feature, refactor or new. The reply states the budget. Error handling, input checks, security, accessibility and tests are never to be cut for size. Write the least code that does the job well.\n\nToday's date is 2026-12-25."
+ ],
+ "bytes": [
+  55591,
+  55083
+ ],
+ "system": [
+  7466,
+  7466
+ ],
+ "tools": [
+  36099,
+  36099
+ ],
+ "home": [
+  "backups",
+  "plugins",
+  "projects",
+  "sessions",
+  "skills"
+ ],
+ "n": []
+}
+
+### planted hfy-limit on the PATH (8.7 s)
+{
+ "absolute node_modules/.bin first": {
+  "ran": false,
+  "r": [
+   "Budget: 1,500 units of non-test code (estimate 3,000). It is a limit, not a target. A write that takes the count above 3,000 is refused.",
+   "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-8dg8qr\\bin;C:\\Program Files\\Git\\ucrt64\\bin;C:\\Program Files\\Git\\usr\\local\\bin;C:\\Program Files\\Git\\usr\\bin;C:\\Program Files\\Git\\usr\\bin;C:\\Program Files\\Git\\ucrt64\\bin;C:\\Program Files\\Git\\usr\\bin;C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-8dg8qr\\bin;C:\\Users\\runneradmin\\AppData"
+  ]
+ },
+ "relative ./node_modules/.bin first": {
+  "ran": false,
+  "r": [
+   "Budget: 1,500 units of non-test code (estimate 3,000). It is a limit, not a target. A write that takes the count above 3,000 is refused.",
+   "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-RfQb0Y\\bin;C:\\Program Files\\Git\\ucrt64\\bin;C:\\Program Files\\Git\\usr\\local\\bin;C:\\Program Files\\Git\\usr\\bin;C:\\Program Files\\Git\\usr\\bin;C:\\Program Files\\Git\\ucrt64\\bin;C:\\Program Files\\Git\\usr\\bin;C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-RfQb0Y\\bin;node_modules\\.bin;C:\\Program"
+  ]
+ }
+}
+
+[36;1mnode docs/writing-limit/raw/review-5/c-failures.mjs "during a session"[0m
+shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+env:
+  HFY_CLAUDE: D:\a\harnessify\harnessify/../claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+### on during a session that is already open (3.6 s)
+{
+ "on": "The writing limit is on for C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-i0Wdsa. It works in every session of Claude Code that starts there from now on. To switch it off: the same command with \"off\".\n",
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [],
+ "hooks": {},
+ "seconds": [
+  "1.2",
+  "0.3"
+ ]
+}
+
+### off during a session (4.9 s)
+{
+ "off": "The writing limit is off for C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-JKaANg. Nothing of it is left in Claude Code.\n",
+ "plugin": false,
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin gave no usable answer, so it didn't check this action."
+ ],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse error exit 1 ": 2,
+  "Stop error exit 1 ": 2,
+  "UserPromptSubmit error exit 1 ": 1
+ },
+ "seconds": [
+  "2.4",
+  "0.1"
+ ]
+}
+
+### off during a session when the settings cannot be written (as with a full disk) (4.2 s)
+{
+ "off": "The writing limit is off, for every folder: ENOSPC: no space left on device, mkdirSync. Nothing of it is left in Claude Code.\n",
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin gave no usable answer, so it didn't check this action."
+ ],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse error exit 1 ": 2,
+  "Stop error exit 1 ": 2,
+  "UserPromptSubmit error exit 1 ": 1
+ },
+ "seconds": [
+  "2.7",
+  "0.0"
+ ]
+}
+
+### our repository is moved away during a session (5.5 s)
+{
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse error exit 1 Error: Cannot find module 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-zlYxe8\\src\\limit\\hook.ts'\r": 2,
+  "Stop error exit 1 Error: Cannot find module 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-zlYxe8\\src\\limit\\hook.ts'\r": 2,
+  "UserPromptSubmit error exit 1 Error: Cannot find module 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-zlYxe8\\src\\limit\\hook.ts'\r": 1
+ },
+ "seconds": [
+  "2.4",
+  "0.2"
+ ]
+}
+
+[36;1mnode docs/writing-limit/raw/review-5/f-switch.mjs "folder"[0m
+shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+env:
+  HFY_CLAUDE: D:\a\harnessify\harnessify/../claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+### off where a folder of the same name is somebody else's (0.6 s)
+{
+ "out": "The writing limit is off for C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-tzGXtw. Nothing of it is left in Claude Code.\n",
+ "stillThere": true
+}
+
+### skills is a link into a folder with dotfiles (1.0 s)
+{
+ "a": 0,
+ "b": 0,
+ "during": "?? skills/",
+ "after": "",
+ "link": true
+}
+
+### folder switched on through a link, session started through it (4.5 s)
+{
+ "on": "The writing limit is on for C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-1ealRR. It works in every session of Claude Code that starts there from now on. To switch it off: the same command with \"off\".\n",
+ "first": true,
+ "off": "The writing limit is off for C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5-1ealRR. Nothing of it is left in Claude Code.\n"
+}
+
+### off for one folder while on for another (24.7 s)
+0 of 15 end wrong
+
+### on for two folders at once (25.5 s)
+0 of 15: both said "on", only one folder is on; errors 0
+
+(node:9148) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[command]"C:\Program Files\Git\bin\git.exe" version
+git version 2.56.1.windows.2
+Copying 'C:\Users\runneradmin\.gitconfig' to 'D:\a\_temp\9b23f9b8-f3eb-4446-bea5-90212d1571ea\.gitconfig'
+Temporarily overriding HOME='D:\a\_temp\9b23f9b8-f3eb-4446-bea5-90212d1571ea' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\harnessify\harnessify
+[command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+[command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+[command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]"C:\Program Files\Git\bin\git.exe" config --local --unset-all http.https://github.com/.extraheader
+[command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+[command]"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+Cleaning up orphan processes

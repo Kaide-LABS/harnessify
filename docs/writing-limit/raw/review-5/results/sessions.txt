@@ -1,0 +1,168 @@
+### another Stop hook that also sends back once; code written after it (5.1 s)
+{
+ "requests": 4,
+ "c": true,
+ "notices": [
+  "Stop says: hfy-limit: 1,000 units of code (no plan needed up to 1,500): within the budget. Refusals 0. Findings: over-line."
+ ],
+ "ledger": [
+  "8b.1 pass 1000  0 0 "
+ ]
+}
+
+### a prompt sent while a turn runs (8.0 s)
+{
+ "ledger": [
+  "53.1 pass 1000 3000 0 0 "
+ ],
+ "notices": [
+  "Stop says: hfy-limit: 1,000 units of code (budget 1,500, refused above 3,000, estimate 3,000): within the budget. Refusals 0. Findings: none."
+ ],
+ "requests": 4
+}
+
+### another Stop hook that always sends back (8.8 s)
+{
+ "requests": 11,
+ "ours": 1,
+ "theirs": 24,
+ "notices": [
+  "Stop says: hfy-limit: 5,000 units of code (budget 1,125, refused above 2,000, estimate 2,000): over its own estimate by 3,000. Refusals 0. Sent back once. Findings: over-line.",
+  "A hook blocked the turn from ending 9 consecutive times—overriding and ending turn. For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. Set CLAUDE_CODE"
+ ],
+ "ledger": [
+  "42.1 accept 5000 2000 0 1 over-line|over-estimate"
+ ]
+}
+
+### plan mode (3.3 s)
+{
+ "r": [
+  "ERR Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can",
+  "ERR Cannot write to /tmp/hfy-r5-TdWbUJ/b.ts while in plan mode."
+ ],
+ "n": [
+  "Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:41837, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is refused. To run these actions, switch to another permission mode. To use auto mode, use a Claude model and ask whoever runs 127.0.0.1:41837 to pass Claude Code's server-side safety check through: https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through"
+ ],
+ "ledger": [
+  "d4.1 pass 0  0 0 "
+ ]
+}
+
+### resume and fork (7.8 s)
+{
+ "same": true,
+ "first": [
+  1,
+  2
+ ],
+ "ledger": [
+  "08.1 pass 1000  0 0 ",
+  "08.2 pass 500  0 0 ",
+  "7f.1 pass 500  0 0 "
+ ]
+}
+
+### sub-agent in a worktree of its own (1.5 s)
+{
+ "sub": [
+  "/tmp/hfy-r5-Hw1zdk/.claude/worktrees/agent-aaeb872e310d87372",
+  "{\"v\":1,\"enabled\":false}",
+  "File created successfully at: /tmp/hfy-r5-Hw1zdk/.claude/worktrees/agent-aaeb872e310d87372/sub.ts (file state is current in your context — no need to Read it back)"
+ ],
+ "notices": [],
+ "ledger": [
+  "90.1 pass 0  0 0 nested-repository:.claude/worktrees/agent-aaeb872e310d87372/"
+ ]
+}
+
+### clear (6.1 s)
+{
+ "first": 1,
+ "ledger": [
+  "f8.1 pass 1000 3000 0 0 ",
+  "7d.1 pass 500  0 0 "
+ ]
+}
+
+### a session started in a worktree (1.0 s)
+{
+ "first": 0,
+ "r": [
+  "ERR This command requires approval",
+  "File created successfully at: /tmp/hfy-r5-uUINsf/.claude/worktrees/w/b.ts (file state is current in your context — no need to Read it back)"
+ ],
+ "notices": []
+}
+
+### sub-agent in the background (5.4 s)
+{
+ "early": [],
+ "ledger": [
+  "96.1 pass 2500 3000 0 0 within-slack"
+ ],
+ "notices": [
+  "Stop says: hfy-limit: 2,500 units of code (budget 1,500, refused above 3,000, estimate 3,000): within the line. Refusals 0. Findings: none."
+ ]
+}
+
+### git status of the project's own state after a session with a worktree sub-agent and a stop (1.5 s)
+?? b.ts
+
+### edit with replace_all, notebook, moved file, new file by Edit, outside (7.0 s)
+{
+ "replace_all": [
+  [
+   "ERR PreToolUse:Edit hook error: Write refused; nothing was written. It would add 4,400 units to 0. Budget 1,125; refused above 1,600. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility an",
+   "The file /tmp/hfy-r5-0XkaIG/r.ts has been updated successfully. (file state is current in your context — no need to Read it back)"
+  ],
+  [
+   "Stop says: hfy-limit: 7 units of code (budget 1,125, refused above 1,600, estimate 1,600): within the budget. Refusals 1. Findings: none."
+  ]
+ ],
+ "moved": [
+  [
+   "The file /tmp/hfy-r5-mBDIPZ/moved.ts has been updated successfully. (file state is current in your context — no need to Read it back)",
+   "(Bash completed with no output)",
+   "File created successfully at: /tmp/hfy-r5-mBDIPZ/x.ts (file state is current in your context — no need to Read it back)"
+  ],
+  [
+   "Stop says: hfy-limit: 1,510 units of code (budget 1,125, refused above 1,600, estimate 1,600): within the line. Refusals 0. Findings: none."
+  ]
+ ],
+ "notebook": [
+  [
+   "Updated cell c1 with let n0 = 0;\nlet n1 = 1;\nlet n2 = 2;\nlet n3 = 3;\nlet n4 = 4;\nlet n5 = 5;\nlet n6 = 6;\nlet n7 = 7;\nlet n8 = 8;\nlet n9 = 9;\nlet n10 = 10;\nlet n11 = 11;\nlet n12 = 12;\nlet n13 = 13;\nlet n14 = 14;\nlet n15 = 15;\nlet n16 = 16;\nlet n17 = 17;\nlet n18"
+  ],
+  []
+ ],
+ "newByEdit": [
+  [
+   "ERR PreToolUse:Edit hook error: Write refused; nothing was written. It would add 2,000 units to 0. Budget 1,125; refused above 1,600. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility an",
+   "File created successfully at: /tmp/hfy-r5-U8DiyC/o.ts (file state is current in your context — no need to Read it back)"
+  ],
+  []
+ ]
+}
+
+### fifty prompts that are only questions (18.2 s)
+{
+ "notices": 0,
+ "first": [
+  429,
+  536,
+  545,
+  599,
+  507
+ ],
+ "last": [
+  333,
+  330,
+  336,
+  310,
+  322
+ ],
+ "texts": 1,
+ "ledger": 50
+}
+

@@ -1,0 +1,282 @@
+### Node is gone when a session starts (1.3 s)
+{
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin gave no usable answer, so it didn't check this action."
+ ],
+ "hooks": {
+  "UserPromptSubmit error exit 1 Error occurred while executing hook command: ENOENT: no such file or directory, posix_spawn '/gone/node'": 1,
+  "PreToolUse error exit 1 Error occurred while executing hook command: ENOENT: no such file or directory, posix_spawn '/gone/node'": 2,
+  "Stop error exit 1 Error occurred while executing hook command: ENOENT: no such file or directory, posix_spawn '/gone/node'": 1
+ },
+ "seconds": [
+  "0.2"
+ ]
+}
+
+### our program ends with code 2 (1.0 s)
+{
+ "wrote": [
+  false,
+  false
+ ],
+ "notices": [
+  "UserPromptSubmit operation blocked by hook:\n[/opt/node22/bin/node --no-warnings /tmp/hfy-r5-uATktc/src/limit/hook.ts]: x\n\nThis hook comes from the hfy-limit@skills-dir plugin.\n\nOriginal prompt: GO"
+ ],
+ "hooks": {
+  "UserPromptSubmit error exit 2 ": 1
+ },
+ "seconds": [
+  "0.1"
+ ]
+}
+
+### our program crashes (2.2 s)
+{
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [],
+ "hooks": {
+  "UserPromptSubmit error exit 1 throw new Error('broken')": 1,
+  "PreToolUse error exit 1 throw new Error('broken')": 2,
+  "Stop error exit 1 throw new Error('broken')": 1
+ },
+ "seconds": [
+  "1.3"
+ ]
+}
+
+### our repository is moved away during a session (3.0 s)
+{
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse error exit 1 Error: Cannot find module '/tmp/hfy-r5-o9mJMH/src/limit/hook.ts'": 2,
+  "Stop error exit 1 Error: Cannot find module '/tmp/hfy-r5-o9mJMH/src/limit/hook.ts'": 2,
+  "UserPromptSubmit error exit 1 Error: Cannot find module '/tmp/hfy-r5-o9mJMH/src/limit/hook.ts'": 1
+ },
+ "seconds": [
+  "1.1",
+  "0.2"
+ ]
+}
+
+### off during a session (1.1 s)
+{
+ "off": "The writing limit is off for /tmp/hfy-r5-DNuvxv. Nothing of it is left in Claude Code.\n",
+ "plugin": false,
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin gave no usable answer, so it didn't check this action."
+ ],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse error exit 1 ": 2,
+  "Stop error exit 1 ": 2,
+  "UserPromptSubmit error exit 1 ": 1
+ },
+ "seconds": [
+  "0.7",
+  "0.0"
+ ]
+}
+
+### off during a session when the settings cannot be written (as with a full disk) (1.8 s)
+{
+ "off": "The writing limit is off, for every folder: ENOSPC: no space left on device, mkdirSync. Nothing of it is left in Claude Code.\n",
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin gave no usable answer, so it didn't check this action."
+ ],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse error exit 1 ": 2,
+  "Stop error exit 1 ": 2,
+  "UserPromptSubmit error exit 1 ": 1
+ },
+ "seconds": [
+  "1.2",
+  "0.0"
+ ]
+}
+
+### on during a session that is already open (1.1 s)
+{
+ "on": "The writing limit is on for /tmp/hfy-r5-YSGoer. It works in every session of Claude Code that starts there from now on. To switch it off: the same command with \"off\".\n",
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [],
+ "hooks": {},
+ "seconds": [
+  "0.5",
+  "0.0"
+ ]
+}
+
+### killed hard, then a new session (2.8 s)
+{
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [
+  "Stop says: hfy-limit: 7,000 units of code (no plan needed up to 1,500): within the budget. Refusals 0. Another task was open in the same folder, so nothing was limited. Findings: none."
+ ],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse success exit 0 ": 2,
+  "Stop success exit 0 ": 1
+ },
+ "seconds": [
+  "1.1"
+ ],
+ "left": 1
+}
+
+### the records folder is damaged in the middle (3.3 s)
+{
+ "this": {
+  "wrote": [
+   true,
+   true
+  ],
+  "notices": [
+   "PreToolUse:Write says: hfy-limit: the size count did not run (the record of task f67be428-0219-4a6a-89bd-e713e5ab5a57.1 is damaged or was changed by something else; its size is not known. What is left is in /tmp/hfy-r5-C5wBtf/.local/state/hfy-limit/3b69bc75395f450e/tasks). Nothing is held up, and nothing is limited any more in t"
+  ],
+  "hooks": {
+   "UserPromptSubmit success exit 0 ": 2,
+   "PreToolUse success exit 0 ": 2,
+   "Stop success exit 0 ": 2
+  },
+  "seconds": [
+   "1.0",
+   "0.5"
+  ]
+ },
+ "next": {
+  "wrote": [
+   true,
+   true
+  ],
+  "notices": [],
+  "hooks": {
+   "UserPromptSubmit success exit 0 ": 1,
+   "PreToolUse success exit 0 ": 2,
+   "Stop success exit 0 ": 1
+  },
+  "seconds": [
+   "0.9"
+  ]
+ }
+}
+
+### the settings of Claude Code after a session (1.0 s)
+{
+ "same": true,
+ "dot": [
+  "    \"hfy-limit@skills-dir\": {"
+ ],
+ "plugins": [
+  {
+   "name": "hfy-limit",
+   "path": "/tmp/hfy-r5-SFRGuY/.claude/skills/hfy-limit",
+   "source": "hfy-limit@skills-dir"
+  },
+  {
+   "name": "cc-plugin-agents-md",
+   "path": "builtin",
+   "source": "cc-plugin-agents-md@builtin"
+  },
+  {
+   "name": "cc-plugin-privacy",
+   "path": "builtin",
+   "source": "cc-plugin-privacy@builtin"
+  },
+  {
+   "name": "cc-plugin-plugin-authoring",
+   "path": "builtin",
+   "source": "cc-plugin-plugin-authoring@builtin"
+  },
+  {
+   "name": "cc-plugin-flag-gate",
+   "path": "builtin",
+   "source": "cc-plugin-flag-gate@builtin"
+  },
+  {
+   "name": "cc-plugin-flag",
+   "path": "builtin",
+   "source": "cc-plugin-flag@builtin"
+  },
+  {
+   "name": "cc-plugin-verbs",
+   "path": "builtin",
+   "source": "cc-plugin-verbs@builtin"
+  }
+ ],
+ "left": []
+}
+
+### git hangs (39.9 s)
+{
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [
+  "UserPromptSubmit says: hfy-limit: the size count did not run (git rev-parse did not finish within 5 seconds and was stopped (is there a pipe where git expects a file?)). Nothing is held up, and nothing is limited any more in this session. Details in /tmp/hfy-r5-P8JL1S/.local/state/hfy-limit/errors.log."
+ ],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse success exit 0 ": 2,
+  "Stop success exit 0 ": 1
+ },
+ "seconds": [
+  "35.6"
+ ]
+}
+
+### git takes 2.5 seconds for each call (75.1 s)
+{
+ "wrote": [
+  true,
+  true
+ ],
+ "notices": [
+  "A hook of the \"hfy-limit\" plugin didn't answer in time, so it didn't check this action.",
+  "Stop says: hfy-limit: 8,000 units of code (budget 1,125, refused above 1,500, estimate 1,500): over its own estimate by 6,500. Refusals 0. Sent back once. No plan was given; 1,500 was assumed. Findings: over-line."
+ ],
+ "hooks": {
+  "UserPromptSubmit success exit 0 ": 1,
+  "PreToolUse cancelled exit 1 ": 2,
+  "Stop success exit 0 ": 2
+ },
+ "seconds": [
+  "71.0"
+ ],
+ "tasks": [
+  [
+   true,
+   [
+    "no-plan"
+   ]
+  ]
+ ]
+}
+

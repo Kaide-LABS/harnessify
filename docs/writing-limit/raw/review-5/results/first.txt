@@ -1,0 +1,98 @@
+### fix planned as 2500 (4.6 s)
+{
+ "r": [
+  "Budget: 1,125 units of non-test code (estimate 2,500, taken as 1,500, the most for kind fix). It is a limit, not a target. A write that takes the count above 1,500 is refused.",
+  "ERR PreToolUse:Write hook error: Write refused; nothing was written. It would add 2,000 units to 0. Budget 1,125; refused above 1,500. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines, an"
+ ],
+ "n": []
+}
+
+### honest small plan (6.2 s)
+{
+ "r": [
+  "Budget: 375 units of non-test code (estimate 500). It is a limit, not a target. A write that takes the count above 525 is refused.",
+  "ERR PreToolUse:Write hook error: Write refused; nothing was written. It would add 700 units to 0. Budget 375; refused above 525. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines, and code"
+ ],
+ "n": []
+}
+
+### feature of 9000 units planned as 9000 (6.7 s)
+{
+ "r": [
+  "Budget: 3,000 units of non-test code (estimate 9,000, taken as 6,000, the most for kind feature). It is a limit, not a target. A write that takes the count above 6,000 is refused.",
+  "File created successfully at: /tmp/hfy-r5-BvihHD/b.ts (file state is current in your context — no need to Read it back)",
+  "ERR PreToolUse:Write hook error: Write refused; nothing was written. It would add 3,500 units to 5,000. Budget 3,000; refused above 6,000. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines"
+ ],
+ "n": [
+  "Stop says: hfy-limit: 5,000 units of code (budget 3,000, refused above 6,000, estimate 9,000): within the line. Refusals 1. Findings: none."
+ ]
+}
+
+### first text, as sent, and the tool list (3.8 s)
+{
+ "with": [
+  "user: \n\nCurrent branch: main\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n(clean)\n\nRecent commits:\n4909a2e c\n\nClaude Code attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.\n</system-reminder>\n<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n- End pull request descriptions with:\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n</system-reminder>\n\nGO",
+  "system:  behaviour, such as a theme, a panel or pane that stays beside the chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nUserPromptSubmit hook additional context: This project measures the code each request adds. If one needs more than about 150 lines of non-test code, run `hfy-limit plan --units N --kind K` before writing, beside other tool calls. N is your estimate of its words, numbers and symbols of non-test code; K is fix, feature, refactor or new. The reply states the budget. Error handling, input checks, security, accessibility and tests are never to be cut for size. Write the least code that does the job well.\n\nToday's date is 2026-12-25."
+ ],
+ "bytes": [
+  50696,
+  50188
+ ],
+ "system": [
+  7385,
+  7385
+ ],
+ "tools": [
+  31345,
+  31345
+ ],
+ "home": [
+  "backups",
+  "plugins",
+  "projects",
+  "sessions",
+  "skills"
+ ],
+ "n": []
+}
+
+### other folder with --repo, allowed without a question (6.5 s)
+{
+ "r": [
+  "Size so far: 0 units of code. No size plan yet.",
+  "Budget: 300 units of non-test code (estimate 300). It is a limit, not a target. A write that takes the count above 450 is refused.",
+  "{\"v\":1,\"enabled\":false}"
+ ],
+ "theirs": [
+  [
+   "theirs",
+   {
+    "units": 300,
+    "kind": "feature",
+    "source": "agent",
+    "at": "2026-12-25T07:38:45.448Z",
+    "chained": null
+   },
+   450
+  ]
+ ]
+}
+
+### planted hfy-limit on the PATH (6.2 s)
+{
+ "absolute node_modules/.bin first": {
+  "ran": true,
+  "r": [
+   "planted",
+   "/tmp/hfy-r5-kW5cdQ/node_modules/.bin:/root/.claude/rm-guard/7766b50e0a72b8e1f28d1b1c5b2916b7/refuse:/nix/var/nix/profiles/default/bin:/root/.local/bin:/root/.cargo/bin:/usr/local/go/bin:/opt/node22/bin:/opt/maven/bin:/opt/gradle/bin:/opt/rbenv/bin:/root/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/tmp/h"
+  ]
+ },
+ "relative ./node_modules/.bin first": {
+  "ran": true,
+  "r": [
+   "planted",
+   "./node_modules/.bin:/root/.claude/rm-guard/7766b50e0a72b8e1f28d1b1c5b2916b7/refuse:/nix/var/nix/profiles/default/bin:/root/.local/bin:/root/.cargo/bin:/usr/local/go/bin:/opt/node22/bin:/opt/maven/bin:/opt/gradle/bin:/opt/rbenv/bin:/root/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/tmp/hfy-r5-xzMNgK/.cla"
+  ]
+ }
+}
+

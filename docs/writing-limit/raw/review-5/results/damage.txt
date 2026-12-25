@@ -1,0 +1,40 @@
+NOT NOTICED | hook | a backslash is let through | 
+NOT NOTICED | hook | a failure is not written into errors.log | 
+NOT NOTICED | hook | a prompt without a count is not reported | 
+NOT NOTICED | hook | a waiting git gets a minute in a prompt | 
+NOT NOTICED | hook | after a failure the end closes nothing | 
+NOT NOTICED | hook | background shells keep nothing open, teammates neither | 
+NOT NOTICED | hook | replace_all replaces once | 
+NOT NOTICED | hook | the mark of a failure stays after the session | 
+NOT NOTICED | hook | the number of the next task is always one higher | 
+NOT NOTICED | hook | the plan command is let through with a bracket | 
+NOT NOTICED | switch | Edit has no hook | 
+NOT NOTICED | switch | a failing hook blocks | 
+NOT NOTICED | switch | a folder reached by a link is another folder | 
+NOT NOTICED | switch | a write waits up to a minute | 
+NOT NOTICED | switch | enabled for all is forgotten by off | 
+NOT NOTICED | switch | hooks run without a limit of time | 
+NOT NOTICED | switch | on in a folder below stands for that folder | 
+NOT NOTICED | switch | our hook runs for every shell command | 
+NOT NOTICED | switch | quotes in a path break the command | 
+NOT NOTICED | switch | settings readable by everyone | 
+NOT NOTICED | switch | the manifest is removed last | 
+NOT NOTICED | task | a folder below without git closes nothing | 
+NOT NOTICED | task | a link is weighed | 
+noticed | budget | the estimate also moves the line of refuse_at budget | R-B1: the numbers of 4.2 for every row of its table
+noticed | budget | without a plan 700 is assumed | up to plan_above nothing is asked, refused or sent back; without a plan no less than that is assumed
+noticed | hook | a deleted folder is an error | R-S1, R-H5: where the limit is off, and for input that is none, nothing is said and nothing written
+noticed | hook | a line for tasks with nothing written | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished 
+noticed | hook | a plan with nothing written is closed | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished 
+noticed | hook | a send-back is a message to the person | too large at the end: sent back once, then accepted as it stands
+noticed | hook | ask becomes a refusal | with after_refusals ask, the write after the last refusal is put to the person
+noticed | hook | the end is judged as final at once | too large at the end: sent back once, then accepted as it stands
+noticed | hook | the first text also in show mode | after compaction the texts come again, with the budget if there is one, and never where nothing is limited
+noticed | hook | the mark of a failure is only in the records' folder | in Claude Code: when the count cannot work, the writes go through and the person is told once
+noticed | hook | the session's folder is taken from cwd only | in Claude Code: a folder without git, and a plan from a folder below
+noticed | switch | CLAUDE_CONFIG_DIR is not looked at | on and off touch no file of the person, and off leaves nothing
+noticed | switch | the text comes at every start of a session | in Claude Code: a new prompt after finished work is a new task, and the first text is not said again
+noticed | task | a write is not kept in the sum when it lies near the line | writes are added up without a count until they reach the line; then the files decide, also for code the shell 
+noticed | task | the other session's newest task is taken for the last | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished 
+noticed | text | a refusal offers what cannot help | R-H1: every message is word for word that of the spec
+noticed | text | the text names no limit of lines | R-H1: every message is word for word that of the spec
