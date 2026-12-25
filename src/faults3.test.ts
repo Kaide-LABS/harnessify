@@ -95,15 +95,18 @@ test("blocker 2: a property that is delegated in Kotlin is not a definition of t
   assert.deepEqual(c.flatMap((x) => [x.symbol, ...(x.inner ?? []).map((i) => i.symbol)]).filter((x) => x !== null), ["ScrollState", "later"]);
 });
 
-/** The other direction: definitions and imports do not make the answer doubtful. */
+/** The other direction: with a definition of its own (the fourth part) nothing else holds the name. The others import it. */
 const NONE: [string, string, string, string?][] = [
   ["Python, a list of imports", "py", "from def_ import (  # x\n    a as b,\n    target_fn as c,\n)\n"], ["JavaScript, a list of imports", "js", "import {\n  a,\n  target_fn,\n} from './def_';\n"], ["JavaScript, a list from require", "js", "const {\n  a,\n  target_fn,\n} = require('./def_');\n"], ["JavaScript, exported again", "js", "export { target_fn } from './def_';\n"], ["JavaScript, a list of exports", "js", "export {\n  target_fn,\n};\n"],
   ["Rust, a list of imports", "rs", "use a::{\n    other,\n    target_fn,\n};\npub use b::target_fn;\n"], ["Scala, a list of imports", "scala", "import A.{\n  target_fn,\n  other\n}\n"], ["Go, a list of imports", "go", 'package a\n\nimport (\n\ttarget_fn "x/y"\n)\n'], ["PHP, use function", "php", "<?php\nuse function a\\target_fn;\n"], ["Kotlin, an import", "kt", "import a.target_fn\n"],
   ["Ruby, a method of the class", "rb", "x = 1\n", "class A\n  def self.target_fn(x)\n    x\n  end\nend\n"], ["Ruby, a list of attributes", "rb", "x = 1\n", "class A\n  attr_reader :other, :target_fn\nend\n"], ["Kotlin, a method for lists", "kt", "val s = 1\n", "fun <T> List<T>.target_fn(x: T): T {\n    return x\n}\n"], ["Kotlin, a property", "kt", "val s = 1\n", "class A {\n    val target_fn: Int = 1\n}\n"],
   ["C, a macro", "c", "int a;\n", "#define target_fn(x) (x)\n"], ["Java, a field", "java", "class B { }\n", "class A {\n  private int target_fn;\n}\n"], ["C#, a property", "cs", "class B { }\n", "class A {\n  public int target_fn { get; set; }\n}\n"], ["Python, a constant", "py", "x = 1\n", "target_fn = 5\n"],
 ];
-test("blocker 2: 'none found' is still said where the name is only defined and imported", () => {
-  for (const [name, ext, use, def] of NONE) assert.match(ask(ext, use, def), /^calls of target_fn: none found; every indexed code file that holds the name was read/m, name);
+test("blocker 2: 'none found' is still said where the name is only defined; an import is a place that is listed (rule of the third review)", () => {
+  for (const [name, ext, use, def] of NONE) {
+    if (def !== undefined) assert.match(ask(ext, use, def), /^calls of target_fn: none found; every indexed code file that holds the name was read/m, name);
+    else assert.match(ask(ext, use), new RegExp(`^calls of target_fn: no certain call; .*use\\.${ext}:\\d.*some of the places named here may be calls|^calls of target_fn: no certain call; .*\\d found, (?:all )?shown; some of the places named here may be calls`, "m"), name);
+  }
 });
 
 test("blocker 2: the answer stays short when a name stands everywhere", () => {

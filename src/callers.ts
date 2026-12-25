@@ -4,21 +4,25 @@
 //   import   import, require, use
 // Strings, comments and the definitions of X do not count. Calls inside X itself and in tests are counted, not listed. What was not read is reported.
 //
-// The guard: telling code from text is done by a scanner that can be wrong. So every "X(" in the raw text that is not counted as a call is kept in `doubts`, with
-// what it was taken for. And a call needs no brackets everywhere (Ruby, Kotlin, Swift, Scala, "new X;", a property that runs code), so every other place where the
-// name stands in code is kept in `loose`, unless it is certainly a definition or an import. "None found" is said only when there is neither.
+// Telling code from text is done by a scanner that can be wrong, and in many languages a call needs no brackets. So that no language and no form has to be known,
+// "none found" does not rest on any of this: it is said only if the name, as a word in the plain text (words.ts), stands nowhere but once, at its own definition, and if
+// everything in the folder was looked at. In every other case the answer is "no certain call", with the places where the name stands, the likeliest first.
 
 import { definedOn, isCodeFile } from "./chunker.ts";
 import type { HfyIndex } from "./index.ts";
 import { languageOf } from "./lexer.ts";
 import type { TextKind } from "./lexer.ts";
 import { isKeyword, nameKey, tokenize } from "./tokenize.ts";
+import { UNCLEAR, columnOf, elsewhere, filesWith, linesWith, otherSpellings, spelling } from "./words.ts";
+import type { Spelling } from "./words.ts";
 
 export interface Place { readonly path: string; readonly line: number }
 
-/** What a place with "X(" that is not counted as a call was taken for. */
-export type Taken = "declaration" | "string" | "regex" | "page" | "comment" | "builtin";
-export interface Doubt extends Place { readonly as: Taken; readonly test: boolean; /** Written as an element, "<X", not as "X(". */ readonly element: boolean }
+/** What a place that is not counted as a call was taken for. */
+export type Taken = "inserted" | "declaration" | "code" | "string" | "regex" | "page" | "other" | "comment" | "builtin";
+export interface Mention extends Place { readonly as: Taken; readonly test: boolean }
+/** A place that looks like a call: "X(", "<X" or "$X". */
+export interface Doubt extends Mention { readonly form: string }
 
 /** `open`: the language allows calls without brackets. `where`: in a test, or inside a definition of the name. */
 export interface Loose extends Place { readonly open: boolean; readonly where: "test" | "own" | "" }
@@ -49,8 +53,15 @@ export interface Callers {
   readonly plainFiles: readonly string[];
   /** In code, but in no form listed above. */
   readonly unclear: readonly Place[];
-  /** Every place in code, tests and own definition included, that is no certain call and not certainly a definition or an import either. */
+  /** Every place in code, tests and own definition included, where the name stands without brackets and is neither defined nor imported. */
   readonly loose: readonly Loose[];
+  /** Set only if there is no call: the places in the plain text that are in no other list. `more`: there are others. */
+  readonly mentions: readonly Mention[];
+  readonly more: boolean;
+  /** Why the name may stand elsewhere though it was not seen: what was not looked at. Only filled if the name was seen nowhere but at its definition. */
+  readonly unseen: readonly string[];
+  /** The one place where the name stands, its definition. Set only if everything was looked at: "none found". */
+  readonly only: Place | null;
   /** Calls inside a definition of the same name: recursion, or a wrapper around another function of that name. */
   readonly own: readonly Place[];
   /** Calls in tests. Only looked for if there are no others; until then `testFiles` are unread. */
@@ -120,41 +131,21 @@ const IMPORTS: Readonly<Record<string, RegExp>> = {
   swift: /^\s*import\b/, cs: /^\s*using\s+(?:static\s+)?(?:\w+\s*=\s*)?[\w.<>,\s]+;/, c: /^\s*(?:#\s*include|using\s)/, php: /^\s*use\s+(?!\()/, ruby: /^(?!)/,
 };
 const REQUIRE = /^\s*(?:const|let|var)\b[^=]*=\s*require\b/;
-/** The first line of a list of names that are imported, or exported again, over several lines. */
-const LIST = /^\s*(?:import\b(?!\s*[.(]\s*\w)|export\s*(?:type\s*)?(?=\{)|from\b.*\bimport\s*(?=\()|(?:pub\b[^;=]*)?\buse\s|(?:const|let|var)\s*(?=\{))/;
 const VARIABLE = /(?<![.\w$])(?:const|let|var|val|static|final|mut|readonly)\s+(?:[\w<>,.?[\]]+\s+)?$/;
 
 /**
- * Is a name that stands without "(" certainly no call, because this place defines or imports it? `before` and `after` are the code beside it. Only plain cases: a
- * key or a variable that gets its value here, a declared field, one of a list of imports.
+ * Is this place the definition of the name? Asked about the only place where a name stands, so it must not be a call of something from elsewhere: "def x.go" calls x,
+ * "struct x y;" and "static X(y) {" in C can use what a header defines.
  */
-function isCertain(lang: string, before: string, after: string, line: string, lineAt: (offset: number) => string | null): boolean {
-  // "x = 1", "x: 1". Not "c ?\n  x: 1", and in Python "x:" can be a key that is read, or the end of a condition
-  if (/^\s*$/.test(before) && (/^\s*:?=(?![=~>])/.test(after) || (lang !== "py" && /^\??:(?![:\w])/.test(after) && !/\?\s*$/.test(lineAt(-1) ?? "")))) return true;
-  if (/^\s*=(?![=~>])/.test(after) && (lang === "js" || lang === "py") && /^\s*(?:this|self|cls|exports|module\.exports)\.$/.test(before)) return true;
-  if (/^\s*(?::(?!:)|=(?![=~>])|;|,|$|by\b|in\b|of\b)/.test(after) && VARIABLE.test(before)) return true;
-  if (TYPED.has(lang) && /^\s*(?:=(?!=)|;|\{)/.test(after) && isDeclaration(before, () => lineAt(-1) ?? "")) return true; // "private int x;"
-  if (lang === "ruby" && /^\s*attr_(?:reader|writer|accessor)\b[\s\w:,]*$/.test(before)) return true;
-  if (lang === "js" && /^\s*export\s*(?:type\s*)?\{/.test(line)) return true;
-  if (lang === "rust" && /^\s*pub\b[^;=]*\buse\s/.test(line)) return true;
-  // a line of a list: up to the line that opens it, there is nothing but names
-  const NAMES = /^[\w\s$,.*:{}\\]*$/;
-  if (!NAMES.test(line)) return false;
-  for (let i = -1; i > -80; i--) {
-    const l = lineAt(i);
-    if (l === null) return false;
-    if (LIST.test(l) && /[({][\w\s$,.*:{}]*$/.test(l)) {
-      if (!/^\s*(?:const|let|var)\b/.test(l)) return true;
-      for (let j = 0; j < 80; j++) { // "const {", "  x,", "} = require("
-        const e = lineAt(j);
-        if (e === null) return false;
-        if (/^\s*\}/.test(e)) return /^\s*\}\s*=\s*(?:await\s+)?(?:require|import)\b/.test(e);
-      }
-      return false;
-    }
-    if (!NAMES.test(l) || /\}/.test(l)) return false;
-  }
-  return false;
+function definesHere(lang: string, name: string, kind: Kind, before: string, after: string): boolean {
+  if (/^\s*(?:\.|::)/.test(after)) return false;
+  const typed = TYPED.has(lang);
+  if (lang === "c" && !/#\s*define\s+$/.test(before) && (/^[^a-z]*$/.test(name) || (/\b(?:class|struct|enum|union)\s+$/.test(before) && !/^\s*(?:final\b\s*)?(?:[:{;]|$)/.test(after)))) return false;
+  if (kind === "definition" || kind === "defined") return typed || lang === "js" || (DEFINES[lang] as RegExp).test(before);
+  if (kind !== "value" && kind !== "unclear") return false;
+  if (VARIABLE.test(before) && /^\s*(?::(?!:)|=(?![=~>])|;|,|$)/.test(after)) return true;
+  if (typed && /^\s*(?:=(?!=)|;|\{)/.test(after) && isDeclaration(before, () => "")) return true;
+  return lang === "py" ? before === "" && /^\s*(?::|=(?!=))/.test(after) : lang === "ruby" && /^\s*attr_(?:reader|writer|accessor)\b[\s\w:,]*$/.test(before);
 }
 const VALUE_BEFORE = /(?:[(,=[{?|&:]|=>|\b(?:return|yield|default|go|defer))\s*(?:\*|&)?(?:[\w$]+\s*(?:\.|::)\s*)*$/;
 const VALUE_AFTER = /^\s*(?:[),;\]}?]|$|\|\||&&)/;
@@ -196,6 +187,10 @@ function isCall(after: string, lang: string): boolean {
 const OPEN: Readonly<Record<string, string>> = { rb: "Ruby", kt: "Kotlin", kts: "Kotlin", scala: "Scala", swift: "Swift" };
 const openIn = (path: string): string | undefined => OPEN[path.slice(path.lastIndexOf(".") + 1).toLowerCase()];
 
+/** Scala 3 passes a block with a colon: "name:" at the end of a line, "name: x =>". Not "class A:", and not "f { name: Int =>". */
+const scalaBlock = (path: string, before: string, after: string): boolean =>
+  /\.scala$/i.test(path) && /^:(?:\s*|\s+(?:\([\w\s,]*\)|[a-z_]\w*)\s*=>\s*)$/.test(after) && !/[({,]\s*$|\b(?:class|object|trait|enum|given|extension|package|def|val|var|type|with|extends|case)\b[^=]*$/.test(before);
+
 /** Does text that the scanner took for no code hold a call of the name at this place? In a comment only "X(" counts, because prose has "X (as said above)". */
 function wouldBeCall(raw: string, at: number, end: number, lang: string, open: boolean, kind: TextKind): boolean {
   if (raw[end] === "(") return true;
@@ -222,6 +217,7 @@ function classify(path: string, lang: string, line: string, code: string, at: nu
     const defined = definedOn(path, line); // "json(o) {", "app.use = function", "const f = () =>"
     if (defined !== null && nameKey(defined).replaceAll("$", "") === key && !/=\s*$/.test(before)) return called ? "definition" : "defined";
   }
+  if (scalaBlock(path, before, code.slice(end, end + NEAR))) return "call";
   if (called) return from === 0 && TYPED.has(lang) && isDeclaration(before, previous) ? (bodyFollows(`${after}\n${following()}`) ? "definition" : "declaration") : "call";
   if (from === 0 && lang !== "ruby" && /^\s*@[\w.]*$/.test(before)) return "call"; // a decorator is called with what it stands on; in Ruby this is a variable
   if (lang === "js" && !/\.[mc]?ts$/.test(path) && /(?:^|[\s(>{])<$/.test(before) && /^(?:[\s/>]|$)/.test(after)) return "call"; // <X ...>, a component
@@ -243,7 +239,9 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
   const likely = query(`refs : "${key}"`);
   const files = new Map<string, Map<number, Row>>();
   const first = new Set<string>();
+  const inText = new Set<string>();
   const put = (r: Row): void => {
+    inText.add(r.path);
     if (!isCodeFile(r.path)) return;
     let m = files.get(r.path);
     if (m === undefined) files.set(r.path, (m = new Map()));
@@ -266,11 +264,13 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
   const doubts: Doubt[] = [];
   const loose: Loose[] = [];
   const definitions: Place[] = [];
+  const defined: (Place & { text: string })[] = [];
   const plainFiles: string[] = [];
   let left = maxFiles;
+  const word = spelling(key);
   const read = (path: string, test: boolean): void => {
     const f = codeOf(path);
-    if (f === null || !f.text.toLowerCase().replace(/[_$]/g, "").includes(key)) return;
+    if (f === null || linesWith(f.text, [word]).size === 0) return; // telling code from text takes far longer than this
     const lang = languageOf(path) as string;
     const open = openIn(path) !== undefined;
     if (f.limited) plainFiles.push(path);
@@ -283,15 +283,19 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
         const raw = f.lines[l - 1] as string;
         const place = { path, line: l };
         let taken: Taken | null = null;
-        let element = false;
+        let form = `${name}(`;
         if (raw !== code) {
           for (const m of raw.matchAll(pattern)) {
             if (code[m.index] === raw[m.index]) continue;
             const end = m.index + m[0].length;
             const kind = f.kindAt(l, m.index) ?? "string";
+            if (kind === "string" && lang === "kotlin" && m[0].startsWith("$")) { // "$name" in a string runs a method (Scala) or a property
+              [taken, form] = ["inserted", `$${name}`];
+              break;
+            }
             if (!wouldBeCall(raw, m.index, end, lang, open, kind)) continue;
             taken = kind;
-            element = raw[m.index - 1] === "<" && raw[end] !== "(";
+            form = raw[m.index - 1] === "<" && raw[end] !== "(" ? `<${name}` : `${name}(`;
             if (taken !== "comment") break;
           }
         }
@@ -300,10 +304,8 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
           for (let p = l - 1; p > 0 && p > l - 30; p--) if (/^\s*[^\s#]/.test(f.code[p - 1] as string)) return (f.code[p - 1] as string).slice(-NEAR);
           return "";
         };
-        const lineAt = (offset: number): string | null => f.code[l - 1 + offset]?.slice(0, NEAR) ?? null;
         const following = (): string => f.code.slice(l, l + 12).map((x) => x.slice(0, NEAR)).join("\n");
         let n = 0;
-        let certain = true;
         for (const m of code.matchAll(pattern)) {
           const end = m.index + m[0].length;
           let after = code.slice(end, end + 2 * NEAR);
@@ -314,17 +316,17 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
           };
           const kind = classify(path, lang, raw, code, m.index, end, after, compound, key, n++ === 0, previous, following, textBetween);
           kinds.add(kind);
-          if ((kind === "value" || kind === "unclear") && certain) certain = isCertain(lang, code.slice(Math.max(0, m.index - NEAR), m.index), after, code.slice(0, 2000), lineAt);
+          if (definesHere(lang, m[0], kind, code.slice(0, m.index).slice(-NEAR), after)) defined.push({ ...place, text: m[0] });
         }
         if (n === 0 && taken === null) continue;
         seen.add(l);
         if (!kinds.has("call")) {
-          if (kinds.has("definition")) definitions.push(place);
-          if (kinds.has("declaration")) doubts.push({ ...place, as: "declaration", test, element });
-          else if (taken !== null) doubts.push({ ...place, as: taken, test, element });
-          else if (kinds.has("builtin")) doubts.push({ ...place, as: "builtin", test, element });
+          if (kinds.has("definition") || kinds.has("defined")) definitions.push(place);
+          if (kinds.has("declaration")) doubts.push({ ...place, as: "declaration", test, form });
+          else if (taken !== null) doubts.push({ ...place, as: taken, test, form });
+          else if (kinds.has("builtin")) doubts.push({ ...place, as: "builtin", test, form });
         }
-        if (!certain && !kinds.has("call")) loose.push({ ...place, open, where: test ? "test" : inOwn ? "own" : "" });
+        if ((kinds.has("value") || kinds.has("unclear")) && !kinds.has("call")) loose.push({ ...place, open, where: test ? "test" : inOwn ? "own" : "" });
         if (kinds.has("call")) test ? testCalls.push(place) : inOwn ? own.push(place) : calls.push({ ...place, row });
         else if (test || inOwn) continue;
         else if (kinds.has("value")) values.push({ ...place, row });
@@ -346,16 +348,64 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
   const testFilesUnread = calls.length > 0 ? tests.length : readAll(tests, true);
   const byPlace = (a: Place, b: Place): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line);
   for (const list of [calls, values, imports, unclear, own, testCalls, definitions, loose]) (list as Place[]).sort(byPlace);
+  const text = calls.length > 0 ? null : plainText(ix, codeOf, word, isTest, defined, new Set([...values, ...imports, ...unclear, ...own, ...testCalls, ...definitions, ...defined, ...loose, ...doubts].map(at)), inText, first, Math.max(0, left));
   doubts.sort((a, b) => Number(a.test) - Number(b.test) || ORDER.indexOf(a.as) - ORDER.indexOf(b.as) || byPlace(a, b));
-  return { name, calls, values, imports, unclear, own, testCalls, loose, doubts, definitions, plainFiles, notIndexed: words.length === 0 && isKeyword(name), testFilesUnread, filesUnread, filesRead: main.length - filesUnread, oneWord: !compound, onlyCallForm: words.length === 0 && !compound, sites: { calls, values, imports } };
+  return { name, calls, values, imports, unclear, own, testCalls, loose, doubts, definitions, mentions: text?.mentions ?? [], more: text?.more ?? false, unseen: text?.unseen ?? [], only: text?.only ?? null, plainFiles, notIndexed: words.length === 0 && isKeyword(name), testFilesUnread, filesUnread, filesRead: main.length - filesUnread, oneWord: !compound, onlyCallForm: words.length === 0 && !compound, sites: { calls, values, imports } };
+}
+
+const at = (p: Place): string => `${p.path}:${p.line}`;
+/** Most places that are gathered from the plain text. */
+const MAX_MENTIONS = 200;
+
+/** Where the name stands in the plain text of all files. `known`: the places that are listed already. `defined`: those that define it. `inText`: the files that the index
+ * names, which are read first. If they do not settle it, all others are asked for by their words. */
+function plainText(ix: HfyIndex, codeOf: (path: string) => CodeFile | null, name: Spelling, isTest: (path: string) => boolean, defined: readonly (Place & { text: string })[], known: ReadonlySet<string>, inText: ReadonlySet<string>, first: ReadonlySet<string>, most: number): Pick<Callers, "mentions" | "more" | "unseen" | "only"> {
+  const mentions: Mention[] = [];
+  const unseen: string[] = [];
+  let seen = 0;
+  let more = false;
+  const look = (paths: Iterable<string>, spellings: readonly Spelling[]): void => {
+    const rank = (p: string): number => (isCodeFile(p) ? 0 : 2) + (first.has(p) ? 0 : 1);
+    const files = [...paths].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
+    for (const [i, path] of files.entries()) {
+      const f = mentions.length < MAX_MENTIONS && i < most ? codeOf(path) : null;
+      if (f === null) {
+        more = true;
+        break;
+      }
+      const lines = linesWith(f.text, spellings);
+      if (lines.size === 0 && !inText.has(path) && spellings[0]?.sure === true) unseen.push(`${path} (${UNCLEAR})`);
+      for (const [line, n] of lines) {
+        seen += n;
+        if (known.has(at({ path, line }))) continue;
+        mentions.push({ path, line, test: isTest(path), as: isCodeFile(path) ? (f.kindAt(line, columnOf(f.lines[line - 1] ?? "", spellings)) ?? "code") : "other" });
+      }
+    }
+  };
+  look(inText, [name]);
+  const own = defined[0];
+  if (own !== undefined && seen === 1 && !more) {
+    const others = otherSpellings(own.text, own.path);
+    const [same, other] = filesWith(ix, [[name], others]) as [string[], string[]];
+    look(same.filter((p) => !inText.has(p)), [name]);
+    look(other, others);
+    if (mentions.length === 0 && !more) {
+      const e = elsewhere(ix, [name, ...others]);
+      mentions.push(...e.places.map((p) => ({ ...p, test: isTest(p.path), as: "other" as const })));
+      unseen.push(...e.unseen);
+    }
+  }
+  const only = own !== undefined && seen === 1 && !more && mentions.length + unseen.length === 0 ? { path: own.path, line: own.line } : null;
+  mentions.sort((a, b) => Number(a.test) - Number(b.test) || ORDER.indexOf(a.as) - ORDER.indexOf(b.as)); // keeps the order of the files
+  return { mentions, more, unseen, only };
 }
 
 const some = (p: readonly Place[], max = 5): string => p.slice(0, max).map((x) => `${x.path}:${x.line}`).join(", ") + (p.length > max ? `, and ${p.length - max} more` : "");
 /** The most likely hidden calls first. */
-const ORDER: readonly Taken[] = ["declaration", "string", "regex", "page", "comment", "builtin"];
-const TAKEN_AS: Readonly<Record<Taken, string>> = { declaration: "looks like a declaration", string: "in a string", regex: "in a regular expression", page: "in page text outside the code tags", comment: "in a comment", builtin: "method of a built-in object, such as JSON" };
+const ORDER: readonly Taken[] = ["inserted", "declaration", "code", "string", "regex", "page", "other", "comment", "builtin"];
+const TAKEN_AS: Readonly<Record<Taken, string>> = { inserted: "put into a string with $, which can run it", code: "in code", other: "in a file that is not read as code", declaration: "looks like a declaration", string: "in a string", regex: "in a regular expression", page: "in page text outside the code tags", comment: "in a comment", builtin: "method of a built-in object, such as JSON" };
 /** Every kind with its number, and the places of at most `max` of them, so that a name that fills the comments does not fill the answer. */
-function describeDoubts(d: readonly Doubt[], max: number): string {
+function describeDoubts(d: readonly Mention[], max: number): string {
   const out: string[] = [];
   let left = max;
   for (const test of [false, true]) for (const as of ORDER) {
@@ -378,7 +428,7 @@ export function describeCallers(c: Callers, shown: number): string {
   // in some languages a place without brackets can be a call, and which it is can not be told from the text
   const languages = [...new Set(c.loose.filter((l) => l.open).map((l) => openIn(l.path) as string))].sort().join(", ");
   const other = c.oneWord ? "; some may be another thing of that name" : "";
-  const places = `${count(c.doubts.length, "other place")} with ${c.doubts.every((d) => d.element) ? `"<${c.name}"` : `"${c.name}("`} not counted as ${c.doubts.length === 1 ? "a call" : "calls"}`;
+  const places = `${count(c.doubts.length, "other place")} with ${[...new Set(c.doubts.map((d) => `"${d.form}"`))].join(" or ")} not counted as ${c.doubts.length === 1 ? "a call" : "calls"}`;
   if (c.calls.length > 0) {
     out.push(`calls of ${c.name}: ${c.calls.length} found, ${show}`);
     // here the comments are only counted: there are calls to look at
@@ -387,11 +437,13 @@ export function describeCallers(c: Callers, shown: number): string {
   else {
     const all = c.filesUnread === 0 && !c.onlyCallForm;
     const where = c.testCalls.length + c.own.length > 0 || c.testFilesUnread > 0 ? " outside tests and its own definition" : "";
+    if (c.only !== null) {
+      return `calls of ${c.name}: none found; every indexed code file that holds the name was read (${c.filesRead})\n${at(c.only)} defines ${c.name}, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name, as a framework or an operator makes it, can not be seen`;
+    }
     if (c.doubts.length > 0) {
       out.push(`calls of ${c.name}: no certain call${where}${all ? "" : " in what was searched"}, but ${places}, check before you rely on this: ${describeDoubts(c.doubts, 10)}`);
       if (all) out.push(`every indexed code file that holds the name was read (${c.filesRead})`);
-    } else if (c.loose.length > 0 || c.onlyCallForm) out.push(`calls of ${c.name}: no certain call${where}${all ? `; every indexed code file that holds the name was read (${c.filesRead})` : " in what was searched"}`);
-    else out.push(all ? `calls of ${c.name}: none found${where}; every indexed code file that holds the name was read (${c.filesRead})` : `calls of ${c.name}: none found${where} in what was searched`);
+    } else out.push(`calls of ${c.name}: no certain call${where}${all ? `; every indexed code file that holds the name was read (${c.filesRead})` : " in what was searched"}`);
     if (listed.length > 0) out.push(`${c.values.length > 0 ? (languages === "" ? `uses without a call (passed on, assigned, or a type${other})` : `uses without brackets (in ${languages} these can be CALLS; or passed on, assigned, a type${other})`) : "imports"}: ${listed.length} found, ${show}`);
   }
   if (c.calls.length === 0) {
@@ -404,6 +456,9 @@ export function describeCallers(c: Callers, shown: number): string {
   if (c.filesUnread > 0) out.push(`searched ${c.filesRead} of ${c.filesRead + c.filesUnread} code files that hold the name, so there may be more`);
   if (c.plainFiles.length > 0) out.push(`${count(c.plainFiles.length, "file")} too tangled to tell code from comments and strings, read as plain text, so what is listed there may be no call: ${c.plainFiles.slice(0, 5).join(", ")}${c.plainFiles.length > 5 ? ", ..." : ""}`);
   if (c.onlyCallForm && !c.notIndexed) out.push(`only the form "${c.name}(" was looked up, because the name is a word too common to index`);
+  if (c.mentions.length > 0) out.push(`the name also stands in the text in ${c.more ? "at least " : ""}${count(c.mentions.length, "other place")}: ${describeDoubts(c.mentions, 5)}`);
+  if (c.unseen.length > 0) out.push(`the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: ${c.unseen.slice(0, 5).join(", ")}${c.unseen.length > 5 ? `, and ${c.unseen.length - 5} more` : ""}`);
+  else if (c.calls.length === 0 && !c.notIndexed) out.push("some of the places named here may be calls");
   const beside = c.loose.filter((l) => l.where === "");
   if (c.calls.length > 0 && beside.some((l) => l.open)) out.push(`without brackets in ${count(beside.length, "other place")} (in ${languages} these can be CALLS${other}), not shown: ${some(beside)}`);
   else if (c.calls.length > 0 && c.values.length > 0) out.push(`also used without a call${c.oneWord ? " (some may be another thing of that name)" : ""}, not shown: ${some(c.values)}`);

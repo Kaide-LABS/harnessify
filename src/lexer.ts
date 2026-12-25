@@ -448,8 +448,7 @@ class Scanner {
     for (; lo < lines.length; lo++) {
       const l = lines[lo] as number;
       if (this.lang.ruby !== true) return l;
-      const end = Math.min(this.lineEnd(l), l + 200);
-      this.spend(end - l + 1);
+      const end = Math.min(this.lineEnd(l), l + 200); // this counts the line as work
       const line = t.slice(l, end).trimEnd();
       if ((exact ? line : line.trimStart()) === tag) return l;
     }

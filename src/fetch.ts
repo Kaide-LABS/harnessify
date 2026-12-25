@@ -5,7 +5,7 @@
 
 import { guardLines } from "./guard.ts";
 import { lineHash, occurrences, sha256, short, splitLines } from "./hash.ts";
-import { GIT_SILENT, gitVerdict } from "./files.ts";
+import { gitVerdict } from "./files.ts";
 import type { HfyIndex } from "./index.ts";
 import { decode } from "./safe-read.ts";
 import { sep } from "node:path";
@@ -28,16 +28,15 @@ export interface FetchResult {
 }
 
 const IGNORED = "git ignores this file (it may hold secrets), so it is neither indexed nor served";
-const SECRET = `this file looks like it holds secrets, and ${GIT_SILENT}`;
 
-/** Null if there is no readable file; the reason if there is one that must not be served. `silent`: git could not say whether it ignores the file. */
-function readFile(ix: HfyIndex, path: string): { lines: string[]; sha: string; silent: boolean } | string | null {
+/** Null if there is no readable file; the reason if there is one that must not be served. `warning`: why nothing says whether the file is private, or "". */
+function readFile(ix: HfyIndex, path: string): { lines: string[]; sha: string; warning: string } | string | null {
   const real = ix.reader.realPath(path);
   if (real === null) return null;
-  const { ignored, silent } = gitVerdict(ix.repoDir, real.split(sep).join("/"));
-  if (ignored) return silent ? SECRET : IGNORED;
+  const { ignored, warning } = gitVerdict(ix.repoDir, real.split(sep).join("/"));
+  if (ignored) return warning === "" ? IGNORED : `this file looks like it holds secrets, and ${warning}`;
   const buf = ix.reader.read(path);
-  return buf === null ? null : { lines: splitLines(decode(buf)), sha: sha256(buf), silent };
+  return buf === null ? null : { lines: splitLines(decode(buf)), sha: sha256(buf), warning };
 }
 
 function render(r: Omit<FetchResult, "text">): FetchResult {
@@ -91,14 +90,14 @@ export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): Fetc
     if (start < 1 || start > f.lines.length || end < start) return stale(spec, path, start, Number(m[3]), `range is outside the file (${f.lines.length} lines)`);
     const raw = f.lines.slice(start - 1, end);
     const g = guardLines(raw);
-    return render({ status: "RAW", id: spec, path, start, end, reason: f.silent ? GIT_SILENT : "", lines: g.lines, removed: g.removed, fileSha: f.sha, rangeSha: short(raw.join("\n")) });
+    return render({ status: "RAW", id: spec, path, start, end, reason: f.warning, lines: g.lines, removed: g.removed, fileSha: f.sha, rangeSha: short(raw.join("\n")) });
   }
   const id = spec.toUpperCase();
   const ev = lookup(ix, id, packId);
   if (typeof ev === "string") return stale(id, "", 0, 0, ev);
   const hashes = ev.line_hashes.split(",");
-  const serve = (status: FetchStatus, path: string, f: { lines: string[]; sha: string; silent: boolean }, start: number, why: string): FetchResult => {
-    const reason = [why, f.silent ? GIT_SILENT : ""].filter((x) => x !== "").join("; ");
+  const serve = (status: FetchStatus, path: string, f: { lines: string[]; sha: string; warning: string }, start: number, why: string): FetchResult => {
+    const reason = [why, f.warning].filter((x) => x !== "").join("; ");
     const end = start + hashes.length - 1;
     const raw = f.lines.slice(start - 1, end);
     const g = guardLines(raw);

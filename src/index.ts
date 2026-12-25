@@ -6,15 +6,16 @@
 // persist and be edited per file; a hash map would be rebuilt by reading every symbol on start-up (O(n)).
 
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { chunkFile } from "./chunker.ts";
 import { MAX_FILE_BYTES, isIndexable, listFiles } from "./files.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
+import { wordsOf } from "./words.ts";
 
-export const SCHEMA_VERSION = "10";
+export const SCHEMA_VERSION = "11";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;
@@ -70,7 +71,9 @@ export class HfyIndex {
   private chunkCount = -1;
   private chunkCountAt = -1;
   private reading = false;
-  private _gitSilent: boolean | null = null;
+  private _warning: string | null = null;
+  /** What the last update of this process found in the folder, whether or not it is indexed. Null before that. */
+  listed: readonly string[] | null = null;
 
   constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir)) {
     this.repoDir = repoDir;
@@ -133,15 +136,20 @@ export class HfyIndex {
     }
   }
 
-  /** There is a repository, but git does not say what it ignores. Asked once for each update. */
-  get gitSilent(): boolean {
-    return (this._gitSilent ??= listFiles(this.repoDir).silent);
+  /** Why nothing says which files are private, or "". Asked once for each update. */
+  get warning(): string {
+    return (this._warning ??= listFiles(this.repoDir).warning);
+  }
+
+  /** Is this path of the repository part of the index itself? */
+  isOwnFile(path: string): boolean {
+    return /(?:^|\/)\.hfy\/(?:$|\.gitignore$|index\.db)/.test(path) || (path.includes(basename(this.dbPath)) && join(realpathSync(this.repoDir), path).startsWith(this.dbPath));
   }
 
   private createTables(): void {
     const has = this.db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
     if (has !== undefined) {
-      this.db.exec("DROP TABLE IF EXISTS fts_v; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS meta; DROP TABLE IF EXISTS packs; DROP TABLE IF EXISTS evidence;");
+      this.db.exec("DROP TABLE IF EXISTS fts_v; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS words; DROP TABLE IF EXISTS others; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS meta; DROP TABLE IF EXISTS packs; DROP TABLE IF EXISTS evidence;");
     }
     this.db.exec(`
       CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
@@ -152,6 +160,8 @@ export class HfyIndex {
       CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER, unsure INTEGER);
       CREATE INDEX symbols_lname ON symbols(lname);
       CREATE INDEX symbols_file ON symbols(file_id);
+      CREATE TABLE words(file_id INTEGER PRIMARY KEY, words BLOB);
+      CREATE TABLE others(path TEXT PRIMARY KEY, size INTEGER, mtime REAL, ctime REAL, words BLOB, why TEXT);
       CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
       CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT);
       CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT, PRIMARY KEY(pack_id, eid));
@@ -203,10 +213,10 @@ export class HfyIndex {
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
     this.reader.reset();
-    const { files, silent } = listFiles(this.repoDir);
-    this._gitSilent = silent;
+    const { files, warning } = listFiles(this.repoDir);
+    this._warning = warning;
     const listed = files.filter(isIndexable);
-    type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
+    type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; words: Uint8Array | null; prevId: number | null };
     const todo: Todo[] = [];
     const seen = new Set<string>();
     let unchanged = 0;
@@ -242,7 +252,8 @@ export class HfyIndex {
         unchanged++;
         continue;
       }
-      todo.push({ path, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, sha, text: decode(buf), prevId: prev?.id ?? null });
+      const text = decode(buf);
+      todo.push({ path, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, sha, text, words: wordsOf(buf, text), prevId: prev?.id ?? null });
     }
     const gone: { path: string; id: number; sha: string }[] = [];
     for (const [path, r] of known) if (!seen.has(path)) gone.push({ path, id: r.id, sha: r.sha });
@@ -253,7 +264,9 @@ export class HfyIndex {
     const delFts = db.prepare("DELETE FROM fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?)");
     const delChunks = db.prepare("DELETE FROM chunks WHERE file_id = ?");
     const delSyms = db.prepare("DELETE FROM symbols WHERE file_id = ?");
+    const delWords = db.prepare("DELETE FROM words WHERE file_id = ?");
     const delFile = db.prepare("DELETE FROM files WHERE id = ?");
+    const insWords = db.prepare("INSERT INTO words(file_id, words) VALUES(?,?)");
     const insFile = db.prepare("INSERT INTO files(path,size,mtime,ctime,sha,lines,nchunks) VALUES(?,?,?,?,?,?,?)");
     const insChunk = db.prepare('INSERT INTO chunks(file_id,start,"end",symbol,kind) VALUES(?,?,?,?,?)');
     const insFts = db.prepare("INSERT INTO fts(rowid, body, sym, path, refs) VALUES(?,?,?,?,?)");
@@ -276,6 +289,7 @@ export class HfyIndex {
         delFts.run(g.id);
         delChunks.run(g.id);
         delSyms.run(g.id);
+        delWords.run(g.id);
         delFile.run(g.id);
       }
       for (const t of todo) {
@@ -283,6 +297,7 @@ export class HfyIndex {
           delFts.run(t.prevId);
           delChunks.run(t.prevId);
           delSyms.run(t.prevId);
+          delWords.run(t.prevId);
           delFile.run(t.prevId);
           changed++;
         } else if ((goneShas.get(t.sha) ?? 0) > 0) {
@@ -293,6 +308,7 @@ export class HfyIndex {
         const chunks = chunkFile(t.path, t.text);
         const lines = t.text.split("\n").length;
         const fileId = Number(insFile.run(t.path, t.size, t.mtime, t.ctime, t.sha, lines, chunks.length).lastInsertRowid);
+        insWords.run(fileId, t.words);
         const pathToks = toks(t.path);
         for (const c of chunks) {
           const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
@@ -303,6 +319,7 @@ export class HfyIndex {
       }
     });
     if (raced) return null;
+    this.listed = files;
     this.chunkCount = -1;
     const workMs = performance.now() - t1;
     return { files: this.totalFiles(), chunks: this.totalChunks(), added, changed, removed: gone.length - renamed, renamed, unchanged, scanMs, workMs, totalMs: scanMs + workMs, bytesRead };

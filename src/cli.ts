@@ -3,7 +3,6 @@
 import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
-import { GIT_SILENT } from "./files.ts";
 
 const SWITCHES = new Set(["json", "no-grep", "no-update"]); // --no-grep is accepted and ignored: there is no grep channel any more;
 const VALUES = new Set(["repo", "db", "budget", "pack"]);
@@ -52,7 +51,7 @@ try {
 try {
   if (cmd === "index" || cmd === "update") {
     const s = ix.update();
-    if (ix.gitSilent) console.error(`hfy: warning: ${GIT_SILENT}.`);
+    if (ix.warning !== "") console.error(`hfy: warning: ${ix.warning}.`);
     console.log(JSON.stringify({ ...s, scanMs: Math.round(s.scanMs), workMs: Math.round(s.workMs), totalMs: Math.round(s.totalMs) }));
   } else if (cmd === "pack") {
     const q = positional.join(" ");

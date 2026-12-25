@@ -1,0 +1,234 @@
+// The plain text behind "none found": which files hold a word. No parser and no language: every run of letters and digits in the bytes of a file counts, in code, strings,
+// comments and prose alike. The index keeps the words of each file as 32-bit hashes, so a question reads only the files that can hold the name, and then looks at their text.
+// Whatever is unclear makes a file a candidate, never the other way round.
+
+import { lstatSync, readdirSync } from "node:fs";
+import type { Stats } from "node:fs";
+import { gitIgnores } from "./files.ts";
+import type { HfyIndex } from "./index.ts";
+import { decode } from "./safe-read.ts";
+import { nameKey } from "./tokenize.ts";
+
+/** What a byte is: its lowercase letter or digit, 0 if it ends a word, 1 for "_", which does not count, 2 for anything outside ASCII, which ends a word too. */
+const KIND = Uint8Array.from({ length: 256 }, (_, c) => (c > 127 ? 2 : c === 95 ? 1 : /[a-z0-9]/i.test(String.fromCharCode(c)) ? String.fromCharCode(c).toLowerCase().charCodeAt(0) : 0));
+/** Stands for "something outside ASCII": names in other scripts are looked for in every file that has it. */
+const WIDE = 1;
+
+/** The hashes that a file has so far: a table, of which a part is used that suits its size, and the same as a list. */
+const table = new Uint32Array(1 << 21);
+const list = new Uint32Array(table.length);
+const MOST = table.length * 0.75;
+
+/** Adds the hash of every word of two or more characters to the list of `n`. After a backslash a word also counts without its first letter: "\ntarget" holds "target". */
+function eachWord(buf: Uint8Array, n: number, mask: number): number {
+  let h = 0;
+  let len = 0;
+  let escaped = -1;
+  let wide = false;
+  const end = buf.length;
+  for (let i = 0; i <= end + 1; i++) {
+    let c = 0;
+    while (i < end && (c = KIND[buf[i] as number] as number) > 2) {
+      h = Math.imul(h ^ c, 0x01000193) ^ (h >>> 15);
+      len++;
+      i++;
+    }
+    if (i >= end) c = 0;
+    if (c === 1) continue;
+    if (c === 2) wide = true;
+    if (i > end && wide) (h = WIDE), (len = 2);
+    if (len > 1 && n < MOST) {
+      const x = h >>> 0 > WIDE || i > end ? h >>> 0 : 2;
+      let s = x & mask;
+      while (table[s] !== 0 && table[s] !== x) s = (s + 1) & mask;
+      if (table[s] === 0) list[n++] = table[s] = x;
+    }
+    h = len = 0;
+    if (escaped >= 0 && i > escaped) {
+      i = escaped;
+      escaped = -1;
+    } else escaped = buf[i] === 92 ? i + 1 : -1;
+  }
+  return n;
+}
+
+/** The words of a file, each once. `text` is what the bytes say. Null if there are too many, which no indexed file has. */
+export function wordsOf(buf: Buffer, text: string): Uint8Array | null {
+  const other = unfold(text);
+  const more = other === text ? null : Buffer.from(other);
+  const mask = Math.min(table.length, 1 << (31 - Math.clz32(buf.length + (more?.length ?? 0) + 64))) - 1; // more places than there can be words
+  let n = eachWord(buf, 0, mask);
+  if (more !== null) n = eachWord(more, n, mask);
+  table.fill(0, 0, mask + 1);
+  return n >= MOST ? null : new Uint8Array(list.slice(0, n).buffer);
+}
+
+/** Other ways to write the same letters, undone: "\u005f" in the middle of a name, wide letters, characters that can not be seen. Line breaks stay where they are. */
+function unfold(text: string): string {
+  const t = text.includes("\\u") ? text.replace(/\\u(?:\{([0-9a-f]{1,6})\}|([0-9a-f]{4}))/gi, (all, a: string | undefined, b: string | undefined) => {
+    const c = parseInt(a ?? (b as string), 16);
+    return c <= 0x10ffff && /[\p{L}\p{N}_$]/u.test(String.fromCodePoint(c)) ? String.fromCodePoint(c) : all;
+  }) : text;
+  return /[^\x00-\x7f]/.test(t) ? t.replace(/\p{M}{32,}/gu, " ").normalize("NFKC").replace(/\p{Cf}/gu, "") : t; // sorting a very long run of accents takes time that grows with its square
+}
+
+/** One way to write a name: the words that a file must hold, and the pattern that finds its letters. Whether they are a whole word is looked at afterwards, which is far faster.
+ * `sure`: a file with these words holds the name, even if its text can not be read well enough to say where. */
+export interface Spelling { readonly words: readonly number[]; readonly pattern: RegExp; readonly sure: boolean }
+/** "_", "$" and "-" inside a name do not count, and nor does "?", "!" or "=" after it. "$" also ends a word: "$a$name" in a string holds "name". */
+export function spelling(key: string, parts: readonly string[] = [key]): Spelling {
+  const text = parts.join(" ");
+  const ascii = [...asWords(wordsOf(Buffer.from(text), text) as Uint8Array)].filter((h) => h !== WIDE);
+  const plain = /^[a-z0-9]*$/.test(key);
+  return { sure: plain && parts.length === 1, words: ascii.length > 0 ? ascii : [WIDE], pattern: new RegExp((parts.length > 1 ? parts : [...key]).join(parts.length > 1 ? "-" : "[_$-]*"), plain ? "gi" : "giu") };
+}
+
+const IN_WORD = /[\p{L}\p{N}_]/u;
+/** Where the next whole word with this spelling starts, from `from`, or -1. A letter after a backslash ("\n") does not belong to the word. */
+function nextWord(t: string, { pattern }: Spelling, from: number): number {
+  pattern.lastIndex = from;
+  for (let m = pattern.exec(t); m !== null; m = pattern.exec(t)) {
+    let a = m.index - 1;
+    let b = m.index + m[0].length;
+    while (t[a] === "_") a--;
+    while (t[b] === "_") b++;
+    if (!IN_WORD.test(t[b] ?? "") && (!IN_WORD.test(t[a] ?? "") || t[a - 1] === "\\")) return m.index;
+    pattern.lastIndex = m.index + 1;
+  }
+  return -1;
+}
+
+/** The other names under which the thing `name`, defined in `path`, can be called: "my-box" for MyBox in a template, name for getName, Box for BoxAttribute. */
+export function otherSpellings(name: string, path: string): Spelling[] {
+  const key = nameKey(name).replaceAll("$", "");
+  const parts = name.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((p) => p !== "");
+  const out = parts.length > 1 ? [spelling(key, parts)] : [];
+  const more: string[] = [];
+  if (/\.(?:java|kts?|scala|swift)$/i.test(path)) {
+    const base = key.replace(/^(?:get|set|is)(?=..)/, "");
+    more.push(base, `get${base}`, `set${base}`, `is${base}`);
+  }
+  if (/\.cs$/i.test(path)) more.push(/.attribute$/.test(key) ? key.slice(0, -9) : `${key}attribute`);
+  return [...out, ...more.filter((k) => k !== key).map((k) => spelling(k))];
+}
+
+const asWords = (u8: Uint8Array): Uint32Array => (u8.byteOffset % 4 === 0 ? new Uint32Array(u8.buffer, u8.byteOffset, u8.length >> 2) : new Uint32Array(u8.slice().buffer));
+const holds = (words: Uint32Array, spellings: readonly Spelling[]): boolean => spellings.some((s) => s.words.every((w) => words.includes(w)));
+
+/** For each group of spellings, the indexed files that can hold one of them. */
+export function filesWith(ix: HfyIndex, groups: readonly (readonly Spelling[])[]): string[][] {
+  const rows = ix.db.prepare("SELECT f.path AS path, w.words AS words FROM words w JOIN files f ON f.id = w.file_id WHERE w.words IS NOT NULL").iterate() as Iterable<{ path: string; words: Uint8Array }>;
+  const out = groups.map((): string[] => []);
+  for (const { path, words } of rows) {
+    const all = asWords(words);
+    groups.forEach((g, i) => holds(all, g) && (out[i] as string[]).push(path));
+  }
+  return out;
+}
+
+/** The column of the first of the spellings in a line, 0 if there is none. */
+export const columnOf = (line: string, spellings: readonly Spelling[]): number => spellings.map((s) => nextWord(line, s, 0)).find((c) => c >= 0) ?? 0;
+
+/** How often each line (from 1) holds one of the spellings. */
+export function linesWith(text: string, spellings: readonly Spelling[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const count = (t: string): Map<number, number> => {
+    const found = new Map<number, number>();
+    for (const s of spellings) {
+      let line = 1;
+      let end = t.indexOf("\n");
+      for (let w = nextWord(t, s, 0); w >= 0; w = nextWord(t, s, w + 1)) {
+        for (; end >= 0 && end < w; end = t.indexOf("\n", end + 1)) line++;
+        found.set(line, (found.get(line) ?? 0) + 1);
+      }
+    }
+    return found;
+  };
+  const other = unfold(text);
+  for (const found of other === text ? [count(text)] : [count(text), count(other)]) for (const [l, n] of found) out.set(l, Math.max(n, out.get(l) ?? 0));
+  return out;
+}
+
+/** The largest file outside the index that is looked at. */
+const LARGEST = 5_000_000;
+/** zip (also jar, docx), gzip, bzip2, xz, 7z, zstd, rar: what is inside can not be seen. */
+const PACKED = /^(?:PK\x03\x04|\x1f\x8b|BZh|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|Rar!)/;
+/** Pictures, sound, film and fonts hold no code. */
+const MEDIA = /^(?:\x89PNG|\xff\xd8\xff|GIF8|RIFF|OggS|ID3|\xff\xfb|wOF[F2]|\0\x01\0\0\0|OTTO|....ftyp)/s;
+
+export const UNCLEAR = "holds its letters, in text that is not clear";
+
+interface Other { path: string; size: number; mtime: number; ctime: number; words: Uint8Array | null; why: string | null }
+
+/** Reads a file outside the index: its words, or why they can not be told. */
+function examine(ix: HfyIndex, path: string, size: number): { words: Uint8Array | null; why: string | null } {
+  if (size > LARGEST) return { words: null, why: "too large" };
+  const buf = ix.reader.read(path);
+  if (buf === null) return { words: null, why: "not readable" };
+  const start = buf.toString("latin1", 0, 16);
+  if (PACKED.test(start)) return { words: null, why: "packed" };
+  if (MEDIA.test(start)) return { words: null, why: null };
+  const all = buf.includes(0) ? Buffer.concat([buf, Buffer.from("\n"), Buffer.from(buf.toString("latin1").replaceAll("\0", ""), "latin1")]) : buf; // in UTF-16 there is a zero byte beside every letter
+  const words = wordsOf(all, decode(all));
+  return words === null ? { words, why: "too large" } : { words, why: null };
+}
+
+/**
+ * The files that are not indexed. `places`: where they hold the name. `unseen`: what was not looked at, and why, so that it may hold the name. Asked only when the name stands
+ * nowhere in the index but at its definition. What the files hold is kept in the index, so each is read once; the reasons that end the search at once are tried first.
+ */
+export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { places: { path: string; line: number }[]; unseen: string[] } {
+  const places: { path: string; line: number }[] = [];
+  const unseen: string[] = [];
+  const done = () => ({ places, unseen });
+  if (ix.listed === null) unseen.push("what changed since the last update");
+  else if (ix.warning !== "") unseen.push("files left out because their names look like secrets, or that git does not list");
+  if (ix.listed === null || unseen.length > 0) return done();
+  const listed = new Set(ix.listed);
+  const indexed = new Set((ix.db.prepare("SELECT path FROM files").all() as { path: string }[]).map((r) => r.path));
+  let others = new Map<string, Other>();
+  const load = (more: string) => void (others = new Map((ix.db.prepare("SELECT path, size, mtime, ctime, words, why FROM others" + more).all() as unknown as Other[]).map((r) => [r.path, r])));
+  load(" WHERE why IS NOT NULL");
+  const read: Other[] = [];
+  const look = (path: string): void => {
+    let st: Stats;
+    try {
+      st = lstatSync(`${ix.repoDir}/${path}`);
+      if (st.isDirectory()) return void (readdirSync(`${ix.repoDir}/${path}`).length > 0 && unseen.push(`${path} (a folder that is not searched)`));
+    } catch {
+      return void unseen.push(`${path} (missing or not readable)`);
+    }
+    if (st.isSymbolicLink()) {
+      const to = ix.reader.realPath(path)?.replaceAll("\\", "/");
+      if (to === undefined || (!listed.has(to) && !ix.listed?.some((p) => p.startsWith(`${to}/`)))) unseen.push(`${path} (a link to something that is not searched)`);
+      return;
+    }
+    let o = others.get(path);
+    if (o === undefined || o.size !== st.size || o.mtime !== st.mtimeMs || o.ctime !== st.ctimeMs) read.push((o = { path, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, ...examine(ix, path, st.size) }));
+    if (o.why !== null) return void unseen.push(`${path} (${o.why})`);
+    if (o.words === null || !holds(asWords(o.words), spellings)) return;
+    const buf = ix.reader.read(path);
+    const text = buf === null ? "" : decode(buf);
+    const line = [text, text.replaceAll("\0", "")].flatMap((t) => [...linesWith(t, spellings).keys()])[0];
+    if (line !== undefined) places.push({ path, line });
+    else if (holds(asWords(o.words), spellings.filter((s) => s.sure))) unseen.push(`${path} (${UNCLEAR})`);
+  };
+  const rest = ix.listed.filter((p) => !indexed.has(p) && !ix.isOwnFile(p));
+  for (const p of rest) if (p.endsWith("/") || others.has(p)) look(p);
+  if (unseen.length > 0) return done();
+  load("");
+  for (const p of rest) look(p);
+  if (read.length > 0) {
+    try {
+      const put = ix.db.prepare("INSERT OR REPLACE INTO others(path, size, mtime, ctime, words, why) VALUES(?,?,?,?,?,?)");
+      for (const o of read) put.run(o.path, o.size, o.mtime, o.ctime, o.words, o.why);
+    } catch {
+      // another process is writing: they are read again next time
+    }
+  }
+  if (places.length + unseen.length > 0) return done();
+  const ignored = gitIgnores(ix.repoDir);
+  if (ignored === null) unseen.push("files that git ignores (it did not list them)");
+  else for (const p of ignored) if (!ix.isOwnFile(p)) unseen.push(`${p} (git ignores it)`);
+  return done();
+}

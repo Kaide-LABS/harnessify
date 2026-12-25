@@ -110,7 +110,7 @@ test("finding 3: 450 calls in tests do not hide the one in the code; with none i
   const r = ask(ix, "what calls save_item?");
   assert.deepEqual([r.intent, r.at], ["callers", ["src/use.py:1-2"]]);
   assert.match(r.text, /450 test files with the name not read/);
-  assert.match(ask(ix, "what calls drop_item?").text, /none found outside tests.*calls in tests, not shown: __tests__\/t0\.py:3.*and 445 more/);
+  assert.match(ask(ix, "what calls drop_item?").text, /no certain call outside tests.*calls in tests, not shown: __tests__\/t0\.py:3.*and 445 more/);
 });
 
 test("finding 3: generic, optional and decorator calls, and a one-word function passed as a value", () => {

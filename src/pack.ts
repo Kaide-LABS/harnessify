@@ -1,7 +1,6 @@
 // Pack builder: query -> fused hits -> EXACT live lines from disk (never stored text), each with an id, path, line range, file hash and range-text hash.
 // Order in the pack is path then line, never score, so the same evidence set renders the same bytes (prompt-cache friendly).
 
-import { GIT_SILENT } from "./files.ts";
 import { guardLines } from "./guard.ts";
 import { lineHash, occurrences, sha256, short } from "./hash.ts";
 import type { HfyIndex } from "./index.ts";
@@ -56,7 +55,7 @@ export interface Pack {
   readonly unknownNames: string[];
   /** For questions about callers or definitions: how many there are and how many are shown. */
   readonly notes: string[];
-  /** Set if git does not say what it ignores: what follows from that. */
+  /** Set if nothing says which files are private: what follows from that. */
   readonly warning: string;
   readonly packId: number | null;
   readonly search: SearchResult;
@@ -171,7 +170,7 @@ export function buildPack(ix: HfyIndex, query: string, opts: PackOptions = {}): 
   const patience = opts.patience ?? PACK_DEFAULTS.patience;
   const chosen: Range[] = [];
   const tooLong: string[] = []; // hits that did not fit, named only if nothing else did
-  const head = { query, budget, notFound: s.notFound.slice(), unknownNames: s.unknownNames.slice(), notes: notesOf(s, []), warning: ix.gitSilent ? GIT_SILENT : "", packId: null, search: s, tooLong: [] as string[] };
+  const head = { query, budget, notFound: s.notFound.slice(), unknownNames: s.unknownNames.slice(), notes: notesOf(s, []), warning: ix.warning, packId: null, search: s, tooLong: [] as string[] };
   let used = estimateTokens(renderPack({ ...head, usedTokens: budget, items: [] })) + 2;
   if (s.intent === "name" && opts.fill !== true) {
     used += s.definitions.length * 10; // the words about definitions that are cut
