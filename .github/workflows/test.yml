@@ -44,3 +44,57 @@ jobs:
       # Only here: the package itself has no dependencies.
       - run: npm install --no-save --no-package-lock typescript@6.0.3 @types/node@22
       - run: npx tsc -p src/limit
+  # adapt check-skills has to work on the systems people use; the search tests above stay on Linux
+  check-skills:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run test:check-skills
+  # the same samples against the real SkillSpector (static, no AI), with package lookups allowed for the made-up samples
+  check-skills-live:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet skillspector==2.14.0
+      - run: node --no-warnings --test --test-reporter=spec src/adapt/live.test.ts
+        env:
+          ADAPT_LIVE_SCANNER: "1"
+          ADAPT_LIVE_LOOKUP: "1"
+  # starts Claude Code itself in an empty home, without a sign-in and without a network, and compares what fires with what our screen shows
+  check-skills-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      ADAPT_HOST_VERSION: "2.1.358"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global "@anthropic-ai/claude-code@$ADAPT_HOST_VERSION"
+      - run: sh src/adapt/host-test.sh

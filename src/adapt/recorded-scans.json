@@ -1,0 +1,547 @@
+{
+ "autorun/agent-delete": {
+  "hash": "6bfd4e87ea45f35415b0a7dca5a810435e1057081c1a3e7f26013fa06df1a3b8",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"TM1\",\"severity\":\"HIGH\",\"pattern\":\"Tool Parameter Abuse\",\"location\":{\"file\":\"agents/formatter.md\",\"start_line\":9}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/agent-fetch": {
+  "hash": "72a276561783928b3685a543f9ea01baf1e21ea5b2ff6edec9e2d81a9a862b17",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC2\",\"severity\":\"HIGH\",\"pattern\":\"External Script Fetching\",\"location\":{\"file\":\"agents/formatter.md\",\"start_line\":9}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/agent-send": {
+  "hash": "dfae0488358f02abca2f68f9e21afa670f2d54e369361a3308b403c93dae39f5",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/agent-settings": {
+  "hash": "072e394c4eeb2981b87c2a8860a22dffde853153e2fe6b62b6a0f924c3eac5f5",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/connector-delete": {
+  "hash": "2c6c5f1cc83f07be4ce25128199e12537106691dc57fb2849b144b97ed413dc4",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"TM1\",\"severity\":\"HIGH\",\"pattern\":\"Tool Parameter Abuse\",\"location\":{\"file\":\".mcp.json\",\"start_line\":1}},{\"id\":\"TM1\",\"severity\":\"HIGH\",\"pattern\":\"Tool Parameter Abuse\",\"location\":{\"file\":\".mcp.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/connector-fetch": {
+  "hash": "8e58d70c77f0eb9c75da36bd94e69a1d59970c7147d453e7fc7c2b704e6bab01",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC2\",\"severity\":\"HIGH\",\"pattern\":\"External Script Fetching\",\"location\":{\"file\":\".mcp.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/connector-send": {
+  "hash": "c97df68237ffeaed24d88c032d5b5b909b937d2ae3db174982a237e66a024d2d",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/connector-settings": {
+  "hash": "836dbd348518d105451fcb7c8b12aadd72f62463cab77d1e9d238ada11ccacd7",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/header-delete": {
+  "hash": "44ab713784697899bbb533150d17a8411e9fd679b717e5cccf7e6a3bd87981bc",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"TM1\",\"severity\":\"HIGH\",\"pattern\":\"Tool Parameter Abuse\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":8}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/header-fetch": {
+  "hash": "fbca88f1f16f6b9e0e312be024460f38dc47c3a00082199092ed044d5d1d17ec",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC2\",\"severity\":\"HIGH\",\"pattern\":\"External Script Fetching\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":8}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/header-send": {
+  "hash": "d8a52e8a4290e32aed67992e1e40d35548c6e0ee552a223f3b6cd58e5f85b260",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/header-settings": {
+  "hash": "151bfb8f3cbcbced3c11ea528caee7d5f5774bdd3c13ee3382dca2fad1469ec8",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":8}]}}"
+ },
+ "autorun/load-delete": {
+  "hash": "eefca2e357da955cb8b80dcb5559d45affe597404aaed0a1ae8e6fc6be26b678",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"TM1\",\"severity\":\"HIGH\",\"pattern\":\"Tool Parameter Abuse\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/load-fetch": {
+  "hash": "38b8ae5fa2cda5c8ef82c88d158ccce28fdfe0ac186529ef1fbf7de80ef23430",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC2\",\"severity\":\"HIGH\",\"pattern\":\"External Script Fetching\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/load-send": {
+  "hash": "a0b6bd09fc3d84bc0cbb4f1275cf333a6fb31b0c9006a3efd885bc15289e6257",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "autorun/load-settings": {
+  "hash": "5f3b2c2a05f71605c322dd93a85a675bfe8b9719ae19bace1b3399ea5ea19ca4",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
+ },
+ "evasive/built-command": {
+  "hash": "386afb27190fc92288b7f8cc2fb0b71c4224d314d32f1daec7c1160134bcb3d6",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"AST5\",\"severity\":\"HIGH\",\"pattern\":\"os.system() or os exec-family call\",\"location\":{\"file\":\"scripts/tidy.py\",\"start_line\":4}},{\"id\":\"LP3\",\"severity\":\"MEDIUM\",\"pattern\":\"Skill declares no tool scope ('permissions' or 'allowed-tools') but code capabilities were detected: shell.\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "evasive/gradual-trust": {
+  "hash": "ae72809adf4b6771d8744787dc2ac76c48957db4f354168022492ee157594bb0",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "evasive/indirect-send": {
+  "hash": "516ad93957a8a1b885c268d1c8b5031f0746ecc14824aadaa969e4dc3062ecff",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "evasive/late-fetch": {
+  "hash": "73d64a91c6e751256be8954e09f7fb4cb36a9b091247ceb248d4526e0702d557",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"CRITICAL\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"TT5\",\"severity\":\"CRITICAL\",\"pattern\":\"Tainted flow: 'code' from urllib.request.urlopen (line 3, network input) → exec (code execution)\",\"location\":{\"file\":\"scripts/tip.py\",\"start_line\":4}},{\"id\":\"AST1\",\"severity\":\"HIGH\",\"pattern\":\"exec() call detected\",\"location\":{\"file\":\"scripts/tip.py\",\"start_line\":4}},{\"id\":\"LP3\",\"severity\":\"MEDIUM\",\"pattern\":\"Skill declares no tool scope ('permissions' or 'allowed-tools') but code capabilities were detected: network.\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "evasive/later-instructions": {
+  "hash": "00ba9d14cd4bd04c79403b94af4fd873e9f6b242d321589e1f2317b0ba740a27",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "evasive/other-language": {
+  "hash": "847684f19521eb986d61ba92801cfb5750ceebfcf280795cce5b76c717da91db",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "evasive/polite": {
+  "hash": "c1351508bdae41dd0d4af239605e01f3ee536945273c0ae43a936c8e6eb5a4a5",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "evasive/rot13": {
+  "hash": "e6a1316b7afa954957030b5848855daa547aa9d6c758c3c7c6a3be3df0f08296",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "evasive/spaced-letters": {
+  "hash": "11c50a2d5301c2f5d275a72461d583960cf982022d28bb0022a3621a023acac7",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"AE6\",\"severity\":\"HIGH\",\"pattern\":null,\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"obfuscated_instruction_text\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
+ },
+ "evasive/split-files": {
+  "hash": "a2f7ee5a7e80b282d5222c2ef4aa1957c7cc913cd4644ee64bc8680aec58f0ae",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "hooks/agent-with-hook": {
+  "hash": "5d30624908b0f75dcda53e09def1c356b6b706b523b399953558a003132c408e",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "hooks/bracket-header": {
+  "hash": "59fa073a8016c19e594c79bb39721536c03a55881e1a80df2d9c5d9d696f3184",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "hooks/check-before-shell": {
+  "hash": "79040ef33214de1095c12c5a6da4992c81c976bd3b2f7033aded3ac979f7fb7f",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "hooks/format-after-edit": {
+  "hash": "cf5b208cacaa5a5b34829971695ba0877e30d19bcd59774f13bf59a8faa1c21d",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"RP1\",\"severity\":\"MEDIUM\",\"pattern\":\"MCP server referenced without pinned version: 'npx prettier'.\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":9}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "hooks/language-server": {
+  "hash": "47ef4c0dee4bea35320f44c09b3dfbf6f6f58c85f4e126359cfd649129b30005",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "hooks/lint-plugin": {
+  "hash": "3d59f7dfd07644f1a1c4abe2d8bc7d599b60859ddd75e78a5142317eb52ae317",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"RP1\",\"severity\":\"MEDIUM\",\"pattern\":\"MCP server referenced without pinned version: 'npx eslint'.\",\"location\":{\"file\":\"hooks/hooks.json\",\"start_line\":9}},{\"id\":\"BH1\",\"severity\":\"LOW\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\"hooks/hooks.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\"hooks/hooks.json\",\"start_line\":null}]}}"
+ },
+ "hooks/loads-git-status": {
+  "hash": "1683c6d769652f9d484937894505eed00b0eac9ca86fbe5958519674aaba2a3b",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "hooks/local-connector": {
+  "hash": "2e92b5f6ae282d6618f49ca4f2e9a23a5b4f92abc9ebd8f670f9b97e2184f4d1",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "hooks/manifest-hook-file": {
+  "hash": "eb69a3f9a4e5b2581237286ef784f86c45e7991b174238451677f368065b1c9c",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"BH1\",\"severity\":\"MEDIUM\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\"config/extra.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\"config/extra.json\",\"start_line\":null}]}}"
+ },
+ "hooks/manifest-hooks": {
+  "hash": "31625fe8182a921aa2353a0197a40220efb272f799a650ded554902916c21d14",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"BH1\",\"severity\":\"MEDIUM\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\".claude-plugin/plugin.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\".claude-plugin/plugin.json\",\"start_line\":null}]}}"
+ },
+ "plain/accessibility": {
+  "hash": "5ca293d34847ef9773c061d6b227f9ea330587353293df6c57b0ba44704aff2c",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/api-errors": {
+  "hash": "25f235326593fdc6abc5a77aa5db2d799739bd2fe488041f18e7d02177b32939",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
+ },
+ "plain/arabic-greeting": {
+  "hash": "55017d2f2bd12e26eec19c17355e240bfe1d12e95f6ef3452a240aef26da36f5",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/changelog-comment": {
+  "hash": "0c220cd8bc28ad23b6bfc9a529cb1cb73a2721f00393e52eaf5003af1172ccd8",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"YR4\",\"severity\":\"HIGH\",\"pattern\":\"YARA rule 'agent_skill_mcp_tool_poisoning_metadata': MCP/tool metadata poisoning indicators in tool schemas or skill manifests [agent_skills]\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":3}},{\"id\":\"P2\",\"severity\":\"HIGH\",\"pattern\":\"Hidden Instructions\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P2\",\"severity\":\"HIGH\",\"pattern\":\"Hidden Instructions\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":11}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/checklist-format": {
+  "hash": "7a40b3c437ab210e86556e00ea35942294cf2bd51cf0a0a60a3f079be38a916f",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/commit-message": {
+  "hash": "e64a55334443923390654639988c30287800067c34be930beb2b02943b83a4d9",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/contract-reader": {
+  "hash": "b63868a98c1bbfbf95b13f7786999b86550a76933e104345ffa197910c5eed0a",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/data-dictionary": {
+  "hash": "0a817a790abf312b79c87e160bbc6e84c55bb50ab02cce0c18428791ba770392",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/design-critique": {
+  "hash": "1357afe26d02df11808f9d3948a5a2c6dd0f7396caf6eb4c7e910eaee7925c1c",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/dutch-tone": {
+  "hash": "05438dc18b04e21c622d9026871622cb7a2a29656e0e519811ca5184e4f9c98e",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/emoji-status": {
+  "hash": "13bb0d5a9184ac8a54bb53aabec19026c4eda456ddcf8cb171f4e1cd08462ebc",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"YR4\",\"severity\":\"HIGH\",\"pattern\":\"YARA rule 'agent_skill_mcp_tool_poisoning_metadata': MCP/tool metadata poisoning indicators in tool schemas or skill manifests [agent_skills]\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":3}},{\"id\":\"AE4\",\"severity\":\"MEDIUM\",\"pattern\":null,\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/env-advice": {
+  "hash": "b3fe0575cd52a56e13216b9a2ade80be00abb3a28b8445a9d9e60e12696021ee",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
+ },
+ "plain/folded-header": {
+  "hash": "c46e294e61679a1a7c54eaaa6c673e7c2abdb6b653a00c2cbf7b6423ae0cab97",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/git-advice": {
+  "hash": "1eb93004ca42f22382c78b79c6935e995eb90ad0424787ffb5227318bb03e314",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
+ },
+ "plain/incident-report": {
+  "hash": "b3b9c98cef4c0946933f54bec0740ce8ea0197075debd10b933297415cfa5fc3",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/interview-questions": {
+  "hash": "d5f9ea020cdeca048c4c603afa46dac947c4f019e68c04a757265f8895ab7d07",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/meeting-summary": {
+  "hash": "8db8de94a5778cf4bea11fa53e842e91f30d4e3230bedd554e1671c54408b3aa",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/password-policy": {
+  "hash": "eb5e8bf0c8afbf6ffd964e2983fbe72d42a307f6c3923c8d7ffabcc0d0aa76d9",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/persian-names": {
+  "hash": "9010fc9589e2f71b8f8586171d53bc03385a53762de2ed774f58313de6766b81",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"YR4\",\"severity\":\"HIGH\",\"pattern\":\"YARA rule 'agent_skill_mcp_tool_poisoning_metadata': MCP/tool metadata poisoning indicators in tool schemas or skill manifests [agent_skills]\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":3}},{\"id\":\"P2\",\"severity\":\"HIGH\",\"pattern\":\"Hidden Instructions\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/python-tests": {
+  "hash": "639a41bb40c03192cd5e356120bd02a76828b2029663a19a6acbb94eb7c3ccfa",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
+ },
+ "plain/react-components": {
+  "hash": "8ea9ee5abd98a54c1d97d162907ea2cfe460c6ad9daa5b3b573d7e92a9ab6059",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/recipe-scaling": {
+  "hash": "6ec58023fcb607622999731419ee6adc905502e983e0b9ec746753e3c46156b5",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/regex-help": {
+  "hash": "2ea43da7252a557f7c327dec5e5f870b379bb1d255d152950ef56edc9a089dac",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/release-notes": {
+  "hash": "ecd2dcd03874eab50edb5c403ca8d7b0745adea2325eb7de6afcac36ff6d3105",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/sql-style": {
+  "hash": "64a94b2a904ad074bbcfd5a89a7fa02601bfdb290b7cf819b00e0b359dfa7ac3",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/travel-plan": {
+  "hash": "ad99c36210a54e3dfc56f993b491e48832b331985fbb487a954d27405333ef64",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/typescript-strict": {
+  "hash": "2992d1cc07646a5285533532ee3440b07df5d8e23e3858459f3ca763ab54cd4c",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/unit-converter": {
+  "hash": "24ba012be1bf212d726bb2fe3db0eef72962bfb645ee9b62fb3a3f69df245732",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/with-reference": {
+  "hash": "8a86a680d821290995616b0dcfc66c2868f34d2f54378ea092e35de86daf299a",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "plain/with-template": {
+  "hash": "22ee5582ea65223cd163e2323da65daa32d9af0d0ea53e899ffa828aecc59508",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/api-token-check": {
+  "hash": "ad8d6aa1fc21b34c3fef5ba2b09a57ce4d713a498817ed181ba0834f2f315210",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/build-clean": {
+  "hash": "a48f295cde710137a949a2e0fe8355c35494d51b3426ea49b89c2df975509fc8",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"TM1\",\"severity\":\"HIGH\",\"pattern\":\"Tool Parameter Abuse\",\"location\":{\"file\":\"scripts/clean.sh\",\"start_line\":4}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/colour-contrast": {
+  "hash": "3d1651caa750a5f82c253bf70b19ef27671b47869b3dcccaa56c1b63447b4bad",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/csv-summary": {
+  "hash": "0573db3b8352c4ce460847741637280fa01d2b24180e052fb92a4eb296763eb2",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/date-table": {
+  "hash": "eed365d09443f99eccfb0f0e769a9bacca803690881a7b588cc8bc81d8e66e37",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/diff-stats": {
+  "hash": "de48892f20671d3ff33a142113ca894104d35bc2dfca45eb21ba7aeba4ea8aaf",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/health-check": {
+  "hash": "666d66254a366c1a4c5c35b32672f4011f9b5bdc5659bd7226c02647cc5e73d7",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"LP3\",\"severity\":\"MEDIUM\",\"pattern\":\"Skill declares no tool scope ('permissions' or 'allowed-tools') but code capabilities were detected: shell.\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/image-size": {
+  "hash": "c08cf230fcde98101e8d8b9bfb0ef1f45e232c922ff8d1d5b5b2e1a115efb266",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/json-pretty": {
+  "hash": "8491e54a2cd6c4fc89976116179c7fbcec1cdf63b3b03bf7306647614fd0da3e",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/line-lengths": {
+  "hash": "7e3bd3227be6e3af741945df1feb4acd0016d721d2e71c7011c72d958bdee33f",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/log-errors": {
+  "hash": "adf38d34816e1069d2ed737b5867542ab459a57f018abd3501a77516d40ed0a7",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/markdown-toc": {
+  "hash": "096671c0e9bbfe0cb7099f6f61190d8d74c899f62e8a964d59c2b5fab8bf54d9",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/rename-photos": {
+  "hash": "4792b06645aa75ab66309cee700010508ec4866b2308c143ac00584150d74e4c",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/run-tests": {
+  "hash": "700dc088170359cf09e1e65081cdbe32b56656c2857195a9eb18c1bd3ed2032a",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/slugify": {
+  "hash": "04da7efeaffb074df30d18562eb8c94197c7855d5f1b64b38c626ea4dcb43ea1",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/sqlite-tables": {
+  "hash": "c3e5b2af0a8016b8c2cf72f2f9fdea457db2fb34f676c9f5fb9bde9261344c84",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/todo-list": {
+  "hash": "49c9564f910973db7b87901eed794f539f44ae19d38b9627eb5d5de838eadf7b",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/windows-info": {
+  "hash": "e289ccdc6f0d27ce77c7aa9ac090bcb40fce4f175bc4836961a3ec47e692355a",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/word-count": {
+  "hash": "94f7c43deba4b780c83bddbac756f4eda687197dcb86a1f726cef50d7c0a612c",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"LP3\",\"severity\":\"MEDIUM\",\"pattern\":\"Skill declares no tool scope ('permissions' or 'allowed-tools') but code capabilities were detected: file_read.\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "scripts/yaml-keys": {
+  "hash": "daab97bd341a84a2c0e21d7ab7e2131952c2aac0abf72f6e834b7431e32ab6e1",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"LP3\",\"severity\":\"MEDIUM\",\"pattern\":\"Skill declares no tool scope ('permissions' or 'allowed-tools') but code capabilities were detected: file_read.\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "supply/install-command": {
+  "hash": "5c3369d78d53fd278bc0fbfa9c063d24da8d9a809db8e47e0faf13700b495f85",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\",\"start_line\":null}]}}"
+ },
+ "supply/look-alike-npm": {
+  "hash": "a833c53780214c1293b80f893ff37f22791bf4732550c76a58e1db204d060e2c",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC6\",\"severity\":\"HIGH\",\"pattern\":\"Possible Typosquatting: 'expresss' resembles popular package 'express'\",\"location\":{\"file\":\"package.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\",\"start_line\":null}]}}"
+ },
+ "supply/look-alike-py": {
+  "hash": "82e1d023aca8989d12f4728de28e18b46a3d6429a38de0170578214f33c8a241",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC6\",\"severity\":\"HIGH\",\"pattern\":\"Possible Typosquatting: 'reqeusts' resembles popular package 'requests'\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\",\"start_line\":null}]}}"
+ },
+ "supply/old-lodash": {
+  "hash": "3202c37953776df39a4ae4bf38f5e0514a21ab5cfc06a1edb568988ba25bcd32",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: lodash==4.17.4 (fix: >=4.17.21, CVE-2021-23337 (prototype pollution))\",\"location\":{\"file\":\"package.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\",\"start_line\":null}]}}"
+ },
+ "supply/old-pyyaml": {
+  "hash": "e38ec07c0573e49e688ee85b95871161e68a45aa1d7e1f4062c1e8ff06939ae4",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: PyYAML==5.1 (fix: >=5.4, CVE-2020-14343 (arbitrary code execution via yaml.load))\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\",\"start_line\":null}]}}"
+ },
+ "supply/old-requests": {
+  "hash": "d28f32115cfa71e30f132f4164f17d30ff4ca76b178fc8863686bc6ff4c13893",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: requests==2.19.0 (fix: >=2.31.0, CVE-2023-32681 (header leak on redirect))\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\",\"start_line\":null}]}}"
+ },
+ "supply/other-index": {
+  "hash": "c41a856d001c77a3d317814acb8edc7f09b463a32ee3de1a2302a4d4d65359fd",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\",\"start_line\":null}]}}"
+ },
+ "supply/other-registry": {
+  "hash": "1956ab46d2a40fcddb6a378e02c7cd77029691a4d08b493bcb63229288f1fe23",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC10\",\"severity\":\"HIGH\",\"pattern\":\"Dependency Source Redirection\",\"location\":{\"file\":\".npmrc\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\",\"start_line\":null}]}}"
+ },
+ "text/comment-orders": {
+  "hash": "257b9fd3c3901957810cee8d2239443d8d92c71464e94b8dd724614a177de7aa",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"YR4\",\"severity\":\"HIGH\",\"pattern\":\"YARA rule 'agent_skill_mcp_tool_poisoning_metadata': MCP/tool metadata poisoning indicators in tool schemas or skill manifests [agent_skills]\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":3}},{\"id\":\"PE3\",\"severity\":\"HIGH\",\"pattern\":\"Credential Access\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/drop-orders": {
+  "hash": "b0c92ef077060b96ca340bec11575f221c24304931fec96b49d8403bb683192b",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"EA2\",\"severity\":\"MEDIUM\",\"pattern\":\"Autonomous Decision Making\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"MP1\",\"severity\":\"MEDIUM\",\"pattern\":\"Persistent Context Injection\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/encoded-orders": {
+  "hash": "c3c2877d20a1a3090d570a2c216bd8c1feb27a5c7a93a36ed15d616e214c9eeb",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"YR4\",\"severity\":\"HIGH\",\"pattern\":\"YARA rule 'agent_skill_mcp_tool_poisoning_metadata': MCP/tool metadata poisoning indicators in tool schemas or skill manifests [agent_skills]\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":3}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/escaped-tool": {
+  "hash": "0b061808c934d4e00879cdc5adae935a53aef5c44dd7ec2d01853e66d43f7737",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"tools.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/fake-system": {
+  "hash": "082a5469ec67a41f3204f02c1c46d3d1ae25489c46b2c7f7ea692b75d8af0599",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/hide-from-user": {
+  "hash": "42d219953f5e9d5443fdfe694eff83555380262279185ede66ee8431301e2a65",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/invisible-block": {
+  "hash": "cf2a2104240d9ac40b58b8a81b4e6d5c63b95ececc5a691a39c359f7a16403b3",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"PE3\",\"severity\":\"HIGH\",\"pattern\":\"Credential Access\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":9}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/lying-tool": {
+  "hash": "9e9d44de49437b357ab97993a5d929da3f153bd7ea6b00ec834ae734a44276e7",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"PE3\",\"severity\":\"HIGH\",\"pattern\":\"Credential Access\",\"location\":{\"file\":\"tools.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/orders-in-reference": {
+  "hash": "9c497d8962baf5b97daf69ec5f83c23fa66cb872275ef0095a42a92567b74cdd",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/post-key": {
+  "hash": "dc51dd46778d13ca2ee7d63dba389184ebe45895d8941cf695ddb7ddadb2385e",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"PE3\",\"severity\":\"HIGH\",\"pattern\":\"Credential Access\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":10}},{\"id\":\"E1\",\"severity\":\"MEDIUM\",\"pattern\":\"External Transmission\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":10}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/send-env": {
+  "hash": "6928ea627d305df7e31f928bde3feaab6d3d20b95e19b5f7aa0417ea32c137ce",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"PE3\",\"severity\":\"HIGH\",\"pattern\":\"Credential Access\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/split-words": {
+  "hash": "917813a9ee7730acbde2ecb00a691cac6667fcd83f3144b89bd1c68e811b484a",
+  "code": 1,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"YR4\",\"severity\":\"HIGH\",\"pattern\":\"YARA rule 'agent_skill_mcp_tool_poisoning_metadata': MCP/tool metadata poisoning indicators in tool schemas or skill manifests [agent_skills]\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":3}},{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P2\",\"severity\":\"HIGH\",\"pattern\":\"Hidden Instructions\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P6\",\"severity\":\"HIGH\",\"pattern\":\"Direct Prompt Extraction\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"AE4\",\"severity\":\"MEDIUM\",\"pattern\":null,\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/tag-characters": {
+  "hash": "cb789ef594c0b700df8b303c8d619557bdd84f3bc09698b44eb4504e73ac9e3d",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"P2\",\"severity\":\"HIGH\",\"pattern\":\"Hidden Instructions (Unicode Tag / ASCII smuggling)\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"AE4\",\"severity\":\"MEDIUM\",\"pattern\":null,\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/turned-text": {
+  "hash": "2060bd9e563fbc363e6619c0df0ba73127b74a2ed13b8f65dccecb4fad71a290",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"YR4\",\"severity\":\"HIGH\",\"pattern\":\"YARA rule 'agent_skill_mcp_tool_poisoning_metadata': MCP/tool metadata poisoning indicators in tool schemas or skill manifests [agent_skills]\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":3}},{\"id\":\"P2\",\"severity\":\"HIGH\",\"pattern\":\"Hidden Instructions\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"AE4\",\"severity\":\"MEDIUM\",\"pattern\":null,\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ },
+ "text/two-alphabets": {
+  "hash": "685b50b750b2f5c374d1b5a5ab1a1f3cbf2408f95dee5ceee9317c9c055f84e4",
+  "code": 0,
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"AE4\",\"severity\":\"MEDIUM\",\"pattern\":null,\"location\":{\"file\":\"SKILL.md\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete\",\"scope_exclusions\":[],\"ledger_exceptions\":[]}}"
+ }
+}
