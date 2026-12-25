@@ -25,9 +25,9 @@ const open = async (settings: object = {}): Promise<Desk> => {
 
 test("a task from start to end: plan, too large, sent back once, accepted as it stands", async () => {
   const d = await open();
-  assert.match(d.json("start", "--task", "t").message, /a size plan is expected/);
+  assert.match(d.json("start", "--task", "t").message, /The reply states the budget/);
   assert.equal(d.run("status").stdout, "Size so far: 0 units of code. No size plan yet.\n");
-  assert.match(d.run("plan", "--units", "4000", "--kind", "feature").stdout, /^Size plan recorded: 4,000 units, kind feature\. Budget for this task: 2,000 units/);
+  assert.match(d.run("plan", "--units", "4000", "--kind", "feature").stdout, /^Budget: 2,000 units of non-test code \(estimate 4,000\)/);
   assert.match(d.json("start", "--task", "t").message, /^Size plan of the current task: budget 2,000/);
   put(d.dir, { "b.ts": units(2400) });
   assert.equal(d.run("status").stdout, "Size so far: 2,400 units of code. Budget 2,000; refused above 2,600.\n");

@@ -306,6 +306,18 @@ function load(dir: string, entries: ReadonlyMap<string, Entry>, notes: string[])
   return { changes: changes.filter(differs).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)), notes: notes.sort() };
 }
 
+/** Does git pass this path over? A file that git already holds is never ignored. */
+export function isIgnored({ root, git: repository }: Place, path: string): boolean {
+  if (repository === null) return false;
+  try {
+    git(root, ["check-ignore", "-q", "--", path]);
+    return true;
+  } catch (e) {
+    if (causeOf(e) !== 1) throw e;
+    return false;
+  }
+}
+
 /** What differs between two trees. */
 const between = (dir: string, from: string, to: string, notes: string[]): Map<string, Entry> =>
   rawEntries(git(dir, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", from, to]), notes);

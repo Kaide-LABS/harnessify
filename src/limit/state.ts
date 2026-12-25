@@ -38,6 +38,10 @@ const SETTINGS = {
   share_large: setting(0.5, number(0.3, 1)),
   small_up_to: setting(1500, whole(300, 100_000)),
   min_units: setting(300, whole(0, 100_000)),
+  /** Up to here no plan is asked for: the texts would cost more than a budget could save (BUILD_5.md). */
+  plan_above: setting(1500, whole(0, 100_000)),
+  /** Where a write is refused: above the budget and its slack, or only above the agent's own estimate. The budget that is told is the same. */
+  refuse_at: setting<"budget" | "estimate">("estimate", either("budget", "estimate")),
   slack_ratio: setting(0.3, number(0, 2)),
   slack_units: setting(150, whole(0, 100_000)),
   end_units: setting(1500, whole(0, 1_000_000)),
@@ -53,7 +57,6 @@ const SETTINGS = {
   dependency_charge: setting(500, whole(0, 100_000)),
   protect: setting<boolean>(true, flag),
   protect_golf: setting<boolean>(false, flag),
-  on_error: setting<"open" | "closed">("open", either("open", "closed")),
   counted_paths: setting<string[]>([], paths),
   uncounted_paths: setting<string[]>([], paths),
   generated_paths: setting<string[]>([], paths),
@@ -134,6 +137,8 @@ export function newTask(task: string, settings: Settings, starting: string | nul
     send_backs_used: 0,
     shown: 0,
     writes: { tool: 0, shell: 0 },
+    /** What a hook adds up between two counts, so that it need not count at every write. */
+    most: 0,
     counted: null as number | null,
     counted_at: null as string | null,
     forgiven: [] as string[],

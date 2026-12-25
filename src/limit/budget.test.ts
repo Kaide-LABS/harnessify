@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import { admit, capOf, except, judge, plan, planned, raise, replan, rule } from "./budget.ts";
 import type { Count, Work } from "./budget.ts";
 import { weigh } from "./measure.ts";
-import { DEFAULTS, KINDS, newTask } from "./state.ts";
+import { DEFAULTS as USUAL, KINDS, newTask } from "./state.ts";
 import type { Kind, Settings, Task } from "./state.ts";
 import * as text from "./text.ts";
-import { random } from "./testkit.ts";
+import { AT_BUDGET, random } from "./testkit.ts";
+
+const DEFAULTS: Settings = { ...USUAL, ...AT_BUDGET };
 
 const files = (all: Record<string, string>, old: Record<string, string> = {}): ReturnType<typeof weigh> =>
   weigh({ changes: Object.entries(all).map(([path, t]) => ({ path, old: path in old ? { text: old[path] as string, bytes: 1 } : null, now: { text: t, bytes: 1 } })), notes: [] });
@@ -36,6 +38,24 @@ test("R-B1: the numbers of 4.2 for every row of its table", () => {
     plan(t, estimate, kind, "agent");
     assert.deepEqual(lines(t), want, `${estimate} ${kind}`);
   }
+});
+
+test("refused only above the estimate: the same budget is told, and only the lines move", () => {
+  for (const estimate of [299, 600, 1000, 2000, 4000, 6000, 9000]) {
+    const [present, now] = [task(estimate), task(estimate, "feature", { refuse_at: "estimate" })];
+    const line = Math.max(present.refuse_above as number, Math.min(estimate, 6000));
+    assert.deepEqual(lines(now), [present.cap, present.budget, line, Math.max(line, present.send_back_above as number)]);
+  }
+  assert.equal(USUAL.refuse_at, "estimate");
+});
+
+test("up to plan_above nothing is asked, refused or sent back; without a plan no less than that is assumed", () => {
+  const t = newTask("t", USUAL);
+  assert.equal(admit(t, 1500).decision, "allow");
+  assert.deepEqual([judge(t, count(files({ "a.ts": units(1500) })), false).verdict, t.plan], ["pass", null]);
+  assert.equal(admit(t, 1505).text, text.w4(USUAL));
+  assert.equal(admit(t, 1505).text.slice(0, 14), "Write refused;");
+  assert.deepEqual([t.plan?.units, t.refuse_above], [1500, 1500]);
 });
 
 test("R-B2: budget and refuse line never fall when the cap rises", () => {
@@ -206,7 +226,7 @@ test("three refusals, then the write passes and is recorded, or the person is as
     t.counted = 1600;
     const said = [1, 2, 3].map(() => admit(t, 1450));
     assert.ok(said.every((d) => d.decision === "refuse"));
-    assert.deepEqual(said.map((d) => /\(2 refusals left|\(1 refusal left|the last refusal/.exec(d.text)?.[0]), ["(2 refusals left", "(1 refusal left", "the last refusal"]);
+    assert.deepEqual(said.map((d) => /2 more refusals|1 more refusal|the last refusal/.exec(d.text)?.[0]), ["2 more refusals", "1 more refusal", "the last refusal"]);
     const fourth = admit(t, 1450);
     assert.deepEqual([fourth.decision, t.refusals, t.refused_units, t.units_after_cap], after_refusals === "accept" ? ["allow", 3, 4350, 1450] : ["ask", 3, 4350, 0]);
     if (after_refusals === "ask") assert.equal(fourth.text, "hfy-limit: this write takes the task to 3,050 units of code (budget 2,000, estimate 4,000). Allow it?");
@@ -217,50 +237,48 @@ test("three refusals, then the write passes and is recorded, or the person is as
 test("R-H1: every message is word for word that of the spec", () => {
   const s = DEFAULTS;
   const t = task(4000);
-  const say = (...of: string[]): string => of.join("\n");
-  assert.equal(text.w1(s), say(
-    "This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated files are measured but not limited.",
-    "Before a task writes more than a few lines of non-test code, a size plan is expected: `hfy-limit plan --units N --kind K`. N is your estimate of the units of non-test code the task needs. K is one of fix, feature, refactor, new. It can be run in the same step as any other command. The reply states the budget.",
-    "Error handling, input checks, security, accessibility, tests and everything the task asks for are not to be left out to save units.",
-    "Write the least code that does the job well."));
+  const keep = "Error handling, input checks, security, accessibility and tests are never to be cut for size.";
+  const w1 = (lines: number): string =>
+    `This project measures the code each request adds. If one needs more than about ${lines} lines of non-test code, run \`hfy-limit plan --units N --kind K\` before writing, beside other tool calls. N is your estimate of its words, numbers and symbols of non-test code; K is fix, feature, refactor or new. The reply states the budget. ${keep} Write the least code that does the job well.`;
+  assert.deepEqual([text.w1(s), text.w1(USUAL)], [w1(30), w1(150)]);
   assert.equal(text.w1({ ...s, mode: "show" }), "This project measures how much code each task adds. Nothing is limited.");
-  assert.equal(text.w1b(s), "A new task has started. A size plan is expected as before: hfy-limit plan --units N --kind K.");
-  assert.equal(text.w1c(t, 1240), "Size plan of the current task: budget 2,000 units of non-test code, 1,240 counted so far; a write that takes the count above 2,600 is refused.");
-  const rest = (budget: string, line: string, most: string): string =>
-    ` Budget for this task: ${budget} units of non-test code. A write that takes the count above ${line} is refused. The budget is a limit, not a target. \`hfy-limit status\` shows the count. If a write is refused and the job cannot be done well in less, \`hfy-limit except --reason "<why>"\` can lift the limit to ${most} and no higher.`;
+  assert.equal(text.w1c(t), "Size plan of the current task: budget 2,000 units of non-test code; a write that takes the count above 2,600 is refused.");
   const w2 = (x: Task): string => (planned(x) as { message: string }).message;
-  assert.equal(w2(t), `Size plan recorded: 4,000 units, kind feature.${rest("2,000", "2,600", "4,000")}`);
-  assert.equal(w2(task(40_000)), `Size plan recorded: 40,000 units, taken as 6,000, the most for kind feature.${rest("3,000", "3,900", "6,000")}`);
-  assert.equal(w2(task(4000, "new")), `Size plan recorded: 4,000 units, kind taken as feature (this repository already has code).${rest("2,000", "2,600", "4,000")}`);
-  assert.ok(!w2(task(100)).includes("except")); // nothing to lift: the line lies above the estimate already
+  const rest = (line: string, most: string): string => ` It is a limit, not a target. A write that takes the count above ${line} is refused. If the job cannot be done well in less, \`hfy-limit except --reason "<why>"\` can lift that to ${most}.`;
+  assert.equal(w2(t), `Budget: 2,000 units of non-test code (estimate 4,000).${rest("2,600", "4,000")}`);
+  assert.equal(w2(task(40_000)), `Budget: 3,000 units of non-test code (estimate 40,000, taken as 6,000, the most for kind feature).${rest("3,900", "6,000")}`);
+  assert.equal(w2(task(4000, "new")), `Budget: 2,000 units of non-test code (estimate 4,000, kind taken as feature (this repository already has code)).${rest("2,600", "4,000")}`);
+  // Refused only above the estimate: nothing could be lifted, so nothing is offered.
+  assert.equal(w2(task(4000, "feature", { refuse_at: "estimate" })), "Budget: 2,000 units of non-test code (estimate 4,000). It is a limit, not a target. A write that takes the count above 4,000 is refused.");
 
-  const w3 = (...ends: string[]): string =>
-    `Write refused; nothing was written. It would add 1,450 units and take this task to 3,050 units of non-test code. Budget 2,000; refused above 2,600; counted so far 1,600; room left 1,000. ${ends.join("")} Ways on: a smaller write; removing code this task added that the job does not need; \`hfy-limit replan --units N --reason "<what was not known>"\` if the task is larger than planned; \`hfy-limit except --reason "<why>"\` if the job cannot be done well in less. Error handling, input checks, security, accessibility and tests are not to be cut to fit. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.`;
+  const w3 = (limits: string, ways: string, end: string): string =>
+    `Write refused; nothing was written. It would add 1,450 units to ${limits}. Write less, or first remove code of this task that the job does not need.${ways} ${keep} Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. ${end}`;
+  const ways = ' If the task is larger than planned: `hfy-limit replan --units N --reason "<what was not known>"`; if it cannot be done well in less: `hfy-limit except --reason "<why>"`.';
   t.refusals = 1;
-  assert.equal(text.w3(t, 1600, 1450), w3("A write that takes the count above 2,600 will be refused again (2 refusals left for this task)."));
+  assert.equal(text.w3(t, 1600, 1450), w3("1,600. Budget 2,000; refused above 2,600", ways, "2 more refusals can follow in this task."));
   t.refusals = 3;
-  assert.equal(text.w3(t, 1600, 1450), w3("This was the last refusal for this task. Later writes are not refused. Units above 2,600 are recorded and shown to the person."));
+  assert.equal(text.w3(t, 1600, 1450), w3("1,600. Budget 2,000; refused above 2,600", ways, "This was the last refusal; later writes go through, and the person is shown the excess."));
   t.settings = { ...s, after_refusals: "ask" };
-  assert.equal(text.w3(t, 1600, 1450), w3("This was the last refusal for this task. A later write that takes the count above 2,600 is put to the person."));
+  assert.equal(text.w3(t, 1600, 1450), w3("1,600. Budget 2,000; refused above 2,600", ways, "This was the last refusal; the next such write is put to the person."));
+  const b = task(4000, "feature", { refuse_at: "estimate" });
+  b.refusals = 2;
+  assert.equal(text.w3(b, 3600, 1450), w3("3,600. Budget 2,000; refused above 4,000", "", "1 more refusal can follow in this task."));
   assert.equal(text.w3a(t, 3050), "hfy-limit: this write takes the task to 3,050 units of code (budget 2,000, estimate 4,000). Allow it?");
-  assert.equal(text.w4(s), "Write refused; nothing was written. This task has passed 300 units of non-test code with no size plan. Run `hfy-limit plan --units N --kind K`, with N your estimate of the units of non-test code the whole task needs, then write again. This refusal is given once.");
-  assert.equal(text.w5(t, 1240), "Size so far: 1,240 of 2,000 units.");
-  assert.equal(text.w5b(t, 3400), "Size after that command: 3,400 units of non-test code. Budget 2,000; refused above 2,600. Further writes that add code are refused. One revision is asked for at the end if the count is above 3,900.");
-  assert.equal(text.w7("no space", "/s"), "hfy-limit: the size count did not run (no space). This task is not limited. Details in /s/errors.log.");
-  assert.equal(text.w7("no space", "/s", true), "hfy-limit: the size count did not run (no space). Writes are refused until it runs. Details in /s/errors.log.");
+  assert.equal(text.w4(USUAL), "Write refused, this once; nothing was written. It takes this task above 1,500 units of non-test code, and there is no size plan. Run `hfy-limit plan --units N --kind K`, N being your estimate for the whole task, then write again.");
+  assert.equal(text.w7("no space", "/s"), "hfy-limit: the size count did not run (no space). Nothing is held up, and nothing is limited any more in this session. Details in /s/errors.log.");
 });
 
 test("R-H1: the send-back, and the line for the person in each of its forms", () => {
-  const ask = "One revision is asked for. After it the work is accepted as it stands. ";
+  const ask = "This is asked once; then the work is accepted as it stands. ";
   const both = judge(task(4000), count(files({ "src/a.ts": units(2100, "a"), "src/b.ts": `${units(1395, "b")}todo!();\n`, "src/c.ts": units(800, "c") }), 4300), false);
   assert.equal(both.message, [
-    "Size check: this task added 4,300 units of non-test code. Budget 2,000. Your estimate was 4,000. Largest additions: src/a.ts 2,100; src/b.ts 1,400; src/c.ts 800.",
+    "Size check: this task added 4,300 units of non-test code. Budget 2,000; your estimate 4,000. Largest: src/a.ts 2,100; src/b.ts 1,400; src/c.ts 800.",
     "Also found: 1 TODO or stub line (src/b.ts:280).",
-    `${ask}Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Code taken over from others, by a merge, a pull or a picked commit, is not to be cut. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.`,
+    `${ask}Make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, and run the tests again. If that would do harm, change nothing and say so. Code taken over from others, by a merge, a pull or a picked commit, is not to be cut. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.`,
   ].join("\n"));
   const lost = files({ "a.ts": units(1900), "a.test.ts": "" }, { "a.test.ts": "it('a');\nit('b');\n" });
   const found = judge(task(4000), count(lost), false).message as string;
-  assert.match(found, /^Size check: this task added 1,900 units of non-test code, within the budget of 2,000\.\nAlso found: 2 test cases removed \(a\.test\.ts:1, a\.test\.ts:2\)\.\nOne revision is asked for/);
+  assert.match(found, /^Size check: this task added 1,900 units of non-test code, within the budget of 2,000\.\nAlso found: 2 test cases removed \(a\.test\.ts:1, a\.test\.ts:2\)\.\nThis is asked once/);
   assert.doesNotMatch(found, /smaller/);
 
   const line = (t: Task, n: number, w = files({ "a.ts": units(n) })): string => judge(t, count(w, n), true).summary;
@@ -285,7 +303,7 @@ test("R-H3: without the sentence no text asks for the least code", () => {
   const s = { ...DEFAULTS, sentence: false };
   const t = task(4000, "feature", { sentence: false });
   const v = judge(t, count(files({ "a.ts": units(9000) })), false);
-  const all = [text.w1(s), text.w1b(s), text.w1c(t, 1), text.w2(t, true), text.w3(t, 1, 1), text.w3a(t, 1), text.w4(s), text.w5(t, 1), text.w5b(t, 1), v.message as string, v.summary, text.w7("x", "y")];
+  const all = [text.w1(s), text.w1c(t), text.w2(t, true), text.w3(t, 1, 1), text.w3a(t, 1), text.w4(s), v.message as string, v.summary, text.w7("x", "y")];
   for (const m of all) assert.doesNotMatch(m, /least code/i);
   assert.match(text.w1(DEFAULTS), /least code/);
 });

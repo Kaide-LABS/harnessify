@@ -10,7 +10,7 @@ export const capOf = (units: number, kind: Kind, s: Settings): number => Math.mi
 /** The rule of 4.2. Budget and refuse line never fall when the cap rises. */
 export function rule(cap: number, s: Settings) {
   const budget = Math.max(s.min_units, Math.round(Math.max(s.share_large * cap, Math.min(s.share_small * cap, s.share_small * s.small_up_to))));
-  const refuse_above = budget + Math.max(s.slack_units, Math.round(s.slack_ratio * budget));
+  const refuse_above = Math.max(budget + Math.max(s.slack_units, Math.round(s.slack_ratio * budget)), s.refuse_at === "estimate" ? cap : 0);
   return { budget, refuse_above, send_back_above: Math.max(refuse_above, Math.min(cap, budget + s.end_units + Math.round(s.end_ratio * budget))) };
 }
 
@@ -42,9 +42,9 @@ export function plan(t: Task, units: number, kind: Kind, source: NonNullable<Tas
   t.cap = t.first_cap = capOf(units, taken, t.settings);
   draw(t);
 }
-/** No plan came: plain code takes the usual size of a task. */
+/** No plan came: plain code takes the usual size of a task, and no less than what needs no plan. */
 function assume(t: Task): void {
-  plan(t, t.settings.default_estimate, "feature", "default");
+  plan(t, Math.max(t.settings.default_estimate, t.settings.plan_above), "feature", "default");
   t.notes.push("no-plan");
 }
 export const planned = (t: Task) => ({
@@ -116,7 +116,7 @@ export function admit(t: Task, projected: number): { decision: "allow" | "refuse
   const counted = t.counted ?? 0;
   // A write that removes code or adds none is never refused.
   if (projected <= 0 || !isLimited(t)) return allow;
-  if (t.plan === null && counted + projected > s.min_units) {
+  if (t.plan === null && counted + projected > s.plan_above) {
     if (!t.plan_refused) {
       t.plan_refused = true;
       return { decision: "refuse", text: w4(s) };
@@ -170,7 +170,7 @@ export function judge(t: Task, c: Count, final: boolean): Verdict {
   // The count itself can find that there is none.
   if (!isLimited(t) || counted === null) return report(t, c, "pass", [], []);
   const own = counted - c.fetched;
-  if (t.plan === null && own > t.settings.min_units) assume(t);
+  if (t.plan === null && own > t.settings.plan_above) assume(t);
   const above = (line: number | null): boolean => line !== null && own > line;
   const blocking = findings.filter((f) => f.blocking).map((f) => f.id);
   const over = above(t.refuse_above);

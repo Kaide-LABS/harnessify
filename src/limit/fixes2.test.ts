@@ -143,7 +143,7 @@ test("B2: what was fetched from a server is named, and the agent is judged and a
     put(d.dir, { "mine.ts": code(200, "mine") });
     const back = d.json("check");
     assert.deepEqual([back.verdict, back.reasons], ["send_back", ["size"]], name);
-    assert.match(back.message, /^Size check: this task added 1,600 units of non-test code\. Budget 450\. Your estimate was 600\. Largest additions: mine\.ts 1,600\.\n3,205 more units came with commits from a server; others may have written them\.\n[^]* Code taken over from others, by a merge, a pull or a picked commit, is not to be cut\./, name);
+    assert.match(back.message, /^Size check: this task added 1,600 units of non-test code\. Budget 450; your estimate 600\. Largest: mine\.ts 1,600\.\n3,205 more units came with commits from a server; others may have written them\.\n[^]* Code taken over from others, by a merge, a pull or a picked commit, is not to be cut\./, name);
   }
 });
 

@@ -39,7 +39,7 @@ test("R-M12 and R-S2: no command changes a file in the tree or in .git, or adds 
 test("R-S1: with the feature off every command says so and creates nothing", () => {
   const d = desk();
   d.env.HFY_LIMIT = "";
-  for (const args of [["start", "--task", "t"], ["status"], ["close"]]) assert.deepEqual([d.run(...args).stdout, readdirSync(d.home)], ['{"v":1,"enabled":false}\n', []]);
+  for (const args of [["start", "--task", "t"], ["status"], ["close"]]) assert.deepEqual([d.run(...args).stdout, readdirSync(d.home)], ['{"v":1,"enabled":false}\n', ["config"]]);
   d.settings({ enabled: true });
   assert.equal(d.run("start", "--task", "t").status, 0);
   d.env.HFY_LIMIT = "0"; // the environment wins
