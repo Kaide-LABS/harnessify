@@ -1,0 +1,48 @@
+## branch had moved the manifest, main adds zzz to the old place
+ok own 0 want 0; total 0; charged ; merged
+## main moved the manifest, the branch had added aaa
+ok own 0 want 0; total 0; charged ; merged
+## the same, then the task adds own
+ok own 500 want 500; total 500; charged app/Cargo.toml:own; merged,within-slack
+## main brings a whole new manifest, the task adds own to it
+ok own 500 want 500; total 500; charged Cargo.toml:own; merged,within-slack
+## rebase; both sides added one
+ok own 0 want 0; total 0; charged ; head-moved
+## rebase; both added one, the task adds own
+ok own 500 want 500; total 500; charged Cargo.toml:own; head-moved,within-slack
+## pull with autostash; the list was dirty at the start
+ok own 0 want 0; total 500; charged Cargo.toml:zzz; 
+## pull with autostash; code was dirty at the start
+ok own 0 want 0; total 1600; charged ; 
+## fast-forward merge with autostash; list and code were dirty
+ok own 0 want 0; total 0; charged ; head-moved
+## two colleagues: pull, own commit, pull again; own added
+ok own 500 want 500; total 1500; charged Cargo.toml:aaa,Cargo.toml:yyy,Cargo.toml:zzz; within-slack
+## pull --rebase; own aaa, colleague zzz
+ok own 500 want 500; total 1000; charged Cargo.toml:aaa,Cargo.toml:zzz; within-slack
+## others name it in dev-dependencies, the task in dependencies: known
+ok own 0 want 0; total 0; charged ; merged
+## N6 last line: branch renamed
+Size so far: 0 units of code. Budget 450; refused above 600. What a merge brought in from commits that were there at the start is not in this size.
+## N6 last line: the task renames
+Size so far: 0 units of code. Budget 450; refused above 600. What a merge brought in from commits that were there at the start is not in this size.
+## N6 last line: rebase, branch renamed
+Size so far: 0 units of code. Budget 450; refused above 600. The branch was changed during the task; the size is that of the work on the current one.
+## close where the shell stands in the deleted folder
+0  the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: the folder of this task is gone."}
+ 
+## close through a link to the deleted folder
+[pass] hfy-limit: the size of this task is not known: not measured. The count failed: the folder of this task is gone.
+## double close in a plain folder; a task open above
+hfy-limit: no open task (exit 2) | Size so far: 1 units of code. Budget 450; refused above 600.
+## N3 to N5
+@/a-test: 80
+src/a-test: 80
+#a-test: 80
+~/a-test: 80
+from . import tests: 80
+mod tests;: 0
+three tests removed: tests-removed 3
+Deno.test removed: tests-removed 2
+TODO after code: todo 1,todo 1,todo 1
+stub after ;: stubs 1,stubs 1,stubs 1

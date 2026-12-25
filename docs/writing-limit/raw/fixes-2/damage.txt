@@ -1,0 +1,68 @@
+== The 30 damages of the second review: 22 of 30 noticed
+NOT APPLIED | budget | over the end line by one is let through | 0
+NOT NOTICED | state | closed tasks kept for ever
+NOT NOTICED | task | a later count is replaced by an older one
+NOT NOTICED | task | a pending ledger line is not made up at the next start
+NOT NOTICED | task | forgotten tasks stay open
+NOT NOTICED | tree | commits counted along every parent, not the first
+NOT NOTICED | tree | git is given half an hour
+NOT NOTICED | tree | more than 50 MB copied
+noticed | budget | a refused claim is not used up | R-B7: exception
+noticed | budget | exception above the first estimate | R-B7: exception
+noticed | budget | no plan is not noted | R-B5: without a plan 300 units pass, the next write is refused once, and then 700 is assum
+noticed | budget | size stops at the refuse line | R-E1: the verdict table
+noticed | findings | unfinished code only once | a finding marked once is sent back and then answered; one marked always is named as unreso
+noticed | state | a lock is old after 3 s | a lock left behind stops others for a while, with a clear message, and then no longer
+noticed | state | a torn ledger line swallows the next | a line cut short by a crash does not spoil the ledger
+noticed | state | another's lock is taken away at the end | a command that lost its lock writes neither to the ledger nor to a record
+noticed | state | folder open to others | R-S4: only the owner can read the records
+noticed | state | host key kept in clear | three protections: a work tree set to another place, a folder forgiven without its namesak
+noticed | state | lock not looked at before a record is replaced | a command that lost its lock writes neither to the ledger nor to a record
+noticed | state | settings of one folder count for all | three protections: a work tree set to another place, a folder forgiven without its namesak
+noticed | state | unknown settings are passed over | B3: a task closes from a folder inside, with a mistake in the settings, and when its start
+noticed | task | a closed task can be started again | R-S10: close writes one line and deletes the copies; closing twice writes nothing
+noticed | task | copies kept after the close | R-S3: after a task is closed no record holds what a file said
+noticed | task | forgiven folder also forgives its namesakes | three protections: a work tree set to another place, a folder forgiven without its namesak
+noticed | text | unknown size reads as within the budget | B3: close always closes and writes its line, with the reason when there is no count
+noticed | tree | a skipped file is counted later | limits of the baseline: too many files, large files and files with secrets
+noticed | tree | own rules file info/exclude not looked at | S2: an endless device or a huge file in place of the list of ignored files is not read
+noticed | tree | undone commit moves the start | B2: what a merge or a rebase brings in from commits that were there at the start is not co
+noticed | tree | unlisted: more than 2,000 files copied | limits of the baseline: too many files, large files and files with secrets
+noticed | tree | work tree set to another place is taken | three protections: a work tree set to another place, a folder forgiven without its namesak
+== New damages to this round's changes: 35 of 36 noticed
+NOT NOTICED | state | the ledger line is not forced to the disk
+noticed | budget | the work of others counts for the send-back | B2: what was fetched from a server is named, and the agent is judged and asked only about
+noticed | classify | a virtual environment is code | B3: a large folder of packages that nothing ignores is left out and named; a small one is
+noticed | classify | any name that ends in spec is a test | B1: files are tests by the names that test runners look for, in many languages; names that
+noticed | classify | files named test.* are code again | B1: files are tests by the names that test runners look for, in many languages; names that
+noticed | findings | NotImplementedError counts as unfinished | S1: `raise NotImplementedError` is asked about once and is not called unfinished; a TODO i
+noticed | findings | a comment that names a test file counts as a start | a program in a test folder that is started from outside gives a note; settings of tools an
+noticed | findings | a moved test counts as removed | S5: a test that moves into the module it tests is not removed; one that turns into a comme
+noticed | findings | imports from a-test.ts are not seen | B1: files are tests by the names that test runners look for, in many languages; names that
+noticed | findings | scripts for the tests count as a start | a program in a test folder that is started from outside gives a note; settings of tools an
+noticed | state | a command that lost its turn writes to the ledger | a command that lost its lock writes neither to the ledger nor to a record
+noticed | state | a damaged ledger line stops a start | a damaged ledger line never stops a start, and a switched off limit needs no git
+noticed | task | a failed count passes for one in every command | B3: close always closes and writes its line, with the reason when there is no count
+noticed | task | a failed count stops the close | B3: close always closes and writes its line, with the reason when there is no count
+noticed | task | a start cut short stops the close | B3: a task closes from a folder inside, with a mistake in the settings, and when its start
+noticed | task | findings in the work of others are sent back | B2: what was fetched from a server is named, and the agent is judged and asked only about
+noticed | task | the task is not found from a folder inside | B3: a task closes from a folder inside, with a mistake in the settings, and when its start
+noticed | task | what others added is listed as its largest additions | B2: what was fetched from a server is named, and the agent is judged and asked only about
+noticed | text | every note is a sentence | S4: tags of a server's branch are not named, and of many others only three are
+noticed | text | the agent is not told to leave taken over code | B2: what was fetched from a server is named, and the agent is judged and asked only about
+noticed | text | the agent is not told to leave the work of others | B2: what was fetched from a server is named, and the agent is judged and asked only about
+noticed | text | the person is not told of the work of others | B2: what was fetched from a server is named, and the agent is judged and asked only about
+noticed | tree | a device is read as the list of ignored files | S2: an endless device or a huge file in place of the list of ignored files is not read
+noticed | tree | a folder left out at the start comes up later | B3: a large folder of packages that nothing ignores is left out and named; a small one is
+noticed | tree | a merge not yet committed is not looked at | B2: what a merge or a rebase brings in from commits that were there at the start is not co
+noticed | tree | a pull that only moves forward passes for its own work | B2: what was fetched from a server is named, and the agent is judged and asked only about
+noticed | tree | a rebased branch is not credited | B2: what a merge or a rebase brings in from commits that were there at the start is not co
+noticed | tree | everything new passes for the work of others | B2: a commit that git's log does not know is the task's own as long as no server has it
+noticed | tree | its own pushed commits pass for those of others | B2: the task's own work gets no such mark when it was pushed, also beside that of others
+noticed | tree | large folders of packages are read | B3: a large folder of packages that nothing ignores is left out and named; a small one is
+noticed | tree | lines the others removed are asked for | B2: in a file that both sides changed only the task's own lines count, and a test the othe
+noticed | tree | nothing is credited in a file both sides changed | B2: in a file that both sides changed only the task's own lines count, and a test the othe
+noticed | tree | secret names only in small letters | S3: files that usually hold secrets are not copied, whatever their capitals; code with suc
+noticed | tree | signatures are checked | B2: telling whose commits they are starts no program that the repository names
+noticed | tree | tags of a server are named | S4: tags of a server's branch are not named, and of many others only three are
+noticed | tree | the whole of the other side is credited, whatever the file holds | B2: in a file that both sides changed only the task's own lines count, and a test the othe

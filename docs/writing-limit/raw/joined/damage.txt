@@ -1,0 +1,90 @@
+NOT NOTICED | classify | C# tests are code | 
+NOT NOTICED | classify | poetry.lock is code | 
+NOT NOTICED | deps | optional dependencies not seen | 
+NOT NOTICED | deps | vendored manifests are read | 
+NOT NOTICED | findings | code in data: share not looked at | 
+NOT NOTICED | findings | dense lines: old share not doubled | 
+NOT NOTICED | findings | every finding lists all places | 
+NOT NOTICED | findings | low guard density at 0.4 | 
+NOT NOTICED | measure | comment allowance rounded down | 
+NOT NOTICED | measure | file list not cut at 20 | 
+NOT NOTICED | measure | re-wrap: quote style kept | 
+NOT NOTICED | state | the breaker does not look again | 
+NOT NOTICED | task | the count is not made again | 
+NOT NOTICED | tree | unmerged path forgets its old side | 
+noticed | budget | a replan lifts the limit above the first estimate | R-B6: replan; R-B8: no order of plan, replan and except puts the refuse line above t
+noticed | budget | a second send-back | R-E1: the verdict table; R-E2: at most one send-back, and none when final, in mode show, in a r
+noticed | budget | an answered finding stays open | a finding marked once is sent back and then answered; one marked alway
+noticed | budget | an unresolved finding is not noted | a finding marked once is sent back and then answered; one marked alway
+noticed | budget | words for guards are evidence | R-B7: exception
+noticed | classify | .mdx is code | R-C1: each rule gives two paths their class and leaves a near miss alo
+noticed | classify | new files in generated-looking places are free | R-C2: unknown files, code under docs/, and files put where they look g
+noticed | classify | text files up to 6 MB are read | every code file that is treated as binary has a note; pictures and arc
+noticed | cli | a send-back exits with 0 | a task from start to end: plan, too large, sent back once, accepted as; protect and protect_golf decide which findings stop work
+noticed | cli | an error exits with 1 | a program named git that lies in the measured project is never started; git is stopped when it takes too long: exit code 2 and one clear sente
+noticed | cli | limit reached counts as above | the command: one line of JSON, --max-units, and tests apart from other
+noticed | deps | NEW packages for the documentation are charged | packages listed for the documentation are not packages of the product
+noticed | deps | a new manifest is charged | R-F4: in each kind of manifest a new runtime and a new dev dependency 
+noticed | findings | NEW key blocks of any size | public keys and signatures are not charged as packed data and are repo
+noticed | findings | NEW key blocks with any beginning | R-F2: each finding of 8.2 to 8.4 has a change that gives it and a near
+noticed | findings | NEW named imports only, no folder import | product code that imports from any test folder is charged for what it 
+noticed | findings | NEW removed tests may not stop work | R-F2: each finding of 8.2 to 8.4 has a change that gives it and a near; only the findings of one table may stop work, and of these the ones on
+noticed | findings | abstract classes stop work | unfinished code stops work in the product only; in tests and in abstra
+noticed | findings | code in data from 11 lines | R-F2: each finding of 8.2 to 8.4 has a change that gives it and a near
+noticed | findings | removed tests: comments count as tests | 3: code turned into a comment is removed code, however it is turned
+noticed | findings | unfinished tests stop work | unfinished code stops work in the product only; in tests and in abstra
+noticed | measure | NEW binary code files of unknown kind have no note | every code file that is treated as binary has a note; pictures and arc
+noticed | measure | blob charge does not subtract the units | R-M10: each charge of 5.4 is applied, and each near miss is not
+noticed | measure | blob charge starts one character later | R-F2: each finding of 8.2 to 8.4 has a change that gives it and a near
+noticed | measure | no note when a source file is not counted | every code file that is treated as binary has a note; pictures and arc
+noticed | measure | re-wrap: closing comma kept | R-M3: a statement that is only re-wrapped adds nothing; the three resu
+noticed | measure | re-wrap: one removed run pays for many | R-M13: over the last 20 commits of main the count is that of the earli
+noticed | measure | zero bytes: tests not reported | a test file that cannot be read is a note, a source file that cannot b
+noticed | state | a deleted record is no task | records changed by hand, damaged or deleted are noticed, and the copie
+noticed | state | a line is written twice after a kill | close, killed at every step: the count is kept, and the ledger gets on
+noticed | state | an old lock stands for ever | start, killed at every step: the next start works, and says so when th; close, killed at every step: the count is kept, and the ledger gets on; plan and raise, killed at every step: the record is the old one or the; a lock left behind stops others for a while, with a clear message, and
+noticed | state | copies are not checked | copies of files that were changed or deleted give no size, and say so
+noticed | state | every tenth task is a reference run | every task gets its budget, until someone sets a reference rate
+noticed | state | names that mean a folder are taken | mode show from start to end, and the errors around it
+noticed | state | no lock | R-S8: twenty commands at the same moment lose nothing
+noticed | state | records others can read | R-S4: only the owner can read the records
+noticed | state | seals are not checked | records changed by hand, damaged or deleted are noticed, and the copie
+noticed | state | the ledger's last line is not checked | a ledger that was changed is noticed once, in the next task
+noticed | state | the repository's lists count without trust | R-S5: a settings file in the repository changes no limit, and its path
+noticed | task | a start cut short is not named | start, killed at every step: the next start works, and says so when th
+noticed | task | an own key opens an open task | settings of the agent's own, with a key of its own, open nothing
+noticed | task | commands of the host stay open with a key | settings of the agent's own, with a key of its own, open nothing
+noticed | task | commands of the person are open | R-S6: raise, forgive and trust are refused to a caller with no termina; settings of the agent's own, with a key of its own, open nothing
+noticed | task | protect is not asked | protect and protect_golf decide which findings stop work
+noticed | task | two open tasks are both limited | R-S8: twenty commands at the same moment lose nothing
+noticed | text | a new link is not named | a new link that leads out of the folder is named to the person, and on
+noticed | text | names can steer a terminal | names from the repository cannot break a line or steer a terminal
+noticed | tree | GIT_* variables of the caller are kept | GIT_ settings of the caller do not point the command somewhere else
+noticed | tree | HEAD moved: the old tree stands | code is counted whatever happens to it in git
+noticed | tree | NEW a stopped git reads as: no filter is set | a git that fails or is stopped is an error; it is never read as no rep
+noticed | tree | NEW a stopped git reads as: no such revision | git is stopped when it takes too long: exit code 2 and one clear sente
+noticed | tree | NEW attributes file of the settings is read | an attributes file named in git's settings is not read: an endless one
+noticed | tree | NEW git is looked for in the project too | a program named git that lies in the measured project is never started
+noticed | tree | NEW git is started by its bare name | a program named git that lies in the measured project is never started
+noticed | tree | NEW links outside are not noted | src/limit/findings.test.ts
+noticed | tree | NEW no time limit | git is stopped when it takes too long: exit code 2 and one clear sente
+noticed | tree | a file taken out of git is gone | code is counted whatever happens to it in git; code that is not counted is named to the person; a ledger that was changed is noticed once, in the next task; a line cut short by a crash does not spoil the ledger; the commit the task began with is gone: no size, and the person is tol; unusual places: no commit yet, a linked work tree, a folder inside, re
+noticed | tree | a folder that links outside is read | nothing is read through a folder that leads outside, and the link is n
+noticed | tree | a git that failed reads as: not a repository | a git that fails or is stopped is an error; it is never read as no rep; a plain folder needs no git at all, and a repository without one is an
+noticed | tree | a lost start reads as an error | the commit the task began with is gone: no size, and the person is tol
+noticed | tree | changed ignore rules not noted | code that is not counted is named to the person
+noticed | tree | edits that keep size and time not looked for | code is counted whatever happens to it in git (run again after this test was made sharper; before that it was NOT NOTICED)
+noticed | tree | filters not switched off | nothing the repository configures is run: filters, monitor, hooks, dif
+noticed | tree | links are read as files | links that lead outside are noted, in the working tree and between com
+noticed | tree | links in a plain folder are not listed | a new link that leads out of the folder is named to the person, and on
+noticed | tree | monitor program not switched off | nothing the repository configures is run: filters, monitor, hooks, dif
+noticed | tree | network protocols allowed | a missing object is not fetched, though the repository names a place t
+noticed | tree | no note for a submodule | empty repositories, first commits, merge commits, submodules and neste
+noticed | tree | one object under many names is charged once | a tiny commit that unfolds into billions of files is refused, quickly
+noticed | tree | only the newest own commit counts | code is counted whatever happens to it in git
+noticed | tree | own records are part of the task | unusual places: no commit yet, a linked work tree, a folder inside, re
+noticed | tree | replaced objects are honoured | git replace does not change what is measured
+noticed | tree | secrets are copied | limits of the baseline: too many files, large files and files with sec
+noticed | tree | skip-worktree files not looked at | files git was told to ignore changes in are still counted, and files l
+noticed | tree | work on other branches not named | code that is not counted is named to the person
+noticed | units | scripts without spaces: three characters a unit | R-U1: units gives the 22 values of the spec; R-U2: for ASCII text the unit is that of the earlier analysis; for any; R-U5: one sentence costs 6 to 10 units in each of six scripts
