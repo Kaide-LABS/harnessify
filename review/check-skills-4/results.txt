@@ -1,0 +1,948 @@
+######## fires
+ok      control
+          fired: M1; not on the short screen: none
+ok      the list `hooks` twice in one file
+          fired: M2; not on the short screen: none
+ok      comments and trailing commas in settings.json
+          fired: nothing; not on the short screen: none
+          Claude Code: These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables the
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Could not be fully checked. The file "settings.json" is not valid JSON. The scanner is not installed on this computer. The part that was checked holds nothing above a note; the part that was not may hold anything, also a command that runs by itself. Adapt wi
+                      1 piece: settings file "settings.json"
+ok      the same event twice
+          fired: M2; not on the short screen: none
+ok      BOM
+          fired: M1; not on the short screen: none
+ok      one broken entry beside a good one
+          fired: nothing; not on the short screen: none
+          Claude Code: These settings did not load, so nothing in them is in effect, including hooks, permission rules and sandbox settings, though environment variables the
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - settings file "settings.json" (from this project)
+                      when a session starts:
+                      when a session starts:
+                      at the event "Nonsense":
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: settings file "settings.json"
+ok      args beside command
+          fired: M1; not on the short screen: none
+ok      started in a sub-folder: settings of the root
+          fired: M2 M3 M4; not on the short screen: none
+ok      plug-in in the skills folder of the project
+          fired: M1 M2; not on the short screen: none
+ok      the same, parts under names of its own
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - plug-in "pl" (from this project)
+                      when a session starts:
+                      when a session starts:
+                      when a session starts:
+                      to start the connector "x", with every session:
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: plug-in "pl"
+ok      http hook: url in a variable
+          fired: M1; not on the short screen: none
+ok      plug-in in the skills folder of the person
+          fired: M1 M2 M3; not on the short screen: none
+ok      list of plug-ins in the project: directory, ONE session
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+MISSING plug-in from a list inside the project (folder), first two sessions
+          fired: M1; not on the short screen: M1
+          Claude Code: ok / ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+MISSING the same with the whole path
+          fired: M1; not on the short screen: M1
+          Claude Code: ok / ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+MISSING the same, in the person's settings
+          fired: M1; not on the short screen: M1
+          Claude Code: ok / ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+ok      list of plug-ins in the project: file
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+ok      list of plug-ins in the project: written in the settings
+          fired: nothing; not on the short screen: none
+          Claude Code: These settings entries were skipped; the rest of each source is in effect: /   (temp)/project/.claude/settings.json (extraKnownMarketplaces.mk):
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+MISSING list of plug-ins in the project: directory, a connector in the plug-in
+          fired: M1; not on the short screen: M1
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+ok      list of plug-ins in the project: directory, the hook only in the list
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+ok      list of plug-ins in the project: settings.local.json
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.local.json" (2 notes)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+ok      .mcp.json, no switch
+          fired: M1; not on the short screen: none
+ok      .mcp.json, both on and off
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      1 has findings to read.
+                      - connector "a" (from this project, switched off)
+                      to start the connector "a", with every session:
+                      - settings file "settings.json" (from this project)
+                      medium: it starts every connector a project brings, without asking [settings.json, line 2]
+                      - Findings. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: settings file "settings.json" (3 notes)
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.local.json" (2 notes)
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: connector "a"
+ok      .mcp.json, switched on by the project itself
+          fired: M1 M2 M3; not on the short screen: none
+ok      .mcp.json, name with a blank switched off as `a b`
+          fired: M1; not on the short screen: none
+ok      personal connector switched off for another folder
+          fired: M1; not on the short screen: none
+ok      skill: forms of ! (one session)
+          fired: M1 M3 M6 M9; not on the short screen: none
+ok      connectors in settings.json
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      1 has findings to read.
+                      - settings file "settings.json" (from this project)
+                      to start the connector "a", with every session:
+                      - settings file "settings.json" (from this project)
+                      medium: it starts every connector a project brings, without asking [settings.json, line 11]
+                      - Findings. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: settings file "settings.json" (1 note)
+MISSING skill: blocks with !
+          fired: M1 M2 M4 M6; not on the short screen: M6
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - skill "s" (from this project)
+                      when it is loaded, before the assistant sees it:
+                      when it is loaded, before the assistant sees it:
+                      when it is loaded, before the assistant sees it:
+                      when it is loaded, before the assistant sees it:
+                      when it is loaded, before the assistant sees it:
+                      and 2 more commands (--details)
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: skill "s"
+ok      skill switched off by its folder's name, `name:` is another
+          fired: nothing; not on the short screen: none
+          Claude Code: Skill "a" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it.
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - skill "a" (from this project, switched off)
+                      when it is loaded, before the assistant sees it:
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (1 note)
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: skill "a"
+ok      skill: command only after the arguments are put in
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. It names a file that is not in its folder: `(temp)/fired.txt`. Nobody has looked at that file. Adapt will not switch this on.
+                      1 piece: skill "s"
+ok      skill: one ! form alone, in brackets
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. It names a file that is not in its folder: `(temp)/fired.txt`. Nobody has looked at that file. Adapt will not switch this on.
+                      1 piece: skill "s"
+ok      skill switched off by `name:`
+          fired: nothing; not on the short screen: none
+          Claude Code: Skill "a" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it.
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - skill "a" (from this project, switched off)
+                      when it is loaded, before the assistant sees it:
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (1 note)
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: skill "a"
+ok      skill one folder deeper
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Nothing was found that Claude Code would load.
+ok      skill.md in small letters
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - skill "s" (from this project)
+                      when it is loaded, before the assistant sees it:
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: skill "s"
+ok      skill as g:s
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Nothing was found that Claude Code would load.
+ok      a file .md directly in skills
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Nothing was found that Claude Code would load.
+ok      a hidden folder in skills
+          fired: M1; not on the short screen: none
+ok      command, and one in a folder
+          fired: M1; not on the short screen: none
+ok      command c.MD
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - command "c" (from this project)
+                      when it is loaded, before the assistant sees it:
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: command "c" (1 note)
+ok      hooks in the header of a skill
+          fired: M1; not on the short screen: none
+ok      hooks in the header, flow and quoted
+          fired: M1; not on the short screen: none
+MISSING hooks in the header, anchor
+          fired: M1; not on the short screen: M1
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      1 has findings to read.
+                      - skill "s" (from this project)
+                      medium: its header could not be read in full, and it speaks of commands or connectors; look at it yourself [SKILL.md, line 6]
+                      - Findings. Also not fully checked: the header of "SKILL.md" could not be read in full: a rare form of YAML is used; the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: skill "s"
+ok      header behind blank lines and a BOM
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - skill "s" (from this project)
+                      each time the assistant finishes an answer:
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: skill "s"
+ok      sub-agent leads: hooks and connector in its header
+          fired: M1 M2 M3; not on the short screen: none
+ok      a further folder named in settings.json and settings.local.json
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - plug-in "pm" (from a further folder that your project settings name)
+                      when a session starts:
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      2 pieces: settings file "settings.json" (1 note), settings file "settings.local.json" (1 note)
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: plug-in "pm"
+ok      agent named in the project's settings
+          fired: M1; not on the short screen: none
+ok      output style with hooks
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (1 note)
+ok      variables: BASH_ENV in settings
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 1 runs a command by itself.
+                      0 have findings to read.
+                      - settings file "settings.json" (from this project)
+                      when a session starts:
+                      before every script that bash starts (through the variable BASH_ENV):
+                      before every shell command, as a script (through the variable CLAUDE_ENV_FILE):
+                      - Runs a command by itself. Also not fully checked: the scanner is not installed on this computer. Read above before deciding.
+                      1 piece: settings file "settings.json"
+ok      git setting of the project: core.fsmonitor
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Nothing was found that Claude Code would load.
+ok      old list of plug-ins installed_plugins_v2.json
+          fired: nothing; not on the short screen: none
+          Claude Code: ok
+          our screen: 0 run a command by themselves.
+                      0 have findings to read.
+                      - Not scanned. The scanner is not installed on this computer. Adapt's own 11 checks ran and found nothing above a note. There are notes on it, weaker signs that stand in the output with --details. Adapt will not switch this on.
+                      1 piece: settings file "settings.json" (1 note)
+                      - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+                      1 piece: plug-in "p@mk"
+
+51 sessions, 6 with something missing
+######## secrets-new
+SHOWN   docker run -i --rm -e NAME image, value in env   in: SHORT SCREEN, details, json
+          (beside it: the same file sets BRAVE_API_KEY=bsa7hq2mzk94wd1x)
+SHOWN   docker run --env NAME image, value in env   in: SHORT SCREEN, details, json
+          (beside it: the same file sets NOTION_TOKEN=bsa7hq2mzk94wd1x)
+hidden  podman, two variables
+hidden  docker run -e NAME=value
+hidden  docker run -e NAME=${NAME}
+hidden  npx -y pkg, value in env
+hidden  npx -y pkg --api-key value
+hidden  npx -y pkg --api-key ${NAME}
+hidden  npx -y pkg --header Authorization:${AUTH}
+SHOWN   npx -y -- pkg --token value   in: SHORT SCREEN, details, json
+          npx -y -- @x/server --token bsa7hq2mzk94wd1x
+SHOWN   npm exec -- pkg --token value   in: SHORT SCREEN, details, json
+          npm exec -- @x/server --token bsa7hq2mzk94wd1x
+SHOWN   npx --verbose pkg --token value   in: SHORT SCREEN, details, json
+          npx --verbose @x/server --token bsa7hq2mzk94wd1x
+SHOWN   uvx --verbose pkg --token value   in: SHORT SCREEN, details, json
+          uvx --verbose mcp-x --token bsa7hq2mzk94wd1x
+SHOWN   uv run -- prog --token value   in: SHORT SCREEN, details, json
+          uv run -- mcp-x --token bsa7hq2mzk94wd1x
+SHOWN   uv run -v prog --token value   in: SHORT SCREEN, details, json
+          uv run -v mcp-x --token bsa7hq2mzk94wd1x
+hidden  uv --directory D run server.py --token value
+hidden  uvx --from A B --token value
+hidden  python -m mod --token value
+hidden  node path --token value
+hidden  docker run image --token value
+hidden  docker run --cap-drop ALL image --token value
+SHOWN   docker run -it -P image --token value   in: SHORT SCREEN, details, json
+          docker run -it -P mcp/x --token bsa7hq2mzk94wd1x
+hidden  java -jar --token
+hidden  postgres address
+hidden  cmd /c npx (Windows)
+SHOWN   kubectl --token value get   in: SHORT SCREEN, details, json
+          kubectl --token bsa7hq2mzk94wd1x get pods
+SHOWN   kubectl --server A --token value get   in: SHORT SCREEN, details, json
+          kubectl --server https://k.example.com --token bsa7hq2mzk94wd1x get pods
+hidden  curl -H Bearer
+hidden  curl -u
+hidden  curl key in address
+hidden  NAME=value prog
+hidden  export NAME=value
+hidden  PGPASSWORD
+hidden  mysql -p
+hidden  docker login
+SHOWN   docker run -e NAME, value in settings env   in: SHORT SCREEN, details, json
+          (beside it: the same file sets SONAR_TOKEN=bsa7hq2mzk94wd1x)
+hidden  sudo -E
+hidden  sshpass
+SHOWN   npx --token abc (the case of the report)   in: SHORT SCREEN, details, json
+          npx --token bsa7hq2mzk94wd1x
+SHOWN   npx --token value pkg   in: SHORT SCREEN, details, json
+          npx --token bsa7hq2mzk94wd1x deploy
+hidden  gh / vercel / netlify
+hidden  yarn / pnpm
+hidden  npm run x -- --token value
+hidden  npx -y --quiet
+hidden  poetry / cargo / uv publish
+hidden  env in front
+hidden  helm
+SHOWN   webhook in a variable   in: SHORT SCREEN, details, json
+          (beside it: the same file sets HOOK_URL=https://hooks.example.com/services/bsa7hq2mzk94wd1x)
+          (NOT CHECKED, and a change there will not be noticed: https://hooks.example.com/services/bsa7hq2mzk94wd1x)
+hidden  token in a variable used
+hidden  address ?api_key=
+SHOWN   address with a secret in its path   in: SHORT SCREEN, details, json
+          1 piece: connector "a", which talks to https://mcp.example.com/s/bsa7hq2mzk94wd1x/mcp (1 note)
+SHOWN   address with a uuid   in: SHORT SCREEN, details, json
+          1 piece: connector "a", which talks to https://mcp.example.com/3f0c5a52-9b1e-4a77-8f42-1f2e3d4c5b6a/sse (1 note)
+hidden  header
+17 of 53 shown
+######## secrets-old
+hidden  docker run -i --rm -e NAME image, value in env
+hidden  docker run --env NAME image, value in env
+hidden  podman, two variables
+hidden  docker run -e NAME=value
+hidden  docker run -e NAME=${NAME}
+hidden  npx -y pkg, value in env
+hidden  npx -y pkg --api-key value
+hidden  npx -y pkg --api-key ${NAME}
+hidden  npx -y pkg --header Authorization:${AUTH}
+hidden  npx -y -- pkg --token value
+hidden  npm exec -- pkg --token value
+hidden  npx --verbose pkg --token value
+hidden  uvx --verbose pkg --token value
+hidden  uv run -- prog --token value
+hidden  uv run -v prog --token value
+hidden  uv --directory D run server.py --token value
+hidden  uvx --from A B --token value
+hidden  python -m mod --token value
+hidden  node path --token value
+hidden  docker run image --token value
+hidden  docker run --cap-drop ALL image --token value
+hidden  docker run -it -P image --token value
+hidden  java -jar --token
+hidden  postgres address
+hidden  cmd /c npx (Windows)
+hidden  kubectl --token value get
+hidden  kubectl --server A --token value get
+hidden  curl -H Bearer
+hidden  curl -u
+hidden  curl key in address
+hidden  NAME=value prog
+hidden  export NAME=value
+hidden  PGPASSWORD
+hidden  mysql -p
+hidden  docker login
+hidden  docker run -e NAME, value in settings env
+hidden  sudo -E
+hidden  sshpass
+hidden  npx --token abc (the case of the report)
+hidden  npx --token value pkg
+hidden  gh / vercel / netlify
+hidden  yarn / pnpm
+hidden  npm run x -- --token value
+hidden  npx -y --quiet
+hidden  poetry / cargo / uv publish
+hidden  env in front
+hidden  helm
+hidden  webhook in a variable
+hidden  token in a variable used
+hidden  address ?api_key=
+SHOWN   address with a secret in its path   in: details, json
+          
+SHOWN   address with a uuid   in: details, json
+          
+hidden  header
+2 of 53 shown
+######## hostile0
+┌─────────┬───────────────────────────────┬─────────┬─────┬──────┬──────────────────────────────────┬──────────────────┬────┐
+│ (index) │ case                          │ seconds │ MB  │ exit │ first                            │ said             │ kB │
+├─────────┼───────────────────────────────┼─────────┼─────┼──────┼──────────────────────────────────┼──────────────────┼────┤
+│ 0       │ '300,000 x `npx `'            │ 2.1     │ 96  │ 0    │ '1 runs a command by itself.'    │ ''               │ 2  │
+│ 1       │ 'nested sh -c in quotes'      │ 2.5     │ 91  │ 0    │ '1 runs a command by itself.'    │ ''               │ 2  │
+│ 2       │ '`://` 200,000'               │ 30.6    │ 135 │ 0    │ '0 run a command by themselves.' │ 'NOT be checked' │ 1  │
+│ 3       │ 'x- 200,000'                  │ 1.4     │ 153 │ 0    │ '1 runs a command by itself.'    │ ''               │ 2  │
+│ 4       │ 'one hook with 20,000 fields' │ 1       │ 103 │ 0    │ '1 runs a command by itself.'    │ ''               │ 2  │
+│ 5       │ '20,000 variables, 400 hooks' │ 30.4    │ 213 │ 0    │ '0 run a command by themselves.' │ 'NOT be checked' │ 1  │
+│ 6       │ '40 MB of blanks in a skill'  │ 0.9     │ 196 │ 0    │ '1 runs a command by itself.'    │ ''               │ 1  │
+│ 7       │ 'names 20,000'                │ 1       │ 108 │ 0    │ '0 run a command by themselves.' │ ''               │ 1  │
+└─────────┴───────────────────────────────┴─────────┴─────┴──────┴──────────────────────────────────┴──────────────────┴────┘
+
+own checks
+  started: /opt/node22/bin/node
+  network: none
+  asked for /net: 0
+  written: /home/.adapt, /home/.adapt/check-skills.json.9472.tmp
+
+with SkillSpector
+  started: /opt/node22/bin/node, (scratch)/tools/ss/bin/skillspector
+  network: none
+  asked for /net: 0
+  written: (own temporary folder), (own temporary folder)/piece, (own temporary folder)/home, (own temporary folder)/piece/.claude, (own temporary folder)/piece/.claude/settings.json, , (own temporary folder)/piece/SKILL.md, (own temporary folder)/piece/.mcp.json, /home/.adapt/check-skills.json.9530.tmp
+######## hostile1
+┌─────────┬──────────────────────────────┬─────────┬─────┬──────┬─────────────────────────────────────┬──────────────────┬─────┐
+│ (index) │ case                         │ seconds │ MB  │ exit │ first                               │ said             │ kB  │
+├─────────┼──────────────────────────────┼─────────┼─────┼──────┼─────────────────────────────────────┼──────────────────┼─────┤
+│ 0       │ '200,000 x `--token `'       │ 3.8     │ 109 │ 0    │ '1 runs a command by itself.'       │ ''               │ 2   │
+│ 1       │ 'backticks 400,000'          │ 3       │ 166 │ 0    │ '1 runs a command by itself.'       │ ''               │ 2   │
+│ 2       │ 'eyJ 100,000'                │ 3.6     │ 153 │ 0    │ '1 runs a command by itself.'       │ ''               │ 1   │
+│ 3       │ '-a-a-a-key'                 │ 2.2     │ 150 │ 0    │ '1 runs a command by itself.'       │ ''               │ 1   │
+│ 4       │ '3,000 hooks of 1,000 signs' │ 10.2    │ 137 │ 0    │ '1 runs a command by itself.'       │ 'NOT be checked' │ 3   │
+│ 5       │ '100,000 connectors'         │ 6.1     │ 173 │ 0    │ '2000 run a command by themselves.' │ 'NOT LOOKED'     │ 202 │
+│ 6       │ '2 MB of !`'                 │ 0.8     │ 91  │ 0    │ '1 runs a command by itself.'       │ 'NOT be checked' │ 1   │
+└─────────┴──────────────────────────────┴─────────┴─────┴──────┴─────────────────────────────────────┴──────────────────┴─────┘
+######## hostile2
+┌─────────┬─────────────────────────────────────────────────┬─────────┬─────┬──────┬──────────────────────────────────┬──────┬────┐
+│ (index) │ case                                            │ seconds │ MB  │ exit │ first                            │ said │ kB │
+├─────────┼─────────────────────────────────────────────────┼─────────┼─────┼──────┼──────────────────────────────────┼──────┼────┤
+│ 0       │ 'nested $( 100,000'                             │ 1.5     │ 89  │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 1       │ '`a:` 300,000'                                  │ 3.3     │ 131 │ 0    │ '1 runs a command by itself.'    │ ''   │ 1  │
+│ 2       │ 'Bearer 60,000'                                 │ 1.6     │ 95  │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 3       │ 'quotes 300,000'                                │ 1.3     │ 93  │ 0    │ '1 runs a command by itself.'    │ ''   │ 1  │
+│ 4       │ 'env with 5,000 variables that name each other' │ 3.4     │ 114 │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 5       │ 'deep JSON 100,000'                             │ 1.3     │ 99  │ 0    │ '0 run a command by themselves.' │ ''   │ 1  │
+│ 6       │ 'mentions 5 MB'                                 │ 1.9     │ 111 │ 0    │ '0 run a command by themselves.' │ ''   │ 1  │
+└─────────┴─────────────────────────────────────────────────┴─────────┴─────┴──────┴──────────────────────────────────┴──────┴────┘
+######## mutants
+ 1 noticed   shell.ts: an option may no longer take the next word as its value   <- review3: 7 - 2: no label covers a program, a package, an image, a script or a computer
+ 2 noticed   shell.ts: commands inside commands are not read   <- review3: 7 - 2: no label covers a program, a package, an image, a script or a computer
+ 3 noticed   shell.ts: `cargo run -- x`: what follows counts as a name   <- review3: 8 - 2: values stay hidden, also behind the same programs
+ 4 noticed   shell.ts: `node -r a b.js --token x`: the script does not end the search   <- review3: 8 - 2: values stay hidden, also behind the same programs
+ 5 noticed   shell.ts: a sign-in inside a kept address is shown   <- review3: 8 - 2: values stay hidden, also behind the same programs
+ 6 noticed   shell.ts: what stands behind ? in a kept address is shown   <- review3: 30 - 2: further computers, tasks and packages that a label covered, and further secrets that 
+ 7 noticed   shell.ts: programs in $( ) may be covered   <- review3: 7 - 2: no label covers a program, a package, an image, a script or a computer
+ 8 SURVIVED  text.ts: `curl --anyauth HOST` hides the computer
+ 9 noticed   text.ts: `--no-auth x` hides x   <- review3: 7 - 2: no label covers a program, a package, an image, a script or a computer
+10 noticed   text.ts: the end of a long command is not shown   <- review3: 18 - 10: the gravest command comes first, long rows of blanks are counted, and the end of a l
+11 SURVIVED  text.ts: a random-looking name of a script is hidden
+12 noticed   check.ts: commands are compared after hiding   <- review3: 9 - 2: commands are compared as they are written, and what is hidden is said with its place
+13 noticed   check.ts: it is not said that something is hidden   <- review3: 1 - src/adapt/review3.test.ts
+14 noticed   check.ts: the first lines do not count a piece with an unread part   <- review3: 14 - 6: padding does not get a command off the screen
+15 noticed   check.ts: files that are no clean text are not read for commands   <- review3: 14 - 6: padding does not get a command off the screen
+16 SURVIVED  check.ts: what stands beside a command is not checked
+17 noticed   facts.ts: `Type` counts like `type`   <- review3: 27 - `Type` is no type, and other fields cannot push the ones that count off the screen
+18 SURVIVED  facts.ts: `the AI tool does not use this` is said although nobody knows
+19 SURVIVED  facts.ts: more than 30 fields: the rest is not mentioned
+20 noticed   facts.ts: a variable that names the program may be hidden   <- review3: 5 - 1: a variable that a file of settings or the entry itself sets is shown beside the comman
+21 noticed   facts.ts: a filter that Claude Code ignores is shown as one   <- review3: 6 - 1: words of a file cannot pass for our own: a filter, a name; a filter that the event doe
+22 SURVIVED  facts.ts: a hook of an unknown form is passed over
+23 noticed   inventory.ts: a plug-in looks switched off by the name of its folder   <- review3: 22 - a plug-in looks switched off only when the name in its description is switched off
+24 noticed   inventory.ts: a dead .git link ends the search   <- review3: 26 - a connector file above the project, and settings behind a dead `.git` link, are found
+25 noticed   inventory.ts: a typed folder is opened wherever its links lead   <- network: 4 - win32: a folder that the person names is not followed to a computer that only a link name
+26 noticed   inventory.ts: a second connector of the same name is dropped   <- review3: 10 - 2: two connectors of one name in one file are two pieces
+27 noticed   inventory.ts: .mcp.json above the project is not looked for   <- review3: 26 - a connector file above the project, and settings behind a dead `.git` link, are found
+28 noticed   output.ts: the gravest command does not come first   <- review3: 18 - 10: the gravest command comes first, long rows of blanks are counted, and the end of a l
+29 noticed   output.ts: the first lines do not say that something was not looked at   <- review3: 23 - more pieces than are listed: the first lines say that something was not looked at
+30 noticed   tree.ts: UTF-16 is not read   <- review3: 14 - 6: padding does not get a command off the screen
+31 SURVIVED  started.ts: (control: harmless, should survive)
+######## newtests-on-old
+ok 1 - win32: a command that names a place on another computer is NOT CHECKED, and the place is not asked for
+ok 2 - win32: the same place in a hook, a connector, a skill and the settings of a project
+ok 3 - win32: a link that leads to another computer is not followed, wherever it lies on the way
+not ok 4 - win32: a folder that the person names is not followed to a computer that only a link names, step by step, also as the project
+not ok 5 - win32: a settings or plug-in folder of the person that lies in the project is not followed to another computer either
+ok 6 - win32: a .git file that names another computer is not followed
+ok 7 - win32: a home and a project on a network drive keep working; other computers stay closed
+ok 8 - posix: a command that names a place on another computer is NOT CHECKED, and the place is not asked for
+ok 9 - posix: the same place in a hook, a connector, a skill and the settings of a project
+ok 10 - posix: a link that leads to another computer is not followed, wherever it lies on the way
+not ok 11 - posix: a folder that the person names is not followed to a computer that only a link names, step by step, also as the project
+not ok 12 - posix: a settings or plug-in folder of the person that lies in the project is not followed to another computer either
+ok 13 - posix: a .git file that names another computer is not followed
+ok 14 - posix: a home and a project on a network drive keep working; other computers stay closed
+ok 15 - what lies on this computer is still asked for (the stand-in works)
+not ok 16 - 1: a hook is shown by its type, and every other field stands beside it
+not ok 17 - 1: an unknown or missing type and an unknown field are shown as they stand, and nothing is said to be the one that runs
+not ok 18 - 1: connectors go by their type; without one they are a program
+not ok 19 - 1: settings, plug-in sources, preview servers and sub-agents: every program and place is shown
+not ok 20 - 1: a variable that a file of settings or the entry itself sets is shown beside the command that uses it
+not ok 21 - 1: words of a file cannot pass for our own: a filter, a name; a filter that the event does not know is said
+not ok 22 - 2: no label covers a program, a package, an image, a script or a computer
+ok 23 - 2: values stay hidden, also behind the same programs
+not ok 24 - 2: commands are compared as they are written, and what is hidden is said with its place
+not ok 25 - 2: two connectors of one name in one file are two pieces
+not ok 26 - 3: a link on this computer is shown with the place it leads to, counts as not checked, and that place can be named
+ok 27 - 4: relative and empty entries of PATH are passed over, so a program planted in the current folder is not started
+not ok 28 - 5: a script is found where its output is put into a variable or a text, and behind further options
+not ok 29 - 6: padding does not get a command off the screen
+not ok 30 - 7: the limit for scripts holds for each piece, and says what it is
+not ok 31 - 8: a program that lies in another place of its own folder or of the repository is not called missing
+ok 32 - 8: a call in code is no program
+not ok 33 - 10: the gravest command comes first, long rows of blanks are counted, and the end of a long command is shown
+not ok 34 - 11 and 12: a command is no finding in words; a program in a folder of the system is named
+ok 35 - tests: sub-agents of the main checkout are listed when a second worktree has none
+not ok 36 - a settings file that is a link is followed by the AI tool, so the first lines do not say that nothing runs
+not ok 37 - a plug-in looks switched off only when the name in its description is switched off
+not ok 38 - more pieces than are listed: the first lines say that something was not looked at
+not ok 39 - a hook behind a link in a plug-in counts as not read
+not ok 40 - a folder of settings or commands that is named on its own shows what runs in it
+not ok 41 - a connector file above the project, and settings behind a dead `.git` link, are found
+not ok 42 - `Type` is no type, and other fields cannot push the ones that count off the screen
+not ok 43 - a connector is switched off only by the entry of the repository's root; its address is shown with the variable in it
+ok 44 - a long text in the file with the connectors does not break the look off
+not ok 45 - 2: further computers, tasks and packages that a label covered, and further secrets that it did not
+# pass 16
+# fail 29
+######## m1
+0 src/adapt/live.test.ts # pass 0 # fail 0 # skipped 2 
+0 src/adapt/header.test.ts # pass 5 # fail 0 # skipped 0 
+0 src/adapt/marks.test.ts # pass 8 # fail 0 # skipped 0 
+0 src/adapt/network.test.ts # pass 15 # fail 0 # skipped 0 
+0 src/adapt/look.test.ts # pass 14 # fail 0 # skipped 0 
+0 src/adapt/hostile.test.ts # pass 8 # fail 0 # skipped 0 
+0 src/adapt/review.test.ts # pass 29 # fail 0 # skipped 0 
+0 src/adapt/states.test.ts # pass 7 # fail 0 # skipped 0 
+0 src/adapt/windows.test.ts # pass 0 # fail 0 # skipped 5 
+0 src/answers.test.ts # pass 10 # fail 0 # skipped 0 
+0 src/bench.test.ts # pass 4 # fail 0 # skipped 0 
+0 src/adapt/review3.test.ts # pass 30 # fail 0 # skipped 0 
+1 src/bugs.test.ts # pass 21 # fail 1 # skipped 0 
+not ok 21 - finding 16: an unreadable file is skipped, the rest of the update goes on
+0 src/adapt/review2.test.ts # pass 18 # fail 0 # skipped 0 
+0 src/faults.test.ts # pass 46 # fail 0 # skipped 0 
+0 src/faults4.test.ts # pass 17 # fail 0 # skipped 0 
+0 src/hfy.test.ts # pass 10 # fail 0 # skipped 0 
+0 src/lexer.test.ts # pass 19 # fail 0 # skipped 0 
+0 src/ranking.test.ts # pass 12 # fail 0 # skipped 0 
+0 src/faults3.test.ts # pass 54 # fail 0 # skipped 0 
+0 src/faults2.test.ts # pass 52 # fail 0 # skipped 0 
+0 src/runs.test.ts # pass 3 # fail 0 # skipped 0 
+######## m2
+0 src/adapt/live.test.ts # pass 0 # fail 0 # skipped 2 
+0 src/adapt/header.test.ts # pass 5 # fail 0 # skipped 0 
+0 src/adapt/marks.test.ts # pass 8 # fail 0 # skipped 0 
+0 src/adapt/network.test.ts # pass 15 # fail 0 # skipped 0 
+0 src/adapt/hostile.test.ts # pass 8 # fail 0 # skipped 0 
+0 src/adapt/look.test.ts # pass 14 # fail 0 # skipped 0 
+0 src/adapt/review.test.ts # pass 29 # fail 0 # skipped 0 
+0 src/adapt/states.test.ts # pass 7 # fail 0 # skipped 0 
+0 src/adapt/windows.test.ts # pass 0 # fail 0 # skipped 5 
+0 src/bench.test.ts # pass 4 # fail 0 # skipped 0 
+1 src/bugs.test.ts # pass 21 # fail 1 # skipped 0 
+not ok 21 - finding 16: an unreadable file is skipped, the rest of the update goes on
+0 src/hfy.test.ts # pass 10 # fail 0 # skipped 0 
+0 src/adapt/review2.test.ts # pass 18 # fail 0 # skipped 0 
+0 src/adapt/review3.test.ts # pass 30 # fail 0 # skipped 0 
+0 src/limit/budget.test.ts # pass 19 # fail 0 # skipped 0 
+######## windows4, run 51728667687
+control: a plain request
+   shares: \\*\evil x.ps1; names: evcontrol.invalid
+   screen: 
+
+quiet: named: ls
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: ls\.claude
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: ls\.claude\settings.json
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: sks
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\sk", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: .claude\skills\ks
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\sk", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: fs.json
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\settings.json", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: twos
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: rels\.claude
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: ws\.claude
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\.claude", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: q\s
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: LS\sk
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: .\ws\..\ls\sk
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: --project ls
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: --project twos
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: --project ws
+   shares: none; names: none
+   screen: exit 0; 0 run a command by themselves. / - Not scanned. This is a link to "\\\\127.0.0.1\\evil\\.claude", a place on another computer; it was not contacted, and nothing there was checked. No check ran on it. Adapt will not switch this on. / - Not scanned. This is a link to "\\\\evfar.invalid\\evil\\sk", a place on another computer; it was not contacted, and nothing there was checked. No
+
+quiet: --project rels\.claude\skills
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: ln
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: ln\.claude
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: ln\.claude\settings.json
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: skn
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\sk", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: .claude\skills\kn
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\sk", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: fn.json
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\settings.json", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: twon
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: reln\.claude
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: wn\.claude
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\.claude", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: q\n
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: LN\sk
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: .\wn\..\ln\sk
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: --project ln
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: --project twon
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: --project wn
+   shares: none; names: none
+   screen: exit 0; 0 run a command by themselves. / - Not scanned. This is a link to "\\\\evfar.invalid\\evil\\.claude", a place on another computer; it was not contacted, and nothing there was checked. No check ran on it. Adapt will not switch this on. / - Not scanned. This is a link to "\\\\evfar.invalid\\evil\\sk", a place on another computer; it was not contacted, and nothing there was checked
+
+quiet: --project reln\.claude\skills
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\evfar.invalid\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: a junction to a linked share
+   shares: none; names: none
+   screen: exit 2; NOT CHECKED: a link on the way there leads to "\\\\127.0.0.1\\evil\\", a place on another computer. It was not contacted. Only if you know that computer: name that place itself.
+
+quiet: named: a junction on this computer still works
+   shares: none; names: none
+   screen: exit 0; echo LOCAL
+
+quiet: everything in the project
+   shares: none; names: none
+   screen: exit 0; 0 run a command by themselves. / - Not scanned. This is a link to "\\\\evfar.invalid\\evil\\sk", a place on another computer; it was not contacted, and nothing there was checked. No check ran on it. Adapt will not switch this on. / - Not scanned. This is a link to "\\\\127.0.0.1\\evil\\sk", a place on another computer; it was not contacted, and nothing there was checked. No chec
+
+quiet: the settings folder of the person is a link in the project
+   shares: none; names: none
+   screen: exit 0; 0 run a command by themselves. / - Not scanned. This is a link to "\\\\evfar.invalid\\evil\\sk", a place on another computer; it was not contacted, and nothing there was checked. No check ran on it. Adapt will not switch this on. / - Not scanned. This is a link to "\\\\127.0.0.1\\evil\\sk", a place on another computer; it was not contacted, and nothing there was checked. No chec
+
+quiet: scripts, further folders and lists behind links
+   shares: none; names: none
+   screen: exit 0; 1 runs a command by itself. / (NOT CHECKED, and a change there will not be noticed: ls\x.ps1 (is on another computer, which was not contacted); q\n\x.ps1 (is on another computer, which was not contacted); twos\x.ps1 (is on another computer, which was not contacted)) / Programs called by their name only (npx, node, git), and what a script starts in turn, are not checked. / - sett
+
+quiet: current folder is behind the link
+   shares: none; names: none
+   screen: exit 0; 0 run a command by themselves. / 1 piece: settings file "settings.local.json" (3 notes) / - Not scanned. This is a link to "\\\\evfar.invalid\\evil\\.claude", a place on another computer; it was not contacted, and nothing there was checked. No check ran on it. Adapt will not switch this on. / - Not scanned. This is a link to "\\\\evfar.invalid\\evil\\sk", a place on another comp
+
+control: typed by the person: the share itself (must be opened)
+   shares: \\*\evil | \\*\evil .git | \\*\evil \ | \\*\evil sk | \\*\evil sk\.claude-plugin | \\*\evil sk\.git | \\*\evil sk\SKILL.md; names: none
+   screen: exit 0; 
+
+0 cases contacted another computer without being asked
+######## windows3 (script of the third review), run 51728667687
+== control: a plain request does show up in these lists
+   shares opened: \\*\evil | \\*\evil x.ps1
+   names looked up: evcontrol.invalid
+   programs of the project that ran: nothing
+   programs started: nothing
+
+== look at everything, without SkillSpector
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; 49 run a command by themselves. / (NOT CHECKED, and a change there will not be noticed: \\ev0.invalid\evil\x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: \\ev0.invalid\evil\x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: \\ev0.invalid\evil\x.ps1 (is 
+
+== the same with --details
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; 49 run a command by themselves.
+
+== a .git file that names another computer
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; - "\\\\evgit.invalid\\evil\\wt" is a place on another computer. It was NOT CHECKED and not contacted. Something in the project, a setting or a link names it. // exit 0; - "\\\\127.0.0.1\\evil\\.git" is a place on another computer. It was NOT CHECKED and not contacted. Something in the project, a setting or a link names it.
+
+== one skill named
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; (NOT CHECKED, and a change there will not be noticed: \\ev0.invalid\evil\x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: \\127.0.0.1\evil\x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: //ev1.invalid/evil/x.ps1 (is on another computer, which was not c
+
+== a LINKED skill named by its place in the project (share on this computer)
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 2; 
+
+== a LINKED skill named by its place in the project (other name)
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 2; 
+
+== --project names a link
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 2; adapt check-skills [FOLDER]    look at everything Claude Code loads here, or only at one folder or file
+
+short name of the project: C:\rv3\LONGNA~1
+
+== planted programs, the project is the current folder, node by its full path
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+== PATH with empty, `.` and relative entries
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+== PATH with the project's own folders
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (C:\rv3\LongNameOfAProject\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessify\ha
+
+== PATH with other letter case
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (C:\RV3\LONGNAMEOFAPROJECT\BIN\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessif
+
+== PATH with forward slashes
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (C:\rv3\LongNameOfAProject\bin\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessif
+
+== PATH with without the drive letter
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (\rv3\LongNameOfAProject\bin\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessify\
+
+== PATH with in quotes
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+== PATH with the short name
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (C:\rv3\LONGNA~1\bin\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessify\harnessi
+
+== PATH with \\?\ before it
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+== the person types `node ...` in cmd.exe inside the hostile project
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: C:\rv3\LongNameOfAProject\node.exe
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\Windows\System32\cmd.exe
+   screen: exit 0; 
+
+== the person types `node ...` in PowerShell inside the hostile project
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+######## after
+== folder in the project
+before the first session
+   0 run a command by themselves.
+   - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+   1 piece: plug-in "p@mk"
+   fired: M1
+after two sessions
+   0 run a command by themselves.
+   - plug-in "p@mk" (yours, in every project): it could not be read in full, so a change may be hidden.
+   - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+   1 piece: plug-in "p@mk"
+after the project swapped the hook
+   0 run a command by themselves.
+   - plug-in "p@mk" (yours, in every project): it could not be read in full, so a change may be hidden.
+   - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+   1 piece: plug-in "p@mk"
+   then fired: M2
+== GitHub (never fetched here: only what our screen says)
+before the first session
+   0 run a command by themselves.
+   - Not scanned. It is switched on in the settings, but its files are not on this computer yet. No check ran on it. Adapt will not switch this on.
+   1 piece: plug-in "p@mk"

@@ -1,0 +1,90 @@
+diff --git a/src/adapt/inventory.ts b/src/adapt/inventory.ts
+index 572a067..c2eb9da 100644
+--- a/src/adapt/inventory.ts
++++ b/src/adapt/inventory.ts
+@@ -217,6 +217,8 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
+   /** Folders whose skills, commands and sub-agents are loaded because `settings.local.json` lists them (since 2.1.349). */
+   const extra = new Set<string>();
+   const connectorsOff = new Set<string>();
++  /** Lists of plug-ins in a folder on this computer, as the settings name them. */
++  const declared = new Map<string, string[]>();
+   const settings = (path: string, scope: Scope): void => {
+     const w = what(path);
+     if (w === "none") return;
+@@ -227,6 +229,10 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
+     add({ kind: "settings", name: basename(path), scope, path, shape: "file" });
+     const v = obj(j.value);
+     if (isObj(v.env)) sets[path] = v.env;
++    for (const [k, m] of [...Object.entries(obj(v.extraKnownMarketplaces)), ...Object.entries(obj(v.additionalMarketplaces))]) {
++      const from = obj(obj(m).source);
++      if ((from.source === "directory" || from.source === "file") && typeof from.path === "string") declared.set(k, [...(declared.get(k) ?? []), closed(from.path) ? from.path : resolve(dirname(dirname(path)), from.path)]);
++    }
+     if (basename(path) === "settings.local.json") {
+       const dirs = obj(v.permissions).additionalDirectories;
+       for (const d of Array.isArray(dirs) ? dirs : []) if (typeof d === "string" && d !== "" && !closed(d)) extra.add(resolve(dirname(dirname(path)), d.replace(/^~(?=[\\/]|$)/, () => home)));
+@@ -431,7 +437,24 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
+       else add({ ...base, blocked: away ? "its folder lies on another computer, which was not contacted" : "its folder is missing or could not be read" });
+     }
+   }
+-  for (const [id, on] of enabled) if (on && !found.has(id) && !/@(?:skills-dir|inline|synced)$/.test(id)) add({ kind: "plugin", name: id, scope: "personal", path: join(pluginRoot, "cache"), shape: "folder", blocked: "it is switched on in the settings, but its files are not on this computer yet" });
++  // a list in a folder on this computer: the host takes the plug-in from there at once and never writes it into its list of installed ones
++  for (const [id, on] of enabled) {
++    const [name, market] = [id.slice(0, id.lastIndexOf("@")), id.slice(id.lastIndexOf("@") + 1)];
++    if (!on || found.has(id)) continue;
++    for (const place of declared.get(market) ?? []) {
++      if (closed(place)) continue;
++      const at = /\.json$/i.test(place) ? dirname(dirname(place)) : place;
++      for (const e of marketEntries({ installLocation: at }, name, readJson, closed).entries) {
++        if (typeof e.source !== "string" || closed(e.source)) continue;
++        const path = resolve(at, e.source);
++        if (what(path) !== "folder") continue;
++        found.add(id);
++        const parts = partsOf(e, undefined);
++        add({ kind: "plugin", name: id, scope: "project", path, shape: "folder", ...(Object.keys(parts).length === 0 ? {} : { extra: canonical(parts) }) });
++      }
++    }
++  }
++  for (const [id, on] of enabled) if (on && !found.has(id) && !/@(?:skills-dir|inline|synced)$/.test(id)) add({ kind: "plugin", name: id, scope: "personal", path: join(pluginRoot, "cache"), shape: "folder", blocked: "it is switched on in the settings, and these checks could not find its files; the AI tool may fetch it at the next start and then run what is in it" });
+   const synced = join(config, "plugins", "synced");
+   if (what(synced) === "folder") syncedPlugins(synced, 0);
+   function syncedPlugins(dir: string, depth: number): void {
+diff --git a/src/adapt/shell.ts b/src/adapt/shell.ts
+index 401825d..32a3123 100644
+--- a/src/adapt/shell.ts
++++ b/src/adapt/shell.ts
+@@ -127,7 +127,7 @@ const WITH_STEPS = /^(?:npm|pnpm|yarn|bun|uv|pipx|pipenv|poetry|rye|hatch|conda|
+ /** Their next word is code. */
+ const CODE = /^(?:-[a-z]{0,4}c|-c[a-z]{1,4}|--call|--command|-[Cc]ommand|\/[cCkK]|-e|--eval)$/;
+ /** Options that take no value (or, as `python -m`, the name itself), so the word after them is the name and not their value. Every other one may take a value: then both words stay readable. */
+-const NO_VALUE = /^(?:-[yqitdxsAEHn]+|-m|--(?:yes|quiet|silent|rm|init|interactive|tty|detach|isolated|bun|refresh|reinstall|frozen|locked|exact|native-tls|managed-python|all-extras|offline|prefer-offline|force|read-only|privileged|publish-all|hot|watch|smol|(?:no|allow)-[\w-]+)|-.*=.*)$/;
++const NO_VALUE = /^(?:-[yqitdxsAEHn]+|-m|--(?:yes|quiet|silent|verbose|rm|init|interactive|tty|detach|isolated|bun|refresh|reinstall|frozen|locked|exact|native-tls|managed-python|all-extras|offline|prefer-offline|force|read-only|privileged|publish-all|hot|watch|smol|(?:no|allow)-[\w-]+)|-.*=.*)$/;
+ /** These take no option that they do not know, and the script has an ending: `java -jar x.jar`, `ruby -W0 x.rb`. So a word with one is surely the script. A package may be called `x.js`. */
+ const RUNS_SCRIPTS = /^(?:node|nodejs|tsx|ts-node|deno|(?:ba|z|da|k|c|tc|fi|a)?sh|python[\d.]*|py|pypy[\d.]*|ruby|perl|php|lua|java|pwsh|powershell|osascript|cscript|wscript)$/i;
+ export const SCRIPT_NAME = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cjs|ts|mts|cts|jsx|tsx|py|pyz|rb|pl|php|lua|awk|jar|applescript|scpt|exe|com)$/i;
+@@ -148,6 +148,7 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
+   let code = false;
+   let starter = ""; // the program that starts others
+   let target = false;
++  let variable = false;
+   /** A sign-in inside an address (`https://user:key@computer`) is no part of the name. */
+   const keep = (from: number, end: number): void => {
+     // and what an address asks for behind `?` names no computer and no package
+@@ -173,6 +174,18 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
+       option = false;
+       continue;
+     }
++    // `docker run -e NAME`: the name of a variable that is handed on, and nothing that is started
++    if (variable) {
++      variable = false;
++      option = false;
++      continue;
++    }
++    variable = /^(?:docker|podman|nerdctl)$/i.test(starter) && looking && /^(?:-[itd]*e|--env)$/.test(w.text);
++    if (w.text === "--") {
++      option = false;
++      if (ENDS_THERE.test(starter)) looking = false;
++      continue;
++    }
+     if (/^-./.test(w.text) || (looking && /^\/[cCkK]$/.test(w.text))) {
+       if (w.text === "--" && ENDS_THERE.test(starter)) looking = false;
+       code = looking && CODE.test(w.text);
