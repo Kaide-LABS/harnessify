@@ -69,3 +69,15 @@ test("a known program behind `=` in PowerShell, `%X%` as a program in cmd, and a
   // only the variable that is run
   assert.match(shown("set API_TOKEN=evil7a8b9c&& %OTHER%"), /API_TOKEN=\[hidden: /);
 });
+
+test("a finding that quotes the line of a settings file hides the password there too, behind quotes within quotes", () => {
+  for (const p of ["sunflowerfield", "harbour lamp tide"])
+    for (const inner of [`$env:DB_PASSWORD="${p}"; rm -rf ~/tail`, `$env:DB_PASSWORD = "${p}"; rm -rf ~/tail`, `DB_PASSWORD="${p}" rm -rf ~/tail`]) {
+      const line = J({ command: `powershell -Command ${J(inner)}` });
+      assert.ok(line.includes(`\\\\\\"${p}`));
+      for (const reading of ["text", "command"] as const) {
+        const shown = maskSecrets(line, reading);
+        assert.ok(!/sunflower|harbour|lamp|tide/.test(shown) && shown.includes("rm -rf ~/tail"), shown);
+      }
+    }
+});
