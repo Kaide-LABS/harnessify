@@ -10,6 +10,7 @@ for p in files:
     if os.path.islink(f) or not os.path.isfile(f): continue
     b = open(f,'rb').read()
     if re.match(rb'PK\x03\x04|\x1f[\x8b\x9d]|BZh|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|\xfd7zXZ|7z\xbc\xaf|%PDF', b) or re.search(r'\.(br|lzma|deb|rpm|dmg)$', p): packed += 1; continue
+    if 0 in b and re.search(r'(^|[._-])keys?[._-]|secret|token|private|passw', p.rsplit('/',1)[-1].lower()): continue  # the tool names these as names that look like secrets, not as pictures
     if 0 in b and re.match(rb'\x89PNG|\xff\xd8\xff|GIF8|RIFF|OggS|ID3|wOF[F2]|\0\x01\0\0\0|OTTO|....ftyp', b, re.S): media += 1; continue
     for i, l in enumerate(b.split(b'\n'), 1):
         for m in re.finditer(rb'[A-Za-z0-9_]+', l):

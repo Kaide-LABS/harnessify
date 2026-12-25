@@ -5,3 +5,5 @@ sinatra | later, name stands once | 144 | 202 | 196      junit5 | 211 | 296 | 29
 sinatra | later, name with calls | 155 | 193 | 196      junit5 | 211 | 246 | 244      forem | 255 | 317 | 315      kubernetes | 540 | 699
 sinatra | later, other question | 144 | 174 | 174      junit5 | 189 | 226 | 230      forem | 262 | 325 | 309      kubernetes | 540 | 666
 20 binary files of 4.9 MB outside the index: first question 12.0 s, 386 MB; second 40 ms (binaries.mjs, inside one process)
+phpmyadmin, main / 09bcb30 / now, ms: build 1220 / 2182 / 1640 (once); first caller question 205 / 5186 / 5324; later, name that stands once 208 / 294 / 2878; name with calls 203 / 271 / 243; other 187 / 232 / 241
+phpmyadmin, each of 113 caller questions in one process: above 1 s now 19, main 0 of 400, 09bcb30 1 of 400

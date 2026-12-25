@@ -18,3 +18,20 @@ monolog 267 files {'none found': 330, 'no certain call': 363, 'calls': 157, 'pla
    NOT TRUE: stands in N other places: more in files outside the index: 7
 sinatra 292 files {'none found': 74, 'calls': 110, 'no certain call': 666, 'place where the exact name does not stand (other spelling)': 43}
    NOT TRUE: stands in N other places: more in files outside the index: 16
+big-forem 8288 files {'no certain call': 347, 'seen in one place only': 102, 'calls': 49, 'no word about callers': 54, 'place where the exact name does not stand (other spelling)': 12}
+   NOT TRUE: stands in N other places: more in files outside the index: 18
+   NOT TRUE: "one place only" beside "also stands in N other places": 1
+big-gitea 6891 files {'no certain call': 357, 'calls': 88, 'none found': 104, 'place where the exact name does not stand (other spelling)': 10, 'no word about callers': 1}
+   NOT TRUE: stands in N other places: more in files outside the index: 29
+big-mastodon 10164 files {'no certain call': 493, 'seen in one place only': 92, 'calls': 57, 'place where the exact name does not stand (other spelling)': 6}
+   NOT TRUE: stands in N other places: more in files outside the index: 6
+big-phpmyadmin 3075 files {'no certain call': 55, 'none found': 23, 'calls': 22, 'place where the exact name does not stand (other spelling)': 1}
+   NOT TRUE: stands in N other places: more in files outside the index: 7
+big-redmine 2266 files {'no certain call': 258, 'calls': 57, 'no word about callers': 72, 'none found': 263, 'place where the exact name does not stand (other spelling)': 2}
+   NOT TRUE: stands in N other places: more in files outside the index: 37
+   NOT TRUE: stands in N other places: more in the very files that are named: 1
+xl-kubernetes 32132 files {'no word about callers': 122, 'no certain call': 156, 'calls': 22, 'seen in one place only': 54, 'place where the exact name does not stand (other spelling)': 8}
+   NOT TRUE: stands in N other places: more in the very files that are named: 1
+   NOT TRUE: "one place only" beside "also stands in N other places": 1
+   NOT TRUE: stands in N other places: more in files outside the index: 6
+   NOT TRUE: "one place only", but it stands elsewhere in plain text: 1
