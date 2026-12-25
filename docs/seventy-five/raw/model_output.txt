@@ -42,6 +42,26 @@ CASE GOOD: saving in percent of money, parts added one after another (all work /
   10 five minute store price where there are no pauses          68.7 /  66.2   strong requests  11858   strong tokens saved  80.9   cheap share of new bill  6.4   cheap tokens 549.8M
   what is left: {'fixed_start': 8.7, 'new_stored': 25.1, 'stored_again_switch': 0.1, 'stored_again_long': 0.2, 'stored_again_mid': 3.5, 'read_0_50k': 14.8, 'read_50_100k': 0.5, 'read_100k_up': 0.0, 'thinking': 14.2, 'code_written': 8.4, 'other_writing': 18.1, 'cheap_model': 6.4}
 
+THE DESIGN AFTER THE RESEARCH (no cutting of check output, no cheap checker, no edits by id, no cheap typing):
+  case bad:
+    1 no change of model inside a conversation                   6.2 /   6.6
+    2 restart from a note (and after a long pause)              12.8 /   5.5
+    4 cheap model reads, short report plus exact lines           7.6 /  -0.4
+    8 several steps in one turn                                  8.6 /   0.6
+    9 smaller fixed start for the strong model                  14.2 /   7.1
+  case likely:
+    1 no change of model inside a conversation                  10.5 /  10.4
+    2 restart from a note (and after a long pause)              34.7 /  25.8
+    4 cheap model reads, short report plus exact lines          38.9 /  30.6
+    8 several steps in one turn                                 40.2 /  32.0
+    9 smaller fixed start for the strong model                  46.2 /  39.4
+  case good:
+    1 no change of model inside a conversation                  12.0 /  11.4
+    2 restart from a note (and after a long pause)              40.5 /  31.3
+    4 cheap model reads, short report plus exact lines          48.5 /  40.7
+    8 several steps in one turn                                 49.9 /  42.3
+    9 smaller fixed start for the strong model                  57.4 /  51.6
+
 EACH PART ALONE, likely case (all / without largest):
   no change of model                                      10.5 /  10.4
   restart from a note                                     30.2 /  20.4

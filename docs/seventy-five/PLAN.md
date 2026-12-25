@@ -4,11 +4,12 @@ Written 2026-12-25. Nothing is built and nothing here is measured on real work. 
 
 ## 1. The answer in short
 
-- **50 percent is likely reachable** on the owner's kind of work. MODEL: 54 percent on all work, 49 without the largest session.
-- **75 percent is not reachable on all work without luck.** MODEL good case: 69 on all work, 66 without the largest session. It is reachable on long conversations (120 requests and more: 76 in the good case, 62 likely) if the restart from a note loses nothing.
-- In the bad case (notes that lose things, helpers that are not believed) the whole design saves 20 percent, 14 without the largest session, and some parts cost money.
+- **75 percent on all work is not reachable with this design.** After the research the design is smaller (section 11), and MODEL gives 14 / 46 / 57 percent in a bad / likely / good case on all work and 7 / 39 / 52 without the largest session. Before the research the full list of parts gave 20 / 54 / 69.
+- **50 percent is at the edge of the likely case** and needs either the parts the research left "not yet proven" to pay after all, or the one lever outside the design that has a measured figure: a lower effort setting with a second try at high effort when the tests fail (the provider's own figures: 0.17 against 0.29 dollars per task at an equal or better pass rate, section 11).
+- **75 percent is reachable only on long conversations** (120 requests and more: 76 percent in the good case with all parts, 62 likely), and only if a restart from a note loses nothing. That is not proven anywhere; published results are mixed.
+- In the bad case some parts cost money, the cheap reader among them.
 - About half of the likely saving needs **no building at all**: two settings (section 3, rivals).
-- The cheap reader, the owner's fixed principle, is necessary for the last third of the saving and is not sufficient for the first two thirds. On the bill it is worth 7 to 9 points alone. What it is needed for: it is what makes short conversations safe, because findings kept by key and hash are the memory that a restart reads from.
+- The cheap reader, the owner's fixed principle, is worth 4 to 9 points on the bill by itself, and the provider's own test of exactly this set-up (a strong leader with Haiku 5.5 helpers, 134 coding tasks) found 32 percent less cost per attempt WITH about 4 points fewer tasks passed. So the principle can not be taken as safe: it must be shown here that exact lines copied by code keep the results equal. Its lasting worth is as the memory that short conversations restart from.
 
 ## 2. The combined design
 
@@ -17,21 +18,21 @@ One sentence: **the strong model works in short conversations that start from a 
 | Part | What it is | Who does it |
 |---|---|---|
 | A. One model per conversation | a change of model inside a conversation is asked about or refused; the other model starts as a helper from the note | a hook (Claude Code: `PreModelSwitch`) |
-| B. Short conversations | restart at the end of a sub-task, after a long pause, between planning and building, when more than `store price / read price x (note + text to find again) / conversation size` requests remain (40 x ... at Opus 5.6 prices) | code decides, from the price table |
-| C. The running note | files touched with hashes, decisions as short records, state of the checks, evidence ids; written all along from the stream of events, not at the end | code; the cheap model for the parts that need words |
-| D. Output of checks cut | pass is one line; failure is names, first message and an id for the full log | code; a cheap checker where code can not tell |
-| E. Cheap readers | helpers on the cheap model through the agent's own helper setting, no relay; 150 words back; the cited lines copied by code with id, path, range, hash | cheap model and code |
-| F. The index as hash map | findings by key (normalised question, hashes of files); a finding is valid while the hashes hold; exact key first, similar key only as a candidate | code |
-| G. Ids | the same bytes never sent twice in a conversation; edits point to id and line range and are refused if the hash changed | code |
+| B. Short conversations | (how: headless, a new call from the note; in the interactive agent, compaction at 100,000 with the note handed to the summary by the `PreCompact` hook, or the user's `/clear` after which the `SessionStart` hook puts the note in; no hook can end a conversation by itself) restart at the end of a sub-task, after a long pause, between planning and building, when more than `(K - 1) x S / (H - S)` requests remain, with K = store price / read price of the model and store time in use (40 for Opus 5.6 with the one hour store, 25 with five minutes), S = note plus text to find again, H = the conversation without the fixed start; never when S is not smaller than H. The first form in BRAINSTORM.md (`40 x S / C`) was too eager; the run corrected it | code decides, from the price table |
+| C. The running note | files touched with hashes, decisions and the user's rules word for word, state of the checks, evidence ids; written all along from the stream of events, always from the original record and never from the previous note; the full record stays searchable and the note says so in one line. At most 10,000 characters if it enters through the `SessionStart` hook | code for everything exact; the cheap model only for the few sentences of narrative |
+| D. Output of checks cut. NOT YET PROVEN, not in the first building | (hook: `PostToolUse` may replace a tool's output before the model sees it) pass is one line; failure is names, first message and an id for the full log | code; a cheap checker where code can not tell |
+| E. Cheap readers | helpers on the cheap model through the agent's own helper setting, no relay (Claude Code: the helper model variable with its forcing variable, forks off; a definition with `model: haiku` alone can be overridden by the leader per call); 150 words back; the cited lines copied by code with id, path, range, hash | cheap model and code |
+| F. The index as hash map | findings by key = the normalised question alone (the run's red team showed that a key that contains the file hashes can not be looked up by someone who has only the question); the file hashes are stored with the finding and it is valid while they hold; exact key first, similar key only as a candidate | code |
+| G. Ids. No bytes twice: NOT YET PROVEN. Edits by id: LEFT OUT of the first building | (hook: `PreToolUse` may refuse a read and its reason is shown to the model) the same bytes never sent twice in a conversation; edits point to id and line range and are refused if the hash changed | code |
 | H. Small stable start, and a checker for silent breaks | fewer tools by name, nothing that changes in the start; per request: tokens read from store against tokens that should have been | settings and code |
 | I. Several steps in one turn | asked for in the instruction; the pack tool takes several questions | instruction |
-| J. Cheap model types | only blocks of about 1,200 tokens and more, or the same change at many places written once as a script; checked by tests | cheap model, code |
+| J. Cheap model types. LEFT OUT | only blocks of about 1,200 tokens and more, or the same change at many places written once as a script; checked by tests | cheap model, code |
 
 It works with any provider because nothing depends on one provider's cache marks: the start is kept stable, text is only appended, and rule B reads the price table. Where storing is free the rule restarts sooner.
 
 ## 3. What each part adds (MODEL)
 
-Parts added one after another; each acts on what the earlier ones left, so nothing is counted twice. Percent of money saved, all work / without the largest session.
+Parts added one after another; each acts on what the earlier ones left, so nothing is counted twice. Percent of money saved, all work / without the largest session. First the full list of parts as it stood before the research, then the smaller design after it.
 
 | After adding | Bad | Likely | Good |
 |---|---|---|---|
@@ -47,6 +48,16 @@ Parts added one after another; each acts on what the earlier ones left, so nothi
 | five minute store price where there are no pauses | 20 / 14 | 54 / 49 | 69 / 66 |
 
 Each part alone, likely case: A 10; B + C 30 (20 without the largest session); D by code 7; E 7; cheap checker 9; G 1.4; I 6.5; H 8; J 0.8; the cheap model typing every edit minus 0.1.
+
+**The design after the research** (parts D, G and J and the cheap checker left out; section 11 says why):
+
+| After adding | Bad | Likely | Good |
+|---|---|---|---|
+| A one model per conversation | 6 / 7 | 11 / 10 | 12 / 11 |
+| B + C short conversations from a running note | 13 / 6 | 35 / 26 | 41 / 31 |
+| E + F cheap readers, exact lines | 8 / 0 | 39 / 31 | 49 / 41 |
+| I several steps in one turn | 9 / 1 | 40 / 32 | 50 / 42 |
+| H smaller fixed start | 14 / 7 | 46 / 39 | 57 / 52 |
 
 In the bad case the cheap reader LOWERS the saving (17 to 12): reports that are not believed are paid for twice. The cheap model's own bill is 2 to 6 percent of the new bill in every case; it reads 400 to 550 million tokens for it. So tokens rise while money falls; tokens of the strong model fall by about half.
 
@@ -67,6 +78,8 @@ What differs from the owner's earlier paper model (EVIDENCE B: up to 83 / 79): t
 
 ## 4. Where 75 is reachable and where not
 
+With all parts of the first list; after the research each figure is about 8 to 12 points lower.
+
 | Kind of work | Share of the plain bill (MODEL) | Bad / likely / good |
 |---|---|---|
 | Conversations of 2 to 14 requests (questions, small fixes) | 7 | 10 / 38 / 60 |
@@ -83,7 +96,7 @@ What differs from the owner's earlier paper model (EVIDENCE B: up to 83 / 79): t
 
 1. After a restart the strong model does not read again more than about 2,500 tokens per restart on average and jobs finish as before. If not, B falls to the bad case and the design to about 25 percent. **This is the riskiest assumption and is tested first.**
 2. Most of the 13.5 points from changes of model are avoidable (chosen, not forced by the provider).
-3. A Claude leader believes a report with exact lines and does not read the files again (our pilot says it does read again; Delegent's leader took 13 turns instead of 18).
+3. A Claude leader believes a report with exact lines and does not read the files again (our pilot says it does read again; Delegent's leader took 13 turns instead of 18), AND results stay equal (the provider's own test with Haiku 5.5 helpers lost about 4 points).
 4. The fixed start really weighs about a tenth of the bill (MODEL) and not 0.2 percent (our own test of switching off tools). To be settled from the records.
 5. Prices keep their shape: storing 25 to 40 times a read, the cheap model 40 times cheaper. A provider that makes storing free removes about a third of the saving and of the problem.
 
@@ -101,7 +114,7 @@ What differs from the owner's earlier paper model (EVIDENCE B: up to 83 / 79): t
 ## 7. What changes in what exists
 
 - **The search (`hfy`):** nothing in the ranking. New: a `findings` table (key, answer, evidence ids, file hashes, source, status) read by `pack` before ranking; `pack` accepts several questions; `fetch` answers "you hold E17" when told which ids the conversation holds, and returns only the changed part after an edit. The plain-word gap (17 of 72) is left to the cheap reader, whose answers enter the table.
-- **The writing limit:** stays as it is and stays off by default. MODEL: code written is 4 percent of the bill; a limit on it can save at most a point or two. Its hooks are the place to add the one-model rule and the cut of command output.
+- **The writing limit:** stays as it is and stays off by default. MODEL: code written is 4 percent of the bill; a limit on it can save at most a point or two. Its hooks are the place to add the one-model rule and, if it is ever built, the one-line form of passed checks.
 - **The scout spec (`plan/scout-spec`):** its FINAL_REPORT.md and SPEC.md had not arrived when this was written (checked twice on 2026-12-25; the branch held REQUEST.md, EVIDENCE.md, TEST_PLAN.md and earlier reports, which were not read in detail). What that spec must hold for this plan, whatever it says: (1) the scout is the agent's own helper on the cheap model, no relay; (2) findings are stored by key and hash and survive the conversation, because the restart reads from them; (3) its pass mark counts requests of the strong model and money with storing priced, not tokens found; (4) its 50 percent goal can not come from reading alone (EVIDENCE B; MODEL: 7 to 15 points) and needs parts A and B beside it.
 
 ## 8. Build order
@@ -112,13 +125,15 @@ Each phase is useful alone, has a pass mark fixed now and a stop line.
 |---|---|---|---|---|
 | 0 | Free replay over the recorded work files (section 9) | 2 to 3 days, no model | the replay, with the bad-case costs for notes and finding again, shows 35 percent or more on all work AND 25 or more without the largest session | under 20 without the largest session: give up 75, restate the goal as what the replay shows |
 | 1 | Settings only: compaction window 100,000; a hook that asks before a change of model; helper files on the cheap model with the instruction | 1 day | first paid test passed (section 9); on the owner's real work two weeks cost at least 20 percent less per finished job than the two weeks before, no more jobs redone | the paid test shows the leader reading again after reports in more than half of the hand-overs: rewrite the instruction once, then stop E |
-| 2 | Output of checks cut by code; ids so that no bytes are sent twice | 3 to 5 days | stored tokens from commands and repeated reads down by half in a replay of new records; no hidden failure in 200 cut outputs | a hidden failure that code can not exclude |
+| 2 | Only if phase 0 shows 3 percent or more for it: passed checks as one line (failures untouched); no bytes twice | 3 to 5 days | stored tokens from commands and repeated reads down by half in a replay of new records; no hidden failure in 200 cut outputs | a hidden failure that code can not exclude; published tests of output cutting mostly found higher cost |
 | 3 | The running note and restart by rule | 1 to 2 weeks | blind test of restarts (section 9): jobs finished equal, re-reading after restart 2,500 tokens or less on average; then 10 more points than phase 1 on real work | re-reading above 8,000 tokens or any lost constraint that changed a result in 20 restarts: keep the 100,000 setting and stop |
 | 4 | Findings in the index (with the scout spec) | by that spec | a finding from an earlier session is used without a model call in at least 20 percent of jobs; none stale | under 5 percent after a month |
-| 5 | Edits by id; smaller fixed start; checker for silent breaks | 1 week | 5 points together on real work | under 2 |
-| 6 | Cheap model types large blocks | only if phases 1 to 5 end above 55 percent and code written is then above 10 percent of what is left | tests pass at first try in 80 percent | else never built |
+| 5 | Smaller fixed start; the replay figure for old text stored again without a known reason | 1 week | 5 points together on real work | under 2 |
+| 6 | Cheap model types large blocks; edits by id | not planned; reopened only if phases 1 to 5 end above 55 percent and code written is then above 10 percent of what is left | tests pass at first try in 80 percent | else never built |
 
 ## 9. Proofs: free first, then the smallest paid tests
+
+The exact form of the replay and of paid test 1 (data shapes, scenarios, validity of a run, pass marks, stop lines, and 14 further conditions from the red team) is the run's spec, `runs/07f30e14-90e2-4433-9988-97e1a75281e8/spec/PHASE_1_SPEC.md`; where this section and that spec differ, the spec holds. The marks were fixed on 2026-12-25 before any replay or paid run; they were chosen after the owner's bill shares were known, so a replay that passes on the same records is not an independent confirmation.
 
 **Free replay (phase 0), riskiest first.** Input: the 372 work files (they stay with the owner; the script reads usage per request and never prints content). Output: one table per question.
 1. Restart by the rule: for each conversation, the bill if it had restarted by rule B with a note of 5,000 and 8,000 tokens and 3 and 6 requests of finding again; against compaction at 100,000.
@@ -129,7 +144,9 @@ Each phase is useful alone, has a pass mark fixed now and a stop line.
 6. The fixed start: tokens and money per request; why 0.2 percent and 11 percent disagree.
 7. Requests per job and how many steps already share a turn.
 
-**Paid test 1: the hand-over without a relay (about 15 dollars to try, about 150 in full, cap 250).** Arms: (a) plain Opus 5.6; (b) Opus 5.6 with the instruction and helpers on its own model; (c) the same with helpers on Haiku 5.5, read-only. Tasks: 12 real past fixes from this repository and KStack, the code before the fix, the tests of the fix as the check; never the hidden set `labels/v1`. 3 repeats: 108 runs. Cost from the agent's own record of each run (storing priced, helpers included, per model). Pass: (c) costs at most 75 percent of (a) in the paired median, solves no fewer, no invented fact in an edit. Also read from it: requests of the leader, share of reports followed by the leader reading the same file. Honest limit: 12 tasks show only large effects; a difference under about 20 percent will not be told from noise.
+**Paid test 1: the hand-over without a relay (expected 180 dollars, cap 250, 5 per run).** Arms: (a) plain Opus 5.6 with the helper tool denied; (b) Opus 5.6 with the instruction and helpers on its own model; (c) the same with helpers forced onto Haiku 5.5, read-only. Same effort (medium), same store time, same fixed start, one pinned client version. Tasks: 12 real past fixes drawn by a fixed seed from this repository and KStack, the tests of the fix as the check; never `labels/v1`. 3 repeats: 108 runs, plus 24 single runs for two rivals (plain Haiku 5.5; the stock agent with its built-in helper), plus a smoke run of 3 tasks that is not scored. Money from the agent's own per-model totals, checked against the per-request records. Pass (all): money per correctly finished run of (c) at most 0.75 of (a), the upper bound of a paired bootstrap interval below 1.00, (c) solves no fewer of 36, no false citation reaches an edit, helpers start in at least 29 of 36 runs, the leader reads cited files again in at most half of the hand-overs. Stop: above 0.95, or 3 runs fewer solved. Between: "not yet proven". The cheap model is credited only with the difference between (c) and (b). My expectation, stated beforehand: between 0.70 and 0.90, so "not yet proven" is the likeliest outcome on short tasks; the test is still worth its price because it shows whether a Claude leader hands over at all and whether results suffer, which the provider's own figures say they may. Honest limit: 36 runs per arm show only large differences and can not prove "no worse"; that needs 125 pairs for a margin of 10 points and about 500 for 5.
+
+**Paid test 1b: effort, the rival outside the design (about 40 dollars, cap 60).** The same 12 tasks, 3 repeats, two arms beside (a): Opus 5.6 at low effort; and low effort with a second run at high effort when the tests of the task fail. Pass: the second arm costs at most 0.70 of (a) per correctly finished run and solves no fewer. If it passes it is a setting, not a product, and it lowers what the rest of the design must still deliver.
 
 **Paid test 2: restart from the note (about 60 dollars, cap 100).** 20 points taken from real long conversations where a sub-task ended. Each is continued twice with Opus 5.6: with the whole conversation, and from the note alone. A judge on another model, blind to which is which, and the tests say whether the next sub-task was finished equally. Counted: tokens read again in the first five requests. Pass as in phase 3. This test comes before any building of phase 3: the notes for it are made by hand with the planned form.
 
@@ -147,8 +164,38 @@ Source read as text at commit aff89e46 (cloned outside this repository, nothing 
 
 ## 11. What the KStack run added
 
-(filled in after the run; see below)
+Run `07f30e14-90e2-4433-9988-97e1a75281e8`, spec only, full level: 24 research topics, 107 documentation sources, an independent check (55 claims, 3 contradicted, 2 unsupported, 9 not verifiable), a second architecture (kept the planned one), 7 added requirements from the implication review and 14 from the red team (1 critical, 10 high). Everything it found about papers is from search extracts, because the paper sites were refused; its own academic search stage reported "no papers found", which is wrong and was flagged by its own check.
+
+What changed in this plan because of it:
+
+| Part | Verdict of the run | Why | Change here |
+|---|---|---|---|
+| A one model per conversation | keep | each model has its own store (documentation, opened) | none; size comes from the replay |
+| B + C short conversations from a note | not yet proven | FOR, opened: the provider's own test of one long session cost 0.729 dollars without compaction, 0.272 with compaction at 150,000 tokens, 0.082 at 90,000 and 0.075 at 50,000. AGAINST, extracts: lowering Claude Code's compaction point made 13 of 15 tasks dearer in one study; summaries by a small model lost up to 20 points in another; a note alone answered 22 to 35 percent of questions about the earlier work, and 81 to 94 percent when the full record stayed searchable with one line telling the agent to search it | the note is written by code where exact, always from the original record, and the record stays searchable (table in section 2); the restart formula was corrected |
+| D output of checks cut | not yet proven | output is already capped by the agent; one tool's change log lists five releases in which filters hid real errors (opened); most independent tests found higher cost per solved task (extracts) | out of the first building; only passed checks as one line, and only if the replay shows 3 percent |
+| E cheap readers | not yet proven | AGAINST, opened: the provider's own figures, Opus 5.5 with Haiku 5.5 helpers on 134 coding tasks: 32 percent less cost per attempt, about 4 points fewer passed, no better than a lower effort setting; its guidance for this model family says not to hand verification to helpers. FOR: where work is larger than one context, a third less at the same score | the cheap checker is dropped; the reader stays and is tested first, with "no worse" measured; helper model must be forced by setting |
+| G ids | not yet proven / leave out | edits by line or hash need a new tool; published savings are the authors' own; extracts report 8 to 38 percent higher cost and damaged files when lines shift | edits by id left out |
+| H small stable start | keep | measured sizes of tool definitions are small; one study: 16,581 against 829 fixed tokens with success within 5 points | kept equal in all test arms |
+| J cheap model types | leave out | no opened source shows it pays; MODEL under 1 point | left out |
+| A fork as reader instead of a note | not better | a fork runs on the leader's model at the leader's price | not used |
+| The provider's own compaction and context editing | useful rival | compaction can be set as low as 50,000 tokens on the API; editing old tool results breaks the store and added 73 percent on a short run | "own compaction at 100,000" stays the rival to beat |
+| Effort | new, outside the design | provider's own figures on one benchmark, Opus 5.5: low 87.4 percent solved at 0.11 dollars, medium 92.8 at 0.21, high 95.3 at 0.29; low with a second try at high about 97 at 0.17. Needs a check that detects failure | paid test 1b |
+| The untouched part | named | the strong model's own writing and thinking: one of its output tokens costs as much as 100 tokens read from store. If that floor is above 25 percent of the bill, 75 percent is impossible on that work; the replay prints it | stop line in phase 0 |
+
+**Cost of the run.** Priced from the session records at list prices: Sonnet 5.6 18.19 dollars (274 requests), Fable 5.2 11.97 (19), Opus 5.6 7.69 (14), Haiku 5.5 0.02 (4, the agent's own background calls): 37.87 dollars in all, under the limit of 75. Two cautions: Fable's price is not in EVIDENCE.md and was taken as twice Opus, which fitted the one probe call within 2 percent; and the research says output counts in session records can be placeholders, so the figure is a lower bound.
 
 ## 12. Read once as a hostile reader
 
-(filled in after the run; see below)
+What a hostile reader said, and what was changed.
+
+1. *"54 percent comes from a model its author tuned; the likely case is a guess."* True. Repair: the model's totals are nowhere used as a promise; phase 0 replaces them with the records before anything is built, and its pass mark uses the bad-case costs for notes.
+2. *"Your first paid test can not tell you much."* The first draft had one pass mark and no middle. Repaired with the run's spec: pass at 0.75, stop above 0.95, "not yet proven" between, the cheap model credited only against the arm with helpers on the strong model, and my expectation written down beforehand (0.70 to 0.90).
+3. *"Twelve tasks can not show that results are no worse."* True. With 36 runs per arm a fall from 90 to 80 percent solved can not be told from chance. Repair: the plan says so; a quality claim worth the name needs about 100 paired tasks, 1,000 dollars or more, and is the owner's decision (FINAL_REPORT.md).
+4. *"Before and after on the owner's real work is not a test."* True; it is kept as a sign only, and no claim rests on it.
+5. *"Nobody can restart a conversation of the interactive agent from outside."* Checked in the documentation: correct, a hook can not. Repaired in the table of section 2: the automatic path is the agent's own compaction at 100,000 with the note given to the summary; the full restart needs one keypress of the user, or the headless mode.
+6. *"Refusing a change of model does not stop the automatic ones."* Checked: the hook sees only switches that the user or a client asks for. If phase 0 shows that most of the 13.5 points are automatic fallbacks, part A is worth far less; the replay item was added for that reason.
+7. *"The saving is this owner's habits."* 11 to 20 points are (changes of model, pauses). It is reported apart in section 4.
+8. *"The cheap reader, the fixed principle, is worth 7 points; why build an index for it?"* Because the note and the reuse across sessions are made of its records; alone it does not pay for much. If phase 3 fails, phase 4 should be reconsidered, and the plan says so in its stop lines.
+9. *"Tokens rise."* Yes: the cheap model reads several hundred million tokens. Money is the score; both are reported.
+10. *"After the research your own design no longer reaches 50 in the likely case, and you still call 50 likely."* Repaired in section 1: 50 is at the edge, 46 likely on all work and 39 without the largest session, and the plan now names what would have to go right.
+11. *"The best-measured saving in your whole document is a setting of the provider (effort), not your design."* True, and it is now paid test 1b and a decision for the owner. It needs tests that detect failure, so it covers only work that has such tests.

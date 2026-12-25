@@ -339,6 +339,89 @@
    "cheap_model": 6.4
   }
  },
+ "after_research": {
+  "bad": [
+   {
+    "step": "1 no change of model inside a conversation",
+    "saving_all": 6.2,
+    "saving_without_largest": 6.6
+   },
+   {
+    "step": "2 restart from a note (and after a long pause)",
+    "saving_all": 12.8,
+    "saving_without_largest": 5.5
+   },
+   {
+    "step": "4 cheap model reads, short report plus exact lines",
+    "saving_all": 7.6,
+    "saving_without_largest": -0.4
+   },
+   {
+    "step": "8 several steps in one turn",
+    "saving_all": 8.6,
+    "saving_without_largest": 0.6
+   },
+   {
+    "step": "9 smaller fixed start for the strong model",
+    "saving_all": 14.2,
+    "saving_without_largest": 7.1
+   }
+  ],
+  "likely": [
+   {
+    "step": "1 no change of model inside a conversation",
+    "saving_all": 10.5,
+    "saving_without_largest": 10.4
+   },
+   {
+    "step": "2 restart from a note (and after a long pause)",
+    "saving_all": 34.7,
+    "saving_without_largest": 25.8
+   },
+   {
+    "step": "4 cheap model reads, short report plus exact lines",
+    "saving_all": 38.9,
+    "saving_without_largest": 30.6
+   },
+   {
+    "step": "8 several steps in one turn",
+    "saving_all": 40.2,
+    "saving_without_largest": 32.0
+   },
+   {
+    "step": "9 smaller fixed start for the strong model",
+    "saving_all": 46.2,
+    "saving_without_largest": 39.4
+   }
+  ],
+  "good": [
+   {
+    "step": "1 no change of model inside a conversation",
+    "saving_all": 12.0,
+    "saving_without_largest": 11.4
+   },
+   {
+    "step": "2 restart from a note (and after a long pause)",
+    "saving_all": 40.5,
+    "saving_without_largest": 31.3
+   },
+   {
+    "step": "4 cheap model reads, short report plus exact lines",
+    "saving_all": 48.5,
+    "saving_without_largest": 40.7
+   },
+   {
+    "step": "8 several steps in one turn",
+    "saving_all": 49.9,
+    "saving_without_largest": 42.3
+   },
+   {
+    "step": "9 smaller fixed start for the strong model",
+    "saving_all": 57.4,
+    "saving_without_largest": 51.6
+   }
+  ]
+ },
  "each_part_alone_likely": [
   {
    "part": "no change of model",

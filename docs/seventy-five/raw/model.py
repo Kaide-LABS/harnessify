@@ -321,6 +321,24 @@ def design(case):
     return steps
 
 
+def design_after_research(case):
+    """The design with the parts left out that the research of the KStack run speaks against:
+    cutting the output of checks, a cheap checker, edits by id, the cheap model typing."""
+    full = dict(design(case))
+    order = ["1 no change of model inside a conversation", "2 restart from a note (and after a long pause)",
+             "4 cheap model reads, short report plus exact lines", "8 several steps in one turn",
+             "9 smaller fixed start for the strong model"]
+    drop = ("trim_run", "edit_by_id", "typist", "note_ratio", "review_share", "typist_pack", "typist_fail", "typist_min")
+    steps, prev = [], {}
+    for name in order:
+        a = {k: v for k, v in full[name].items() if k not in drop}
+        a["verify"] = 0
+        new = {k: v for k, v in a.items() if k not in prev or name == order[0]}
+        prev = {**prev, **{k: a[k] for k in a if k in new or k in prev}}
+        steps.append((name, dict(prev)))
+    return steps
+
+
 def shares(bill):
     t = bill.total()
     return {k: round(100 * v / t, 1) for k, v in bill.p.items()}
@@ -407,6 +425,14 @@ def main():
         result["cases"][case] = rows
         last = run_arm(sessions, b, design(case)[-1][1])
         result.setdefault("what_is_left_percent_of_new_bill", {})[case] = shares(last)
+    result["after_research"] = {}
+    for case in ("bad", "likely", "good"):
+        rows = []
+        for name, a in design_after_research(case):
+            x, y = run_arm(sessions, b, a), run_arm(sessions, b, a, skip_giant=True)
+            rows.append(dict(step=name, saving_all=round(100 * (1 - x.total() / base_all.total()), 1),
+                             saving_without_largest=round(100 * (1 - y.total() / base_wo.total()), 1)))
+        result["after_research"][case] = rows
     # each part alone, likely case
     alone = []
     full = design("likely")[-1][1]
@@ -475,6 +501,11 @@ def main():
                   f"   strong tokens saved {r['strong_tokens_saved']:>5}   cheap share of new bill {r['cheap_model_share_of_new_bill']:>4}"
                   f"   cheap tokens {r['cheap_tokens_millions']}M")
         print("  what is left:", result["what_is_left_percent_of_new_bill"][case])
+    print("\nTHE DESIGN AFTER THE RESEARCH (no cutting of check output, no cheap checker, no edits by id, no cheap typing):")
+    for case, rows in result["after_research"].items():
+        print(f"  case {case}:")
+        for r in rows:
+            print(f"    {r['step']:<58} {r['saving_all']:>5} / {r['saving_without_largest']:>5}")
     print("\nEACH PART ALONE, likely case (all / without largest):")
     for r in alone:
         print(f"  {r['part']:<54} {r['saving_all']:>5} / {r['saving_without_largest']:>5}")
