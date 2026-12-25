@@ -6,10 +6,11 @@ import * as budget from "./budget.ts";
 import type { Count, Verdict } from "./budget.ts";
 import { classOf } from "./classify.ts";
 import { measure, weigh } from "./measure.ts";
-import { allTasks, dropCopies, folderOf, hash, ledger, ledgerHolds, loadTask, locked, logError, newTask, readSettings, repoPaths, saveTask, saveTrust, stateHome, storeOf, tidy, toLedger, validId } from "./state.ts";
-import type { Box, Kind, LedgerBody, Settings, Task } from "./state.ts";
+import type { Measure } from "./measure.ts";
+import { allTasks, dropCopies, folderOf, hash, ledger, ledgerHolds, loadTask, locked, logError, newTask, readSettings, repoPaths, saveTask, saveTrust, stateHome, storeOf, tidy, toLedger } from "./state.ts";
+import type { Box, Kind, Settings, Task } from "./state.ts";
 import { excepted, replanned, status as statusText, w1, w1c, w7 } from "./text.ts";
-import { Lost, changesSince, placeOf, takeBaseline } from "./tree.ts";
+import { causeOf, changesSince, placeOf, takeBaseline } from "./tree.ts";
 import type { Baseline, Place } from "./tree.ts";
 
 export const COUNTER = "1.0.0";
@@ -17,48 +18,48 @@ const START_MS = 30_000;
 const SHARED_MS = 2 * 3_600_000;
 const FORGOTTEN_MS = 14 * 86_400_000;
 
-export interface At { readonly place: Place; readonly settings: Settings; readonly dir: string }
-export function at(repo: string): At {
+/** Where a command works, and on which task if one is named. */
+export interface At { readonly place: Place; readonly settings: Settings; readonly dir: string; readonly id: string | undefined }
+export function at(repo: string, id?: string): At {
   const place = placeOf(repo);
-  const settings = readSettings(place.root);
-  return { place, settings: { ...settings, host_key: settings.host_key === null ? null : hash(settings.host_key) }, dir: folderOf(place.root) };
+  return { place, settings: readSettings(place.root), dir: folderOf(place.root), id };
 }
 const facts = (s: Settings) => ({ counted: s.counted_paths, uncounted: s.uncounted_paths, generated: s.generated_paths });
 const add = (t: Task, ...notes: readonly string[]): void => void (t.notes = [...new Set([...t.notes, ...notes])]);
 const since = (when: string): number => Date.now() - Date.parse(when);
 
-/** Is the caller the person at a terminal, or the host with the key whose hash is given? A key set later, or in settings the caller chose, is not the task's. */
-function isTrusted(key: string | null): boolean {
-  const given = process.env.HFY_LIMIT_HOST_KEY;
-  return (process.stdin.isTTY && process.stdout.isTTY) || (key !== null && given !== undefined && hash(given) === key);
-}
-/** The commands of the person ask for one of the two always, those of the host once a key is set. */
+/** The commands of the person need a terminal, or the host's key whose hash is given. Those of the host need the same once a key is set. A key set later, or in settings the caller chose, is not the task's. */
 function permit(key: string | null, person: boolean): void {
-  if ((person || key !== null) && !isTrusted(key)) throw new Error("This command is for the person or the host.");
+  if (!person && key === null) return;
+  const given = process.env.HFY_LIMIT_HOST_KEY;
+  if (!(process.stdin.isTTY && process.stdout.isTTY) && (key === null || given === undefined || hash(given) !== key)) throw new Error("This command is for the person or the host.");
 }
 /** The key of an open task counts before the one in the settings. */
 const keyFor = (tasks: readonly Task[], s: Settings): string | null => tasks.find((t) => !t.closed && t.settings.host_key !== null)?.settings.host_key ?? s.host_key;
 
-/** The named task, or the one that is open. */
 function find(box: Box, id: string | undefined): Task {
-  if (id !== undefined) {
-    const t = loadTask(box, validId(id));
-    if (t === null) throw new Error("no open task");
-    return t;
+  let t: Task | null | undefined;
+  if (id !== undefined) t = loadTask(box, id);
+  else {
+    const { tasks, bad } = allTasks(box);
+    const open = tasks.filter((o) => !o.closed);
+    if (open.length > 1) throw new Error("more than one task is open; name one with --task");
+    if (open.length === 0 && bad[0] !== undefined) throw bad[0];
+    t = open[0];
   }
-  const { tasks, bad } = allTasks(box);
-  const open = tasks.filter((t) => !t.closed);
-  if (open.length > 1) throw new Error("more than one task is open; name one with --task");
-  if (open[0] === undefined) throw bad[0] ?? new Error("no open task");
-  return open[0];
+  if (!t) throw new Error("no open task");
+  if (t.starting !== null) throw new Error(`the start of task ${t.task} was not finished; run it again`);
+  return t;
+}
+function mustBeOpen(t: Task): void {
+  if (t.closed) throw new Error(`task ${t.task} is closed`);
 }
 
-export interface Started { v: 1; task: string; enabled: true; mode: Settings["mode"]; reference: boolean; notes: readonly string[]; message: string }
-
-export function start(a: At, id: string, estimate?: { units: number; kind: Kind }): Started {
+export function start(a: At, estimate?: { units: number; kind: Kind }) {
   const { dir, place } = a;
-  validId(id);
+  const id = a.id as string;
   const token = randomUUID();
+  const answer = (t: Task, message: string, notes = t.notes) => ({ v: 1, task: id, enabled: true, mode: t.settings.mode, reference: t.reference, notes, message });
   const t = locked(dir, (box) => {
     const { tasks } = allTasks(box);
     permit(keyFor(tasks, a.settings), false);
@@ -72,7 +73,7 @@ export function start(a: At, id: string, estimate?: { units: number; kind: Kind 
     tidy(box, tasks);
     const mine = loadTask(box, id);
     if (mine?.closed) throw new Error(`task ${id} is closed; use another id`);
-    if (mine !== null && mine.starting === null) return mine;
+    if (mine?.starting === null) return mine;
     if (mine !== null && since(mine.updated) < START_MS) throw new Error(`task ${id} is being started; try again in half a minute`);
     // A start that was cut short is no task at work.
     const others = tasks.filter((o) => !o.closed && o.task !== id && since(o.updated) < (o.starting === null ? SHARED_MS : START_MS));
@@ -88,12 +89,12 @@ export function start(a: At, id: string, estimate?: { units: number; kind: Kind 
     fresh.reference = settings.mode === "limit" && budget.isReference(past.length + 1, past.filter((l) => l.reference === true).length, settings.reference_rate);
     if (mine !== null) add(fresh, "start-interrupted");
     if (others.length > 0) add(fresh, "shared-tree");
-    if (repo.hash !== null) add(fresh, repo.trusted ? "repo-settings-used" : "repo-settings-untrusted");
+    if (repo.hash !== null) add(fresh, repo.lists === null ? "repo-settings-untrusted" : "repo-settings-used");
     if (!ledgerHolds(box, past)) add(fresh, "ledger-changed");
     saveTask(box, fresh);
     return fresh;
   });
-  if (t.starting === null) return { v: 1, task: id, enabled: true, mode: t.settings.mode, reference: t.reference, notes: [...t.notes, "resumed"], message: t.plan !== null && budget.isLimited(t) ? w1c(t, t.counted ?? 0) : w1(t.settings) };
+  if (t.starting === null) return answer(t, t.plan !== null && budget.isLimited(t) ? w1c(t, t.counted ?? 0) : w1(t.settings), [...t.notes, "resumed"]);
 
   // The copies are made without the lock: they can take a while, and nobody else touches those of this task.
   let baseline: Baseline | null = null;
@@ -110,19 +111,16 @@ export function start(a: At, id: string, estimate?: { units: number; kind: Kind 
     mine.baseline = baseline;
     if (baseline === null) {
       dropCopies(box, id);
-      mine.unmeasured = reason;
       add(mine, "unmeasured");
       logError(dir, `task ${id}: ${reason}`);
     } else add(mine, ...baseline.notes.filter((n) => !n.startsWith("link-outside:"))); // only a new link is worth a word
     if (estimate !== undefined) budget.plan(mine, estimate.units, estimate.kind, "host");
     saveTask(box, mine);
-    return { v: 1, task: id, enabled: true, mode: mine.settings.mode, reference: mine.reference, notes: mine.notes, message: baseline === null ? w7(reason, dir) : w1(mine.settings) };
+    return answer(mine, baseline === null ? w7(reason, dir) : w1(mine.settings));
   });
 }
 
-function unknown(...notes: readonly string[]): Count {
-  return { measure: { ...measure({ changes: [], notes: [] }), counted: null, code_nc: null, comments: null }, evidence: null, notes, at: new Date().toISOString() };
-}
+const unknown = (...notes: readonly string[]): Count => ({ measure: { ...measure({ changes: [], notes: [] }), counted: null, code_nc: null, comments: null }, evidence: null, notes, at: new Date().toISOString() });
 
 function count({ place, dir }: At, t: Task): Count {
   if (t.baseline === null) return unknown();
@@ -132,88 +130,81 @@ function count({ place, dir }: At, t: Task): Count {
     const s = t.settings;
     const left = changes.filter((c) => !t.forgiven.some((p) => c.path === p || c.path.startsWith(`${p}/`)));
     const line = t.refuse_above ?? budget.rule(budget.capOf(s.default_estimate, "feature", s), s).refuse_above;
-    const { measure: m, evidence } = weigh({ changes: left, notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, ...(budget.isLimited(t) ? { max: line } : {}) });
+    const { measure: m, evidence } = weigh({ changes: left, notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, max: budget.isLimited(t) ? line : Infinity });
     const findings = m.findings.map((f) => ({ ...f, blocking: f.id.startsWith("golf:") ? s.protect_golf : s.protect && f.blocking }));
     return { measure: { ...m, findings }, evidence, notes: m.notes, at: when };
   } catch (e) {
-    if (!(e instanceof Lost)) throw e;
-    return unknown(e.note, "unmeasured");
+    const why = String(causeOf(e));
+    if (!why.startsWith("baseline-")) throw e;
+    return unknown(why, "unmeasured");
   }
 }
 
 /** Counts the files, then lets `act` decide and change the record. A closed task is not counted again: `act` gets null. */
-function counted<T>(a: At, id: string | undefined, act: (box: Box, t: Task, c: Count | null) => T): T {
-  for (let i = 0; ; i++) {
-    const t = locked(a.dir, (box) => find(box, id));
-    if (t.starting !== null) throw new Error(`the start of task ${t.task} was not finished; run it again`);
+function counted<T>(a: At, act: (box: Box, t: Task, c: Count | null) => T): T {
+  for (let i = 0; i < 6; i++) {
+    const t = locked(a.dir, (box) => find(box, a.id));
     const c = t.closed ? null : count(a, t);
-    const done = locked(a.dir, (box): { value: T } | null => {
-      const now = loadTask(box, t.task);
-      if (now === null) throw new Error("no open task");
+    const done = locked(a.dir, (box) => {
+      const now = find(box, t.task);
       // Something the count rests on was changed meanwhile: count again.
-      if (now.closed !== t.closed || JSON.stringify(now.forgiven) !== JSON.stringify(t.forgiven)) return null;
-      return { value: act(box, now, c) };
+      return now.closed !== t.closed || now.forgiven.length !== t.forgiven.length ? null : { value: act(box, now, c) };
     });
     if (done !== null) return done.value;
-    if (i === 5) throw new Error("the task keeps changing; try again");
   }
+  throw new Error("the task keeps changing; try again");
 }
 
 /** Runs a command that changes the record and needs no count. */
-function change<T>(a: At, id: string | undefined, person: boolean, act: (t: Task) => T): T {
+function change<T>(a: At, person: boolean, act: (t: Task) => T): T {
   return locked(a.dir, (box) => {
-    const t = find(box, id);
+    const t = find(box, a.id);
     if (person) permit(t.settings.host_key, true);
-    if (t.closed) throw new Error(`task ${t.task} is closed`);
-    if (t.starting !== null) throw new Error(`the start of task ${t.task} was not finished; run it again`);
+    mustBeOpen(t);
     const out = act(t);
     saveTask(box, t);
     return out;
   });
 }
-const planOf = (t: Task): NonNullable<Task["plan"]> => {
+function mustHavePlan(t: Task): void {
   if (t.plan === null) throw new Error(`there is no size plan yet; run ${t.settings.command} plan --units N --kind K first`);
-  return t.plan;
-};
-const MIN_REASON = 20;
-const why = (reason: string): string => {
-  if (reason.trim().length < MIN_REASON) throw new Error(`--reason needs at least ${MIN_REASON} characters`);
+}
+function why(reason: string, least = 20): string {
+  if (reason.trim().length < least) throw new Error(`--reason needs at least ${least} characters`);
   return reason.trim().slice(0, 1000);
-};
+}
 
-export const plan = (a: At, id: string | undefined, units: number, kind: Kind): { message: string } =>
-  change(a, id, false, (t) => {
+export const plan = (a: At, units: number, kind: Kind, json: boolean) =>
+  change(a, false, (t) => {
     budget.plan(t, units, kind, "agent");
-    return budget.planned(t) as { message: string };
+    const answer = budget.planned(t);
+    return json ? answer : answer.message;
   });
 
 /** A replan or an exception: a claim that is checked against the files as they are now. */
-function claim(a: At, id: string | undefined, act: (t: Task, w: budget.Work) => string): string {
-  return counted(a, id, (box, t, c) => {
-    if (c === null) throw new Error(`task ${t.task} is closed`);
-    planOf(t);
-    const { measure: m, evidence } = c;
+const claim = (a: At, act: (t: Task, w: budget.Work) => string): string =>
+  counted(a, (box, t, c) => {
+    mustBeOpen(t);
+    mustHavePlan(t);
     if (!budget.isLimited(t)) throw new Error("nothing is limited in this task");
-    if (m.counted === null || m.comments === null || evidence === null) throw new Error("the size of this task is not known, so nothing is limited");
-    const out = act(t, { counted: m.counted, measure: { ...m, comments: m.comments }, evidence });
+    if (c?.evidence == null) throw new Error("the size of this task is not known, so nothing is limited");
+    const measured = c.measure as Measure; // where there is evidence there are numbers
+    const out = act(t, { counted: measured.counted, measure: measured, evidence: c.evidence });
     saveTask(box, t);
     return out;
   });
-}
-export const replan = (a: At, id: string | undefined, units: number, kind: Kind | undefined, reason: string): string =>
-  claim(a, id, (t, w) => replanned(t, budget.replan(t, units, kind, why(reason), w)));
-export const except = (a: At, id: string | undefined, reason: string): string => claim(a, id, (t, w) => excepted(t, budget.except(t, why(reason), w)));
+export const replan = (a: At, units: number, kind: Kind | undefined, reason: string): string => claim(a, (t, w) => replanned(t, budget.replan(t, units, kind, why(reason), w)));
+export const except = (a: At, reason: string): string => claim(a, (t, w) => excepted(t, budget.except(t, why(reason), w)));
 
-export const raise = (a: At, id: string | undefined, units: number, reason: string): object =>
-  change(a, id, true, (t) => {
-    planOf(t);
-    if (reason.trim() === "") throw new Error("--reason needs a text");
-    budget.raise(t, units, reason.trim().slice(0, 1000));
-    return { v: 1, task: t.task, raised: t.raised, first_cap: t.first_cap, cap: t.cap, budget: t.budget, refuse_above: t.refuse_above, send_back_above: t.send_back_above };
+export const raise = (a: At, units: number, reason: string) =>
+  change(a, true, (t) => {
+    mustHavePlan(t);
+    budget.raise(t, units, why(reason, 1));
+    return { v: 1, task: t.task, raised: t.raised, ...budget.linesOf(t) };
   });
 
-export const forgive = (a: At, id: string | undefined, paths: readonly string[]): object =>
-  change(a, id, true, (t) => {
+export const forgive = (a: At, paths: readonly string[]) =>
+  change(a, true, (t) => {
     for (const given of paths) {
       const path = (process.platform === "win32" ? given.replaceAll("\\", "/") : given).replace(/^(\.\/+)+/, "").replace(/\/+$/, "");
       if (isAbsolute(given) || path === "" || path.split("/").some((p) => p === "." || p === "..")) throw new Error(`not a path inside the folder: ${JSON.stringify(given)}`);
@@ -223,67 +214,57 @@ export const forgive = (a: At, id: string | undefined, paths: readonly string[])
     return { v: 1, task: t.task, forgiven: t.forgiven };
   });
 
-export function trust(a: At): string {
-  return locked(a.dir, (box) => {
+export const trust = (a: At): string =>
+  locked(a.dir, (box) => {
     permit(keyFor(allTasks(box).tasks, a.settings), true);
     const { hash: now } = repoPaths(a.place.root, a.dir);
     if (now === null) throw new Error("there is no readable .hfy-limit.json in this folder");
     saveTrust(box, now);
     return `Trusted: ${now}`;
   });
-}
 
-export function status(a: At, id?: string): { text: string; json: object } {
-  return counted(a, id, (_box, t, c) => {
-    if (c !== null) {
-      const v = budget.look(t, c);
-      return { text: statusText(v, budget.isLimited(t)), json: v };
-    }
-    const { verdict: _v, reasons: _r, ...json } = t.last as Verdict;
-    return { text: json.summary, json };
+export const status = (a: At): { text: string; json: object } =>
+  counted(a, (_box, t, c) => {
+    const { verdict: _v, reasons: _r, ...json } = c === null ? (t.last as Verdict) : budget.report(t, c, "pass", [], []);
+    return { text: c === null ? json.summary : statusText(json, budget.isLimited(t)), json };
   });
-}
 
-/** The verdict; `final` never sends back. */
-export function check(a: At, id: string | undefined, final: boolean): Verdict {
-  return counted(a, id, (box, t, c) => {
+export const check = (a: At, final: boolean): Verdict =>
+  counted(a, (box, t, c) => {
     permit(t.settings.host_key, false);
     if (c === null) return t.last as Verdict;
-    const v = budget.judge(t, c, final);
-    keep(t, c);
+    const v = verdict(t, c, final);
     if (v.verdict !== "send_back") t.checked = true;
     saveTask(box, t);
     return v;
   });
-}
-/** A count that began before the last one must not replace it. */
-function keep(t: Task, c: Count): void {
-  if (t.counted_at !== null && c.at < t.counted_at) return;
-  t.counted = c.measure.counted;
-  t.counted_at = c.at;
+function verdict(t: Task, c: Count, final: boolean): Verdict {
+  // A count that began before the last one must not replace it.
+  if (t.counted_at === null || c.at >= t.counted_at) Object.assign(t, { counted: c.measure.counted, counted_at: c.at });
+  return budget.judge(t, c, final);
 }
 
-export function close(a: At, id?: string): Verdict {
-  return counted(a, id, (box, t, c) => {
+export const close = (a: At): Verdict =>
+  counted(a, (box, t, c) => {
     permit(t.settings.host_key, false);
     if (c === null) finish(box, t);
     else shut(box, t, c);
     return t.last as Verdict;
   });
-}
 
 /** Closes a task. The record says so first and holds the ledger line until that is written, so a kill at any step loses nothing and writes nothing twice. */
 function shut(box: Box, t: Task, c: Count): void {
   if (!ledgerHolds(box)) add(t, "ledger-changed");
   add(t, ...c.notes);
-  const v = budget.judge(t, c, true);
-  keep(t, c);
+  const v = verdict(t, c, true);
   t.closed = true;
   t.closed_at = new Date().toISOString();
   t.last = v;
   const { files: _f, summary: _s, message: _m, ...line } = v;
-  t.pending = { ...line, closed_at: t.closed_at, agent: t.agent, agent_version: t.agent_version, counter: COUNTER,
-    plan_chained: t.plan?.chained ?? null, plan_refused: t.plan_refused, writes: t.writes, shown: t.shown, duration_s: Math.round(since(t.created) / 1000) } as LedgerBody;
+  t.pending = {
+    ...line, closed_at: t.closed_at, agent: t.agent, agent_version: t.agent_version, counter: COUNTER,
+    plan_chained: t.plan?.chained ?? null, plan_refused: t.plan_refused, writes: t.writes, shown: t.shown, duration_s: Math.round(since(t.created) / 1000),
+  };
   saveTask(box, t);
   finish(box, t);
 }

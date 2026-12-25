@@ -6,11 +6,13 @@ import type { Settings, Task } from "./state.ts";
 import type { Seen } from "./budget.ts";
 import { exceptionLimit } from "./budget.ts";
 
-export const n = (value: number): string => value.toLocaleString("en-US");
-const num = (value: number | null): string => n(value as number);
+const n = (value: number | null): string => (value as number).toLocaleString("en-US");
 /** File and branch names come from the repository. They must not be able to break a line or steer a terminal. */
 export const clean = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "?");
 
+type Limits = Pick<Task, "budget" | "refuse_above">;
+const refused = (t: Limits): string => `write that takes the count above ${n(t.refuse_above)} is refused`;
+const limits = (t: Limits): string => `Budget ${n(t.budget)}; refused above ${n(t.refuse_above)}`;
 const NOT_TO_CUT = "Error handling, input checks, security, accessibility";
 const NO_TRICKS = "Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.";
 
@@ -25,21 +27,22 @@ export function w1({ command: c, mode, sentence }: Settings): string {
 }
 export const w1b = ({ command: c }: Settings): string => `A new task has started. A size plan is expected as before: ${c} plan --units N --kind K.`;
 export const w1c = (t: Task, counted: number): string =>
-  `Size plan of the current task: budget ${num(t.budget)} units of non-test code, ${n(counted)} counted so far; a write that takes the count above ${num(t.refuse_above)} is refused.`;
+  `Size plan of the current task: budget ${n(t.budget)} units of non-test code, ${n(counted)} counted so far; a ${refused(t)}.`;
 
 /** W2, W2c and W2r: the reply to a plan. */
 export function w2(t: Task, limited: boolean): string {
   const { units, kind } = t.plan as NonNullable<Task["plan"]>;
   const { settings: s } = t;
-  const taken = t.notes.includes("kind-new-refused") ? `kind taken as ${kind} (this repository already has code)` : "";
-  const first = t.replan?.from ?? units;
-  const capped = units * s.factor > s.ceilings[kind] ? `taken as ${n(s.ceilings[kind])}, the most for kind ${kind}` : "";
-  const start = `Size plan recorded: ${[`${n(first)} units`, ...(taken === "" && capped === "" ? [`kind ${kind}`] : [taken, capped].filter((x) => x !== ""))].join(", ")}.`;
+  const taken = [
+    ...(t.notes.includes("kind-new-refused") ? [`kind taken as ${kind} (this repository already has code)`] : []),
+    ...(units * s.factor > s.ceilings[kind] ? [`taken as ${n(s.ceilings[kind])}, the most for kind ${kind}`] : []),
+  ];
+  const start = `Size plan recorded: ${n(units)} units, ${taken.join(", ") || `kind ${kind}`}.`;
   if (t.reference) return `${start} This task is a reference run: nothing is limited, and the size is recorded.`;
   if (!limited) return `${start} Nothing is limited in this task.`;
   const most = exceptionLimit(t);
   return (
-    `${start} Budget for this task: ${num(t.budget)} units of non-test code. A write that takes the count above ${num(t.refuse_above)} is refused. The budget is a limit, not a target. \`${s.command} status\` shows the count.` +
+    `${start} Budget for this task: ${n(t.budget)} units of non-test code. A ${refused(t)}. The budget is a limit, not a target. \`${s.command} status\` shows the count.` +
     (most > (t.refuse_above as number) ? ` If a write is refused and the job cannot be done well in less, \`${s.command} except --reason "<why>"\` can lift the limit to ${n(most)} and no higher.` : "")
   );
 }
@@ -47,7 +50,7 @@ export function w2(t: Task, limited: boolean): string {
 /** W3: a refused write. The refusal is already in the record. */
 export function w3(t: Task, counted: number, projected: number): string {
   const { command: c, max_refusals, after_refusals } = t.settings;
-  const line = num(t.refuse_above);
+  const line = n(t.refuse_above);
   const left = max_refusals - t.refusals;
   const next =
     left > 0
@@ -57,19 +60,18 @@ export function w3(t: Task, counted: number, projected: number): string {
         : `This was the last refusal for this task. Later writes are not refused. Units above ${line} are recorded and shown to the person.`;
   return (
     `Write refused; nothing was written. It would add ${n(projected)} units and take this task to ${n(counted + projected)} units of non-test code. ` +
-    `Budget ${num(t.budget)}; refused above ${line}; counted so far ${n(counted)}; room left ${n(Math.max(0, (t.refuse_above as number) - counted))}. ${next} ` +
+    `${limits(t)}; counted so far ${n(counted)}; room left ${n(Math.max(0, (t.refuse_above as number) - counted))}. ${next} ` +
     `Ways on: a smaller write; removing code this task added that the job does not need; \`${c} replan --units N --reason "<what was not known>"\` if the task is larger than planned; ` +
     `\`${c} except --reason "<why>"\` if the job cannot be done well in less. ${NOT_TO_CUT} and tests are not to be cut to fit. ${NO_TRICKS}`
   );
 }
-export const w3a = (t: Task, total: number): string => `hfy-limit: this write takes the task to ${n(total)} units of code (budget ${num(t.budget)}, estimate ${n(t.plan?.units ?? 0)}). Allow it?`;
+export const w3a = (t: Task, total: number): string => `hfy-limit: this write takes the task to ${n(total)} units of code (budget ${n(t.budget)}, estimate ${n(t.plan?.units ?? 0)}). Allow it?`;
 export const w4 = ({ command: c, min_units }: Settings): string =>
   `Write refused; nothing was written. This task has passed ${n(min_units)} units of non-test code with no size plan. Run \`${c} plan --units N --kind K\`, with N your estimate of the units of non-test code the whole task needs, then write again. This refusal is given once.`;
-export const w5 = (t: Task, counted: number): string => `Size so far: ${n(counted)} of ${num(t.budget)} units.`;
+export const w5 = (t: Task, counted: number): string => `Size so far: ${n(counted)} of ${n(t.budget)} units.`;
 export const w5b = (t: Task, counted: number): string =>
-  `Size after that command: ${n(counted)} units of non-test code. Budget ${num(t.budget)}; refused above ${num(t.refuse_above)}. Further writes that add code are refused. One revision is asked for at the end if the count is above ${num(t.send_back_above)}.`;
+  `Size after that command: ${n(counted)} units of non-test code. ${limits(t)}. Further writes that add code are refused. One revision is asked for at the end if the count is above ${n(t.send_back_above)}.`;
 
-/** One, and more than one. */
 const FOUND: Record<string, readonly [string, string]> = {
   stubs: ["TODO or stub line", "TODO or stub lines"],
   "tests-removed": ["test case removed", "test cases removed"],
@@ -94,7 +96,7 @@ export function w6s(v: Seen): string {
   const added = `Size check: this task added ${n(counted)} units of non-test code`;
   return [
     size
-      ? `${added}. Budget ${num(v.budget)}. Your estimate was ${num(v.estimate)}. Largest additions: ${largest.join("; ")}.`
+      ? `${added}. Budget ${n(v.budget)}. Your estimate was ${n(v.estimate)}. Largest additions: ${largest.join("; ")}.`
       : v.budget === null ? `${added}.` : counted <= v.budget ? `${added}, within the budget of ${n(v.budget)}.` : `${added}. Budget ${n(v.budget)}.`,
     ...(found !== "" ? [`Also found: ${found}.`] : []),
     "One revision is asked for. After it the work is accepted as it stands. " +
@@ -127,7 +129,7 @@ export const says = (notes: readonly string[]): string =>
 
 /** W6: the one line for the person. */
 export function w6(v: Seen, s: Settings): string {
-  const limits = v.budget === null ? "" : ` (budget ${n(v.budget)}, refused above ${num(v.refuse_above)}, estimate ${num(v.estimate)})`;
+  const limits = v.budget === null ? "" : ` (budget ${n(v.budget)}, refused above ${n(v.refuse_above)}, estimate ${n(v.estimate)})`;
   if (v.counted === null) return `hfy-limit: the size of this task is not known${limits}: not measured.${says(v.notes)}`;
   const over = v.counted - (v.refuse_above ?? Infinity);
   const state =
@@ -142,7 +144,7 @@ export function w6(v: Seen, s: Settings): string {
     (v.exception !== null ? " Exception granted." : "") +
     (v.replan !== null ? ` Replanned from ${n(v.replan.from)} to ${n(v.replan.to)}.` : "") +
     (v.reference ? " Reference run: nothing was limited." : "") +
-    (v.notes.includes("no-plan") ? ` No plan was given; ${num(v.estimate)} was assumed.` : "") +
+    (v.notes.includes("no-plan") ? ` No plan was given; ${n(v.estimate)} was assumed.` : "") +
     (free.length > 0 ? ` Not limited: ${free.join(", ")}.` : "") +
     says(v.notes) +
     (v.notes.includes("findings-open") ? ` Unresolved: ${named(v.findings.filter((f) => f.blocking && STOPS[f.id] === "always"))}.` : "") +
@@ -157,10 +159,10 @@ export const w8 = (kind: string, multiple: number): string => `Warning: with the
 
 export function status(v: Omit<Seen, "verdict" | "reasons">, limited: boolean): string {
   if (v.counted === null) return `Size so far: not measured.${says(v.notes)}`;
-  const line = !limited ? "Nothing is limited." : v.budget === null ? "No size plan yet." : `Budget ${n(v.budget)}; refused above ${num(v.refuse_above)}.`;
+  const line = !limited ? "Nothing is limited." : v.budget === null ? "No size plan yet." : `${limits(v)}.`;
   return `Size so far: ${n(v.counted)} units of code. ${line}${says(v.notes)}`;
 }
 export const replanned = (t: Task, failed: readonly string[]): string =>
-  failed.length > 0 ? `Replan refused: ${failed.join(", ")}.` : `Replan granted. Budget ${num(t.budget)}; a write that takes the count above ${num(t.refuse_above)} is refused.`;
+  failed.length > 0 ? `Replan refused: ${failed.join(", ")}.` : `Replan granted. Budget ${n(t.budget)}; a ${refused(t)}.`;
 export const excepted = (t: Task, failed: readonly string[] | null): string =>
-  failed === null ? "No exception is needed: the count is within the line." : failed.length > 0 ? `Exception refused: ${failed.join(", ")}.` : `Exception granted. Writes are refused above ${num(t.refuse_above)}.`;
+  failed === null ? "No exception is needed: the count is within the line." : failed.length > 0 ? `Exception refused: ${failed.join(", ")}.` : `Exception granted. Writes are refused above ${n(t.refuse_above)}.`;

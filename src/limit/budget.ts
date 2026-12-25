@@ -1,16 +1,14 @@
 // The budget (SPEC.md section 4 and the verdict of 9.1): arithmetic and yes/no checks over a task's record. Nothing here reads a file, and no model decides.
 
 import { STOPS } from "./findings.ts";
-import type { Evidence, Measure } from "./measure.ts";
+import type { Evidence } from "./findings.ts";
+import type { Measure } from "./measure.ts";
 import type { Kind, Settings, Task } from "./state.ts";
 import { w2, w3, w3a, w4, w6, w6s } from "./text.ts";
 
-export interface Lines { readonly budget: number; readonly refuse_above: number; readonly send_back_above: number }
-
-/** The estimate as it is accepted. */
 export const capOf = (units: number, kind: Kind, s: Settings): number => Math.min(Math.max(Math.round(units * s.factor), s.min_units), s.ceilings[kind]);
 /** The rule of 4.2. Budget and refuse line never fall when the cap rises. */
-export function rule(cap: number, s: Settings): Lines {
+export function rule(cap: number, s: Settings) {
   const budget = Math.max(s.min_units, Math.round(Math.max(s.share_large * cap, Math.min(s.share_small * cap, s.share_small * s.small_up_to))));
   const refuse_above = budget + Math.max(s.slack_units, Math.round(s.slack_ratio * budget));
   return { budget, refuse_above, send_back_above: Math.max(refuse_above, Math.min(cap, budget + s.end_units + Math.round(s.end_ratio * budget))) };
@@ -24,6 +22,7 @@ export function isReference(number: number, soFar: number, rate: number): boolea
 /** Is this task held to a limit at all? */
 export const isLimited = (t: Task): boolean => t.settings.mode === "limit" && !t.reference && !["shared-tree", "unmeasured"].some((n) => t.notes.includes(n));
 
+export const linesOf = ({ first_cap, cap, budget, refuse_above, send_back_above }: Task) => ({ first_cap, cap, budget, refuse_above, send_back_above });
 /** Draws the lines anew after a plan, a replan or a raise. They never fall, and none passes the first cap, or the plain refuse line where that lies above it. */
 function draw(t: Task): void {
   const now = rule(t.cap as number, t.settings);
@@ -39,9 +38,8 @@ const NEW_MAX_FILES = 20;
 /** The kind `new` is for a repository with next to no code. */
 const kindFor = (t: Task, kind: Kind): Kind => (kind === "new" && (t.baseline?.code_files ?? Infinity) >= NEW_MAX_FILES ? "feature" : kind);
 
-export type Source = "agent" | "host" | "default";
 /** Records the first plan. A second changes nothing. */
-export function plan(t: Task, units: number, kind: Kind, source: Source): void {
+export function plan(t: Task, units: number, kind: Kind, source: NonNullable<Task["plan"]>["source"]): void {
   if (t.plan !== null) return;
   const taken = kindFor(t, kind);
   if (taken !== kind) t.notes.push("kind-new-refused");
@@ -54,7 +52,7 @@ function assume(t: Task): void {
   plan(t, t.settings.default_estimate, "feature", "default");
   t.notes.push("no-plan");
 }
-export const planned = (t: Task): object => ({
+export const planned = (t: Task) => ({
   v: 1, task: t.task, estimate: t.plan?.units, kind: t.plan?.kind, cap: t.cap, budget: t.budget, refuse_above: t.refuse_above, send_back_above: t.send_back_above,
   exception_limit: exceptionLimit(t), reference: t.reference, message: w2(t, isLimited(t)),
 });
@@ -62,6 +60,7 @@ export const exceptionLimit = (t: Task): number => Math.max(t.first_cap as numbe
 
 /** The files as counted, for the checks on a claim. */
 export interface Work { readonly counted: number; readonly measure: Pick<Measure, "size" | "comments" | "findings">; readonly evidence: () => Evidence }
+const holding = (checks: Record<string, boolean>): string[] => Object.keys(checks).filter((name) => checks[name]);
 /** What was found that speaks against a claim: whatever stops work, and squeezed code. */
 const against = (w: Work): string[] => [...new Set(w.measure.findings.flatMap((f) => (f.id.startsWith("golf:") ? ["golf"] : f.blocking ? [f.id] : [])))];
 
@@ -69,13 +68,14 @@ const against = (w: Work): string[] => [...new Set(w.measure.findings.flatMap((f
 export function replan(t: Task, units: number, kind: Kind | undefined, reason: string, w: Work): string[] {
   const p = t.plan as NonNullable<Task["plan"]>;
   const taken = kindFor(t, kind ?? p.kind);
-  const { duplicated } = w.evidence();
   const failed = [
-    ...(t.replan !== null ? ["replanned-before"] : []),
-    ...(w.counted * 2 < (t.budget as number) ? ["too-early"] : []),
-    ...(units > t.settings.replan_factor * p.units || units > t.settings.ceilings[taken] ? ["too-large"] : []),
+    ...holding({
+      "replanned-before": t.replan !== null,
+      "too-early": w.counted * 2 < (t.budget as number),
+      "too-large": units > t.settings.replan_factor * p.units || units > t.settings.ceilings[taken],
+      "duplicated-code": w.evidence().duplicated,
+    }),
     ...against(w),
-    ...(duplicated ? ["duplicated-code"] : []),
   ];
   if (failed.length > 0) return failed;
   t.replan = { from: p.units, to: units, reason };
@@ -96,11 +96,8 @@ export function except(t: Task, reason: string, w: Work): string[] | null {
   const { size, comments } = w.measure;
   const { duplicated, guarded } = w.evidence();
   const failed = [
-    ...(w.counted > (t.first_cap as number) ? ["over-estimate"] : []),
-    ...(duplicated ? ["duplicated-code"] : []),
+    ...holding({ "over-estimate": w.counted > (t.first_cap as number), "duplicated-code": duplicated, "comment-heavy": comments * 4 > size.code.added, "no-evidence": size.test.added < 0.3 * w.counted && !guarded }),
     ...against(w),
-    ...(comments * 4 > size.code.added ? ["comment-heavy"] : []),
-    ...(size.test.added >= 0.3 * w.counted || guarded ? [] : ["no-evidence"]),
   ];
   if (failed.length > 0) return failed;
   t.exception = { reason };
@@ -108,7 +105,6 @@ export function except(t: Task, reason: string, w: Work): string[] | null {
   return [];
 }
 
-/** Only the person or the host. */
 export function raise(t: Task, units: number, reason: string): void {
   t.first_cap = (t.first_cap as number) + units;
   t.cap = (t.cap as number) + units;
@@ -151,24 +147,22 @@ export interface Count {
   readonly notes: readonly string[];
   readonly at: string;
 }
-/** All of a verdict but its texts. */
+/** The record and the count as one object, keys in the order of 9.4, but for the texts. */
 export type Seen = ReturnType<typeof gather>;
 export type Verdict = Seen & { readonly summary: string; readonly message?: string };
-
-/** The record and the count as one object, keys in the order of 9.4. */
 function gather(t: Task, c: Count, verdict: "pass" | "accept" | "send_back", reasons: readonly string[], notes: readonly string[]) {
   const { counted, code_nc, comments, size, charges, files, findings, new_dependencies } = c.measure;
   return {
     v: 1, task: t.task, enabled: true, mode: t.settings.mode, reference: t.reference, verdict, reasons,
     kind: t.plan?.kind ?? null, estimate: t.plan?.units ?? null, estimate_source: t.plan?.source ?? null, factor: t.settings.factor, ceiling: t.plan === null ? null : t.settings.ceilings[t.plan.kind],
-    first_cap: t.first_cap, cap: t.cap, budget: t.budget, refuse_above: t.refuse_above, send_back_above: t.send_back_above,
+    ...linesOf(t),
     counted, code_nc, comments, over_by: counted === null ? null : Math.max(0, counted - (t.budget ?? counted)),
     size, charges, files, findings, new_dependencies,
     refusals: t.refusals, refused_units: t.refused_units, units_after_cap: t.units_after_cap, send_backs_used: t.send_backs_used, replan: t.replan, exception: t.exception,
     notes: [...new Set([...t.notes, ...c.notes, ...notes])],
-  } as const;
+  };
 }
-function report(...of: Parameters<typeof gather>): Verdict {
+export function report(...of: Parameters<typeof gather>): Verdict {
   const v = gather(...of);
   return { ...v, summary: w6(v, of[0].settings), ...(v.verdict === "send_back" ? { message: w6s(v) } : {}) };
 }
@@ -177,22 +171,17 @@ function report(...of: Parameters<typeof gather>): Verdict {
 export function judge(t: Task, c: Count, final: boolean): Verdict {
   const { counted, findings } = c.measure;
   // The count itself can find that there is none.
-  const limited = isLimited(t) && counted !== null;
-  if (limited && t.plan === null && counted > t.settings.min_units) assume(t);
+  if (!isLimited(t) || counted === null) return report(t, c, "pass", [], []);
+  if (t.plan === null && counted > t.settings.min_units) assume(t);
+  const above = (line: number | null): boolean => line !== null && counted > line;
   const blocking = findings.filter((f) => f.blocking).map((f) => f.id);
-  const above = (line: number | null): boolean => counted !== null && line !== null && counted > line;
-  if (!limited) return report(t, c, "pass", [], []);
-  if (!above(t.refuse_above) && blocking.length === 0) return report(t, c, "pass", [], above(t.budget) ? ["within-slack"] : []);
+  const over = above(t.refuse_above);
+  if (!over && blocking.length === 0) return report(t, c, "pass", [], above(t.budget) ? ["within-slack"] : []);
   const reasons = [...(above(t.send_back_above) ? ["size"] : []), ...blocking];
   if (reasons.length > 0 && !final && t.send_backs_used < t.settings.max_send_backs) {
     t.send_backs_used++;
     return report(t, c, "send_back", reasons, []);
   }
-  const notes = [above(t.refuse_above) && "over-line", above(t.first_cap) && above(t.refuse_above) && "over-estimate", blocking.some((id) => STOPS[id] === "always") && "findings-open", t.exception !== null && "exception"];
-  return report(t, c, "accept", [], notes.filter((n) => n !== false));
-}
-/** The same numbers without a decision. */
-export function look(t: Task, c: Count): Omit<Verdict, "verdict" | "reasons" | "message"> {
-  const { verdict: _v, reasons: _r, message: _m, ...rest } = report(t, c, "pass", [], []);
-  return rest;
+  const notes = { "over-line": over, "over-estimate": over && above(t.first_cap), "findings-open": blocking.some((id) => STOPS[id] === "always"), exception: t.exception !== null };
+  return report(t, c, "accept", [], holding(notes));
 }

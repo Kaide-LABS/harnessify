@@ -1,5 +1,7 @@
 // What a path is (SPEC.md 5.2) and which lines are comments (5.5). Nothing here trusts what a file says about itself.
 
+import type { Change } from "./tree.ts";
+
 export const CLASSES = ["code", "test", "docs", "config", "data", "generated", "vendored", "lock", "uncounted"] as const;
 export type Class = (typeof CLASSES)[number];
 
@@ -59,19 +61,28 @@ export function textBehindZeros(bytes: Uint8Array): string | null {
   return readsAsText(text) ? text : null;
 }
 
-interface Family { readonly files: RegExp; readonly line?: string; readonly blocks: readonly (readonly [string, string])[] }
 const C_LIKE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|java|kt|kts|swift|c|h|cc|cpp|hpp|cs|go|rs|scala|php|css|scss|less|dart|zig|proto)$/;
 const PYTHON = /\.pyi?$/;
+// A string, or the start of a comment. A quote left open takes the rest of the line, so each pattern reads a line once.
+const QUOTES = String.raw`"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\x60(?:\\.|[^\x60\\])*\x60?`;
+const scan = (markers: string, quotes = QUOTES): RegExp => new RegExp(`${quotes}|(${markers})`, "g");
+const HASH = scan("#");
+/** In Rust `'a` is a lifetime, and in a page an apostrophe is a letter: there only a closed pair is a string. */
+const RUST = scan(String.raw`\/\/|\/\*`, String.raw`"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])'`);
+/** For a file of no known family any usual comment sign will do. */
+const ANY = scan(String.raw`<!--|\/\/|\/\*|#|--|;`);
+
+interface Family { readonly files: RegExp; readonly line?: string; readonly blocks: readonly (readonly [string, string])[]; readonly token: RegExp }
 const FAMILIES: readonly Family[] = [
-  { files: C_LIKE, line: "//", blocks: [["/*", "*/"]] },
-  { files: PYTHON, line: "#", blocks: [['"""', '"""'], ["'''", "'''"]] },
-  { files: /\.(rb|sh|bash|zsh|pl|r|ex|exs|ya?ml|toml|tf|ps1)$|(^|\/)(Dockerfile|Makefile|CMakeLists\.txt)$/, line: "#", blocks: [] },
-  { files: /\.(sql|lua|hs|elm)$/, line: "--", blocks: [] },
-  { files: /\.(html|htm|vue|svelte|xml)$/, blocks: [["<!--", "-->"]] },
+  { files: C_LIKE, line: "//", blocks: [["/*", "*/"]], token: scan(String.raw`\/\/|\/\*`) },
+  { files: PYTHON, line: "#", blocks: [['"""', '"""'], ["'''", "'''"]], token: HASH },
+  { files: /\.(rb|sh|bash|zsh|pl|r|ex|exs|ya?ml|toml|tf|ps1)$|(^|\/)(Dockerfile|Makefile|CMakeLists\.txt)$/, line: "#", blocks: [], token: HASH },
+  { files: /\.(sql|lua|hs|elm)$/, line: "--", blocks: [], token: scan("--") },
+  { files: /\.(html|htm|vue|svelte|xml)$/, blocks: [["<!--", "-->"]], token: scan(String.raw`<!--|\/\/|\/\*`, String.raw`"[^"]*"|'[^']*'`) },
 ];
+const familyOf = (path: string): Family | undefined => FAMILIES.find((f) => f.files.test(path));
 export const isCLike = (path: string): boolean => C_LIKE.test(path);
-/** Is this a source file of a language known here? */
-export const isSource = (path: string): boolean => FAMILIES.some((f) => f.files.test(path));
+export const isSource = (path: string): boolean => familyOf(path) !== undefined;
 
 /** Python only: the triple quote that a line of code leaves open, if any. Without it, the end of a long string would read as the start of a comment. */
 const PY_TOKEN = /"""|'''|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|#.*/g;
@@ -94,24 +105,9 @@ function leftOpen(line: string): string | null {
   return open;
 }
 
-const familyOf = (path: string): Family | undefined => FAMILIES.find((f) => f.files.test(path));
-
-// A string, or the start of a comment. A quote left open takes the rest of the line, so each pattern reads a line once.
-const QUOTES = String.raw`"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\x60(?:\\.|[^\x60\\])*\x60?`;
-const scan = (markers: string, quotes = QUOTES): RegExp => new RegExp(`${quotes}|(${markers})`, "g");
-const C_TOKEN = scan(String.raw`\/\/|\/\*`);
-/** In Rust `'a` is a lifetime, and in a page an apostrophe is a letter: there only a closed pair is a string. */
-const RUST_TOKEN = scan(String.raw`\/\/|\/\*`, String.raw`"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])'`);
-const PAGE_TOKEN = scan(String.raw`<!--|\/\/|\/\*`, String.raw`"[^"]*"|'[^']*'`);
-const HASH_TOKEN = scan("#");
-const DASH_TOKEN = scan("--");
-const ANY_TOKEN = scan(String.raw`<!--|\/\/|\/\*|#|--|;`);
-
-/** Where the strings and the comment of a line of code are. For a file of no known family any usual comment sign will do. */
+/** Where the strings and the comment of a line of code are. */
 export function lineParts(path: string, line: string): { strings: readonly (readonly [number, number])[]; comment: string } {
-  const family = familyOf(path);
-  const token =
-    family === undefined ? ANY_TOKEN : path.endsWith(".rs") ? RUST_TOKEN : family.files === C_LIKE ? C_TOKEN : family.line === "#" ? HASH_TOKEN : family.line === "--" ? DASH_TOKEN : PAGE_TOKEN;
+  const token = path.endsWith(".rs") ? RUST : (familyOf(path)?.token ?? ANY);
   const strings: (readonly [number, number])[] = [];
   token.lastIndex = 0;
   for (let t = token.exec(line); t !== null; t = token.exec(line)) {
@@ -155,4 +151,12 @@ export function commentLines(path: string, lines: readonly string[]): boolean[] 
       return false;
     }
   });
+}
+
+/** One line of a file. `key` is its text without the spaces: what lines are compared by. */
+export interface Row { readonly path: string; readonly n: number; readonly text: string; readonly key: string; readonly comment: boolean }
+export function rows(f: Change, side: "old" | "now"): Row[] {
+  const lines = f[side]?.text?.split("\n") ?? [];
+  const comment = commentLines(f.path, lines);
+  return lines.map((text, i) => ({ path: f.path, n: i + 1, text, key: text.replace(/\s+/g, ""), comment: comment[i] as boolean }));
 }

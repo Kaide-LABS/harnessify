@@ -1,102 +1,67 @@
 #!/usr/bin/env -S node --no-warnings
 // The command hfy-limit (SPEC.md 9.1).
 import { createRequire } from "node:module";
+import { parseArgs } from "node:util";
 import { measure } from "./measure.ts";
 import type { Kind } from "./state.ts";
 import type * as Tasks from "./task.ts";
-import type { At } from "./task.ts";
 import { readChanges } from "./tree.ts";
 
-/** Loaded only for the commands that need it: `measure` starts a third faster without. */
-const tasks = (): typeof Tasks => createRequire(import.meta.url)("./task.ts") as typeof Tasks;
-type Flags = ReadonlyMap<string, string[]>;
-interface Command { readonly usage: string; readonly run: (a: At, f: Flags, t: typeof Tasks) => string | object }
-
-const one = (f: Flags, name: string): string | undefined => f.get(name)?.[0];
-const need = (f: Flags, name: string): string => one(f, name) ?? usage(`--${name} is needed`);
-const reasonOf = (f: Flags): string => need(f, "reason");
-const unitsOf = (f: Flags): number => {
-  const units = asWhole(need(f, "units"), "units");
-  return units >= 1 && units <= 10_000_000 ? units : usage("--units must be from 1 to 10,000,000");
-};
-const kindOf = (f: Flags): Kind | undefined => {
-  const kind = one(f, "kind");
-  return kind === undefined || /^(fix|feature|refactor|new)$/.test(kind) ? (kind as Kind | undefined) : usage("--kind must be one of fix, feature, refactor, new");
-};
-const asWhole = (text: string, name: string): number => (/^\d{1,9}$/.test(text) ? Number(text) : usage(`--${name} must be a whole number`));
-
-/** Every option is in the usage line: `--name WORD` takes a value, `WORD...` several, `--name` alone none. All commands but `measure` also take --repo and --task. */
-const COMMANDS: Record<string, Command> = {
-  measure: { usage: "measure --base REV [--head REV] [--repo DIR] [--max-units N]", run: () => "" },
-  plan: {
-    usage: "plan --units N [--kind K] [--json]",
-    run: (a, f, t) => {
-      const p = t.plan(a, one(f, "task"), unitsOf(f), kindOf(f) ?? "feature");
-      return f.has("json") ? p : p.message;
-    },
-  },
-  replan: { usage: 'replan --units N --reason "WHY" [--kind K]', run: (a, f, t) => t.replan(a, one(f, "task"), unitsOf(f), kindOf(f), reasonOf(f)) },
-  except: { usage: 'except --reason "WHY"', run: (a, f, t) => t.except(a, one(f, "task"), reasonOf(f)) },
-  status: {
-    usage: "status [--json]",
-    run: (a, f, t) => {
-      const s = t.status(a, one(f, "task"));
-      return f.has("json") ? s.json : s.text;
-    },
-  },
-  start: { usage: "start --task T [--units N --kind K]", run: (a, f, t) => t.start(a, need(f, "task"), f.has("units") ? { units: unitsOf(f), kind: kindOf(f) ?? "feature" } : undefined) },
-  check: {
-    usage: "check [--final]",
-    run: (a, f, t) => {
-      const v = t.check(a, one(f, "task"), f.has("final"));
-      if (v.verdict === "send_back") process.exitCode = 3;
-      return v;
-    },
-  },
-  close: { usage: "close", run: (a, f, t) => t.close(a, one(f, "task")) },
-  raise: { usage: 'raise --units N --reason "WHY"', run: (a, f, t) => t.raise(a, one(f, "task"), unitsOf(f), reasonOf(f)) },
-  forgive: { usage: "forgive --paths P...", run: (a, f, t) => t.forgive(a, one(f, "task"), f.get("paths") ?? usage("--paths is needed")) },
-  trust: { usage: "trust", run: (a, _f, t) => t.trust(a) },
-};
-
-const [name, ...rest] = process.argv.slice(2);
-const command = Object.hasOwn(COMMANDS, name ?? "") ? (COMMANDS[name as string] as Command) : undefined;
 function usage(problem: string): never {
-  console.error(`${problem} (usage: hfy-limit ${command?.usage ?? Object.keys(COMMANDS).join("|")})`);
+  console.error(`${problem.split("\n")[0]} (usage: hfy-limit ${Object.hasOwn(COMMANDS, name) ? `${name} ${takes}` : Object.keys(COMMANDS).join("|")})`);
   process.exit(2);
 }
-if (command === undefined) usage(name === undefined ? "no command" : `unknown command ${JSON.stringify(name)}`);
 
-const flags = new Map<string, string[]>();
-const known = `${command.usage}${name === "measure" ? "" : " --repo DIR --task T"}`;
-for (let i = 0; i < rest.length; i++) {
-  const option = rest[i] as string;
-  const form = /^--[a-z-]+$/.test(option) ? new RegExp(`(?<![\\w-])${option}(?![\\w-])( [A-Z"]+(\\.\\.\\.)?)?`).exec(known) : null;
-  if (form === null) usage(`unknown option ${JSON.stringify(option)}`);
-  const values: string[] = [];
-  if (form[1] !== undefined) {
-    if (rest[i + 1] === undefined) usage(`${option} needs a value`);
-    values.push(rest[++i] as string);
-    while (form[2] !== undefined && rest[i + 1] !== undefined && !(rest[i + 1] as string).startsWith("--")) values.push(rest[++i] as string);
-  }
-  flags.set(option.slice(2), values);
-}
+const need = (option: string): string => one[option] ?? usage(`--${option} is needed`);
+const whole = (option: string): number => (/^\d{1,9}$/.test(need(option)) ? Number(need(option)) : usage(`--${option} must be a whole number`));
+const units = (): number => (whole("units") >= 1 && whole("units") <= 10_000_000 ? whole("units") : usage("--units must be from 1 to 10,000,000"));
+const kind = (): Kind | undefined => (/^(fix|feature|refactor|new)?$/.test(one.kind ?? "") ? (one.kind as Kind | undefined) : usage("--kind must be one of fix, feature, refactor, new"));
 
-const repo = one(flags, "repo") ?? process.cwd();
+/** What each command takes and does. Every option is in its usage line: `--name WORD` takes a value, `WORD...` several, `--name` alone none. All but `measure` also take --repo and --task. */
+const COMMANDS: Record<string, readonly [string, (a: Tasks.At, t: typeof Tasks) => string | object]> = {
+  measure: ["--base REV [--head REV] [--repo DIR] [--max-units N]", () => ""],
+  plan: ["--units N [--kind K] [--json]", (a, t) => t.plan(a, units(), kind() ?? "feature", flags.json === true)],
+  replan: ['--units N --reason "WHY" [--kind K]', (a, t) => t.replan(a, units(), kind(), need("reason"))],
+  except: ['--reason "WHY"', (a, t) => t.except(a, need("reason"))],
+  status: ["[--json]", (a, t) => t.status(a)[flags.json ? "json" : "text"]],
+  start: ["--task T [--units N --kind K]", (a, t) => t.start(a, one.units === undefined ? undefined : { units: units(), kind: kind() ?? "feature" })],
+  check: ["[--final]", (a, t) => t.check(a, flags.final === true)],
+  close: ["", (a, t) => t.close(a)],
+  raise: ['--units N --reason "WHY"', (a, t) => t.raise(a, units(), need("reason"))],
+  forgive: ["--paths P...", (a, t) => t.forgive(a, [need("paths"), ...more])],
+  trust: ["", (a, t) => t.trust(a)],
+};
+
+const [name = "", ...args] = process.argv.slice(2);
+if (!Object.hasOwn(COMMANDS, name)) usage(name === "" ? "no command" : `unknown command ${JSON.stringify(name)}`);
+const [takes, run] = COMMANDS[name] as (typeof COMMANDS)[string];
+const options = Object.fromEntries([...`${takes}${name === "measure" ? "" : " --repo DIR --task T"}`.matchAll(/--([a-z-]+)( [A-Z"])?/g)].map(([, option, value]) => [option, { type: value === undefined ? "boolean" : "string" } as const]));
+let flags: Record<string, unknown> = {};
+let more: string[] = [];
 try {
+  ({ values: flags, positionals: more } = parseArgs({ args, options, allowPositionals: takes.endsWith("...") }));
+} catch (e) {
+  usage((e as Error).message);
+}
+const one = flags as Record<string, string | undefined>;
+
+const repo = one.repo ?? process.cwd();
+try {
+  let out: string | object;
   if (name === "measure") {
-    const base = need(flags, "base");
-    const limit = one(flags, "max-units");
-    const max = limit === undefined ? undefined : asWhole(limit, "max-units");
-    const result = measure(readChanges(repo, base, one(flags, "head")), max === undefined ? {} : { max });
-    process.stdout.write(`${JSON.stringify(result)}\n`);
-    if (max !== undefined && result.counted > max) process.exitCode = 1;
+    const max = one["max-units"] === undefined ? Infinity : whole("max-units");
+    const result = measure(readChanges(repo, need("base"), one.head), { max });
+    if (result.counted > max) process.exitCode = 1;
+    out = result;
   } else {
-    const t = tasks();
-    const a = t.at(repo);
-    const out = a.settings.enabled ? command.run(a, flags, t) : { v: 1, enabled: false };
-    process.stdout.write(`${typeof out === "string" ? out : JSON.stringify(out)}\n`);
+    if (name === "start") need("task");
+    // Loaded only here: `measure` starts a third faster without.
+    const tasks = createRequire(import.meta.url)("./task.ts") as typeof Tasks;
+    const a = tasks.at(repo, one.task);
+    out = a.settings.enabled ? run(a, tasks) : { v: 1, enabled: false };
+    if ((out as { verdict?: string }).verdict === "send_back" && name === "check") process.exitCode = 3;
   }
+  process.stdout.write(`${typeof out === "string" ? out : JSON.stringify(out)}\n`);
 } catch (e) {
   const message = (e as Error).message.split("\n")[0] as string;
   console.error(message.startsWith("This command is for") ? message : `hfy-limit: ${message}`);

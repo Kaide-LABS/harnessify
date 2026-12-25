@@ -12,6 +12,8 @@ export const points = (s: string): number => {
   return n;
 };
 
+export const sum = <T>(list: readonly T[], of: (x: T) => number): number => list.reduce((n, x) => n + of(x), 0);
+
 export function units(text: string): number {
   let n = 0;
   for (const [run] of text.matchAll(WORD)) {

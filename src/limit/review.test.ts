@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { classOf } from "./classify.ts";
@@ -96,6 +96,7 @@ test("git is stopped when it takes too long: exit code 2 and one clear sentence,
   for (const at of [".gitignore", "sub/.gitignore", ".gitattributes", ".git/info/exclude", ".git/HEAD", ".git/inc"]) {
     const dir = repo({ "a.ts": code, "sub/b.ts": code });
     put(dir, { "a.ts": "b();\n", "sub/n.ts": code });
+    utimesSync(join(dir, ".git/index"), 1, 1); // older than every file, so git has to read them, and their attributes first
     rmSync(join(dir, at), { force: true });
     mkdirSync(join(dir, ".git/info"), { recursive: true });
     spawnSync("mkfifo", [join(dir, at)]);
