@@ -3,11 +3,11 @@
 
     python3 bench/cost_check.py DIR [--compare TOOL.json]
 """
-import json, math, os, re, sys
+import base64, binascii, json, math, os, re, sys
 from datetime import datetime
 from statistics import median
 
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "cost", "prices.json"), encoding="utf-8") as fh:
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "cost", "prices.json"), encoding="utf-8-sig") as fh:
     PRICES = json.load(fh)
 HAIKU = PRICES["cheapModel"]
 PUBLIC = re.compile(r"claude-(?:(?:opus|sonnet|haiku|fable|mythos|instant)-)?\d{1,2}(?:-\d{1,2})?(?:-(?:opus|sonnet|haiku))?(?:-\d{8}|-latest)?(?:\[1m\])?", re.A)
@@ -25,6 +25,8 @@ HELPER = {"bad": (20000, 1.5, .5, 500, 200), "likely": (10000, 1.2, .25, 300, 20
 TYPIST = {"bad": (.5, .3, 1, 10000), "likely": (.35, .15, .5, 6000), "good": (.2, .05, 0, 3000)}
 PAYS = {"bad": 10, "likely": 3, "good": 0}  # reads paid in a pause that is too long, and after the last request
 ORIGINS = ("start", "person", "look", "run", "edit", "talk", "other")
+EXPLORER_REDO = {"bad": .5, "likely": .25, "good": .1}
+PAGE_MARK = re.compile(rb"/Type\s*/Page(?![A-Za-z])")
 
 
 def units(s):  # length in UTF-16 code units
@@ -38,6 +40,111 @@ def strings(v, under=False, code_keys=()):
     elif isinstance(v, (list, dict)):
         for k, x in (v.items() if isinstance(v, dict) else enumerate(v)):
             yield from strings(x, under or k in code_keys, code_keys)
+
+
+def decoded(data):
+    if not isinstance(data, str):
+        return None
+    clean = re.sub(r"[^A-Za-z0-9+/_-]", "", data.split("=")[0]).replace("-", "+").replace("_", "/")
+    if len(clean) % 4 == 1:
+        clean = clean[:-1]
+    try:
+        return base64.b64decode(clean + "=" * (-len(clean) % 4))
+    except binascii.Error:
+        return None
+
+
+def dimensions(b):
+    """Width and height by the headers that the rules list; None if unknown."""
+    def le(at, n):
+        return int.from_bytes(b[at:at + n], "little")
+
+    def be(at, n):
+        return int.from_bytes(b[at:at + n], "big")
+
+    if len(b) >= 24 and b[1:4] == b"PNG":
+        return be(16, 4), be(20, 4)
+    if len(b) >= 10 and b[:3] == b"GIF":
+        return le(6, 2), le(8, 2)
+    if len(b) >= 30 and b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        form = b[12:16]
+        if form == b"VP8 ":
+            return le(26, 2) & 0x3fff, le(28, 2) & 0x3fff
+        if form == b"VP8L":
+            bits = le(21, 4)
+            return (bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1
+        if form == b"VP8X":
+            return le(24, 3) + 1, le(27, 3) + 1
+        return None
+    if len(b) < 4 or b[:2] != b"\xff\xd8":
+        return None
+    at = 2
+    while at + 9 <= len(b):
+        if b[at] != 0xff:
+            return None
+        m = b[at + 1]
+        if m == 0xff:
+            at += 1
+        elif 0xc0 <= m <= 0xcf and m not in (0xc4, 0xc8, 0xcc):
+            return be(at + 7, 2), be(at + 5, 2)
+        elif m == 0x01 or 0xd0 <= m <= 0xd9:
+            at += 2
+        else:
+            at += 2 + be(at + 2, 2)
+    return None
+
+
+def picture(data):
+    b = decoded(data)
+    size = dimensions(b) if b is not None else None
+    if not size or not (size[0] > 0 and size[1] > 0):
+        return 1600
+    s = min(1, 2576 / max(size))
+    w, h = math.floor(size[0] * s), math.floor(size[1] * s)
+    return min(4784, math.ceil(w / 28) * math.ceil(h / 28))
+
+
+def pdf(data):
+    b = decoded(data)
+    return 1500 * max(1, len(PAGE_MARK.findall(b)) if b is not None else 0)
+
+
+def encoded(media, data):
+    kind = media.lower() if isinstance(media, str) else ""
+    if kind == "application/pdf":
+        return pdf(data)
+    return picture(data) if kind.startswith("image/") else 1600
+
+
+def tokens_of(v):
+    """Tokens of a tool result."""
+    if isinstance(v, str):
+        return units(v) / 4
+    if isinstance(v, list):
+        return sum(tokens_of(x) for x in v)
+    if not isinstance(v, dict):
+        return 0
+    kind, source = v.get("type"), v.get("source") if isinstance(v.get("source"), dict) else {}
+
+    def first(a, b):
+        return v.get(a) if v.get(a) is not None else v.get(b)
+
+    if kind == "image":
+        return picture(source.get("data") if source.get("data") is not None else v.get("data"))
+    if kind == "document":
+        if source.get("type") == "text":
+            return tokens_of(source.get("data"))
+        if source.get("type") == "content":
+            return tokens_of(source.get("content"))
+        return pdf(source.get("data"))
+    if kind in ("base64", "audio"):
+        return encoded(first("media_type", "mimeType"), v.get("data"))
+    media = first("mimeType", "media_type")
+    if media is not None:
+        for field in ("data", "blob"):
+            if isinstance(v.get(field), str):
+                return encoded(media, v[field])
+    return sum(tokens_of(x) for x in v.values())
 
 
 def reads_only(cmd):
@@ -108,7 +215,7 @@ class Request:
                 else:
                     self.note += units(s)
         self.kind = next((k for k in ("edit", "other", "run", "look") if getattr(self, k)), "talk")
-        self.result_tokens = sum(self.sizes.values()) / 4
+        self.own = sum(self.sizes.values())
 
 
 def num(v):
@@ -141,6 +248,8 @@ def read_file(root, rel, records):
     project = "/".join(parts[:max(sub - 1, 0)] if sub is not None else parts[:-1])
     requests, chains, state, calls, results, times = {}, {}, {}, {}, {}, []
     for n, line in enumerate(lines):
+        if n == 0 and line.startswith("\ufeff"):
+            line = line[1:]
         if not line.strip(" \t\r\v\f\ufeff\xa0"):
             continue
         records["lines"] += 1
@@ -169,7 +278,7 @@ def read_file(root, rel, records):
         if kind == "user":
             found = [b for b in blocks if b.get("type") == "tool_result"]
             for b in found:
-                results.setdefault(b.get("tool_use_id"), sum(units(s) for _, s in strings(b.get("content"))))
+                results.setdefault(b.get("tool_use_id"), tokens_of(b.get("content")))
             text = content if isinstance(content, str) else "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
             if (not found and not d.get("isMeta") and not d.get("isCompactSummary") and text
                     and not text.startswith(("<local-command-stdout>", "[Request interrupted"))):
@@ -258,22 +367,35 @@ def prepare(chain):
         x["short"] = bool(prev) and (r.compacted or i + read + written < .7 * prev["ctx"])
         x["changed"] = bool(prev) and lookup(r.model) != lookup(prev["r"].model)
         x["cause"], x["again"] = "Other", 0
+        x["life"] = life or (3600 if w1 else 300)
         if x["short"]:
             x["again"] = written
         elif prev:
             x["again"] = min(written, max(0, prev["ctx"] - read))
-            x["cause"] = "Model" if x["changed"] else "Pause1h" if x["gap"] > 3600 else "Pause5m" if x["gap"] > 300 else "Other"
-        x["life"] = life or (3600 if w1 else 300)
+            x["cause"] = "Model" if x["changed"] else "Pause1h" if x["gap"] > 3600 else "Pause5m" if x["gap"] > 300 and x["life"] != 3600 else "Other"
         if written:
             life = 3600 if w1 else 300
+        x["after"] = life or 300
         money(x, i, read, w5, w1, o)
         x["boundary"] = r.person and not dirty
         dirty = (dirty or r.edit) and not r.commit
         x["lost"] = x["gap"] > x["life"] - 60
         prev = x
+    steps = chain["steps"]
+    for x, nxt in zip(steps, steps[1:] + [None]):
+        x["next"] = nxt
+        own = x["r"].own
+        if nxt is None or nxt["short"]:
+            x["brought"] = x["left"] = own
+        else:
+            grew = max(0, nxt["ctx"] - x["ctx"] - x["o"])
+            x["left"] = min(own, grew)
+            x["brought"] = own if nxt["r"].person else max(own, grew)
 
 
 def carried(x, off):
+    if off < 0:
+        return off * (x["wp"] if x["again"] > x["read"] else x["rp"])
     r = min(off, x["read"])
     return r * x["rp"] + min(max(0, off - r), x["again"]) * x["wp"]
 
@@ -345,21 +467,25 @@ def restarts(steps, n, rule):
         prev = x["prev"]
         size = prev["ctx"] - off if prev else 0
         warm = not x["changed"] and not x["lost"]
-        if prev and size > 30000 + n and rule(x, size):
+        noted = None
+        if prev and not x["short"] and size > 30000 + n and rule(x, size):
             fresh = x["written"] - x["again"]
             actual = x["in$"] + x["read$"] + x["write$"]
+            whole = size * (x["rp"] if warm else x["wp"])
+            find = 2 * ((30000 + n) * x["rp"] + 400 * x["op"])
             if rule is builtin:
-                after = x["in$"] + x["wp"] * (30000 + n + fresh) + size * x["rp"] + n * x["op"]
+                after = x["in$"] + x["wp"] * (30000 + n + fresh) + whole + n * x["op"] + find
+                saving = actual - after
             else:
-                after = (x["in$"] + x["wp"] * (n + fresh + (0 if warm else 30000)) + x["rp"] * (30000 if warm else 0)
-                         + 2 * ((30000 + n) * x["rp"] + 400 * x["op"]))
-            saving = actual - after
+                after = x["in$"] + x["wp"] * (n + fresh + (0 if warm else 30000)) + x["rp"] * (30000 if warm else 0) + find
+                saving = actual - after
+                noted = saving - (whole + 4000 * x["op"])
             off = max(0, x["ctx"] - 30000 - n - fresh)
             at_boundary = x["boundary"]
         else:
             saving = carried(x, off) if off > 0 else 0
         if not x["copy"]:
-            yield x, saving, at_boundary
+            yield x, saving, at_boundary, saving if noted is None else noted
 
 
 def builtin(x, size):
@@ -424,9 +550,10 @@ def r1(chain, add, history):
                 job_k[id(new)] = job_k[id(old)]
                 if new["p"] and not new["copy"]:
                     add(new, "r1.sameModel.cost", new["money"])
-        for x, saving, at_boundary in restarts(walk, n, r1_rule(n, job_k)):
-            add(x, f"r1.{name}.saving", saving)
-            add(x, f"r1.{name}." + ("atBoundary" if at_boundary else "inside"), saving)
+        for x, saving, at_boundary, noted in restarts(walk, n, r1_rule(n, job_k)):
+            for key, value in ((f"r1.{name}", saving), (f"r1.{name}.noted", noted)):
+                add(x, key + ".saving", value)
+                add(x, key + (".atBoundary" if at_boundary else ".inside"), value)
 
 
 def advice(chain, add):
@@ -437,19 +564,38 @@ def advice(chain, add):
                 if not x["copy"] and x["p"] and lookup(x["r"].model) != HAIKU:
                     p = price(HAIKU, x["i"] + x["read"] + x["written"])
                     cheap = (x["i"] * p["input"] + x["read"] * p["read"] + x["w5"] * p["write5m"] + x["w1"] * p["write1h"] + x["o"] * p["output"]) / 1e6
-                    add(x, "advice.explorer", x["money"] - cheap)
+                    for case, redo in EXPLORER_REDO.items():
+                        add(x, "advice.explorer." + case, x["money"] * (1 - redo) - cheap)
         return
-    for x, saving, _ in restarts(steps, 4000, builtin):
+    for x, saving, _, _ in restarts(steps, 4000, builtin):
         add(x, "advice.shorten", saving)
-    for x, saving, _ in restarts(steps, 5000, lambda x, size: x["boundary"]):
+    for x, saving, _, noted in restarts(steps, 5000, lambda x, size: x["boundary"]):
         add(x, "advice.freshPerJob", saving)
+        add(x, "advice.freshPerJobNoted", noted)
+
+
+def not_switching(chain, add):
+    home = chain["steps"][0]["r"].model
+    for x in chain["steps"]:
+        if x["copy"] or not x["p"]:
+            continue
+        if x["cause"] != "Model" and lookup(x["r"].model) == lookup(home):
+            continue
+        same = same_model(x)
+        if x["cause"] == "Model":
+            add(x, "noSwitch.reread", x["money"] - same["money"])
+        p = price(home, same["ctx"])
+        if p:
+            there = (same["i"] * p["input"] + same["read"] * p["read"] + same["w5"] * p["write5m"]
+                     + same["w1"] * p["write1h"] + same["o"] * p["output"]) / 1e6
+            add(x, "noSwitch.repriced", x["money"] - there)
 
 
 def r2(chain, add, seen):
     run = []
     for x in chain["steps"] + [None]:
         if run and (x is None or x["r"].kind != "look" or x["r"].person):
-            if len(run) >= 3 and sum(y["r"].result_tokens for y in run) >= 4000:
+            if len(run) >= 3 and sum(y["left"] for y in run) >= 4000:
                 for y in run:
                     if not y["copy"] and y["p"]:
                         add(y, "r2.runCost", y["money"])
@@ -469,14 +615,15 @@ def r2(chain, add, seen):
 def r3(chain, add, tested):
     easy, first = False, True
     for x in chain["steps"]:
-        if x["copy"]:
-            continue
         task = x["r"].task
+        simple = (task is not None and units(task) <= 1200 and not RISKY.search(task)
+                  and len(set(NAMES.findall(task))) <= 3)
         if x["boundary"] or first:
-            easy = (x["r"].project in tested and task is not None and units(task) <= 1200
-                    and len(set(NAMES.findall(task))) <= 3 and not RISKY.search(task))
+            easy = x["r"].project in tested and simple
+        elif x["r"].person:
+            easy = easy and simple
         first = False
-        if easy and x["p"]:
+        if easy and x["p"] and not x["copy"]:
             add(x, "r3.easyCost", x["money"])
 
 
@@ -517,26 +664,41 @@ def helper(chain, add):
             if not row:
                 continue
             first = row[0]
-            results = sum(y["r"].result_tokens for y in row)
+            last = x
+            brought = sum(y["brought"] for y in row)
+            gone = sum(y["left"] for y in row)
             written = sum(y["o"] for y in row)
-            was = sum(y["money"] - carried(y, off) for y in row) + x["wp"] * x["r"].result_tokens
-            ask = (first["money"] - carried(first, off) - first["out$"] + ask_tokens * first["op"]
+            nxt = last["next"]
+            was = sum(y["money"] - carried(y, off) for y in row)
+            if nxt is not None and not nxt["short"]:
+                was += last["wp"] * last["left"]
+            ask = (first["money"] - carried(first, off) - first["out$"] + ask_tokens * (first["op"] + first["wp"])
                    + report * first["wp"])
+            after = nxt if nxt is not None and not nxt["r"].person else None
+            end = after or last
+            idle = end["time"] - first["time"] if end["time"] is not None and first["time"] is not None else 0
+            paid = after is not None and (
+                (bool(after["p"]) and after["cause"].startswith("Pause") and after["again"] > 0)
+                or after["cause"] == "Model" or after["short"])
+            wait = 0
+            if idle > first["after"] - 60 and not paid:
+                wait = (first["wp"] - first["rp"]) * max(0, first["ctx"] - off + ask_tokens + report)
+            waits = sum(1 for y in row[1:] + ([after] if after else []) if y["gap"] > 240)
             n = math.ceil(len(row) * more) + 1
-            grow = (results + written) * more / n
+            grow = (brought + written) * more / n
             cost = 0
             for k in range(n):
                 size = start + ask_tokens + k * grow
                 p = price(HAIKU, size)
                 stored = start + ask_tokens if k == 0 else grow
                 cost += (stored * p["write5m"] + (size - stored) * p["read"] + written * more / n * p["output"]) / 1e6
-            cost += report * price(HAIKU, size)["output"] / 1e6
+            cost += (report * p["output"] + waits * size * (p["write5m"] - p["read"])) / 1e6
             if not first["copy"]:
-                add(first, "helper." + case, was * (1 - redo) - ask - cost)
+                add(first, "helper." + case, was * (1 - redo) - ask - wait - cost)
                 if case == "bad":
                     add(first, "helper.rows", 1)
                     add(first, "helper.steps", len(row))
-            off += (1 - redo) * (results + written) - ask_tokens - report
+            off += (1 - redo) * (gone + written) - ask_tokens - report
 
 
 def typist(chain, add):
@@ -549,19 +711,30 @@ def typist(chain, add):
             x["typist" + case] = off
             if not strong(x):
                 continue
-            saving = carried(x, off) if off else 0
+            smaller = carried(x, off) if off else 0
+            part = 0
             code, note = x["r"].code / 4, x["r"].note / 4
             if code + note > x["o"]:
                 code *= x["o"] / (code + note)
             if code > 0:
-                gone = (1 - fails) * (1 - notes - back) * code
+                gone = (1 - notes - back - fails) * code
+                stored = x["wp"] * gone
+                if x["next"] is None or x["next"]["short"]:
+                    stored = min(0, stored)
+                again = fails * x["rp"] * max(0, x["ctx"] - off)
                 prompt = context + notes * code
                 p = price(HAIKU, prompt)
-                saving += ((1 - fails) * x["op"] * (1 - notes) * code + x["wp"] * gone
-                           - (prompt * p["input"] + code * p["output"]) / 1e6)
+                part = (x["op"] * (1 - notes - fails) * code + stored - again
+                        - (prompt * p["input"] + code * p["output"]) / 1e6)
                 off += gone
-            if not x["copy"]:
-                add(x, "typist." + case, saving)
+            if x["copy"]:
+                continue
+            add(x, "typist." + case, smaller + part)
+            after = smaller
+            if not chain["sub"]:
+                h = x[case]
+                after = x["later" + case] * (carried(x, h + x["typist" + case]) - carried(x, h))
+            add(x, "typistAfter." + case, after + part)
 
 
 def keep(chain, add, pauses):
@@ -592,6 +765,8 @@ def keep(chain, add, pauses):
                     n, c = int(x["gap"] // 3300), read(x, x["prev"]["ctx"] - off)
                     restore = (x["wp"] - x["rp"]) * again
                     value = max(0, restore - n * c) if case == "good" else restore - n * c if n <= 3 else -min(n, PAYS[case]) * c
+                elif case != "good" and x["prev"] and x["gap"] >= 3300:
+                    value = -min(int(x["gap"] // 3300), PAYS[case]) * read(x, x["prev"]["ctx"] - off)
                 value -= x["w5"] * (x["p"]["write1h"] - x["p"]["write5m"]) / 1e6
                 if case != "good" and x is steps[-1]:
                     value -= PAYS[case] * read(x, x["ctx"] - off)
@@ -618,9 +793,10 @@ def empty_block():
                        "readBeyond50k readBeyond100k readBeyond200k"),
         "kind": {k: zeros("storing carrying" if k in ("start", "person") else "steps doing storing carrying")
                  for k in ("look", "run", "edit", "talk", "other", "start", "person")},
-        "r1": {"small": zeros("saving atBoundary inside"), "large": zeros("saving atBoundary inside"),
-               "sameModel": zeros("saving atBoundary inside cost"), **zeros("pauses alreadyShortened")},
-        "r2": zeros("runCost lookCalls repeats"), "r3": zeros("easyCost"), "advice": zeros("explorer shorten freshPerJob"),
+        "r1": {**{name: {**zeros("saving atBoundary inside"), "noted": zeros("saving atBoundary inside")}
+                  for name in ("small", "large", "sameModel")}, **zeros("pauses alreadyShortened")},
+        "r2": zeros("runCost lookCalls repeats"), "r3": zeros("easyCost"), "advice": {"explorer": zeros(cases), **zeros("shorten freshPerJob freshPerJobNoted")},
+        "noSwitch": zeros("reread repriced"), "typistAfter": zeros(cases),
         "helper": zeros("rows steps " + cases), "typist": zeros(cases), "keep": zeros(cases), "keepAfter": zeros(cases),
         "combined": zeros(cases), "output": zeros("code notes thinking"), "pauses": zeros("count cost"),
     }
@@ -628,6 +804,7 @@ def empty_block():
 
 def total(events):
     block = empty_block()
+    block["r1"]["sameModel"]["cost"] = 0
     for _, path, value in events:
         *parents, last = path.split(".")
         node = block
@@ -643,7 +820,7 @@ def report(root):
 
     def add(x, path, value):
         events.append((x["r"], path, value))
-        if path.startswith(("helper.", "typist.")) and path.split(".")[1] in CASES:
+        if path.startswith(("helper.", "typistAfter.")) and path.split(".")[1] in CASES:
             events.append((x["r"], "combined." + path.split(".")[1], value))
 
     tested = {x["r"].project for c in chains for x in c["steps"] if x["r"].test}
@@ -652,6 +829,7 @@ def report(root):
         shares(chain, add)
         r2(chain, add, seen)
         advice(chain, add)
+        not_switching(chain, add)
         if chain["sub"]:
             typist(chain, add)
             continue
@@ -697,9 +875,18 @@ def report(root):
     for s in ranked:
         t = totals[s]
         by_session.append(dict(session=rank[s], project=labels[home[s]], requests=t["requests"], cost=t["cost"],
-                               restartSaving=t["r1"]["small"]["saving"], easyCost=t["r3"]["easyCost"],
+                               restartSaving=t["r1"]["small"]["noted"]["saving"], restartSavingFreeNote=t["r1"]["small"]["saving"], easyCost=t["r3"]["easyCost"],
                                lookRunCost=t["r2"]["runCost"], combinedLikely=t["combined"]["likely"]))
     a, w = whole["all"], whole["withoutLargest"]
+    used = a["tokens"]
+    everything = used["input"] + used["read"] + used["write"] + used["output"]
+    blind = everything > 0 and a["unpriced"]["tokens"] / everything > .05
+    marks = {"R1": w["r1"]["small"]["noted"]["saving"] >= .15 * w["cost"] if w["cost"] > 0 else False,
+             "R1insideJobs": w["r1"]["small"]["noted"]["inside"] >= .05 * w["cost"] if w["cost"] > 0 else False,
+             "R2": a["r2"]["runCost"] >= .08 * a["cost"] if a["cost"] > 0 else False,
+             "R3": a["r3"]["easyCost"] >= .15 * a["cost"] if a["cost"] > 0 else False}
+    if blind:
+        marks = dict.fromkeys(marks)
     # Rules unclear for R1: both the saving and the cost are read as "without the largest session".
     return {
         "tool": "hfy cost", "priceDate": PRICES["date"], "records": records, **whole,
@@ -708,8 +895,7 @@ def report(root):
         "byProject": [{"project": labels[p], "cost": c} for p, c in sorted(projects.items(), key=lambda kv: -kv[1])],
         "bySession": by_session,
         "pauses": [dict(session=rank[x["r"].session], model=names[x["r"].model], **p) for x, p in pauses],
-        "passMarks": {"R1": w["r1"]["small"]["saving"] >= .15 * w["cost"], "R1insideJobs": w["r1"]["small"]["inside"] >= .05 * w["cost"],
-                      "R2": a["r2"]["runCost"] >= .08 * a["cost"], "R3": a["r3"]["easyCost"] >= .15 * a["cost"]},
+        "passMarks": marks,
     }
 
 
@@ -743,7 +929,7 @@ def main(argv):
     if len(argv) != 3 or argv[1] != "--compare":
         print(__doc__, file=sys.stderr)
         return 2
-    with open(argv[2], encoding="utf-8") as fh:
+    with open(argv[2], encoding="utf-8-sig") as fh:
         theirs = json.load(fh)
     found = list(differences(report(argv[0]), theirs, "$", ({}, {})))
     for path, a, b in found:

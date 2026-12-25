@@ -2,7 +2,7 @@
 // labels and public model names leave this file.
 import { randomBytes } from "node:crypto";
 import { newTally, shares, steps } from "./walk.js";
-import { restarts, exploring, easyJobs, advice } from "./replays.js";
+import { restarts, exploring, easyJobs, advice, noSwitch } from "./replays.js";
 import { ownerReplays, CASES } from "./owner.js";
 import { printable, baseName } from "./prices.js";
 
@@ -17,10 +17,10 @@ export const KEYS = [
     "readBeyond50k", "readBeyond100k", "readBeyond200k"]),
   ...per(per(["kind"], KINDS), ["steps", "doing", "storing", "carrying"]),
   ...per(["kind"], ["start", "person"]).flatMap((k) => [`${k}.storing`, `${k}.carrying`]),
-  ...per(["r1.small", "r1.large", "r1.sameModel"], ["saving", "atBoundary", "inside"]), "r1.sameModel.cost", "r1.pauses", "r1.alreadyShortened",
+  ...per(per(["r1"], ["small", "large", "sameModel"]).flatMap((k) => [k, `${k}.noted`]), ["saving", "atBoundary", "inside"]), "r1.sameModel.cost", "r1.pauses", "r1.alreadyShortened",
   "r2.runCost", "r2.lookCalls", "r2.repeats", "r3.easyCost",
-  ...per(["advice"], ["explorer", "shorten", "freshPerJob"]),
-  "helper.rows", "helper.steps", ...per(["helper", "typist", "keep", "keepAfter", "combined"], CASES),
+  ...per(["advice.explorer"], CASES), "advice.shorten", "advice.freshPerJob", "advice.freshPerJobNoted", "noSwitch.reread", "noSwitch.repriced",
+  "helper.rows", "helper.steps", ...per(["helper", "typist", "typistAfter", "keep", "keepAfter", "combined"], CASES),
   ...per(["output"], ["code", "notes", "thinking"]),
   "pauses.count", "pauses.cost",
 ];
@@ -39,7 +39,7 @@ function nest(flat) {
 function total(rows) {
   const flat = Object.fromEntries(KEYS.map((k) => [k, 0]));
   for (const row of rows) for (const [key, value] of row.values) flat[key] += value;
-  for (const c of CASES) flat[`combined.${c}`] = flat[`helper.${c}`] + flat[`typist.${c}`] + flat[`keepAfter.${c}`];
+  for (const c of CASES) flat[`combined.${c}`] = flat[`helper.${c}`] + flat[`typistAfter.${c}`] + flat[`keepAfter.${c}`];
   return nest(flat);
 }
 
@@ -53,6 +53,7 @@ export function report(records, prices, since = -Infinity) {
   restarts(mains, tally);
   exploring(chains, tally);
   easyJobs(mains, tested, tally);
+  noSwitch(chains, prices, tally);
   advice(chains, prices, tally);
   const pauses = ownerReplays(chains, prices, tally);
 
@@ -97,7 +98,7 @@ export function report(records, prices, since = -Infinity) {
       .sort((a, b) => b.cost - a.cost),
     bySession: ranked.map(({ id, sum }, i) => ({
       session: i + 1, project: labelOf(projectOf.get(id)), requests: sum.requests, cost: sum.cost,
-      restartSaving: sum.r1.small.saving, easyCost: sum.r3.easyCost, lookRunCost: sum.r2.runCost, combinedLikely: sum.combined.likely,
+      restartSaving: sum.r1.small.noted.saving, restartSavingFreeNote: sum.r1.small.saving, easyCost: sum.r3.easyCost, lookRunCost: sum.r2.runCost, combinedLikely: sum.combined.likely,
     })),
     pauses: pauses.map((p) => ({ ...p, session: number.get(p.session), model: nameOf(p.model) })),
     passMarks: passMarks(overall),
@@ -106,12 +107,23 @@ export function report(records, prices, since = -Infinity) {
 
 const share = (part, whole) => (whole > 0 ? part / whole : 0);
 
-/** The pass marks of the free replays. R0 needs the recorded totals of the specification, so it is only shown. */
+export const UNPRICED_LIMIT = 0.05;
+
+/** The part of all tokens that is on models without a price: above the limit, shares of the rest mean nothing. */
+export function unpricedPart(s) {
+  return share(s.unpriced.tokens, s.tokens.input + s.tokens.read + s.tokens.write + s.tokens.output);
+}
+
+/**
+ * The pass marks of the free replays. R0 needs the recorded totals of the specification, so it is only shown.
+ * null: too much is on models without a price to judge. R1 takes the lower figure, with the note paid for.
+ */
 function passMarks({ all, withoutLargest }) {
+  if (unpricedPart(all) > UNPRICED_LIMIT) return { R1: null, R1insideJobs: null, R2: null, R3: null };
   const w = withoutLargest;
   return {
-    R1: share(w.r1.small.saving, w.cost) >= 0.15,
-    R1insideJobs: share(w.r1.small.inside, w.cost) >= 0.05,
+    R1: share(w.r1.small.noted.saving, w.cost) >= 0.15,
+    R1insideJobs: share(w.r1.small.noted.inside, w.cost) >= 0.05,
     R2: share(all.r2.runCost, all.cost) >= 0.08,
     R3: share(all.r3.easyCost, all.cost) >= 0.15,
   };

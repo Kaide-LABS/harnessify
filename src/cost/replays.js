@@ -5,6 +5,8 @@ import { baseName } from "./prices.js";
 export const S0 = 30_000; // the agent's fixed start
 const X = 2; // extra requests after a restart, to find things again
 const OUT = 400; // tokens written in each of them
+export const NOTE = 4000; // tokens of the short note, if the model writes it
+const REDO = { bad: 0.5, likely: 0.25, good: 0.1 }; // of the cheap explorer's work, done again
 
 /** "The stored conversation is lost": the pause is longer than its lifetime, less one minute. */
 export const lost = (gap, life) => gap > life - 60;
@@ -23,7 +25,9 @@ export function rule({ size, gap, life, changed, boundary, p, k }, n) {
 
 /**
  * Walks one conversation in which it is replaced by a short one whenever `when` says so.
- * `record(step, saving, atBoundary)` is called for every request of this file that has a price.
+ * `record(step, saving, atBoundary, noted)` is called for every request of this file that has a price. A note that
+ * is built without a model is free (`saving`); one that the model writes costs a request that reads the whole old
+ * conversation, or stores it again if it is no longer stored (`noted`).
  */
 export function simulate(list, { keep, when, record, summary = false }) {
   let off = 0; // tokens no longer in the conversation
@@ -33,24 +37,27 @@ export function simulate(list, { keep, when, record, summary = false }) {
     if (s.p === undefined) continue;
     const u = s.req.usage;
     let saving;
+    let note = 0;
     const size = s.prev === null ? 0 : s.prev.ctx - off;
-    if (s.prev !== null && size > S0 + keep && when(s, size)) {
+    if (s.prev !== null && !s.shortened && size > S0 + keep && when(s, size)) {
       const fresh = s.written - s.again;
       const actual = s.cost.input + s.cost.read + s.cost.write;
       let after;
+      const warm = !s.changed && !lost(s.gap, s.life);
+      const whole = size * (warm ? s.p.read : s.writePrice); // one request over the old conversation
+      const find = X * ((S0 + keep) * s.p.read + OUT * s.p.output);
       if (summary) {
         // the built-in shortening: one request reads everything, writes a summary, and the summary is stored
-        after = s.cost.input + s.writePrice * (S0 + keep + fresh) + size * s.p.read + keep * s.p.output;
+        after = s.cost.input + s.writePrice * (S0 + keep + fresh) + whole + keep * s.p.output + find;
       } else {
-        const warm = !s.changed && !lost(s.gap, s.life);
-        after = s.cost.input + s.writePrice * (keep + fresh + (warm ? 0 : S0)) + s.p.read * (warm ? S0 : 0)
-          + X * ((S0 + keep) * s.p.read + OUT * s.p.output);
+        after = s.cost.input + s.writePrice * (keep + fresh + (warm ? 0 : S0)) + s.p.read * (warm ? S0 : 0) + find;
+        note = whole + NOTE * s.p.output;
       }
       saving = actual - after;
       off = Math.max(0, s.ctx - S0 - keep - fresh);
       atBoundary = s.boundary;
     } else saving = off > 0 ? carried(s, off) : 0;
-    if (!s.req.copy) record(s, saving, atBoundary);
+    if (!s.req.copy) record(s, saving, atBoundary, saving - note);
   }
 }
 
@@ -96,10 +103,12 @@ export function restarts(mains, tally) {
           const k = typical === null ? 20 : Math.max(5, typical - since);
           return rule({ size, gap: s.gap, life: s.life, changed: s.changed, boundary: s.boundary, p: s.p, k }, keep) !== "";
         },
-        record: (s, saving, atBoundary) => {
+        record: (s, saving, atBoundary, noted) => {
           since = s.boundary ? 1 : since + 1;
-          tally.add(s.req.session, s.req.model, `r1.${name}.saving`, saving);
-          tally.add(s.req.session, s.req.model, `r1.${name}.${atBoundary ? "atBoundary" : "inside"}`, saving);
+          for (const [key, value] of [[`r1.${name}`, saving], [`r1.${name}.noted`, noted]]) {
+            tally.add(s.req.session, s.req.model, `${key}.saving`, value);
+            tally.add(s.req.session, s.req.model, `${key}.${atBoundary ? "atBoundary" : "inside"}`, value);
+          }
           if (name === "sameModel") tally.add(s.req.session, s.req.model, "r1.sameModel.cost", s.total);
         },
       });
@@ -120,7 +129,7 @@ export function exploring(chains, tally) {
   for (const { project, list } of chains) {
     let run = [];
     const close = () => {
-      if (run.length >= 3 && run.reduce((n, s) => n + s.req.resultChars / 4, 0) >= 4000) {
+      if (run.length >= 3 && run.reduce((n, s) => n + s.left, 0) >= 4000) {
         for (const s of run) if (!s.req.copy && s.p !== undefined) tally.add(s.req.session, s.req.model, "r2.runCost", s.total);
       }
       run = [];
@@ -147,10 +156,35 @@ export function easyJobs(mains, projectsWithTests, tally) {
     let easy = false;
     let first = true;
     for (const s of list) {
-      if (s.req.copy) continue;
-      if (s.boundary || first) easy = projectsWithTests.has(project) && s.req.task?.easy === true;
+      const simple = s.req.task?.easy === true;
+      if (s.boundary || first) easy = projectsWithTests.has(project) && simple;
+      // a later message inside the same job can make it hard, never easy
+      else if (s.req.person) easy = easy && simple;
       first = false;
-      if (s.p !== undefined && easy) tally.add(s.req.session, s.req.model, "r3.easyCost", s.total);
+      if (!s.req.copy && s.p !== undefined && easy) tally.add(s.req.session, s.req.model, "r3.easyCost", s.total);
+    }
+  }
+}
+
+/**
+ * What staying on the conversation's first model would have changed, two ways: `reread`, the re-storing after a
+ * change read instead; `repriced`, also every request on another model at the first one's prices. Which is nearer
+ * is not known: another model would have written other amounts.
+ */
+export function noSwitch(chains, prices, tally) {
+  for (const { list } of chains) {
+    const home = list[0]?.req.model;
+    for (const s of list) {
+      if (s.req.copy || s.p === undefined) continue;
+      const away = baseName(s.req.model) !== baseName(home);
+      if (s.cause !== "Model" && !away) continue;
+      const [same] = s.cause === "Model" ? withoutModelChanges([s]) : [s];
+      if (s.cause === "Model") tally.add(s.req.session, s.req.model, "noSwitch.reread", s.total - same.total);
+      const u = same.req.usage;
+      const p = prices.at(home, context(u));
+      if (p === undefined) continue;
+      const there = u.input * p.input + u.read * p.read + u.w5 * p.write5m + u.w1 * p.write1h + u.output * p.output;
+      tally.add(s.req.session, s.req.model, "noSwitch.repriced", s.total - there);
     }
   }
 }
@@ -165,7 +199,7 @@ export function advice(chains, prices, tally) {
         const u = s.req.usage;
         const c = cheapAt(prices, context(u));
         const cheap = u.input * c.input + u.read * c.read + u.w5 * c.write5m + u.w1 * c.write1h + u.output * c.output;
-        tally.add(s.req.session, s.req.model, "advice.explorer", s.total - cheap);
+        for (const [name, redo] of Object.entries(REDO)) tally.add(s.req.session, s.req.model, `advice.explorer.${name}`, s.total * (1 - redo) - cheap);
       }
     }
     if (sub) continue;
@@ -177,7 +211,10 @@ export function advice(chains, prices, tally) {
     simulate(list, {
       keep: 5000,
       when: (s) => s.boundary,
-      record: (s, saving) => tally.add(s.req.session, s.req.model, "advice.freshPerJob", saving),
+      record: (s, saving, _, noted) => {
+        tally.add(s.req.session, s.req.model, "advice.freshPerJob", saving);
+        tally.add(s.req.session, s.req.model, "advice.freshPerJobNoted", noted);
+      },
     });
   }
 }

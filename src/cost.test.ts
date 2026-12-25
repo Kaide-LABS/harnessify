@@ -109,9 +109,10 @@ test("restart, keep-alive and typist replays, worked by hand", async () => {
   near(r.all.keep.good, 1.56 - 2 * 0.0402, "keep, good");
   near(r.all.keep.likely, 1.56 - 2 * 0.0402 - 3 * 0.0406, "keep, likely");
   near(r.all.keep.bad, 1.56 - 2 * 0.0402 - 10 * 0.0406, "keep, bad");
-  // typist, likely: 85% of 500 tokens; 65% not written by the strong model; 15% less in the conversation
-  // and the next request reads 63.75 tokens less
-  near(r.all.typist.likely, 0.85 * 20e-6 * 0.65 * 500 + 8e-6 * 63.75 - (6175 * 0.1e-6 + 500 * 0.5e-6) + 63.75 * 0.2e-6, "typist");
+  // typist, likely, 500 tokens of code: 1 - 0.35 notes - 0.15 failed = half is not written by the strong model;
+  // the conversation stays as long (1 - 0.35 - 0.5 read back - 0.15 = 0); a failed try needs one more request,
+  // which reads all 201,000 tokens
+  near(r.all.typist.likely, 20e-6 * 0.5 * 500 - 0.15 * 0.2e-6 * 201000 - (6175 * 0.1e-6 + 500 * 0.5e-6), "typist");
   assert.equal(r.all.output.code, 500);
   assert.equal(r.all.output.thinking, 500);
 });
@@ -139,7 +140,7 @@ test("the helper: its own cost worked by hand, and a row of two looking steps", 
   assert.equal(r.all.helper.rows, 1);
   assert.equal(r.all.helper.steps, 2);
   const was = (40000 * 8 + 100 * 20 + 40000 * 0.2 + 1100 * 8 + 100 * 20) / 1e6 + 2000 * 8e-6;
-  const ask = (40000 * 8 + 300 * 20 + 200 * 8) / 1e6;
+  const ask = (40000 * 8 + 300 * 20 + 300 * 8 + 200 * 8) / 1e6; // the task is written, then stored
   const saved = was * 0.75 - ask - helperCost(prices, HELPER.likely, 2, 3000, 200);
   // and the last request reads less afterwards: 0.75 x 3,200 tokens, less the 500 of task and report
   near(r.all.helper.likely, saved + 1900 * 0.2e-6, "helper");

@@ -40,7 +40,8 @@ export function steps(chain, prices) {
     if (shortened) [again, cause] = [written, "Other"];
     else if (prev !== null) {
       again = Math.min(written, Math.max(0, prev.ctx - u.read));
-      cause = changed ? "Model" : gap > 3600 ? "Pause1h" : gap > 300 ? "Pause5m" : "Other";
+      // after 5 minutes the conversation is gone only if it was stored for 5 minutes
+      cause = changed ? "Model" : gap > 3600 ? "Pause1h" : gap > 300 && life !== 3600 ? "Pause5m" : "Other";
     }
     const step = {
       req, ctx, written, kind, p, again, cause, shortened, changed, prev,
@@ -55,12 +56,27 @@ export function steps(chain, prices) {
       step.total = step.cost.input + step.cost.read + step.cost.write + step.cost.output;
     }
     if (written > 0) life = u.w1 > 0 ? 3600 : 300;
+    step.lifeAfter = life ?? 300;
     if (req.tools.has("edit")) dirty = true;
     if (req.commit) dirty = false;
     out.push(step);
     prev = step;
   }
+  out.forEach((s, i) => measure(s, out[i + 1]));
   return out;
+}
+
+/**
+ * What a request's tool results brought into the conversation. The estimate from the results themselves and the
+ * growth that the next request shows can differ; `brought` (what a helper would have to read) takes the larger and
+ * `left` (what would be gone from this conversation) the smaller.
+ */
+function measure(s, next) {
+  s.next = next;
+  const own = s.req.resultTokens;
+  const grew = next === undefined || next.shortened ? null : Math.max(0, next.ctx - s.ctx - s.req.usage.output);
+  s.left = grew === null ? own : Math.min(own, grew);
+  s.brought = grew === null || next.req.person ? own : Math.max(own, grew);
 }
 
 const ORIGINS = ["start", "person", "look", "run", "edit", "talk", "other"];
@@ -129,9 +145,11 @@ export function shares(list, tally) {
 
 /**
  * What a smaller conversation saves on one later request: `off` tokens that are no longer in it are not read,
- * or not stored again. A negative `off` (the conversation became longer) costs.
+ * or not stored again. A negative `off` (the conversation became longer) costs: read, or stored again where most
+ * of this request was stored again.
  */
 export function carried(step, off) {
+  if (off < 0) return off * (step.again > step.req.usage.read ? step.writePrice : step.p.read);
   const read = Math.min(off, step.req.usage.read);
   const stored = Math.min(Math.max(0, off - read), step.again);
   return read * step.p.read + stored * step.writePrice;

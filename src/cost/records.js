@@ -2,6 +2,7 @@
 import { createReadStream, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { resultTokens } from "./blocks.js";
 
 const EDIT = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const LOOK = new Set(["Read", "Grep", "Glob", "LS", "NotebookRead", "WebFetch", "WebSearch", "ToolSearch"]);
@@ -62,7 +63,7 @@ const object = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const count = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 const hash = (s) => createHash("sha1").update(s).digest("base64");
 
-/** Length of all strings inside a value. */
+/** Length of all strings inside the input of a call, which the model wrote itself. */
 function textLength(v) {
   if (typeof v === "string") return v.length;
   if (Array.isArray(v)) return v.reduce((n, x) => n + textLength(x), 0);
@@ -123,8 +124,8 @@ function addBlock(req, block, ids) {
 export const kindOf = (tools) => ["edit", "other", "run", "look"].find((k) => tools.has(k)) ?? "talk";
 
 function taskOf(text) {
-  const named = new Set(text.match(NAMED) ?? []).size;
-  return { easy: text.length <= 1200 && named <= 3 && !RISKY.test(text) };
+  // the length comes first: on a long unbroken string the search for names takes minutes
+  return { easy: text.length <= 1200 && !RISKY.test(text) && new Set(text.match(NAMED) ?? []).size <= 3 };
 }
 
 /** The text a person typed, or undefined if the record is something else. */
@@ -189,7 +190,7 @@ export async function readFile(root, rel) {
         lookCalls: [],
         codeChars: 0,
         noteChars: 0,
-        resultChars: 0,
+        resultTokens: 0,
         test: false,
         commit: false,
       };
@@ -209,7 +210,7 @@ export async function readFile(root, rel) {
         if (b?.type !== "tool_result" || answered.has(b.tool_use_id)) continue;
         answered.add(b.tool_use_id);
         const req = toolIds.get(b.tool_use_id);
-        if (req !== undefined) req.resultChars += textLength(b.content);
+        if (req !== undefined) req.resultTokens += resultTokens(b.content);
       }
     }
     if (rec.isCompactSummary === true) chainOf(rec).compacted = true;
@@ -222,6 +223,7 @@ export async function readFile(root, rel) {
 
   await eachLine(join(root, rel), (line, ended) => {
     lineNo++;
+    if (lineNo === 1 && line.charCodeAt(0) === 0xfeff) line = line.slice(1); // a byte-order mark
     if (line.trim() === "") return;
     file.lines++;
     let rec;

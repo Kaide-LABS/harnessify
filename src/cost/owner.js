@@ -3,6 +3,7 @@
 // that order for the combined figure, each to what the one before left, so nothing is counted twice.
 import { carried, cheapAt } from "./walk.js";
 import { baseName } from "./prices.js";
+import { lost } from "./replays.js";
 
 export const CASES = ["bad", "likely", "good"];
 
@@ -21,8 +22,13 @@ export const TYPIST = {
 export const KEEP = { bad: { saves: 3, pays: 10 }, likely: { saves: 3, pays: 3 }, good: { saves: Infinity, pays: Infinity } };
 const EVERY = 3300; // seconds: a read each 55 minutes
 
-/** Cost of the helper: its own start, `steps` requests that bring in `results`, and the report. */
-export function helperCost(prices, c, rows, results, written) {
+const HELPER_LIFE = 300; // a sub-agent's conversation is stored for 5 minutes
+
+/**
+ * Cost of the helper: its own start, `steps` requests that bring in `results`, the report, and storing its own
+ * conversation again after each of `waits` breaks, at its final size.
+ */
+export function helperCost(prices, c, rows, results, written, waits = 0) {
   const steps = Math.ceil(rows * c.more) + 1;
   const start = c.start + c.ask;
   const grow = (results + written) * c.more / steps;
@@ -32,7 +38,7 @@ export function helperCost(prices, c, rows, results, written) {
     const p = cheapAt(prices, size);
     const added = k === 0 ? start : grow;
     cost += added * p.write5m + (size - added) * p.read + (written * c.more / steps) * p.output;
-    if (k === steps - 1) cost += c.report * p.output;
+    if (k === steps - 1) cost += c.report * p.output + waits * size * (p.write5m - p.read);
   }
   return cost;
 }
@@ -54,6 +60,24 @@ export function rowsOf(prices, list) {
   return rows;
 }
 
+/**
+ * The breaks that the helper does not take away. While it works, the main conversation makes no request: if that
+ * lasts longer than it is stored, it is stored again when the report comes. The helper waits through the same
+ * breaks as the row, and pays for them too.
+ */
+function waiting(c, row, off) {
+  const [first] = row;
+  const last = row.at(-1);
+  const next = last.next !== undefined && !last.next.req.person ? last.next : undefined;
+  const end = next ?? last;
+  const idle = first.req.time === null || end.req.time === null ? 0 : (end.req.time - first.req.time) / 1000;
+  const paidThere = next !== undefined && (isPause(next) || next.cause === "Model" || next.shortened);
+  const main = lost(idle, first.lifeAfter) && !paidThere
+    ? (first.writePrice - first.p.read) * Math.max(0, first.ctx - off + c.ask + c.report) : 0;
+  const gaps = [...row.slice(1), ...(next === undefined ? [] : [next])];
+  return { main, helper: gaps.filter((x) => lost(x.gap, HELPER_LIFE)).length };
+}
+
 /** (b) Returns, per request, the tokens already gone and the share of the request that is still there. */
 function helper(prices, list, name, tally) {
   const c = HELPER[name];
@@ -69,12 +93,16 @@ function helper(prices, list, name, tally) {
     if (s.p !== undefined && !s.req.copy && off !== 0) tally.add(s.req.session, s.req.model, `helper.${name}`, carried(s, off));
     if (i !== rowEnd) return;
     const [first] = row;
-    const results = row.reduce((n, x) => n + x.req.resultChars / 4, 0);
+    const brought = row.reduce((n, x) => n + x.brought, 0);
+    const gone = row.reduce((n, x) => n + x.left, 0);
     const written = row.reduce((n, x) => n + x.req.usage.output, 0);
-    // what the row cost (after earlier rows), and storing its last result
-    const was = row.reduce((n, x) => n + x.total - carried(x, left.get(x).off), 0) + s.writePrice * s.req.resultChars / 4;
-    const ask = first.total - carried(first, off) - first.cost.output + c.ask * first.p.output + c.report * first.writePrice;
-    const saving = was * (1 - c.redo) - ask - helperCost(prices, c, row.length, results, written);
+    // what the row cost (after earlier rows), and storing its last result, if a later request stored it
+    const stored = s.next !== undefined && !s.next.shortened ? s.writePrice * s.left : 0;
+    const was = row.reduce((n, x) => n + x.total - carried(x, left.get(x).off), 0) + stored;
+    const ask = first.total - carried(first, off) - first.cost.output
+      + c.ask * (first.p.output + first.writePrice) + c.report * first.writePrice;
+    const wait = waiting(c, row, off);
+    const saving = was * (1 - c.redo) - ask - wait.main - helperCost(prices, c, row.length, brought, written, wait.helper);
     if (!first.req.copy) {
       tally.add(first.req.session, first.req.model, `helper.${name}`, saving);
       if (name === "likely") {
@@ -82,7 +110,7 @@ function helper(prices, list, name, tally) {
         tally.add(first.req.session, first.req.model, "helper.steps", row.length);
       }
     }
-    off += (1 - c.redo) * (results + written) - c.ask - c.report;
+    off += (1 - c.redo) * (gone + written) - c.ask - c.report;
   });
   return left;
 }
@@ -96,8 +124,11 @@ export function outputSplit(req) {
   return { code, notes, thinking: out - code - notes };
 }
 
-/** (c) Returns, per request, the tokens gone from the conversation. */
-function typist(prices, list, name, tally) {
+/**
+ * (c) Returns, per request, the tokens gone from the conversation. `helped` is the helper replay's result: for the
+ * combined figure, what a smaller conversation saves is counted on what the helper left, so it is not counted twice.
+ */
+function typist(prices, list, name, tally, helped) {
   const c = TYPIST[name];
   const left = new Map();
   let off = 0;
@@ -106,15 +137,24 @@ function typist(prices, list, name, tally) {
     left.set(s, off);
     if (!strong(prices, s)) continue;
     const { code } = outputSplit(s.req);
-    let saving = off !== 0 ? carried(s, off) : 0;
+    const smaller = off !== 0 ? carried(s, off) : 0;
+    let saving = 0;
     if (code > 0) {
-      const gone = (1 - c.fails) * (1 - c.notes - c.readBack) * code; // below zero: the conversation gets longer
+      // Every try costs notes and is read back; a failed one is then typed by the strong model as before.
+      const gone = (1 - c.notes - c.readBack - c.fails) * code; // below zero: the conversation gets longer
+      const stored = s.writePrice * gone; // only a later request stores it
+      const again = c.fails * s.p.read * Math.max(0, s.ctx - off); // one more request to see the failure
       const prompt = c.context + c.notes * code;
       const cheap = cheapAt(prices, prompt);
-      saving += (1 - c.fails) * s.p.output * (1 - c.notes) * code + s.writePrice * gone - (prompt * cheap.input + code * cheap.output);
+      saving = s.p.output * (1 - c.notes - c.fails) * code + (s.next !== undefined && !s.next.shortened ? stored : Math.min(0, stored))
+        - again - (prompt * cheap.input + code * cheap.output);
       off += gone;
     }
-    if (!s.req.copy) tally.add(s.req.session, s.req.model, `typist.${name}`, saving);
+    if (s.req.copy) continue;
+    tally.add(s.req.session, s.req.model, `typist.${name}`, smaller + saving);
+    const h = helped.get(s);
+    const after = h === undefined ? smaller : h.share * (carried(s, h.off + left.get(s)) - carried(s, h.off));
+    tally.add(s.req.session, s.req.model, `typistAfter.${name}`, after + saving);
   }
   return left;
 }
@@ -137,6 +177,9 @@ function keepAlive(list, name, left, key, tally) {
       const reads = ping(s, s.prev.ctx - off);
       const restore = (s.writePrice - s.p.read) * again;
       entries.push([s, good ? Math.max(0, restore - n * reads) : n <= saves ? restore - n * reads : -Math.min(n, pays) * reads]);
+    } else if (!good && s.prev !== null && s.gap >= EVERY) {
+      // the reads are also paid in a break after which nothing would have been stored again
+      entries.push([s, -Math.min(Math.floor(s.gap / EVERY), pays) * ping(s, s.prev.ctx - off)]);
     }
     // storing for one hour instead of five minutes costs more, on everything stored
     entries.push([s, -s.req.usage.w5 * (s.p.write1h - s.p.write5m)]);
@@ -167,7 +210,7 @@ export function ownerReplays(chains, prices, tally) {
     }
     for (const name of CASES) {
       const byHelper = sub ? new Map() : helper(prices, list, name, tally);
-      const byTypist = typist(prices, list, name, tally);
+      const byTypist = typist(prices, list, name, tally, byHelper);
       if (sub) continue; // a sub-agent is finished when it ends: nothing to keep stored
       keepAlive(list, name, () => ({ off: 0, share: 1 }), "keep", tally);
       keepAlive(list, name, (s) => ({ off: byHelper.get(s).off + byTypist.get(s), share: byHelper.get(s).share }), "keepAfter", tally);

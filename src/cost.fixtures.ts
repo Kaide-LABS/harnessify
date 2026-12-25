@@ -30,6 +30,30 @@ export function write(root: string, rel: string, records: unknown[], end = "\n")
   writeFileSync(join(root, rel), records.map((r) => (typeof r === "string" ? r : JSON.stringify(r)) + end).join(""));
 }
 
+/** Only the header of each picture, then a long run of nothing: the length must not matter. */
+export function picture(form: "png" | "gif" | "jpeg" | "webp", width: number, height: number, padding = 300_000) {
+  const head = Buffer.alloc(40);
+  if (form === "png") {
+    head.write("\x89PNG\r\n\x1a\n", 0, "latin1");
+    head.writeUInt32BE(width, 16);
+    head.writeUInt32BE(height, 20);
+  } else if (form === "gif") {
+    head.write("GIF89a");
+    head.writeUInt16LE(width, 6);
+    head.writeUInt16LE(height, 8);
+  } else if (form === "webp") {
+    head.write("RIFF");
+    head.write("WEBPVP8X", 8);
+    head.writeUIntLE(Math.max(0, width - 1), 24, 3);
+    head.writeUIntLE(Math.max(0, height - 1), 27, 3);
+  } else {
+    head.set([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8]);
+    head.writeUInt16BE(height, 13);
+    head.writeUInt16BE(width, 15);
+  }
+  return Buffer.concat([head, Buffer.alloc(padding)]).toString("base64");
+}
+
 /** Many made-up sessions with every kind of thing in them. The same seed gives the same records. */
 export function madeUp(root: string, seed: number, marker = "") {
   let state = seed;
@@ -40,6 +64,25 @@ export function madeUp(root: string, seed: number, marker = "") {
   const word = () => `${marker}w${below(30)}`;
   let ids = 0;
 
+  const pages = (n: number) => Buffer.from(`%PDF ${"/Type /Page ".repeat(n)} /Type /Pages`).toString("base64");
+  const blob = (): unknown => {
+    const source = (media: string, data: string) => ({ type: "base64", media_type: media, data });
+    const size = () => [pick([1, 27, 200, 1092, 3000, 9000, 0]), pick([1, 28, 500, 1092, 2576, 7000])] as const;
+    const shot = () => picture(pick(["png", "gif", "jpeg", "webp"] as const), ...size(), below(3000));
+    return pick<unknown>([
+      { type: "image", source: source("image/png", shot()) },
+      { type: "image", source: source("image/png", "Q".repeat(below(5000))) },
+      { type: "image", source: { type: "url", url: word() } },
+      { type: "image", mimeType: "image/jpeg", data: shot() },
+      { type: "document", source: source("application/pdf", pages(below(4))) },
+      { type: "document", source: { type: "text", data: word().repeat(below(900)) } },
+      { type: "document", source: { type: "content", content: [{ type: "text", text: word() }] } },
+      { type: "resource", resource: { mimeType: pick(["application/pdf", "Image/GIF", "application/zip"]), blob: pick([pages(2), shot()]) } },
+      { type: "audio", mimeType: "audio/wav", data: shot() },
+      { type: "base64", media_type: "image/webp", data: shot() },
+      [word(), { n: 3, deep: [word().repeat(40)] }, null],
+    ]);
+  };
   const toolFor = (kind: string, id: string) => {
     if (kind === "look") return pick([call(id, "Read", { file_path: `/${word()}/${word()}.ts`, limit: 10 }), call(id, "Grep", { pattern: word() }), call(id, "Bash", { command: `ls ${word()} | grep ${word()}` }), call(id, "Read", { file_path: "/same.ts" })]);
     if (kind === "run") return pick([call(id, "Bash", { command: `npm test -- ${word()}` }), call(id, "Bash", { command: `echo ${word()} > ${word()}` }), call(id, "PowerShell", { command: "git commit -m done" })]);
@@ -52,6 +95,7 @@ export function madeUp(root: string, seed: number, marker = "") {
     let time = start;
     let size = 0;
     let model = pick(models);
+    const bom = rnd() < 0.2 ? "\uFEFF" : "";
     const extra = sub ? { isSidechain: true, agentId: session, sessionId: session.split(":")[0] } : { sessionId: session };
     out.push(said(time, `please look at ${word()} ${rnd() < 0.3 ? "and the password" : ""}`, extra));
     for (let i = 0; i < length; i++) {
@@ -73,9 +117,15 @@ export function madeUp(root: string, seed: number, marker = "") {
       if (tool) blocks.push(tool);
       // one line for each block, all with the same message id; the first lines hold an early count
       blocks.forEach((b, n) => out.push(answer(id, time, n === blocks.length - 1 ? usage : { ...usage, out: 1 }, [b], model, extra)));
-      if (tool) out.push(result(time, `tool_${id}`, `${word()}\n`.repeat(below(1500)), extra));
+      if (tool) {
+        const back = result(time, `tool_${id}`, `${word()}\n`.repeat(below(1500)), extra);
+        if (rnd() < 0.3) (back.message.content[0] as { content: unknown }).content = [blob(), blob()];
+        out.push(back);
+        if (rnd() < 0.05) out.push(back); // the same result a second time
+      }
       if (rnd() < 0.2) out.push(said(time + 1, pick([`now ${word()}`, `fix ${word()}.ts, ${word()}.ts, a.md and b.md`, "x".repeat(1300)]), extra));
     }
+    if (bom !== "") out[0] = bom + JSON.stringify(out[0]);
     return out;
   };
 

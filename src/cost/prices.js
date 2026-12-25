@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 
 export function loadPrices(file = new URL("./prices.json", import.meta.url)) {
-  const data = JSON.parse(readFileSync(file, "utf8"));
+  const data = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); // Windows may write a byte-order mark
   const price = (model) => (Object.hasOwn(data.models, baseName(model)) ? data.models[baseName(model)] : undefined);
   const cheap = data.models[data.cheapModel];
   return {

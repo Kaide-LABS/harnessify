@@ -28,7 +28,7 @@ On macOS or Linux use `/` instead of `\`. On Node 22.18 or newer, `node src/cli.
 | `--records DIR` | a folder of records; without it, the records of the project you are in |
 | `--since 2026-12-01` | only requests from that day on |
 | `--replay restart\|easy\|explore` | print only that one of the replays R1 to R3 |
-| `--prices FILE` | your own price file, in the shape of `src/cost/prices.json` |
+| `--prices FILE` | your own price file, in the shape of `src/cost/prices.json` (with or without a byte-order mark) |
 | `--watch` | once a minute, say whether the running conversation should be replaced (rules R1 to R4) |
 | `--json` | every figure, per model, per session and per pause |
 
@@ -42,10 +42,16 @@ Exit code 0: done. 1: no readable record, or more than 1 line in 100 could not b
 
 ## What is guessed
 
-All savings are paper sums with assumptions, printed beside them. In particular:
+All savings are paper sums with assumptions, printed beside them. Where a figure depends on something that records cannot show, two or three figures are printed; the targets are judged by the lower one. In particular:
 
 - Records do not say how long the thinking was: what is left of the written tokens after code and notes (4 characters to a token) is counted as thinking and unseen.
-- "Job", "nothing left uncommitted" and "easy" are read from your messages, file changes, `git commit` and test commands. The check command of a job is not run.
+- "Job", "nothing left uncommitted" and "easy" are read from your messages, file changes, `git commit` and test commands. The check command of a job is not run. "Easy" judges your words only, not what was then changed.
+- R2 and R3 are what those steps and jobs cost, not what would be saved.
+- A restart with a short note: printed both with a note the model writes (it reads the old conversation once more) and with a note that costs nothing.
+- Staying on one model: a range. Another model would have written other amounts.
+- A helper does not remove a break: the main conversation is still stored again after waiting.
+- Pictures are counted by their size in pixels (the provider's rule for Claude 4.7 and later), 1,600 tokens if it cannot be read. A PDF is 1,500 tokens for each page that can be seen in the file, at least one: the least it can be, so the real figure may be two to three times that.
+- If more than 5% of all tokens are on models without a price, no shares are printed and no target is judged.
 - The bad, likely and good cases of the helper, the code typing and the pauses are chosen numbers, not measurements. Equal quality is assumed everywhere.
 - Claude Code's record format is not documented. It is read as described in [COST_RULES.md](COST_RULES.md); unknown fields are ignored.
 
