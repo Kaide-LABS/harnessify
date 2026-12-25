@@ -221,7 +221,9 @@ test("a lock is waited for, broken when it is old, and never held after", () => 
   assert.equal(s.alone("a", 0, () => s.alone("a", 50, () => 1)), null);
   assert.equal(s.alone("a", 0, () => 2), 2);
   mkdirSync(join(s.home, "a.lock"));
-  utimesSync(join(s.home, "a.lock"), new Date(0), new Date(0));
+  assert.equal(s.alone("a", 100, () => 3), null, "a young one is respected");
+  const old = new Date(Date.now() - 11_000);
+  utimesSync(join(s.home, "a.lock"), old, old);
   assert.equal(s.alone("a", 200, () => 3), 3);
   assert.equal(s.alone("a", 0, () => (rmSync(join(s.home, "a.lock"), { recursive: true }), 4)), 4, "taken away in the middle");
   assert.throws(() => s.alone("a", 0, () => { throw new Error("x"); }));

@@ -1,0 +1,40 @@
+NOT SEEN  types.ts: control, nothing changed (record)
+NOT SEEN  types.ts: control, nothing changed (count)
+NOT SEEN  types.ts: control, nothing changed (store)
+NOT SEEN  types.ts: control, nothing changed (switch)
+NOT SEEN  types.ts: control, nothing changed (filter)
+NOT SEEN  types.ts: control, nothing changed (git)
+noticed   transcript.ts: a planned prompt counts as typed <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: prompts to sub-agents count as typed <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: a queued message of a program counts as typed <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: quoted lines are kept <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: a false end mark lets pasted text out <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: reading goes on at the wrong place <- record.test.ts: a line that lies across two reads of the file, and the place where rea
+noticed   transcript.ts: an error of the service is an answer <- count.test.ts: what is not a turn of the person's: automation, an error of the servic
+noticed   claude.ts: the words of programs are kept <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   claude.ts: live also records what was before the yes <- record.test.ts: live: a session that is taken up again brings only what is new
+noticed   seal.ts: a source may name anybody as the writer <- record.test.ts: the gate believes a source nothing
+noticed   seal.ts: a text that is mostly secret is kept <- record.test.ts: the gate believes a source nothing
+noticed   filter.ts: hidden characters hide a key <- filter.test.ts: hidden characters do not hide a key
+noticed   filter.ts: card numbers under the wrong label <- filter.test.ts: a card is called a card, and another long number is not
+noticed   filter.ts: the last look of the filter is gone <- filter.test.ts: the last look: what only shows after the first round is not let throug
+noticed   seal.ts: names of tools are not filtered <- record.test.ts: neither contents of files nor results of tools nor commands are kept; 
+noticed   store.ts: newer versions are read as if known <- store.test.ts: lines of other versions are kept, named, and not read
+noticed   store.ts: half a line spoils the next record <- store.test.ts: half a line, left by a kill or a full disk, spoils only itself
+noticed   store.ts: others can read the record <- store.test.ts: only the owner can read it
+noticed   core.ts: forgotten events come back <- store.test.ts: forget one event: gone from every file, and it does not come back
+noticed   hook.ts: no rest after a failure <- store.test.ts: the record can not be written: silence, one note, and rest for the ses
+noticed   hook.ts: a hook without a deadline <- switch.test.ts: a hook whose input never ends is over after its deadline
+noticed   plugin.ts: off removes other people's files <- switch.test.ts: a folder of that name that is not ours: `on` refuses, `off` and `forge
+noticed   plugin.ts: hooks are waited for <- switch.test.ts: on, off, on: nothing of Claude Code's own is changed, and nothing of o
+noticed   gitrun.ts: git gets the variables of the project <- git.test.ts: a hostile project: none of its programs runs, for the command and for 
+noticed   hook.ts: git without a limit in a hook <- git.test.ts: a git that hangs costs its time once, then the session is left alone
+noticed   cli.ts: a program of a package is taken for git <- git.test.ts: a hostile project: none of its programs runs, for the command and for 
+noticed   sources/git.ts: judged while the assistant is at work <- git.test.ts: while the assistant is at work nothing is judged; the person's change 
+noticed   sources/git.ts: a change of branch is a correction <- git.test.ts: another branch is not a correction; later than half an hour is not sur
+noticed   count.ts: a queued message begins a turn <- count.test.ts: a message sent into a turn whose beginning we did not see does not mak
+noticed   sources/git.ts: the assistant's own changes are the person's <- git.test.ts: what the assistant changes itself is no correction by the person
+noticed   count.ts: unclear turns count as none in the A/A check <- count.test.ts: A/A: sessions that differ in nothing show no difference, more often th
+noticed   judge.ts: a loosely similar prompt is a complaint <- count.test.ts: the rules for a prompt: yes, no, and unclear
+noticed   count.ts: what is unsure is counted <- git.test.ts: undone with git, undone by hand, mostly rewritten, and kept
+noticed   store.ts: a lock left behind holds for hours <- store.test.ts: a lock is waited for, broken when it is old, and never held after

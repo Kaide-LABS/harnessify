@@ -201,7 +201,7 @@ function status(): void {
     if (unknown > 0) say(`  ${one(unknown, "line")} of another version, kept but not read`);
     if (damaged > 0) say(`  ${one(damaged, "damaged line")}, not read`);
     if (size > LARGEST) say("  THE RECORD IS FULL (50 MB): nothing more is added until you forget something");
-    if (on.includes("hooks") && !records.some((r) => r.source.adapter === "hooks")) say("  no session has been recorded live yet; if you have worked here since, it does not work (tried with Claude Code 2.1.328 and 2.1.358; 2.1.250 did not load it)");
+    if (on.includes("hooks") && !records.some((r) => r.source.adapter === "hooks")) say("  no session has been recorded live yet; if you have worked here since, it does not work (tried with Claude Code 2.1.328 and 2.1.358; 2.1.250 is too old)");
   }
   const events = wanted(c);
   if (events.length > 0 && !plugged(c.claude)) say(`The connection to Claude Code is missing from ${pluginFolder(c.claude)}. Switch a source on again to repair it.`);
