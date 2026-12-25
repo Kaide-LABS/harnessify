@@ -1,9 +1,10 @@
 // The findings of the short check before the merge. See docs/writing-limit/FIXES_REVIEW_1_4_C.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 import { ROOT, commit, desk, git, later, put, tmp } from "./testkit.ts";
+import { MAX_TEXT_BYTES } from "./classify.ts";
 import type { Desk, Files } from "./testkit.ts";
 
 const posix = process.platform !== "win32";
@@ -129,6 +130,87 @@ test("C1: own code is not free after a merge: what both sides had added, what tw
     put(d.dir, { ...change, "a.test.ts": "2;\n", "again.ts": both });
     assert.deepEqual(own(d), [400 + 4 * Object.keys(change).length, []]);
   }
+});
+
+/** Functions with the short lines that real code repeats. */
+const real = (n: number, tag: string): string => Array.from({ length: n }, (_, i) => `function ${tag}${i}(x) {\n  if (!x) {\n    return null;\n  }\n  return ${tag}v(${i});\n}\n`).join("");
+/** A task whose branch and main had both added `both` to a.ts, which now takes in main by a merge or a rebase. */
+function squashed(update: string, both: string, mine: string, theirs: string): Desk {
+  const d = desk({ "a.ts": code(20, "a") });
+  git(d.dir, "checkout", "-qb", "feat");
+  commit(d.dir, { "a.ts": code(10, "a") + mine + code(10, "a", 10) + both, "x.ts": "1;\n" });
+  git(d.dir, "checkout", "-q", "main");
+  commit(d.dir, { "a.ts": theirs + code(20, "a") + both, "y.ts": "1;\n" });
+  git(d.dir, "checkout", "-q", "feat");
+  d.json("start", "--task", "t", ...PLAN);
+  git(d.dir, update, "-q", ...(update === "merge" ? ["--no-edit"] : []), "main");
+  return d;
+}
+const add = (d: Desk, file: string, text: string): void => put(d.dir, { [file]: readFileSync(join(d.dir, file), "utf8") + text });
+
+for (const update of ["merge", "rebase"]) {
+  test(`D1: own code is not free in a file to which both sides had added the same before a ${update}`, () => {
+    const units = (text: string): number => { const d = desk(); d.json("start", "--task", "t", ...PLAN); put(d.dir, { "own.ts": text }); return own(d)[0]; };
+    const more = real(40, "own");
+    const all = units(more);
+    for (const first of [5, 20, 60]) {
+      const d = squashed(update, real(first, "p"), "", "");
+      add(d, "a.ts", more);
+      assert.equal(own(d)[0], all, `${first} functions`);
+      commit(d.dir);
+      assert.equal(own(d)[0], all, `${first} functions, committed`);
+    }
+    const again = squashed(update, code(50, "both"), "", "");
+    add(again, "a.ts", code(50, "both"));
+    assert.equal(own(again)[0], 400);
+    // What main added besides is still not the task's, nor is what the branch had, also with short lines in all of them.
+    const d = squashed(update, real(20, "p"), real(5, "mine"), real(10, "th"));
+    assert.deepEqual(own(d), [0, []]);
+    add(d, "a.ts", more);
+    assert.equal(own(d)[0], all);
+  });
+}
+
+test("D1: the same where the merge clashes and the branch's copy is indented; nothing stays in the folder for temporary files", async () => {
+  const [a, p, mine, theirs, more] = [code(20, "a"), real(20, "p"), code(10, "mine"), code(10, "th"), real(40, "own")];
+  const d = desk({ "a.ts": a });
+  git(d.dir, "checkout", "-qb", "feat");
+  const indented = p.replace(/^(?=.)/gm, "  ");
+  commit(d.dir, { "a.ts": a + indented + mine });
+  git(d.dir, "checkout", "-q", "main");
+  commit(d.dir, { "a.ts": a + p + theirs });
+  git(d.dir, "checkout", "-q", "feat");
+  d.json("start", "--task", "t", ...PLAN);
+  assert.throws(() => git(d.dir, "merge", "-q", "--no-edit", "main"));
+  commit(d.dir, { "a.ts": a + indented + mine + theirs });
+  const temporary = tmp();
+  const checked = { ...d, env: { ...d.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary } };
+  const counted = async (): Promise<number> => JSON.parse((await later(checked, ["check"])).stdout).counted;
+  assert.equal(await counted(), 0);
+  add(d, "a.ts", more);
+  const alone = desk();
+  alone.json("start", "--task", "t", ...PLAN);
+  put(alone.dir, { "own.ts": more });
+  assert.equal(await counted(), own(alone)[0]);
+  assert.deepEqual(readdirSync(temporary), []);
+});
+
+test("a line that a merge brought in is taken once: the short lines of own code in the same file are charged", () => {
+  for (const indent of ["", "  "]) {
+    const d = joined("merge", { "a.ts": real(12, "old") }, { "a.ts": real(4, "ext") + real(12, "old") });
+    // With another indentation it is still what the merge brought.
+    put(d.dir, { "a.ts": real(4, "ext").replace(/^(?=.)/gm, indent) + real(12, "old") });
+    assert.equal(own(d)[0], 0);
+    add(d, "a.ts", real(20, "own"));
+    assert.equal(own(d)[0], 460);
+  }
+});
+
+test("after a merge, a binary or very large file that both sides had added the same is no change", () => {
+  const same = { "b.ts": Buffer.from([0, 1, 2, 255, 254, 0, 200]), "large.ts": "f(1);\n".repeat(MAX_TEXT_BYTES / 6 + 1) };
+  const d = joined("merge", { "a.ts": "1;\n" }, { ...same, "y.ts": "1;\n" }, { ...same, "x.ts": "1;\n" });
+  const v = d.json("check");
+  assert.deepEqual([v.counted, v.notes, v.findings], [0, ["merged"], []]);
 });
 
 test("C1: a large folder of other people's code that a merge brought in is still not read", () => {

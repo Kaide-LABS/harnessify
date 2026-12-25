@@ -3,7 +3,8 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 import { MAX_TEXT_BYTES, isBinary, textBehindZeros, vendoredIn } from "./classify.ts";
 
@@ -466,7 +467,7 @@ function fetched(root: string, heads: readonly string[], known: string): string[
 }
 
 /** The old side of a file that merged commits changed too, `was` before them and `theirs` with them: what they added was there already, and what they took away the task did not. With `merged`, what the file no longer shows was taken out by the task: it is on the old side too, as after a rebase, so that its new place is found. */
-function credited(old: Side | null, was: Side | null, theirs: Side | null, now: Side | null, merged: boolean): Side | null {
+function credited(root: string, old: Side | null, was: Side | null, theirs: Side | null, now: Side | null, merged: boolean): Side | null {
   if (theirs !== null && theirs.text === now?.text) return theirs;
   if ([old, was, theirs, now].some((s) => s?.text === null)) return old;
   const lines = (s: Side | null): string[] => s?.text?.split("\n") ?? [];
@@ -477,6 +478,12 @@ function credited(old: Side | null, was: Side | null, theirs: Side | null, now: 
     return n;
   };
   const brought = tally(theirs, was);
+  // What both sides had added stands in the merge once, and the old side has it.
+  const both = old === null ? [] : [...tally(old, was)];
+  if (both.some(([k, n]) => k !== "" && n > 0 && (brought.get(k) ?? 0) > 0)) {
+    const more = tally(united(root, [old, was, theirs].map((s) => lines(s).map(key))), old);
+    for (const [k, n] of brought) if (n > 0) brought.set(k, Math.min(n, Math.max(0, more.get(k) ?? 0)));
+  }
   const wanted = tally(now, old);
   const lacking = tally(theirs, now);
   const take = (l: string, by: 1 | -1): boolean => {
@@ -490,6 +497,19 @@ function credited(old: Side | null, was: Side | null, theirs: Side | null, now: 
   };
   const text = [...lines(old).filter((l) => !take(l, -1)), ...lines(theirs).filter((l) => take(l, 1))].join("\n");
   return text.trim() === "" && (old === null || now === null) ? null : { text, bytes: text.length };
+}
+
+/** Three versions of a file, the middle one the one that both others come from, merged as git does it; where they clash both sides stay. Git runs no driver of the project for this. */
+function united(root: string, versions: readonly (readonly string[])[]): Side {
+  const dir = mkdtempSync(join(tmpdir(), "hfy-limit-"));
+  try {
+    const files = versions.map((_, i) => join(dir, String(i)));
+    versions.forEach((v, i) => writeFileSync(files[i] as string, `${v.join("\n")}\n`));
+    const text = git(root, ["merge-file", "--union", "-p", ...files], "", [], MAX_TOTAL).toString("utf8");
+    return { text, bytes: text.length };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** What changed since the task began. `own` is the same without what commits fetched from a server brought in; null when there are none. */
@@ -546,7 +566,7 @@ export function changesSince(place: Place, base: Baseline, store: Store, own: st
       const lost = [...theirs.values()].filter((t) => !paths.has(t.path) && (to === null || t.old !== null) && here.get(t.path)?.text !== null);
       changes = [...changes, ...lost.map(({ path }): Change => ({ path, old: here.get(path) ?? null, now: here.get(path) ?? null, elsewhere: true }))].map((c) => {
         const t = theirs.get(c.path);
-        const old = t === undefined ? null : credited(c.old, t.old, t.now, c.now, to === null);
+        const old = t === undefined ? null : credited(root, c.old, t.old, t.now, c.now, to === null);
         return t === undefined ? c : { ...c, old: old === null ? null : { ...old, versions: [...(c.old?.versions ?? [c.old]), t.now] } };
       }).filter(differs);
     };

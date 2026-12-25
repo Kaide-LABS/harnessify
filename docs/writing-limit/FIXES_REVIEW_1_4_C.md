@@ -17,6 +17,8 @@ All 232 tests pass, 10 of them new, and so does the type check. The online jobs 
 
 Not in ordinary work: without a merge nothing changed. After a merge, lines are free only if the task takes them out of a merged file. Before, that needed the whole file to be deleted. The same code written a second time is charged, and so is code that both sides had added.
 
+> **Correction, 25 December 2026.** Two sentences above were not true for this version: that lines are free "only if the task takes them out of a merged file", and that code "that both sides had added" is charged. In a file to which both sides had added the same code before, for example after a squashed pull request, part of the task's new code was free too (D1 in the last check). The tests had tried only a second copy in another file. It is repaired since: [FIXES_REVIEW_1_4_D.md](FIXES_REVIEW_1_4_D.md).
+
 ## Evidence
 
 | Check | Result |
