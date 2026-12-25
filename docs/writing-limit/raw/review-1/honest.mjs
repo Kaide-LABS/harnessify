@@ -1,0 +1,7 @@
+// Formatting, revert, dependency and move commits of public projects: node --no-warnings honest.mjs SRC_LIMIT_DIR FOLDER_OF_CLONES
+import { execFileSync } from "node:child_process"; import { join } from "node:path";
+const [src, pub] = process.argv.slice(2); const { measure } = await import(src + "/measure.ts"); const { readChanges } = await import(src + "/tree.ts");
+const kinds = { format: /\b(prettier|black|rubocop|gofmt|clang-format|ruff|reformat|formatting|whitespace|indent)/i, revert: /^revert/i, bump: /\b(bump|update dep|upgrade)/i, move: /\b(move|rename|reorgani[sz]e|extract)\b/i };
+for (const d of ["gson", "sinatra", "jq", "axios", "click"]) { const g = (...a) => execFileSync("git", ["-C", join(pub, d), ...a], { encoding: "utf8", maxBuffer: 1e9 }); const seen = {};
+  for (const l of g("log", "--no-merges", "--format=%H %p|%s").trim().split("\n")) { const [a, s] = [l.slice(0, l.indexOf("|")), l.slice(l.indexOf("|") + 1)]; const [sha, par] = a.split(" "); if (!par) continue;
+    for (const [k, re] of Object.entries(kinds)) { if (!re.test(s) || (seen[k] ?? 0) >= 25) continue; seen[k] = (seen[k] ?? 0) + 1; const m = measure(readChanges(join(pub, d), par, sha)); console.log([k, d, sha.slice(0, 8), m.counted, "rm" + m.size.code.removed, "charge" + Object.values(m.charges).reduce((x, y) => x + y), m.findings.filter((f) => f.blocking).map((f) => f.id + ":" + f.count).join(",") || "-", s.slice(0, 60)].join(" | ")); break; } } }

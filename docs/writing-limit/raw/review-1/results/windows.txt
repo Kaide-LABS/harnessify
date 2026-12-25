@@ -1,0 +1,8 @@
+From two runs of windows-probe.ps1 and windows-probe-2.ps1 on GitHub's windows-latest (git 2.56.1.windows.2, node 22.24.0), shortened.
+git.exe in the measured project:   hfy-limit: git rev-parse failed: no message (exit code 2)
+  the planted program wrote:       started from D:\a\_temp\lab\repo\git.exe with --no-pager --no-replace-objects rev-parse --show-toplevel
+two revisions instead of the tree: started from D:\a\_temp\lab\repo\git.exe with ... rev-parse --verify ... and ... rev-list -n 1 --all
+git.com planted: started. git.cmd planted: not started.
+NoDefaultCurrentDirectoryInExePath=1 in the environment, or set by the program before its first git call: not started, normal result.
+A path "..\outside.ts" in the index: git refused to add it. A hand-made index was not tried.
+One git start: 40 to 44 ms. 20 commits, git only: seven starts 5283 and 5851 ms, four starts 1979 and 2152 ms. Starting node alone 20 times: 1035 and 937 ms.

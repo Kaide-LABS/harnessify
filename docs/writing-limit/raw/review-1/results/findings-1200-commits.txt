@@ -1,0 +1,417 @@
+1200 commits; blocking commits 59
+{
+  'comment-heavy': 225,
+  'guards-removed:checks': 34,
+  'tests-heavy': 25,
+  stubs: 7,
+  'guards-removed:errors': 26,
+  'low-guard-density': 26,
+  'binary-added': 2,
+  'tests-removed': 15,
+  'guards-removed:security': 3,
+  blob: 12,
+  'large-data': 7,
+  'imports-test-code': 1,
+  'golf:nested-conditional': 1,
+  'lockfile-changed': 119,
+  'golf:dense-lines': 6,
+  'golf:short-names': 2,
+  'new-dependency': 2
+}
+max ms 240
+{
+  blobs: [
+    'jq f0dabad36a 7778 of 11129 Update signatures of 1.8.2 (#3566)',
+    'jq 0ff997f7c4 49632 of 63998 Update GPG signing key (fix #3381)',
+    'jq 3db7b519bf 7875 of 10861 Update signatures of 1.8.1 (#3364)',
+    'jq 89d657e3fa 8263 of 11258 Update signatures of 1.8.0 (#3331)'
+  ],
+  dependencies: [
+    'click 0585f456ba 500 of 1086 `click.prompt` typing clarifications / improvements'
+  ]
+}
+NOTES [ 'jq43506372b5submodule:vendor/oniguruma' ]
+
+guards-removed:checks gson 7dd3383124 n=5 Deduplicate code for JSON string reading and skipping (#3140) 
+   gson/src/main/java/com/google/gson/stream/JsonReader.java:1230: return validateString(new String(buffer, start, len));
+   gson/src/main/java/com/google/gson/stream/JsonReader.java:1233: return validateString(builder.toString());
+   gson/src/main/java/com/google/gson/stream/JsonReader.java:1267: private String validateString(String value) throws IOException {
+
+stubs gson e241218aa2 n=3 Follow-up for `java.time` adapter changes (#2972) 
+   gson/src/main/java/com/google/gson/internal/bind/JavaTimeTypeAdapterFactory.java:480: // TODO: Maybe this needs an additional `ZoneId.class.isAssignableFrom(rawType)` check
+   gson/src/test/java/com/google/gson/functional/JavaTimeTest.java:228: // TODO: Currently uses the reflective adapter, see
+   gson/src/test/java/com/google/gson/functional/JavaTimeTest.java:248: // TODO: Gson tries to obtain adapter for runtime type ZoneRegion (which fails if class is
+
+guards-removed:errors gson e241218aa2 n=2 Follow-up for `java.time` adapter changes (#2972) 
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:989: } catch (ReflectiveOperationException | LinkageError e) {
+   test-shrinker/src/main/java/com/example/Main.java:302: try {
+
+guards-removed:checks gson e241218aa2 n=1 Follow-up for `java.time` adapter changes (#2972) 
+   gson/src/main/java/com/google/gson/GsonBuilder.java:981: if (javaTimeFactory != null) {
+
+guards-removed:errors gson 9d5d6a8f45 n=1 Update code and docs for minimum Android API level 24 (#3085) 
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:910: throw new IllegalArgumentException("Too big for an int: " + x);
+
+guards-removed:errors gson 4b46b6ce6c n=1 Make `LazilyParsedNumber` implement `Comparable`. (#3076) 
+   gson/src/main/java/com/google/gson/internal/LazilyParsedNumber.java:85: private Object writeReplace() throws ObjectStreamException {
+
+stubs gson fcb5ded364 n=1 Bump Error Prone to 2.50.0 (#3053) 
+   gson/src/main/java/com/google/gson/internal/bind/JsonTreeReader.java:125: // TODO: Suppression is likely redundant once https://github.com/google/error-prone/pull/5895
+
+tests-removed gson 866bc38923 n=1 Use LinkedHashMap as the default Map. (#3057) 
+   gson/src/test/java/com/google/gson/internal/ConstructorConstructorTest.java:259: @Test
+
+guards-removed:checks gson 866bc38923 n=2 Use LinkedHashMap as the default Map. (#3057) 
+   gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java:341: if (!(mapType instanceof ParameterizedType)) {
+   gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java:346: if (typeArguments.length == 0) {
+
+guards-removed:security gson 866bc38923 n=2 Use LinkedHashMap as the default Map. (#3057) 
+   gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java:341: if (!(mapType instanceof ParameterizedType)) {
+   gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java:345: Type[] typeArguments = ((ParameterizedType) mapType).getActualTypeArguments();
+
+guards-removed:checks gson f4d371d29c n=2 Fix duplicate key detection when first value is null (#3006) 
+   gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java:192: if (replaced != null) {
+   gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java:205: if (replaced != null) {
+
+tests-removed gson dbf0f04165 n=10 Remove `com.google.gson.graph`. (#2990) 
+   extras/src/test/java/com/google/gson/graph/GraphAdapterBuilderTest.java:30: @Test
+   extras/src/test/java/com/google/gson/graph/GraphAdapterBuilderTest.java:50: @Test
+   extras/src/test/java/com/google/gson/graph/GraphAdapterBuilderTest.java:70: @Test
+
+guards-removed:errors gson dbf0f04165 n=11 Remove `com.google.gson.graph`. (#2990) 
+   extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java:113: throw new NullPointerException();
+   extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java:163: public void write(JsonWriter out, T value) throws IOException {
+   extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java:196: try {
+
+guards-removed:checks gson dbf0f04165 n=11 Remove `com.google.gson.graph`. (#2990) 
+   extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java:112: if (type == null || instanceCreator == null) {
+   extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java:164: if (value == null) {
+   extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java:181: if (graph == null) {
+
+blob gson 8526dbd2f0 n=3 Optimize `new Gson()` (#2864) 
+   gson/src/main/java/com/google/gson/Gson.java:249: this.jsonAdapterFactory = GsonBuilder.DEFAULT_JSON_ADAPTER_ANNOTATION_TYPE_ADAPTER_FACTORY;
+   gson/src/main/java/com/google/gson/GsonBuilder.java:114: DEFAULT_JSON_ADAPTER_ANNOTATION_TYPE_ADAPTER_FACTORY =
+   gson/src/main/java/com/google/gson/GsonBuilder.java:126: DEFAULT_CONSTRUCTOR_CONSTRUCTOR, DEFAULT_JSON_ADAPTER_ANNOTATION_TYPE_ADAPTER_FACTORY);
+
+guards-removed:errors gson 286843d4a9 n=4 refactor: move derived adapters from Gson to TypeAdapters (#2951) 
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:381: public Number read(JsonReader in) throws IOException {
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:390: public void write(JsonWriter out, Number value) throws IOException {
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:406: public Number read(JsonReader in) throws IOException {
+
+guards-removed:checks gson 286843d4a9 n=3 refactor: move derived adapters from Gson to TypeAdapters (#2951) 
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:397: Number floatNumber = value instanceof Float ? value : value.floatValue();
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:416: if (value == null) {
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:732: if (value == null) {
+
+stubs gson 7878ee2b3c n=1 Don't rely on Android desugaring. (#2966) 
+   gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java:774: // TODO: update this when we are on at least Android API Level 24.
+
+guards-removed:errors gson e28fdb9303 n=5 refactor: slightly optimize ConstructorConstructor (#2950) 
+   gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java:157: throw new JsonIOException(message);
+   gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java:171: throw new JsonIOException(message);
+   gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java:194: throw new JsonIOException("Invalid EnumSet type: " + type.toString());
+
+guards-removed:checks gson 676b005ace n=1 Remove internal class `GsonPreconditions` and improve exception messages (#2879) 
+   gson/src/main/java/com/google/gson/GsonBuilder.java:708: typeAdapter instanceof JsonSerializer<?>
+   gson/src/main/java/com/google/gson/GsonBuilder.java:711: || typeAdapter instanceof TypeAdapter<?>);
+   gson/src/main/java/com/google/gson/GsonBuilder.java:782: typeAdapter instanceof JsonSerializer<?>
+
+guards-removed:errors gson 164ac9dfe1 n=1 Remove `GsonPreconditions#checkNotNull` (#2878) 
+   gson/src/main/java/com/google/gson/internal/GsonPreconditions.java:48: throw new NullPointerException();
+
+guards-removed:checks gson 164ac9dfe1 n=1 Remove `GsonPreconditions#checkNotNull` (#2878) 
+   gson/src/main/java/com/google/gson/internal/GsonPreconditions.java:47: if (obj == null) {
+
+stubs gson 810e356059 n=2 Add shrinker test for interface implementation being deserialized (#2845) 
+   test-shrinker/src/main/java/com/example/Main.java:311: // TODO: R8 causes exception, see https://github.com/google/gson/issues/2658
+   test-shrinker/src/test/java/com/google/gson/it/ShrinkingIT.java:225: // TODO: Currently only works for ProGuard but not R8
+
+guards-removed:errors gson 0eec6f35c5 n=3 Remove outdated android-proguard-example (#2843) 
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:61: try {
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:64: } catch (SecurityException e) {
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:65: } catch (NoSuchFieldException e) {
+
+guards-removed:checks gson 0eec6f35c5 n=5 Remove outdated android-proguard-example (#2843) 
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:60: if (lineItems != null) {
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:82: if (type == null) {
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:85: if (type instanceof Class) {
+
+guards-removed:security gson 0eec6f35c5 n=3 Remove outdated android-proguard-example (#2843) 
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:18: import java.lang.reflect.ParameterizedType;
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:87: } else if (type instanceof ParameterizedType) {
+   examples/android-proguard-example/src/com/google/gson/examples/android/model/Cart.java:88: ParameterizedType pType = (ParameterizedType) type;
+
+guards-removed:checks gson 4e65e6ab36 n=1 Give FieldNamingStrategy the ability to return multiple String names (#2776) 
+   gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:95: if (alternates.length == 0) {
+
+guards-removed:errors gson 6ed64ca3a8 n=8 add multi-catch support to the code base (#2841) 
+   extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java:226: } catch (IndexOutOfBoundsException e) {
+   extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java:228: } catch (NumberFormatException e) {
+   extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java:230: } catch (IllegalArgumentException e) {
+
+stubs gson 2549ba93fc n=1 Fix ConstructorConstructor creating mismatching Collection and Map instances (#2068) 
+   gson/src/main/java/com/google/gson/internal/bind/JsonAdapterAnnotationTypeAdapterFactory.java:93: // TODO: Should probably not allow usage of Unsafe; instances might be in broken state and
+
+stubs gson a2b1c3c882 n=1 Allow registering adapters for `JsonElement` again (#2789) 
+   gson/src/test/java/com/google/gson/GsonBuilderTest.java:256: // TODO: Registering adapter for JsonElement is allowed (for now) for backward compatibility,
+
+guards-removed:errors gson a2b1c3c882 n=1 Allow registering adapters for `JsonElement` again (#2789) 
+   gson/src/main/java/com/google/gson/GsonBuilder.java:782: throw new IllegalArgumentException("Cannot override built-in adapter for " + baseType);
+
+guards-removed:checks gson a2b1c3c882 n=1 Allow registering adapters for `JsonElement` again (#2789) 
+   gson/src/main/java/com/google/gson/GsonBuilder.java:734: return type instanceof Class
+
+guards-removed:errors gson 2aff513c5a n=1 Change the use of try to try-with-resources in ParseBenchmark resourceToString() (#2755) 
+   metrics/src/main/java/com/google/gson/metrics/ParseBenchmark.java:149: try {
+   metrics/src/main/java/com/google/gson/metrics/ParseBenchmark.java:162: } finally {
+
+tests-removed sinatra fa99a21461 n=2 `PATH_INFO` can never be empty. (#2114) 
+   test/routing_test.rb:248: it 'matches empty PATH_INFO to "/" if no route is defined for ""' do
+   test/routing_test.rb:263: it 'matches empty PATH_INFO to "" if a route is defined for ""' do
+
+tests-removed sinatra 4a558503a0 n=1 Remove WEBrick 
+   test/settings_test.rb:482: it 'includes webrick' do
+
+blob sinatra 4a558503a0 n=1 Remove WEBrick 
+   rack-protection/lib/rack/protection/authenticity_token.rb:57: #     use Rack::Session::Cookie, secret: 'CHANGEMEaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+
+tests-removed sinatra 9c147640d0 n=50 Remove `Rack::Protection::EncryptedCookie` (#1989) 
+   rack-protection/spec/lib/rack/protection/encrypted_cookie_spec.rb:95: it 'uses base64 to encode' do
+   rack-protection/spec/lib/rack/protection/encrypted_cookie_spec.rb:101: it 'uses base64 to decode' do
+   rack-protection/spec/lib/rack/protection/encrypted_cookie_spec.rb:107: it 'handles non-strict base64 encoding' do
+
+guards-removed:errors sinatra 9c147640d0 n=5 Remove `Rack::Protection::EncryptedCookie` (#1989) 
+   rack-protection/lib/rack/protection/encrypted_cookie.rb:86: rescue StandardError
+   rack-protection/lib/rack/protection/encrypted_cookie.rb:104: rescue StandardError
+   rack-protection/lib/rack/protection/encrypted_cookie.rb:119: rescue StandardError
+
+guards-removed:checks sinatra 9c147640d0 n=2 Remove `Rack::Protection::EncryptedCookie` (#1989) 
+   rack-protection/lib/rack/protection/encrypted_cookie.rb:160: warn <<-MSG if @secrets.first && @secrets.first.length < 32
+   rack-protection/lib/rack/protection/encryptor.rb:46: return if auth_tag.nil? || auth_tag.bytes.length != 16
+
+guards-removed:security sinatra 9c147640d0 n=1 Remove `Rack::Protection::EncryptedCookie` (#1989) 
+   rack-protection/lib/rack/protection/encrypted_cookie.rb:264: OpenSSL::HMAC.hexdigest(@legacy_hmac.new, @legacy_hmac_secret, data)
+
+guards-removed:errors sinatra fa5a1399b6 n=1 CI: test `rack-session` head, test only latest JRuby (#1986) 
+   Gemfile:5: # install sinatra --development` doesn't work, as it will also try to install
+
+guards-removed:errors sinatra 157e307c24 n=1 Make `session_hijacking` an optional protection (#1984) 
+   rack-protection/lib/rack/protection.rb:35: except += %i[session_hijacking remote_token]
+   rack-protection/lib/rack/protection.rb:56: use ::Rack::Protection::SessionHijacking,      options unless except.include? :session_hijacking
+
+blob sinatra 2d6af28e64 n=1 Warn on dropping sessions (#1900) 
+   rack-protection/lib/rack/protection/base.rb:100: return if ["1", "true"].include?(ENV["RACK_PROTECTION_SILENCE_DROP_SESSION_WARNING"])
+
+stubs sinatra 8ae87a87f3 n=1 Setup Rubocop (#1537) 
+   lib/sinatra/base.rb:1036: params.delete('ignore') # TODO: better params handling, maybe turn it into "smart" object or detect changes
+
+tests-removed sinatra e48eac3291 n=1 Remove deprecated methods and options 
+   rack-protection/spec/lib/rack/protection/http_origin_spec.rb:46: it "accepts #{method} requests with whitelisted Origin" do
+
+guards-removed:checks jq 0578365b03 n=1 Remove unused jv_mem_calloc_unguarded, jv_mem_strdup_unguarded and DEFAULT_OBJECT_SIZE (#3 
+   src/jv_alloc.c:163: assert(nemb > 0 && sz > 0);
+
+blob jq dd3604ae37 n=1 build(deps): bump vmactions/freebsd-vm from 1.6.0 to 1.6.1 (#3860) 
+   .github/workflows/actions.lock:123: commit: 'sha1-ce0e1b31d546d0c27ad43c9ec18f10bca2487915'
+
+blob jq b464254991 n=2 build(deps): bump actions/upload-pages-artifact from 5.0.0 to 5.0.1 in the official-action 
+   .github/workflows/actions.lock:71: commit: 'sha1-043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
+   .github/workflows/actions.lock:81: commit: 'sha1-184611a949513b20f61dfa428290541c8711cfdf'
+
+blob jq 8e9379bbbc n=17 Lock GitHub Actions dependencies with gh actions-lock (#3834) 
+   .github/workflows/actions.lock:46: commit: 'sha1-1e69f48acb82d1966a394da916b4c1698aa569d6'
+   .github/workflows/actions.lock:51: commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
+   .github/workflows/actions.lock:56: commit: 'sha1-368f82528645a54fb793d4d04e342629a3f51346'
+
+guards-removed:checks jq 2fea8e4358 n=1 Implement join/1 for arrays in C (#3720) 
+   src/builtin.jq:69: (if .==null then "" else .+$x end) |
+
+blob jq da4da65c0c n=1 docs: rewrite the tutorial (#3631) 
+   docs/content/tutorial/default.yml:102: "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJqlnEWCRC1aQ7uu5UhlAAAyOQQACXr1PX49pfMGtGjm3AI44Sq\nZhyHjH7nJ+QagUVpky25lOr86cMTL12b7zQqS8
+
+blob jq f0dabad36a n=136 Update signatures of 1.8.2 (#3566) 
+   sig/v1.8.2/jq-1.8.2.tar.gz.asc:4: rxgIQA//S9rRZNMEU9lHvS2XNqpCA5LGWS9z0mXAGHEW9fLtSxZywoaEcaKv9BvS
+   sig/v1.8.2/jq-1.8.2.tar.gz.asc:5: LTttVKRsX2ucsP3i6w7BJIa4MfnTdye7QrbDsgmpNQISiTU/ZbXsAS/TyN/eSo5Z
+   sig/v1.8.2/jq-1.8.2.tar.gz.asc:8: 6A6Y1fuUE3AX5Ig88Aq25CcYpMPAUpQBrqjxnVr8yyw5PcOMI+BO8HBXtdcv/ksI
+
+guards-removed:checks jq 33d7bce321 n=3 Avoid stack overflow when freeing deeply nested values 
+   src/jv.c:189: assert(JVP_HAS_KIND(x, JV_KIND_INVALID));
+   src/jv.c:1063: assert(JVP_HAS_KIND(a, JV_KIND_ARRAY));
+   src/jv.c:1711: assert(JVP_HAS_KIND(o, JV_KIND_OBJECT));
+
+guards-removed:checks jq 33b3a68f9c n=1 Fix expected value assertion (fix #3430, ref #3393) (#3431) 
+   src/jq_test.c:206: assert(jv_equal(jv_copy(expected), jv_copy(reparsed)));
+
+blob jq 0ff997f7c4 n=870 Update GPG signing key (fix #3381) 
+   sig/jq-release-new.key:5: l2PbY+7FWY6pJPcKSrxMGyHqJYLs196JrGWyVJt2xHg6V8V8bEeVTXVyJsz175+a
+   sig/jq-release-new.key:6: zGPbXMeM6F6v3vwMBHD0EzgS2hE4NFbiqprgo11vOV1+/WOQ3GkyonEDyWchocNY
+   sig/jq-release-new.key:7: TZ9pIxUPnuBJKvf2vmOyYh6nr6PbN2aNA4JPCWGa3CwpWcsW0tTjLW5fIfWj5idH
+
+blob jq 3db7b519bf n=137 Update signatures of 1.8.1 (#3364) 
+   sig/v1.8.1/jq-1.8.1.tar.gz.asc:6: WI7AXgDqZrc3jPWoiIQKoVYQGqStaJdOxZFmLsZu64VR2RHhIBn3BOGieZuAs0Pu
+   sig/v1.8.1/jq-1.8.1.tar.gz.asc:8: IAczvcYxEzSFtksTVKBWw9d8CxKWW4T42wXUDNXd96ki6anT8+4gwfNTUw0pgcrR
+   sig/v1.8.1/jq-1.8.1.tar.gz.asc:9: HoDbcsxpV2Fi0pVMvFP87ZCvsikxdgazCrLI3nIZTXIjC3GMvKLpfd1JWvGciL90
+
+guards-removed:checks jq a587ddc5a3 n=1 Fix syntax error assertion failure (fix #3348) (#3350) 
+   src/locfile.c:82: assert(end > loc.start);
+
+blob jq 89d657e3fa n=144 Update signatures of 1.8.0 (#3331) 
+   sig/v1.8.0/jq-1.8.0.tar.gz.asc:4: 7obSzRAAlNAoxs7NJgW06hj0ehYq97nFbzS077HVsGKjjA1aLG+kqqM1hXjFz0qU
+   sig/v1.8.0/jq-1.8.0.tar.gz.asc:5: SMgq0+Ig34VYVUIDy4FxSR2Rr5pRAma1TEfMVxH99eHuEbqVrKiHLIchmMf9AjUf
+   sig/v1.8.0/jq-1.8.0.tar.gz.asc:7: jzfhWiKDcGBwkVhkEbuAkTNlIlpSbTQQUCYEkXlRhky9Fb/nirnhJdVnJUKSolCG
+
+blob axios 2b169bbb0c n=1 fix(http): decode percent-encoded Base64 data URLs (#11294) 
+   lib/helpers/estimateDataURLDecodedBytes.js:53: const estimatePercentDecodedBase64BufferAllocation = (body) => {
+
+guards-removed:checks axios 28e9b84ac5 n=1 fix: normalize parsed protocols to lowercase (#11163) 
+   lib/helpers/estimateDataURLDecodedBytes.js:167: if (typeof url !== 'string' || url.slice(0, 5) !== 'data:') return 0;
+
+guards-removed:checks axios fbe2e8260c n=2 fix(types): expose the response default marker type (#11125) 
+   index.d.cts:184: type AxiosResponseDefault = typeof axiosResponseDefault;
+   index.d.ts:574: type AxiosResponseDefault = typeof axiosResponseDefault;
+
+guards-removed:checks axios d8a919fd81 n=1 fix(xhr): flush final progress during the live loadend dispatch (#11121) 
+   lib/helpers/progressEventReducer.js:10: if (!e || typeof e.loaded !== 'number') {
+
+tests-removed click b55b5e23b1 n=5 Remove more deprecated functionality 
+   tests/test_deprecations.py:50: def test_parameter_human_readable_name_deprecated(param, expected):
+   tests/test_deprecations.py:58: def test_parameter_human_readable_name_override_deprecated(base):
+   tests/test_deprecations.py:128: def test_isolated_filesystem_deprecated(runner):
+
+guards-removed:errors click b55b5e23b1 n=5 Remove more deprecated functionality 
+   src/click/testing.py:831: finally:
+   src/click/testing.py:839: except OSError:
+   src/click/utils.py:503: try:
+
+guards-removed:checks click b55b5e23b1 n=1 Remove more deprecated functionality 
+   src/click/testing.py:834: if temp_dir is None:
+
+guards-removed:errors click 4b302e62fd n=2 Remove BaseCommand, MultiCommand, get_binary_stream, get_text_stream. 
+   src/click/utils.py:373: raise TypeError(_("Unknown standard stream '{name}'").format(name=name))
+   src/click/utils.py:672: raise AttributeError(name)
+
+guards-removed:checks click 4b302e62fd n=2 Remove BaseCommand, MultiCommand, get_binary_stream, get_text_stream. 
+   src/click/core.py:2099: return isinstance(instance, cls.__bases__[0])
+   src/click/utils.py:372: if opener is None:
+
+guards-removed:errors click 23c6b93077 n=1 Remove parser deprecations. Make split_arg_string public. 
+   src/click/parser.py:36: raise AttributeError(name)
+
+tests-removed click 50b6889be9 n=1 Rip out old parser. 
+   tests/test_parser.py:22: def test_parser_default_prefixes():
+   tests/test_parser.py:27: def test_parser_collects_prefixes():
+
+guards-removed:errors click 50b6889be9 n=16 Rip out old parser. 
+   src/click/parser.py:69: try:
+   src/click/parser.py:74: except IndexError:
+   src/click/parser.py:96: raise TypeError("Cannot have two nargs < 0")
+
+guards-removed:checks click 50b6889be9 n=13 Rip out old parser. 
+   src/click/parser.py:70: if spos is None:
+   src/click/parser.py:78: if spos is None:
+   src/click/parser.py:90: if spos is not None:
+
+guards-removed:errors click 7996a89c5a n=1 Help pages no longer break a line within a hyphenated word 
+   src/click/_textwrap.py:90: raise ValueError("placeholder too large for max width")
+
+guards-removed:checks click 7996a89c5a n=3 Help pages no longer break a line within a hyphenated word 
+   src/click/_textwrap.py:27: if m is not None:
+   src/click/_textwrap.py:84: if self.max_lines is not None:
+   src/click/_textwrap.py:128: self.max_lines is None
+
+guards-removed:checks click c53d3732b9 n=2 Fix `show_envvar` output for a sequence or an empty `envvar` 
+   src/click/core.py:3273: if self.show_envvar and self.envvar is not None:
+   src/click/core.py:3442: if envvar is None:
+   src/click/core.py:3450: if envvar is not None:
+
+tests-removed click d036881798 n=38 Revert "Deprecate a parameter name that is not a Python identifier" 
+   tests/test_arguments.py:98: def test_argument_names(runner, decl, expect):
+   tests/test_arguments.py:111: def test_argument_normalizes_an_identifier_decl():
+   tests/test_arguments.py:156: def test_parameter_name_is_an_identifier_or_deprecated(count, expose_value):
+
+guards-removed:errors click d036881798 n=1 Revert "Deprecate a parameter name that is not a Python identifier" 
+   src/click/core.py:2494: " deprecated and will raise a TypeError in Click 9.0.",
+
+guards-removed:checks click d036881798 n=2 Revert "Deprecate a parameter name that is not a Python identifier" 
+   src/click/core.py:116: while frame is not None:
+   src/click/core.py:3375: if name is None or not name.isidentifier():
+   src/click/core.py:3395: if explicit_name is not None:
+
+guards-removed:checks click 05f6fd0df4 n=1 Always return a help record for an `Argument` 
+   src/click/core.py:3807: if self.help is None:
+
+guards-removed:checks click 9835b0f761 n=2 Resolve the pager command once, in `_pager_contextmanager` 
+   src/click/_termui_impl.py:527: if color is None and cmd_name == "less":
+   src/click/_termui_impl.py:535: if color is None:
+   src/click/_termui_impl.py:629: if color is None:
+
+guards-removed:errors click bc32a92cd2 n=2 Refactor pager stream handling; drop text/binary branching 
+   src/click/_termui_impl.py:938: try:
+   src/click/_termui_impl.py:941: finally:
+
+guards-removed:checks click bc32a92cd2 n=2 Refactor pager stream handling; drop text/binary branching 
+   src/click/_termui_impl.py:46: return getattr(stream, "buffer", None) is not None
+   src/click/_termui_impl.py:473: if wrapper is not None:
+
+tests-removed click 8ee83ddbf5 n=3 Revert "Deprecate `isolated_filesystem` and document its limits" 
+   tests/test_arguments.py:105: def test_file_args(runner, tmp_path):
+   tests/test_arguments.py:138: def test_file_atomics(runner, tmp_path):
+   tests/test_basic.py:418: def test_file_option(runner, tmp_path):
+
+guards-removed:errors click 07c909f23f n=5 Validate style() color arguments, fix explicit black color argument 
+   src/click/termui.py:681: except KeyError:
+   src/click/termui.py:682: raise TypeError(_("Unknown color {colour!r}").format(colour=fg)) from None
+   src/click/termui.py:687: except KeyError:
+
+tests-removed click 1103c5cac2 n=1 Move move test to prompt file. 
+   tests/test_utils.py:71: def test_confirm_repeat(runner):
+
+tests-removed click a391797d00 n=1 Make test echo file. 
+   tests/test_utils.py:562: def test_prompt_cast_default(capfd, monkeypatch):
+
+guards-removed:errors click 745464765a n=7 remove colorama 
+   src/click/_compat.py:549: except BaseException:
+   src/click/_compat.py:605: except Exception:
+   src/click/utils.py:43: except Exception:
+
+guards-removed:checks click 745464765a n=2 remove colorama 
+   src/click/_compat.py:536: if cached is not None:
+   src/click/utils.py:328: if auto_wrap_for_ansi is not None:
+
+guards-removed:checks click 82f377c547 n=1 Fix deprecated label formatting 
+   src/click/core.py:2829: help = f"{help} {label}" if help is not None else label
+
+tests-removed click b7e5fd4cc7 n=1 Fix broken fish completion and multiline help string 
+   tests/test_shell_completion.py:582: def test_fish_multiline_help_complete(runner):
+
+tests-removed click c3535905c7 n=1 Fix broken fish completion and multiline help string 
+   tests/test_shell_completion.py:582: def test_fish_multiline_help_complete(runner):
+
+guards-removed:checks click 4d3db84b25 n=1 handle empty bytes in echo 
+   src/click/utils.py:291: if message is not None and not isinstance(message, (str, bytes, bytearray)):
+
+tests-removed click 1aa2d53d63 n=1 Redesigned tests and get_pager_file branching to be more clear and not set color unknowing 
+   tests/test_termui.py:629: def test_get_pager_file_reuses_existing_maybe_strip_ansi(monkeypatch):
+   tests/test_termui.py:649: def test_get_pager_file_keeps_text_stream_without_buffer(monkeypatch):
+   tests/test_termui.py:711: def test_get_pager_file_supports_multiple_write_sites(monkeypatch, tmp_path):
+
+guards-removed:checks click c040135a74 n=3 Deduplicate deprecated label translation 
+   src/click/core.py:1142: if isinstance(self.deprecated, str)
+   src/click/core.py:1178: if isinstance(self.deprecated, str)
+   src/click/core.py:1289: f" {self.deprecated}" if isinstance(self.deprecated, str) else ""
+
+guards-removed:errors click c69643b60c n=1 Add file-like pager: `click.get_pager_file()` (#1572) 
+   src/click/_termui_impl.py:757: except OSError:
+
+guards-removed:errors click ddede2147c n=2 `Parameter` typing improvements (#2805) 
+   src/click/core.py:2254: raise NotImplementedError()
+   src/click/core.py:2322: raise NotImplementedError()
+
+guards-removed:checks click ddede2147c n=5 `Parameter` typing improvements (#2805) 
+   src/click/core.py:2311: value = ctx.lookup_default(name, call=False) if name is not None else None
+   src/click/core.py:2313: if value is None and not ctx._default_map_has(name):
+   src/click/core.py:2632: assert self.name is not None, (
+
+guards-removed:errors click 5989375dc3 n=2 ParamType typing improvements 
+   src/click/types.py:168: raise NotImplementedError()
+   src/click/types.py:555: raise NotImplementedError

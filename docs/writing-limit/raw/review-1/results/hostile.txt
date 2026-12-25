@@ -1,0 +1,36 @@
+ok | ran nothing | filter with an empty name | exit 0 298 ms | counted 5  deps  | 
+ok | ran nothing | filter in an included file and in config.worktree | exit 0 183 ms | counted 6  deps  | 
+ok | ran nothing | filter named with quotes, dots, a line end escape and capitals | exit 0 463 ms | counted 5  deps  | 
+ok | ran nothing | fsmonitor hook, external diff, textconv, pager, ssh, askpass, editor, credential helper | exit 0 291 ms | counted 5  deps  | 
+ok | ran nothing | every hook | exit 0 274 ms | counted 5  deps  | 
+ok | ran nothing | trace2 and other output settings | exit 0 320 ms | counted 5  deps  | 
+ok | ran nothing | programs named git, node and sh in the repository | exit 0 630 ms | counted 190  deps  | 
+ok | ran nothing | .git is a link to a repository elsewhere | exit 0 334 ms | counted 5  deps  | 
+HANGS | ran nothing | pipe as .gitignore in a folder |  |  | 
+HANGS | ran nothing | pipe as .gitattributes in the root |  |  | 
+HANGS | ran nothing | pipe as .git/info/exclude |  |  | 
+ok | ran nothing | config includes /dev/zero | exit 2 146 ms | hfy-limit: git rev-parse failed: fatal: bad config line 1 in file /dev/zero | 
+ok | ran nothing | untracked pipe, socket-like and device links | exit 0 153 ms | counted 5  deps  | 
+ok | ran nothing | tracked file is now 1 TB (sparse) | exit 0 154 ms | counted 0 source-not-counted:a.ts deps  | 
+ok | ran nothing | tracked file is now 1 TB, same time stamp marks | exit 0 120 ms | counted 0 source-not-counted:a.ts deps  | 
+ok | ran nothing | untracked 1 TB file | exit 0 131 ms | counted 5 source-not-counted:b.ts deps  | 
+ok | ran nothing | 1 TB .gitignore | exit 2 136 ms | hfy-limit: git ls-files failed: fatal: Out of memory, malloc failed (tried to allocate 1000000000001 bytes) | 
+ok | ran nothing | folder that links to its parent | exit 0 125 ms | counted 5  deps  | 
+ok | ran nothing | path 3,000 characters deep | exit 0 128 ms | counted 6  deps  | 
+ok | ran nothing | alternates pointing at a pipe | exit 0 131 ms | counted 5  deps  | 
+HANGS | ran nothing | config includes a pipe |  |  | 
+ok | ran nothing | broken index | exit 2 109 ms | hfy-limit: git diff-index failed: fatal: .git/index: index file smaller than expected | 
+HANGS | ran nothing | core.excludesFile is a pipe |  |  | 
+ok | ran nothing | control characters and terminal escapes in names | exit 0 146 ms | counted 7  deps  | 
+ok | ran nothing | manifest with __proto__ and deep nesting | exit 0 384 ms | counted 5 manifest-unreadable:x/package.json deps "__proto__","constructor","a\nb" | 
+ok | ran nothing | argument: --base is a pipe-like name | exit 2 122 ms | hfy-limit: no such revision: "HEAD:" | 
+ok | ran nothing | argument: huge revision name | exit 2 129 ms | hfy-limit: no such revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | 
+ok | ran nothing | argument: revision range | exit 2 124 ms | hfy-limit: no such revision: "HEAD..HEAD" | 
+ok | ran nothing | argument: same option twice | exit 0 169 ms | counted 5  deps  | 
+ok | ran nothing | argument: head empty | exit 2 178 ms | hfy-limit: no such revision: "" | 
+ok | ran nothing | argument: max over 9 digits | exit 2 139 ms | --max-units must be a whole number (usage: hfy-limit measure --base REV [--head REV] [--repo DIR] [--max-units N]) | 
+ok | ran nothing | argument: repo empty | exit 2 120 ms | hfy-limit: ENOENT: no such file or directory, realpath '' | 
+ok | ran nothing | argument: base starts with ^ | exit 2 123 ms | hfy-limit: git ls-tree failed: fatal: Not a valid object name ^4b7e01e5e3f62bd5b5d452a8a31cb4da6cc23cd4 | 
+ok | ran nothing | argument: base names a file | exit 2 110 ms | hfy-limit: no such revision: "HEAD:a.ts" | 
+HANGS | ran nothing | HEAD is a pipe |  |  | 
+ok | ran nothing | core.attributesFile is /dev/zero | exit 2 5569 ms | hfy-limit: git diff-index failed: no message | 

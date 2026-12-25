@@ -1,0 +1,425 @@
+bump | gson | e44a74aa | 0 | rm0 | charge0 | - | Bump templating-maven-plugin to 3.2.0 (#3217)
+bump | gson | e5ab9264 | 0 | rm0 | charge0 | - | Bump the maven group with 14 updates (#3200)
+bump | gson | d570a766 | 0 | rm0 | charge0 | - | Bump the github-actions group with 6 updates (#3199)
+format | gson | f9513020 | 0 | rm0 | charge0 | - | Update Spotless plugin and reformat Java source files where 
+bump | gson | a961b0fe | 0 | rm0 | charge0 | - | Bump the github-actions group with 7 updates (#3159)
+bump | gson | 3d335b76 | 0 | rm0 | charge0 | - | Bump the maven group across 2 directories with 1 update
+bump | gson | 67427c40 | 0 | rm0 | charge0 | - | Bump the github-actions group across 1 directory with 5 upda
+bump | gson | 216c41b6 | 0 | rm0 | charge0 | - | Bump com.fasterxml.jackson.core:jackson-databind (#3136)
+bump | gson | 804f2191 | 0 | rm0 | charge0 | - | Bump the maven group with 7 updates (#3105)
+bump | gson | a7b4b483 | 0 | rm0 | charge0 | - | Bump org.junit:junit-bom from 6.0.3 to 6.1.3 (#3106)
+bump | gson | 7ce9b523 | 0 | rm0 | charge0 | - | Bump the github-actions group across 1 directory with 6 upda
+bump | gson | 310ac341 | 0 | rm0 | charge0 | - | Bump the maven group with 3 updates (#3089)
+bump | gson | aa68d971 | 0 | rm0 | charge0 | - | Bump the github-actions group across 1 directory with 6 upda
+bump | gson | 1ec0234b | 0 | rm0 | charge0 | - | Bump org.graalvm.buildtools:native-maven-plugin (#3080)
+bump | gson | aebc51a5 | 0 | rm0 | charge0 | - | Bump the maven group across 1 directory with 9 updates (#307
+bump | gson | 7fea3334 | 0 | rm0 | charge0 | - | Bump the github-actions group with 6 updates (#3052)
+bump | gson | 165ca7d7 | 0 | rm0 | charge0 | - | Bump com.fasterxml.jackson.core:jackson-databind (#3066)
+bump | gson | fcb5ded3 | 260 | rm130 | charge0 | stubs:1 | Bump Error Prone to 2.50.0 (#3053)
+bump | gson | c9f3fd55 | 0 | rm0 | charge0 | - | Bump com.fasterxml.jackson.core:jackson-databind (#3044)
+bump | gson | c2a1e189 | 0 | rm0 | charge0 | - | Bump the maven group across 1 directory with 12 updates (#30
+bump | gson | 9eb61b30 | 127 | rm214 | charge0 | - | Bump Error Prone to 2.49.0 and fix new warnings (#3030)
+bump | gson | 681c01f1 | 0 | rm0 | charge0 | - | Bump the github-actions group across 1 directory with 3 upda
+bump | gson | a3024fde | 0 | rm0 | charge0 | - | Bump the maven group with 13 updates (#3002)
+bump | gson | 5689ffe4 | 0 | rm0 | charge0 | - | Bump the github-actions group across 1 directory with 3 upda
+bump | gson | 04091fae | 0 | rm0 | charge0 | - | Bump the maven group across 1 directory with 5 updates (#298
+bump | gson | dfe9524e | 0 | rm0 | charge0 | - | Bump actions/setup-java from 5.1.0 to 5.2.0 in the github-ac
+move | gson | 286843d4 | 561 | rm620 | charge0 | guards-removed:errors:4,guards-removed:checks:3 | refactor: move derived adapters from Gson to TypeAdapters (#
+move | gson | 45e5e141 | 549 | rm569 | charge0 | - | Rename `$Gson$Preconditions` and `$Gson$Types`. (#2838)
+move | gson | 93596dac | 1007 | rm177 | charge0 | - | Move enum and `JsonElement` adapter classes to separate clas
+move | gson | 18cf79aa | 0 | rm141 | charge0 | - | Move bnd.bnd file configuration into 'bnd' element of bnd-ma
+move | gson | 3e599c8f | 0 | rm0 | charge0 | - | Rename Maven integration test modules (#2691)
+format | gson | 2f48cc76 | 0 | rm0 | charge0 | - | Improve formatting of README maintenance note (#2618)
+format | gson | fc748cd0 | 32 | rm32 | charge0 | - | Reformat the `GsonBuildConfig.java` template. (#2558)
+format | gson | c7c645db | 526 | rm578 | charge0 | - | Formatting follow-up (#2540)
+format | gson | df01e943 | 0 | rm0 | charge0 | - | Improve formatting (#2505)
+format | gson | e93fda9f | 162 | rm149 | charge0 | - | Fix typos and improve Gson Design Document formatting (#2491
+revert | gson | db4a58a4 | 0 | rm0 | charge0 | - | Revert "Bump org.codehaus.plexus:plexus-utils from 3.5.1 to 
+format | gson | 5055b624 | 0 | rm0 | charge0 | - | Make date-formatting tests less fragile with regular express
+move | gson | 44217b91 | 0 | rm0 | charge0 | - | Rename branch references in GitHub workflow to 'main' (#2418
+move | gson | a80bc24e | 120 | rm134 | charge0 | - | Rename `master` to `main` everywhere. (#2410)
+format | gson | 481ac9b8 | 952 | rm520 | charge0 | guards-removed:checks:2 | Use non-`null` `FormattingStyle`; configure space after sepa
+format | gson | 26229d33 | 263 | rm137 | charge0 | - | FormattingStyle follow-up (#2327)
+move | gson | 503c20bb | 31 | rm56 | charge0 | - | Rename ReflectiveTypeAdapterFactory field inclusion check me
+format | gson | 66fd2acd | 0 | rm0 | charge0 | - | Fix formatting
+move | gson | da2bfd7d | 0 | rm0 | charge0 | - | Bump copy-rename-maven-plugin from 1.0 to 1.0.1
+format | gson | d8c5fcf0 | 0 | rm0 | charge0 | - | Fix indentation of EnumWithObfuscatedTest
+move | gson | e99a4b1c | 0 | rm0 | charge0 | - | Move testcases-proguard.conf into gson/src/test/resources
+format | gson | 2d1981d3 | 0 | rm0 | charge0 | - | modify test cases for testing the exceptional behavior of ge
+move | gson | 4fb215c9 | 0 | rm0 | charge0 | - | Move SQL types specific tests to separate test class
+revert | gson | f885e602 | 0 | rm0 | charge0 | - | Reverted the commit ce0fc4f34fe783ab685762341d61439fd5dc4670
+format | gson | 3fdedd40 | 0 | rm0 | charge0 | - | UserGuide formatting fix (#1045)
+format | gson | 137100e2 | 0 | rm0 | charge0 | - | Cleanups and formatting fixes
+format | gson | b4ca41aa | 0 | rm0 | charge0 | - | Docs fixes: markdown, links, formatting.
+format | gson | 14e53cf7 | 0 | rm0 | charge0 | - | Added code formatting; removed HTML tags.
+format | gson | 3aec1732 | 0 | rm0 | charge0 | - | small reformatting
+revert | gson | 2ee680a6 | 0 | rm11 | charge0 | - | Revert "Add a JSR-305 @ThreadSafe annotation to the Gson cla
+move | gson | af4879db | 329 | rm558 | charge0 | - | Move interceptors from 'alpha' to 'extras'.
+format | gson | 14f16e2d | 2856 | rm3758 | charge0 | guards-removed:errors:3 | Adding Red-Black Tree implementation and tying it into the G
+move | gson | 3920d95f | 210 | rm228 | charge0 | - | rename peekedInteger to peekedLong
+format | gson | bdf2cac6 | 86 | rm117 | charge0 | guards-removed:errors:2 | Replace switch with if/else when processing whitespace. If/e
+move | gson | d7fbac03 | 1050 | rm789 | charge0 | stubs:2 | Rename TypeAdapter.Factory to TypeAdapterFactory.
+move | gson | aa2f61b7 | 1023 | rm1648 | charge0 | guards-removed:checks:5 | Rename GsonExclusionStrategy to Excluder. The new class is i
+move | gson | 3a3c5b2b | 0 | rm0 | charge0 | - | I'm move Gson 2.0 notes to the sites page.
+revert | gson | 2ccf4522 | 0 | rm0 | charge0 | - | revert pom.xml to the currently open version.
+format | gson | ddb0c8c8 | 19 | rm17 | charge0 | - | Minor formatting fixes.
+format | gson | 6e81cfdb | 340 | rm150 | charge0 | - | Locale-awareness for date parsing and formatting:
+revert | gson | 1c5f5132 | 269 | rm19 | charge0 | - | Revert most of r677: Required strings to be quoted even in l
+move | gson | 44edfcfb | 255 | rm131 | charge0 | - | Added version support in RestClient. Revised CallPath to ext
+move | gson | fa40b4c6 | 978 | rm26 | charge0 | - | Rename GsonReader to Streams; check that class in.
+format | gson | 6387c902 | 84 | rm73 | charge0 | - | Updated JavaDoc formatting
+revert | gson | 82974376 | 0 | rm0 | charge0 | - | Reverting r499.
+format | gson | b0f50bb4 | 7 | rm3 | charge0 | - | Return a "JsonNull" object for empty whitespace input into t
+format | gson | 50eb5826 | 300 | rm612 | charge0 | guards-removed:errors:2,guards-removed:checks:1 | Ensure that the JsonElement.toString() will always generate 
+format | gson | c13fc568 | 52 | rm65 | charge0 | - | Fixed indentation and simplified equals method as per code r
+revert | gson | 228fbb9b | 0 | rm0 | charge0 | - | reverting this file since we do not want to generate parser 
+revert | gson | 40cf34a4 | 0 | rm1432 | charge0 | guards-removed:checks:3,guards-removed:security:3 | reverting the two files that should not have been committed 
+move | gson | b506183d | 108 | rm109 | charge0 | - | Move isPrimitiveOrString() method from ObjectNavigator to Js
+revert | gson | a209be02 | 0 | rm0 | charge0 | - | Revert previous pom.xml change.  Submitted by mistake.
+bump | sinatra | 4062e366 | 0 | rm0 | charge0 | - | CI: bump actions/checkout
+revert | sinatra | 2c7f8db8 | 37 | rm0 | charge0 | - | Revert "`PATH_INFO` can never be empty." (#2124)
+revert | sinatra | 6569ff8a | 0 | rm85 | charge0 | - | Revert "CI: document the `console` gem issue"
+revert | sinatra | 3b756578 | 7 | rm7 | charge0 | - | Revert "Shorter `Sinatra::Runner` timeout" (#1976)
+move | sinatra | cadbeddf | 0 | rm0 | charge0 | - | CI: move rack-protection to its own job (#1974)
+format | sinatra | d409069c | 0 | rm0 | charge0 | - | Tiny Rack::Protection README formatting fix (#1923)
+bump | sinatra | fb765348 | 0 | rm0 | charge0 | - | Bump action-discord to v4 (#1909)
+revert | sinatra | 066149bb | 0 | rm0 | charge0 | - | Revert "Test build failure on main" (#1905)
+move | sinatra | c0ee2c3d | 96 | rm96 | charge0 | - | Rename `master` branch to `main` (#1894)
+revert | sinatra | f9fa73da | 72 | rm40 | charge0 | - | Revert "Allow running with Rack 3. (#1811)"
+move | sinatra | 21db005c | 52 | rm50 | charge0 | - | Rename warn method to warn_for_deprecation
+move | sinatra | bef504bf | 0 | rm0 | charge0 | - | CI: Rename rack default branch to 'main'
+bump | sinatra | 68f0e5ff | 10 | rm20 | charge0 | - | Upgrade hamlit version to 3
+format | sinatra | 8ae87a87 | 6498 | rm6688 | charge0 | stubs:1 | Setup Rubocop (#1537)
+bump | sinatra | c7e851f7 | 32 | rm32 | charge0 | - | Bump version to 3.0.0
+bump | sinatra | 44ce6852 | 32 | rm32 | charge0 | - | Bump version to 2.2.0
+bump | sinatra | ad4e974e | 14 | rm14 | charge0 | - | Bump wlang to 3.0.1
+bump | sinatra | a5ed7fb8 | 0 | rm0 | charge0 | - | Upgrade to Xenial
+move | sinatra | fe2b2f70 | 0 | rm0 | charge0 | - | move test introduced in #1655 to helpers_test.rb
+revert | sinatra | fb9b2098 | 20 | rm20 | charge0 | tests-removed:1 | Revert "Use prepend instead of include for helpers. Fixes #1
+bump | sinatra | 0348d701 | 27 | rm33 | charge0 | - | Bump version to 2.1.0
+bump | sinatra | 20bca55d | 14 | rm14 | charge0 | - | Bump minimum required Rack version
+bump | sinatra | 63d146e4 | 7 | rm5 | charge0 | - | bump version to 2.0.8.1
+bump | sinatra | 72180b8d | 5 | rm5 | charge0 | - | bump version to 2.0.8
+bump | sinatra | 0ee9f888 | 5 | rm5 | charge0 | - | bump version to 2.0.6
+revert | sinatra | 070d6db3 | 9 | rm8 | charge0 | - | Revert "Fix issue setting environment from command line opti
+move | sinatra | 6ebf9ceb | 30 | rm33 | charge0 | - | Rename `default_outvar` to `exclude_outvar`
+bump | sinatra | af70671a | 5 | rm5 | charge0 | - | bump version to 2.0.5
+bump | sinatra | 8045fbe6 | 0 | rm0 | charge0 | - | upgrade ruby versions
+revert | sinatra | e3d96ee9 | 0 | rm0 | charge0 | - | Revert back to using include matcher
+bump | sinatra | a0db5d83 | 5 | rm5 | charge0 | - | bump version to 2.0.4
+bump | sinatra | dff67709 | 5 | rm5 | charge0 | - | bump version to 2.0.3
+bump | sinatra | b3845ade | 5 | rm5 | charge0 | - | bump version to 2.0.2
+revert | sinatra | 5074c1e3 | 148 | rm197 | charge0 | - | Revert "Sinatra::Contrib dependency updates. Fixes #1207" (#
+bump | sinatra | e3343b6a | 7 | rm5 | charge0 | - | bump version to 2.0.1.rc1
+move | sinatra | 9b608f8c | 0 | rm0 | charge0 | - | Spec: Rename a local p to path
+bump | sinatra | 605ab358 | 7 | rm7 | charge0 | - | Bump to rc3 to test release tasks
+bump | sinatra | dd010089 | 40 | rm40 | charge0 | - | Bump release candidate to include #1267
+bump | sinatra | 5ac72d6a | 0 | rm0 | charge0 | - | Bump rubies
+format | sinatra | 7608f712 | 0 | rm0 | charge0 | - | fix indentation
+format | sinatra | dddf4820 | 0 | rm0 | charge0 | - | fix a little bit whitespace
+bump | sinatra | c4fff34a | 18 | rm13 | charge0 | - | Bump this to hard-coded version because I messed up r-p
+bump | sinatra | c7c636f1 | 45 | rm60 | charge0 | - | Update dependencies for beta release and CI
+move | sinatra | 61013edb | 114 | rm0 | charge0 | - | Move get_response and get_stream to Sinatra::Runner
+revert | sinatra | 3b32668f | 0 | rm47 | charge0 | - | Revert "add the contrib gem, as a github dependency for now.
+move | sinatra | a373ea5f | 0 | rm0 | charge0 | - | Move spec from #75 under spec dir naming convention
+bump | sinatra | 13fec9cf | 16 | rm16 | charge0 | - | Bump rack-protection dependency to test with 2.0.0 alpha
+bump | sinatra | 8a2dde02 | 158 | rm527 | charge0 | guards-removed:errors:1,guards-removed:security:1 | Bump version for developing 2.0.0 alpha
+move | sinatra | d17ff101 | 60 | rm0 | charge0 | - | Move build script to bash
+revert | sinatra | 0b6bf03d | 4 | rm4 | charge0 | - | Revert "Revert "Use `mini_racer` from @SamSaffron instead of
+revert | sinatra | 33c274c3 | 4 | rm4 | charge0 | - | Revert "Use `mini_racer` from @SamSaffron instead of `therub
+revert | sinatra | d51513d0 | 214 | rm0 | charge0 | - | Revert "Reduce implementation of Sinatra::ShowExceptions to 
+revert | sinatra | 4913167d | 0 | rm0 | charge0 | - | Revert part of fad3619 add failing test for #1084
+move | sinatra | bd4fd3f6 | 40 | rm43 | charge0 | - | Rename Sinatra::Params to Sinatra::RequiredParams
+revert | sinatra | 5dc5b153 | 23 | rm28 | charge0 | - | Revert "extended Helper with Forwardable for delegation"
+move | sinatra | 6cf5e346 | 0 | rm0 | charge0 | - | Move @kytrinyx to alumni section of authors list
+revert | sinatra | a4dc2ea9 | 0 | rm0 | charge0 | - | Revert 855208a2936b27da68588ba547b3fb70c3e48268.
+format | sinatra | d66cfcc4 | 0 | rm0 | charge0 | - | Remove unnecessary whitespaces
+revert | sinatra | 14251720 | 15 | rm17 | charge0 | - | Revert special char in heredoc fix specific to 1.9.2
+move | sinatra | 18353f8e | 0 | rm0 | charge0 | - | Move rack master to allowed failures since 2.0.0 development
+format | sinatra | fbdb319a | 20 | rm20 | charge0 | - | Fix indentation and increase readability.
+move | sinatra | 1b576fff | 0 | rm0 | charge0 | - | Move Multi-threading to Command Line section
+revert | sinatra | ca5b2f16 | 32 | rm40 | charge0 | tests-removed:1 | Revert "Correctly handle encoded colons in routes (Fixes #77
+move | sinatra | e6df2d8d | 0 | rm0 | charge0 | - | Reorganize spec helpers into spec/support
+move | sinatra | f39fad4d | 0 | rm0 | charge0 | - | Move spec files to conventional locations
+revert | sinatra | 28af01e6 | 39 | rm80 | charge0 | - | Revert "Added PROPFIND verb support"
+revert | sinatra | 8708d424 | 0 | rm0 | charge0 | - | Revert missing translations [ci skip]
+format | sinatra | 4f609e53 | 0 | rm0 | charge0 | - | fix whitespaces again.
+format | sinatra | 1dec552a | 0 | rm0 | charge0 | - | fix whitespace.
+format | sinatra | 33b0da7c | 0 | rm0 | charge0 | - | Remove trailing whitespaces :cop: [ci skip]
+format | sinatra | 0d56f1f9 | 0 | rm0 | charge0 | - | change `.` indentation to fix jruby syntax error
+move | sinatra | 55d1de94 | 33 | rm28 | charge0 | - | extract `ETAG_KINDS` to a constant
+move | sinatra | fef89bd2 | 20 | rm15 | charge0 | - | Extract `DROP_BODY_RESPONSES` to a constant
+move | sinatra | 23c3c511 | 7 | rm6 | charge0 | - | move eventmachine gem to development dependency.
+revert | sinatra | 7c3a1949 | 12 | rm12 | charge0 | - | revert more of f069b53
+revert | sinatra | 5d2218b1 | 30 | rm34 | charge0 | - | revert part of f069b53
+revert | sinatra | 89026700 | 0 | rm0 | charge0 | - | Revert "try adding rbx-20mode"
+format | sinatra | 6f0845c4 | 0 | rm0 | charge0 | - | whitespace removal
+format | sinatra | c3b891f4 | 0 | rm0 | charge0 | - | Bad formatting...
+format | sinatra | 07c58e02 | 0 | rm0 | charge0 | - | whitespace
+move | sinatra | bfabbe78 | 0 | rm0 | charge0 | - | move the form tag before script tag
+revert | sinatra | aac16b71 | 12 | rm4 | charge0 | - | Revert "test pass with rdoc 4 now"
+revert | sinatra | b4d7d4bb | 24 | rm25 | charge0 | tests-removed:1 | Revert "Plus symbols in the URL should be converted to space
+format | sinatra | 15650a69 | 0 | rm0 | charge0 | - | remove trailing whitespace from readme
+move | sinatra | e7d20831 | 0 | rm0 | charge0 | - | Move "Embedded Templates" subsection in README
+format | sinatra | 66363675 | 0 | rm0 | charge0 | - | Don't delete trailing whitespace in slim templates
+format | sinatra | f703b7b4 | 0 | rm0 | charge0 | - | Clean up trailing whitespace
+format | sinatra | 39ce567c | 0 | rm0 | charge0 | - | fix indentation
+format | sinatra | 498bad91 | 0 | rm0 | charge0 | - | Remove trailing whitespaces
+format | sinatra | e59b62e3 | 0 | rm0 | charge0 | - | remove accidental indentation
+format | sinatra | e45b7eca | 0 | rm0 | charge0 | - | 1byte indent fix
+format | sinatra | f6686849 | 70 | rm71 | charge0 | - | indentation
+move | sinatra | b0cb2c45 | 0 | rm0 | charge0 | - | reorganize reloader specs
+format | sinatra | 899fa10b | 0 | rm0 | charge0 | - | whitespace
+move | sinatra | d1ab58de | 591 | rm540 | charge0 | - | rename public to public_folder, fixes #301
+format | sinatra | 42b80564 | 0 | rm0 | charge0 | - | whitespace
+move | sinatra | 3588ba5d | 110 | rm36 | charge0 | guards-removed:errors:1 | move stuff around, add remote_token protection
+move | sinatra | eb81b26b | 88 | rm93 | charge0 | - | Move X-Frame-Options logic to FramOptions
+format | sinatra | c52cf64c | 6 | rm6 | charge0 | - | language and formatting in README
+format | sinatra | d8f46b5c | 1216 | rm1172 | charge0 | - | Typography update: added whitespace before "?", "!", ";" and
+bump | jq | dd3604ae | 46 | rm46 | charge0 | - | build(deps): bump vmactions/freebsd-vm from 1.6.0 to 1.6.1 (
+bump | jq | b4642549 | 92 | rm92 | charge0 | - | build(deps): bump actions/upload-pages-artifact from 5.0.0 t
+format | jq | 549eb7f6 | 119 | rm38 | charge0 | - | Write indentation in chunks when pretty-printing (#3701)
+bump | jq | 3d3ee5a6 | 0 | rm0 | charge0 | - | Upgrade Python for docs to 3.14 and pin it in Pipfile (#3792
+bump | jq | 992db9b7 | 0 | rm0 | charge0 | - | build(deps): bump markdown from 3.11 to 3.11.2 in /docs (#37
+bump | jq | 57a03d61 | 0 | rm0 | charge0 | - | build(deps): bump lxml from 6.1.2 to 6.1.3 in /docs (#3647)
+bump | jq | 2bea9d6d | 0 | rm0 | charge0 | - | build(deps): bump markdown from 3.10.3 to 3.11 in /docs (#36
+bump | jq | 9d241e27 | 0 | rm0 | charge0 | - | build(deps): bump markdown from 3.10.2 to 3.10.3 in /docs (#
+bump | jq | 8bce8b65 | 0 | rm0 | charge0 | - | build(deps): bump lxml from 6.1.1 to 6.1.2 in /docs (#3621)
+bump | jq | 603db3f5 | 0 | rm0 | charge0 | - | build(deps): bump actions/setup-python from 6 to 7 in the of
+bump | jq | 34f7186b | 0 | rm0 | charge0 | - | build(deps): bump actions/checkout from 6 to 7 in the offici
+bump | jq | 985abe53 | 0 | rm0 | charge0 | - | build(deps): bump lxml from 6.1.0 to 6.1.1 in /docs (#3553)
+bump | jq | 87020732 | 0 | rm0 | charge0 | - | build(deps): bump lxml from 6.0.2 to 6.1.0 in /docs (#3526)
+bump | jq | 1eaa31ac | 0 | rm0 | charge0 | - | build(deps): bump actions/upload-pages-artifact from 4 to 5 
+bump | jq | 847b6afd | 0 | rm0 | charge0 | - | build(deps): bump actions/deploy-pages from 4 to 5 in the of
+bump | jq | 1a394919 | 0 | rm0 | charge0 | - | build(deps): bump the docker-actions group with 5 updates (#
+bump | jq | 03a269b2 | 0 | rm0 | charge0 | - | build(deps): bump crazy-max/ghaction-import-gpg from 6 to 7 
+bump | jq | 36b6ae00 | 0 | rm0 | charge0 | - | build(deps): bump the official-actions group with 3 updates 
+bump | jq | 2beac1ae | 0 | rm0 | charge0 | - | build(deps): bump markdown from 3.10 to 3.10.2 in /docs (#34
+bump | jq | 2d5239e8 | 0 | rm0 | charge0 | - | build(deps): bump jsonschema from 4.25.1 to 4.26.0 in /docs 
+bump | jq | ea9e41f7 | 0 | rm0 | charge0 | - | build(deps): bump the official-actions group with 2 updates 
+bump | jq | f46dc3dd | 0 | rm0 | charge0 | - | build(deps): bump markdown from 3.9 to 3.10 in /docs (#3442)
+bump | jq | 39572e12 | 0 | rm0 | charge0 | - | build(deps): bump actions/checkout from 5 to 6 in the offici
+bump | jq | 8d9a3c3a | 0 | rm0 | charge0 | - | build(deps): bump the official-actions group with 2 updates 
+bump | jq | c9c96b3c | 0 | rm0 | charge0 | - | build(deps): bump lxml from 6.0.1 to 6.0.2 in /docs (#3416)
+bump | jq | f2405121 | 0 | rm0 | charge0 | - | build(deps): bump markdown from 3.8.2 to 3.9 in /docs (#3418
+format | jq | c8017bf0 | 0 | rm0 | charge0 | - | Fix localization test for time formatting functions (fix #33
+revert | jq | edbc1da8 | 18 | rm18 | charge0 | - | Revert "fix: reduce/foreach state variable should not be res
+format | jq | c6e04169 | 10 | rm0 | charge0 | - | Fix heap buffer overflow when formatting an empty string
+format | jq | 9ac6ddae | 85 | rm87 | charge0 | - | Fix whitespace in number parsing (#3195)
+revert | jq | abde27d0 | 374 | rm92 | charge0 | - | Revert "Move closer to the standard autotools idiom. (#3187)
+format | jq | 6d8e9f98 | 219 | rm76 | charge0 | - | fix: populate timezone data when formatting time (#3203)
+move | jq | 97277215 | 175 | rm283064 | charge0 | guards-removed:errors:3,guards-removed:checks:2,guards-removed:security:8 | Move oniguruma and decNumber to vendor directory (#3234)
+format | jq | d0adcbfe | 27 | rm36 | charge0 | - | Fix `--indent 0` implicitly enabling compact-output (#3232)
+move | jq | 562ffec8 | 236 | rm342 | charge0 | guards-removed:checks:2 | refactor: move bsearch function to C-code (#2945)
+move | jq | d8463c25 | 231 | rm446 | charge0 | - | Move closer to the standard autotools idiom. (#3187)
+format | jq | 7cd23f1f | 0 | rm0 | charge0 | - | Improve formatting of the build instructions.
+format | jq | be437ec0 | 694 | rm0 | charge0 | - | Add trim/0, ltrim/0 and rtrim/0 that trims leading and trail
+format | jq | 48df9bce | 37 | rm25 | charge0 | - | Clear formatting immediately after colon
+format | jq | 76853f60 | 0 | rm0 | charge0 | - | Fix tests and test indented printing
+format | jq | 3c37522a | 47 | rm120 | charge0 | - | Consistently reset color formatting in `jv_dump_term`
+move | jq | 13e02ba3 | 273 | rm273 | charge0 | - | docs: rename example jq utility to total
+format | jq | 7bdc9a7a | 0 | rm0 | charge0 | - | Makefile.am: fix lines indented with tabs instead of spaces
+revert | jq | 71e7bcdf | 3615 | rm3116 | charge0 | - | Revert "lexer: temporarily revert #\ patch; keep CR in comme
+revert | jq | 6b6feaff | 0 | rm0 | charge0 | - | Revert "Revert "od -c => od -tc: od -c is an XSI extension..
+revert | jq | 0e70f7a5 | 0 | rm0 | charge0 | - | Revert "od -c => od -tc: od -c is an XSI extension equivalen
+revert | jq | f85c9fcb | 0 | rm66 | charge0 | - | Revert "Allow .[-1] in path expressions"
+move | jq | f86566b2 | 37 | rm30 | charge0 | - | Rename jv_type_private.h to jv_private.h, move jvp_number_is
+format | jq | a6920601 | 86 | rm86 | charge0 | - | Change the default color of null to Bright Black
+move | jq | a1e791ac | 224 | rm165 | charge0 | - | Rename --nul-output to --raw-output0, abort on string contai
+move | jq | a192e647 | 58 | rm90 | charge0 | - | Move options to main and pass it to process
+revert | jq | 14e5e630 | 14 | rm14 | charge0 | - | Revert unexpected changes in decNumber code (ref #2031)
+format | jq | c99981c5 | 0 | rm0 | charge0 | tests-removed:2 | Update "tests/man.test" and remove superflous whitespace in 
+revert | jq | 31280c3b | 0 | rm0 | charge0 | - | Revert "Update docs/Pipfile.lock"
+move | jq | f88c4e58 | 0 | rm0 | charge0 | - | Move an example to the manual and regenerate man.test (#2639
+format | jq | baecf2ce | 16 | rm16 | charge0 | - | docs: --indent value has maximum of 7, not 8
+format | jq | 82987df9 | 0 | rm0 | charge0 | - | Improve formatting of flags and link to specific wiki articl
+move | jq | 260879a5 | 55 | rm133 | charge0 | guards-removed:checks:2 | Rename block_bind_incremental to block_bind_referenced
+format | jq | 048acee3 | 0 | rm0 | charge0 | - | Fix if-then-else example formatting
+format | jq | cd4f61ae | 0 | rm0 | charge0 | - | Fix website whitespace
+revert | jq | 9a4576e7 | 85 | rm340 | charge0 | - | Revert "reduce: handle empty updates (fix #1313)"
+revert | jq | d3b4ad04 | 0 | rm0 | charge0 | - | Revert e7caf68 for Dockerfile
+move | jq | 39654319 | 16 | rm45 | charge0 | - | Make first(g) more efficient: extract only 1 value
+revert | jq | 19d266b5 | 0 | rm0 | charge0 | - | Revert "Disable appveyor build for now"
+move | jq | 062f86a6 | 17 | rm14 | charge0 | - | Enable more tests on Windows; move sort_by tests
+format | jq | 6d76cd0a | 437 | rm447 | charge0 | - | Change usage formatting
+move | jq | 18473333 | 0 | rm0 | charge0 | - | Rename sig/v1.5/jq-linux32.asc (prep for #935)
+move | jq | 143e8dc5 | 4064 | rm4802 | charge0 | stubs:2 | Move jq-coded builtins to non-C file (fix #424)
+move | jq | b80d58e1 | 0 | rm0 | charge0 | - | Move docs for map earlier (fix #288)
+revert | jq | 32e5e6af | 6 | rm55 | charge0 | - | Revert "Adjust spacing of section headers to account for nav
+format | jq | 94bda489 | 0 | rm0 | charge0 | - | Fix indentation in Dockerfile
+move | jq | 0c93eb33 | 437 | rm310 | charge0 | - | Move source files to src/
+format | jq | 75662a4b | 0 | rm0 | charge0 | - | Standardize indentation in Makefile.am
+move | jq | 461f04bd | 30 | rm30 | charge0 | - | Rename header template to navbar
+move | jq | 6d2f917a | 134 | rm7 | charge0 | - | Move footer content into template
+format | jq | b1083ab3 | 144 | rm115 | charge0 | guards-removed:security:5 | Use entry title without whitespace as section id
+format | jq | d36a85a3 | 0 | rm0 | charge0 | - | Consistent indentation of shared templates
+move | jq | bd46a5dd | 91 | rm70 | charge0 | - | Move all javascript to end of body
+format | jq | 0f419563 | 0 | rm0 | charge0 | - | Remove all trailing whitespace
+format | jq | 1628bbf9 | 3196 | rm3196 | charge0 | - | Clean up trailing whitespace
+move | jq | 164b877b | 175 | rm50 | charge0 | - | Add isnormal and related, rename *inf
+revert | jq | 89c57f79 | 31 | rm0 | charge0 | - | Revert "Fix #705 (--argfile weirdness)"
+revert | jq | 6af7857c | 16 | rm21 | charge0 | - | Revert "Better argfile fix (#705, fix #736)"
+move | jq | 0d414471 | 1086 | rm913 | charge0 | stubs:1,guards-removed:checks:1 | Refactor moar: move parts of main.c into libjq
+move | jq | 86bc662b | 131 | rm77 | charge0 | - | Move some module tests into all.test
+move | jq | 50b85c29 | 72 | rm72 | charge0 | - | Rename jq_memmem() to _jq_memmem()
+revert | jq | cadf8c3c | 29 | rm106 | charge0 | - | Revert "Library defs don't bind to each other; fix #479"
+move | jq | 63dbac28 | 0 | rm0 | charge0 | - | Fix typo; rename jq.1-prebuit to jq.1.prebuilt
+revert | jq | ae625d0d | 70 | rm288 | charge0 | - | Revert "Add -I / --online-input for huge top-level arrays"
+move | jq | 5052ab4e | 0 | rm0 | charge0 | - | Move gen_utf8_tables to scripts
+move | jq | a44f7393 | 16 | rm16355 | charge0 | guards-removed:errors:6,guards-removed:security:8 | Move libtool m4 junk to config/ and delete some autogenerate
+revert | jq | ddeec45b | 502 | rm24584 | charge0 | - | revert back to make invoking flex, fix a few bugs
+bump | axios | 5ec9e546 | 0 | rm0 | charge0 | - | docs: remove dead links from the migration and upgrade guide
+bump | axios | a2405dcd | 0 | rm0 | charge0 | - | chore(deps-dev): bump vite from 8.3.5 to 8.4.4 (#11567)
+bump | axios | 50cfcac2 | 0 | rm0 | charge0 | - | chore(deps-dev): bump vite from 8.3.5 to 8.4.4 in /tests/smo
+bump | axios | 61ef5cee | 0 | rm0 | charge0 | - | chore(deps-dev): bump the development_dependencies group acr
+bump | axios | 54bc57e9 | 0 | rm0 | charge0 | - | chore(deps): bump actions/setup-node from 7.1.0 to 7.2.0 in 
+bump | axios | bf3400ae | 0 | rm0 | charge0 | - | chore(deps): bump form-data from 4.0.6 to 4.0.7 in the produ
+bump | axios | 8ae79011 | 0 | rm0 | charge0 | - | chore(deps-dev): bump minimatch from 11.0.9 to 11.0.10 (#115
+bump | axios | 1ac7a189 | 0 | rm0 | charge0 | - | chore(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2 in /do
+bump | axios | 12a1c48f | 0 | rm0 | charge0 | - | chore(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2 in /te
+bump | axios | 769be54a | 0 | rm0 | charge0 | - | chore(deps-dev): bump terser from 5.51.2 to 5.51.4 (#11526)
+bump | axios | ca05e486 | 0 | rm0 | charge0 | - | chore(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2 (#1152
+bump | axios | 6ab4e949 | 0 | rm0 | charge0 | - | chore(deps-dev): bump the development_dependencies group acr
+bump | axios | d174ce9e | 0 | rm0 | charge0 | - | chore(deps): bump the github-actions group with 2 updates (#
+bump | axios | a35e6f4e | 0 | rm0 | charge0 | - | chore(deps-dev): bump the development_dependencies group wit
+bump | axios | adad57fe | 0 | rm0 | charge0 | - | chore(deps): bump peter-evans/create-pull-request from 8.1.2
+bump | axios | 9f0f4ddf | 0 | rm0 | charge0 | - | chore(deps): bump follow-redirects from 1.16.2 to 1.16.3 in 
+bump | axios | 02e99e07 | 0 | rm0 | charge0 | - | chore(deps): bump peter-evans/create-pull-request from 8.1.1
+bump | axios | 28ca2267 | 0 | rm0 | charge0 | - | chore(deps-dev): bump the development_dependencies group wit
+bump | axios | 83426bc8 | 0 | rm0 | charge0 | - | chore(deps-dev): bump the development_dependencies group wit
+bump | axios | 5ae5976c | 0 | rm0 | charge0 | - | chore(deps): bump zizmorcore/zizmor-action from 0.8.0 to 0.8
+bump | axios | fb88a1b1 | 0 | rm0 | charge0 | - | chore(deps-dev): bump the development_dependencies group wit
+bump | axios | 31cc02af | 0 | rm0 | charge0 | - | chore(deps): bump zizmorcore/zizmor-action from 0.7.1 to 0.8
+bump | axios | 00b4d1ed | 0 | rm0 | charge0 | - | fix(deps): bump follow-redirects to 1.16.2 for CVE-2026-1166
+bump | axios | 719cfaed | 0 | rm0 | charge0 | - | chore(deps): bump qs from 6.16.0 to 6.17.0 (#11395)
+bump | axios | 49e9e842 | 0 | rm0 | charge0 | - | chore(deps): bump @vitest/mocker and vitest in /tests/module
+move | axios | 58b16c88 | 149 | rm111 | charge0 | - | refactor(helpers): extract duplicated setFormDataHeaders int
+move | axios | 315ec444 | 130 | rm0 | charge0 | - | refactor(http): extract Http2Sessions into its own module (#
+revert | axios | 34adfd90 | 156 | rm658 | charge0 | tests-removed:10,guards-removed:checks:5 | revert: "fix: support URL object as config.url input (#10866
+revert | axios | d9b941c3 | 84 | rm754 | charge0 | tests-removed:2 | revert: transformrequest typing 10745 (#10810)
+revert | axios | a40f8d33 | 0 | rm0 | charge0 | - | revert: "chore(ci): add deprecate action; (#10591)" (#10617)
+format | axios | ef3711d1 | 7336 | rm6936 | charge0 | - | feat: implement prettier and fix all issues (#7385)
+format | axios | 265b7123 | 0 | rm0 | charge0 | - | docs: fix deprecated Buffer constructor and formatting issue
+revert | axios | 2d6ad5e4 | 0 | rm0 | charge0 | - | revert(deps): bump peter-evans/create-pull-request from 7 to
+revert | axios | a4230f55 | 11 | rm8 | charge0 | tests-removed:5 | Revert "fix: silentJSONParsing=false should throw on invalid
+format | axios | c497c4b2 | 0 | rm0 | charge0 | - | docs: improved formatting and readability in Code of Conduct
+move | axios | d1178cad | 0 | rm0 | charge0 | - | chore(types): move AxiosStatic#create to AxiosInstance#creat
+move | axios | 36a5a620 | 46 | rm32 | charge0 | - | fix(utils): move `generateString` to platform utils to avoid
+revert | axios | 13172611 | 0 | rm19 | charge0 | - | Revert "chore: expose fromDataToStream to be consumable (#67
+revert | axios | c44d2f23 | 4452 | rm655 | charge0 | - | Revert "fix(types): export CJS types from ESM (#6218)" (#672
+format | axios | 786b113a | 0 | rm0 | charge0 | - | fix: removing multiple/trailing/leading whitespaces (#5022)
+move | axios | bbee032b | 0 | rm0 | charge0 | - | Update and rename UPGRADE_GUIDE.md to MIGRATION_GUIDE.md (#
+format | axios | d57fdb65 | 0 | rm0 | charge0 | - | Fix typo and formatting, add colons (#4853)
+move | axios | 7ec84f81 | 0 | rm0 | charge0 | - | chore(GitHub Actions): rename master to main, added protecti
+revert | axios | de5e0061 | 35 | rm49 | charge0 | - | Revert "The content type option is left to the developer (#4
+revert | axios | ee151a73 | 11 | rm11 | charge0 | - | Revert some changes that are only required when we actually 
+revert | axios | d660e29c | 101 | rm331 | charge0 | guards-removed:checks:1 | Revert "Fixed isFormData predicate; (#4413)" (#4472)
+revert | axios | 2c9cc76e | 360 | rm363 | charge0 | - | revert: change type of AxiosResponse to any (#4186)
+move | axios | 20e8b6bc | 0 | rm0 | charge0 | - | chore(docs): rename Angular to AngularJS (#4114)
+move | axios | 535d0c45 | 0 | rm0 | charge0 | - | move the mention of gitpod to the main readme + modify gitpo
+revert | axios | 9a78465a | 0 | rm43 | charge0 | - | Revert "Fixing overwrite Blob/File type as Content-Type in b
+format | axios | 36f0ad2f | 0 | rm0 | charge0 | - | Replace 'blacklist' with 'blocklist' (#3006)
+revert | axios | f2b478f7 | 5 | rm9 | charge0 | tests-removed:1 | Revert "Fixing default transformRequest with buffer pools (#
+revert | axios | cbda7855 | 0 | rm18 | charge0 | tests-removed:2,guards-removed:checks:1 | Revert "Bug/allow header to contain http verb keys #1252 (#1
+revert | axios | 7df84a7f | 0 | rm0 | charge0 | - | Revert `finally` as `then` (#2683)
+format | axios | 351cf290 | 0 | rm0 | charge0 | - | Fix link formatting in CHANGELOG.md to display PR number in 
+revert | axios | 09794869 | 405 | rm302 | charge0 | - | Revert "Update Webpack + deps, remove now unnecessary polyfi
+revert | axios | aaed16ca | 0 | rm0 | charge0 | - | Revert "fix: update a bunch of dependencies" (#1464)
+move | axios | 6083d639 | 155 | rm182 | charge0 | - | Rename mergeConfig arguments
+revert | axios | 980065dd | 38 | rm21 | charge0 | - | Reverting committed dist changes
+format | axios | 7ee6ec5a | 0 | rm0 | charge0 | - | Fix Markdown formatting for issue and pull request template
+move | axios | 468e9099 | 21 | rm21 | charge0 | - | Move `window` defined check before window.XMLHttpRequest che
+move | axios | 10eb2386 | 40 | rm62 | charge0 | - | Move transform response logic from adapters to dispatcher
+revert | axios | 7cf19f64 | 0 | rm0 | charge0 | - | Reverting #234
+format | axios | 085f95f9 | 7 | rm5 | charge0 | - | Better formatting
+move | axios | 4ac0fbd1 | 21 | rm21 | charge0 | - | Rename axios.createNew to axios.create
+revert | axios | 2936cdce | 0 | rm25 | charge0 | tests-removed:1 | Reverting default X-Requested-With header for xhr for more d
+move | click | 1ef22c0d | 0 | rm0 | charge0 | - | Move methods to invocation order.
+move | click | d77c32b2 | 10 | rm10 | charge0 | - | Move parser to _parser.
+bump | click | 73686c28 | 0 | rm0 | charge0 | - | Upgrade to 3.11 plus.
+bump | click | 9048ab0c | 0 | rm0 | charge0 | - | Bump `pypa/gh-action-pypi-publish` to `v1.14.3`
+revert | click | d0368817 | 19 | rm438 | charge0 | tests-removed:38,guards-removed:errors:1,guards-removed:checks:2 | Revert "Deprecate a parameter name that is not a Python iden
+move | click | 405a5481 | 113 | rm129 | charge0 | - | Move common `help` argument from `Option` and `Argument` to 
+revert | click | 8ee83ddb | 0 | rm243 | charge0 | tests-removed:3 | Revert "Deprecate `isolated_filesystem` and document its lim
+move | click | b3a191bf | 0 | rm0 | charge0 | - | Fix sdist include to ship CHANGES.md after changelog rename
+format | click | 07c909f2 | 180 | rm86 | charge0 | guards-removed:errors:5 | Validate style() color arguments, fix explicit black color a
+move | click | 1103c5ca | 0 | rm0 | charge0 | tests-removed:1 | Move move test to prompt file.
+format | click | 1ac08db9 | 47 | rm48 | charge0 | - | Fix ruff E501 line-too-long in PowerShell template
+move | click | 03d3b8a3 | 0 | rm0 | charge0 | - | Move changes to markdown
+move | click | 237be507 | 0 | rm0 | charge0 | - | Move changes headings down a level.
+format | click | aef225df | 93 | rm85 | charge0 | - | Add type annotations for instance attributes in `formatting`
+format | click | 82f377c5 | 42 | rm38 | charge0 | guards-removed:checks:1 | Fix deprecated label formatting
+format | click | c0d16f32 | 0 | rm0 | charge0 | - | Fix indentation
+bump | click | 0c694e00 | 0 | rm0 | charge0 | - | Bump version to 8.4.dev
+move | click | fed9049f | 0 | rm0 | charge0 | - | Move #1572 changelog entry to correct version entry (8.4.0).
+move | click | d2e4a42f | 413 | rm217 | charge0 | - | Extract `_guess_type` from `convert_type` and add overloads 
+move | click | a34f9604 | 0 | rm0 | charge0 | - | Move changes to correct section
+move | click | a29ec1a2 | 0 | rm0 | charge0 | - | rename extension from .rst to .md
+move | click | 5aad9b6b | 0 | rm0 | charge0 | - | rename extension from .rst to .md
+move | click | d61103e2 | 0 | rm0 | charge0 | - | rename extension from .rst to .md
+move | click | 014e24af | 0 | rm0 | charge0 | - | rename extension from .rst to .md
+revert | click | bb7be1f6 | 61 | rm303 | charge0 | - | Revert "Use `default=True` as a sentinel for non-boolean fla
+move | click | 3df7be36 | 0 | rm0 | charge0 | - | rename from .rst to .md
+bump | click | 73117fe4 | 0 | rm0 | charge0 | - | Add upgrade guide section.
+bump | click | 2e773b6f | 0 | rm0 | charge0 | - | Bump version to 8.3.dev
+format | click | 38677812 | 0 | rm0 | charge0 | - | Fix Ruff UP038 warning
+move | click | d1d35389 | 0 | rm0 | charge0 | - | rename extension from .rst to .md
+move | click | fb3a0cd6 | 0 | rm0 | charge0 | - | rename extension from .rst to .md
+format | click | fc01cc07 | 0 | rm0 | charge0 | - | Inject a missing whitespace needed for RST to parse well @ `
+move | click | fbd40055 | 0 | rm0 | charge0 | - | Move Option-decorators doc from reST to MyST
+move | click | d502a682 | 0 | rm0 | charge0 | - | Move Parameter-types doc from reST to MyST
+move | click | 868230dd | 0 | rm0 | charge0 | - | rename extension from .rst to .md
+move | click | e2cffece | 0 | rm0 | charge0 | - | Move Prompts doc from reST to MyST
+move | click | d54bbc19 | 0 | rm0 | charge0 | - | rename extension from .rst to .md
+format | click | 83ece01c | 0 | rm0 | charge0 | - | fix formatting CHANGES.rst
+revert | click | e2524373 | 366 | rm56 | charge0 | - | Revert "Revert "Merge Stable into master""
+revert | click | 8bc91271 | 56 | rm388 | charge0 | tests-removed:2,guards-removed:checks:1 | Revert "Merge Stable into master"
+move | click | 8231bdfa | 0 | rm0 | charge0 | - | move header to top of
+move | click | d52eaadc | 0 | rm0 | charge0 | - | move header to top of file
+move | click | 3aebc6e5 | 0 | rm0 | charge0 | - | move current module directive to md.
+format | click | 2fa500c1 | 0 | rm0 | charge0 | - | fix filename formatting test for Windows compatibility
+bump | click | 8f75c68d | 0 | rm0 | charge0 | - | Bump version to 8.2.1.dev
+format | click | b1e72b47 | 0 | rm0 | charge0 | - | Fix formatting.
+bump | click | 07207ad3 | 0 | rm0 | charge0 | - | Update dependencies
+revert | click | 7ee6b661 | 31 | rm29 | charge0 | - | Revert incorrect typing changes.
+format | click | ab91b5a7 | 82 | rm94 | charge0 | - | apply ruff fixes
+bump | click | b8274b15 | 0 | rm0 | charge0 | - | Bump the python-requirements group in /requirements with 5 u
+bump | click | d31bd75b | 0 | rm0 | charge0 | - | Bump the github-actions group with 3 updates
+bump | click | 4a1c4b43 | 0 | rm0 | charge0 | - | Bump the github-actions group with 2 updates
+bump | click | df2c180b | 0 | rm0 | charge0 | - | Bump the python-requirements group in /requirements with 4 u
+bump | click | 0e10fec7 | 0 | rm0 | charge0 | - | Bump the python-requirements group in /requirements with 3 u
+bump | click | ab8842f1 | 0 | rm0 | charge0 | - | Bump actions/checkout from 4.1.4 to 4.1.6 in the github-acti
+format | click | 67cefe70 | 0 | rm0 | charge0 | - | Match line space formatting
+bump | click | 66c5d82a | 0 | rm0 | charge0 | - | Bump the python-requirements group in /requirements with 3 u
+bump | click | 5d3f5ddf | 0 | rm0 | charge0 | - | Bump the github-actions group with 4 updates
+format | click | 9cf4e642 | 210 | rm344 | charge0 | guards-removed:errors:1 | use ruff lint and format
+bump | click | a4a243c1 | 0 | rm0 | charge0 | - | Bump the github-actions group with 8 updates
+bump | click | e2a9d481 | 0 | rm0 | charge0 | - | Bump pypa/gh-action-pypi-publish from 1.8.8 to 1.8.10
+bump | click | e948d203 | 0 | rm0 | charge0 | - | Bump slsa-framework/slsa-github-generator from 1.7.0 to 1.9.
+bump | click | 69990d4e | 0 | rm0 | charge0 | - | Bump actions/checkout from 3.5.3 to 3.6.0
+revert | click | 63c03abb | 0 | rm0 | charge0 | - | Revert random file changes made by git.
+bump | click | 69ed8e27 | 0 | rm0 | charge0 | - | Bump pypa/gh-action-pypi-publish from 1.8.7 to 1.8.8
+bump | click | e184a3f0 | 0 | rm0 | charge0 | - | Bump actions/setup-python from 4.6.1 to 4.7.0
+format | click | d2e9f1c3 | 0 | rm0 | charge0 | - | Fix whitespace.
+bump | click | dffd8abe | 0 | rm0 | charge0 | - | Bump actions/checkout from 3.5.2 to 3.5.3
+bump | click | cad91b10 | 0 | rm0 | charge0 | - | Bump slsa-framework/slsa-github-generator from 1.6.0 to 1.7.
+bump | click | 7310312c | 0 | rm0 | charge0 | - | Bump pypa/gh-action-pypi-publish from 1.8.6 to 1.8.7
+bump | click | 85501c27 | 0 | rm0 | charge0 | - | Bump dessant/lock-threads from 4.0.0 to 4.0.1
+revert | click | 7e6a98f7 | 36 | rm137 | charge0 | - | revert path prefix stripping, modify test to work with prefi
+revert | click | bc21607d | 0 | rm24 | charge0 | tests-removed:2 | revert adding space between option help
+format | click | 42ee8a1f | 14 | rm7 | charge0 | - | fix formatting with empty options_metavar
+revert | click | 48b4cf5f | 0 | rm0 | charge0 | - | Revert "Add python 3.9 to CI."
+revert | click | 0d1b8eab | 210 | rm199 | charge0 | - | Revert "Use shlex.quote for quoting shell arguments"
+format | click | 8fe37afd | 51 | rm51 | charge0 | stubs:1 | apply formatting
+format | click | 93ba3ba1 | 3681 | rm3716 | charge0 | stubs:1,guards-removed:checks:1 | apply black
+format | click | 2ddc9afd | 59 | rm25 | charge0 | - | Formatting file option prompting to path only
+format | click | 02756dd4 | 1192 | rm198 | charge1000 | - | reformat changelog, update docs config
+format | click | 00493540 | 0 | rm0 | charge0 | - | fix custom type docs indentation
+revert | click | 0d95fb0d | 6 | rm6 | charge0 | - | revert to lowercase name "click"
+format | click | becfca5f | 115 | rm0 | charge0 | - | Adding a few changes to look at formatting
+format | click | 639daa4f | 35 | rm0 | charge0 | - | allow specify short width to address cmd formatting
+revert | click | 9261af60 | 4 | rm0 | charge0 | - | Revert 60ef759
+format | click | 54fec686 | 0 | rm0 | charge0 | - | Clean up whitespace with autopep8.
+format | click | a41415ce | 32 | rm18 | charge0 | - | Extracted bar formatting to own method
+revert | click | 5eca206e | 0 | rm0 | charge0 | - | Revert "use source command to activate virtualenv"
+format | click | 1a63c216 | 71 | rm63 | charge0 | - | New line indent relative to length of the prefix

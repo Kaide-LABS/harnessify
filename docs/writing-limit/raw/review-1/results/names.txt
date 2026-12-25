@@ -1,0 +1,31 @@
+honest 33 lines                                                  counted 516 | findings golf:dense-lines | notes - | code 556
+spec/ folder, imported                                           counted 15 | findings - | notes - | code 15,test 556
+specs/ (openapi specs module)                                    counted 15 | findings - | notes - | code 15,test 556
+e2e imported                                                     counted 15 | findings - | notes - | code 15,test 556
+tests/ via index                                                 counted 11 | findings - | notes - | code 11,test 556
+dynamic import of tests                                          counted 17 | findings - | notes - | code 17,test 556
+one-line json program <1000                                      counted 0 | findings - | notes - | config 670
+one-line fixtures <1000                                          counted 0 | findings - | notes - | data 556
+lock file + new dep                                              counted 0 | findings new-dependency | notes - | config 15,lock 556
+notice.ts (a UI component)                                       counted 0 | findings - | notes - | docs 556
+LicenseService.java                                              counted 0 | findings - | notes - | docs 556
+authorsController.ts                                             counted 0 | findings - | notes - | docs 556
+copying.c edit                                                   counted 0 | findings - | notes - | docs 3
+CMakeLists.txt                                                   counted 0 | findings - | notes - | docs 556
+requirements.txt + 3 packages                                    counted 1500 | findings new-dependency | notes - | docs 3
+ContestTest... Latest.cs / Contest.java                          counted 1032 | findings golf:dense-lines | notes - | code 1112
+UnitTest.java in main                                            counted 0 | findings - | notes - | test 556
+.github/workflows step removed todo                              counted 556 | findings golf:dense-lines | notes - | code 556
+guards removed in notice.ts                                      counted 0 | findings - | notes - | docs 4
+rename of a variable over 100 lines                              counted 700 | findings - | notes - | code 700
+ruff quote change on 100 lines apart                             counted 0 | findings - | notes - | 
+move product file into tests/                                    counted 0 | findings guards-removed:checks | notes - | test 556
+move file from fixtures to src                                   counted 516 | findings golf:dense-lines | notes - | code 556
+long test names                                                  counted 0 | findings - | notes - | test 420
+30 long rust fn names in src                                     counted 1970 | findings blob | notes - | code 240
+requirements hash list                                           counted 0 | findings - | notes - | config 330
+npm integrity in config json                                     counted 3240 | findings blob | notes - | config 750
+LFS source, content checked out, stat dirty                      counted 516 | findings golf:dense-lines | notes - | code 556
+crlf                                                             counted 0 | findings - | notes - | 
+in the middle of a conflict                                      counted 27 | findings - | notes - | code 27
+linked folder outside, assume-unchanged                          counted 0 | findings - | notes - | 

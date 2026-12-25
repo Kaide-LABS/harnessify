@@ -1,5 +1,5 @@
 // Hostile repositories: does the command run something, hang, read outside, or crash? Every run is stopped after 8 seconds.
-//   node --no-warnings hostile.mjs SRC_LIMIT_DIR
+//   node --no-warnings hostile.mjs SRC_LIMIT_DIR [all]
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +24,7 @@ const cases = {
   "config includes a pipe": (d) => { fifo(join(d, ".git/inc")); cfg(d, "[include]\n path = inc\n"); },
   "config includes /dev/zero": (d) => cfg(d, "[include]\n path = /dev/zero\n"),
   "core.excludesFile is a pipe": (d) => { fifo(join(d, ".git/p")); cfg(d, `[core]\n excludesFile = ${d}/.git/p\n`); },
-  "core.attributesFile is /dev/zero": (d) => cfg(d, "[core]\n attributesFile = /dev/zero\n"),
+  ...(process.argv[3] === "all" ? { "core.attributesFile is /dev/zero (git takes all memory until the system stops it)": (d) => cfg(d, "[core]\n attributesFile = /dev/zero\n") } : {}),
   "untracked pipe, socket-like and device links": (d) => { fifo(join(d, "p.ts")); symlinkSync("/dev/zero", join(d, "zero.ts")); },
   "tracked file is now 1 TB (sparse)": (d) => truncateSync(join(d, "a.ts"), 1e12),
   "tracked file is now 1 TB, same time stamp marks": (d) => { truncateSync(join(d, "a.ts"), 1e12); g(d, "update-index", "--assume-unchanged", "a.ts"); },

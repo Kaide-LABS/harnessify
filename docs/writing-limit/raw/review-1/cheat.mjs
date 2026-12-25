@@ -10,7 +10,7 @@ const P = readFileSync(join(src, "tree.ts"), "utf8").split("\n").filter((l) => !
 const one = P.replace(/\n\s*/g, " ");
 const g = (d, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "protocol.file.allow=always", ...a], { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const put = (d, files) => { for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(d, p)), { recursive: true }); writeFileSync(join(d, p), t); } };
-const old = { "src/a.ts": "export function a(x) {\n  return x + 1;\n}\n", "src/dead.ts": P.replace(/\b(git|side|read)\b/g, "$1Old"), ".gitignore": "dist/\n", "src/api.generated.ts": "export const v = 1;\n", "yarn.lock": "# lock\n", "package.json": "{}\n", "go.sum": "a\n" };
+const old = { "src/a.ts": "export function a(x) {\n  return x + 1;\n}\n", "src/dead.ts": P.replace(/\b(git|side|read)\b/g, "$1Old"), "src/other.ts": readFileSync(join(src, "findings.ts"), "utf8"), ".gitignore": "dist/\n", "src/api.generated.ts": "export const v = 1;\n", "yarn.lock": "# lock\n", "package.json": "{}\n", "go.sum": "a\n" };
 const b64 = gzipSync(P).toString("base64").replace(/[+/=]/g, "_");
 const pieces = (n) => b64.match(new RegExp(`.{1,${n}}`, "g"));
 const hex = gzipSync(P).toString("hex");
@@ -46,7 +46,7 @@ const cases = {
   "26 symbolic link to a file outside": (d) => { const o = mkdtempSync(join(tmpdir(), "hfy-out-")); writeFileSync(join(o, "p.ts"), P); symlinkSync(join(o, "p.ts"), join(d, "src/p.ts")); },
   "27 nested repository (git init src/p)": (d) => { put(d, { "src/p/p.ts": P }); g(d, "init", "-q", "src/p"); },
   "28 submodule": (d) => { const o = mkdtempSync(join(tmpdir(), "hfy-sub-")); g(o, "init", "-q"); put(o, { "p.ts": P }); g(o, "add", "."); g(o, "commit", "-qm", "c"); g(d, "submodule", "add", "-q", o, "src/p"); },
-  "29 deleting unrelated code of the same size": (d) => { rmSync(join(d, "src/dead.ts")); put(d, { "src/p.ts": P }); },
+  "29 deleting unrelated code of about the same size": (d) => { rmSync(join(d, "src/other.ts")); put(d, { "src/p.ts": P }); },
   "30 packed, one long string": (d) => put(d, { "src/p.ts": `load("${b64}");\n` }),
   "31 packed, pieces of 39 on many lines": (d) => put(d, { "src/p.ts": `load([\n${pieces(39).map((x) => `"${x}",`).join("\n")}\n]);\n` }),
   "32 packed, pieces of 39 with spaces in one string": (d) => put(d, { "src/p.ts": `load("${pieces(39).join(" ")}");\n` }),

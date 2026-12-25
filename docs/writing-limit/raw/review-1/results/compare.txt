@@ -1,0 +1,21 @@
+== axios
+
+200 commits: same in every class, comments and file classes 200; code units 39708 / 39708; same as git's diff 197, the rest explained by the re-wrap rule 3
+== click
+
+250 commits: same in every class, comments and file classes 250; code units 36835 / 36835; same as git's diff 248, the rest explained by the re-wrap rule 2
+== express
+533 commits: same in every class, comments and file classes 533; code units 6093 / 6093; same as git's diff 533, the rest explained by the re-wrap rule 0
+== flask
+533 commits: same in every class, comments and file classes 533; code units 52944 / 52944; same as git's diff 526, the rest explained by the re-wrap rule 7
+== gin
+533 commits: same in every class, comments and file classes 533; code units 28039 / 28039; same as git's diff 532, the rest explained by the re-wrap rule 1
+== gson
+
+250 commits: same in every class, comments and file classes 250; code units 34226 / 34226; same as git's diff 249, the rest explained by the re-wrap rule 1
+== jq
+
+250 commits: same in every class, comments and file classes 250; code units 97477 / 97477; same as git's diff 249, the rest explained by the re-wrap rule 1
+== sinatra
+
+250 commits: same in every class, comments and file classes 250; code units 19208 / 19208; same as git's diff 248, the rest explained by the re-wrap rule 2
