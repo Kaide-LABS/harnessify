@@ -1,0 +1,87 @@
+{
+  "summary": "The one explorer README I could open (FastContext) returns pointers only (file paths and line ranges) and reports token and score gains, not a cache-priced dollar saving; its paper, CodeNib, CodeGrep and 2608.29675 could not be opened here, so their numbers below are [uncertain] leads. Nothing I opened gives a precision level above which an explorer starts to pay, so the build has to measure that itself. The closest evidence on reading again is a secondhand report that in Claude Code about half of redundant retrieval crosses the subagent boundary, costing 3.73% of task cost [uncertain]. For this build, have the scout return checked pointers, let plain code hand the strong model the exact bytes of only the ranges it picks, and count re-read tokens and total dollars per correctly finished job.",
+  "key_findings": [
+    "ACCESS LIMIT (2026-12-25): fetches of arxiv.org, huggingface.co, aclanthology.org and several vendor blogs were refused from this environment. FastContext (2606.14066), CodeNib (2607.25431), CodeGrep (2608.05886), 2608.29675, 2609.30725, 2611.22238 and 2611.33098 were NOT OPENED, either in full or as abstract pages. What is said about them comes from search-tool summaries, is marked [uncertain], and they are left out of 'sources'. The spec should mark them 'not opened' unless another step reads them.",
+    "FastContext, repository README (a copy under evalstate/fastcontext, not confirmed as Microsoft's own): the return is 'a short <final_answer> block with file paths and line ranges'. It reports end-to-end score up by up to 5.5 points and up to 60.3% fewer main-agent tokens across SWE-bench Multilingual, SWE-bench Pro and SWE-QA, and carries an MIT badge (LICENSE file not opened). These are best-case token figures, not dollars.",
+    "FastContext paper, search summaries only: a standalone file-level F1 of 73.71 on SWE-bench Verified [uncertain]; the explorer cost estimate applies no cache discount [uncertain]; secondary sources disagree on the SWE-bench Pro gain (+5.5 vs +2.5 points) [uncertain]. No measured rate of the main agent reading again was found [uncertain]. URL: https://arxiv.org/abs/2606.14066",
+    "2608.29675, 'Cost-Effective Repository Exploration for Agentic Issue Localization' (search summary only): five explorer models on one read-only interface; cheaper ones keep about 78-94% of the reference Hit@3 and 73-92% of its F1, with 84-95% fewer tokens and 41-88% less time [uncertain]. A soft handoff tolerates lower F1 if early ranking is good, while a hard handoff needs high F1 or exact match [uncertain]. It appears to measure localization, not end-to-end cost per solved job with a strong agent [uncertain]. URL: https://arxiv.org/pdf/2608.29675",
+    "CodeGrep (search summary only): a 14B retrieval agent returns candidate files to a frozen downstream agent; on 500 SWE-bench Verified tasks resolve rate went 25.8% to 27.0%, rounds -15% and tokens -19% on resolved tasks [uncertain]. The retriever's own tokens are not counted, so no net system saving is claimed [uncertain]. The downstream agent is weak compared with this build's strong model [uncertain]. URL: https://arxiv.org/abs/2608.05886",
+    "CodeNib: the README gives the current title as 'A Multi-View Data System for Serving Repository Context to Coding Agents', Apache 2.0, with an MCP server for definitions, callers and source. Search summaries of the paper say that with Claude Haiku 5.5 as the agent itself, a ranked file list cut model cost 40% on 633 issues and 27% on 412 SWE-bench Pro tasks with recall within one point [uncertain], and that nine ways of delivering the list raised no agent's recall reliably [uncertain]. That is an index helping an agent, not a scout serving a stronger one.",
+    "Reading again, 2609.30725 (search summaries only): in Claude Code about 50.15% of subsumed (already covered) retrieval is the main agent reading what a subagent had read, adding 3.73% of task cost; the stated cause is that subagents return summaries rather than raw code [uncertain]. URL: https://arxiv.org/abs/2609.30725",
+    "Evidence both ways on total cost (search summaries only): 2611.33098 (Delegent) reports 67% lower FRONTIER cost on long-horizon coding when subagent calls go to a 27B small model, with no loss [uncertain]. 2611.22238 reports that added context is paid again on every later request and that retrieved code can cut search yet raise cost [uncertain]. URLs: https://arxiv.org/abs/2611.33098 , https://arxiv.org/abs/2611.22238",
+    "SWE-Explore README: explorers are judged 'at a fixed ranked-region budget', and line precision is 'predicted core lines divided by predicted lines'. It gives a ready metric for scout output, but the README states no precision threshold and its results table is an image.",
+    "Claude Code docs today: built-in Explore uses the parent conversation's model, not a cheap one (with a Fable parent it runs Opus or stays Fable, depending on how you connect). A user or project subagent named 'Explore' with model: haiku overrides it. It has Bash and MCP tools but no Edit or Write. CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1 (v2.1.198+) removes Explore and Plan. The docs do not specify Explore's return format or how often the main agent reads again.",
+    "Claude Code caching: a subagent's first request does not read the parent's cache, subagents default to a 5-minute TTL, and the call and result are appended so the parent's prefix stays intact. A fork shares the parent's cache but also runs on the parent's model, so a fork is not a cheap scout. On an API key, cloud provider or usage credits the MAIN conversation also defaults to 5 minutes ($5/MTok write on Opus 5.6), not one hour ($8), unless promptCacheTtl is set.",
+    "Claude Code docs: while fork mode is on (default from v2.1.302, and earlier from v2.1.232 in interactive terminals), Claude cannot wait for a subagent other than web-fetch in interactive terminal, VS Code or desktop sessions. A subagent scout therefore runs in the background there, where the main agent could search in parallel (that risk is my inference, not measured).",
+    "Claude Code Edit rule: newer models can edit a file they have not read when reading it would not need a permission prompt and the Read tool is available; Opus 4.6, Haiku 4.5 and older must read first. A Bash view with cat, head, sed -n, grep or rg on one file also counts. So a re-read before editing is not strictly forced for Opus 5.6, provided old_string matches the current file exactly and uniquely.",
+    "Prices checked on the Anthropic price page, 2026-12-25: all figures in the brief match (Opus 5.6 $4/$20/$0.20 read/$8 1h write; Sonnet 5.6 $2/$10/$0.10/$4; Haiku 5.5 $0.10/$0.50/$0.01/$0.20, five times higher over 100,000 prompt tokens). Also listed: 5-minute writes of $5, $2.50 and $0.125. The Haiku length tier counts cached tokens and applies per request."
+  ],
+  "recommendations": [
+    "Return format from scout to code: pointers only, as path, start-end lines, content hash, symbol id, a role tag (edit site, caller, test, config) and at most one short 'why' line. Make plain code reject any pointer that does not exist or whose hash does not match. Treat the scout's prose as a hint, never as evidence.",
+    "Do not give the strong model a summary alone. After it picks keys, have code return the exact current bytes of those ranges under a hard token budget, with enough surrounding lines for a unique old_string. This targets the summary-then-re-read pattern [uncertain] and uses the Edit rule, while the budget guards against the added-context cost [uncertain]. Price the extra request a pick-then-fetch step adds; for a small, high-confidence set, return the bytes in the first reply.",
+    "In Claude Code, connect first as an MCP tool that code serves and that calls Haiku inside the call, so the main agent gets the result in the same step. A subagent named Explore with model: haiku is the fallback and the rival to beat. Check MCP blocking and time-out behaviour before relying on it; I did not verify it.",
+    "State the mechanism for using the scout instead of reading: a PreToolUse hook on Read, Grep, Glob and Bash that answers or redirects when a fresh entry covers the request, plus a short instruction. Delegent's summary says a short instruction carried most of its saving [uncertain]. Do not block reads outright, because a wrong scout must be recoverable.",
+    "Measure reading again from transcripts: re-read rate = tokens of file lines the main agent loads through Read, Grep or Bash that the scout already covered, divided by tokens the scout covered. Split it into 'covered and delivered' and 'covered but not delivered', and report its dollars at write price plus later cached reads. Count Bash cat, sed and grep, not only Read.",
+    "Put break-even in code: net = [T_self*(1-q) - P]*(w + r*R) + dN*(C*r + o*out) - S - O, where T_self is tokens the main agent would have loaded, q the share it reads anyway, P pointer or evidence tokens, w write price, r cached-read price, R later requests, dN main requests saved (may be negative), C cached prefix, S scout cost and O the main agent's output to make the call. Call the scout only when the predicted net is above zero with a margin.",
+    "Illustration with assumed sizes, not a measurement: a Haiku scout with 60,000 input tokens at $0.125/M plus 2,000 output costs about $0.0085. Add a 150-token Opus call ($0.003) and one extra Opus request over a 50,000-token cached prefix ($0.01): about $0.0215. That needs about 2,700 net Opus tokens kept out at an $8/M write with R=0, or about 1,800 at R=20. So do not call the scout for a lookup of one small known range; use the index.",
+    "Precision: do not copy a threshold from the literature. Set it from free replays using line precision and line recall at a fixed budget (SWE-Explore style) against the lines the finished job actually edited or needed, and compute q and net dollars at each level. Rank edit sites first.",
+    "Avoid claiming savings from FastContext's 'up to 60.3% fewer tokens', CodeGrep's -19% or localization-only token cuts [the latter two uncertain]. They are not total cost per correctly finished job with prompt caching. Count scout tokens, extra turns and failed calls.",
+    "Verdict inputs: 'cheap model ALWAYS the scout' is weak as a rule that every step calls a model. Test the variant 'index or stored entry first, Haiku only on a miss with positive predicted net', and keep the owner's constraint that any finding a model does is done by the cheap one. Keep Haiku's prompt under 100,000 tokens per request."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Claude Code docs: Create custom subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "A user or project subagent named `Explore` overrides the built-in and keeps its own `model` field, so define one with `model: haiku` to run exploration on a lower-cost model."
+    },
+    {
+      "title": "Claude Code docs: Tools reference (Edit tool behavior)",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "Newer models can edit an unread file when reading it wouldn't need a permission prompt and the Read tool is available."
+    },
+    {
+      "title": "Claude Code docs: How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "A subagent starts its own conversation with its own system prompt and tool set, separate from the parent's. Its first request doesn't read the parent's cache"
+    },
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "For simple subagent tasks, specify `model: haiku` in your subagent configuration."
+    },
+    {
+      "title": "Anthropic API pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "A request's prompt length counts all of its input tokens, including cache reads and cache writes."
+    },
+    {
+      "title": "FastContext README (evalstate/fastcontext copy)",
+      "url": "https://raw.githubusercontent.com/evalstate/fastcontext/main/README.md",
+      "type": "repo",
+      "quote": "a short `<final_answer>` block with file paths and line ranges."
+    },
+    {
+      "title": "CodeNib README",
+      "url": "https://raw.githubusercontent.com/sysevol-ai/CodeNib/main/README.md",
+      "type": "repo",
+      "quote": "CodeNib is licensed under Apache 2.0."
+    },
+    {
+      "title": "SWE-Explore-Bench README",
+      "url": "https://raw.githubusercontent.com/Qiushao-E/SWE-Explore-Bench/main/README.md",
+      "type": "repo",
+      "quote": "evaluates exploration quality at a fixed ranked-region budget"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

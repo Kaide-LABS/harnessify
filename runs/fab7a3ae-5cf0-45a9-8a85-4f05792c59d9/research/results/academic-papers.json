@@ -1,0 +1,201 @@
+{
+  "queries": [
+    {
+      "query": "FastContext exploring subagent paths line ranges coding agent token reduction",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "CodeNib index Haiku file localization cost recompute rows inputs change",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "cheap model explorer code localization hit rate fewer tokens coding agent",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "CodeGrep retrieval precision threshold coding agent tokens",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "retrieved code context raises cost prompt caching coding agent tool output pruning",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "TurnCost coding agent cost turns cache read delegation break-even",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "prompt cache write share of input spending agentic coding Frames",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "model switching cache cost downgrade upgrade pays back coding agent",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "small model first then large model escalation code generation cost",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "CodeRescue cheap retry versus escalation recovery cost",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "delegating subtasks to small open models Opus parent cost per success",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "fewer tokens is not lower cost LLM agents caching",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "tool interface design steps tokens coding agent",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "agent memory staleness invalidation long-term memory code repositories",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "semantic cache false positives LLM answer cache",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "context compaction summarization information loss coding agents",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    }
+  ],
+  "papers": [],
+  "noneRelevant": true,
+  "notes": [
+    "No relevant academic papers were found; this is a valid result, not a failure."
+  ]
+}

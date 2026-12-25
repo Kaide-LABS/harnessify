@@ -1,0 +1,229 @@
+{
+  "summary": "Cursor has been renamed Grok Build (announcement date of 30 November 2026 [uncertain]). Homebrew, which is not a vendor page, lists the desktop app at 3.36.4 and maps the old `cursor` package to `grok-build-app`; the SDKs are at 1.7.0. This build can connect through an MCP server in .cursor/mcp.json, a .cursor/hooks.json file, a cheap subagent in .cursor/agents/, and rules or skills, but the desktop app's own documentation could not be opened, so its hook fields, subagent model rules and prices are unverified [uncertain]. Treat Cursor as a second-wave connection after Claude Code, and confirm on each scout call which model actually ran.",
+  "key_findings": [
+    "Access limit: cursor.com, docs.cursor.com, docs.grok.com and forum.cursor.com were refused by the fetch proxy. What I opened: Cursor's cursor/plugins repository, the Grok Build user guide in xai-org/grok-build, PyPI and npm metadata, and Homebrew files. Anything marked [uncertain] comes from search summaries only. Pages were read through a fetch tool that may paraphrase, so check exact wording before quoting it in the spec.",
+    "Desktop version: the Homebrew cask `grok-build-app` shows 3.36.4, names both \"Grok Build\" and \"Cursor\", and downloads from downloads.cursor.com. Homebrew's cask_renames.json maps `cursor` to `grok-build-app`. Read on 2026-12-25.",
+    "Rename: a third-party README (agent-trace) says Cursor is now renamed Grok Build. The 30 November 2026 date, the @Build handle from 7 December, and a rebuilt Agents Window no longer on VS Code internals are [uncertain].",
+    "SDK: `cursor-sdk` (Python 3.10 or later) and `@cursor/sdk` (Node 22.13 or later) are both at 1.7.0 and share version numbers from 1.0.24. PyPI published 1.7.0 on 22 December 2026. The npm licence field reads \"SEE LICENSE IN LICENSE.md\", so it is not a standard open-source identifier.",
+    "Terminal tool: the Homebrew cask `grok-build` shows 2.0.25. The xai-org/grok-build README says first-party code is Apache 2.0 and external contributions are not accepted.",
+    "Hooks file format, from Cursor's official plugins: `{\"version\":1,\"hooks\":{\"<event>\":[{\"command\":...,\"matcher\":...,\"loop_limit\":...}]}}`. Events seen in use: `stop`, `afterFileEdit`, `afterAgentResponse`, `subagentStop`. Plugin commands use `${CURSOR_PLUGIN_ROOT}`.",
+    "A `stop` hook script reads `conversation_id`, `generation_id`, `status`, `loop_count` and `transcript_path` on stdin, and can print `{\"followup_message\": \"...\"}` to send the agent a further instruction.",
+    "Subagents are Markdown files with frontmatter `name` and `description`. Cursor's advisor plugin also sets `model: grok-4.6[effort=xhigh]` and `readonly: true`. Project files go in .cursor/agents/ and user files in ~/.cursor/agents/ [uncertain].",
+    "Built-in desktop subagents: Explore (codebase search, faster model, own context) and Browser, both choosing their model automatically [uncertain]. This is Cursor's version of the \"built-in helper on a cheap model\" rival.",
+    "The terminal tool differs: its built-in `explore` subagent inherits the parent's model unless `[subagents.models]` in config.toml sets one, for example `explore = \"grok-4.6\"`.",
+    "The terminal tool reads Cursor configuration: ~/.cursor/hooks.json and project .cursor hooks (project ones only after folder trust), ~/.cursor/mcp.json and <project>/.cursor/mcp.json, .cursor/rules/, and .cursor/skills/. Each compatibility scan can be switched off.",
+    "Terminal tool hooks: only `PostToolUse` and `PostToolUseFailure` can add model-visible context. `PostToolUse` can return `additionalContext` (clipped at 10,000 characters), `updatedToolOutput` (up to 64K characters; a built-in tool replacement must match the tool's own output shape) or `updatedMCPToolOutput`. `SessionStart`, `SubagentStart` and `PreCompact` output is ignored, and `UserPromptSubmit` can only block. `PreToolUse` can deny or rewrite input.",
+    "Desktop hooks: `preToolUse` can return `permission`, `user_message`, `agent_message` and `updated_input`. `postToolUse` can return `additional_context`, and `updated_mcp_tool_output` for MCP tools only. `sessionStart` can return `additional_context`. `subagentStart` returns only permission fields. All [uncertain].",
+    "Terminal tool MCP results are cut inline at 20,000 bytes by default, with the full payload saved to the session folder. Change it with `[mcp] max_output_bytes`.",
+    "Terminal tool headless JSON reports `input_tokens` (uncached only), `cache_read_input_tokens`, `cache_creation_input_tokens`, `output_tokens`, `reasoning_tokens`, per-model `modelUsage` and `total_cost_usd`. `grok usage <session-id>` prints session and per-turn totals. Costs are omitted when incomplete.",
+    "The SDK's `agent.get_usage()` returns billed tokens and dollar cost, per run for cloud agents and per turn for local agents. The token field names were not visible in what I read.",
+    "Cursor's SDK reference file says the inline `agents` (subagent) option is cloud-only at v1 and the local executor silently drops it. The file is undated, and SDK releases since may have changed this [uncertain].",
+    "Any model or provider: the terminal tool accepts `[model.<name>]` entries with `api_backend` set to `messages` (Anthropic), `chat_completions` (default) or `responses`, including local servers. In the desktop app, your own API key covers chat models only and Tab stays on built-in models [uncertain].",
+    "Prices inside Cursor, per million tokens (input, cache write, cache read, output): Opus 5.6 $4, $5, $0.20, $20; Haiku 5.5 $0.10, $0.125, $0.01, $0.50, with 5x above 100k input [uncertain]. Teams and Enterprise add $0.25 per million tokens on third-party models, including own-key use; models with cache read below $0.10 in every tier are exempt, so Haiku 5.5 is exempt and Opus 5.6 is not [uncertain].",
+    "Restarting a conversation: the terminal tool has `/new` (alias `/clear`), `/compact`, `/fork` and `--resume`. The SDK has `agent.summarize()` for local agents. I found no hook that starts a new conversation."
+  ],
+  "recommendations": [
+    "Connect Cursor in this order: (1) a stdio MCP server in .cursor/mcp.json exposing key lookup, question match and scout request; (2) a `scout` subagent in .cursor/agents/ with `readonly: true` and an explicit cheap `model`, or have the MCP server call the cheap model itself; (3) a short rule or skill telling the strong model to look up by key before reading; (4) optional hooks for freshness, drop and measurement.",
+    "Prefer calling the cheap model from the layer's own code behind MCP. It keeps \"the cheap model is always the scout\" independent of Cursor's subagent model rules, plan type and fallbacks. That call needs its own provider key and its cost must be recorded separately, since Cursor's usage totals will not include it.",
+    "If a Cursor subagent is used as scout, check the model that actually ran on every call (from per-model usage or the billing record). Count any call that ran on a stronger model at its real price, or fail the run.",
+    "Do not rely on `sessionStart` or `beforeSubmitPrompt` hooks to put the key list or restart note into context. The terminal tool ignores them for this, and desktop injection has reported bugs [uncertain]. Use a tool result, a rule file or a skill.",
+    "Mark these Cursor extension points as not verified in the spec: all desktop hook input and output fields, `beforeReadFile` denial, desktop subagent model override, built-in Explore model choice, and skill listing size. Pages to check: docs.grok.com/build/agents-window/hooks and docs.grok.com/build/agents-window/subagents (neither opened).",
+    "To stop the strong model reading for itself, test a `preToolUse` or `beforeReadFile` deny that points to the layer. Measure reads of files already covered by an entry, and do not assume the deny works. Never make the deny the only safeguard, because hooks fail open.",
+    "Make the freshness check part of every lookup inside the layer (hash compare), not dependent on an `afterFileEdit` hook. Hooks can fail or be absent, and files also change outside the agent.",
+    "Keep each MCP result well under 20,000 bytes and the always-loaded rule very short. The terminal tool loads rule files in full with no size cap, so every byte there is carried in each conversation.",
+    "For restarts, offer the short note through a skill or MCP tool that the user follows with `/new`, or through a fresh SDK `Agent.create` in scripted runs.",
+    "For free replays and paid tests on this vendor, use headless JSON from the terminal tool or SDK `get_usage()`. Treat a missing cost as unknown, never zero, and add the Teams token rate where it applies [uncertain].",
+    "Pin exact versions (desktop build, SDK 1.7.0, terminal tool) in the proof plan and re-check the hook behaviour before each paid test. Releases are frequent and the rename is recent.",
+    "Store project-level configuration only where the user opts in, and treat repository-supplied .cursor hooks, MCP entries, rules and layer entries as untrusted. The terminal tool gates project hooks behind folder trust; do not assume the desktop app does the same."
+  ],
+  "as_of": "2026-12-25 (desktop 3.36.4 per Homebrew; SDK 1.7.0, published 2026-12-22; terminal tool 2.0.25 per Homebrew; plugin and user-guide files read from their main branches on this date)",
+  "sources": [
+    {
+      "title": "Homebrew cask: grok-build-app.rb (Cursor desktop; third-party packaging)",
+      "url": "https://raw.githubusercontent.com/Homebrew/homebrew-cask/HEAD/Casks/g/grok-build-app.rb",
+      "type": "repo",
+      "quote": "version \"3.36.4,5bc9968f8fd296fb222e9752a5194c9ae05aa76c\""
+    },
+    {
+      "title": "Homebrew cask_renames.json",
+      "url": "https://raw.githubusercontent.com/Homebrew/homebrew-cask/HEAD/cask_renames.json",
+      "type": "repo",
+      "quote": "\"cursor\": \"grok-build-app\""
+    },
+    {
+      "title": "Homebrew cask: grok-build.rb (terminal tool)",
+      "url": "https://raw.githubusercontent.com/Homebrew/homebrew-cask/HEAD/Casks/g/grok-build.rb",
+      "type": "repo",
+      "quote": "version \"2.0.25\""
+    },
+    {
+      "title": "cursor/plugins: README (Cursor's official plugins repository; first 100,000 characters read)",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/README.md",
+      "type": "official-docs",
+      "quote": ".cursor-plugin/plugin.json"
+    },
+    {
+      "title": "cursor/plugins: create-plugin-scaffold SKILL.md",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/create-plugin/skills/create-plugin-scaffold/SKILL.md",
+      "type": "official-docs",
+      "quote": "~/.cursor/plugins/local/<plugin-name>/"
+    },
+    {
+      "title": "cursor/plugins: cursor-sdk SKILL.md",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/cursor-sdk/skills/cursor-sdk/SKILL.md",
+      "type": "official-docs",
+      "quote": "Inline `mcpServers` are not persisted across resume"
+    },
+    {
+      "title": "cursor/plugins: cursor-sdk reference, advanced.md",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/cursor-sdk/skills/cursor-sdk/references/advanced.md",
+      "type": "official-docs",
+      "quote": "customSubagents"
+    },
+    {
+      "title": "cursor/plugins: cursor-sdk reference, mcp.md",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/cursor-sdk/skills/cursor-sdk/references/mcp.md",
+      "type": "official-docs",
+      "quote": "settingSources"
+    },
+    {
+      "title": "cursor/plugins: advisor-subagent.md",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/advisor/agents/advisor-subagent.md",
+      "type": "repo",
+      "quote": "grok-4.6[effort=xhigh]"
+    },
+    {
+      "title": "cursor/plugins: advisor hooks.json",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/advisor/hooks/hooks.json",
+      "type": "repo",
+      "quote": "\"matcher\": \"^advisor-subagent$\""
+    },
+    {
+      "title": "cursor/plugins: continual-learning hooks.json",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/continual-learning/hooks/hooks.json",
+      "type": "repo",
+      "quote": "\"command\": \"bun run ${CURSOR_PLUGIN_ROOT}/hooks/continual-learning-stop.ts\""
+    },
+    {
+      "title": "cursor/plugins: continual-learning-stop.ts",
+      "url": "https://raw.githubusercontent.com/cursor/plugins/main/continual-learning/hooks/continual-learning-stop.ts",
+      "type": "repo",
+      "quote": "followup_message"
+    },
+    {
+      "title": "cursor-sdk on PyPI (package description)",
+      "url": "https://pypi.org/pypi/cursor-sdk/json",
+      "type": "official-docs",
+      "quote": "per run for cloud agents, and per turn for local agents, keyed by usage UUID."
+    },
+    {
+      "title": "cursor-sdk release feed on PyPI",
+      "url": "https://pypi.org/rss/project/cursor-sdk/releases.xml",
+      "type": "other",
+      "quote": "1.7.0 | Tue, 22 Dec 2026"
+    },
+    {
+      "title": "@cursor/sdk latest metadata on npm",
+      "url": "https://registry.npmjs.org/@cursor/sdk/latest",
+      "type": "other",
+      "quote": "SEE LICENSE IN LICENSE.md"
+    },
+    {
+      "title": "Grok Build README (xai-org)",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/README.md",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "Grok Build user guide: Hooks",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/10-hooks.md",
+      "type": "official-docs",
+      "quote": "hookSpecificOutput.updatedToolOutput"
+    },
+    {
+      "title": "Grok Build user guide: MCP servers",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/07-mcp-servers.md",
+      "type": "official-docs",
+      "quote": "~/.cursor/mcp.json"
+    },
+    {
+      "title": "Grok Build user guide: Subagents",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/16-subagents.md",
+      "type": "official-docs",
+      "quote": "explore = \"grok-4.6\""
+    },
+    {
+      "title": "Grok Build user guide: Project rules",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md",
+      "type": "official-docs",
+      "quote": ".cursor/rules/"
+    },
+    {
+      "title": "Grok Build user guide: Skills",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md",
+      "type": "official-docs",
+      "quote": "./.cursor/skills/"
+    },
+    {
+      "title": "Grok Build user guide: Sessions",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/17-sessions.md",
+      "type": "official-docs",
+      "quote": "grok usage <session-id>"
+    },
+    {
+      "title": "Grok Build user guide: Headless mode",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md",
+      "type": "official-docs",
+      "quote": "Absence means unreported or incomplete, never free."
+    },
+    {
+      "title": "Grok Build user guide: Custom models",
+      "url": "https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/11-custom-models.md",
+      "type": "official-docs",
+      "quote": "api_backend = \"messages\""
+    },
+    {
+      "title": "agent-trace README (third party, on the rename)",
+      "url": "https://raw.githubusercontent.com/Siddhant-K-code/agent-trace/main/README.md",
+      "type": "repo",
+      "quote": "not in the capture matrix yet"
+    }
+  ],
+  "current_version": "Cursor desktop (now Grok Build) 3.36.4 per the Homebrew cask, not confirmed on a vendor page. Cursor SDK 1.7.0 (PyPI and npm). Grok Build terminal tool 2.0.25 per Homebrew.",
+  "api_surface": [
+    "Install desktop: `brew install --cask grok-build-app` (cask name verified; command form is standard Homebrew usage). Vendor download page not opened [uncertain].",
+    "Install SDK: `pip install cursor-sdk` (Python 3.10+) or `npm install @cursor/sdk` (Node 22.13+).",
+    "MCP: .cursor/mcp.json (project) and ~/.cursor/mcp.json (user). SDK server shapes: stdio `command`, `args`, `env`, `cwd`; remote `url`, `headers`, `auth`. The exact top-level key of the desktop file (`mcpServers`) is [uncertain].",
+    "Hooks: .cursor/hooks.json and ~/.cursor/hooks.json, `{\"version\":1,\"hooks\":{...}}`.",
+    "Hook events to use: `preToolUse`, `postToolUse`, `beforeReadFile`, `afterFileEdit`, `subagentStart`, `subagentStop`, `preCompact`, `stop`. The terminal tool accepts the camelCase names and maps them to its own events; desktop field schemas are [uncertain].",
+    "Stop hook output: `{\"followup_message\": \"...\"}`, bounded by `loop_limit`.",
+    "Subagent: .cursor/agents/<name>.md with `name`, `description`, `model`, `readonly`; location and `model: inherit` default are [uncertain].",
+    "Rules: .cursor/rules/*.mdc with `description`, `alwaysApply`, optional `globs`; AGENTS.md is read by the terminal tool.",
+    "Skills: .cursor/skills/<name>/SKILL.md with `name` and `description`.",
+    "Plugin packaging: .cursor-plugin/plugin.json (only `name` required), with rules/, skills/, agents/, commands/, hooks and mcpServers; relative paths only.",
+    "SDK: `Agent.create`, `Agent.prompt`, `agent.send`, `run.wait`, `Agent.resume`, `Cursor.models.list`, `agent.get_usage()`, `agent.summarize()`; `local.settingSources` must be set to load project MCP config in local runs.",
+    "Terminal tool measurement: `grok -p` with `--output-format json` (`usage`, `modelUsage`, `total_cost_usd`) and `grok usage <session-id>`."
+  ],
+  "pitfalls": [
+    "Rename in late 2026: product, documentation host (now docs.grok.com [uncertain]), Homebrew cask and @-handle changed. Older cursor.com links and \"Cursor\" instructions may be stale.",
+    "Two surfaces behave differently. The desktop Agents Window uses .cursor/ configuration; the terminal tool `grok` has its own .grok/ configuration and only reads Cursor files for compatibility.",
+    "Hooks fail open in the terminal tool: timeouts, crashes and malformed output let the action proceed. Desktop defaults are similar unless `failClosed: true`, but permission hooks returning invalid JSON block [uncertain].",
+    "Terminal tool hook timeouts default to 5 seconds for most events, too short for a scout model call. It also runs Claude Code hooks by default for compatibility [uncertain], so installing both can double-record.",
+    "Project hooks in the terminal tool are silently skipped until the folder is trusted.",
+    "`sessionStart` `additional_context` has been reported as silently dropped in the desktop app and SDK, with a staff reply attributing it to a timing race; fix status unknown [uncertain].",
+    "On legacy request-based plans without Max Mode, subagents run on Composer whatever `model` says, and an unrecognised model ID can silently fall back to the parent model [uncertain]. Either breaks \"cheap model always the scout\" or its cost figure.",
+    "The SDK reference says local runs silently drop inline subagent definitions, and local runs load no ambient MCP config unless `settingSources` is set.",
+    "June 2025: individual plans moved from request limits to a dollar usage pool at API rates; the vendor apologised and offered refunds [uncertain].",
+    "Version 2.1 (late 2025) removed Custom Modes, pointing users to commands and rules [uncertain]. Do not design a connection around modes.",
+    "The legacy `.cursorrules` file is deprecated in favour of .cursor/rules [uncertain].",
+    "SDK churn: versions moved from 0.1.x to 1.0.24 in July 2026 and reached 1.7.0 by 22 December 2026. Pin the version.",
+    "I found no documented user control over prompt-cache duration in Cursor, so the one-hour storage price in the owner's model may not apply there [uncertain]. Cursor adds its own billing rules on top of provider list prices."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

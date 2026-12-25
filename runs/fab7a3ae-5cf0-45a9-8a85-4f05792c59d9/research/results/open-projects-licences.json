@@ -1,0 +1,202 @@
+{
+  "summary": "Several public projects already offer a code index, context layer, cheap scout or memory for coding agents, mostly under MIT or Apache-2.0; the main exceptions found are Serena's application (GPL-3.0-or-later) and context-mode (Elastic License 2.0). None of the pages opened reports the build's objective, cost per correctly finished coding job against a strong agent working alone. The published figures mostly measure tokens, bytes, tool calls, localization accuracy or cost on code questions, and Stacklit's own 450-session test found no cost saving and lower correctness. The spec should list these projects as prior art and should not count their headline percentages as evidence that a 35 to 50 percent cut is reachable.",
+  "key_findings": [
+    "Aider repo map (Apache-2.0, LICENSE.txt opened): tree-sitter definitions and references, graph ranking over files, default --map-tokens 1k, expanding when no files are in the chat. The docs page and 2023 post read here report no cost or accuracy measurement. PyPI's latest aider-chat is 0.86.2 (2026-02-12).",
+    "Agentless (MIT, copyright 2024 OpenAutoCoder): the July 2024 v1.0 release reports 27.3% on SWE-bench Lite (82 fixes) at an average $0.34 per issue. The December 2024 update reports 40.7% Lite and 50.8% Verified with Claude 3.5 Sonnet, with no cost given on the page read. This is older-model data and a fixed pipeline, not a saving against a strong agent.",
+    "LocAgent (Apache-2.0, LICENSE opened): graph index for code localization. The README reports up to 92.7% file-level accuracy with a fine-tuned Qwen2.5-Coder-32B and about 86% lower cost than leading proprietary models. The cost figure concerns localization, not a whole finished job.",
+    "Stacklit (MIT): deterministic tree-sitter index in a committed stacklit.json, with query commands, MCP server and hooks. Its A/B test (claude-sonnet-5-5, run 2026-11-08, 150 paired sessions per arm) found cost ratio 1.00 [0.93, 1.07] and tool calls 0.68, with correctness 88.0% against 94.0% for control (-3.0 points after a post-hoc audit, interval including zero).",
+    "Stacklit, by task kind: locate and add-feature tasks were cheaper (ratios 0.88 and 0.78), 'who imports X' cost about 1.6 times as much, and trace correctness fell from 97.5% to 82.5%. A stricter rules arm cost 1.12 times control. The README says a second round of 650 sessions had pooled cost ratios of 1.17 and 1.09. Sessions were very cheap (about $0.026), which the authors say left little room to save.",
+    "token-savior (MIT): the headline 96-task result (Claude Opus 4.7; 97.9% against 78.3% score, 80% fewer active tokens) is described as unverified, and its benchmark is not currently published. A re-measurement dated 2026-08-09 was withdrawn because only 1 of 143 sessions called one of its tools. A later 8-task, 3-pass run on Claude Haiku 4.5 (2026-10-07) reports $0.226 against $0.123 per run, about 45% lower.",
+    "context-mode (Elastic License 2.0, source-available; hosted or managed service to third parties is prohibited): keeps large tool output in a local SQLite index. Its README reports a median reply 99.4% smaller on 36 rows with at least 10 KB of raw output, and one debugging session going from 281,261 to 3,266 bytes. These are byte measures; the extract read shows no cost or task-success result.",
+    "codebase-memory-mcp (MIT, DeusData): tree-sitter knowledge graph exposed over MCP. The README reports 10x lower token use and 2.1x fewer tool calls than file-by-file exploration in a 31-repository preprint. The preprint's answer quality of 83% against 92% for the file-exploring agent is [uncertain]: seen only in a search summary, as arXiv could not be fetched.",
+    "CodeGraph (MIT per README): on 7 repos, median of 4 runs per arm, Claude Opus 4.8, re-measured 2026-08-05, it reports 62% fewer tokens, 88% fewer tool calls and 44% lower cost on average. Cost saved ranged from about even (Gin) and 13% (Django) to 78% (Excalidraw). The extract read reports no correctness measure. The authors say the control arm reached CodeGraph in 26 of 28 runs of an earlier unblocked test.",
+    "claude-context (MIT per README): semantic search needing an embedding provider and Milvus or Zilliz. Its evaluation (GPT-4o-mini, 30 SWE-bench Verified instances) reports tokens down 39.4% (73,373 to 44,449) and tool calls down 36.3%, with retrieval F1 0.40 in both arms. It reports no dollar cost.",
+    "Serena (LICENSE opened): the application is GPL-3.0-or-later from v2, releases up to v1.7.0 were MIT, and the SolidLSP library is MIT. It offers symbol-level tools and cross-session memory; the README extract gives no cost or token figures.",
+    "Memory and packing tools: claude-mem (Apache-2.0 per README) says its index results are about a tenth the size of a full record and that this is not a measured end-to-end saving. Repomix (MIT per README) claims about 70% fewer tokens with --compress and gives no method on the page read.",
+    "Cheap-scout projects already exist. DeepSeek Scout (MIT) returns file:line answers checked against the files. scoutling (MIT, unpublished at the time of its README) checks that cited lines exist. Suber-Agent-Team (MIT) sends read-only research to cheaper API models. None of the three READMEs reports a measured cost saving.",
+    "scoutling's small test (9 questions, 2 runs, local models) notes that citation checks catch invented list items, but a wrong relationship between real symbols shows up only when the cited line is opened.",
+    "FastContext (Microsoft, arXiv 2606.14066), an explorer subagent returning paths and line ranges, is close prior art; a search summary gives an estimated main-agent cost falling from $282.47 to $208.92 [uncertain], about 26% by my arithmetic. Its code licence is reported as MIT [uncertain]. Neither the paper nor the repository was opened.",
+    "A search summary of arXiv 2609.30725 says structure-aware retrieval such as CodeGraph is not inherently cost-efficient and can raise total cost [uncertain]. The paper was not opened."
+  ],
+  "recommendations": [
+    "List the projects in the spec with these licences, and mark which licences were read from a LICENSE file (Aider, Agentless, LocAgent, Stacklit, token-savior, context-mode, codebase-memory-mcp, Serena) and which only from a README (CodeGraph, claude-context, claude-mem, Repomix, DeepSeek Scout, scoutling, Suber).",
+    "Do not rebuild a symbol index, repo map or output sandbox that already exists. Keep the Harnessify index as base, and state what is new: checked entries reused by key across sessions and agents, plus measurement of cost per correctly finished job.",
+    "Do not copy code from Serena v2 or later unless GPL-3.0-or-later obligations are acceptable, or from context-mode unless ELv2 limits are acceptable. MIT and Apache-2.0 code can be reused with the required notices; recheck the licence at the exact commit used.",
+    "Use no vendor percentage as an input to the good case of the saving script. If one is shown for context, label its unit (bytes, tokens, tool calls, question cost) and model.",
+    "In every paid test, count real calls to the layer and treat a run with no calls as an invalid test of the mechanism, while still reporting its cost. token-savior's withdrawn run is the reason.",
+    "Block the control arm from reaching the layer through the shell or left-over configuration, using a clean PATH and empty tool configuration as CodeGraph describes.",
+    "Grade correctness beside cost with a grader fixed before the run, and split results by task kind and repository size. Send exact-string questions such as 'who imports X' to plain grep or the deterministic index, not to a scout.",
+    "Price the added tool schemas and rules text in the script; Stacklit's stricter rules arm cost more than control.",
+    "In the plain-code check of scout answers, do not treat an existing path and line as proof of the claim. Verify relationships against the index's callers and definitions, and mark what cannot be checked.",
+    "Before finalising the research section, open FastContext (2606.14066), 2609.30725 and the codebase-memory preprint (2603.27277). Until then mark them as not opened and do not rest a verdict on their figures [uncertain]."
+  ],
+  "as_of": "2026-12-25. Pages were read through a fetch tool that returns extracts, so source quotes may be condensed rather than verbatim. arXiv and some other hosts could not be fetched, and project GitHub issue trackers were not reviewed.",
+  "sources": [
+    {
+      "title": "Aider LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0, January 2004"
+    },
+    {
+      "title": "Aider repository map documentation",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/repomap.md",
+      "type": "official-docs",
+      "quote": "--map-tokens defaults to 1k tokens"
+    },
+    {
+      "title": "Aider: Building a better repository map with tree-sitter (2023, older than most sources)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/_posts/2023-10-22-repomap.md",
+      "type": "article",
+      "quote": "the ones which are most often referenced by other portions of the code"
+    },
+    {
+      "title": "aider-chat on PyPI",
+      "url": "https://pypi.org/project/aider-chat/",
+      "type": "other",
+      "quote": "0.86.2, released February 12, 2026"
+    },
+    {
+      "title": "Agentless LICENSE",
+      "url": "https://raw.githubusercontent.com/OpenAutoCoder/Agentless/master/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright (c) 2024 OpenAutoCoder"
+    },
+    {
+      "title": "Agentless README",
+      "url": "https://raw.githubusercontent.com/OpenAutoCoder/Agentless/master/README.md",
+      "type": "repo",
+      "quote": "82 fixes (27.3%); average $0.34 per issue"
+    },
+    {
+      "title": "LocAgent LICENSE",
+      "url": "https://raw.githubusercontent.com/gersteinlab/LocAgent/master/LICENSE",
+      "type": "repo",
+      "quote": "Apache License Version 2.0"
+    },
+    {
+      "title": "LocAgent README",
+      "url": "https://raw.githubusercontent.com/gersteinlab/LocAgent/master/README.md",
+      "type": "repo",
+      "quote": "up to 92.7% file-level localization; about 86% lower cost"
+    },
+    {
+      "title": "Stacklit README",
+      "url": "https://raw.githubusercontent.com/glincker/stacklit/master/README.md",
+      "type": "repo",
+      "quote": "Round 1 did not lower cost overall (pooled cost ratio 1.00)"
+    },
+    {
+      "title": "Stacklit agent A/B results",
+      "url": "https://raw.githubusercontent.com/glincker/stacklit/master/bench/agent-ab/RESULTS.md",
+      "type": "repo",
+      "quote": "Cost 1.00 [0.93, 1.07]; correct 88.0% vs 94.0% control"
+    },
+    {
+      "title": "Stacklit LICENSE",
+      "url": "https://raw.githubusercontent.com/glincker/stacklit/master/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, glincker (2026)"
+    },
+    {
+      "title": "token-savior README",
+      "url": "https://raw.githubusercontent.com/Mibayy/token-savior/main/README.md",
+      "type": "repo",
+      "quote": "headline figures stand as reported and unverified"
+    },
+    {
+      "title": "token-savior LICENSE",
+      "url": "https://raw.githubusercontent.com/Mibayy/token-savior/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Mibayy (2025)"
+    },
+    {
+      "title": "context-mode README",
+      "url": "https://raw.githubusercontent.com/mksglu/context-mode/main/README.md",
+      "type": "repo",
+      "quote": "keeps tool output out of your agent's context window"
+    },
+    {
+      "title": "context-mode LICENSE",
+      "url": "https://raw.githubusercontent.com/mksglu/context-mode/main/LICENSE",
+      "type": "repo",
+      "quote": "You may not provide the software to third parties as a hosted or managed service"
+    },
+    {
+      "title": "codebase-memory-mcp LICENSE",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright (c) 2025 DeusData"
+    },
+    {
+      "title": "codebase-memory-mcp README",
+      "url": "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/README.md",
+      "type": "repo",
+      "quote": "10x lower token use and 2.1x fewer tool calls compared with file-by-file exploration"
+    },
+    {
+      "title": "CodeGraph README",
+      "url": "https://raw.githubusercontent.com/colbymchenry/codegraph/main/README.md",
+      "type": "repo",
+      "quote": "88% fewer tool calls, 53% faster, 62% fewer tokens, 44% lower cost"
+    },
+    {
+      "title": "claude-context README",
+      "url": "https://raw.githubusercontent.com/zilliztech/claude-context/master/README.md",
+      "type": "repo",
+      "quote": "~40% token reduction under the condition of equivalent retrieval quality"
+    },
+    {
+      "title": "claude-context evaluation README",
+      "url": "https://raw.githubusercontent.com/zilliztech/claude-context/master/evaluation/README.md",
+      "type": "repo",
+      "quote": "73,373 to 44,449 tokens; average F1-score 0.40 for both"
+    },
+    {
+      "title": "Serena LICENSE",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/LICENSE",
+      "type": "repo",
+      "quote": "This repository is licensed per component: SolidLSP under the MIT License"
+    },
+    {
+      "title": "Serena README",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/README.md",
+      "type": "repo",
+      "quote": "elemental to long-lived agent workflows"
+    },
+    {
+      "title": "claude-mem README",
+      "url": "https://raw.githubusercontent.com/thedotmack/claude-mem/main/README.md",
+      "type": "repo",
+      "quote": "is not a measured recall or end-to-end saving"
+    },
+    {
+      "title": "Repomix README",
+      "url": "https://raw.githubusercontent.com/yamadashy/repomix/main/README.md",
+      "type": "repo",
+      "quote": "reduces token usage by ~70%"
+    },
+    {
+      "title": "DeepSeek Scout README",
+      "url": "https://raw.githubusercontent.com/lefthandeddev/deepseek-scout/main/README.md",
+      "type": "repo",
+      "quote": "structured handoff with citations checked against the files"
+    },
+    {
+      "title": "scoutling README",
+      "url": "https://raw.githubusercontent.com/plavjanik/scoutling/main/README.md",
+      "type": "repo",
+      "quote": "a read-only codebase investigator that returns answers with path:line citations"
+    },
+    {
+      "title": "Suber-Agent-Team README",
+      "url": "https://raw.githubusercontent.com/TheSethRose/Suber-Agent-Team/main/README.md",
+      "type": "repo",
+      "quote": "sends read-only research to helper models billed to an Anthropic Console API key"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

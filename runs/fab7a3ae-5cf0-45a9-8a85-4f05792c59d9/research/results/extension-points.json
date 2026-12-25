@@ -1,0 +1,235 @@
+{
+  "summary": "Claude Code (docs read 2026-12-25) lets plain code add context, deny or rewrite Read and Agent calls, replace tool results, and serve key lookups through MCP; the scout can be pinned to Haiku with a subagent definition. No settings-hook output that was read starts a fresh conversation or changes the main model, so for Claude Code build on a launcher (claude -p --model) and /clear plus a SessionStart hook, with the newer 'mods' plugin API as an optional layer for in-session restarts and per-request model choice. Codex, Gemini CLI and Copilot document similar hooks with different powers, OpenCode and Cline are only partly verified, and Cursor is not verified.",
+  "key_findings": [
+    "CC context injection: SessionStart (matchers startup, resume, clear, compact, fork), UserPromptSubmit, PreToolUse, PostToolUse and SubagentStart accept hookSpecificOutput.additionalContext. Hook strings are capped at 10,000 characters; longer output is saved to a file with a preview of up to 2,000 characters.",
+    "CC injected text is carried: it is saved in the transcript and, for mid-session events, replayed on resume rather than recomputed. SessionStart hooks run again on resume.",
+    "CC steering reads: PreToolUse returns permissionDecision allow, deny, ask or defer, plus updatedInput, which replaces the whole input object. Read input is file_path, offset, limit, so plain code can narrow a read to an indexed line range. A timed-out command, http or mcp_tool hook does not block the call.",
+    "CC replacing results: PostToolUse updatedToolOutput replaces what the model sees but must match the tool's output shape, otherwise the original can be used. The Read tool's PostToolUse response shape was not found in the hooks text read [uncertain].",
+    "CC bypasses: @-mentioned files are inserted with no tool call, so no Read hook fires, unless CLAUDE_CODE_DISABLE_FILE_MENTIONS=1 (v2.1.299+; ignored in project and local settings). Reading through Bash does not go through a Read matcher.",
+    "CC read-before-write: Opus 4.6, Haiku 4.5 and older always need a Read before overwriting an existing file; other models can overwrite unread files when a read needs no permission prompt. Whether Edit on Opus 5.6 succeeds after only layer-supplied lines was not checked [uncertain].",
+    "CC subagents: frontmatter supports name, description, tools, disallowedTools, model, maxTurns, mcpServers, hooks, memory, omitClaudeMd, effort and more. Model order is: the model parameter Claude passes at spawn, then frontmatter, then CLAUDE_CODE_SUBAGENT_MODEL, then the main model. CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 (v2.1.257+) forces the variable on every subagent.",
+    "CC built-in Explore is not cheap by default: on subscription, Console or gateway it runs on what the opus alias resolves to. A user or project subagent named Explore replaces it, and permissions deny 'Agent(Explore)' blocks it.",
+    "CC PreToolUse sees Agent input (prompt, description, subagent_type, model). Search results show GitHub reports that updatedInput was ignored for the Agent tool; the issues could not be opened, so current behaviour is unknown [uncertain].",
+    "CC MCP: tool results default to a 25,000-token maximum (MAX_MCP_OUTPUT_TOKENS), with a warning over 10,000; a tool may set _meta anthropic/maxResultSizeChars up to 500,000. Server instructions and upfront tool descriptions are cut at 4,096 characters, deferred descriptions at 16,384 (v2.1.296+ for the split).",
+    "CC MCP tool search defers tools by default: only names and server instructions load at start. A server or tool can set alwaysLoad. With deferral, a server connecting mid-session does not disturb the cache; without it, adding tool definitions invalidates it.",
+    "CC cache: switching model re-reads the whole conversation uncached, as does changing tools loaded upfront. Effort changes keep the cache on Opus 5.5+ and Haiku 5.5 with an API key or subscription. Compaction rebuilds the conversation layer.",
+    "CC cache TTL: with an API key or cloud provider both main and subagent requests default to 5 minutes; a subscription within plan usage gets 1 hour for the main conversation only. promptCacheTtl and subagentPromptCacheTtl (v2.1.242+) set 5m or 1h. A subagent's first request does not read the parent's cache.",
+    "CC fresh start: /clear starts an empty conversation and a SessionStart hook with matcher clear can add the note. initialUserMessage sets the first user message in -p, Agent SDK, VS Code and cloud sessions. No settings-hook output read here triggers /clear.",
+    "CC compaction: PreCompact stdout becomes summary instructions and exit 2 or decision block stops compaction; PostCompact receives compact_summary and cannot decide. PreModelSwitch can only allow, ask or deny a switch, not choose a model.",
+    "CC flags: --model, --fallback-model (overload or unavailability only), --agents, --agent, --settings, --mcp-config, --strict-mcp-config, --append-system-prompt(-file), --tools, --disallowedTools, --resume, --fork-session, --session-id, and print-mode --max-turns, --max-budget-usd, --json-schema, --output-format json. The json output includes total_cost_usd (a client-side estimate). Resumed conversations keep their recorded system prompt until compaction.",
+    "CC --bare skips hooks, subagents, MCP and CLAUDE.md (hooks do not run even via --settings), and the docs say it will become the -p default in a future release. Without --bare, -p runs project .claude/settings.json hooks and .mcp.json servers even in never-trusted folders.",
+    "CC mods (JavaScript plugins, on by default, terminal v2.1.287+): tool.call can rewrite, answer or deny tools; turn.step can send one request to another model; agent.spawn can set a subagent's model; prompt.submit can add context; $.model.complete calls a model with cache breakpoints. Mods are not sandboxed.",
+    "CC mods conversation control: $.session.load swaps the conversation between turns ({messages: []} clears; {messages} branches) but rejects outside the terminal; $.session.compact({instructions}) compacts between turns; $.command.run runs a slash command, but whether it may run /clear was not found [uncertain].",
+    "CC mods limits: where the built-in guard loads (managed settings, or Team/Enterprise login), a user mod's hooks on prompt.*, classic.* and session.compact do not run by default. The guard's table did not list turn.step or tool.call.",
+    "Codex (generated hook schemas on main): PreToolUse returns permissionDecision allow, deny or ask, updatedInput and additionalContext. PostToolUse returns additionalContext and updatedMCPToolOutput, with no field for rewriting built-in output. SessionStart returns additionalContext; source is startup, resume, clear, compact or fork. Runtime support for each field was not checked because the docs host was unreachable [uncertain].",
+    "Codex config schema: agent roles with config_file and description, agents.default_subagent_model, profiles with model and model_provider, and hook events including PreModelRequest and PostModelRequest (their powers were not read [uncertain]).",
+    "Gemini CLI: BeforeTool can deny or merge-override tool_input; AfterTool can replace the result (deny with reason), append additionalContext or issue tailToolCallRequest; BeforeModel can override the model in llm_request; BeforeToolSelection can restrict tools; SessionStart covers startup, resume and clear; PreCompress is advisory. Subagent frontmatter has model, codebase_investigator can be overridden in settings, and /clear starts a new session.",
+    "Copilot: preToolUse gives permissionDecision and modifiedArgs; postToolUse gives modifiedResult and additionalContext; sessionStart can inject additionalContext; custom agent frontmatter has an optional model. Command hooks fail closed on errors and open on timeouts.",
+    "Cline SDK plugins: beforeModel can change messages, tools or options (model swap not confirmed [uncertain]); beforeTool can skip or replace input; afterTool can replace the result; 3-second timeout per hook call.",
+    "OpenCode: tool.execute.before can change args or block, tool.execute.after and experimental.session.compacting exist, read from a third-party gist dated 2026-02-09 [uncertain]. Per-agent provider/model setting was seen only in search snippets [uncertain]. Cursor hook documentation could not be opened [uncertain]."
+  ],
+  "recommendations": [
+    "Claude Code base package, one plugin: an MCP server for key lookup, settings hooks for steering and logging, and subagent files. Keep the layer logic in the server and scripts so other agents reuse it.",
+    "Run the scout from the layer's own code (the MCP tool calls the cheap model and returns only the checked entry). This works for any provider and does not depend on the strong model writing a delegation. Offer a subagent with model: haiku as a variant, and override Explore with the same model.",
+    "If the scout is a subagent, do not rely on frontmatter alone, because a model passed at spawn wins. Use the force variable (accepting that it affects all subagents) or a tested PreToolUse or agent.spawn rewrite, and check resolvedModel in the Agent PostToolUse response.",
+    "To make the strong model use the layer instead of reading: a PreToolUse Read hook that denies with the key in permissionDecisionReason, or narrows offset and limit through updatedInput (send the full input object). Add a fail-open rule so a stale or missing entry lets the read through.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (governance)]",
+    "Test in the first phase whether Edit works after the model has seen only layer-supplied lines; if a Read is forced, count that cost in the script.",
+    "Do not push entry bodies through hook additionalContext, since it stays in the conversation and is replayed on resume. Return them from the lookup tool, size-capped well under 10,000 tokens, and keep hook text to a short key pointer.",
+    "Keep the tool list fixed for the whole session and keep the lookup description short. Choose alwaysLoad or deferral once and count its prompt tokens.",
+    "Set promptCacheTtl to 1h explicitly, or price 5-minute writes, when tests use an API key. Name the subagent or scout TTL separately in the script.",
+    "Restart, portable path: the user types /clear and a SessionStart matcher=clear hook injects the note; in scripted runs start a new claude -p with the note. Optional path: a mod using $.session.load, marked terminal-only and to be verified, with PreCompact instructions as the fallback.",
+    "Route easy jobs in a launcher outside the session: run claude -p --model haiku with --max-turns and --max-budget-usd, check the result with plain code, then start a new session on the strong model if it fails. Do not switch the model mid-conversation. Treat mod turn.step routing as optional, since each model has its own cache.",
+    "For paid tests use claude -p without --bare (hooks must run), set all flags explicitly, pin the Claude Code version, and record usage and total_cost_usd from the json output, checked against token counts at list prices.",
+    "Security: ship hooks and MCP config in user or plugin scope, never trust entries or config from the repository, and note that -p runs repository hooks and MCP servers without a trust prompt. Do not require a mod for safety, because mods are unsandboxed and can be disabled.",
+    "For other agents, mark each extension point by verification level: Gemini, Copilot and Cline from docs; Codex from schema files; OpenCode third-party; Cursor unverified. The universal fallback is the MCP lookup tool plus a launcher for model choice and restarts.",
+    "Account for differences: Claude Code updatedInput replaces the whole input while Gemini merges; Codex cannot rewrite built-in tool output, so steer there with PreToolUse deny or updatedInput."
+  ],
+  "as_of": "2026-12-25. Live Claude Code docs (they cite versions up to about v2.1.355), and the main branches of the Claude Code types, Codex schemas and Gemini CLI docs on that date.",
+  "sources": [
+    {
+      "title": "Claude Code: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Replaces the entire input object, so include unchanged fields alongside modified ones."
+    },
+    {
+      "title": "Claude Code: Subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "The per-invocation model parameter that Claude passes when starting the subagent"
+    },
+    {
+      "title": "Claude Code: MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Default limit: the default maximum is 25,000 tokens"
+    },
+    {
+      "title": "Claude Code: CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Stop the run once estimated spend on API calls reaches this amount (print mode only)."
+    },
+    {
+      "title": "Claude Code: Run programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "Hooks still don't run in bare mode when you pass them with --settings"
+    },
+    {
+      "title": "Claude Code: Prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching models recomputes the entire request"
+    },
+    {
+      "title": "Claude Code: Model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "switches between Opus and Sonnet"
+    },
+    {
+      "title": "Claude Code: Settings",
+      "url": "https://code.claude.com/docs/en/settings",
+      "type": "official-docs",
+      "quote": "Each model has its own prompt cache, so the first request after a switch re-reads the whole conversation uncached"
+    },
+    {
+      "title": "Claude Code: Context window",
+      "url": "https://code.claude.com/docs/en/context-window",
+      "type": "official-docs",
+      "quote": "SessionStart hooks that match the compact source: Claude Code runs them and adds their output to the compacted context"
+    },
+    {
+      "title": "Claude Code: Sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "/clear: start fresh with an empty context."
+    },
+    {
+      "title": "Claude Code: Commands",
+      "url": "https://code.claude.com/docs/en/commands",
+      "type": "official-docs",
+      "quote": "Start a new conversation with empty context."
+    },
+    {
+      "title": "Claude Code: Tools reference",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "Claude Opus 4.6, Claude Haiku 4.5, and older models always require the read"
+    },
+    {
+      "title": "Claude Code: Mods overview",
+      "url": "https://code.claude.com/docs/en/plugins/mods/overview",
+      "type": "official-docs",
+      "quote": "Mods are on by default. In the terminal, use Claude Code v2.1.287 or later."
+    },
+    {
+      "title": "Claude Code: React to events with a mod",
+      "url": "https://code.claude.com/docs/en/plugins/mods/events",
+      "type": "official-docs",
+      "quote": "Read each request's token usage, send it to a different model with next({ ...e, model })"
+    },
+    {
+      "title": "Claude Code: Use the mods API",
+      "url": "https://code.claude.com/docs/en/plugins/mods/api",
+      "type": "official-docs",
+      "quote": "$.model.complete sends your prompt on its own"
+    },
+    {
+      "title": "Claude Code: Mods reference",
+      "url": "https://code.claude.com/docs/en/plugins/mods/reference",
+      "type": "official-docs",
+      "quote": "To choose a starting agent's model, call next({ ...e, model })."
+    },
+    {
+      "title": "Claude Code: Manage mods for your organization",
+      "url": "https://code.claude.com/docs/en/plugins/mods/admin",
+      "type": "official-docs",
+      "quote": "Mods aren't sandboxed."
+    },
+    {
+      "title": "Claude Code mods type declarations",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/mods/types/claude-code.d.ts",
+      "type": "repo",
+      "quote": "Rejects, with nothing changed, under a turn or a dialog, outside the terminal"
+    },
+    {
+      "title": "Codex PreToolUse hook output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/schema/generated/pre-tool-use.command.output.schema.json",
+      "type": "repo",
+      "quote": "permissionDecision (allow, deny, ask), additionalContext, updatedInput"
+    },
+    {
+      "title": "Codex PostToolUse hook output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/schema/generated/post-tool-use.command.output.schema.json",
+      "type": "repo",
+      "quote": "additionalContext, updatedMCPToolOutput"
+    },
+    {
+      "title": "Codex SessionStart hook output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/schema/generated/session-start.command.output.schema.json",
+      "type": "repo",
+      "quote": "hookEventName SessionStart, additionalContext"
+    },
+    {
+      "title": "Codex SessionStart hook input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/schema/generated/session-start.command.input.schema.json",
+      "type": "repo",
+      "quote": "source: startup, resume, clear, compact, fork"
+    },
+    {
+      "title": "Codex config schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/config.schema.json",
+      "type": "repo",
+      "quote": "Path to a role-specific config layer."
+    },
+    {
+      "title": "Gemini CLI hooks reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md",
+      "type": "official-docs",
+      "quote": "Gemini CLI doesn't fire SessionStart on context compression."
+    },
+    {
+      "title": "Gemini CLI subagents",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md",
+      "type": "official-docs",
+      "quote": "The optional model field names a specific model to use for that subagent."
+    },
+    {
+      "title": "Gemini CLI commands reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/commands.md",
+      "type": "official-docs",
+      "quote": "/clear clears the agent's conversation context and starts a new session"
+    },
+    {
+      "title": "GitHub Copilot hooks reference",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/hooks-reference.md",
+      "type": "official-docs",
+      "quote": "Substitute tool arguments to use instead of the originals."
+    },
+    {
+      "title": "GitHub Copilot custom agents configuration",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md",
+      "type": "official-docs",
+      "quote": "inherits the default model"
+    },
+    {
+      "title": "Cline SDK plugins",
+      "url": "https://raw.githubusercontent.com/cline/cline/main/docs/sdk/plugins.mdx",
+      "type": "official-docs",
+      "quote": "reason goes back to the model."
+    },
+    {
+      "title": "OpenCode plugin hooks (third-party gist, 2026-02-09)",
+      "url": "https://gist.github.com/pratikbin/b3db1ce119e076e57aa55fc9b9591afb",
+      "type": "forum",
+      "quote": "fires before the LLM generates a continuation summary."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

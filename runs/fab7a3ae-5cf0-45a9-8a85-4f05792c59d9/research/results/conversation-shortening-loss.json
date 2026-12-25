@@ -1,0 +1,167 @@
+{
+  "summary": "A restart pays when the conversation is large and many requests remain, or when the cache has gone cold. At Opus 5.6 prices (cached read 0.20 against 1-hour write 8) it pays slowly: by my arithmetic, a restart from 100k tokens needs about 18 further requests to break even, and one from 50k about 105. Summaries lose exact and obscure details and sometimes task progress, and the agent then re-reads files; the measured rates come from papers and repositories I could not open, so they are [uncertain]. For this build, 'short conversations' holds only as a conditional rule applied by plain code at task boundaries and before the cache expires, not as routine shortening.",
+  "key_findings": [
+    "Claude Code docs: compaction replaces the history with a summary and breaks the conversation cache. The summary is a separate request that repeats system prompt, tools and history. It reads the cache while warm and pays uncached input once the cache has expired.",
+    "Claude Code docs: model switches and, on most models, effort changes recompute the whole request. /rewind reuses an already cached prefix. /recap appends and keeps the cache. /clear sends no request and costs nothing.",
+    "Claude Code docs: the main-conversation cache lasts 1 hour on a subscription within plan usage and 5 minutes on an API key, cloud provider or usage credits, unless configured. Subagents default to 5 minutes and cannot read the parent's cache on their first request.",
+    "Claude Code docs: current 1M-window models auto-compact by default at the 'auto' window of 400K (compaction runs at about 367K). The minimum settable window is 100K.",
+    "Claude Code docs: idle compaction is on by default when the session is interactive, on the 1-hour TTL, at least 200,000 tokens and idle for about an hour (requires v2.1.290 or later). So part of the 'long pause' saving already exists natively and must not be counted again.",
+    "Claude Code docs: after compaction, project-root CLAUDE.md, auto memory and the plan are reloaded. Claude gets only the paths of up to five recently modified files, not their contents. Skill bodies come back capped, and earlier hook-added context is summarised. Anthropic's September 2025 post described keeping 'the five most recently accessed files', so behaviour has changed.",
+    "Claude Code docs: compaction may lose instructions given only in conversation. A PreCompact hook can block compaction, and its stdout (under 10,000 characters) becomes summary instructions. PostCompact receives compact_summary. SessionStart fires with source clear, compact or resume and can add additionalContext (capped at 10,000 characters). The sections I read document no hook that triggers /clear or /compact [uncertain that none exists].",
+    "Claude Code docs: transcripts are kept as JSONL under ~/.claude/projects/, deleted after 30 days by default, in an internal format that can change between releases. Hooks receive transcript_path. The Agent SDK can send /compact and emits compact_boundary with pre_tokens.",
+    "Claude API: on-demand compaction (beta compact-2026-09-04) is billed like any other request and reported in usage.iterations. It accepts custom instructions up to 16,384 characters and can keep recent turns word for word. Images, documents and fetched URLs inside the summarised range are gone. Threshold compaction defaults to 150,000 input tokens, minimum 50,000.",
+    "Claude API: tool-result clearing defaults to a 100,000-token trigger and keeps the last 3 tool uses. It invalidates the cached prefix, costs a new cache write each time, and offers clear_at_least so that a clear is applied only when large enough.",
+    "Pricing page, checked 2026-12-25: Opus 5.6 is 4 input, 5 (5-minute write), 8 (1-hour write), 0.20 read, 20 output. Sonnet 5.6 is 2, 2.50, 4, 0.10, 10. Haiku 5.5 is 0.10, 0.125, 0.20, 0.01, 0.50 up to 100k tokens and five times as much above. These match the brief. Difference: the brief gives only the 1-hour write price, but API-key sessions default to the cheaper 5-minute write. Anthropic's August 2026 blog still quotes reads at 0.1x, while the price table says 0.05x for Opus 5.6.",
+    "My arithmetic, not from a source. Assumptions: 20k stable prefix stays cached, 10k newly written after restart (note and project context), 10k re-fetched, 2k summary written by Opus, warm cache, 1-hour writes. One-off cost = C x 0.20 + 2k x 20 + 20k x 8 per million. Saving per later request = (C - 40k) x 0.20 per million. Break-even requests: C=50k about 105; 100k about 18; 200k about 7.5; 400k about 3.9. With 5-minute writes, C=100k is about 13.",
+    "My arithmetic: with a cold cache, continuing at 100k on 1-hour writes rewrites about $0.80 of history, against about $0.16 to write the note, project context and re-fetched text. A restart then pays on the first request, provided the note already exists or is cheap to make. Compacting after expiry with Opus first pays about $0.40 to read the history uncached.",
+    "My arithmetic: Haiku 5.5 summarising a transcript of under 100k tokens costs about $0.011 (input plus 2k output), against about $0.06 for Opus on a warm cache. At 200k in one call Haiku costs about $0.105, more than Opus warm at about $0.08. Whether Haiku's notes are good enough is untested [uncertain].",
+    "Anthropic cookbook (March 2026), one demonstration run: compaction took context from 169,938 to 4,798 tokens. A probe of the summary kept 3 of 3 high-level facts and 0 of 3 obscure appendix figures. It was a research-reading task, not coding.",
+    "Anthropic cookbook (January 2026): writing the summary in the background while reusing the cached prefix removes the wait (26.55 s in the traditional run). Its savings figures are illustrative, use old prices and are internally inconsistent (10x in the headline, about 80% in the body).",
+    "Anthropic reports 84% lower token use from context editing in a 100-turn web-search evaluation. This is a token count, not dollars under caching, and not coding.",
+    "Anthropic engineering: compaction alone was not enough for long-running agents, and hand-off used a progress file plus git history (November 2025). Full context resets add orchestration, token overhead and latency, and were dropped from one harness when a newer model no longer needed them (March 2026).",
+    "arXiv 2611.22238, not opened (search summary only): masking all but the last ten observations saved 19-25% with no cache discount but cost 116% and 87% more for two models at a 0.1 cache price. A break-even rule saved 10-26% once cached tokens cost 0.25 or more. Retrieved code cut reads and searches 18-34% but raised cost 33-42% [uncertain].",
+    "arXiv 2609.26779 (CliffCompaction), not opened: LLM summarisation caused about +2.35 extra re-reads per instance and discarding tool outputs about +3.8 to +5.0. Batched, rule-based compaction cut cost by up to 50% under a bounded context [uncertain].",
+    "arXiv 2610.31710 (Compact-Bench), not opened: LLM summaries kept at most 16.0% of recurring details against 79.1% for mechanical extraction, and compaction broke 5-64% of 22 tasks that succeeded with full history [uncertain].",
+    "arXiv 2508.21433 (Complexity Trap), not opened: observation masking roughly halved cost against no management and matched LLM summaries on solve rate. Summary calls were 5-7% of per-instance cost for the strongest models. Its cost basis and models differ from this build's [uncertain].",
+    "A project issue on GitHub (CristianCrane/.dotfiles #81), page not opened: across 105 transcripts and 345 compactions, re-reads after compaction were about 2.1% of cost (3.8% counting repeated searches), and agents resumed at a median 60k tokens [uncertain]. This suggests rediscovery may cost much less than the restart itself.",
+    "Amp says it replaced compaction with a goal-directed hand-off to a new thread, and OpenHands reported per-turn cost under half with equal or better task performance using summarisation (April 2025). Neither page could be opened [uncertain].",
+    "Access limit: the fetch proxy refused arxiv.org and several vendor sites, and GitHub returned 403. No paper was read, not even as an abstract; every paper figure above comes from search summaries and should be marked 'not opened'."
+  ],
+  "recommendations": [
+    "State the verdict as 'short conversations: holds only conditionally'. Restarting often does not pay at 0.20 cached reads. State the disagreeing evidence plainly.",
+    "Restart rule in plain code: restart when k x (C - N) x read > summary cost + M x write + R x write, where k is expected remaining requests, C current context, N context after restart, M newly written tokens and R re-fetched tokens. Add the cost of extra re-fetch requests. Take C and cache state from usage fields or the status line's prompt_cache object, and put k and R in the script as named bad, likely and good assumptions.",
+    "Offer restarts at two moments first: a task boundary (suggest /clear) and shortly before cache expiry on a large context. Do not clear mid-task by default.",
+    "Count only the saving over native behaviour: auto-compaction near 400K, idle compaction from 200k on the 1-hour TTL, and the resume-from-summary option. A person typing /clear between tasks is already the required rival.",
+    "Build the note mostly by code (goal, constraints the user stated, files changed with line ranges and hashes, failing tests and commands, decisions, next step, transcript path). Let the cheap model add only short prose, and check named paths and hashes by code. This is a design inference; it follows the restorable-pointer idea rather than a measured result.",
+    "Keep a lost detail recoverable: index the full transcript by key before restarting and let the strong model fetch single items. Copy what is needed, since Claude Code deletes transcripts after 30 days by default and their format can change.",
+    "In Claude Code, inject the note through a SessionStart hook (matcher clear and compact) within 10,000 characters, and steer native compaction through PreCompact stdout. Mark automatic triggering of /clear as unverified; the hook path offers or prepares a restart, it does not force one.",
+    "For other providers, make the fallback a fresh session seeded with the note. Do not depend on Anthropic's beta compaction or context-editing parameters.",
+    "Avoid rolling masking or trimming of old tool results on a warm cache. If clearing is used, do it in large batches, at a moment when the cache is being rewritten anyway.",
+    "Do not change model or effort inside the strong model's conversation. Run cheap work in separate conversations.",
+    "In the free replay, measure per restart point: C, requests that followed, repeat reads and searches of already-seen paths, their dollar cost, and time since the last request. Count the 'cache expired' and 'task boundary' cases separately.",
+    "Paid test for this part: fork recorded tasks at the same point and compare full history, native compaction and code-built note on cost per correctly finished job, with repeat reads and lost user constraints as secondary counts. Fix the pass mark and cap in the spec.",
+    "Mark every arXiv paper here as 'not opened' in the spec unless someone reads it, and do not let the script depend on those figures without a sensitivity case."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Compaction replaces your message history with a summary. This invalidates the conversation layer"
+    },
+    {
+      "title": "Manage costs effectively (Claude Code)",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "When you want a fresh start instead of continuity, `/clear` costs nothing"
+    },
+    {
+      "title": "Manage sessions (Claude Code)",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "select that option to use less of your limit by continuing from a saved background summary"
+    },
+    {
+      "title": "Explore the context window: what survives compaction",
+      "url": "https://code.claude.com/docs/en/context-window",
+      "type": "official-docs",
+      "quote": "Claude gets the paths of up to five of the most recently modified files, so it can read them again"
+    },
+    {
+      "title": "Claude Code model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "On `auto` at 400K, compaction runs at about 367K tokens."
+    },
+    {
+      "title": "Claude Code docs search: idleCompaction, PreCompact, automatic compaction",
+      "url": "https://code.claude.com/docs/.well-known/search?q=idleCompaction%20compacts%20idle%20conversation",
+      "type": "official-docs",
+      "quote": "the conversation's context has reached the token threshold, which you can change from its default of 200,000"
+    },
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "When a PreCompact hook exits 0 and doesn't block, Claude Code uses its stdout as instructions for the compaction summary."
+    },
+    {
+      "title": "Claude API pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok | $20 / MTok"
+    },
+    {
+      "title": "Context editing",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/context-editing",
+      "type": "official-docs",
+      "quote": "Invalidates cached prompt prefixes when content is cleared."
+    },
+    {
+      "title": "Compaction overview",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction",
+      "type": "official-docs",
+      "quote": "Compaction replaces the older turns of a conversation with a summary that Claude writes on the server"
+    },
+    {
+      "title": "Compaction on demand",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand",
+      "type": "official-docs",
+      "quote": "The summarization call is billed and rate-limited like any other request"
+    },
+    {
+      "title": "Compaction at a token threshold",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold",
+      "type": "official-docs",
+      "quote": "Compaction requires an additional sampling step, which contributes to rate limits and billing."
+    },
+    {
+      "title": "Context engineering cookbook: compaction, clearing, memory (2026-03-20)",
+      "url": "https://platform.claude.com/cookbook/tool-use-context-engineering-context-engineering-tools",
+      "type": "official-docs",
+      "quote": "Compaction is lossy (specific details get summarized away)"
+    },
+    {
+      "title": "Session memory compaction cookbook (2026-01)",
+      "url": "https://platform.claude.com/cookbook/misc-session-memory-compaction",
+      "type": "official-docs",
+      "quote": "Session memory was pre-built (no wait time!)"
+    },
+    {
+      "title": "Managing context on the Claude Developer Platform (2025-09-29)",
+      "url": "https://claude.com/blog/context-management",
+      "type": "article",
+      "quote": "reducing token consumption by 84%"
+    },
+    {
+      "title": "Maximizing the value of your Claude Code sessions (2026-08-14)",
+      "url": "https://claude.com/blog/maximizing-the-value-of-your-claude-code-sessions",
+      "type": "article",
+      "quote": "summarizing a conversation is much cheaper while it's still cached."
+    },
+    {
+      "title": "Effective context engineering for AI agents (2025-09-29)",
+      "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents",
+      "type": "article",
+      "quote": "the practice of taking a conversation nearing the context window limit, summarizing its contents"
+    },
+    {
+      "title": "Harness design for long-running apps (2026-03-24)",
+      "url": "https://www.anthropic.com/engineering/harness-design-long-running-apps",
+      "type": "article",
+      "quote": "While compaction preserves continuity, it doesn't give the agent a clean slate."
+    },
+    {
+      "title": "Effective harnesses for long-running agents (2025-11-26)",
+      "url": "https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents",
+      "type": "article",
+      "quote": "compaction isn't sufficient"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "summary": "The Claude Agent SDK (formerly Claude Code SDK) runs the Claude Code binary as a Python or TypeScript library. As of 2026-12-25 the latest packages are TypeScript 0.3.358 and Python 0.2.205. It offers what this build needs for Claude: in-process MCP tools for the key-addressed layer, hooks that block or rewrite tool calls, per-subagent model choice, session control and per-model cache-token accounting. Anthropic does not support routing Claude Code to non-Claude models, so the layer core and any non-Claude scout call must sit outside the SDK. The built-in Explore helper now usually runs on the parent's model, so the cheap built-in-helper rival has to be configured explicitly.",
+  "key_findings": [
+    "Versions: npm @anthropic-ai/claude-agent-sdk 0.3.358 (claudeCodeVersion 2.1.358, Node >=18.14.0, peers zod ^4.0.0, @anthropic-ai/sdk >=0.93.0, @modelcontextprotocol/sdk ^1.29.0). PyPI claude-agent-sdk 0.2.205, released 2026-12-24, Python >=3.10. The Python CHANGELOG on main, as fetched, stopped at 0.2.194, so it trails PyPI.",
+    "Install with `npm install @anthropic-ai/claude-agent-sdk` or `pip install claude-agent-sdk`. Both normally bundle a native Claude Code binary. Auth is ANTHROPIC_API_KEY, or Bedrock, Claude Platform on AWS, Google Cloud Agent Platform or Microsoft Foundry through environment variables.",
+    "Licence and terms: use is governed by Anthropic's Commercial Terms except where a component's LICENSE says otherwise (PyPI lists the Python package as MIT). Third parties may not offer claude.ai login or rate limits in their products without approval.",
+    "Non-Claude models: the docs say Anthropic \"doesn't support routing Claude Code to non-Claude models through any gateway\".",
+    "In-process tools: tool() and createSdkMcpServer() (Python @tool and create_sdk_mcp_server). Tool names are mcp__<server>__<tool>. readOnlyHint allows parallel calls.",
+    "Tool search is on by default and defers SDK MCP tools. Each search adds a round trip, and loaded tools are searched for again after compaction. TypeScript alwaysLoad: true keeps a tool's schema in the initial prompt.",
+    "MCP output limits: a successful text result over 25,000 tokens (MAX_MCP_OUTPUT_TOKENS) is saved to a file and replaced by an error naming the path. Without the anthropic/maxResultSizeChars annotation, over 50,000 characters is also saved to a file.",
+    "Hooks: PreToolUse can deny or return updatedInput. PostToolUse can return additionalContext or updatedToolOutput, which must match the tool's output shape. Each additionalContext string is capped at 10,000 characters; beyond that it becomes a file path plus a preview of up to 2,000 characters.",
+    "Python SDK callbacks lack SessionStart, SessionEnd, PostToolBatch, PostCompact and PreModelSwitch, which TypeScript has. In Python, SessionStart works only as a shell hook from settings files. SessionStart matchers are startup, resume, clear, compact and fork.",
+    "Subagents: AgentDefinition takes description, prompt, tools, model (alias, full ID or inherit), maxTurns, effort, background and omitClaudeMd (TypeScript only). A non-fork subagent does not get the parent's history, and only its final message returns. Subagents run in the background by default.",
+    "Built-in Explore usually uses the parent's model (with a Fable parent it may use the Opus alias instead). Setting CLAUDE_CODE_SUBAGENT_MODEL alone does not change it. To run it on Haiku, define your own agent named Explore with model haiku, or set CLAUDE_CODE_SUBAGENT_MODEL together with CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1.",
+    "Cache TTL: with an API key or cloud provider, both the main conversation and subagents default to 5 minutes. A 1-hour TTL needs promptCacheTtl / CLAUDE_CODE_PROMPT_CACHE_TTL=1h (subagents: CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL) or ENABLE_PROMPT_CACHING_1H=1.",
+    "Cache behaviour: each model has its own cache, so a mid-session model switch re-reads the whole history uncached. A subagent does not read the parent's cache, while the parent's cache stays intact. Compaction invalidates the conversation layer, and after the TTL has lapsed the summarisation call pays uncached input.",
+    "Compaction and restart: the SDK compacts automatically near the auto-compact window and emits compact_boundary. Sending \"/compact\" as a prompt triggers it manually, and a PreCompact hook can archive the transcript. A query() without resume or continue starts a fresh session.",
+    "Cost data: ResultMessage.usage excludes subagents, while total_cost_usd and modelUsage (model_usage) include them. total_cost_usd is a client-side estimate from a bundled price table. Per-step output_tokens is a placeholder.",
+    "Read-before-edit: Opus 4.6, Haiku 4.5 and older always need a read before Edit. Newer models can edit an unread file only when reading it would need no permission prompt and the Read tool is available. Single-file cat, sed -n, grep and rg via Bash also count as viewing.",
+    "Subscription billing: the announced 2026-06-15 change to SDK usage was paused. SDK and `claude -p` on a claude.ai plan still draw from subscription limits. Since 2026-10-07, Max, Ultra and Team plans also include monthly API credits."
+  ],
+  "recommendations": [
+    "Build the layer as deterministic core code behind a standard MCP server, with a thin Claude adapter (in-process SDK server or stdio MCP, plus hooks). Call non-Claude scouts from the layer's own code through their provider APIs, not through the SDK.",
+    "Connect to Claude Code first through its documented extension points: MCP server, hooks, subagent definitions and plugins. Use the SDK mainly to drive controlled tests, and prefer TypeScript because it has the extra hook events.",
+    "Expose a small lookup tool with alwaysLoad: true, or ENABLE_TOOL_SEARCH=false, so the strong model does not spend a turn finding it. Measure the schema's token size with getContextUsage() and report it.",
+    "Keep each lookup or scout answer well under 25,000 tokens and 50,000 characters, and any hook-injected text under 10,000 characters.",
+    "To make the strong model use the scout instead of reading, do not rely on allowedTools. Gate Read, Grep, Glob and Bash reads with a PreToolUse hook that gives a reason pointing to the lookup tool, and keep Read available for the exact line ranges needed before editing.",
+    "Measure reading again from the message stream or transcript: count Read, Grep, Glob and Bash cat/sed/grep calls that overlap paths and line ranges already returned by a lookup.",
+    "Set onFailure: \"block\" (on_failure in Python) only on security guards. For the saving optimisations, let a failed hook fall through to the plain agent.",
+    "For the built-in-helper rival, override Explore with model haiku and confirm the model from modelUsage. In other arms, disable it with the Agent(Explore) deny rule or CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1 so it does not contaminate results.",
+    "In paid tests, pin exact SDK and model versions, set the cache TTL explicitly for both buckets, set settingSources deliberately, cap with maxBudgetUsd with headroom, and record modelUsage.",
+    "Recompute dollars from token counts with the build's own price script, deduplicate assistant usage by message ID, and do not sum running totals across resumed sessions or streaming turns.",
+    "Do not switch the main session's model to route or scout. Run cheap work in a separate subagent, session or direct API call, so the strong model's cache stays intact."
+  ],
+  "as_of": "2026-12-25 (TypeScript SDK 0.3.358, Python SDK 0.2.205, Claude Code docs as served that day; support billing page dated 2026-10-30)",
+  "sources": [
+    {
+      "title": "Agent SDK overview",
+      "url": "https://code.claude.com/docs/en/agent-sdk/overview",
+      "type": "official-docs",
+      "quote": "A library that runs the Claude Code binary, with Claude Code's capabilities, such as built-in tools, permissions, sessions, and hooks."
+    },
+    {
+      "title": "Agent SDK quickstart",
+      "url": "https://code.claude.com/docs/en/agent-sdk/quickstart.md",
+      "type": "official-docs",
+      "quote": "Node.js 18.14+ or Python 3.10+"
+    },
+    {
+      "title": "@anthropic-ai/claude-agent-sdk latest (npm registry)",
+      "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk/latest",
+      "type": "other",
+      "quote": "version 0.3.358; claudeCodeVersion 2.1.358"
+    },
+    {
+      "title": "claude-agent-sdk on PyPI",
+      "url": "https://pypi.org/project/claude-agent-sdk/",
+      "type": "other",
+      "quote": "0.2.205, released December 24, 2026; Python 3.10 or later; MIT License"
+    },
+    {
+      "title": "TypeScript SDK CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-typescript/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "0.3.142: Breaking: Removed the v2 session API"
+    },
+    {
+      "title": "Python SDK CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "0.2.177: adds an on_failure option to HookMatcher"
+    },
+    {
+      "title": "Migrate to Claude Agent SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/migration-guide.md",
+      "type": "official-docs",
+      "quote": "The SDK no longer uses Claude Code's system prompt by default."
+    },
+    {
+      "title": "TypeScript SDK reference",
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md",
+      "type": "official-docs",
+      "quote": "env ... Replaces the subprocess environment."
+    },
+    {
+      "title": "How the agent loop works",
+      "url": "https://code.claude.com/docs/en/agent-sdk/agent-loop.md",
+      "type": "official-docs",
+      "quote": "Compaction replaces older messages with a summary, so specific instructions from early in the conversation may not be preserved."
+    },
+    {
+      "title": "Hooks (Agent SDK)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/hooks.md",
+      "type": "official-docs",
+      "quote": "updatedInput replaces the whole input"
+    },
+    {
+      "title": "Hooks reference (Claude Code)",
+      "url": "https://code.claude.com/docs/en/hooks.md",
+      "type": "official-docs",
+      "quote": "The value must match the tool's output shape."
+    },
+    {
+      "title": "Custom tools",
+      "url": "https://code.claude.com/docs/en/agent-sdk/custom-tools.md",
+      "type": "official-docs",
+      "quote": "Tool search is on by default and defers SDK MCP tools"
+    },
+    {
+      "title": "Tool search",
+      "url": "https://code.claude.com/docs/en/agent-sdk/tool-search.md",
+      "type": "official-docs",
+      "quote": "Tool search adds one extra round-trip each time Claude searches for tools"
+    },
+    {
+      "title": "MCP in the Agent SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/mcp.md",
+      "type": "official-docs",
+      "quote": "When a successful tool result with no image content is larger than 25,000 tokens, Claude Code saves the output to a file"
+    },
+    {
+      "title": "Subagents in the SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/subagents.md",
+      "type": "official-docs",
+      "quote": "only its final message returns to the parent"
+    },
+    {
+      "title": "Claude Code subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents.md",
+      "type": "official-docs",
+      "quote": "Setting CLAUDE_CODE_SUBAGENT_MODEL alone doesn't change Explore's model."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching.md",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching models recomputes the entire request even when the content is identical."
+    },
+    {
+      "title": "Track cost and usage",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking.md",
+      "type": "official-docs",
+      "quote": "The total_cost_usd and costUSD fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Sessions",
+      "url": "https://code.claude.com/docs/en/agent-sdk/sessions.md",
+      "type": "official-docs",
+      "quote": "Sessions persist the conversation, not the filesystem."
+    },
+    {
+      "title": "Modifying system prompts",
+      "url": "https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts.md",
+      "type": "official-docs",
+      "quote": "Claude Code records the system prompt on a session's first request and reuses that record until the session is compacted."
+    },
+    {
+      "title": "Configure permissions",
+      "url": "https://code.claude.com/docs/en/agent-sdk/permissions.md",
+      "type": "official-docs",
+      "quote": "allowed_tools does not constrain bypassPermissions."
+    },
+    {
+      "title": "Tools reference",
+      "url": "https://code.claude.com/docs/en/tools-reference.md",
+      "type": "official-docs",
+      "quote": "Newer models can edit an unread file when reading it wouldn't need a permission prompt and the Read tool is available."
+    },
+    {
+      "title": "Other LLM gateways",
+      "url": "https://code.claude.com/docs/en/llm-gateway.md",
+      "type": "official-docs",
+      "quote": "doesn't support routing Claude Code to non-Claude models through any gateway"
+    },
+    {
+      "title": "Use the Claude Agent SDK with your Claude plan",
+      "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan",
+      "type": "official-docs",
+      "quote": "June 15, 2026: Previously announced changes to Claude Agent SDK usage were paused."
+    }
+  ],
+  "current_version": "TypeScript @anthropic-ai/claude-agent-sdk 0.3.358; Python claude-agent-sdk 0.2.205 (as of 2026-12-25)",
+  "api_surface": [
+    "query({prompt, options}) / query(prompt, options=ClaudeAgentOptions(...)); ClaudeSDKClient (Python)",
+    "Options: model, effort, tools, allowedTools, disallowedTools, permissionMode, canUseTool, maxTurns, maxBudgetUsd, env, settingSources (snake_case in Python)",
+    "systemPrompt: minimal default, custom string, or {type:'preset', preset:'claude_code', append, excludeDynamicSections}",
+    "mcpServers, strictMcpConfig, tool(), createSdkMcpServer({name, version, tools, alwaysLoad}); ENABLE_TOOL_SEARCH; MAX_MCP_OUTPUT_TOKENS",
+    "agents: AgentDefinition{description, prompt, tools, disallowedTools, model, maxTurns, effort, background}; Agent tool",
+    "hooks: PreToolUse (permissionDecision, permissionDecisionReason, updatedInput), PostToolUse (additionalContext, updatedToolOutput), UserPromptSubmit, SubagentStart/Stop, PreCompact, SessionStart (TypeScript callback), Stop; HookMatcher{matcher, hooks, timeout, onFailure}",
+    "Sessions: resume, continue, forkSession, persistSession, sessionStore, listSessions(), getSessionMessages()",
+    "\"/compact\" and \"/clear\" sent as prompts; compact_boundary message",
+    "Query methods (TypeScript, streaming input): setModel, interrupt, getContextUsage, mcpServerStatus",
+    "ResultMessage: subtype, session_id, num_turns, usage, total_cost_usd, modelUsage / model_usage (inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens)",
+    "Environment: CLAUDE_CODE_PROMPT_CACHE_TTL, CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL, ENABLE_PROMPT_CACHING_1H, FORCE_PROMPT_CACHING_5M, CLAUDE_CODE_SUBAGENT_MODEL(_FORCE), CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS"
+  ],
+  "pitfalls": [
+    "Renamed packages: @anthropic-ai/claude-code became @anthropic-ai/claude-agent-sdk, claude-code-sdk became claude-agent-sdk, and ClaudeCodeOptions became ClaudeAgentOptions. From v0.1.0 the Claude Code system prompt is no longer the default.",
+    "Omitting settingSources loads user, project and local settings, including CLAUDE.md, hooks and .mcp.json. This contaminates experiments and matters for hostile repositories. Some inputs are read even with [].",
+    "TypeScript options.env replaces the subprocess environment (restored as breaking in 0.2.113), while Python merges it.",
+    "TypeScript 0.3.142 was breaking: the v2 session API was removed, MCP servers connect in the background by default (status may be pending), and Task tools replaced TodoWrite.",
+    "TypeScript 0.3.347 was breaking: some read-only or acceptEdits Bash commands containing special characters now go to canUseTool.",
+    "The subagent tool was renamed from Task to Agent (Claude Code 2.1.63). The init tools list still says Task, so match both names.",
+    "allowedTools only pre-approves. Use tools or disallowedTools to remove a tool. A Read gate or deny does not by itself stop every Bash read path, and matchers match tool names, not file paths.",
+    "A crashed or invalid hook callback lets the action proceed unless onFailure: \"block\" is set (TypeScript 0.3.317+, Python 0.2.177+). Stop and SubagentStop ignore that option.",
+    "updatedInput replaces the whole tool input. An updatedToolOutput of the wrong shape can be ignored, leaving the original output. It also does not undo side effects.",
+    "On a resumed session, a changed append or custom system prompt is not seen until compaction. The claude_code preset embeds a per-checkout memory path that stops cross-machine cache reuse unless excludeDynamicSections is set.",
+    "The default 5-minute TTL with an API key does not match a 1-hour-write price model unless it is set explicitly.",
+    "A change of model, speed or (on some models) effort, and MCP tool changes when tool search is off, invalidate the cache.",
+    "usage undercounts subagent spend, per-step output_tokens is a placeholder, resumed sessions carry earlier spend (since 2.1.277), and a crashed run may report zero cost.",
+    "maxBudgetUsd can be overshot by the last response plus any running subagents.",
+    "Since Claude Code 2.1.302 an app starts in default permission mode unless configured, and tool calls needing approval are denied if nothing approves them.",
+    "Products must not present themselves as \"Claude Code\"."
+  ],
+  "uncertain": []
+}

@@ -1,0 +1,101 @@
+{
+  "summary": "DeepSeek's API takes OpenAI-style and Anthropic-style requests, so this build can use it as an optional provider, with deepseek-flash as a scout and automatic prefix caching with no write fee. The main official docs site, api-docs.deepseek.com, was refused by the proxy here; the only DeepSeek-published material opened is its GitHub integration guides, and parts of those are out of date. Model and price data come from the community-maintained models.dev repository, while facts seen only in search results are marked [uncertain]. At the listed prices, deepseek-flash costs more than Claude Haiku 5.5 for uncached input and output on prompts up to 100,000 tokens, so it is not a 'cheaper model' in every case.",
+  "key_findings": [
+    "No official page confirming a single API version was opened. models.dev lists 'deepseek-flash' as serving DeepSeek-V4.1-Flash-1214 and 'deepseek-v4-pro' as serving DeepSeek-V4-Pro-0813 (generally available 2026-08-13).",
+    "Both of those models are listed with a 1,048,576-token context window and up to 393,216 output tokens (models.dev; the limits were read for both files).",
+    "deepseek-flash off-peak price per million tokens, per models.dev: input 0.15, cached read 0.003, output 0.60, no cache-write price. Peak is twice that: 0.30, 0.006 and 1.20.",
+    "deepseek-v4-pro off-peak price, per models.dev: input 0.66, cached read 0.022, output 1.98, no cache-write price. Peak is twice that: 1.32, 0.044 and 3.96.",
+    "Peak hours are 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday, excluding Chinese public holidays (models.dev).",
+    "Against the brief's Haiku 5.5 prices (0.10 input, 0.50 output, 0.01 cached read up to 100,000 tokens): deepseek-flash is dearer on uncached input and output and cheaper on cached reads. Above 100,000 tokens, where Haiku costs five times as much, deepseek-flash is cheaper on all three even at peak. This comparison is arithmetic on the listed prices.",
+    "Caching is an automatic disk cache with no time-to-live setting and no write price (models.dev). A hit needs an exact match on a stored prefix unit, the cache is best-effort, building it takes seconds, and unused entries are cleared after a few hours to a few days [uncertain].",
+    "The 2024 caching launch note says storage works in units of 64 tokens and shorter content is not cached; the current guide may not state this [uncertain].",
+    "DeepSeek's own Claude Code guide sets ANTHROPIC_BASE_URL to https://api.deepseek.com/anthropic, sets ANTHROPIC_AUTH_TOKEN to a DeepSeek key, and maps the Opus and Sonnet slots to 'deepseek-v4-pro[1m]' and the Haiku slot to 'deepseek-v4-flash[1m]'.",
+    "On the Anthropic-style endpoint, names starting 'claude-opus' are mapped to deepseek-v4-pro, while 'claude-sonnet' and 'claude-haiku' names are mapped to deepseek-flash [uncertain].",
+    "On the Anthropic-style endpoint, cache_control is ignored, cache_creation_input_tokens is always 0, cache hits appear in cache_read_input_tokens and input_tokens excludes them [uncertain].",
+    "models.dev reports live checks where changing reasoning effort, the thinking switch or the tool list between turns dropped the cache; for deepseek-flash, cache hits fell to 0-256 tokens."
+  ],
+  "recommendations": [
+    "Treat DeepSeek as one provider adapter behind the model-neutral scout interface, not as the default scout. Choose it by computed cost, using prompt size, expected cache hits and the UTC hour, against Haiku 5.5.",
+    "Call the DeepSeek scout from a separate process (for example the layer's own tool server) with its own key and base URL. Setting ANTHROPIC_BASE_URL for Claude Code as a whole would send the strong model's traffic to DeepSeek too; this is an inference from how the official guide configures it.",
+    "Always send explicit DeepSeek model ids, and record the model name returned with each response. Do not rely on claude-* name mapping.",
+    "In the cost script, model DeepSeek caching as no write fee, no guaranteed lifetime and no guaranteed hit. Count savings from the hit tokens the response actually reports, and include a zero-hit bad case.",
+    "Keep the scout's system text, tool list, thinking switch and effort level fixed across calls, and put the changing question at the end.",
+    "For short exact-format scout answers, consider turning thinking off, since reasoning is billed at the output rate. Check answer quality in a replay first.",
+    "If thinking stays on with tools, keep reasoning_content (OpenAI style) or the thinking blocks (Anthropic style) in the history unchanged.",
+    "Before building the adapter, someone with access should open the official pricing, caching, thinking-mode and Anthropic API pages on api-docs.deepseek.com and confirm every [uncertain] item. Mark DeepSeek's extension points as not verified until then.",
+    "Do not copy prices or model ids from DeepSeek's GitHub agent guides into the script, because they differ from the newer figures.",
+    "Check DeepSeek's data-retention and data-location terms before sending repository code to it. Those terms were not researched here."
+  ],
+  "as_of": "2026-12-25. Price and model data are from models.dev files whose latest recorded checks are 2026-12-14 and 2026-12-15. The official docs site could not be opened.",
+  "sources": [
+    {
+      "title": "Claude Code integration guide, DeepSeek's official awesome-deepseek-agent repository",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/awesome-deepseek-agent/main/docs/claude_code.md",
+      "type": "official-docs",
+      "quote": "ANTHROPIC_DEFAULT_HAIKU_MODEL: deepseek-v4-flash[1m]"
+    },
+    {
+      "title": "Pi agent integration guide, DeepSeek's official awesome-deepseek-agent repository",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/awesome-deepseek-agent/main/docs/pi_mono.md",
+      "type": "official-docs",
+      "quote": "\"requiresReasoningContentOnAssistantMessages\": true"
+    },
+    {
+      "title": "awesome-deepseek-agent README (DeepSeek official repository)",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/awesome-deepseek-agent/main/README.md",
+      "type": "repo",
+      "quote": "DeepSeek-native coding agent that runs in the terminal — cache-first loop, MCP-native."
+    },
+    {
+      "title": "models.dev: DeepSeek provider entry",
+      "url": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/deepseek/provider.toml",
+      "type": "repo",
+      "quote": "@ai-sdk/openai-compatible"
+    },
+    {
+      "title": "models.dev: deepseek-flash model entry",
+      "url": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/deepseek/models/deepseek-flash.toml",
+      "type": "repo",
+      "quote": "three thinking effort levels: low / high / max"
+    },
+    {
+      "title": "models.dev: deepseek-v4-pro model entry",
+      "url": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/deepseek/models/deepseek-v4-pro.toml",
+      "type": "repo",
+      "quote": "deepseek/deepseek-v4-pro-0813"
+    }
+  ],
+  "current_version": "There is no single library-style version. The current model ids are deepseek-flash (DeepSeek-V4.1-Flash-1214, 2026-12-14) and deepseek-v4-pro (DeepSeek-V4-Pro-0813), taken from models.dev and not confirmed on the official page [uncertain].",
+  "api_surface": [
+    "Installation: an API key from https://platform.deepseek.com/ used with an OpenAI-compatible or Anthropic-compatible client; models.dev names the key variable DEEPSEEK_API_KEY",
+    "OpenAI style: base URL https://api.deepseek.com, endpoint /chat/completions",
+    "Anthropic style: base URL https://api.deepseek.com/anthropic, messages at /anthropic/v1/messages",
+    "Claude Code settings in the official guide: env.ANTHROPIC_BASE_URL, env.ANTHROPIC_AUTH_TOKEN, env.ANTHROPIC_MODEL, env.ANTHROPIC_DEFAULT_OPUS_MODEL, env.ANTHROPIC_DEFAULT_SONNET_MODEL, env.ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "Model ids: deepseek-flash, deepseek-v4-pro",
+    "Output limit: max_tokens",
+    "Thinking: thinking.type (enabled or disabled); effort low, high or max through reasoning_effort (Chat Completions) or output_config.effort (Anthropic style)",
+    "Cache reporting, OpenAI style: usage.prompt_cache_hit_tokens, and usage.prompt_cache_miss_tokens [uncertain]",
+    "Cache reporting, Anthropic style: usage.cache_read_input_tokens and usage.input_tokens [uncertain]",
+    "Streaming usage: stream_options.include_usage"
+  ],
+  "pitfalls": [
+    "The names deepseek-chat and deepseek-reasoner were scheduled to stop working on 2026-07-24 at 15:59 UTC; during the notice period both pointed to deepseek-v4-flash, without and with thinking [uncertain].",
+    "Peak and off-peak pricing took effect on 2026-08-16 at 16:00 UTC, so the same job can cost twice as much depending on the hour [uncertain].",
+    "deepseek-v4-flash is now temporarily routed to deepseek-flash (V4.1), so an old id can silently change model [uncertain].",
+    "DeepSeek's GitHub guides still use V4 ids, and the Pi guide lists older prices (Pro 1.74 input and 3.48 output; Flash 0.14 and 0.28) that do not match the newer models.dev figures.",
+    "With tools in thinking mode, leaving out earlier reasoning_content returns HTTP 400 [uncertain].",
+    "models.dev says required or named tool_choice returns 400 in thinking mode on Chat Completions.",
+    "models.dev says max_completion_tokens is ignored on Chat Completions (use max_tokens), top_k is not supported, and thinking.budget_tokens is ignored on the Anthropic-style endpoint.",
+    "The Anthropic style is only partly compatible: cache_control and disable_parallel_tool_use are ignored, so explicit cache breakpoints and one-hour storage do not carry over [uncertain].",
+    "Changing thinking, effort or the tool list between turns loses the cached prefix (models.dev live checks).",
+    "Late system messages behave differently by model in models.dev: for deepseek-v4-pro they are moved to the front and break the cache, while the deepseek-flash check kept the cache. Put changing content in user messages."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "current_version",
+    "api_surface",
+    "pitfalls"
+  ]
+}

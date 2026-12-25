@@ -1,0 +1,228 @@
+{
+  "summary": "The current stable Codex CLI is 0.180.0 (npm, Apache-2.0; PyPI binary wheels uploaded 2026-12-23), installed by OpenAI's install script, `npm install -g @openai/codex` or Homebrew. This build can connect through an MCP server, lifecycle hooks, AGENTS.md and agent roles, and can measure runs with `codex exec --json`. Codex model providers speak only the OpenAI Responses API, so a Claude Haiku scout is best called by the build's own MCP server or hook program rather than run as a Codex subagent. developers.openai.com and learn.chatgpt.com could not be opened, so these facts come from OpenAI's repository (README, docs/config.md, and source and schemas, mostly at tag rust-v0.180.0) and the package registries.",
+  "key_findings": [
+    "Version: the npm `latest` tag for @openai/codex is 0.180.0, with Node >=16, bin `codex` and licence Apache-2.0. PyPI openai-codex-cli-bin 0.180.0 wheels were uploaded 2026-12-23.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "The hook events in the 0.180.0 config schema are SessionStart, SessionEnd, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, PreCompact, PostCompact, PreModelRequest, PostModelRequest, SubagentStart, SubagentStop, Stop and Interrupt.",
+    "Hook handler types in the schema are command, mcp_tool, prompt and agent, but prompt and agent hooks are skipped as 'not supported yet'. `onFailure` defaults to continue; `block` must be set for a hook to block when it fails.",
+    "Hook timeouts default to 600 s. SessionEnd and Interrupt default to 1 s and are clamped to at most 3 s. MCP tool hooks are skipped on SessionEnd.",
+    "A non-managed hook runs only when enabled and trusted by a stored hash of its declaration (event, matcher, handler), or with `--dangerously-bypass-hook-trust`. A changed declaration counts as Modified and does not run until trusted again.",
+    "PreToolUse: exit 2 with a reason on stderr blocks, as does `permissionDecision: deny`. `updatedInput` can rewrite the call. `allow` without `updatedInput` and `ask` are reported as unsupported.",
+    "PreToolUse input includes session_id, turn_id, cwd, model, permission_mode, tool_name, tool_input, tool_use_id and transcript_path, plus optional agent_id and agent_type.",
+    "Hook tool names: shell-like tools appear as `Bash`; file edits as `apply_patch` (matcher aliases `Write` and `Edit`); subagent spawn as `spawn_agent` (alias `Agent`). No `Read` alias appears in that file.",
+    "SessionStart input `source` is startup, resume, clear, compact or fork, and its output can carry `additionalContext`. UserPromptSubmit output can also carry `additionalContext` or block.",
+    "PostToolUse output can carry `additionalContext` and `updatedMCPToolOutput`; the schema has no matching field for replacing shell output. The PreCompact output schema has only continue, stopReason, suppressOutput and systemMessage, so it cannot supply the restart note.",
+    "MCP servers go under `mcp_servers` as stdio (command, args, env) or streamable HTTP (url, bearer_token_env_var). Fields include startup_timeout_sec, tool_timeout_sec, enabled_tools, disabled_tools, default_tools_approval_mode and required (default false).",
+    "Compaction and size controls: `model_auto_compact_token_limit`, `model_auto_compact_token_limit_scope`, `compact_prompt`, `tool_output_token_limit` (budget applied when storing tool outputs in context) and `project_doc_max_bytes`.",
+    "AGENTS.md loading: from the project root (default marker `.git`) down to the working directory, AGENTS.override.md is checked before AGENTS.md in each directory. The files share one byte budget, an oversized file is truncated with a warning, and untrusted projects load none.",
+    "Built-in agent roles are default, explorer (for specific codebase questions) and worker. A user role can shadow a built-in name and can override the model and reasoning effort. `[agents].default_subagent_model` also exists. The role fields that carry over do not include a model provider.",
+    "`codex exec --json` emits thread.started, turn.started, turn.completed, turn.failed, item.started, item.updated, item.completed and error. Usage has input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens and reasoning_output_tokens.",
+    "`codex exec` options include --json, --output-schema, -o, --ephemeral, --ignore-user-config, --ignore-rules, --skip-git-repo-check and --strict-config, with resume, fork and review subcommands. Shared flags include --model, --profile, --sandbox and --cd.",
+    "Sessions are saved as JSONL under `<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-<timestamp>-<conversation_id>.jsonl`, a possible input for free replays.",
+    "`model_providers` entries take base_url, env_key, wire_api, http_headers and retry limits. The only wire_api is `responses`, and built-in provider IDs cannot be overridden.",
+    "Codex's Responses requests set `store: false` and a `prompt_cache_key`, derived from the session by default."
+  ],
+  "recommendations": [
+    "Make an MCP server the main Codex connection, with lookup-by-key and ask-scout tools returning compact entries. Set `required = true` for measured runs, so `codex exec` fails instead of silently running without the layer.",
+    "Run the cheap scout inside that server, or in a hook program, using the scout provider's own API and key. Do not depend on a Codex subagent for Haiku, because Codex needs a Responses-compatible endpoint and a role does not list a provider override.",
+    "Use SessionStart (matching startup, resume, clear and compact) and UserPromptSubmit `additionalContext` to tell the model the lookup exists. Keep it short, since it becomes carried prompt.",
+    "To make the strong model use the scout instead of reading, a PreToolUse hook on `^Bash$` can deny or rewrite read and search commands. Treat this as a guardrail, not enforcement: shell reads take many forms and some shell paths may skip the hook [uncertain]. Measure re-reading from the rollout logs.",
+    "Do not rely on PostToolUse to shrink shell output. Return compact results from the MCP tool, or rewrite the command in PreToolUse, and set `tool_output_token_limit` as a backstop.",
+    "For restarts, use a new session or clear, with the note injected by SessionStart; `compact_prompt` can shape Codex's own compaction. Do not expect PreCompact to return the note.",
+    "For the built-in-helper rival, pin the explorer role or `default_subagent_model` to the cheapest OpenAI model. State that this is not the same as a Haiku scout.",
+    "For paid Codex tests, take token counts from `codex exec --json` usage, including cache writes. Pin the CLI version, approval settings, sandbox and config, and count any subagent or auto-review calls separately.",
+    "Treat rollout files as private and version-dependent: parse them tolerantly, record the CLI version, and redact secrets before anything reaches a scout prompt.",
+    "Do not do important writes in SessionEnd. Write entries when the scout returns.",
+    "Mark as unverified in the spec anything that rests on developers.openai.com pages, and check the official hooks page before any Codex build phase."
+  ],
+  "as_of": "2026-12-25; Codex CLI 0.180.0 (tag rust-v0.180.0). README.md and docs/config.md were read from the main branch.",
+  "sources": [
+    {
+      "title": "openai/codex README",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/README.md",
+      "type": "official-docs",
+      "quote": "npm install -g @openai/codex"
+    },
+    {
+      "title": "openai/codex docs/config.md",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/docs/config.md",
+      "type": "official-docs",
+      "quote": "top-level `allow_managed_hooks_only = true`"
+    },
+    {
+      "title": "npm registry: @openai/codex latest",
+      "url": "https://registry.npmjs.org/@openai/codex/latest",
+      "type": "other",
+      "quote": "0.180.0; Apache-2.0"
+    },
+    {
+      "title": "PyPI: openai-codex-cli-bin 0.180.0",
+      "url": "https://pypi.org/pypi/openai-codex-cli-bin/0.180.0/json",
+      "type": "other",
+      "quote": "2026-12-23T01:57:40.198944Z"
+    },
+    {
+      "title": "config.schema.json",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/config.schema.json",
+      "type": "repo",
+      "quote": "Token usage threshold triggering auto-compaction of conversation history."
+    },
+    {
+      "title": "core/src/config/mod.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/config/mod.rs",
+      "type": "repo",
+      "quote": "Token budget applied when storing tool/function outputs in the context manager."
+    },
+    {
+      "title": "hooks engine discovery.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/engine/discovery.rs",
+      "type": "repo",
+      "quote": "prompt hooks are not supported yet"
+    },
+    {
+      "title": "hooks pre_tool_use.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/events/pre_tool_use.rs",
+      "type": "repo",
+      "quote": "PreToolUse hook returned unsupported permissionDecision:ask"
+    },
+    {
+      "title": "PreToolUse input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json",
+      "type": "repo",
+      "quote": "The outer shell hook's tool_use_id when Codex intercepts an apply_patch command."
+    },
+    {
+      "title": "PostToolUse output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/post-tool-use.command.output.schema.json",
+      "type": "repo",
+      "quote": "updatedMCPToolOutput"
+    },
+    {
+      "title": "SessionStart input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/session-start.command.input.schema.json",
+      "type": "repo",
+      "quote": "startup, resume, clear, compact, fork"
+    },
+    {
+      "title": "SessionStart output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/session-start.command.output.schema.json",
+      "type": "repo",
+      "quote": "additionalContext"
+    },
+    {
+      "title": "PreCompact output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/pre-compact.command.output.schema.json",
+      "type": "repo",
+      "quote": "continue, stopReason, suppressOutput, systemMessage"
+    },
+    {
+      "title": "UserPromptSubmit output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/user-prompt-submit.command.output.schema.json",
+      "type": "repo",
+      "quote": "additionalContext"
+    },
+    {
+      "title": "tools/hook_names.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/tools/hook_names.rs",
+      "type": "repo",
+      "quote": "historically used for shell-like tools"
+    },
+    {
+      "title": "config/src/mcp_types.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/config/src/mcp_types.rs",
+      "type": "repo",
+      "quote": "When `true`, `codex exec` exits with an error if this MCP server fails to initialize."
+    },
+    {
+      "title": "model-provider-info/src/lib.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/model-provider-info/src/lib.rs",
+      "type": "repo",
+      "quote": "`wire_api = \"chat\"` is no longer supported."
+    },
+    {
+      "title": "exec/src/exec_events.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/exec/src/exec_events.rs",
+      "type": "repo",
+      "quote": "cache_write_input_tokens"
+    },
+    {
+      "title": "exec/src/cli.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/exec/src/cli.rs",
+      "type": "repo",
+      "quote": "Print events to stdout as JSONL."
+    },
+    {
+      "title": "utils/cli/src/shared_options.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/utils/cli/src/shared_options.rs",
+      "type": "repo",
+      "quote": "Runs enabled hooks for this invocation without persisted hook trust."
+    },
+    {
+      "title": "cli/src/main.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/cli/src/main.rs",
+      "type": "repo",
+      "quote": "Manages external MCP servers"
+    },
+    {
+      "title": "core/src/agent/role.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/agent/role.rs",
+      "type": "repo",
+      "quote": "unknown agent_type '{role_name}'"
+    },
+    {
+      "title": "core/src/agents_md.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/agents_md.rs",
+      "type": "repo",
+      "quote": "Preferred local override for AGENTS.md instructions."
+    },
+    {
+      "title": "rollout/src/recorder.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/rollout/src/recorder.rs",
+      "type": "repo",
+      "quote": "rollout-2025-05-07T17-24-21-5973b6c0-94b8-487b-a530-2aeb6098ae0e.jsonl"
+    },
+    {
+      "title": "core/src/client.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/client.rs",
+      "type": "repo",
+      "quote": "store: false,"
+    }
+  ],
+  "current_version": "0.180.0",
+  "api_surface": [
+    "`mcp_servers.<name>` in ~/.codex/config.toml: command, args, env or url, bearer_token_env_var, startup_timeout_sec, tool_timeout_sec, enabled_tools, default_tools_approval_mode, required",
+    "`codex mcp` to manage MCP server entries",
+    "Hooks in hooks.json or a `[hooks]` table per config layer: matcher groups with command or mcp_tool handlers, timeout, async (command only), onFailure",
+    "Hook events: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, PostCompact, SubagentStart, SubagentStop, Stop",
+    "Hook outputs: hookSpecificOutput.additionalContext, PreToolUse permissionDecision deny and updatedInput, PostToolUse updatedMCPToolOutput",
+    "AGENTS.md and AGENTS.override.md, limited by project_doc_max_bytes",
+    "`[agents]`: default_subagent_model, default_subagent_reasoning_effort, and role tables with config_file and description",
+    "model, model_providers, model_auto_compact_token_limit, compact_prompt, tool_output_token_limit",
+    "`codex exec --json --output-schema <file> -o <file> --model <m> --profile <name> --sandbox <policy> --ephemeral --ignore-user-config`",
+    "`codex exec resume` and `codex exec fork`",
+    "Session rollout JSONL under <CODEX_HOME>/sessions/YYYY/MM/DD/",
+    "MCP tool naming in hooks as mcp__<server>__<tool> [uncertain: seen only in search summaries of the official hooks page]"
+  ],
+  "pitfalls": [
+    "`wire_api = \"chat\"` is now rejected. Removal is confirmed in the 0.180.0 source; the timing (deprecated December 2025, removed about February 2026 in 0.95.0) is [uncertain].",
+    "Legacy `profile = \"name\"` in config.toml is no longer supported; use `--profile name` with `name.config.toml`.",
+    "`experimental_thread_store_endpoint` is no longer supported and must be removed from config.toml.",
+    "Custom prompts were deprecated in January 2026 in favour of skills, and reportedly removed from the CLI in 0.118.0 [uncertain].",
+    "There is no `mcp-server` subcommand in the part of the 0.180.0 CLI source that was read; the file was not read to the end. Its removal in favour of the app server is [uncertain].",
+    "Untrusted or modified hooks do not run, so a measured run can silently lack the layer. Check hook trust before each test.",
+    "A failing hook lets the action continue by default. A check that must block needs `onFailure: block` on a synchronous hook.",
+    "Tool hooks are not a complete enforcement boundary: some shell and hosted-tool paths may not reach PreToolUse [uncertain: from search summaries of official and third-party pages].",
+    "When several PreToolUse hooks rewrite input, the one that finishes last wins, and any block discards the rewrite.",
+    "Defining hooks in both hooks.json and config.toml in the same layer triggers a warning.",
+    "SessionEnd hooks have a 1 s default and 3 s maximum, too short for scout calls or slow writes.",
+    "Untrusted projects load no AGENTS.md, and project config is likewise skipped [uncertain for project config]. The AGENTS.md byte budget truncates.",
+    "0.180.0 reportedly turns on automatic approval review by default for eligible workspace-write sessions, which could add model calls to measured cost [uncertain: search summary only].",
+    "0.180.0 reportedly adds `--effort` to `codex exec` [uncertain: not seen in the flag files read].",
+    "The hook event list and config keys change often; pin the CLI version and use `--strict-config` in tests."
+  ],
+  "uncertain": [
+    "api_surface",
+    "pitfalls",
+    "recommendations"
+  ]
+}

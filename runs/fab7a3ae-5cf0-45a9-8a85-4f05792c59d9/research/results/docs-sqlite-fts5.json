@@ -1,0 +1,130 @@
+{
+  "summary": "SQLite FTS5 can serve the build's plain-word question match, while exact key lookup belongs in an ordinary table (a B-tree, so O(log n) rather than hash O(1)). The newest release tag I found in the official GitHub mirror is 3.55.0, and FTS5 must be compiled in (SQLITE_ENABLE_FTS5, or configure --fts5 or --all). The proxy refused sqlite.org, so the official FTS5 page and release notes were NOT opened: API facts below come from the mirror's source code, and release history and security advisories come from search results only and are [uncertain].",
+  "key_findings": [
+    "Version: the mirror's version-3.55.0 ref has VERSION 3.55.0, a fetch of version-3.55.1 returned 404, and master reads 3.56.0, which I take to be the development version. The 3.55.0 release date of 2026-12-07 comes from a search summary only [uncertain].",
+    "Enabling: autosetup maps the fts5 flag to -DSQLITE_ENABLE_FTS5, and --all includes it. In main.mk the define appears only in two fuzz-test option sets, so a plain source build should not be assumed to include FTS5. The source also has loadable-extension entry points (sqlite3_fts5_init).",
+    "Table options parsed in 3.55.0 and master include prefix (lengths 1 to 999), tokenize, content, content_rowid (external content only), contentless_delete, contentless_unindexed, columnsize, detail (full, column or none modes), locale and tokendata. Unknown options are an error.",
+    "Special INSERT commands include delete, delete-all, rebuild, optimize, merge, integrity-check and flush; other names are treated as config settings. rebuild is refused on contentless tables, and delete is refused on contentless_delete=1 tables.",
+    "bm25() uses fixed k1=1.2 and b=0.75, takes optional per-column weights (default 1.0), and returns the negated score, so better matches sort first in ascending order. A term whose IDF would be zero or negative is floored to 1e-6.",
+    "Query syntax: unquoted barewords allow only ASCII letters, digits, underscore, the substitute character (0x1A) and non-ASCII characters. AND, OR, NOT and NEAR are case-sensitive. A double quote inside a quoted string is written twice. Nesting depth defaults to 256.",
+    "Tokenizers: unicode61 is configured with remove_diacritics (default 1), categories (default 'L* N* Co'), tokenchars and separators. porter wraps another tokenizer (unicode61 by default) and leaves tokens under 3 or over 64 bytes unstemmed. trigram produces three-character tokens and accepts case_sensitive and remove_diacritics.",
+    "Defaults in the config source: secure-delete is 0, automerge 4, usermerge 4, crisismerge 16, pgsz 4050. secure-delete cannot be used on contentless_delete=1 tables.",
+    "Release history from search results, pages not opened: 3.50.0 (2025-05-29) added locale=1, contentless_unindexed=1 and the fts5_tokenizer_v2 API; 3.51.0 (2025-11-04) improved FTS5 error messages; later patch releases fixed FTS5 bugs [uncertain].",
+    "Security, from search results only: CVE-2026-11824, a heap overflow triggered by MATCH on a crafted database, is reported fixed in 3.53.2. Reports disagree on whether all later FTS5 CVEs are fixed in 3.55.0; one says some fixes are only on trunk and one reports an open use-after-free (CVE-2026-154741) [uncertain]."
+  ],
+  "recommendations": [
+    "Keep entries in an ordinary table with the key as PRIMARY KEY and do freshness checks and drops there. Use FTS5 only to turn a plain-word question into candidate keys.",
+    "Index the question and symbol names in an external-content FTS5 table, kept in step by AFTER INSERT, UPDATE and DELETE triggers. On removal, pass the old column values to the 'delete' command [uncertain].",
+    "Consider tokenize = \"unicode61 tokenchars '_'\" so snake_case names stay whole. camelCase is not split by this tokenizer, so have deterministic code add the split words to an indexed column. Use a separate trigram table only if substring search is needed.",
+    "Never pass the model's or user's text straight to MATCH. Have code split it into terms, double any internal quotes, wrap each term in double quotes, join them with OR, limit the term count, and bind the result as a parameter.",
+    "Do not use a fixed bm25 score as the proof of a match: scores depend on the corpus, and very common terms are floored near zero. Treat FTS5 hits as candidates, then check them with plain code (term coverage, symbol ids, file hashes), with an explicit no-match path.",
+    "At start-up, create a temporary FTS5 table to confirm the module exists. If it fails, report it and fall back to exact-key lookup.",
+    "Store the database outside the repository and never open one supplied by a repository. Use the newest patched SQLite the platform offers and check the vendor advisory too, since distributions backport fixes and the version number alone can mislead [uncertain].",
+    "Before the spec relies on version history, security status or the external-content rules, someone with access should read sqlite.org/fts5.html and sqlite.org/changes.html."
+  ],
+  "as_of": "2026-12-25; source code read at the version-3.55.0 and master refs of the official mirror. sqlite.org documentation not opened.",
+  "sources": [
+    {
+      "title": "SQLite README (official GitHub mirror; project documentation, not the FTS5 manual)",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/README.md",
+      "type": "official-docs",
+      "quote": "If you are reading this on GitHub or some other Git repository or service, then you are looking at a mirror."
+    },
+    {
+      "title": "VERSION at version-3.55.0",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/VERSION",
+      "type": "repo",
+      "quote": "3.55.0"
+    },
+    {
+      "title": "VERSION on master",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/VERSION",
+      "type": "repo",
+      "quote": "3.56.0"
+    },
+    {
+      "title": "autosetup/sqlite-config.tcl",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/autosetup/sqlite-config.tcl",
+      "type": "repo",
+      "quote": "fts5 -DSQLITE_ENABLE_FTS5 {sqlite-affirm-have-math fts5}"
+    },
+    {
+      "title": "main.mk",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/main.mk",
+      "type": "repo",
+      "quote": "-DSQLITE_ENABLE_FTS5"
+    },
+    {
+      "title": "ext/fts5/fts5_config.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_config.c",
+      "type": "repo",
+      "quote": "contentless_delete=1 requires a contentless table"
+    },
+    {
+      "title": "ext/fts5/fts5_config.c at version-3.55.0",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/ext/fts5/fts5_config.c",
+      "type": "repo",
+      "quote": "Checked for presence: contentless_delete, contentless_unindexed, locale, tokendata, secure-delete, insttoken."
+    },
+    {
+      "title": "ext/fts5/fts5_main.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_main.c",
+      "type": "repo",
+      "quote": "'rebuild' may not be used with a contentless fts5 table"
+    },
+    {
+      "title": "ext/fts5/fts5_expr.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_expr.c",
+      "type": "repo",
+      "quote": "fts5 expression tree is too large (maximum depth %d)"
+    },
+    {
+      "title": "ext/fts5/fts5_buffer.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_buffer.c",
+      "type": "repo",
+      "quote": "return (t & 0x80) || aBareword[(int)t];"
+    },
+    {
+      "title": "ext/fts5/fts5_aux.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_aux.c",
+      "type": "repo",
+      "quote": "const double k1 = 1.2;"
+    },
+    {
+      "title": "ext/fts5/fts5_tokenize.c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/master/ext/fts5/fts5_tokenize.c",
+      "type": "repo",
+      "quote": "if( nToken>FTS5_PORTER_MAX_TOKEN || nToken<3 ) goto pass_through;"
+    }
+  ],
+  "current_version": "3.55.0 (newest release tag found in the official mirror; not confirmed on sqlite.org)",
+  "api_surface": [
+    "Build or enable: -DSQLITE_ENABLE_FTS5, ./configure --fts5 or --all",
+    "CREATE VIRTUAL TABLE entry_fts USING fts5(question, symbols, content='entry', content_rowid='id', tokenize=\"unicode61 tokenchars '_'\")",
+    "AFTER INSERT, UPDATE and DELETE triggers on the entry table to keep entry_fts in step",
+    "INSERT INTO entry_fts(entry_fts, rowid, question, symbols) VALUES('delete', old.id, old.question, old.symbols)",
+    "SELECT rowid, bm25(entry_fts, w_question, w_symbols) AS score FROM entry_fts WHERE entry_fts MATCH ?1 ORDER BY score LIMIT ?2",
+    "INSERT INTO entry_fts(entry_fts) VALUES('rebuild')",
+    "INSERT INTO entry_fts(entry_fts, rank) VALUES('integrity-check', 1) to compare the index with the content table [uncertain]",
+    "INSERT INTO entry_fts(entry_fts) VALUES('optimize')",
+    "INSERT INTO entry_fts(entry_fts, rank) VALUES('secure-delete', 1)"
+  ],
+  "pitfalls": [
+    "FTS5 may be absent from a given SQLite build, so test for it at run time.",
+    "Raw text containing '.', '-', '/', ':' or '(' can cause a syntax error or be read as query syntax. Quote every term.",
+    "Underscore is allowed in a query bareword, but the default unicode61 categories do not treat it as part of a token, so snake_case names are split unless tokenchars is set.",
+    "trigram indexes three-character tokens, so expect no substring match for terms shorter than three characters.",
+    "External-content tables can silently fall out of step with the content table if a write bypasses the triggers or the wrong old values are given to 'delete' [uncertain].",
+    "secure-delete is off by default, so removed terms may stay in the database file until segments are merged. This matters if an entry ever held a secret; enabling it may also stop older SQLite versions reading the table [uncertain].",
+    "Contentless-delete tables (reported as added in 3.43.0) may keep deleted rows in bm25 totals, so scores can drift; this comes from one third-party report [uncertain].",
+    "A crafted database file is the reported attack route for CVE-2026-11824, and FTS5 security status around 3.55.0 is unsettled in secondary reports [uncertain].",
+    "No breaking change to the FTS5 SQL interface in 2024 to 2026 showed up in the searches, but the official release log was not read, so this is not confirmed [uncertain]."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

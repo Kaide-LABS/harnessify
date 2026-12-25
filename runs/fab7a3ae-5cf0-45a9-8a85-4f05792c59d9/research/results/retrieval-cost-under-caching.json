@@ -1,0 +1,65 @@
+{
+  "summary": "Under caching, the build should price every token added as (write price + cached-read price × later requests), and every edit, restart or model change as a one-time rewrite that later reads must repay; fewer tokens or fewer reads is therefore no evidence of lower cost. The five papers point this way, but the proxy refused every attempt to open them, so everything about them here comes from search excerpts and is [uncertain]; the spec must mark them as not opened. The excerpted break-even formulas are reusable only after adding the cache-write premium, output cost, extra turns and cold-cache cases. Anthropic's price page matches all the brief's prices, but Claude Code on an API key defaults to the 5-minute cache (Opus write $5), not the 1-hour one ($8).",
+  "key_findings": [
+    "PRICES (opened 2026-12-25), $/MTok as input / output / cached read / 5-min write / 1-h write. Opus 5.6: 4 / 20 / 0.20 / 5 / 8. Sonnet 5.6: 2 / 10 / 0.10 / 2.50 / 4. Haiku 5.5 up to 100k-token prompts: 0.10 / 0.50 / 0.01 / 0.125 / 0.20. Haiku 5.5 over 100k: 0.50 / 2.50 / 0.05 / 0.625 / 1. No difference from the brief's figures.",
+    "The Haiku 100k threshold counts all input tokens, including cache reads and writes, and applies per request. Cache reads are 0.05x input on Opus 5.6 and Sonnet 5.6 and 0.1x on Haiku 5.5. The minimum cacheable prompt is 512 tokens on all three. Each breakpoint looks back at most 20 block positions.",
+    "Claude Code docs: each model has its own cache, and switching model recomputes the whole request. A subagent builds its own cache and leaves the parent's prefix intact. /rewind hits the earlier cache entry. The compaction request reads the prefix from cache while warm and pays uncached input after expiry.",
+    "Claude Code TTL defaults: with a subscription within plan limits, the main conversation gets 1 hour and subagents 5 minutes (except some server-controlled helper requests). With an API key, cloud provider or usage credits, both get 5 minutes. The setting promptCacheTtl (v2.1.242+) changes the main conversation's TTL.",
+    "Anthropic context editing: tool-result clearing invalidates the cached prefix. Defaults are trigger 100,000 input tokens, keep 3 tool uses, clear_at_least none; beta header context-management-2025-06-27. The caching docs also warn that on models with preserved thinking, editing earlier content can return a 400 error when thinking blocks are sent back.",
+    "2611.22238, Context Has a Price (https://arxiv.org/abs/2611.22238), not opened: removing B tokens pays when R·c·B > (1−c)·S, where R is the remaining requests, c the cached/uncached price ratio and S the suffix after the edit. Example: B=1k, S=5k, c=0.1 needs 45 requests. [uncertain]",
+    "2611.22238 results: retrieved code cut read/search commands by 18-34% but raised cost 33-42% at c=0.1, with no measurable gain in resolution. Masking all but the last 10 observations saved 19-25% without a cache discount but cost 87-116% more with it. Break-even masking still cost 9.6% more than no masking at c=0.1; it saved 10-26% once c was 0.25 or more. It used open models and priced recorded token streams, not invoices. Numbers differ between versions. [uncertain]",
+    "2610.15093, TurnCost (https://arxiv.org/abs/2610.15093), not opened: turn count explains about 84% of variance in log trajectory cost against 4% for mean observation size; 98.6% of input tokens came from cache. Delegation break-even horizon H = weak model input price / strong model cached-read price (delegate if remaining turns exceed H, negligible overhead and summary). Delegation raised cost in half of the evaluated settings. The authors do not show turns can be removed without losing success. [uncertain]",
+    "2612.25352, Frames (https://arxiv.org/abs/2612.25352), not opened; I assume this is the Frames the brief means. 206,753 calls, one developer's workspace: cache writes were under 10% of prompt tokens but 54-68% of input spend. Rewrites inside the TTL were 59% of write spend, idle expiry 15%, compaction about 1%. Lookback overflow (over 20 blocks in a turn) caused 27% of writes and prefix changes (tools array, memory digest) 11%. Keep-alive cost about 6.5x what it saved; a 1-hour TTL on interactive threads raised write spend 31%; forcing sub-agents to inherit the parent prefix raised it 16%. [uncertain]",
+    "Frames' threshold, as excerpted: a written token must be re-read after a 5-60 minute pause at least 0.65 times. My arithmetic reproduces it as the 1-hour vs 5-minute choice, (2−1.25)/(1.25−0.1)=0.65; with Opus 5.6's 0.05x read it is 0.625. The excerpted interactive average was 0.20. [uncertain]",
+    "2607.12161, Token Reduction Is Not Cost Reduction (https://arxiv.org/abs/2607.12161), not opened: in paired Claude Code runs, 38.4% fewer raw tool-output tokens came with +6.8% billed cost. Per-task correlation between output reduction and cost change was r=0.15. Extra retrieval, testing and turns offset the local savings. Cost per success was 1.051x and 1.464x baseline for the two compression setups. Versions v3 and v5 differ, and no break-even formula surfaced. [uncertain]",
+    "2610.19292, Whose turn is it? (https://arxiv.org/abs/2610.19292), not opened: downward switch break-even is k* = (cheap input − expensive cached read) / (expensive cached read − cheap cached read) calls. Downward switches recovered within 2 calls; upward ones never did under its conditions. The cheap model's per-task cost advantage fell from 6.8x to 3.2x on longer sessions. It used spreadsheet benchmarks, not coding. [uncertain]",
+    "MY DERIVATION, edit break-even with a write premium (w = write price, c = cached-read price): R* = (w−c)·S/(c·B). Opus 5.6: 24·S/B at 5-min TTL and 39·S/B at 1-hour, against 19·S/B from the paper's no-premium form. For B=1k, S=5k that is 120, 195 and 95 requests. If the cache is already cold, the suffix penalty is zero.",
+    "MY DERIVATION, restart from history H to note N with O output tokens to write it, warm cache: R* = (c·H + (w−c)·N + p_out·O) / (c·(H−N)). Opus, H=100k, N=O=3k: about 4.9 requests (5-min) or 5.3 (1-hour). A note built by plain code drops the c·H and p_out·O terms: under 2 requests. Re-reading lost detail is extra.",
+    "MY DERIVATION, model change with write prices: k* = (w_cheap − r_exp)/(r_exp − r_cheap), input only. Opus to Sonnet 5.6 takes 23 calls (5-min) or 38 (1-hour), not 2; output savings shorten it, to about 12 calls at 100k context and 1k output per call (5-min). Opus to Haiku under 100k pays from the first call because Haiku's write (0.125-0.20) is no more than Opus's read (0.20). Over 100k it takes about 3-5 calls.",
+    "MY DERIVATION, TurnCost's H at these prices is 0.10/0.20 = 0.5 turns for Haiku under 100k and 2.5 over 100k. This covers one observation handed over once, not a multi-turn scout loop. Adding 1k tokens to an Opus conversation with 30 later requests costs about $0.011 (5-min) or $0.014 (1-hour). One extra Opus turn at 100k context costs $0.02 in cache reads plus its output and new writes."
+  ],
+  "recommendations": [
+    "Use one cost identity in the script: cost = uncached×p_in + written×w + read×c + output×p_out, per request and per model. Take w from the TTL actually in use (show 5-min and 1-hour), and apply the Haiku tier per request.",
+    "Scout break-even rule for plain code: call only if (A − s)·(w_s + c_s·R) + T_saved·E > C_scout + T_added·E. A = tokens the strong model would otherwise read, s = tokens returned, R = expected later requests, E = c_s·P + p_out·O + w_s·new (one strong-model turn at prompt size P), C_scout = the scout's full loop including its own writes, reads, output and retries. If the strong model reads A anyway, set A=0, so the call is a pure loss.",
+    "Correct TurnCost's H before reuse: add the strong model's write premium (which favours delegation), then subtract the scout's multi-turn loop, extra turns, retries and re-reading (which oppose it). Do not present H=0.5 turns as proof that the scout pays.",
+    "Answer 2611.22238 directly: a key lookup must replace a read or search, not add to it. Cap returned tokens. In paired replays and pilots, log strong-model reads of the same line ranges after a lookup, turns per job, cache-write and cache-read tokens, and billed cost. Never count fewer read commands or fewer tool tokens as a saving.",
+    "Count turns as a first-class term. Batch several keys in one lookup so the layer does not add a turn per key, and keep tool calls per turn under the 20-block lookback.",
+    "Do not remove or rewrite old tool output mid-conversation as a default. Edit only when R > (w−c)·S/(c·B), or when the cache is cold anyway (after TTL expiry, at a restart or after a model change), and check the preserved-thinking restriction first. Set clear_at_least if the API's clearing is used.",
+    "Keep the strong conversation's model, effort, tool list and injected index text byte-stable. Do the cheap work in a separate context (subagent or side call) instead of switching the main model. Route easy jobs at job start, before a strong-model cache exists; a failed cheap attempt then costs its own run plus the full strong run.",
+    "Do not carry over 'upward switches never break even' unchanged. That applies where the expensive model has to rebuild the history. My inference is that returning within the TTL to a still-cached prefix writes only the new tail; verify this in a paid test before relying on it.",
+    "Do not assume keep-alive pings, a blanket 1-hour TTL or prefix inheritance for the scout save money. Compute each from recorded pause lengths in the free replay.",
+    "In the research section, mark 2611.22238, 2610.15093, 2612.25352, 2607.12161 and 2610.19292 as not opened (search excerpts only), and check their formulas and numbers against the full texts before the spec states them as findings."
+  ],
+  "as_of": "2026-12-25. Anthropic and Claude Code documentation pages were read that day (they show no page date). Paper content is from search excerpts only, with versions not confirmed.",
+  "sources": [
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 is priced by prompt length: a request whose prompt is over 100,000 tokens pays higher prices."
+    },
+    {
+      "title": "Prompt caching - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Changes at any breakpoint invalidate that segment and everything after it, whereas earlier cached segments remain valid."
+    },
+    {
+      "title": "Context editing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/context-editing",
+      "type": "official-docs",
+      "quote": "Invalidates cached prompt prefixes when content is cleared. To account for this, clear enough tokens to make the cache invalidation worthwhile."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching with /model means the next request reads the entire conversation history with no cache hits"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

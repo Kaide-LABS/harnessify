@@ -1,0 +1,97 @@
+{
+  "summary": "None of the sources I could open shows a reliable way to judge a whole coding job easy before it runs. The build should let plain code decide whether a job is checkable, try the cheap model in a separate capped session, and restart the strong model if the check fails. At list prices a failed Haiku attempt is usually small money, so the binding risks are wrong patches that pass the check, prompts over 100k, and easy jobs being only a small share of spend. No arXiv paper named for this item could be opened (the proxy refused the connection), so every paper figure here is [uncertain] and should be marked 'not opened'.",
+  "key_findings": [
+    "PRICE CHECK (official pricing page, 2026-12-25): input / output / cached read / 1h write per MTok are Opus 5.6 $4/$20/$0.20/$8, Sonnet 5.6 $2/$10/$0.10/$4, and Haiku 5.5 $0.10/$0.50/$0.01/$0.20 up to 100k prompt tokens, five times that above. All match the brief. The page also lists 5-minute writes: $5, $2.50, and $0.125 ($0.625 above 100k).",
+    "PRICE RATIOS (derived): up to 100k, Haiku 5.5 is 40x cheaper than Opus 5.6 on input, output and writes, and 20x on cached reads. Above 100k this falls to 8x and 4x. The whole request is billed at the higher rate, cached part included.",
+    "SWITCHING MODELS: Claude Code docs say each model has its own cache, and after /model the next request reads the entire history with no cache hits. `opusplan` and a skill or command with a `model` value count as switches. A subagent has its own cache and leaves the parent's prefix intact.",
+    "SWITCH COST (derived): for a 100k-token history, an Opus 5.6 cached read costs $0.02 and a fresh 1h write costs $0.80, about 40 turns of cached reads. Claude Code uses the 1h lifetime by default only for the main conversation on a subscription within plan limits. API-key use and subagents default to 5 minutes.",
+    "WHEN HANDING DOWN DOES NOT PAY (Anthropic, internal benchmarks): delegation came out ahead in only two situations, routine work with a long cost tail and work larger than one context window. For one dependent chain, or work fitting one context without a long tail, the orchestrator's model alone at lower effort won in every case measured on earlier models.",
+    "CODING DELEGATION (same page): adding subagents (Sonnet 5.5 on the defect-search run) to Opus 5.5 at medium, with a short delegation prompt, cut cost per attempt 32% but lowered pass rate about 4 points (95% interval 1.3 to 7.1). That saves money but would likely fail a tight 'no worse' margin. Separately, on a defect-search task larger than one context, Opus 5.5 with Sonnet 5.5 subagents cost about a third less at about the same score.",
+    "SAME-MODEL ESCALATION (Anthropic, SWE-bench Pro subset, Opus 5.5): low effort then re-running failures at high solved about 97% at about $0.17 per task, against 95.3% at $0.29 for everything at high. The stated conditions are a failure signal (there, the benchmark's own tests) and extra wall-clock time on failures. The page warns that a checker which passes bad work lets those failures through.",
+    "COST TAIL (same page, a WideSearch run that is not coding): two of 20 problems carried 43% of spend, while the cheapest half carried 10%. If coding spend is similarly skewed, routing easy jobs can save only a few points of the total.",
+    "PRE-RUN JUDGING: the official guidance opened is heuristic only. It says to use a cheaper model for 'lighter, well-scoped tasks' and to try Haiku 5.5 first for 'high-volume work with outputs you can check'. In the part of the hooks reference read, I saw no way for UserPromptSubmit or Stop to change the model; PreModelSwitch can only block a requested switch [uncertain: the page was read in parts].",
+    "CLAUDE CODE LAUNCH CONTROLS: `claude -p` accepts `--model`, `--max-turns` (print mode only, no limit by default), `--max-budget-usd` (print mode only; client-side estimate that spend can pass) and `--output-format json`, which returns `total_cost_usd`.",
+    "CHECK HOOKS: Stop and SubagentStop hooks can return `decision: \"block\"` with a `reason`. Claude Code ends the turn after 8 consecutive stop-hook continuations by default. SubagentStop receives `agent_transcript_path` and `last_assistant_message`. Prompt-type hooks are a model's judgement, not an exact check.",
+    "BUILT-IN HELPERS ARE NOT CHEAP BY DEFAULT: the built-in Explore subagent runs on the parent's model (with an Opus substitution on some connections when the parent is Fable). `CLAUDE_CODE_SUBAGENT_MODEL` alone does not change Explore or Plan. A custom subagent also inherits the parent model unless `model` is set.",
+    "2611.24324 timeout cascade [uncertain, not opened]: GLM-4.7-Flash runs first and GLM-4.7 restarts on failure, on SWE-bench Verified. Total GPU-hours fell 16.4% (33.5% on easy tasks alone) with no resolve-rate loss, against 17.9% for a difficulty-aware router. Small versus large resolve rates were 36% vs 68% on medium and 2% vs 36% on hard. The check appears to be the task's own benchmark tests, and cost is GPU time, not API prices.",
+    "CodeRescue 2607.19338 [uncertain, not opened]: reportedly withdrawn at ByteDance's request before internal review. It routes among reflect, replan and escalate after a cheap failure, on competitive-programming style benchmarks, not repository jobs. Failures were 28% cheap-only, 45% escalation-only and 27% either. Its router solved 0.717 at about 35% of always-escalate cost, against 0.686 for always-escalate.",
+    "2610.34241 [uncertain, not opened]: an Opus 5.5 parent delegating to a local Qwen3-Coder worker cost $0.214 per verified success against $0.136 direct, with 12 of 15 passing under delegation and 15 of 15 direct. A Nemotron arrangement cost about 8.6x direct. This tests delegation inside a job, not routing whole jobs, and the authors say it does not refute cascades.",
+    "TurnCost 2610.15093 [uncertain, not opened]: a cost analysis of 600 recorded trajectories, not a cost-per-success routing test. Delegation raised cost in half of the evaluated settings. It pays only when remaining turns exceed weak-model input price divided by strong-model cached-read price, and truncation by plain code matched delegation. At the brief's prices that threshold is 0.5 turns for Haiku under 100k and 2.5 above (derived).",
+    "Other leads [uncertain, not opened]: SWE-Router (2607.00053) lets a cheap model run a few turns before a learned scorer decides, and restarts the strong model from the original task. 2611.08285 finds other models' results on the same issue predict failure far better (0.92 AUROC) than the run itself (about 0.62); that signal does not exist for a new job."
+  ],
+  "recommendations": [
+    "Verdict to write: 'easy jobs to the cheaper model with a check' is weak if 'easy' is predicted from the job text. Keep a changed version: plain code admits a job only when an exact check exists (ideally a test or reproduction that fails before the change) and scope limits are set. Treat a model-written difficulty score as an unproven hint.",
+    "Run the cheap attempt as a separate headless session or a separate subagent, never by switching the model of a live strong conversation. Cap it with turns, dollars and a time limit, and keep its prompt under 100k tokens.",
+    "On failure, reset the worktree and start the strong model fresh from the original job, adding at most a short plain-code failure record (failing test names, files touched). Do not retry the cheap model repeatedly. Test with and without the record as separate arms.",
+    "Make the check plain code: the patch applies, the build, type and lint checks pass, existing tests pass, the target test goes from fail to pass, only allowed files changed, and tests and check configuration are unchanged from a clean copy. 'Tests pass' alone or a model saying 'done' is not acceptance. With no usable check, send the job straight to the strong model.",
+    "Script formula (derived): saving on admitted jobs = 1 - (c_cheap + c_check)/c_strong - p_fail x (c_retry/c_strong). If the retry costs the same as a direct run, it breaks even at p_fail = 1 - (c_cheap + c_check)/c_strong. Report total expected cost divided by correctly finished jobs.",
+    "Model quality separately from money: with q = share of check-passing cheap patches that are actually wrong, quality loss is at most (1 - p_fail) x q. Require this to be inside the fixed 'no worse' margin, and measure q with hidden tests or human review the cheap model never saw.",
+    "Weight the routing part by the cost share of admitted jobs, not their count: total routing saving cannot exceed that share. Show it with and without the 41% session, and apply routing only to spend not already claimed by the scout or restart parts.",
+    "First test, free: on recorded sessions, count jobs that had an exact check before the run and their share of dollars. If the share is small, stop before buying a paid test. Replays cannot show whether Haiku would have succeeded, so the paid test must measure p_fail and q.",
+    "Add a same-model arm to the paid routing test: Opus at low effort, re-running failures at higher effort. It needs the same check, keeps one provider and model, and is the strongest opened evidence for an escalation saving. It is a comparison arm, not a replacement for the cheap scout.",
+    "For the 'built-in helper on a cheap model' rival, set the model explicitly (a custom or overriding `Explore` subagent with `model: haiku`) and confirm from usage records which model ran. Otherwise the rival silently runs on the strong model.",
+    "Claude Code connection: route at launch with a wrapper around `claude -p`; inside a session use a `model: haiku` subagent with a SubagentStop command hook as the check. In other agents or providers without these, use the same wrapper: separate process, exact check, fresh strong run.",
+    "Security: the docs warn that `claude -p` without `--bare` runs a repository's hooks and connects its MCP servers even in an untrusted folder. Use `--bare` or a sandbox for unattended cheap attempts. Note that `--bare` also skips your own hooks, so the wrapper must run the check itself."
+  ],
+  "as_of": "2026-12-25 (official Anthropic and Claude Code pages as fetched that day; Anthropic's cost benchmarks are internal, with dated runs from August and September 2026)",
+  "sources": [
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 is priced by prompt length: a request whose prompt is over 100,000 tokens pays higher prices."
+    },
+    {
+      "title": "Optimizing for cost and intelligence - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence",
+      "type": "official-docs",
+      "quote": "In Anthropic's measurements, delegation came out ahead in only two situations"
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching models recomputes the entire request even when the content is identical."
+    },
+    {
+      "title": "Manage costs effectively - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Start with Opus for most coding and other complex, multi-step work, and switch to Sonnet, which costs less than Opus, for lighter, well-scoped tasks."
+    },
+    {
+      "title": "Create custom subagents - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "Setting `CLAUDE_CODE_SUBAGENT_MODEL` by itself doesn't change the model the built-in Explore and Plan subagents run on."
+    },
+    {
+      "title": "Hooks reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Claude Code applies an 8-consecutive-continuation cap: after stop hooks have continued the turn eight times in a row, Claude Code overrides the next block and ends the turn."
+    },
+    {
+      "title": "CLI reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Limit the number of agentic turns (print mode only). No limit by default."
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "If you omit `--bare`, `claude -p` runs the hooks in a project's `.claude/settings.json` and connects the MCP servers in its `.mcp.json`, even in a folder you've never trusted."
+    },
+    {
+      "title": "Model configuration - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "In execution mode: automatically switches to `sonnet` for code generation and implementation"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

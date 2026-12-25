@@ -1,0 +1,212 @@
+{
+  "summary": "Claude Code's latest release is 2.1.358 (2026-12-24) and its stable channel is 2.1.352. It already offers what this build needs: subagents with a pinned cheap model, settings hooks, MCP tools, headless runs with cost output, and in-process \"mods\" (since 2.1.287) that can change the model per request and replace what compaction keeps. The main traps are that built-in Explore no longer runs on Haiku, Glob and Grep are absent by default on macOS, Linux and WSL, model aliases differ by version and provider, and transcript files are an internal format. The Anthropic price page matches the brief's prices; breaking changes were checked only for 2026 releases and only in part, because the changelog is very long.",
+  "key_findings": [
+    "Versions: npm dist-tags show stable 2.1.352 and latest/next 2.1.358. The changelog dates 2.1.358 to December 24, 2026.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Prices on the Anthropic page (2026-12-25), $/MTok as input / 5-min write / 1-h write / read / output: Opus 5.6 4 / 5 / 8 / 0.20 / 20; Sonnet 5.6 2 / 2.50 / 4 / 0.10 / 10; Haiku 5.5 up to 100k 0.10 / 0.125 / 0.20 / 0.01 / 0.50; Haiku 5.5 over 100k 0.50 / 0.625 / 1.00 / 0.05 / 2.50. These match the brief; the brief omits the 5-minute write price.",
+    "Haiku 5.5's long-prompt tier counts all input, including cache reads and writes, and applies per request.",
+    "Cache TTL: the main conversation gets 1 hour only on a subscription within included usage. API keys and cloud providers get 5 minutes, and subagents get 5 minutes by default. `promptCacheTtl` and `subagentPromptCacheTtl` (v2.1.242+) change this.",
+    "Cache behaviour: each model has its own cache, so switching model re-reads the whole history uncached. A subagent has its own cache and its call and result only append to the parent. A fork shares the parent's cache. /compact rebuilds the conversation layer.",
+    "Built-in Explore now uses the parent conversation's model, not Haiku (changed in the v2.1.195 to 2.1.201 releases; on Fable it may run on Opus). A user or project subagent named `Explore` with its own `model` overrides it.",
+    "Subagent model order: per-invocation `model`, then frontmatter `model`, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the parent's model. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` (v2.1.257+) overrides definitions.",
+    "A non-fork subagent does not see the conversation or files already read, and only its final report returns. Custom subagents load CLAUDE.md unless `omitClaudeMd: true`. The report is scanned for instruction-shaped text and marked as carrying no user authority.",
+    "Compaction: native 1M models auto-compact near 400K by default (about 367K in practice). `/autocompact`, `--autocompact`, `autoCompactWindow` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` set it, with a 100K minimum for the command and flag. After compaction, CLAUDE.md and memory reload, Claude gets up to five recently modified file paths, and SessionStart hooks matching `compact` add their output.",
+    "Restart extension points: `PreCompact` stdout becomes summary instructions, `PostCompact` receives `compact_summary`, `SessionStart` matches `clear` and `compact`, and the mod event `session.compact` can rewrite or supply the messages, or skip compaction.",
+    "Headless: `claude -p --output-format json` returns `total_cost_usd` and a per-model cost breakdown, both client-side estimates. `--json-schema` puts validated output in `structured_output`. On `--resume` the cost total includes earlier runs.",
+    "Measurement: the OpenTelemetry event `claude_code.api_request` carries model, input, output, cache read, cache creation (5m and 1h from v2.1.300), cost_usd, query_source and agent.name. User-defined agent names are reported as `custom`.",
+    "Transcripts are JSONL at `~/.claude/projects/<project>/<session-id>.jsonl`, with subagents in separate files. They are deleted after 30 days by default, and the docs call the entry format internal and changeable in any release.",
+    "Existing behaviour not to rebuild: the Explore and Plan agents, forks, auto and idle compaction, and auto memory (first 200 lines or 25KB of MEMORY.md load at start). An LSP tool for symbol navigation is available through code-intelligence plugins."
+  ],
+  "recommendations": [
+    "Ship the Claude Code connection as one plugin: an MCP server for key lookup and scout calls, a scout subagent, and settings hooks. Plugin agents, hooks and skills do not invalidate the prompt cache.",
+    "Define a dedicated scout agent with `model: claude-haiku-5-5`, read-only `tools`, `omitClaudeMd: true`, `maxTurns`, and `autoCompactWindow: 100000` (v2.1.296+) so its prompts stay in the cheap tier. Also override `Explore` with Haiku or deny `Agent(Explore)`, so the built-in does not explore on the strong model.",
+    "Pin full model IDs rather than the `opus`, `sonnet` and `haiku` aliases, and record `claude --version` with every replay and paid test.",
+    "Treat scout instead of reading as something to enforce and measure: match `Read`, `Bash` and `PowerShell` (plus `Grep` and `Glob`) in PreToolUse. Count `cat`, `grep` and `find` through Bash as reading again.",
+    "Check the scout's answer in plain code before the parent sees it: a PreToolUse hook on `SubagentHandback` (`tool_input.message`), a PostToolUse hook on `Agent` with `updatedToolOutput`, or do the scout call and check inside your own MCP tool. The last is the simplest to port to other agents.",
+    "For the scout and parent to run in sequence, account for background subagents and fork mode, which are on by default. Test with `CLAUDE_CODE_FORK_SUBAGENT=0`, or use a blocking MCP tool.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Route an easy job by starting it as a separate session or `claude -p` run on the cheap model, not by switching model mid-conversation, which re-reads the history uncached.",
+    "Use mods only as an optional second layer for per-request model choice (`turn.step`) or a custom restart note (`session.compact`). Give each a fallback to settings hooks and a manual /clear or /compact, since managed setups can stop these hooks.",
+    "For free replays, copy transcripts out before the 30-day cleanup, put the parser behind a version check, and prefer `claude -p` JSON or OpenTelemetry for new measurements.",
+    "Choose the cache TTL explicitly in every paid test and price both 5-minute and 1-hour writes, since the default differs between subscription, API key and subagent requests.",
+    "Do not rely on `--bare` for runs that need the build's hooks. Treat repository hooks, agents and MCP config as hostile input in `-p` runs, which load them without a trust prompt."
+  ],
+  "as_of": "2026-12-25 (Claude Code latest 2.1.358, stable 2.1.352; docs and price page as opened that day)",
+  "sources": [
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Added Claude Haiku 5.5 (`claude-haiku-5-5`), now the default Haiku model on the Anthropic API"
+    },
+    {
+      "title": "npm dist-tags for @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags",
+      "type": "other",
+      "quote": "{\"stable\":\"2.1.352\",\"latest\":\"2.1.358\",\"next\":\"2.1.358\"}"
+    },
+    {
+      "title": "Advanced setup",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "A newly launched model can require a Claude Code version newer than the stable channel serves."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching models recomputes the entire request even when the content is identical."
+    },
+    {
+      "title": "Pricing (Claude Platform)",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "A request’s prompt length counts all of its input tokens, including cache reads and cache writes."
+    },
+    {
+      "title": "Create custom subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "A user or project subagent named `Explore` overrides the built-in and keeps its own `model` field"
+    },
+    {
+      "title": "What's new, Week 27 2026",
+      "url": "https://code.claude.com/docs/en/whats-new/2026-w27",
+      "type": "official-docs",
+      "quote": "The built-in Explore agent now inherits the main session's model (capped at Opus) instead of running on Haiku"
+    },
+    {
+      "title": "Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "`updatedInput`: Modifies the tool's input parameters before execution"
+    },
+    {
+      "title": "Tools reference",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "On macOS, Linux, and WSL, Claude Code leaves Glob and Grep out of the default tool set"
+    },
+    {
+      "title": "Connect Claude Code to tools via MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Tool search is enabled by default: MCP tools are deferred and discovered on demand."
+    },
+    {
+      "title": "Environment variables",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Maximum number of tokens allowed in MCP tool responses (default: 25000)."
+    },
+    {
+      "title": "Model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "Haiku 5.5 on the Anthropic API; Haiku 4.5 on Bedrock, Vertex, and Foundry"
+    },
+    {
+      "title": "Explore the context window",
+      "url": "https://code.claude.com/docs/en/context-window",
+      "type": "official-docs",
+      "quote": "Claude Code runs them and adds their output to the compacted context"
+    },
+    {
+      "title": "Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions"
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "`--bare` is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for `-p`"
+    },
+    {
+      "title": "Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "When you want a fresh start instead of continuity, `/clear` costs nothing"
+    },
+    {
+      "title": "How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "the first 200 lines or 25KB of `MEMORY.md`, whichever comes first, load at session start"
+    },
+    {
+      "title": "Monitoring",
+      "url": "https://code.claude.com/docs/en/monitoring-usage",
+      "type": "official-docs",
+      "quote": "Logged for each API response. Event name: `claude_code.api_request`."
+    },
+    {
+      "title": "Mods overview",
+      "url": "https://code.claude.com/docs/en/plugins/mods/overview",
+      "type": "official-docs",
+      "quote": "Mods aren't sandboxed."
+    },
+    {
+      "title": "React to events with a mod",
+      "url": "https://code.claude.com/docs/en/plugins/mods/events",
+      "type": "official-docs",
+      "quote": "send it to a different model with `next({ ...e, model })`"
+    },
+    {
+      "title": "Use the mods API",
+      "url": "https://code.claude.com/docs/en/plugins/mods/api",
+      "type": "official-docs",
+      "quote": "`$.model.complete` supports the Claude API's prompt caching."
+    },
+    {
+      "title": "Mods reference",
+      "url": "https://code.claude.com/docs/en/plugins/mods/reference",
+      "type": "official-docs",
+      "quote": "`$.fs.write` isn't atomic"
+    },
+    {
+      "title": "Manage mods for your organization",
+      "url": "https://code.claude.com/docs/en/plugins/mods/admin",
+      "type": "official-docs",
+      "quote": "a hook that a user's mod registers on an event in this table doesn't run by default"
+    },
+    {
+      "title": "Mods type declarations",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/mods/types/claude-code.d.ts",
+      "type": "repo",
+      "quote": "Fires when the conversation is about to be compacted"
+    }
+  ],
+  "current_version": "2.1.358 (latest, 2026-12-24); stable channel 2.1.352",
+  "api_surface": [
+    "Subagent files `.claude/agents/*.md`, `~/.claude/agents/*.md` or plugin `agents/`, with frontmatter `name`, `description`, `tools`, `disallowedTools`, `model`, `maxTurns`, `omitClaudeMd`, `autoCompactWindow`, `memory`, `hooks`",
+    "Settings and env: `permissions.deny: [\"Agent(Explore)\"]`, `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `CLAUDE_CODE_FORK_SUBAGENT`, `promptCacheTtl`, `subagentPromptCacheTtl`, `autoCompactWindow`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `ENABLE_TOOL_SEARCH`, `MAX_MCP_OUTPUT_TOKENS`",
+    "Hook events: `PreToolUse` (`permissionDecision`, `permissionDecisionReason`, `updatedInput`, `additionalContext`), `PostToolUse` (`updatedToolOutput`, `additionalContext`), `UserPromptSubmit` (`additionalContext` or block), `SessionStart` (`startup|resume|clear|compact|fork`), `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `PreModelSwitch`, `Stop`",
+    "Hook types `command`, `http`, `mcp_tool`, `prompt`, `agent`; exit code 2 blocks where the event allows it; `onFailure: \"block\"` to fail closed",
+    "MCP: `claude mcp add --transport stdio <name> -- <cmd>`, `claude mcp add --transport http <name> <url>`, `.mcp.json`, tool names `mcp__<server>__<tool>` or `mcp__plugin_<plugin>_<server>__<tool>`, `alwaysLoad`",
+    "Headless: `claude -p --output-format json|stream-json --json-schema <schema> --model <id> --allowedTools ... --max-turns N --max-budget-usd X --resume <id>`",
+    "Cost and cache observation: `/usage`, status line `prompt_cache` and `current_usage`, OpenTelemetry `claude_code.api_request` with `CLAUDE_CODE_ENABLE_TELEMETRY=1` and `OTEL_LOGS_EXPORTER`",
+    "Optional mods: `tool.call`, `turn.step`, `agent.spawn`, `session.compact`, `$.model.complete` with `cache: true` blocks, `$.tool.register`, `$.store`"
+  ],
+  "pitfalls": [
+    "Explore moved from Haiku to the parent's model, so the built-in helper on a cheap model (one of the four rivals) must now be set up on purpose with an `Explore` override.",
+    "Sessions without workspace trust ignore a repository agent named like a built-in one, such as `Explore`, along with its tool and turn limits (2.1.349). A user-level definition is safer.",
+    "Hooks matching only `Grep|Glob` miss searches on macOS, Linux and WSL, where they arrive as `Bash` calls.",
+    "The `opus` and `sonnet` aliases moved to 5.6 in 2.1.354, newer than the stable 2.1.352. `haiku` is Haiku 5.5 only on the Anthropic API and Haiku 4.5 on Bedrock, Vertex and Foundry.",
+    "Haiku 5.5 sessions compact near 400K by default, far above the 100K price step, so an uncapped scout can pay five times the rate.",
+    "Subagents run in the background by default, and with fork mode on (the default in interactive sessions) Claude cannot wait for a subagent other than web-fetch. The parent may carry on and read for itself.",
+    "`UserPromptSubmit` cannot rewrite the prompt, only add context or block, and its documented outputs include no model change.",
+    "Hook output over 10,000 characters is saved to a file, with only a 2,000-character preview given to Claude. A timed-out PreToolUse command, HTTP or MCP hook does not block unless `onFailure: \"block\"` is set.",
+    "Recent hook changes (2.1.353 and 2.1.354): `mcp_tool` hooks now retry and so may run twice, and `SubagentStop` cannot block a subagent that reports through `SubagentHandback`.",
+    "Changing the set of upfront-loaded tools invalidates the cache, for example an MCP server connecting when tool search is off. Deferred tools avoid this.",
+    "Tool descriptions are cut at 4,096 characters when loaded upfront and 16,384 when loaded through tool search.",
+    "Mods are new (2.1.287, 2026-10-01), change often, are not sandboxed and can bypass some permission checks. The built-in guard stops user-installed hooks on `session.compact`, `prompt.*` and `classic.*` on Team or Enterprise logins and managed machines.",
+    "`claude -p` without `--bare` runs a repository's hooks and MCP servers even in an untrusted folder. `--bare` skips hooks and needs an API key, and it is due to become the `-p` default.",
+    "A `claude -p` run stops waiting for background subagents after 10 minutes by default (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`).",
+    "Transcript parsers can break on any release, and transcripts are removed after 30 days by default.",
+    "Deprecated: `ANTHROPIC_SMALL_FAST_MODEL` (use `ANTHROPIC_DEFAULT_HAIKU_MODEL`) and the MCP SSE transport.",
+    "Not checked: 2024 and 2025 breaking changes, and most 2026 changelog entries. Verify anything version-sensitive against the version you pin."
+  ],
+  "uncertain": []
+}

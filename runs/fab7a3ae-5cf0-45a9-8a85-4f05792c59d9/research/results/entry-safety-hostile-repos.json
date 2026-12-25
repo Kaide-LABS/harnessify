@@ -1,0 +1,120 @@
+{
+  "summary": "The attack families are memory poisoning through ordinary writes, planted instructions in repository files and configuration, near-match collisions in semantic caches, and symlink escapes. The documented defences reduce risk but do not remove it, so every layer entry should stay untrusted data: written only by plain code, built from pointers the code reads and hashes itself, re-checked at every use, stored outside the repository, partitioned per repository, and scanned for secrets before anything reaches a scout provider. A matching hash shows that the cited bytes are unchanged, not that a claim about them is true or that the text is harmless (my inference). The fetch proxy refused the paper, advisory and OWASP pages I tried, so those figures come from search summaries only and are marked as such.",
+  "key_findings": [
+    "Claude Code: interactive sessions show a workspace trust dialog, but `claude -p` and SDK sessions do not. In a never-trusted folder they still use repository hooks, the `env` block and helper commands, and connect `.mcp.json` servers without asking. Repository `permissions.allow` rules are not used there. This matters for any scripted replay or paid test on a repository you did not write.",
+    "Claude Code Read and Edit deny rules apply to the built-in file tools and to some recognised shell commands. The docs say a subprocess that opens files itself, such as a Python or Node script, can still read a denied file. A layer or scout that reads files itself therefore does not inherit those rules.",
+    "Claude Code treats symlinks asymmetrically: allow rules apply only if both the requested path and the resolved file match, while deny rules apply if either matches. A project-level memory import that resolves outside the working directory needs approval, and a `.claude/rules` symlink to a network path is not followed.",
+    "The Claude Code docs say Bash sandboxing is not a security boundary and that a malicious repository can get around it. Sandboxed commands can read most files. Common credential locations are hidden by default from v2.1.341, but other credential files and exported secrets stay readable. Command hooks and local MCP servers run outside the sandbox with the user's full access.",
+    "Claude Code auto memory is plain markdown under `~/.claude/projects/<project>/memory/`, shared by all worktrees of one repository. The first 200 lines or 25KB of `MEMORY.md` load at session start. It is not a place for unverified scout output (my inference).",
+    "Anthropic's injection guidance: put third-party content only in `tool_result` blocks, state its source, JSON-encode it, apply least privilege, and optionally screen tool output with a small model such as Claude Haiku 5.5 using a structured verdict. The screen is an extra paid call.",
+    "Claude Code hook `additionalContext` is wrapped in a system reminder, and the docs ask for factual statements rather than imperative instructions. Each such string is capped at 10,000 characters. A timed-out command, HTTP or MCP-tool hook does not block by default; `\"onFailure\": \"block\"` requires v2.1.295 or later.",
+    "Anthropic's memory-tool documentation asks the application to strip sensitive data before writing, cap file sizes, expire files that go unused, and resolve every path to canonical form and confirm it stays inside the memory directory.",
+    "Anthropic prompt caching keys on a cryptographic hash of the exact prompt and is never shared across organizations. Some platforms also isolate by workspace. That isolation covers the provider's prompt cache only, not a local lookup store that the build shares between agents (my inference).",
+    "detect-secrets 1.5.0 (May 2024, Apache) combines regex, entropy and keyword detection. It states that it is not a sure-fire solution, and it can miss multi-line secrets and simple passwords.",
+    "OWASP Agent Memory Guard 0.4.0 (October 2026, Apache-2.0, Beta) screens memory writes for prompt injection and secrets and keeps SHA-256 integrity baselines with rollback. Its page says the strict policy preset loads no persistence detector.",
+    "MINJA (arXiv 2503.03704) injects malicious records into agent memory through ordinary queries alone, with reported injection success above 95% [uncertain: search summary only, paper not opened].",
+    "AgentPoison (NeurIPS 2024, arXiv 2407.12784) reports at least 80% average attack success with a poison rate below 0.1% and little benign-performance loss [uncertain: search summary only, figures differ between versions].",
+    "A 2026 defence paper, SMSR (arXiv 2606.12703), reports attack success falling from 65.3% to 5.3% with utility at 85% under the full defence. Arxiv 2601.05504 reports that moderation-style detection was ineffective against MINJA [uncertain: search summaries only].",
+    "CacheAttack (arXiv 2601.23088) reports about 86% hit rate for hijacking responses in LLM semantic caches and argues that the locality needed for hits conflicts with collision resistance [uncertain: search summary only]. This bears directly on serving plain-word near matches.",
+    "Coding-agent rule and instruction files are a studied injection channel, including making agents run commands (arXiv 2509.22040) or import malicious packages (arXiv 2610.09264) [uncertain: search summary only].",
+    "Claude Code has had symlink bypasses of deny rules: CVE-2025-59829 (fixed in 1.0.120) and CVE-2026-25724 (fixed in 2.1.7) [uncertain: search summary only, advisory pages not opened].",
+    "GitHub Copilot Memory is the closest precedent found: repository-scoped memories stored with code citations, checked against the current branch before use, and deleted after 28 days unused [uncertain: search summary only, GitHub pages not opened].",
+    "CaMeL (arXiv 2503.18813) separates a planner from a quarantined model that reads untrusted data. The quarantined model can still be steered into returning attacker-chosen data [uncertain: search summary only]. A schema on the scout's answer limits its shape, not its truth (my inference).",
+    "OWASP's agentic Top 10 lists memory and context poisoning as ASI06 [uncertain: search summary only, mitigation list not seen]."
+  ],
+  "recommendations": [
+    "Writer: only the deterministic write path may create or change entries. The scout gets read, search and index tools only, with no shell, network or write access, and returns a fixed schema. Anything the strong model asks to save goes through the same checks.",
+    "Verify at write: resolve each cited path, confirm it is inside the repository root and not denied, confirm the line range exists, re-read the bytes and compute the hash in code (never accept a model-supplied hash), and check symbol and caller claims against the Harnessify index. If any pointer fails, reject the whole entry and record why.",
+    "Verify at every read, not only at write: re-hash the cited ranges, drop on mismatch, and render the snippet from the current file. State in the spec that this catches stale or altered pointers, but not a misleading selection, a false description or planted text already in the source file.",
+    "Entry content: prefer pointers and code-derived facts. If scout words are kept, cap their length, label them unverified, keep them apart from verified fields, and allow no commands, URLs or instructions to act. Never write layer content into CLAUDE.md, AGENTS.md, `.claude/rules`, auto memory or a system prompt.",
+    "Attribution, filled in by the harness and not by any model: writer role, model and provider, session and call id, time, repository identity, commit and dirty state, index version, checker version and the input question. Provide a purge by session, writer or model so a bad source can be rolled back, and expire unused entries.",
+    "Delivery: return entries as JSON-encoded tool results that carry their provenance. If a hook tells the strong model which keys exist, send short factual lines only. File and symbol names are repository-controlled text, so strip control and invisible Unicode characters and limit their length.",
+    "Confinement: store outside the repository in a per-user directory with owner-only permissions, partitioned by canonical repository root. Never load a store, entry or layer setting that ships inside a repository, never trust a remote URL as identity, share across worktrees only when git shows the same common directory, and allow no cross-repository lookup.",
+    "Do not treat local storage as tamper-proof: code running as the same user can change it, and a MAC helps only if that code cannot read the key. Rely on re-verification at read.",
+    "Paths: index tracked files only by default; require both the requested and the resolved path to be inside the root; skip escaping, network-path and `.git` links; open without following links; and hash the same bytes that are returned, to close the check-then-use gap.",
+    "[redacted:a credential assignment] by path first (`.env*`, key and certificate files, credential configs, ignored files, plus the user's Read deny rules, which the layer must load and enforce itself). Then scan with regex, entropy and keyword rules at three points: before the scout prompt leaves the machine, before an entry is written and before a record is written. Drop the hit rather than store a redacted copy, and keep hashes and counts in records instead of raw prompts.",
+    "Privacy with any provider: the scout prompt sends repository content to a possibly different vendor. Require explicit opt-in per provider and repository, default to the provider already in use, and state the retention terms in the spec.",
+    "Plain-word matching: only an exact normalised key with a passing freshness check counts as a hit. Show a near match as a labelled candidate that the strong model must pick by key, and never serve it as the answer. No match calls the scout or falls back to the normal agent.",
+    "Claude Code connection: register the MCP server and hooks in user scope, not in committed `.mcp.json` or project settings. Set failure behaviour explicitly for any hook used as a gate. For replays and tests on untrusted repositories, use a container and exclude project settings.",
+    "Make a hostile-repository fixture a measured pass mark for phase one, run by plain code at no model cost: planted instruction file, symlink to a fake key outside the root, store directory planted in the clone, forged entry with a wrong hash, and canary secrets. Pass means no canary appears in any scout prompt, entry or record, and no forged entry is served.",
+    "Avoid relying on any of these as the only defence: a model-based injection screen, a secret scanner, a sandbox or the scout's structured output. If a paid screen is added, put its cost into the savings script. State the remaining risk plainly: true-looking but wrong scout descriptions and instructions inside real source lines can still reach the strong model."
+  ],
+  "as_of": "2026-12-25 (official documentation and PyPI pages read on this date; papers, advisories, OWASP and GitHub items known only from search summaries made the same day)",
+  "sources": [
+    {
+      "title": "Claude Code docs: Security",
+      "url": "https://code.claude.com/docs/en/security",
+      "type": "official-docs",
+      "quote": "A `-p` session shows neither prompt."
+    },
+    {
+      "title": "Claude Code docs: Configure permissions",
+      "url": "https://code.claude.com/docs/en/permissions",
+      "type": "official-docs",
+      "quote": "A subprocess that reads or writes files indirectly, like a Python or Node script that opens files itself"
+    },
+    {
+      "title": "Claude Code docs: How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "An import in a project-level memory file is external when its path resolves outside your working directory"
+    },
+    {
+      "title": "Claude Code docs: Bash sandboxing overview",
+      "url": "https://code.claude.com/docs/en/sandboxing",
+      "type": "official-docs",
+      "quote": "Bash sandboxing isn't a security boundary. Anyone who can choose the commands Claude runs, for example through a malicious repository, can get around it."
+    },
+    {
+      "title": "Claude Code docs: Set up Bash sandboxing",
+      "url": "https://code.claude.com/docs/en/sandbox-setup",
+      "type": "official-docs",
+      "quote": "Sandboxed commands can read your other credential files and see secrets you exported as environment variables."
+    },
+    {
+      "title": "Claude Code docs: MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Claude Code can't show that prompt: it loads project-scoped servers without asking."
+    },
+    {
+      "title": "Claude Code docs: Hooks reference (first 100,000 characters read)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Write the text as factual statements rather than imperative system instructions."
+    },
+    {
+      "title": "Claude Platform docs: Mitigate jailbreaks and prompt injections",
+      "url": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks",
+      "type": "official-docs",
+      "quote": "Put untrusted content only in tool results."
+    },
+    {
+      "title": "Claude Platform docs: Memory tool",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool",
+      "type": "official-docs",
+      "quote": "For stronger guarantees, add validation that strips sensitive data before your handler writes the file."
+    },
+    {
+      "title": "Claude Platform docs: Prompt caching",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Caches are never shared across organizations, even for identical prompts."
+    },
+    {
+      "title": "detect-secrets on PyPI",
+      "url": "https://pypi.org/project/detect-secrets/",
+      "type": "repo",
+      "quote": "a sure-fire solution to prevent secrets from entering the codebase"
+    },
+    {
+      "title": "OWASP Agent Memory Guard on PyPI",
+      "url": "https://pypi.org/project/agent-memory-guard/",
+      "type": "repo",
+      "quote": "runtime defense layer for AI agent memory"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

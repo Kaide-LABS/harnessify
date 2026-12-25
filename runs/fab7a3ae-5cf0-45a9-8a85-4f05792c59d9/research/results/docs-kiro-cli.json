@@ -1,0 +1,178 @@
+{
+  "summary": "Kiro CLI's current stable build is 3.14.0, per the official download manifest and the Homebrew cask. It is Amazon's closed-source successor to Amazon Q Developer CLI, installed by script, package or zip. For this build, its documented extension points are MCP servers, hooks, custom agents and subagents with a model field, skills, steering/AGENTS.md, ACP and headless mode, but none was tested live. kiro.dev was blocked by the proxy, so the documentation facts come from dated copies (2026-09-06 to 2026-11-30) in Kiro's own GitHub organisation, and Kiro bills in credits rather than the list token prices this build models.",
+  "key_findings": [
+    "Version: the official distribution manifest (desktop-release.q.us-east-1.amazonaws.com/latest/manifest.json) and the Homebrew cask both give 3.14.0, read 2026-12-25. The manifest has no date field. A release date of 2026-12-23 comes from a third-party listing seen only in search [uncertain].",
+    "Amazon Q Developer CLI is now Kiro CLI. Its old open-source repo gets only critical security fixes, and Kiro CLI is closed-source. The kirodotdev/Kiro repo is an issue tracker and does not host product source.",
+    "Requirements (copy fetched 2026-11-30): macOS, Windows 11 with PowerShell, or Linux with glibc 2.34+ or the musl build. Only the latest build is distributed, so no earlier version can be pinned.",
+    "Hooks (copy of 2026-09-06): since CLI 3.0, standalone files `.kiro/hooks/<id>.json` with `version: v1` hold entries of `name`, `trigger`, optional `matcher` and `action` (`command` or `agent`). The `agent` action starts an agent loop and costs credits. Default timeout is 30 s (`timeout_ms`).",
+    "Hook results: exit 0 captures stdout, which is added to context for AgentSpawn and UserPromptSubmit. Exit 2 denies PreToolUse or UserPromptSubmit and returns stderr to the model. The page describes no way for PreToolUse to rewrite tool input or replace tool output.",
+    "The stdin payload has `hook_event_name` (lowercase, e.g. `preToolUse`, although the file says `PreToolUse`), `cwd`, `session_id`, `tool_name` and `tool_input`.",
+    "Subagents (copy of 2026-11-23): any custom agent can be a subagent. History, context window and hook triggers are isolated; steering, MCP servers, file access and permissions are shared. The page does not describe the result format, how the subagent's model is chosen, or a parallel limit.",
+    "Custom agents live in `.kiro/agents/` (wins) or `~/.kiro/agents/`. `model` takes an ID such as `claude-sonnet-4.6`; if that model is unavailable, the first prompt can fail instead of falling back.",
+    "MCP: precedence is agent config, then `.kiro/settings/mcp.json`, then `~/.kiro/settings/mcp.json`. The configuration reference gives a 60000 ms default for `timeout` (handshake) and 120000 ms for `requestTimeout` (per call). The MCP configuration page states no tool output limit.",
+    "Model list (copy of 2026-11-23), credit multipliers: Claude Haiku 5.5 0.06x (0.3x past 100K tokens), Claude Sonnet 5.5 1.3x, Claude Opus 5.5 2.0x, Auto 1.0x. Neither Opus 5.6 nor Sonnet 5.6 is in that copy. Search excerpts say Sonnet 5.6 was added 2026-12-24 (experimental, 1.3x) and show no Opus 5.6 [uncertain].",
+    "Billing is in credits drawn from a subscription, including for API keys. Add-on credits at $0.04 each were seen only in search excerpts [uncertain]. None of the pages read says how prompt caching affects credits.",
+    "Context and sessions: `/compact` summarises the conversation and `/chat new [prompt]` starts a fresh one. Sessions are auto-saved per directory to a local SQLite database under `~/.kiro/`, and resume with `--resume` or `--resume-id`.",
+    "Loading cost: only a skill's `name` and `description` are read at session start, and the body loads on a match. Custom agents load skills only when listed in `resources` as `skill://`. AGENTS.md is always included.",
+    "ACP (copy of 2026-09-06): `session/new`, `session/load`, `session/prompt`, `session/set_model`, a `_kiro.dev/compaction/status` notification, and `usage_update` reporting context `used` and `size`.",
+    "Headless: `kiro-cli chat --no-interactive \"prompt\"` with `KIRO_API_KEY` (Pro tiers and up). A browser login takes priority over the key."
+  ],
+  "recommendations": [
+    "Keep Claude Code as the first target, as locked. Treat Kiro CLI as a later adapter and mark every Kiro extension point 'documented, not verified by a live run'.",
+    "Expose the index layer as one local stdio MCP server (lookup, write, freshness, question match) with few, short tool schemas. Register it in `.kiro/settings/mcp.json` or in the agent config.",
+    "Tell the strong model how keys work through a short AGENTS.md or steering line, or a skill, not a key list. Anything a UserPromptSubmit or AgentSpawn hook prints enters context, so cap it and count its tokens.",
+    "To stop the strong model reading for itself, do not count on a hook rewriting reads. Either give it a custom agent with a restricted `tools` list, or deny reads with PreToolUse exit 2 and a message naming the lookup call. A denial costs an extra turn, so measure that.",
+    "For the scout, use a custom agent with a fixed `model` (likely `claude-haiku-5.5` [uncertain]) or let the MCP server call the cheap model itself. Record which model actually answered, and do not rely on a per-call subagent model override.",
+    "Do not rely on hooks to check the scout's answer inside a subagent. Run the plain-code check inside the MCP server, before the result is returned.",
+    "For 'any model and provider', note that the pages read show no bring-your-own-key for Kiro's main model. A scout from another provider would have to be called by your own MCP server, billed outside Kiro, with code leaving for that provider; state this in the privacy section.",
+    "Do not compute Kiro savings from the dollar list prices. Report Kiro results in credits as a separate unit, and keep the token-price script for Claude Code and direct APIs.",
+    "For restarts, offer a printed note plus `/chat new <note>` run by the person. No documented hook or tool that restarts a conversation was found in the pages read.",
+    "For replays or paid tests on Kiro, pin `--v3`, `--model` and a narrow `--trust-tools` list, set `app.disableAutoupdates`, and record the CLI version with each run.",
+    "Keep secrets out of MCP config and entries. A stdio MCP server runs outside the command sandbox by default, so enable `mcpSandboxing` where possible, treat workspace `.kiro/` hooks and MCP files from an unknown repository as executable configuration, and reject symlinks that leave the workspace."
+  ],
+  "as_of": "2026-12-25 (version 3.14.0; documentation copies dated 2026-09-06 to 2026-11-30; kiro.dev itself not opened)",
+  "sources": [
+    {
+      "title": "Kiro CLI latest release manifest (official distribution server)",
+      "url": "https://desktop-release.q.us-east-1.amazonaws.com/latest/manifest.json",
+      "type": "other",
+      "quote": "Version: 3.14.0"
+    },
+    {
+      "title": "Homebrew cask kiro-cli",
+      "url": "https://raw.githubusercontent.com/Homebrew/homebrew-cask/HEAD/Casks/k/kiro-cli.rb",
+      "type": "repo",
+      "quote": "3.14.0; https://desktop-release.q.us-east-1.amazonaws.com/3.14.0/kirocli-universal-darwin.zip"
+    },
+    {
+      "title": "Installation (first-party copy of kiro.dev docs, kirodotdev/KiroCrew, fetched 2026-11-30)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/installation.md",
+      "type": "official-docs",
+      "quote": "Only the latest build is distributed, so there is no earlier CLI version to pin to."
+    },
+    {
+      "title": "Hooks (first-party copy, 2026-09-06)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/hooks.md",
+      "type": "official-docs",
+      "quote": "For AgentSpawn and UserPromptSubmit, it is added to context."
+    },
+    {
+      "title": "Subagents (first-party copy, 2026-11-23)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/chat/subagents.md",
+      "type": "official-docs",
+      "quote": "Isolated per subagent: conversation history, context window, spec state, and hook triggers."
+    },
+    {
+      "title": "Custom agents configuration reference (first-party copy)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/custom-agents/configuration-reference.md",
+      "type": "official-docs",
+      "quote": "If the model is unavailable, the first prompt can fail instead of falling back."
+    },
+    {
+      "title": "Creating custom agents (first-party copy, 2026-11-30)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/custom-agents/creating.md",
+      "type": "official-docs",
+      "quote": "the filename becomes the agent name"
+    },
+    {
+      "title": "MCP configuration (first-party copy, 2026-11-30)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/mcp/configuration.md",
+      "type": "official-docs",
+      "quote": "Precedence: agent config, workspace mcp.json, global mcp.json"
+    },
+    {
+      "title": "MCP security (first-party copy, 2026-11-30)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/mcp/security.md",
+      "type": "official-docs",
+      "quote": "A stdio MCP server runs as a local process you own. By default it sits outside the command sandbox."
+    },
+    {
+      "title": "Models and model selection (first-party copy, 2026-11-23)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/chat/model-selection.md",
+      "type": "official-docs",
+      "quote": "Haiku 5.5 goes to 0.3x past 100K tokens."
+    },
+    {
+      "title": "Slash commands (first-party copy, 2026-11-30)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/reference/slash-commands.md",
+      "type": "official-docs",
+      "quote": "/compact: Summarize conversation to free context space."
+    },
+    {
+      "title": "Session management (first-party copy, 2026-11-23)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/chat/session-management.md",
+      "type": "official-docs",
+      "quote": "/chat new saves the current session and starts a fresh one in place."
+    },
+    {
+      "title": "Skills (first-party copy, 2026-11-30)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/skills.md",
+      "type": "official-docs",
+      "quote": "Session start: Only each skill's name and description are read."
+    },
+    {
+      "title": "Steering (first-party copy, 2026-09-06)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/steering.md",
+      "type": "official-docs",
+      "quote": "AGENTS.md: Supported. It is always included and has no inclusion modes."
+    },
+    {
+      "title": "ACP (first-party copy, 2026-09-06)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/acp.md",
+      "type": "official-docs",
+      "quote": "_kiro.dev/compaction/status is a notification that reports context compaction progress."
+    },
+    {
+      "title": "Authentication (first-party copy, 2026-11-23)",
+      "url": "https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docs/reference/kiro-cli/authentication.md",
+      "type": "official-docs",
+      "quote": "An active browser session from kiro-cli login takes priority over KIRO_API_KEY."
+    },
+    {
+      "title": "kirodotdev/Kiro README",
+      "url": "https://raw.githubusercontent.com/kirodotdev/Kiro/main/README.md",
+      "type": "repo",
+      "quote": "the Kiro product source code is not hosted in this repository"
+    },
+    {
+      "title": "aws/amazon-q-developer-cli README",
+      "url": "https://raw.githubusercontent.com/aws/amazon-q-developer-cli/main/README.md",
+      "type": "repo",
+      "quote": "is no longer being actively maintained and will only receive critical security fixes."
+    }
+  ],
+  "current_version": "3.14.0",
+  "api_surface": [
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Hold a version: `kiro-cli settings \"app.disableAutoupdates\" \"true\"` or set `KIRO_NO_AUTO_UPDATE`",
+    "MCP: `mcpServers` in `.kiro/settings/mcp.json`, `~/.kiro/settings/mcp.json` or the agent config; fields `command`, `args`, `env`, `url`, `headers`, `disabled`, `autoApprove`, `disabledTools`, `timeout`",
+    "Hooks: `.kiro/hooks/<id>.json` with `{\"version\":\"v1\",\"hooks\":[{\"name\":..,\"trigger\":\"PreToolUse\",\"matcher\":..,\"action\":{\"type\":\"command\",\"command\":..}}]}`; triggers used: AgentSpawn, UserPromptSubmit, PreToolUse, PostToolUse, Stop. A search excerpt names SessionStart as the 3.x name for agentSpawn [uncertain]",
+    "Custom agent: `.kiro/agents/<name>.json` or `.md` with `description`, `prompt`, `model`, `tools`, `permissions`, `mcpServers`, `hooks`, `resources`",
+    "Default model: `kiro-cli settings chat.defaultModel <id>`; in chat `/model <name>`",
+    "Restart and compaction: `/chat new [prompt]`, `/compact`; inspect with `/tools`, `/context show`, `/usage`",
+    "Headless: `kiro-cli chat --no-interactive \"prompt\"` with `KIRO_API_KEY`",
+    "Headless flags and output, from search excerpts only: `--v3`, `--model <id>`, `--agent <name>`, `--effort <level>`, `--trust-tools <list>`, `--output-format stream-json`; exit codes 0, 1, 3 (required MCP server failed), 4 (agent or mode unavailable) [uncertain]",
+    "ACP: `kiro-cli acp` (JSON-RPC over stdio) [uncertain] for the launch command; methods `session/new`, `session/prompt`, `session/set_model` are in the opened copy"
+  ],
+  "pitfalls": [
+    "CLI 3.x (V3 harness) ignores the 2.x `toolsSettings`, and uses `permissions.rules` in place of `allowedTools`. A 2.x JSON profile using either without a `permissions` block is skipped until `/upgrade-agent` converts it (originals kept as `.json.bak`).",
+    "Hook format changed in 3.x: an array of PascalCase-trigger entries replaces the camelCase object. The old form is still accepted as input, and the stdin payload still shows lowercase event names.",
+    "Auto-update is on by default and old builds are not distributed, so behaviour can change between a free replay and a paid test.",
+    "Open GitHub issue reports, seen only in search excerpts: the subagent tool ignores its `model` value and inherits the parent's model (#10303, said to be maintainer-confirmed) [uncertain].",
+    "Hook reliability reports, search excerpts only: agent-config hooks not firing under `--v3` or headless (#11281, #11614), and subagent calls running the parent's hooks without identifying the agent (#12163) [uncertain].",
+    "A local headless run that names no engine is reported to run V2 rather than V3, per search excerpts [uncertain].",
+    "V3 is reported to use a separate session store that V2 cannot open, and to remove the built-in `use_aws` tool, per search excerpts [uncertain].",
+    "The model set is Kiro's own and lags or differs from the Anthropic list: the opened copy shows Opus 5.5 and Sonnet 5.5, not 5.6. Availability also varies by region and plan [uncertain].",
+    "Credits are not list-price tokens, and the pages read do not expose cache reads or writes. The break-even formula and caching figures cannot be checked from Kiro's documented usage data.",
+    "Steering inclusion modes are reported as unsupported on Kiro CLI, with mixed local measurements on older versions. Do not rely on conditional loading to keep the prompt small.",
+    "The documentation copies are maintained for Kiro Crew and include Crew-only behaviour (hook output truncation, fail-closed rules, size caps). Do not attribute those limits to Kiro CLI.",
+    "The official changelog, pricing, headless and V3 migration pages could not be opened, so breaking changes from 2024 to 2026 may be incomplete [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

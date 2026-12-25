@@ -1,0 +1,168 @@
+{
+  "summary": "Every Claude price given in the brief for EVIDENCE.md matches Anthropic's price page on 2026-12-25 (I could not read the file itself), but the brief omits the 5-minute write prices, which Claude Code with an API key uses by default. Caches are per model and match exact prefixes, and on Opus 5.6 one 5-minute rewrite costs as much as 25 cached reads (40 for a 1-hour write), so the script must price model switches, pauses and restarts explicitly. Anthropic's and Google Cloud's prices come from their own pages; OpenAI, Bedrock and DeepSeek figures are [uncertain] because their sites were refused by the network proxy and the numbers come from the models.dev repository.",
+  "key_findings": [
+    "Price check, Anthropic page opened 2026-12-25, USD per million tokens, as input / output / cache read / 1-hour write: Opus 5.6 is 4 / 20 / 0.20 / 8, Sonnet 5.6 is 2 / 10 / 0.10 / 4, Haiku 5.5 up to 100k is 0.10 / 0.50 / 0.01 / 0.20, and Haiku 5.5 over 100k is 0.50 / 2.50 / 0.05 / 1.00. All match the brief. EVIDENCE.md itself was not opened.",
+    "Omitted from the brief: 5-minute cache writes cost 1.25x input. That is $5 for Opus 5.6, $2.50 for Sonnet 5.6, and $0.125 or $0.625 for Haiku 5.5. Cache reads are 0.05x input on Opus and Sonnet 5.6, and 0.1x on Haiku 5.5. Older models differ (Opus 5 reads at $0.50, Sonnet 5 at $0.20).",
+    "The Haiku 5.5 100k threshold counts all input of one request, including cache reads and writes. A request over it pays the higher prices even if partly cached. Other Claude 4.6+ models have no long-context premium up to 1M.",
+    "Other Anthropic modifiers: Batch is 50% off, US-only inference is 1.1x, and Opus 5.6 fast mode is $8/$40. Claude 4.7+ tokenizers produce about 30% more tokens for the same text than earlier ones.",
+    "Anthropic lifetimes: 5 minutes by default or 1 hour, refreshed on each use and measured from the start of the request. Limits are 4 breakpoints and a 20-position lookback. The minimum is 512 tokens for Opus 5.6, Sonnet 5.6 and Haiku 5.5 (4,096 for Haiku 4.5); shorter prompts are silently not cached.",
+    "Anthropic invalidation order is tools, then system, then messages. A tool definition change invalidates everything. A system change invalidates system and messages. tool_choice and image changes invalidate messages. Thinking and effort effects depend on the model. Caches are per model, and diagnostics report model_changed, system_changed, tools_changed and messages_changed.",
+    "Claude 5.5 and 5.6 models can change tools or instructions without breaking the prefix: keep `tools` unchanged and append a system message with tool_addition or tool_removal (beta header), or declare tools with defer_loading.",
+    "Claude Code TTLs: the main conversation gets 1 hour only on a subscription within included usage, and 5 minutes with an API key, cloud provider or usage credits. Subagents default to 5 minutes. Both can be set (promptCacheTtl, subagentPromptCacheTtl, v2.1.242+).",
+    "Claude Code cache behaviour: switching model re-reads the whole history uncached. A subagent has its own cache and leaves the parent's prefix intact, while a fork reads the parent's cache. Compaction rebuilds the conversation layer. The cache is effectively scoped to one machine and directory. With MCP tool search (default on supported models), a server connecting mid-session does not break the cache.",
+    "Bedrock, confirmed from Anthropic docs: the bedrock-runtime endpoint has no automatic caching, so explicit breakpoints are required. Regional endpoints cost 10% more than global ones. Caches are isolated by organization only, not by workspace.",
+    "Bedrock [uncertain] (models.dev, citing AWS's price file accessed 2026-12-22): global prices equal Anthropic's list for Opus 5.6 (4/20, read 0.20, write 5 or 8) and Sonnet 5.6 (2/10, read 0.10, write 2.50 or 4). Haiku 5.5 is 0.10/0.50, read 0.01, write 0.125 or 0.20, five times that over 100k. Minimum 512 tokens, 4 checkpoints, 5m and 1h TTLs, no caching with batch.",
+    "OpenAI [uncertain] (models.dev), as input / output / read / 30-min write / 12-h write: GPT-6.3 Astra 8/40/0.40/10/20; GPT-6 Astra 10/50/1/12.50/25; GPT-6.1 Sol and 6.2 Sol 2/10/0.10/2.50/5; GPT-6 Luna 0.10/0.50/0.01/0.125/0.25. Above 272k input, input, read and write double and output is 1.5x.",
+    "OpenAI rules from the official Python SDK: prompt_cache_options is for gpt-5.6 and later, allows 4 breakpoints, and ttl is a minimum lifetime defaulting to 30m (the Responses type also lists 12h). Miss reasons include model_changed, tools_changed, reasoning_effort_changed, verbosity_changed, text_format_changed, service_tier_changed, prompt_cache_key_changed, context_compacted and input_changed. A minimum prefix of 1,024 tokens is [uncertain] (search snippet only).",
+    "Google Cloud price page, as input / cached / output: Gemini 3.8 Flash 0.75/0.075/3.75 through 2026-12-31, then 1.50/0.15/7.50 from 2027-01-01. Gemini 3.5 Flash-Lite is 0.30/0.03/2.50 and 3.1 Flash-Lite 0.25/0.025/1.50. Gemini 3.1 Pro is 2/0.20/12, or 4/0.40/18 above 200k. Gemini 4 Carbon and Argon are 4/0.20/20 from 2026-12-01.",
+    "Google caching: explicit cache storage is $1 per million tokens per hour on the Flash and Flash-Lite models and $4.50 on Pro. Gemini 4 Neon, Hydrogen and Titanium and Gemini Helium get cache-write prices (1.25x input) from 2027-01-12. Google's cookbook says Gemini 4 and Helium have implicit caching only (4,096+ tokens, 95% off) and explicit caches default to 1 hour. The minimum for Gemini 3.x was not found.",
+    "DeepSeek [uncertain] (models.dev, citing DeepSeek docs), off-peak cache miss / hit / output: Flash 0.15/0.003/0.60, V4 Pro 0.66/0.022/1.98. Peak is 2x (weekdays 01:00-04:00 and 06:00-10:00 UTC, excluding Chinese holidays). Caching is automatic on disk with no write price and no TTL given. Its minimum size was not found.",
+    "DeepSeek [uncertain]: changing reasoning effort, the thinking toggle or the tool list drops the cache (maintainers' live check). A late system message keeps the cache on Flash but drops it on V4 Pro, so this behaviour differs even within one provider.",
+    "Derived from list prices: a 5-minute write equals 25 cached reads on Opus or Sonnet 5.6 (40 for 1-hour) and 12.5 on Haiku 5.5 (20 for 1-hour). 1,000 extra tokens in an Opus conversation cost $0.005 to write once (5-minute), then $0.0002 per later request."
+  ],
+  "recommendations": [
+    "Keep the brief's prices and add the 5-minute write column. Make TTL a named script parameter: 5 minutes for API-key main conversations and all subagents, 1 hour for subscription main conversations. Do not assume $8 writes everywhere.",
+    "Record a price-check date of 2026-12-25 and say that only Anthropic and Google Cloud were read on their own pages. Mark OpenAI, Bedrock and DeepSeek rows as secondary and have the owner re-check them before any paid test.",
+    "Never switch the strong conversation's model mid-way to route or to scout. Run the scout and easy-job attempts in separate conversations, and count the scout's own cache writes and reads.",
+    "Keep the strong model's tool list and system prompt byte-stable. Declare the lookup tool from the first request (or defer it), and never put a changing key list, timestamp or index summary in system or tools. Append changes at the end.",
+    "Restart rule for plain code: a restart pays off after k later requests where k > W x write_price / ((L_old - L_new) x read_price), with W the tokens that must be rewritten. On Opus 5.6 with 5-minute writes this is k > 25 x W / (L_old - L_new). Add the cost of producing the note. If the old cache has already expired, compare against rewriting L_old instead.",
+    "Price long pauses and model changes as full-prefix rewrites at write price, not as cached reads. This is the case behind the brief's question about storing a long conversation again.",
+    "Cap every Haiku scout request, cache reads included, below 100,000 tokens in plain code. Keep any prefix meant to be cached above 512 tokens. Parallel or sequential scouts share a cache only with an identical prefix.",
+    "For the any-provider design, keep a per-model price and capability table with: write price (possibly zero), read price, storage per hour (Google explicit caches), TTL, minimum size, length tier, time-of-day multiplier and price effective dates. Where explicit caching is absent, fall back to append-only stable prefixes and assume no hit after a pause.",
+    "Do not hard-code Gemini 3.8 Flash at today's price, since it doubles on 2027-01-01. Check the DeepSeek peak window before quoting a saving from it.",
+    "Read cache fields in usage (cache_read and cache_creation by TTL) in every replay and paid test, so that the cost comes from billed categories and not from token totals."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Anthropic: Pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 is priced by prompt length: a request whose prompt is over 100,000 tokens pays higher prices."
+    },
+    {
+      "title": "Anthropic: Prompt caching",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "By default, the cache has a 5-minute lifetime. The cache is refreshed for no additional cost each time the cached content is used."
+    },
+    {
+      "title": "Anthropic: Cache diagnostics",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics",
+      "type": "official-docs",
+      "quote": "The `model` differs from the previous request (for example, a router, A/B test, or fallback selected a different model). The cache is per-model."
+    },
+    {
+      "title": "Anthropic: Change tools or instructions without failing the prefix check",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions",
+      "type": "official-docs",
+      "quote": "To update tools, instructions, or other context, leave everything you sent as it was. Add the update at the end of the conversation"
+    },
+    {
+      "title": "Claude Code: How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching with /model means the next request reads the entire conversation history with no cache hits"
+    },
+    {
+      "title": "Anthropic: Claude in Amazon Bedrock (bedrock-mantle)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock",
+      "type": "official-docs",
+      "quote": "Regional endpoints carry a 10 percent pricing premium over global endpoints."
+    },
+    {
+      "title": "Anthropic: Claude on Amazon Bedrock (bedrock-runtime)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock-legacy",
+      "type": "official-docs",
+      "quote": "Automatic prompt caching (the top-level cache_control field; use explicit cache breakpoints instead)"
+    },
+    {
+      "title": "Google Cloud: Vertex AI generative AI pricing",
+      "url": "https://cloud.google.com/vertex-ai/generative-ai/pricing",
+      "type": "official-docs",
+      "quote": "Pricing for cache write effective January 12, 2027"
+    },
+    {
+      "title": "Google Gemini cookbook: Caching notebook",
+      "url": "https://raw.githubusercontent.com/google-gemini/cookbook/main/quickstarts/Caching.ipynb",
+      "type": "repo",
+      "quote": "delivering a 95% discount on repeated input prefixes of 4,096 tokens or more"
+    },
+    {
+      "title": "openai-python: completion_create_params.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/chat/completion_create_params.py",
+      "type": "repo",
+      "quote": "Each request can write up to four breakpoints."
+    },
+    {
+      "title": "openai-python: responses/response.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response.py",
+      "type": "repo",
+      "quote": "The minimum lifetime applied to each cache breakpoint."
+    },
+    {
+      "title": "models.dev: openai gpt-6.3-astra",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6.3-astra.toml",
+      "type": "repo",
+      "quote": "Input $8, cached read $0.40, 30m write $10, output $40 (summary of file fields; pricing page accessed 2026-12-11)"
+    },
+    {
+      "title": "models.dev: openai gpt-6-astra",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6-astra.toml",
+      "type": "repo",
+      "quote": "input 10, cache read 1, write 30m 12.5, write 12h 25, output 50"
+    },
+    {
+      "title": "models.dev: openai gpt-6.1-sol",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6.1-sol.toml",
+      "type": "repo",
+      "quote": "input 2, cache read 0.1, write 30m 2.5, write 12h 5, output 10"
+    },
+    {
+      "title": "models.dev: openai gpt-6.2-sol",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6.2-sol.toml",
+      "type": "repo",
+      "quote": "Cache writes: 30m (default) is 1.25x input; 12h (Responses API) is 2.5x."
+    },
+    {
+      "title": "models.dev: openai gpt-6-luna",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6-luna.toml",
+      "type": "repo",
+      "quote": "input 0.1, cache read 0.01, write 30m 0.125, output 0.5"
+    },
+    {
+      "title": "models.dev: Bedrock global Claude Opus 5.6",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/amazon-bedrock/models/global.anthropic.claude-opus-5-6.toml",
+      "type": "repo",
+      "quote": "explicit cachePoint only (Implicit Prompt Caching: No)"
+    },
+    {
+      "title": "models.dev: Bedrock global Claude Sonnet 5.6",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/amazon-bedrock/models/global.anthropic.claude-sonnet-5-6.toml",
+      "type": "repo",
+      "quote": "cache_read ($0.10/MTok), cache_write 5m ($2.50/MTok), cache_write 1h ($4/MTok)"
+    },
+    {
+      "title": "models.dev: Bedrock global Claude Haiku 5.5",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/amazon-bedrock/models/global.anthropic.claude-haiku-5-5.toml",
+      "type": "repo",
+      "quote": "min_tokens = 512; max_breakpoints = 4; TTL 5m and 1h"
+    },
+    {
+      "title": "models.dev: DeepSeek V4 Pro",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/deepseek/models/deepseek-v4-pro.toml",
+      "type": "repo",
+      "quote": "Changing reasoning effort, the thinking toggle, or the tool list between turns drops the prompt cache"
+    },
+    {
+      "title": "models.dev: DeepSeek Flash",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/deepseek/models/deepseek-flash.toml",
+      "type": "repo",
+      "quote": "input 0.15, cache read 0.003, output 0.6; peak factor 2; automatic disk cache, no write price, no TTL"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

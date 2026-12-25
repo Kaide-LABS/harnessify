@@ -1,0 +1,218 @@
+{
+  "summary": "The Claude API is current at version 2026-10-21 (Python SDK 2.25.0, TypeScript 1.25.0), and the official price page on 2026-12-25 matches every Opus 5.6, Sonnet 5.6 and Haiku 5.5 price in the brief. The build needs the Messages API with tools, prompt caching, the usage fields, token counting and structured outputs, with append-only history: Opus 5.6 and Sonnet 5.6 reject replayed thinking blocks after earlier turns, the system prompt or tools change, so a stale index entry cannot be edited out of a live conversation. Anthropic's own internal coding benchmark disagrees with part of the owner's idea: Haiku 5.5 subagents under Opus 5.5 cut cost per attempt by about 30% but lowered the pass rate by 3 to 4 points.",
+  "key_findings": [
+    "API version: 2026-10-21 is current. It removes temperature, top_p and top_k on every model. 2023-06-01 is still listed in the version history.",
+    "Latest SDKs on 2026-12-25: Python 2.25.0, TypeScript 1.25.0, Go 2.27.0, Java 3.27.0, C# 13.25.0, Ruby 2.25.0, PHP 1.25.0, Rust 0.5.0 (beta), ant CLI 2.24.0.",
+    "Price check 2026-12-25, USD per MTok as input / 5-min write / 1-hour write / cache read / output. Opus 5.6: 4 / 5 / 8 / 0.20 / 20. Sonnet 5.6: 2 / 2.50 / 4 / 0.10 / 10. Haiku 5.5 up to 100k prompt tokens: 0.10 / 0.125 / 0.20 / 0.01 / 0.50. Haiku 5.5 over 100k: 0.50 / 0.625 / 1 / 0.05 / 2.50.",
+    "Difference from the brief: no listed price differs. The brief omits the 5-minute write price (1.25x input). The claude.com/pricing page text I received was cut off before the per-token rates, so the check rests on the platform.claude.com pricing page.",
+    "Haiku 5.5 long-prompt tier: prompt length counts all input, including cache reads and writes. Each request is priced on its own, so one request over 100k pays 5x.",
+    "Batch API is 50% off input and output, with results within 24 hours. US-only inference_geo multiplies all token prices by 1.1.",
+    "Minimum cacheable prompt is 512 tokens on Opus 5.6, Sonnet 5.6 and Haiku 5.5. A shorter prompt is silently not cached.",
+    "Caching rules: at most 4 breakpoints; at most 20 positions of lookback per breakpoint; order is tools, then system, then messages. TTL is 5 minutes (refreshed on use) or 1 hour, measured from the start of the request. An entry is usable only after the first response starts.",
+    "The cache is per model, so a model change misses it. Caches are never shared across organizations, and are isolated per workspace on the Claude API.",
+    "usage gives input_tokens (only after the last breakpoint), cache_read_input_tokens, cache_creation_input_tokens (split into ephemeral_5m and ephemeral_1h) and output_tokens. Total input is the sum of the three input fields.",
+    "Preserved thinking: if system, tools or an earlier message changes after a thinking block was produced, Opus 5.6 and Sonnet 5.6 return 400. Haiku 5.5, Opus 5.5 and Sonnet 5.5 may return 400 or silently accept. Leaving out all thinking blocks is allowed.",
+    "A model switch with the full history is not an error: blocks the target cannot read are dropped and not billed. Opus 5.6 thinking is readable only by Opus 5.6. Thinking from Opus 5.6, Sonnet 5.6 and Haiku 5.5 works only in the producing or a linked account.",
+    "tool_choice 'any' or a named tool returns 400 on Opus 5.6, and the Sonnet 5.6 migration guide also says to replace forced tool use with 'auto' plus strict tools. Haiku 5.5 still accepts forced tool choice, but a forced call skips thinking.",
+    "Tool-use system prompt overhead with tool_choice auto: 285 tokens (Opus 5.6, Sonnet 5.6), 286 (Haiku 5.5). The bash tool adds 325 tokens and text_editor_20250728 adds 974. Tool names, schemas and results are billed as input.",
+    "Claude 4.7 and later, including Haiku 5.5, count about 30% more tokens for the same text than earlier tokenizers.",
+    "count_tokens is free, has its own rate limit (5,000 RPM on the lowest tier), is an estimate and does not use cache logic.",
+    "On-demand compaction is beta (compact-2026-09-04): a separate billed call returns a signed compaction block, reported in usage.iterations while top-level token fields are zero. Opus 5.6 writes long summaries, and the docs advise max_tokens of at least 16,000. Images and documents inside the summarized range are lost.",
+    "Context editing is beta (context-management-2025-06-27; clear_tool_uses_20250919, clear_thinking_20251015). Clearing tool results invalidates the cached prefix. Opus 5.6 and Sonnet 5.6 get no save-before-clear warning.",
+    "Anthropic internal coding benchmark, 134 repository tasks, Managed Agents, Opus 5.5 (not 5.6): medium alone passed 72.1% at $4.78 per attempt; with Haiku 5.5 subagents 68.8% at $3.35, or 67.9% at $3.27 with a delegation prompt; low effort alone 63.0% at $1.84. The delegation-prompt arm cost 32% less and passed about 4 points fewer (95% interval 1.3 to 7.1).",
+    "Derived by me from those figures: cost per passed attempt is about $6.63 alone, $4.87 and $4.82 with Haiku subagents (about 27% lower), and $2.92 at low effort (56% lower, but 9 points fewer passes). None of these arms halves cost with an equal pass rate. None used an index layer or restarts.",
+    "The same Anthropic guide reports that delegation paid off in only two cases (routine work with a long cost tail, and work larger than one context window). For one dependent chain or work fitting one context, the orchestrator's model alone at lower effort did better in every case measured. It advises tuning effort before adding a second model.",
+    "The same guide reports that running at low effort and re-running only failures at high (SWE-bench Pro, Opus 5.5) solved about 97% at about $0.17 per task, against 95.3% at $0.29 with all tasks at high. It needs a reliable failure signal such as tests.",
+    "The same guide reports that healthy agent loops read a median 84% of input from cache. The 1-hour TTL pays off when about 1 gap in 20 to 30 falls between 5 minutes and an hour. Editing system or tools mid-conversation costs about 25 to 50 times more than appending the same text as a message."
+  ],
+  "recommendations": [
+    "Call POST /v1/messages with anthropic-version 2026-10-21 and pinned model IDs claude-opus-5-6, claude-sonnet-5-6 and claude-haiku-5-5. Keep prices, tiers and per-model capabilities in a data table read by the script and any adapter.",
+    "Keep each conversation append-only. Build system and tools once. Deliver index entries as tool_result blocks, or for untrusted repository text only as tool_result. Mark a stale entry by appending a supersede notice, never by rewriting history.",
+    "Keep any changing key list out of system and tools. Expose one fixed lookup tool, fixed at session start, and append updates as role 'system' messages where the model supports them.",
+    "Price every entry the strong model takes as n x (W + 0.20 x k) / 1,000,000 dollars on Opus 5.6, where n is its tokens, W is 5 (5-minute) or 8 (1-hour), and k is the number of later requests that reread it. This is derived from list prices; use it in the script and the scout break-even rule.",
+    "Implement a restart as a new conversation holding the note and no old thinking blocks. A first break-even test, derived from list prices: restart pays if remaining requests k > s x W / ((H - s) x 0.20), for note size s and history size H. Example: s=10k, H=100k, W=8 gives about 4.4 requests. Add note-writing and re-lookup costs.",
+    "Treat on-demand compaction as an optional Claude-only feature. The model-neutral fallback is a note written by the harness in a fresh conversation.",
+    "Run the scout and easy jobs in their own conversations instead of switching the strong conversation's model, so the strong model's cache stays warm. Avoid more than one model or effort setting within a cached conversation.",
+    "Keep every Haiku request under 100,000 total input tokens and enforce it in code with count_tokens or usage.",
+    "Get the scout's answer through output_config.format with a fixed schema, or strict tools. Check stop_reason first (refusal, max_tokens, schema_enforcement_failed, model_context_window_exceeded), allow null for not found, and validate paths, line ranges and hashes in code. Schema conformance does not show the content is true.",
+    "Do not rely on forced tool_choice to make Opus 5.6 use the scout. The API-level way is to omit reading tools from the tools array from the first request; in Claude Code the mechanism must come from its own extension points, outside this item.",
+    "Do not ask any model to write out its reasoning in the response, since this can trigger a reasoning_extraction refusal.",
+    "Fix and record effort in every arm, including all rivals, and count failed and retried attempts in cost per correctly finished job. State in the spec that Anthropic's subagent measurement shows about 30% saving with a lower pass rate, and that half is unproven by it.",
+    "Measure reading again from recorded tool calls and usage fields, and use cache diagnostics to find unexpected cache misses during paid tests.",
+    "Recount tokens per model when replaying sessions recorded on older models, and do not reuse old counts."
+  ],
+  "as_of": "2026-12-25 (date pages were opened); API version 2026-10-21; prices as shown on the official pricing page that day.",
+  "sources": [
+    {
+      "title": "Pricing - Claude API Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 is priced by prompt length: a request whose prompt is over 100,000 tokens pays higher prices."
+    },
+    {
+      "title": "Models overview",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "type": "official-docs",
+      "quote": "Every Claude model ID is a pinned snapshot, including the dateless IDs used from the 4.6 generation on."
+    },
+    {
+      "title": "Prompt caching",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "The lifetime is measured from the start of the request that writes or reads the cache entry, not from the end of its response."
+    },
+    {
+      "title": "Cache diagnostics",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics",
+      "type": "official-docs",
+      "quote": "The cache is per-model."
+    },
+    {
+      "title": "Preserved thinking",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking",
+      "type": "official-docs",
+      "quote": "A thinking block that the new model can’t use never causes an error. The API drops it for that request and doesn’t bill it"
+    },
+    {
+      "title": "Prefix checks on thinking blocks",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks",
+      "type": "official-docs",
+      "quote": "A prefix check fails if `system`, `tools`, or an earlier message changed after Claude produced a block."
+    },
+    {
+      "title": "Claude Opus 5.6 migration guide",
+      "url": "https://platform.claude.com/docs/en/models/opus-5-6/migration-guide",
+      "type": "official-docs",
+      "quote": "Types any and tool return a 400 error; conversations must be append-only."
+    },
+    {
+      "title": "Claude Sonnet 5.6 migration guide",
+      "url": "https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide",
+      "type": "official-docs",
+      "quote": "Replace forced tool use with `auto` and strict tools."
+    },
+    {
+      "title": "Claude Haiku 5.5 migration guide",
+      "url": "https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide",
+      "type": "official-docs",
+      "quote": "A forced tool call skips thinking."
+    },
+    {
+      "title": "Migrating to API version 2026-10-21",
+      "url": "https://platform.claude.com/docs/en/api/migration-2026-10-21",
+      "type": "official-docs",
+      "quote": "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]"
+    },
+    {
+      "title": "API versions",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The `temperature`, `top_p`, and `top_k` request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "SDKs, CLI, and libraries",
+      "url": "https://platform.claude.com/docs/en/cli-sdks-libraries/overview",
+      "type": "official-docs",
+      "quote": "Each major version of a client SDK sends one API version by default."
+    },
+    {
+      "title": "Python SDK",
+      "url": "https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python",
+      "type": "official-docs",
+      "quote": "Python 3.10 or later is required."
+    },
+    {
+      "title": "TypeScript SDK",
+      "url": "https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/typescript",
+      "type": "official-docs",
+      "quote": "npm install @anthropic-ai/sdk"
+    },
+    {
+      "title": "SDK versions (JSON)",
+      "url": "https://platform.claude.com/docs/sdk-versions.json",
+      "type": "official-docs",
+      "quote": "{\"python\":\"2.25.0\",\"typescript\":\"1.25.0\""
+    },
+    {
+      "title": "Structured outputs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs",
+      "type": "official-docs",
+      "quote": "Changing `output_config.format` invalidates any prompt cache for that conversation thread."
+    },
+    {
+      "title": "Token counting",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/token-counting",
+      "type": "official-docs",
+      "quote": "Token counting is **free to use** but subject to requests per minute rate limits"
+    },
+    {
+      "title": "Compaction on demand",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand",
+      "type": "official-docs",
+      "quote": "The summarization call is billed and rate-limited like any other request"
+    },
+    {
+      "title": "Context editing",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/context-editing",
+      "type": "official-docs",
+      "quote": "context-management-2025-06-27"
+    },
+    {
+      "title": "Mid-conversation system messages",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages",
+      "type": "official-docs",
+      "quote": "Placing one between an assistant tool_use and its tool_result returns a 400 error."
+    },
+    {
+      "title": "Optimizing for cost and intelligence",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence",
+      "type": "official-docs",
+      "quote": "Adding them to Claude Opus 5.5 at `medium`, with a short delegation prompt, cut cost per attempt by 32% and the pass rate by about 4 percentage points (95% interval 1.3 to 7.1)"
+    },
+    {
+      "title": "Model deprecations",
+      "url": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+      "type": "official-docs",
+      "quote": "For publicly released models, Anthropic gives at least 60 days’ notice before retirement."
+    },
+    {
+      "title": "Claude Platform release notes",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "Prompt caching is now available as a beta feature in the Claude API."
+    }
+  ],
+  "current_version": "Claude API version 2026-10-21; latest official SDKs Python 2.25.0 and TypeScript 1.25.0 (checked 2026-12-25).",
+  "api_surface": [
+    "Install: pip install anthropic (Python 3.10+), or npm install @anthropic-ai/sdk (TypeScript 5.0+, Node.js 20 LTS+). Auth uses ANTHROPIC_API_KEY or another documented credential.",
+    "POST /v1/messages: model, max_tokens (includes thinking), system, tools, messages, tool_choice ('auto' or 'none' on Opus and Sonnet 5.6), thinking {type:'adaptive'}, output_config {effort: low|medium|high|xhigh|max, format: {type:'json_schema', schema}}.",
+    "cache_control {type:'ephemeral', ttl:'1h' optional} on blocks, or top-level for automatic caching (not on Bedrock bedrock-runtime).",
+    "Client tools: tools[] with name, description, input_schema and optional strict:true; tool_use and tool_result blocks.",
+    "Response: content[] selected by type, stop_reason, usage (input, output, cache_read, cache_creation with 5m and 1h split, iterations for compaction).",
+    "POST /v1/messages/count_tokens (client.messages.count_tokens).",
+    "Models API (GET /v1/models): max_input_tokens, max_tokens and capabilities, for code that should not hard-code model features.",
+    "Messages of role 'system' appended mid-conversation (supported on Opus 5.6, Sonnet 5.6, Haiku 5.5 and some others).",
+    "Optional diagnostics {previous_message_id} on /v1/messages for cache-miss reasons.",
+    "Optional beta: compaction {type:'summarize', instructions} with anthropic-beta compact-2026-09-04.",
+    "Optional beta: context_management edits with context-management-2025-06-27; thinking.block_binding.prefix_mismatch_behavior with thinking-binding-controls-2026-08-01.",
+    "Optional offline use: Message Batches API at 50% off."
+  ],
+  "pitfalls": [
+    "Editing, trimming or re-serializing earlier turns, system or tools breaks the cache and, when thinking blocks are replayed, can return 400 (always on Opus 5.6 and Sonnet 5.6 on the Claude API).",
+    "thinking {type:'disabled'} and {type:'enabled', budget_tokens} return 400 on Opus 5.6; Sonnet 5.6 thinking is always on; budget_tokens returns 400 on Haiku 5.5.",
+    "Default effort is medium on Opus 5.6, Sonnet 5.6 and Haiku 5.5, lower than the high default of some earlier models. A top-level effort change can rewrite the cache.",
+    "Sampling parameters and assistant prefill return 400 on current models.",
+    "Forced tool_choice returns 400 on Opus 5.6 and is to be replaced on Sonnet 5.6.",
+    "Haiku 5.5 thinks by default, so a small max_tokens can end before any text. It can refuse (stop_reason 'refusal') and has no server-side fallback.",
+    "Structured outputs: new stop reason schema_enforcement_failed; most nonstandard schema keywords return 400; string lengths are not enforced; output_format is deprecated; changing the format invalidates the cache.",
+    "SDK majors for 2026-10-21 (Python 2.0.0, TypeScript 1.0.0) send the API key as Authorization: Bearer, which can break proxies that read X-Api-Key. A client now takes one credential. Python SDK 1.0 removed client-side compaction and Text Completions.",
+    "Opus 5.6 requests return 400 unless the organization meets a 30-day data retention requirement or is ZDR eligible. This matters for the privacy section.",
+    "Model retirements: Sonnet 4.5 retired 2026-11-30; Opus 4.5 retires 2027-01-22; Haiku 3.5 retired 2026-02-19. Retired models return 404. Haiku 4.5 is listed active, not retiring sooner than 2026-10-15.",
+    "Earlier history in range: prompt caching beta 2024-08-14, generally available without a beta header 2024-12-17; 1-hour TTL without a beta header 2025-08-13; context editing beta 2025-09-29.",
+    "Parallel requests do not get cache hits until the first response has started, so warm the prefix before fanning out.",
+    "[uncertain] Coverage gap: I did not read the release notes from about February to early August 2026 in full, so a breaking change from that window may be missing unless it appears in the migration, deprecation or feature pages cited."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

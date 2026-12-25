@@ -1,0 +1,97 @@
+{
+  "summary": "The stable Gemini Developer API version is v1, and the current official Python SDK is google-genai 3.12.0 (2026-12-18), installed with pip install google-genai and used with an API key. This build needs generation with structured output and function calling, token counting and cache usage figures; explicit caches also need v1beta, because SDK 3.x defaults to v1, which does not offer them. On price, Gemini 2.5 Flash-Lite ($0.10 input, $0.40 output, $0.01 cached per million on Google Cloud's page) is within the Claude Haiku 5.5 price ceiling, while 3.1 and 3.5 Flash-Lite cost more than Haiku 5.5. The main Gemini API docs site (ai.google.dev) could not be opened, so this rests on Google's SDK package page, SDK changelog, JS SDK README and Google Cloud pricing page.",
+  "key_findings": [
+    "Python SDK: google-genai 3.12.0, released 2026-12-18; needs Python 3.11 or later; install with pip install google-genai or uv pip install google-genai.",
+    "JavaScript SDK: package @google/genai, installed with npm install @google/genai; the README asks for Node.js 22 or later. The current JS version number was not obtained [uncertain].",
+    "Since SDK 3.0.0 (2026-11-06) the Python client defaults to v1 for the Gemini Developer API (previously v1beta). Context caching (client.caches) and the Live API are not available on v1. The enterprise (Google Cloud) backend defaults to v1beta1.",
+    "Interactions API (client.interactions.create) is recommended for new code; models.generate_content is described as legacy but still supported. Multi-turn state is either resent by the client or kept server-side through previous_interaction_id.",
+    "Implicit caching works on a repeated prefix (system instruction, tools, start of input), is best effort, and reports usage.total_cached_tokens on Interactions responses.",
+    "Explicit caching: client.caches.create(...) with a TTL such as '3600s', then pass the cache name as cached_content to generate_content.",
+    "Google Cloud Standard price per 1M tokens (input / output / cached read), global: Gemini 2.5 Flash-Lite $0.10 / $0.40 / $0.01; 3.1 Flash-Lite $0.25 / $1.50 / $0.025; 3.5 Flash-Lite $0.30 / $2.50 / $0.03. Output includes reasoning tokens.",
+    "Explicit cache storage on the same page is $1.00 per 1M tokens per hour for the Flash-Lite and Flash models and $4.50 for Gemini 2.5 Pro and 3.1 Pro. The storage table lists no Gemini 4 model.",
+    "Gemini 3.6/3.7/3.8 Flash is $0.75 / $3.75 / $0.075 through 2026-12-31 and $1.50 / $7.50 / $0.15 from 2027-01-01. Gemini 3.1 Pro Preview is $2 / $12 / $0.20 up to 200K input tokens and $4 / $18 / $0.40 above.",
+    "Gemini 4 Standard global (input / output / cache read): Carbon and Argon $4 / $20 / $0.20 from 2026-12-01; Hydrogen $1.50 / $7.50 / $0.075; Neon $3 / $15 / $0.15.",
+    "Cache-write pricing for Gemini 4 starts 2027-01-12. The page shows Hydrogen $1.875, Neon $3.75 and Titanium $7.50 per 1M (1.25 times input), and N/A in the write column for Carbon and Argon.",
+    "SDK 3.9.0 (2026-12-09) added a request-level cache_control setting with mode = off.",
+    "Minimum prompt size for a cache discount is reported as 4,096 tokens on Gemini 3 and 4 and 2,048 on Gemini 2.5; this comes from search excerpts of pages that could not be opened [uncertain].",
+    "Gemini 4 is reported to support implicit caching only (no explicit client.caches), with a default minimum cache lifetime of 5 minutes tied to the 2027-01-12 change [uncertain].",
+    "Passing a Python function as a tool makes the SDK call it automatically by default, with a default maximum of 10 remote calls; this can be turned off with AutomaticFunctionCallingConfig."
+  ],
+  "recommendations": [
+    "Keep the layer, the checks and the keys in your own code, and put Gemini behind a thin provider adapter: one call with a schema, a usage record, and an optional cache feature.",
+    "Pin the SDK version exactly and record it with every replay. The package page suggests < 3.0.0 to avoid surprises; if you use 3.x, set api_version explicitly.",
+    "If explicit caching is used, set http_options=types.HttpOptions(api_version='v1beta'). As a fallback where it is absent (v1, and reportedly Gemini 4 [uncertain]), rely on a stable prompt prefix with implicit caching.",
+    "Price the scout with no cache discount unless the recorded usage shows one. Scout prompts below the minimum size get none [uncertain on the exact minimum], and implicit hits can be 0 even above it.",
+    "For a Gemini scout within the brief's price ceiling, use gemini-2.5-flash-lite (exact model ID [uncertain]), and confirm that it is still served on your endpoint before any paid test. Treat 3.1 and 3.5 Flash-Lite as above the ceiling.",
+    "Ask for the scout's answer as structured JSON (response_format with a schema), then validate it in plain code against the real files. A schema constrains the shape, not the truth of line ranges or hashes.",
+    "Run tool calls in your own loop with automatic function calling turned off, so your code can enforce step limits, path checks and symlink rules.",
+    "Set store=False and resend history yourself when nothing should be kept on Google's side. Re-send tools, system_instruction and generation_config on every turn when using previous_interaction_id.",
+    "Return model steps, including thought signatures, byte for byte and unchanged when continuing a function-calling turn [uncertain].",
+    "In the cost script, read prices from a dated table with per-model cached-read, write and storage fields. Leave out the 50% promotional credits, and apply the 2027-01-01 Flash and 2027-01-12 Gemini 4 changes by date.",
+    "For Gemini 4 one-off prompts after 2027-01-12, consider cache_control mode off to avoid the write surcharge; check the exact syntax first [uncertain].",
+    "Do not use free-tier keys on private code, since free-tier content may be used to improve Google's products [uncertain]."
+  ],
+  "as_of": "2026-12-25; google-genai 3.12.0 (2026-12-18); Google Cloud pricing page as read on 2026-12-25",
+  "sources": [
+    {
+      "title": "google-genai (official Google Gen AI Python SDK package page and documentation)",
+      "url": "https://pypi.org/project/google-genai/",
+      "type": "official-docs",
+      "quote": "Implicit caching is best effort, so the first call (and sometimes later ones) reports 0."
+    },
+    {
+      "title": "Google Cloud: generative AI pricing (Gemini models)",
+      "url": "https://cloud.google.com/vertex-ai/generative-ai/pricing",
+      "type": "official-docs",
+      "quote": "Pricing for cache write effective January 12, 2027"
+    },
+    {
+      "title": "googleapis/python-genai CHANGELOG",
+      "url": "https://raw.githubusercontent.com/googleapis/python-genai/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "The Live API and context caching (`caches`) are not available on `v1`."
+    },
+    {
+      "title": "googleapis/js-genai README",
+      "url": "https://raw.githubusercontent.com/googleapis/js-genai/main/README.md",
+      "type": "repo",
+      "quote": "pin the SDK version to `< 3.0.0`"
+    }
+  ],
+  "current_version": "Gemini Developer API v1 (v1beta still selectable); Python SDK google-genai 3.12.0, released 2026-12-18",
+  "api_surface": [
+    "pip install google-genai",
+    "client = genai.Client(api_key=...) for the Developer API, or genai.Client(enterprise=True, project=..., location=...) for Google Cloud",
+    "types.HttpOptions(api_version='v1' | 'v1beta' | 'v1alpha'), or the GOOGLE_GENAI_API_VERSION environment variable",
+    "client.interactions.create(model=..., input=..., store=False, previous_interaction_id=..., tools=..., system_instruction=..., generation_config=..., response_format=...)",
+    "Function calling: read function_call steps and reply with function_result items; answer all calls from one turn together",
+    "generation_config thinking_level (for example 'low' or 'high')",
+    "client.models.generate_content(...) (legacy but supported; the route for cached_content)",
+    "client.models.count_tokens(model=..., contents=...), and local_tokenizer.LocalTokenizer(model_name=...) for offline counts",
+    "client.caches.create(model=..., config with contents, system_instruction, display_name, ttl='3600s') and client.caches.get(name=...); requires v1beta on the Developer API",
+    "Usage field interaction.usage.total_cached_tokens; on generate_content the field is usage_metadata.cached_content_token_count [uncertain]",
+    "cache_control (mode = off) on requests, SDK 3.9.0 or later",
+    "errors.APIError with e.code and e.message",
+    "OpenAI-compatible base URL https://generativelanguage.googleapis.com/v1beta/openai/ for provider-neutral clients [uncertain]"
+  ],
+  "pitfalls": [
+    "SDK 3.0.0 (2026-11-06): default Developer API version moved from v1beta to v1, so client.caches fails unless v1beta is selected. Some models and the -latest aliases exist only on v1beta.",
+    "SDK 3.0.0: httpx2 replaced httpx as the default HTTP client, and httpx is no longer installed by default.",
+    "SDK 2.0.0 (2026-05-07): breaking changes to the Interactions API only (event names, steps, response_format); generate_content was unaffected.",
+    "SDK 1.0.0 (2025-02-05) and the 0.x releases of late 2024 and early 2025 had breaking changes, for example files.upload renaming path to file.",
+    "Gemini 3 and later return HTTP 400 if a required thought signature is missing or altered in the current function-calling turn; the OpenAI-compatible path carries it in extra_content [uncertain].",
+    "thinking_level replaces thinking_budget, and sampling parameters and prefilled model turns are removed on newer models [uncertain].",
+    "From 2026-12-01, requests to gemini-2.5-pro are reportedly routed to gemini-3.8-flash and gemini-2.5-flash to gemini-3.5-flash-lite, billed at the new model's rates. Record the model that actually served each call [uncertain].",
+    "gemini-2.0-flash and 2.0-flash-lite were reportedly shut down on 2026-06-01, and Google Cloud reportedly set 2026-10-20 as the retirement date for the 2.5 models there, although its pricing page still lists 2.5 Flash-Lite [uncertain].",
+    "Price changes are close: Gemini 3.6 to 3.8 Flash doubles on 2027-01-01, and Gemini 4 cache writes are charged from 2027-01-12.",
+    "The prices here are from Google Cloud's page, not the Gemini Developer API price page on ai.google.dev, which could not be opened; check the two match before relying on them [uncertain].",
+    "Explicit caches add an hourly storage charge, so a cache that is read rarely can cost more than it saves.",
+    "On Gemini 2.5 models, the page charges all tokens at long-context rates when input exceeds 200K; the listed 2.5 Flash-Lite rates are the same on both sides of that line."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

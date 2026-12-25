@@ -1,0 +1,203 @@
+{
+  "summary": "Gemini CLI is at 0.74.1 (npm `latest`); the official changelog page lists v0.74.0, dated 2026-12-15. Since 2026-06-18, free and Google AI Pro/Ultra users have been moved to Antigravity CLI, so Gemini CLI now serves Code Assist Standard/Enterprise licences and, per its README, legacy paid API or Vertex keys. For this build, connect it second, after Claude Code, using an MCP server for keyed lookup and the scout, hooks for checking, narrowing and restart, and an extension to package both. I found no documented way to run a non-Gemini model as a native subagent, so a Claude Haiku scout would have to be called from inside the MCP server or a hook script [uncertain].",
+  "key_findings": [
+    "Version: npm `@google/gemini-cli` latest is 0.74.1, with `engines.node >=20` and no deprecation field. The changelog page says 'Latest stable release: v0.74.0', released 2026-12-15. Stable, preview and nightly channels exist; stable is weekly.",
+    "Availability: the README says free individual and Google AI Pro/Ultra access moved to Antigravity CLI on 2026-06-18. It also says Gemini CLI is not tuned for the Gemini 4 series or later.",
+    "Install: `npm install -g @google/gemini-cli`, `npx @google/gemini-cli`, Homebrew, MacPorts, or conda plus npm. The install page lists macOS 15+, Windows 11 24H2+ or Ubuntu 20.04+, and Node 20+.",
+    "MCP: servers go in `mcpServers` in settings.json (`command`, `url` for SSE, or `httpUrl`), or are added with `gemini mcp add`. Tools are named `mcp_{serverName}_{toolName}`. Default timeouts are 60 s to connect and 10 min per tool call.",
+    "Hooks are on by default and only of type `command`, with JSON on stdin and stdout and a default timeout of 60000 ms. Events: BeforeTool, AfterTool, BeforeAgent, AfterAgent, BeforeModel, BeforeToolSelection, AfterModel, SessionStart, SessionEnd, Notification, PreCompress.",
+    "AfterTool can hide the real output (`decision: deny` with a `reason`), append `additionalContext`, or issue a `tailToolCallRequest` whose result replaces the original. BeforeTool can deny a call or override its arguments.",
+    "Restart: AfterAgent `hookSpecificOutput.clearContext: true` clears model history but keeps the UI display. SessionStart (`startup`, `resume`, `clear`) can inject `additionalContext`. PreCompress cannot block or modify compression, and SessionStart does not fire on compression.",
+    "Compression: `model.compressionThreshold` defaults to 0.5 of context use, and `/compress` runs it manually. `tools.truncateToolOutputThreshold` defaults to 40000 characters.",
+    "Subagents are Markdown files with YAML frontmatter in `.gemini/agents/` or `~/.gemini/agents/`. Defaults: `model: inherit`, `max_turns: 30`, `timeout_mins: 10`. They run in a separate context and cannot call other subagents.",
+    "A built-in explorer, `codebase_investigator`, already exists. Its source picks a Flash-class Gemini model (preview Flash when the main model is modern), uses read-only tools, and returns findings, an exploration trace and relevant files with key symbols. Limits are 50 turns and 10 minutes. This is the Gemini CLI form of the 'built-in helper' rival, and it should not be rebuilt.",
+    "Token caching is available to Gemini API key users and Vertex AI users with a project and location. It is not available to OAuth users on Google personal or enterprise accounts.",
+    "Measurement: `-p` with `-o stream-json` ends in a result event with `input_tokens`, `output_tokens`, `cached`, `input`, `tool_calls` and a per-model breakdown. Exit codes are 0, 1, 42 (input error) and 53 (turn limit).",
+    "Telemetry can write to a local `outfile`, and `gemini_cli.api_response` carries `cached_content_token_count`. The telemetry page defines no subagent attribute on API events; agent start and finish logs carry `agent_name`.",
+    "Policy engine: TOML `[[rule]]` with allow, deny or ask_user, plus an optional `subagent` field. A global deny rule removes the tool from the model's view. Workspace-level policies currently have no effect; user and admin policies work.",
+    "Built-in tool names relevant here: `read_file`, `read_many_files`, `grep_search` (legacy `search_file_content`), `glob`, `list_directory`, `replace`, `write_file`, `run_shell_command`.",
+    "Extensions (`gemini-extension.json`, installed with `gemini extensions install <url or path>`) can bundle MCP servers, hooks (`hooks/hooks.json`), skills, commands, policies, a context file and subagents (preview).",
+    "The planner's research time range arrived truncated. I treated it as 2024 to December 2026; the facts here are current as of 2026-12-25."
+  ],
+  "recommendations": [
+    "Connect Gemini CLI through one extension that bundles an MCP server (lookup by key, question match, scout call), hooks and a context file of a few lines. Do not list keys in GEMINI.md.",
+    "Run the cheap scout inside the MCP server, calling whichever provider is configured, so it does not depend on the host's subagent model support. Pass its API key explicitly in the server's `env` as `$VAR`, because inherited secrets are redacted.",
+    "Make the scout used instead of reading with an AfterTool or BeforeTool hook on `read_file`, `grep_search` and `glob`, or an AfterTool output replacement. Do not globally deny `read_file`; the agent still needs to read lines before editing. Count reads that follow a lookup to measure reading again.",
+    "Run all code checks on the scout's answer (hashes, line ranges, path containment) inside the MCP server before it returns. Treat hooks as a second line only.",
+    "Offer restart through AfterAgent `clearContext` plus a note re-injected by BeforeAgent `additionalContext`, with `/clear` and SessionStart as the manual path. Do not rely on PreCompress to control what compression keeps. Verify the clearContext path in a test before pricing it.",
+    "Mark `codebase_investigator` as the built-in explorer rival and leave it enabled for that arm. Disable it through `agents.overrides` in the build's arm so the two do not overlap.",
+    "For paid tests use API key or Vertex authentication, so caching exists. Record `-o stream-json` stats per model, and add the external scout's own token cost, which Gemini CLI's stats will not include [uncertain].",
+    "Price Gemini runs from Google's own price page. The Claude prices in the brief do not apply to a Gemini main model, and Gemini caching rules need their own row.",
+    "Do not promise a connection for individual free or Pro/Ultra users. List Antigravity CLI as a separate extension point, marked not verified.",
+    "Put enforcement policies in the user, admin or extension tier, not in the workspace `.gemini/policies`. Require folder trust, and tell the user plainly that project hooks run with their privileges.",
+    "Pin the tested CLI version and rerun a hook smoke test on upgrade, since stable ships weekly."
+  ],
+  "as_of": "2026-12-25; npm latest 0.74.1; official changelog page v0.74.0 (2026-12-15); docs read from the repository's main branch, which may be ahead of the stable release",
+  "sources": [
+    {
+      "title": "Gemini CLI README (official repository)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "official-docs",
+      "quote": "Free individual access and Google AI Pro / Ultra (Google One) moved to Antigravity CLI on June 18, 2026"
+    },
+    {
+      "title": "Latest stable release changelog",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/changelogs/latest.md",
+      "type": "official-docs",
+      "quote": "Latest stable release: v0.74.0 ... Released: December 15, 2026"
+    },
+    {
+      "title": "npm registry: @google/gemini-cli latest",
+      "url": "https://registry.npmjs.org/@google/gemini-cli/latest",
+      "type": "other",
+      "quote": "version 0.74.1; engines.node >=20"
+    },
+    {
+      "title": "Release notes index",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/changelogs/index.md",
+      "type": "official-docs",
+      "quote": "v0.30.0: --allowed-tools deprecated in favor of the policy engine (summary of entry)"
+    },
+    {
+      "title": "Installation",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/get-started/installation.mdx",
+      "type": "official-docs",
+      "quote": "Node.js 20.0.0 or later; stable published weekly (extracted summary)"
+    },
+    {
+      "title": "Hooks reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md",
+      "type": "official-docs",
+      "quote": "If `true`, clears conversation history (LLM memory) while preserving UI display."
+    },
+    {
+      "title": "Hooks overview",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/index.md",
+      "type": "official-docs",
+      "quote": "Hooks execute arbitrary code with your user privileges."
+    },
+    {
+      "title": "Subagents",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md",
+      "type": "official-docs",
+      "quote": "Specific model to use (for example, `gemini-3-preview`). Defaults to `inherit` (uses the main session model)."
+    },
+    {
+      "title": "codebase_investigator source",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/agents/codebase-investigator.ts",
+      "type": "repo",
+      "quote": "PREVIEW_GEMINI_FLASH_MODEL; maxTurns 50; maxTimeMinutes 10"
+    },
+    {
+      "title": "MCP servers",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/tools/mcp-server.md",
+      "type": "official-docs",
+      "quote": "By default, the CLI redacts sensitive environment variables from the base environment (inherited from the host process)."
+    },
+    {
+      "title": "Extensions reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/extensions/reference.md",
+      "type": "official-docs",
+      "quote": "gemini extensions install <source> accepts a GitHub URL or a local path"
+    },
+    {
+      "title": "Policy engine",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/policy-engine.md",
+      "type": "official-docs",
+      "quote": "Defining policies in a workspace's `.gemini/policies` directory will not have any effect."
+    },
+    {
+      "title": "Configuration reference (first 100,000 characters and part of the rest)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/configuration.md",
+      "type": "official-docs",
+      "quote": "model.compressionThreshold default 0.5; tools.truncateToolOutputThreshold default 40000"
+    },
+    {
+      "title": "Token caching",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/token-caching.md",
+      "type": "official-docs",
+      "quote": "It isn't available to OAuth users signed in with Google Personal or Enterprise accounts"
+    },
+    {
+      "title": "Headless mode",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/headless.md",
+      "type": "official-docs",
+      "quote": "result: Final outcome with aggregated statistics and per-model token usage breakdowns"
+    },
+    {
+      "title": "Output types source",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/output/types.ts",
+      "type": "repo",
+      "quote": "interface ModelStreamStats { total_tokens; input_tokens; output_tokens; cached; input }"
+    },
+    {
+      "title": "Telemetry",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/telemetry.md",
+      "type": "official-docs",
+      "quote": "cached_content_token_count"
+    },
+    {
+      "title": "Commands reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/commands.md",
+      "type": "official-docs",
+      "quote": "/compress: Replaces the chat context with a summary"
+    },
+    {
+      "title": "Tools reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/tools.md",
+      "type": "official-docs",
+      "quote": "grep_search (legacy alias: search_file_content)"
+    },
+    {
+      "title": "CLI reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/cli-reference.md",
+      "type": "official-docs",
+      "quote": "--output-format / -o: text, json, or stream-json"
+    },
+    {
+      "title": "Trusted folders",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/trusted-folders.md",
+      "type": "official-docs",
+      "quote": "MCP servers: The CLI does not connect to any (in untrusted folders)"
+    },
+    {
+      "title": "Model routing",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/model-routing.md",
+      "type": "official-docs",
+      "quote": "gemini-2.5-flash-lite, then gemini-2.5-flash, then gemini-2.5-pro (internal utility calls)"
+    }
+  ],
+  "current_version": "0.74.1 (npm `latest`, checked 2026-12-25); the official changelog page still headlines v0.74.0, released 2026-12-15",
+  "api_surface": [
+    "Install: `npm install -g @google/gemini-cli`",
+    "`gemini extensions install <github-url|path>` with a `gemini-extension.json` manifest (`name`, `version`, `mcpServers`, `contextFileName`, `excludeTools`, `settings`) and `hooks/hooks.json`; variables `${extensionPath}`, `${workspacePath}`",
+    "`gemini mcp add [-s user|project] [-t stdio|sse|http] <name> <commandOrUrl> [args...]`; settings `mcpServers.<name>.{command,args,env,cwd,url,httpUrl,timeout,trust,includeTools,excludeTools}`",
+    "MCP tool names `mcp_{serverName}_{toolName}`; avoid underscores in the server name",
+    "Hooks: `BeforeTool`, `AfterTool`, `BeforeAgent`, `AfterAgent`, `SessionStart`, `SessionEnd`, `PreCompress`; base input `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `timestamp`; exit 0 parses JSON, exit 2 blocks",
+    "Hook outputs: `decision`/`reason`, `hookSpecificOutput.additionalContext`, `hookSpecificOutput.tool_input`, `hookSpecificOutput.tailToolCallRequest`, `hookSpecificOutput.clearContext`",
+    "Settings: `model.name`, `model.compressionThreshold`, `tools.truncateToolOutputThreshold`, `agents.overrides`, `experimental.enableAgents`, `hooksConfig.enabled`, `telemetry.{enabled,target,outfile}`, `general.sessionRetention`",
+    "Policies: `[[rule]]` TOML with `toolName`, `decision`, `priority`, `subagent`, `argsPattern`, in `~/.gemini/policies/`",
+    "Measurement and replay: `gemini -p <prompt> -o stream-json`, `-m <model>`, `--resume`, `--skip-trust`; `/stats`, `/compress`, `/clear`"
+  ],
+  "pitfalls": [
+    "2026-06-18: free and Google AI Pro/Ultra access moved to Antigravity CLI. A plan assuming ordinary individual users can run Gemini CLI is out of date.",
+    "OAuth sign-in, including enterprise Code Assist licences, gets no token caching, so cached-price savings assumptions do not hold there.",
+    "v0.24.0 (2026-01-14): folder trust defaults to untrusted. v0.59.0 (2026-09-08): workspace trust is fail-closed and `mcpServers` are filtered in restricted mode. Headless runs in untrusted folders fail unless `--skip-trust` or `GEMINI_CLI_TRUST_WORKSPACE=true` is set.",
+    "`--allowed-tools` was deprecated in v0.30.0 (2026-02-25) in favour of the policy engine. `--all-files` and the `--telemetry-*` flags were removed in v0.11.0 (2025-10-20).",
+    "v0.74.0 (2026-12-15): proxy and TLS variables can no longer be overridden by workspace `.env`, and the default sandbox image omits global npm/npx.",
+    "Workspace `.gemini/policies` files currently have no effect.",
+    "MCP servers do not inherit sensitive environment variables; a scout server expecting an inherited API key will fail unless the key is listed in `env`.",
+    "Hook stdout must be only the final JSON. A changed project hook command is treated as a new untrusted hook.",
+    "Session retention is on by default with `maxAge` 30d, so recorded sessions meant for free replays should be copied out before they are deleted.",
+    "The default compression threshold of 0.5 can rewrite history halfway through the context window, which changes the cached prefix and affects replays [uncertain: the effect on caching is my inference].",
+    "Hook input to BeforeModel/AfterModel is a simplified model that drops non-text parts, and its usage field gives only a total token count. Use stream-json or telemetry for cached tokens.",
+    "[uncertain] An issue report (#30005, seen only in a search result; GitHub returned 403) says BeforeTool/AfterTool do not run for tools called over ACP. Another (#27712) says AfterAgent and AfterTool did not fire in some versions. Test hooks before relying on them.",
+    "[uncertain] No page I opened says whether tool hooks fire for calls made inside subagents.",
+    "[uncertain] The official docs site geminicli.com and Google's developer blog announcement could not be opened (proxy refused). The docs cited here are the same project's files on the main branch, read through a summarising fetch tool, so short quotes marked as summaries are not verbatim."
+  ],
+  "uncertain": [
+    "summary",
+    "recommendations",
+    "pitfalls"
+  ]
+}

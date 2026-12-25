@@ -1,0 +1,152 @@
+{
+  "summary": "Similarity-threshold answer caches have no portable false-hit rate. In the third-party measurements I opened, it ran from about 1% to 34% of served answers on chat and search traffic, and much higher on near-identical wording with a different meaning. I found no verified false-hit rate for normal-form caches or for code questions, and no verified success rate for a cheap model guessing code names. For this build, a hit should come only from an exact, index-verified key with a fresh hash; plain words, guessed names and any similarity score should only propose candidate keys, never serve an answer.",
+  "key_findings": [
+    "Static threshold, third-party CacheVerifier study (README dated 2026-07-26, errata to 2026-09-27), error/hit rates as first reported: LmArena tau=0.80 11.4% error at 99.7% hit, tau=0.97 5.16% at 72.8%, tau=0.99 2.68% at 36.1%. SearchQueries: tau=0.80 34.3% at 85.6%, tau=0.97 4.66% at 28.1%, tau=0.99 1.37% at 10.9%.",
+    "The same study says its judge labels overstated errors. In a hand check, 88% (66/75) of sampled 'wrong' direct hits were reusable, and denoising moves LmArena tau=0.97 from 5.2% to 0.95%. One annotator, so treat error rates that rest on model-judged labels with caution.",
+    "Same study, customer-support traffic with a 2% wrong-hit target: every method served only about 5-9% of requests from cache. A static threshold calibrated on one half gave 3.95% and 2.69% wrong hits (share of all requests) on the later test half, which the authors attribute to drift over time.",
+    "Same study, verifiers as a second check: on 306 adversarial candidates, false accepts were 84.0% for an off-the-shelf verifier, 87.6% for a fine-tuned one and 53.6% after adversarial training. On natural SearchQueries borderline pairs, reported false passes were 21-50%.",
+    "Same study's port of vCache (per-entry learned thresholds): measured error stayed under each target of 1-7% (0.02-0.73%), but the hit rate was only 0.12-3.57%. This is a port, not the authors' code.",
+    "A semantic-cache repo's sweep at cosine 0.95 with two local embedding models (all-minilm / nomic-embed-text): false hits 1.9% / 2.3% on 40,430 Quora pairs, but 76.6% / 86.2% on 8,000 PAWS word-swap pairs; at 0.98, PAWS was still 45.1% / 55.7%. Number and negation guards barely changed these (PAWS 76.3% / 85.6%). The denominator was not stated in what was returned to me [uncertain]; do not compare these figures with per-served-hit rates.",
+    "A second repo (false hits / hits): PAWS 43.8% at 0.95 and 28.2% at 0.98. Quora 8.5% at 0.90 and 0.0% at 0.95, but that zero rests on only 25 hits (95% upper bound about 12%).",
+    "Vendor settings differ and are not measured guarantees. RedisVL defaults to cosine distance 0.1. Azure's example policy uses score-threshold 0.15 (ms.date 2026-08-24), and Azure warns that similarity caching 'can surface responses that are incorrect, outdated, or unsafe' (ms.date 2026-08-18). GPTCache 0.1.44 (2024-08-01, MIT) acknowledges false positives and gives no rate.",
+    "Checks seen in open projects: a second-stage verifier, a negative cache that remembers rejected near-misses, and epoch-based invalidation (semcache; its README says a single negation can pass the lexical verifier). The vCache repo claims user-set error bounds (default 2%), and its licence badge reads CC NC-ND 3.0 (non-commercial, no derivatives).",
+    "Fuzzy keys can be attacked. The CacheAttack repo reports high attack success against default semantic-cache settings but gives no figure; an 86% hijack hit rate for the paper was seen only in a search snippet [uncertain].",
+    "Name matching without a model: aider splits the chat text on non-word characters and boosts identifiers that exactly match ones in the code (x10). It boosts snake, kebab or camel names of 8+ characters (x10), damps '_' names and names defined in more than 5 files (x0.1), and matches file stems of 5+ characters. Serena's find_symbol matches a simple name, a name-path suffix or an absolute name path, with optional substring matching and a max_matches cap.",
+    "Words-to-names precedents. qmd has a fine-tuned 1.7B model write typed keyword (BM25) and vector sub-queries, weights the original query 2x, and defines skip-expansion constants (top score 0.85, gap 0.15); I saw the constants, not the code applying them. Claude's tool search offers a regex form (200 characters) and a BM25 form (500 characters), returns 5 matches by default, and returns an empty list, not an error, on no match.",
+    "Vendor evaluation of semantic code search (retrieval, not an answer cache): F1 0.40 with and without it, tokens 73,373 to 44,449 (-39.4%), tool calls 8.3 to 5.3, on 30 SWE-bench_Verified items with GPT-4o-mini. No date given, and it says nothing about prompt-cache dollar cost.",
+    "Not opened (page fetches to arXiv and the proceedings sites tried were refused), known from search snippets only [uncertain]: vCache 2502.03771 (up to 12.5x more hits, 26x less error than baselines); Agentic Plan Caching 2506.14852 (exact keyword keys give fewer false positives and negatives than query similarity); OLAP intent signatures 2602.19811 (zero false hits on 1,395 queries, low confidence bypasses the cache); 2602.18922 (agent cache keys as canonicalisation); ReCo, ACL 2024 (model-written code to augment code search); 2611.20455 (model-added identifiers let grep-style search match a dense encoder).",
+    "Coverage: no candidate papers were supplied, no paper was read in full or as an abstract page, and Stack Exchange was not searched. The CacheVerifier paper file is a repo document read in part (first 100,000 of 147,532 characters). All page figures were relayed by the fetch tool's summariser."
+  ],
+  "recommendations": [
+    "Make the hit key exact: symbol id (or path plus range) plus an operation from a closed list, proved by the content hash. A question in normal form is safe only if every slot is a closed value or a name the Harnessify index confirms; free text in a key is a fuzzy match in disguise.",
+    "Do not use a task or a free-worded question as a key that serves an answer. At most store it as an alias that points to candidate symbol keys, which are then checked for freshness.",
+    "Match plain words in this order: (1) code splits the question into tokens and matches them against index names, name parts and file stems; (2) if that finds nothing or too much, the scout returns a short list of guessed names or patterns in a fixed format; (3) code drops every guess the index does not contain; (4) code ranks what is left.",
+    "On a near match (several names, substring or lexical only), return at most about 5 candidates (name, kind, path, lines, key), label them as candidates, and let the strong model pick by key. Never return a stored summary as if it answered the question. On no match, say so explicitly, then call the scout or let the model search.",
+    "Do not serve on an embedding threshold, and do not copy a threshold from a vendor default or another dataset. If embeddings are added later, use them only to order candidates. Do not count on negation or number guards or a cheap verifier to make fuzzy serving safe.",
+    "Keep a record of rejected question-to-key pairs so the same wrong candidate is not offered again, and tie that record to the hashes involved.",
+    "In the free replay, label real question-to-key matches by hand and report wrong hits both per served hit and per lookup, plus how often the right key is in the top 5 and how often a guessed name exists in the index. None of these has a verified outside figure, so the spec should call them assumptions.",
+    "Set the pass mark with sample size in mind: zero wrong hits in n served hits only bounds the rate at about 3/n (95%), so claiming under 1% needs roughly 300 labelled hits with no error. Calibrate on earlier sessions and test on later ones.",
+    "Treat semantic-cache percentages as evidence about chat questions, not code. In the spec, state that false hits on code-repository questions are unmeasured in the sources read.",
+    "Do not reuse vCache code without a licence review; take the idea (per-entry evidence before reuse) only."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "CacheVerifier README (Synchronous Online Verification Gating in Semantic Caches)",
+      "url": "https://raw.githubusercontent.com/loopdotai/CacheVerifier/HEAD/README.md",
+      "type": "repo",
+      "quote": "A perfect (oracle) verifier lifts hit rate +20–28 points at matched error rate"
+    },
+    {
+      "title": "CacheVerifier PAPER.md (read in part)",
+      "url": "https://raw.githubusercontent.com/loopdotai/CacheVerifier/HEAD/PAPER.md",
+      "type": "repo",
+      "quote": "人工判断其中 88%（66/75，95% CI 79–94%）的缓存答案可以直接用来回答新问题"
+    },
+    {
+      "title": "CacheVerifier ENTERPRISE_COMPARISON.md",
+      "url": "https://raw.githubusercontent.com/loopdotai/CacheVerifier/HEAD/ENTERPRISE_COMPARISON.md",
+      "type": "repo",
+      "quote": "at 2% error, every method serves only about 5–9% of requests from cache"
+    },
+    {
+      "title": "sunilmehta-si/llm-semantic-cache README",
+      "url": "https://raw.githubusercontent.com/sunilmehta-si/llm-semantic-cache/HEAD/README.md",
+      "type": "repo",
+      "quote": "0.95 | PAWS | 76.6% | 86.2%"
+    },
+    {
+      "title": "CacheMind semantic caching layer README",
+      "url": "https://raw.githubusercontent.com/armaanbhardwaj23/CacheMind-Semantic-Caching-Layer-for-LLM-APIs/HEAD/README.md",
+      "type": "repo",
+      "quote": "PAWS proxy | 0.95 | 43.8% | 46.6%"
+    },
+    {
+      "title": "vCache repository README",
+      "url": "https://raw.githubusercontent.com/vcache-project/vCache/HEAD/README.md",
+      "type": "repo",
+      "quote": "vCache is the first semantic prompt cache that guarantees user-defined error rate bounds."
+    },
+    {
+      "title": "semcache README",
+      "url": "https://raw.githubusercontent.com/shironeko2707/semcache/HEAD/README.md",
+      "type": "repo",
+      "quote": "The lexical verifier alone will not catch it at a low threshold."
+    },
+    {
+      "title": "CacheAttack repository README",
+      "url": "https://raw.githubusercontent.com/Zzx1011/CacheAttack/HEAD/README.md",
+      "type": "repo",
+      "quote": "high attack success rates under default configurations"
+    },
+    {
+      "title": "RedisVL SemanticCache source",
+      "url": "https://raw.githubusercontent.com/redis/redis-vl-python/main/redisvl/extensions/cache/llm/semantic.py",
+      "type": "repo",
+      "quote": "distance_threshold: float = 0.1"
+    },
+    {
+      "title": "Azure API Management: llm-semantic-cache-lookup policy (source markdown)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/api-management/llm-semantic-cache-lookup-policy.md",
+      "type": "official-docs",
+      "quote": "it can surface responses that are incorrect, outdated, or unsafe for the current request."
+    },
+    {
+      "title": "Azure API Management: enable semantic caching (source markdown)",
+      "url": "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/api-management/azure-openai-enable-semantic-caching.md",
+      "type": "official-docs",
+      "quote": "A lower score threshold means that prompts must have higher semantic similarity to return cached responses."
+    },
+    {
+      "title": "GPTCache on PyPI (0.1.44)",
+      "url": "https://pypi.org/project/gptcache/",
+      "type": "other",
+      "quote": "In a semantic cache, you may encounter false positives during cache hits and false negatives during cache misses."
+    },
+    {
+      "title": "Claude API docs: Tool search tool",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool",
+      "type": "official-docs",
+      "quote": "A search that matches nothing returns a `tool_search_tool_search_result` with an empty `tool_references` array, not an error."
+    },
+    {
+      "title": "aider repomap.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/repomap.py",
+      "type": "repo",
+      "quote": "if ident in mentioned_idents:"
+    },
+    {
+      "title": "aider base_coder.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/coders/base_coder.py",
+      "type": "repo",
+      "quote": "words = set(re.split(r\"\\W+\", text))"
+    },
+    {
+      "title": "Serena symbol_tools.py",
+      "url": "https://raw.githubusercontent.com/oraios/serena/main/src/serena/tools/symbol_tools.py",
+      "type": "repo",
+      "quote": "a relative path like \"class/method\", which will match any symbol with that name path suffix"
+    },
+    {
+      "title": "qmd README",
+      "url": "https://raw.githubusercontent.com/tobi/qmd/HEAD/README.md",
+      "type": "repo",
+      "quote": "Typed expansions are routed exclusively: `lex` → BM25/FTS, `vec` and `hyde` → vector search."
+    },
+    {
+      "title": "qmd src/store.ts (read in part)",
+      "url": "https://raw.githubusercontent.com/tobi/qmd/HEAD/src/store.ts",
+      "type": "repo",
+      "quote": "Skip expensive LLM expansion when top result is strong AND clearly separated from runner-up"
+    },
+    {
+      "title": "claude-context evaluation README",
+      "url": "https://raw.githubusercontent.com/zilliztech/claude-context/HEAD/evaluation/README.md",
+      "type": "repo",
+      "quote": "Average Token Usage | 73,373 | 44,449 | -39.4%"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

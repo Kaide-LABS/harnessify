@@ -1,0 +1,74 @@
+{
+  "summary": "The Anthropic memory stores I opened use file paths and a short index as keys, with timestamps, pruning or access-based expiry, and I saw no proof in their docs that a note still matches the code. Search results suggest GitHub Copilot and the EA-Graph paper do check notes against cited code [uncertain]. For this build, an entry should be served only if everything it was derived from recomputes unchanged when it is read, including the results of searches such as 'all callers', because hashes of cited spans alone cannot reveal code added elsewhere. arXiv, GitHub and most non-Anthropic pages were refused here, so facts about them come from search results only and are marked [uncertain]; no paper was read, not even its abstract page.",
+  "key_findings": [
+    "Claude Code auto memory is one directory per git repository, shared across worktrees: a MEMORY.md index with one line per memory, plus one topic file per memory. The first 200 lines or 25KB of MEMORY.md load at session start; topic files are read on demand.",
+    "Claude Code auto memory freshness: files with YAML frontmatter get a 'modified' ISO 8601 timestamp, and files stay until Claude or the user edits or deletes them. Near the size limit, Claude is reminded to merge or drop stale entries. The page describes no check of a memory against code.",
+    "Claude Code auto memory skips what it can derive from the codebase, such as architecture, file paths and debugging fixes. So it does not replace a code index layer.",
+    "Claude Code subagents can have persistent memory at user, project or local scope. 'project' scope (.claude/agent-memory/<name>/) is the recommended default and is shareable through version control.",
+    "The Anthropic memory tool (memory_20250818) keys entries by file path under /memories and runs client-side. Its docs advise deleting files not accessed for a long time, stripping sensitive data before writing, capping file size and blocking path traversal. Expiry is left to the application.",
+    "Claude Code FileChanged hooks watch literal filenames from the matcher, plus absolute paths returned in watchPaths. They cannot block a change, and the section lists no additionalContext output. A SessionStart hook can return additionalContext and watchPaths. Hook context strings are capped at 10,000 characters.",
+    "Anthropic's context-engineering article describes agents keeping lightweight identifiers (file paths, stored queries, links) and loading data when needed. It says Claude Code's glob and grep retrieval avoids 'the issues of stale indexing'. This is a point against relying on a lasting index without freshness checks.",
+    "GitHub Copilot Memory (search results only; docs and blog not opened): repository memories carry citations to code, are checked against the current codebase before use, are created only from actions by users with write permission, and expire after 28 days if unused [uncertain].",
+    "GitHub's engineering blog, as summarised by search, reports that citation checking held up against deliberately planted false memories, and that pull request merge rate was 90% with memory against 83% without [uncertain]. These are vendor figures.",
+    "EA-Graph (arXiv 2608.04278, search result only) anchors each claim to a hash of the code span used to verify it, marking it STALE when the anchor changes and UNPROVABLE when the content is unavailable. Its authors describe the evidence as limited [uncertain].",
+    "Reported staleness failure (arXiv 2612.33355, search result only): in 864 runs with a stale value planted, 39 final patches shipped it (31 from AGENTS.md, 5 from a docstring, 3 from a comment). The primary AGENTS.md-versus-comment comparison was not statistically significant [uncertain].",
+    "Reported staleness failure (arXiv 2611.09802, search result only): agents acted on stale instruction-file lines, and no run edited the instruction file to fix it. The study is small [uncertain].",
+    "Reported drift failure (arXiv 2605.12978, search result only): repeatedly LLM-rewritten memory can fall below the no-memory baseline. The authors advise keeping raw episodes and gating consolidation [uncertain].",
+    "STALE benchmark (arXiv 2605.06527, search result only): new observations can invalidate an old memory without directly negating it, and systems often retrieve the update but fail to act on it [uncertain].",
+    "Planted memory (MINJA, arXiv 2503.03704, search result only): an attacker with no write access got malicious records stored through ordinary queries, with reported 98.2% injection and 76.8% attack success. These were not coding-agent settings as far as the summary shows [uncertain].",
+    "Content-keyed reuse for code (Cursor blog, January 2026, search result only): a Merkle tree of file hashes finds changed files, and embeddings are cached by chunk content, so unchanged chunks are reused [uncertain].",
+    "Known gap in input hashing (ccache mailing lists, 2012-2016, older than the research range): direct mode could return a false hit when a new header appeared earlier in the include path, because only files actually opened were recorded. Current behaviour was not checked [uncertain].",
+    "No candidate papers were supplied for this item, and no paper was opened."
+  ],
+  "recommendations": [
+    "Separate the key from the proof of freshness. The key finds the entry. The entry lists its dependencies: file path, symbol id, line range and span hash, plus the extractor or index version.",
+    "Check freshness on every read by recomputing the dependencies, and serve nothing on a mismatch. Treat hooks and file watchers only as early invalidation, since they can miss changes made while no session is running.",
+    "For set or absence claims ('all callers', 'only definition', 'not found'), store the deterministic query and a hash of its result, then rerun it on read. If it cannot be rerun exactly, tie the entry to a whole-tree hash and accept fewer hits. This is design reasoning, not a tested result.",
+    "Re-resolve symbol ids through the Harnessify index before hashing, so that a line shift does not invalidate an unchanged body. Add dependencies for anything outside the span that changes its meaning, such as imports, overrides or configuration.",
+    "Store pointers and hashes as the trusted content. A matching hash shows the bytes are unchanged, not that the scout's words about them are true. Label any stored prose as unverified, and replace entries whole instead of merging or rewriting them.",
+    "Use age or last access only to clean up storage, never as proof of freshness. A 28-day unused expiry is one reported precedent [uncertain].",
+    "Let only the plain-code writer add entries, after it has checked them. Keep the store outside the repository, so a cloned repository cannot ship planted entries. Keep branches or worktrees from being trusted without the read-time check.",
+    "Canonicalise every path, reject symlinks and traversal that leave the repository root, and filter secrets before anything is stored.",
+    "State costs per operation: average O(1) key lookup and drop, and a freshness check proportional to the bytes hashed plus the cost of rerunning stored queries. Cached per-file hashes reduce this, but file-timestamp shortcuts can miss fast edits, as in git's 'racy git' case (from background knowledge, not checked here) [uncertain].",
+    "Add a free replay test before paid tests: rename a symbol, add a caller, add a shadowing definition, delete a file and switch branch. Require zero false-fresh results for deterministic claims, and measure false-stale results separately because they cut the hit rate and the saving.",
+    "In the spec, mark every paper named here as 'not opened' unless someone reads it later, and do not quote its figures as confirmed."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "How Claude remembers your project (Claude Code memory docs)",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "the first 200 lines or 25KB of `MEMORY.md`, whichever comes first, load at session start"
+    },
+    {
+      "title": "Claude Code subagents documentation",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "`project` is the recommended default scope. It makes subagent knowledge shareable via version control."
+    },
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "FileChanged hooks have no decision control. They can't block the file change from occurring."
+    },
+    {
+      "title": "Memory tool (Claude Platform docs)",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool",
+      "type": "official-docs",
+      "quote": "Periodically delete memory files that haven’t been accessed in a long time."
+    },
+    {
+      "title": "Effective context engineering for AI agents (Anthropic)",
+      "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents",
+      "type": "article",
+      "quote": "maintain lightweight identifiers (file paths, stored queries, web links, etc.)"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

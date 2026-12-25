@@ -1,0 +1,136 @@
+{
+  "summary": "Amazon Bedrock is a managed service with no single version number. This build would use Claude through InvokeModel on `bedrock-runtime`, which serves Opus 5.6, Sonnet 5.6 and Haiku 5.5 through inference-profile IDs, with explicit prompt-cache breakpoints only. AWS's own documentation could not be opened (the proxy refused the connection), so the official pages cited here are Anthropic's Claude Platform and Claude Code docs about Bedrock, and AWS-only limits and Bedrock list prices remain unverified. The main traps for cost work are that Claude Code's `haiku` alias on Bedrock means Haiku 4.5, regional profiles cost 10% more than `global.`, and the cache lasts 5 minutes by default.",
+  "key_findings": [
+    "Two endpoints exist. `bedrock-runtime` uses InvokeModel and Converse with AWS event-stream encoding. `bedrock-mantle` serves the Messages API at https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages with SSE.",
+    "The Mantle model table lists Opus 5.5, Sonnet 5.5 and Haiku 5.5, but not Opus 5.6 or Sonnet 5.6. The page says to check `bedrock-runtime` for unlisted models.",
+    "`bedrock-runtime` base IDs are anthropic.claude-opus-5-6, anthropic.claude-sonnet-5-6 and anthropic.claude-haiku-5-5. Opus 5.6 and Sonnet 5.6 take only the `global.` and `us.` prefixes. Haiku 5.5 takes `global.`, `us.`, `eu.`, `jp.` and `au.`.",
+    "In most AWS regions, a base model ID without a prefix fails with HTTP 400.",
+    "Regional (CRIS) endpoints carry a 10% premium over `global.` on Claude 4.5 and later models outside GovCloud.",
+    "Anthropic's first-party list prices match the brief (input / output / cached read / 1h write, $ per MTok): Opus 5.6 4/20/0.20/8, Sonnet 5.6 2/10/0.10/4, Haiku 5.5 0.10/0.50/0.01/0.20. Haiku 5.5 is five times higher above 100,000 prompt tokens. The 5-minute write prices are 5, 2.50 and 0.125.",
+    "The Haiku 5.5 threshold counts all input tokens, including cache reads and writes, and is applied per request.",
+    "Anthropic says Bedrock has independent regional pricing and points to AWS's price page. That page was not opened, so whether Bedrock `global.` prices equal the figures above is [uncertain].",
+    "Prompt caching is supported on both endpoints. Automatic (top-level `cache_control`) caching is not supported on `bedrock-runtime` and returns 400, so explicit breakpoints are required.",
+    "Up to 4 cache breakpoints per prompt. The system checks at most 20 positions back from each breakpoint. TTL is 5 minutes by default, or 1 hour with `\"ttl\":\"1h\"`.",
+    "Anthropic's general minimum cacheable prefix is 512 tokens for Opus 5.6, Sonnet 5.6 and Haiku 5.5, and 4,096 for Haiku 4.5. It defers to AWS docs for Bedrock minimums, so the Bedrock values are [uncertain].",
+    "On Bedrock, prompt caches are isolated by organization only, not by workspace. Caches are per model, so changing model re-reads the whole history uncached.",
+    "Claude Code is enabled with CLAUDE_CODE_USE_BEDROCK=1 plus AWS credentials and region, or through `/setup-bedrock`. Mantle uses CLAUDE_CODE_USE_MANTLE=1.",
+    "On Bedrock, Claude Code's aliases are opus = Opus 5.6, sonnet = Sonnet 5.6, haiku = Haiku 4.5. On the Invoke API the default small/fast (background) model is Sonnet 5.6.",
+    "Claude Code defaults to the 5-minute TTL on cloud providers, for both the main conversation and subagents. Its subagents keep a cache separate from the parent, and the parent's cache is unaffected.",
+    "`bedrock-runtime` does not support server-side tools (code execution, web search, web fetch, advisor), URL or Files API inputs, the MCP connector or programmatic tool calling. Request payloads are limited to 20 MB.",
+    "Compaction on demand (beta `compact-2026-09-04`) is available on supported models through InvokeModel, not Converse.",
+    "Claude 4.7 and later use a newer tokenizer that produces about 30% more tokens for the same text than earlier models.",
+    "The 1-hour TTL was announced for Bedrock on 26 January 2026 for Sonnet 4.5, Haiku 4.5 and Opus 4.5 [uncertain: seen only in a search result].",
+    "Opus 5.6 and Sonnet 5.6 launched on Bedrock on 21 December 2026 [uncertain: seen only in a search result]."
+  ],
+  "recommendations": [
+    "Treat Bedrock as one provider adapter. Use InvokeModel / InvokeModelWithResponseStream on `bedrock-runtime`, since that is where Opus 5.6 is listed, and it offers explicit `cache_control`, compaction on demand and mid-conversation system messages.",
+    "Pin full IDs and do not rely on aliases: ANTHROPIC_DEFAULT_OPUS_MODEL=global.anthropic.claude-opus-5-6 and ANTHROPIC_DEFAULT_HAIKU_MODEL=global.anthropic.claude-haiku-5-5. Without the second, a `haiku` scout runs Haiku 4.5 at $1/$5 instead of $0.10/$0.50.",
+    "Use `global.` profiles where data residency allows (ANTHROPIC_BEDROCK_REGION_PREFIX=global). Otherwise multiply every Bedrock cost in the script by 1.1 and name that assumption.",
+    "Keep Bedrock prices as separate inputs in the cost script, marked unverified until someone checks https://aws.amazon.com/bedrock/pricing/ and records the date.",
+    "Keep each scout request at or below 100,000 prompt tokens, enforced by plain code.",
+    "For caching, set breakpoints explicitly. Price both TTLs per conversation and request 1 hour only when the expected gaps justify the double-price write. In Claude Code use `promptCacheTtl`, `subagentPromptCacheTtl` or ENABLE_PROMPT_CACHING_1H=1.",
+    "In paid tests on Bedrock, record the served model and `usage.cache_read_input_tokens`, `cache_creation_input_tokens` and `input_tokens`. Set CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1 and remove any fallback chain so a run cannot silently change model.",
+    "Do not depend on server-side tools, automatic caching or the Files API. The scout and index layer should run client-side, which also works with other providers.",
+    "State in the privacy section that Opus 5.6 on Bedrock retains prompts and responses unless the account is confirmed for zero data retention. Give Opus 5.5 as the fallback.",
+    "Before build, someone with access should read AWS's prompt-caching guide and the model cards to confirm minimums, TTL support and any TTL ordering rule."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Claude on Amazon Bedrock (bedrock-runtime) - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock-legacy",
+      "type": "official-docs",
+      "quote": "In most AWS regions, a request that passes the base model ID with no prefix fails with an HTTP 400 error"
+    },
+    {
+      "title": "Claude in Amazon Bedrock (bedrock-mantle) - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock",
+      "type": "official-docs",
+      "quote": "If the table doesn’t list your model, check the models on the `bedrock-runtime` endpoint"
+    },
+    {
+      "title": "Prompt caching - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Automatic caching is available on every platform except Amazon Bedrock (`bedrock-runtime`)."
+    },
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Regional and multi-region endpoints include a 10 percent premium over global endpoints."
+    },
+    {
+      "title": "API versions - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "On Amazon Bedrock, it’s available for Claude 4.7 and later models."
+    },
+    {
+      "title": "Claude Code on Amazon Bedrock",
+      "url": "https://code.claude.com/docs/en/amazon-bedrock.md",
+      "type": "official-docs",
+      "quote": "On the Invoke API, Claude Code uses the default Sonnet model for background tasks because Haiku may not be enabled in every account or region."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching.md",
+      "type": "official-docs",
+      "quote": "Amazon Bedrock: prompt caching support, minimum cacheable prefix length, and one-hour TTL availability all vary by model."
+    },
+    {
+      "title": "Claude Code model configuration",
+      "url": "https://code.claude.com/docs/en/model-config.md",
+      "type": "official-docs",
+      "quote": "Amazon Bedrock, including Mantle | Opus 5.6 | Sonnet 5.6 | Haiku 4.5"
+    },
+    {
+      "title": "anthropic on PyPI (JSON)",
+      "url": "https://pypi.org/pypi/anthropic/json",
+      "type": "other",
+      "quote": "Latest version 2.25.0; the bedrock extra requires boto3 >=1.28.57,<2 (fetch tool's reading of the metadata)"
+    },
+    {
+      "title": "boto3 on PyPI (JSON)",
+      "url": "https://pypi.org/pypi/boto3/json",
+      "type": "other",
+      "quote": "Latest version 1.45.8 (fetch tool's reading of the metadata)"
+    }
+  ],
+  "current_version": "Managed service with no product version. InvokeModel bodies use `anthropic_version: \"bedrock-2023-05-31\"` in the current examples, including with Opus 5.6. The newest Claude API version is 2026-10-21, available on Bedrock for Claude 4.7 and later. Python packages at time of check: anthropic 2.25.0 and boto3 1.45.8.",
+  "api_surface": [
+    "InvokeModel: POST https://bedrock-runtime.{region}.amazonaws.com/model/{inferenceProfileId}/invoke, SigV4 service `bedrock` or AWS_BEARER_TOKEN_BEDROCK",
+    "InvokeModelWithResponseStream (binary `application/vnd.amazon.eventstream`), used by Claude Code",
+    "Request body: anthropic_version, anthropic_beta (betas go in the body, not a header), max_tokens, system, tools, messages",
+    "Cache breakpoint: \"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"}, with ttl omitted for 5 minutes",
+    "Converse API equivalent, a `cachePoint` block with optional ttl [uncertain: not read in official docs]",
+    "Usage fields: input_tokens, cache_read_input_tokens, cache_creation_input_tokens, cache_creation.ephemeral_5m_input_tokens / ephemeral_1h_input_tokens",
+    "Python: boto3.client(\"bedrock-runtime\").invoke_model(modelId=..., body=...) or anthropic.AnthropicBedrock(aws_region=...) from `anthropic[bedrock]`",
+    "Mantle alternative: anthropic.AnthropicBedrockMantle, POST /anthropic/v1/messages, IAM bedrock-mantle:CreateInference",
+    "IAM for Claude Code: bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream, bedrock:ListInferenceProfiles, bedrock:GetInferenceProfile, plus aws-marketplace:ViewSubscriptions and Subscribe",
+    "Claude Code env: CLAUDE_CODE_USE_BEDROCK=1, AWS_REGION, ANTHROPIC_MODEL, ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL, ANTHROPIC_BEDROCK_REGION_PREFIX, ENABLE_PROMPT_CACHING_1H, DISABLE_PROMPT_CACHING, CLAUDE_CODE_USE_MANTLE, ANTHROPIC_BEDROCK_BASE_URL",
+    "Claude Code settings: promptCacheTtl, subagentPromptCacheTtl, modelOverrides, availableModels"
+  ],
+  "pitfalls": [
+    "API version 2026-10-21 removes temperature, top_p and top_k; sending any of them returns 400 on every model.",
+    "The latest SDK sends 2026-10-21 by default, and Bedrock models numbered 4.6 or lower can reject it with 400. Anthropic's `bedrock-runtime` install command pins `anthropic[bedrock]<2` for those models.",
+    "Claude Code's `haiku` alias on Bedrock is Haiku 4.5, not Haiku 5.5. Passing Haiku 5.5 on the Invoke API by its Anthropic model ID needs v2.1.293 or later.",
+    "Claude Code prefers `us.`, `eu.` or `apac.` prefixes by region, which are regional profiles with the 10% premium.",
+    "The EU and Asia Pacific prefixes are not available for Opus 5.6 or Sonnet 5.6. Claude Code may keep an older model or send requests to `global.`, which affects data residency.",
+    "Opus 5.6 is a covered model: without confirmed zero data retention it needs a retention mode such as `aws_review`, otherwise Bedrock rejects requests.",
+    "Claude Code can switch models automatically when one is unavailable, which changes price and discards the cache.",
+    "Keeping the cache across an effort change on Bedrock needs Claude Code v2.1.347 or later with experimental betas enabled.",
+    "Short prefixes below the model minimum are silently not cached.",
+    "A gateway that strips `cache_control` while returning success makes the whole history bill as uncached on every turn.",
+    "Automatic caching returns 400 on `bedrock-runtime`, so code written for the first-party API needs explicit breakpoints.",
+    "Mantle does not accept inference-profile IDs such as `us.anthropic...`, and it has its own IAM actions and model lineup.",
+    "WebSearch is not available in Claude Code on Bedrock.",
+    "A longer-TTL breakpoint must come before a shorter one in the same request [uncertain: seen only in search results].",
+    "Token counting on Bedrock (CountTokens) covers only select models; support for the 5.6 and Haiku 5.5 models was not checked [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface",
+    "pitfalls"
+  ]
+}

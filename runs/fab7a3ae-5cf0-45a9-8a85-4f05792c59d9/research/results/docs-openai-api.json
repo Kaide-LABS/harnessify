@@ -1,0 +1,169 @@
+{
+  "summary": "For this build, use the OpenAI REST API under /v1, with the Responses API as the main surface and Chat Completions as the fallback; the current official Python SDK is openai 3.76.1 (Python 3.10 or higher, `pip install openai`). The parts that matter for cost are the prompt-cache options and breakpoints (GPT-5.6 and later), the cached-read and cache-write usage counts, strict JSON Schema output for the scout, and server compaction, whose output is encrypted. OpenAI's documentation site was refused by the proxy, so API facts come from OpenAI's own SDK repository, and prices, the minimum cacheable size and the Assistants removal date are marked [uncertain].",
+  "key_findings": [
+    "SDK: openai 3.76.1 (changelog date 2026-12-23; PyPI reports the same version), Python >=3.10, install with `pip install openai`. The key is read from OPENAI_API_KEY by default.",
+    "SDK defaults: 2 retries on connection errors and on 408, 409, 429 and 5xx (when the body can safely be resent), and a 10-minute timeout. Timed-out requests are also retried, so a benchmark should log request IDs and set max_retries deliberately.",
+    "`prompt_cache_options` (documented for gpt-5.6 and later) on Responses create has `mode` 'implicit' (default) or 'explicit', `ttl` '30m' (default) or '12h', `prewarm` (writes the cache without generating output) and `comparison_response_id` (cache diagnostics, when the feature is enabled). `ttl` is a minimum lifetime; the backend may keep entries longer.",
+    "A 1-hour lifetime does not appear in the SDK types. Chat Completions and responses/compact document '30m' as the only supported value; '12h' appears on Responses create (changelog 3.45.0, 2026-11-03).",
+    "Explicit breakpoints are set on a content block as `prompt_cache_breakpoint: {mode: 'explicit', ttl?}`, and the boundary is not rounded to a token block. Implicit mode writes one implicit breakpoint plus up to the latest 3 explicit ones; explicit mode writes up to 4. Explicit mode with no breakpoints does no caching.",
+    "`prompt_cache_key` is a request string used to improve cache hit rates and replaces `user`. It is a routing and cache hint, not a lookup key, so it cannot serve as the build's index layer.",
+    "Responses usage fields: `usage.input_tokens`, `usage.input_tokens_details.cached_tokens`, `.cache_write_tokens`, `.cache_write_tokens_details.ttl_30m_tokens` and `.ttl_12h_tokens`, `usage.output_tokens`, and `usage.output_tokens_details.reasoning_tokens`. Chat Completions uses `usage.prompt_tokens_details.cached_tokens` and `.cache_write_tokens`.",
+    "Whether cached_tokens and cache_write_tokens are separate, non-overlapping parts of input_tokens was not confirmed from an opened page [uncertain].",
+    "State: `store` defaults to true and stored responses are kept for at least 30 days, subject to data-retention exceptions. `previous_response_id` cannot be combined with `conversation`, and earlier `instructions` are not carried over with it.",
+    "Compaction: `context_management: [{type: 'compaction', compact_threshold: N}]` on create, or POST /v1/responses/compact. The compaction item carries `id` and `encrypted_content`, so the summary cannot be read or checked by plain code.",
+    "POST /v1/responses/input_tokens counts a request's input tokens, including tools and instructions, and returns `input_tokens`.",
+    "Tool control: function tools take `strict` and `defer_loading` (loaded through tool search). `tool_choice: {type: 'allowed_tools', mode: 'auto'|'required', tools: [...]}` restricts which tools may be called.",
+    "Structured output: `text.format = {type: 'json_schema', name, schema, strict: true}`. The name is limited to 64 characters of letters, digits, underscore and dash, and strict mode supports only a subset of JSON Schema.",
+    "Model IDs in the SDK include gpt-6.3-astra, gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna and gpt-5.6-sol/terra/luna.",
+    "Standard short-context price per million tokens (input / cached read / output / 30-minute write): GPT-6.2 Sol 2 / 0.10 / 10 / 2.50; GPT-6 Luna 0.10 / 0.01 / 0.50 / 0.125. A 12-hour write costs 2.5 times input. This comes from a web-search summary of the official pricing page, which was not opened [uncertain].",
+    "Above 272K input tokens the whole request is billed at 2 times the input and cache rates and 1.5 times the output rate; search summary only [uncertain].",
+    "GPT-6.3 Astra, the newest flagship ID, is about 8 input, 0.40 cached read and 40 output per million tokens; search summaries only [uncertain].",
+    "The minimum cacheable prompt is 1,024 tokens on GPT-5.6 and later; search summary only [uncertain]."
+  ],
+  "recommendations": [
+    "Write one OpenAI adapter on POST /v1/responses. Keep Chat Completions as the fallback for OpenAI-compatible providers, and treat cache options, compaction, tool search and allowed_tools as optional capabilities that may be absent.",
+    "Put the stable material (system text, tool definitions, key catalogue) first and set an explicit breakpoint at its end. Put fetched entries and task text after it. Use mode 'implicit' for the growing conversation, and 'explicit' for one-off scout calls whose prefix will not be reused.",
+    "Default to ttl '30m' in the cost script. A 12-hour write costs the same as two 30-minute writes (2.5 times input), so choose it only when it avoids two or more rewrites of the same prefix. Use the prices only after checking them on the official page [uncertain].",
+    "Do not carry Anthropic's 1-hour storage assumption into an OpenAI profile. Give each provider its own lifetime, write multiplier, read price, minimum size and long-context threshold.",
+    "Compute cost from the usage fields of every call, including the cache-write counts. Before trusting the formula, make one small paid call pair to see whether cached and write tokens are included in input_tokens [uncertain].",
+    "For the scout, request strict json_schema output, and still check every path, line range and hash in plain code. Schema conformance says nothing about whether a pointer is correct. Handle refusals and truncated output as scout failures.",
+    "Build the restart note as plain text owned by the build. Do not rely on OpenAI compaction for it: the content is encrypted, so it cannot be checked, searched or moved to another provider.",
+    "Set `store: false` by default for code privacy. If reasoning must carry across turns statelessly, request `include: ['reasoning.encrypted_content']` and replay the items.",
+    "Do not assume `previous_response_id` or `conversation` reduces billed input; earlier turns are expected to be billed again [uncertain]. The saving has to come from sending less.",
+    "Keep the tool list identical across turns to protect the cached prefix, and narrow it with `allowed_tools` instead of removing definitions. The effect on the cache is a design expectation to confirm with cached_tokens.",
+    "Use `prompt_cache_key` only for a stable group such as one repository plus prefix version. Do not put user names, emails or secrets in it or in `safety_identifier`.",
+    "Keep model IDs and prices in configuration and fail clearly on a retired ID. Do not use the Assistants API, saved `prompt` objects, `prompt_cache_retention`, `user`, `max_tokens` or `functions`.",
+    "Count tokens with /v1/responses/input_tokens when measuring what the key catalogue adds to the strong model's prompt, rather than estimating with another provider's tokenizer."
+  ],
+  "as_of": "2026-12-25 (openai-python 3.76.1, changelog dated 2026-12-23)",
+  "sources": [
+    {
+      "title": "openai-python README (official OpenAI SDK documentation)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/README.md",
+      "type": "official-docs",
+      "quote": "pip install openai"
+    },
+    {
+      "title": "openai-python: response_create_params.py (API reference docstrings generated from OpenAI's spec)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_create_params.py",
+      "type": "official-docs",
+      "quote": "OpenAI scheduled the shutdown of saved prompts for November 30, 2026."
+    },
+    {
+      "title": "openai-python: response_input_text_param.py (cache breakpoint reference)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_input_text_param.py",
+      "type": "official-docs",
+      "quote": "When `ttl` is omitted, the breakpoint inherits the request's `prompt_cache_options.ttl`"
+    },
+    {
+      "title": "openai-python: response_usage.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_usage.py",
+      "type": "official-docs",
+      "quote": "The number of input tokens written with 12-hour retention."
+    },
+    {
+      "title": "openai-python: completion_usage.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/completion_usage.py",
+      "type": "official-docs",
+      "quote": "The unadjusted number of prompt tokens written to cache."
+    },
+    {
+      "title": "openai-python: chat completion_create_params.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/chat/completion_create_params.py",
+      "type": "official-docs",
+      "quote": "Defaults to `30m`, which is currently the only supported value."
+    },
+    {
+      "title": "openai-python: response_compact_params.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_compact_params.py",
+      "type": "official-docs",
+      "quote": "Announced shutdown date:"
+    },
+    {
+      "title": "openai-python: response_compaction_item.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_compaction_item.py",
+      "type": "official-docs",
+      "quote": "The encrypted content that was produced by compaction."
+    },
+    {
+      "title": "openai-python: resources/responses/input_tokens.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/resources/responses/input_tokens.py",
+      "type": "official-docs",
+      "quote": "/responses/input_tokens"
+    },
+    {
+      "title": "openai-python: function_tool_param.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/function_tool_param.py",
+      "type": "official-docs",
+      "quote": "Whether this function is deferred and loaded via tool search."
+    },
+    {
+      "title": "openai-python: tool_choice_allowed_param.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/tool_choice_allowed_param.py",
+      "type": "official-docs",
+      "quote": "Constrains the tools available to the model to a pre-defined set."
+    },
+    {
+      "title": "openai-python: response_format_text_json_schema_config_param.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_format_text_json_schema_config_param.py",
+      "type": "official-docs",
+      "quote": "Must be a-z, A-Z, 0-9, or contain underscores and dashes, with a maximum length of 64."
+    },
+    {
+      "title": "openai-python: shared/chat_model.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/shared/chat_model.py",
+      "type": "repo",
+      "quote": "gpt-6-luna"
+    },
+    {
+      "title": "openai-python CHANGELOG",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "HTTPX2 is now the default HTTP client, and `httpx` is no longer installed automatically."
+    },
+    {
+      "title": "openai on PyPI (JSON metadata)",
+      "url": "https://pypi.org/pypi/openai/json",
+      "type": "other",
+      "quote": "3.76.1"
+    }
+  ],
+  "current_version": "REST API /v1; official Python SDK openai 3.76.1 (2026-12-23)",
+  "api_surface": [
+    "pip install openai (Python >=3.10); environment variable OPENAI_API_KEY",
+    "client.responses.create(model, input, instructions, tools, tool_choice, text, reasoning, max_output_tokens, store, include, previous_response_id, context_management, prompt_cache_key, prompt_cache_options) -> POST /v1/responses",
+    "prompt_cache_options: {mode: 'implicit'|'explicit', ttl: '30m'|'12h', prewarm: bool, comparison_response_id: str}",
+    "content block field prompt_cache_breakpoint: {mode: 'explicit', ttl?: '30m'|'12h'}",
+    "usage.input_tokens_details.{cached_tokens, cache_write_tokens, cache_write_tokens_details.{ttl_30m_tokens, ttl_12h_tokens}}; usage.output_tokens_details.reasoning_tokens",
+    "client.responses.input_tokens.count(...) -> POST /v1/responses/input_tokens",
+    "client.responses.compact(model, input, ...) -> POST /v1/responses/compact (optional; output is encrypted)",
+    "context_management: [{type: 'compaction', compact_threshold: int}]",
+    "text.format: {type: 'json_schema', name, schema, strict: true}",
+    "function tools: {type: 'function', name, parameters, strict, description, defer_loading}; tool_choice {type: 'allowed_tools', mode, tools}",
+    "client.chat.completions.create(...) -> POST /v1/chat/completions, usage.prompt_tokens_details.{cached_tokens, cache_write_tokens} (fallback path)"
+  ],
+  "pitfalls": [
+    "3.0.0 (2026-08-12) breaking: HTTPX2 is the default HTTP client and httpx is no longer installed automatically. Custom httpx clients or transports must migrate or use the temporary legacy escape hatch.",
+    "2.0.0 (2025-09-30) breaking: function and custom tool call `output` may be a string or an array of text, image or file parts.",
+    "3.64.0 (2026-12-05) and 3.37.0 (2026-10-22) also list breaking changes (custom external-storage providers; Decisions types). This build is not expected to use either.",
+    "The Responses API arrived in SDK 1.66.0 (2025-03-11). The Assistants API was marked deprecated in SDK 2.16.0 (2026-01-27), and its removal on 2026-08-26 is reported by search results only [uncertain].",
+    "Saved prompt objects (`prompt` parameter) were deprecated, with shutdown scheduled for 2026-11-30. Evals were deprecated in the same SDK release.",
+    "`prompt_cache_retention` is deprecated in favour of `prompt_cache_options.ttl`. Retention is a maximum and ttl a minimum, so they are not equivalent. For gpt-5.5 and gpt-5.5-pro only '24h' retention is supported.",
+    "Model shutdowns listed in the SDK: 2026-10-23 (including o4-mini, o3-mini, o1, gpt-4-turbo, gpt-4.1-nano, gpt-3.5-turbo); 2026-12-11 (gpt-5, gpt-5-mini, gpt-5-nano, gpt-5-pro, o3, o3-pro); 2027-01-14 (gpt-4.1, gpt-4.1-mini, gpt-4o, gpt-4o-mini); 2027-04-01 (gpt-5.1, gpt-5.4-nano). Recorded sessions that use these IDs cannot all be re-run live.",
+    "An SDK type accepting a model ID does not mean the model is still served; the types accept any string and keep retired IDs.",
+    "Explicit cache mode with no breakpoint silently gives no caching.",
+    "A compaction or a `truncation: 'auto'` drop changes the earlier part of the input, so expect new cache writes afterwards. This is an inference from prefix caching; measure it with the usage fields.",
+    "`truncation` defaults to 'disabled', so input that is too large returns a 400 error. 'auto' drops items from the start of the conversation.",
+    "`store` defaults to true, so code sent in prompts is retained unless the request turns storage off or the organisation's data controls prevent it.",
+    "Cache writes on GPT-5.6 and later are billed above the input rate (1.25 times for 30 minutes), so a scout or restart prefix that is never reused costs more with caching than without [uncertain].",
+    "OpenAI's Prompt Caching 201 cookbook is reported to cover only models before GPT-5.6, so its routing and hit-rate advice should not be applied to newer models; seen only in a search summary [uncertain].",
+    "`strict` output supports only a subset of JSON Schema.",
+    "Not verified: the official documentation site and pricing page (proxy refused the connection), and the Node SDK (not checked) [uncertain]."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "pitfalls"
+  ]
+}

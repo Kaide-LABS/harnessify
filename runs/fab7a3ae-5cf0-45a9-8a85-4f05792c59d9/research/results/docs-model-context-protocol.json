@@ -1,0 +1,182 @@
+{
+  "summary": "The current Model Context Protocol (MCP) revision is 2026-07-28, which is stateless: it removed sessions and the initialize handshake, and it deprecated Sampling, Roots and Logging. For this build, ship the index layer as a local stdio MCP server with a few static tools and a persistent on-disk store, call the scout model through the provider's own API, and connect Claude Code first with `claude mcp add` or `.mcp.json`. Claude Code v2.1.323+ speaks 2026-07-28 and falls back to the older handshake for servers that do not. MCP only offers tools, so my inference is that making the strong model use the scout instead of reading for itself needs something outside MCP, such as hooks or permission rules.",
+  "key_findings": [
+    "Current revision: 2026-07-28. The official blog list, checked 2026-12-25, shows no later specification release. The next one, 2027-03-30, is targeted for March 30, 2027, on a new schedule of late March and late September.",
+    "2026-07-28 removes protocol sessions, the `Mcp-Session-Id` header and the `initialize`/`notifications/initialized` handshake. Each request carries its protocol version and client capabilities in `_meta`, and servers must implement `server/discover`. State that spans calls is passed as explicit handles in tool arguments, which fits a key-addressed layer.",
+    "Also in 2026-07-28: results need `resultType` (`complete` or `input_required`), server-initiated requests are replaced by multi round-trip requests, `ping` and `logging/setLevel` are removed, and Tasks moved to an extension.",
+    "Sampling, Roots and Logging are deprecated, with earliest removal in the first revision released on or after 2027-07-28. The spec suggests direct LLM provider APIs instead of Sampling, so the scout should not depend on the client's model.",
+    "stdio transport: newline-delimited JSON-RPC with no embedded newlines. stdout may carry only valid MCP messages, and stderr may be used for logs.",
+    "Tools: names should be 1-128 characters from letters, digits, `_`, `-` and `.`. `inputSchema` is required (JSON Schema 2020-12 by default) and `outputSchema` is optional. Failures the model should see use `isError: true`, and structured results should also be serialized into a text block.",
+    "`tools/list` should return a deterministic order, which the spec says improves LLM prompt cache hit rates. `ttlMs` and `cacheScope` apply to discovery, list and resource-read results. `tools/call` is not among the listed cacheable operations, so freshness of an entry is the server's own job.",
+    "Claude Code tool search is on by default: only tool names and server instructions load at session start, and definitions load on demand. Server instructions and upfront tool descriptions are cut at 4,096 characters, and deferred tool descriptions at 16,384. `alwaysLoad` (per server) or `_meta[\"anthropic/alwaysLoad\"]` (per tool) loads definitions upfront.",
+    "Claude Code output limits: warning above 10,000 tokens and a default maximum of 25,000 tokens (`MAX_MCP_OUTPUT_TOKENS`). Successful text results over 50,000 characters are saved to a file unless the tool declares `_meta[\"anthropic/maxResultSizeChars\"]` (ceiling 500,000). Error text over about 11,000 characters keeps only the first and last 5,000.",
+    "Claude Code prompt caching: with tools deferred, the tool list from the first request is kept for the whole conversation, so a server connecting or disconnecting does not disturb the cache. With tools loaded upfront, adding or deliberately removing definitions invalidates it.",
+    "Claude Code caching facts that affect restarts and model changes: each model has its own cache; the default TTL is 5 minutes with an API key and 1 hour for the main conversation on a subscription within plan usage; subagents default to 5 minutes. `promptCacheTtl` set to `1h` changes the main conversation.",
+    "Claude Code sets `CLAUDE_PROJECT_DIR` in the environment of a stdio server it spawns. In a non-plugin `.mcp.json`, `${CLAUDE_PROJECT_DIR}` needs a default such as `${CLAUDE_PROJECT_DIR:-.}`.",
+    "Claude Code call limits: `MCP_TOOL_TIMEOUT` is about 28 hours if unset, a stdio call with no response or progress fails after 30 minutes, and a long call in the main conversation moves to the background after 2 minutes (`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`).",
+    "SDKs as of 2026-12-25: TypeScript v2 `@modelcontextprotocol/server` 2.6.0 (npm says Apache-2.0, Node >=20), TypeScript v1 `@modelcontextprotocol/sdk` 1.32.3 (MIT, Node >=18), Python `mcp` 2.4.1 (MIT, Python >=3.11). The TypeScript `serveStdio` `legacy` option defaults to `'serve'`, so 2025-era clients are still served."
+  ],
+  "recommendations": [
+    "Build one local stdio server with a small static tool set, for example `lookup(key)`, `find(question)` and `scout(request)`. These names are proposals, not part of MCP.",
+    "Keep keys out of tool descriptions and server instructions. Use short, unchanging instructions that say what a key looks like and when to search. Put critical text first and stay well under 4,096 characters.",
+    "To state what enters the prompt: with tool search on, it is the tool names plus server instructions, then the definitions loaded on demand. Anthropic's page gives no token figure, so measure it with `/context`. About 1,000 tokens for a full 4,096-character instruction block is only a rule-of-thumb estimate [uncertain].",
+    "Treat every `tools/call` result as permanent conversation content that is stored and re-read on later turns. Set your own budget far below 25,000 tokens, return pointers and short entries, and require the caller to ask for code ranges explicitly.",
+    "Keep all durable state (entries, hashes, provenance) on disk, keyed by repository, with atomic writes and safe concurrent access. Several sessions and agents will each run their own server process, and the protocol holds no session.",
+    "Check freshness by content hash inside the server on every read. Do not rely on `ttlMs`, `list_changed` or protocol caching for that.",
+    "Call the scout from the server through the provider's API behind a provider-neutral adapter. Do not use MCP Sampling. Keep provider keys out of the committed `.mcp.json` and out of tool results.",
+    "Keep a scout call well under 2 minutes, or design for Claude Code moving it to the background.",
+    "Enforce scout-instead-of-read outside MCP (for example with Claude Code hooks or permission rules, to be verified from their own documentation). Measure re-reading as direct Read and search calls on ranges the layer had already returned.",
+    "Use an SDK that serves both 2026-07-28 and 2025-era clients. Do not start a new build on the TypeScript v1 package. Which revision each non-Claude agent speaks was not checked and should be marked unverified in the spec [uncertain].",
+    "Connect Claude Code first with `claude mcp add --transport stdio <name> -- <command>` at local scope. In replays and paid tests, pin the server set with `--strict-mcp-config` so a repository's own servers cannot load.",
+    "For privacy and hostile repositories: treat entry text as untrusted data, validate inputs, resolve paths and refuse symlinks that leave the repository root, and never execute anything found in the repository or in an entry. These are design recommendations; the protocol does not do this for you. Do not treat a key or handle as permission."
+  ],
+  "as_of": "2026-12-25 (MCP revision 2026-07-28; Claude Code documentation and SDK versions as fetched that day)",
+  "sources": [
+    {
+      "title": "MCP specification 2026-07-28: Key changes (official repo source)",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/changelog.mdx",
+      "type": "official-docs",
+      "quote": "Make MCP stateless: remove the initialize/notifications/initialized handshake."
+    },
+    {
+      "title": "MCP specification 2026-07-28: Tools",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/server/tools.mdx",
+      "type": "official-docs",
+      "quote": "Deterministic ordering enables clients to reliably cache the tool list and improves LLM prompt cache hit rates"
+    },
+    {
+      "title": "MCP specification 2026-07-28: stdio transport",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/transports/stdio.mdx",
+      "type": "official-docs",
+      "quote": "The server MUST NOT write anything to its stdout that is not a valid MCP message."
+    },
+    {
+      "title": "MCP specification 2026-07-28: Versioning",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/versioning.mdx",
+      "type": "official-docs",
+      "quote": "(Paraphrase) Modern versions are 2026-07-28 and later, legacy are 2025-11-25 and earlier; a dual-era server can serve both."
+    },
+    {
+      "title": "MCP specification 2026-07-28: Caching",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/server/utilities/caching.mdx",
+      "type": "official-docs",
+      "quote": "(Paraphrase) ttlMs is a freshness hint, not a guarantee; tools/call is not in the list of cacheable operations."
+    },
+    {
+      "title": "MCP specification: Deprecated features registry",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/deprecated.mdx",
+      "type": "official-docs",
+      "quote": "(Paraphrase) Roots, Sampling and Logging: deprecated 2026-07-28, earliest removal in the first revision released on or after 2027-07-28."
+    },
+    {
+      "title": "MCP specification 2025-03-26: Key changes",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2025-03-26/changelog.mdx",
+      "type": "official-docs",
+      "quote": "(Paraphrase) Streamable HTTP replaced HTTP+SSE; OAuth 2.1 authorization, JSON-RPC batching and tool annotations were added."
+    },
+    {
+      "title": "MCP specification 2025-06-18: Key changes",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2025-06-18/changelog.mdx",
+      "type": "official-docs",
+      "quote": "(Paraphrase) JSON-RPC batching removed; structured tool output, elicitation and resource links added."
+    },
+    {
+      "title": "MCP specification 2025-11-25: Key changes",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2025-11-25/changelog.mdx",
+      "type": "official-docs",
+      "quote": "(Paraphrase) Experimental tasks, tool name guidance and JSON Schema 2020-12 as the default dialect were added."
+    },
+    {
+      "title": "A More Predictable Release Cycle for MCP (official blog, 2026-11-11)",
+      "url": "https://blog.modelcontextprotocol.io/posts/mcp-release-cycle/",
+      "type": "official-docs",
+      "quote": "We'll generally publish specification releases on the last Tuesday of March and September."
+    },
+    {
+      "title": "Model Context Protocol Blog (post list)",
+      "url": "https://blog.modelcontextprotocol.io/",
+      "type": "official-docs",
+      "quote": "(Paraphrase) The 2026-07-28 Specification is the latest specification release listed."
+    },
+    {
+      "title": "Claude Code docs: Connect Claude Code to tools via MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Tool search keeps MCP context usage low by deferring tool definitions until Claude needs them. Only tool names and server instructions load at session start"
+    },
+    {
+      "title": "Claude Code docs: How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Claude Code keeps the tool list from the conversation's first request for the whole conversation"
+    },
+    {
+      "title": "MCP TypeScript SDK README",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/main/README.md",
+      "type": "repo",
+      "quote": "continues to receive bug fixes and security updates for at least six months after the v2 release (2026-07-27)"
+    },
+    {
+      "title": "MCP TypeScript SDK v2: Legacy clients",
+      "url": "https://ts.sdk.modelcontextprotocol.io/v2/serving/legacy-clients.md",
+      "type": "official-docs",
+      "quote": "(Paraphrase) For serveStdio the legacy option defaults to 'serve'."
+    },
+    {
+      "title": "npm registry: @modelcontextprotocol/server latest",
+      "url": "https://registry.npmjs.org/@modelcontextprotocol/server/latest",
+      "type": "other",
+      "quote": "Version 2.6.0, Apache-2.0, node >=20"
+    },
+    {
+      "title": "npm registry: @modelcontextprotocol/sdk latest",
+      "url": "https://registry.npmjs.org/@modelcontextprotocol/sdk/latest",
+      "type": "other",
+      "quote": "Version 1.32.3, MIT, node 18 or later"
+    },
+    {
+      "title": "PyPI: mcp",
+      "url": "https://pypi.org/pypi/mcp/json",
+      "type": "other",
+      "quote": "version 2.4.1, requires_python >=3.11, license MIT"
+    },
+    {
+      "title": "MCP Python SDK README",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md",
+      "type": "repo",
+      "quote": "(Paraphrase) v2 supports the 2026-07-28 protocol version and earlier ones; Python 3.11 or later."
+    }
+  ],
+  "current_version": "MCP specification 2026-07-28. SDKs: @modelcontextprotocol/server 2.6.0 (TypeScript), mcp 2.4.1 (Python); legacy @modelcontextprotocol/sdk 1.32.3.",
+  "api_surface": [
+    "Protocol methods: `server/discover`, `tools/list`, `tools/call` over stdio (newline-delimited JSON-RPC)",
+    "Tool definition: `name`, `description`, `inputSchema`, optional `outputSchema`, `annotations` (`readOnlyHint`, `idempotentHint`), `_meta`",
+    "Tool result: `resultType`, `content`, `structuredContent`, `isError`",
+    "TypeScript: `npm install @modelcontextprotocol/server`; `McpServer`; `serveStdio` or `StdioServerTransport` from `@modelcontextprotocol/server/stdio`",
+    "Python alternative: `pip install \"mcp[cli]\"` or `uv add \"mcp[cli]\"`",
+    "Claude Code: `claude mcp add [--env KEY=value] --transport stdio <name> -- <command> [args]`; `claude mcp list|get|remove`; `/mcp` in a session",
+    "Claude Code scopes: local (default, `~/.claude.json`), project (`.mcp.json` in the repo root), user (`~/.claude.json`); selection flag `--scope` [uncertain: flag spelling not seen in the text read]",
+    "`.mcp.json`: `{\"mcpServers\":{\"<name>\":{\"command\":...,\"args\":[...],\"env\":{...}}}}` with `${VAR}` and `${VAR:-default}` expansion; per-server `timeout` and `alwaysLoad`",
+    "Environment: `CLAUDE_PROJECT_DIR` (set for the server), `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT`, `MAX_MCP_OUTPUT_TOKENS`, `ENABLE_TOOL_SEARCH`, `MCP_PROTOCOL_NEGOTIATION`",
+    "Claude Code `_meta` keys: `anthropic/maxResultSizeChars`, `anthropic/alwaysLoad`, `anthropic/requiresUserInteraction`",
+    "Tool names as Claude Code sees them: `mcp__<server>__<tool>`, or `mcp__plugin_<plugin>_<server>__<tool>` for a plugin server"
+  ],
+  "pitfalls": [
+    "2026-07-28 is a breaking revision: no handshake, no sessions, no server-initiated requests. A modern-only server fails with legacy clients and the reverse, so serve both eras.",
+    "Earlier breaks in range: 2025-03-26 replaced HTTP+SSE with Streamable HTTP and added JSON-RPC batching; 2025-06-18 removed batching.",
+    "Sampling, Roots and Logging are deprecated; do not design the scout or repository discovery around them. Use `CLAUDE_PROJECT_DIR` or an explicit argument for the repository root.",
+    "The TypeScript v1 package is only promised fixes for at least six months after 2026-07-27, a window that reaches its minimum in late January 2027.",
+    "Project `.mcp.json` servers need approval in interactive sessions, but `-p`, Agent SDK and cloud sessions load them without asking. A hostile repository can therefore start a command there; use `--strict-mcp-config`, `--setting-sources` or `disabledMcpjsonServers`.",
+    "Claude Code documents shutdown on macOS and Linux as `SIGINT`, then `SIGTERM` after 100 ms, then `SIGKILL` 400 ms later. Store writes must survive being killed.",
+    "A stdio server is not retried if its first connection fails. If it exits mid-session, an interactive session needs a manual reconnect, while `-p` and Agent SDK runs restart it on the next call.",
+    "Any stray print to stdout breaks the stdio stream; log to stderr.",
+    "Claude Code leaves out tools whose full name exceeds 128 characters, or whose top-level property names break the 1-64 character rule or whose schema is invalid. Root-level `anyOf`/`oneOf`/`allOf` is flattened.",
+    "Turning tool search off, or using `alwaysLoad`, puts definitions in the prompt prefix, where changing them mid-session invalidates the cache. Tool search is also unavailable or off in some setups (older models, some cloud deployments, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`).",
+    "Claude Code behaviour here changes quickly between versions (description limits changed in v2.1.295 and v2.1.296, and the v2 runtime became the only default from v2.1.323). The spec should record the version tested.",
+    "modelcontextprotocol.io was refused by the research proxy, so specification pages were read from the official repository's main branch. The official local-server security guide was not opened."
+  ],
+  "uncertain": [
+    "api_surface",
+    "recommendations"
+  ]
+}

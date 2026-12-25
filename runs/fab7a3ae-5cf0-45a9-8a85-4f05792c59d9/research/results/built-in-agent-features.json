@@ -1,0 +1,232 @@
+{
+  "summary": "All six agents have some form of helper, compaction and model picker (Claude Code, Codex, Gemini CLI and OpenCode checked in primary sources; Kiro and Cursor only through search summaries), so the build should not make its own explorer loop, compactor or clear command. In Claude Code, the first target, the built-in Explore helper now runs on the parent's model, so an Opus session explores on Opus unless the user overrides it; Codex's explorer and OpenCode's explore also inherit the parent's model, while Gemini CLI picks a Flash model on newer setups. I found no documented built-in store of checked, hash-validated code notes keyed for reuse, and Claude Code's auto memory explicitly skips what can be derived from the codebase. The restart part overlaps heavily with existing features (compaction, idle and resume summaries, /clear), so its saving must be measured against those defaults.",
+  "key_findings": [
+    "Claude Code Explore (docs read 2026-12-25): it uses the parent conversation's model, with provider-specific exceptions for Fable parents. It is read-only (no Edit or Write, but has Bash and MCP tools), starts without CLAUDE.md or git status, is called with a quick, medium or very thorough level, and may finish without an ID to resume it.",
+    "Claude Code cheap-helper override: a user or project subagent named Explore with `model: haiku` replaces the built-in. Setting CLAUDE_CODE_SUBAGENT_MODEL alone does not change built-in Explore or Plan; adding CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 forces one model on all subagents.",
+    "Claude Code off switches for Explore: permissions deny `Agent(Explore)`, or CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1 (v2.1.198+), after which Claude reads and explores itself. Other built-ins: Plan and general-purpose inherit the parent model; web-fetch and claude-code-guide use Haiku when available.",
+    "Claude Code forks: fork mode is on by default (v2.1.302+; earlier in interactive terminal sessions from v2.1.232). A fork inherits the full history and the parent's model and shares its prompt cache. An ordinary subagent has a separate cache and returns only its summary to the parent.",
+    "Claude Code auto-compaction: on current native 1M models (Opus 4.7+, Sonnet 5+, Haiku 5.5, Fable) the default `auto` window is 400K, compacting at about 367K. It is set with /autocompact, autoCompactWindow or CLAUDE_CODE_AUTO_COMPACT_WINDOW (minimum 100k). Subagents compact too and take their own autoCompactWindow of 100000 or more (v2.1.296+).",
+    "Claude Code idle compaction is on by default only when all hold: interactive terminal, VS Code chat or desktop session; auto-compaction on; one-hour cache TTL; context at least 200,000 tokens; about one hour idle. The same idleCompaction setting also controls an automatic summary on resume.",
+    "Claude Code compaction keeps or reloads the system prompt, project-root CLAUDE.md, unscoped rules, auto memory, the plan and, on v2.1.345+, the paths of up to five recently modified files. Conversation detail is summarized. /rewind can summarize from or up to a chosen message, and truncating with /rewind reuses the already cached prefix.",
+    "Claude Code /clear starts a fresh conversation and costs nothing. /compact sends a request that reads the whole history: at the cached rate while the cache is warm, uncached after it has expired. The docs tell users to clear between unrelated tasks.",
+    "Claude Code memory: CLAUDE.md (or AGENTS.md when no CLAUDE.md exists, v2.1.277+) plus auto memory, which is on by default in local sessions. MEMORY.md is a one-line-per-memory index, of which the first 200 lines or 25KB load at start, and topic files are read on demand. It is per repository and machine-local, and it skips anything derivable from the codebase, such as architecture, file paths and debugging fixes. Custom subagents can also have a persistent `memory` directory.",
+    "Claude Code model switching: the default on the Anthropic API and most plans is Opus 5.6. `opusplan` uses Opus in plan mode and Sonnet for execution. A /model switch makes the next request read the whole history with no cache hits. Claude Code asks for confirmation while the cache is warm, and a PreModelSwitch hook can require or skip it.",
+    "Claude Code cache TTL: a one-hour TTL is the default only for the main conversation on a subscription within plan limits. API key, cloud provider and usage-credit sessions default to five minutes, and subagents get five minutes. promptCacheTtl and subagentPromptCacheTtl change this (v2.1.242+). So a helper's cache and an API-key main session do not use the one-hour write price unless configured.",
+    "Claude Code other overlaps: MCP tool definitions are deferred by default; code-intelligence plugins add an LSP tool for go-to-definition and references; /usage shows cache hit ratio and misses (v2.1.251+). The advisor tool (stronger second model) is deprecated and turns off on 2027-01-05 for subscription and Console accounts.",
+    "Claude Code with Haiku 5.5 runs a 1M window, compacts near 400K by default and is billed at a higher rate above 100K prompt tokens.",
+    "Codex CLI (openai/codex main branch, 2026-12-25; may be ahead of the released version): built-in roles are default, explorer and worker. The explorer role file fetched empty, so it sets no model, and spawn_agent says sub-agents inherit the current model by default.",
+    "Codex spawn rule: the tool text says not to spawn sub-agents unless the user or applicable AGENTS.md or skill instructions ask, and that requests for depth, research or codebase analysis do not count. agents.enabled defaults to true, and agents.default_subagent_model sets a helper model.",
+    "Codex compaction and clearing: the default automatic limit is 90% of the context window, and a configured model_auto_compact_token_limit is capped at that. Commands include /compact, /clear, /new, /fork, /resume, /model (model and reasoning effort) and /memories.",
+    "Codex memory: the `memories` feature is Stable but default_enabled = false. Once enabled, generate_memories and use_memories both default to true, and unused memories age out after 30 days.",
+    "Gemini CLI: subagents codebase_investigator, cli_help and generalist are enabled by default; browser_agent is disabled. codebase_investigator uses read-only tools, 50 turns and 10 minutes, with a preview Flash model when modern features are supported and DEFAULT_GEMINI_MODEL otherwise. It can be overridden under agents.overrides; generalist inherits the main agent's configuration.",
+    "Gemini CLI compaction and switching: model.compressionThreshold defaults to 0.5 and the last 30% of history is kept, with a summary model matched to the session model's tier. /compress and /clear exist. The default model is `auto`, and general.plan.modelRouting (default true) switches between Pro and Flash with plan mode. Memory is GEMINI.md and private memory files; experimental.autoMemory is false.",
+    "Gemini CLI availability: free individual and Google AI Pro/Ultra users moved to Antigravity CLI on 2026-06-18; Gemini CLI continues for Code Assist Standard/Enterprise and paid API or Vertex keys. Its README says it is not optimized for Gemini 4. Antigravity CLI was not researched.",
+    "OpenCode v1.2.0 source (an older tag): built-in agents are build, plan, general, explore, plus hidden compaction, title and summary. None sets a model, so a subagent uses the calling message's model, and compaction falls back to the user message's model. The task tool resumes a helper by task_id.",
+    "OpenCode v1.2.0 compaction: auto and prune are on unless set to false. The reserve is compaction.reserved or min(20,000, model max output). Pruning erases old tool output beyond the newest 40,000 tokens, only when more than 20,000 tokens qualify.",
+    "OpenCode v2 branch: compaction defaults to auto = true and keeps 15,000 recent tokens verbatim; an unset buffer keeps 10% free. Explore is still a built-in read-only subagent.",
+    "Kiro (search summaries only, no page opened) [uncertain]: built-in context-gatherer and general-purpose subagents with isolated context, which share steering files; /compact, /clear and /context commands; automatic compaction with compaction.autoCompactionThreshold default 80% (CLI 3.3.0+), keeping 2 messages or 2% of the window, whichever is larger; an `Auto` model router. The model used by built-in subagents was not found. Not opened: kiro.dev/docs/compaction/ and kiro.dev/docs/custom-agents/subagents/.",
+    "Cursor (search summaries only, no page opened) [uncertain]: built-in Explore, Bash and Browser subagents, with Explore on a faster model and built-ins choosing their own model; custom subagents inherit the parent's model; /summarize (/compress in the CLI) plus automatic summarization near the context limit; Rules as persistent instructions; the status of the Memories feature after 2.1 is disputed in forum replies; the product may have been renamed Grok Build on 2026-11-30. Not opened: cursor.com/docs/subagents."
+  ],
+  "recommendations": [
+    "Do not build a separate explorer runtime for Claude Code. Run the scout as a custom subagent (or one that overrides `Explore`) with `model: haiku`, and add only what is missing: an exact return format, a plain-code check, and keyed storage with freshness hashes.",
+    "Define rival 3 exactly, per agent: a custom Claude Code Explore on Haiku; Codex with agents.default_subagent_model set and an instruction that permits spawning; a Gemini agents.overrides model for codebase_investigator; an OpenCode explore agent model. Keep the untouched default (helper on the strong model) as a separate reading so the two are not confused.",
+    "Name the enforcement for 'scout instead of reading'. A scout subagent by itself does not stop the main model reading. Check whether a hook can redirect or deny reads, and count main-conversation Read, Grep and Bash-read calls after each scout answer as the measure of reading again.",
+    "Set autoCompactWindow: 100000 on the Haiku scout and also cap its turns and output, to keep prompts under the higher-price tier. That 100000 triggers compaction safely below 100K is an inference from the 400K to 367K behaviour, so measure it.",
+    "Do not build a compactor, /clear or idle-summary. The restart part should be a rule and note that use /clear, /compact with focus, /rewind summarize, or the SessionStart and PreCompact hooks, and it should claim only the saving above what these already give.",
+    "Count built-in restart behaviour in the baseline: 400K auto-compaction, idle compaction (200K context, one-hour TTL, interactive only) and resume summaries. Record the Claude Code version and these settings with every replayed or paid session, because older recordings may follow different defaults.",
+    "Treat API-key and headless runs as five-minute-TTL unless promptCacheTtl is set. The cost script should model the TTL actually used, including a short-TTL case for the scout, rather than applying the one-hour write price everywhere.",
+    "Do not switch the main conversation's model to route easy jobs, because it re-reads the whole history uncached. Route to a subagent or a separate session instead. A fork is not a cheap route: it keeps the parent's model.",
+    "Do not design around the Claude Code advisor tool for escalation, since it is deprecated.",
+    "The keyed index of checked code notes does not duplicate native memory, so keep it. Borrow the pattern of a small capped index in the prompt with entries loaded on demand, but keep the index out of MEMORY.md, and avoid changing tool definitions or the system prompt mid-session.",
+    "Do not rebuild symbol navigation that the Harnessify index or Claude Code's LSP plugins already give. State in the spec which of the two supplies definitions and callers, and include LSP-on sessions in the comparison if users have it.",
+    "In the spec, mark Kiro and Cursor extension points and defaults as not verified, and re-check them on the vendor pages before connecting to either. For Gemini, state the Antigravity transition and treat Antigravity CLI as unresearched.",
+    "Pin OpenCode to a release before building: v1 and v2 differ in compaction settings, and the v1.2.0 facts here are from an older tag."
+  ],
+  "as_of": "2026-12-25. Claude Code docs as served that day (they mention versions up to v2.1.354). Codex and Gemini CLI from their main branches that day. OpenCode from tag v1.2.0 and the v2 branch. Kiro and Cursor from search summaries only [uncertain]. The official doc sites for Codex, Gemini CLI, OpenCode, Kiro and Cursor could not be fetched.",
+  "sources": [
+    {
+      "title": "Claude Code docs: Subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "A user or project subagent named `Explore` overrides the built-in and keeps its own `model` field, so define one with `model: haiku` to run exploration on a lower-cost model."
+    },
+    {
+      "title": "Claude Code docs: Model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "On `auto` at 400K, compaction runs at about 367K tokens."
+    },
+    {
+      "title": "Claude Code docs: How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching with /model means the next request reads the entire conversation history with no cache hits"
+    },
+    {
+      "title": "Claude Code docs: Explore the context window",
+      "url": "https://code.claude.com/docs/en/context-window",
+      "type": "official-docs",
+      "quote": "On v2.1.345 or later, Claude gets the paths of up to five of the most recently modified files, so it can read them again"
+    },
+    {
+      "title": "Claude Code docs: How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "Claude skips anything it can derive from the codebase, such as architecture, file paths, or debugging fixes."
+    },
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "When you want a fresh start instead of continuity, `/clear` costs nothing"
+    },
+    {
+      "title": "Claude Code docs: How Claude Code works",
+      "url": "https://code.claude.com/docs/en/how-claude-code-works",
+      "type": "official-docs",
+      "quote": "Sessions are independent. Each new session starts with a fresh context window"
+    },
+    {
+      "title": "Claude Code docs search: idleCompaction (settings reference excerpt)",
+      "url": "https://code.claude.com/docs/.well-known/search?q=idleCompaction",
+      "type": "official-docs",
+      "quote": "the conversation's context has reached the token threshold, which you can change from its default of 200,000"
+    },
+    {
+      "title": "Claude Code docs: Advisor tool",
+      "url": "https://code.claude.com/docs/en/advisor",
+      "type": "official-docs",
+      "quote": "The advisor in Claude Code is deprecated and turns off on these dates"
+    },
+    {
+      "title": "openai/codex: agent/role.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/agent/role.rs",
+      "type": "repo",
+      "quote": "Use `explorer` for specific codebase questions."
+    },
+    {
+      "title": "openai/codex: builtins/explorer.toml",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/assets/agent/builtins/explorer.toml",
+      "type": "repo",
+      "quote": "(file fetched with empty content)"
+    },
+    {
+      "title": "openai/codex: multi_agents_spec.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/tools/handlers/multi_agents_spec.rs",
+      "type": "repo",
+      "quote": "This spawn_agent tool provides you access to sub-agents that inherit your current model by default."
+    },
+    {
+      "title": "openai/codex: config.schema.json",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/config.schema.json",
+      "type": "repo",
+      "quote": "Default model for spawned subagents when the spawn call does not select one."
+    },
+    {
+      "title": "openai/codex: openai_models.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/protocol/src/openai_models.rs",
+      "type": "repo",
+      "quote": "When omitted, core derives it from `context_window` (90%)."
+    },
+    {
+      "title": "openai/codex: features/src/lib.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/features/src/lib.rs",
+      "type": "repo",
+      "quote": "MemoryTool: key \"memories\", stage Stage::Stable, default_enabled false"
+    },
+    {
+      "title": "openai/codex: config/src/types.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/config/src/types.rs",
+      "type": "repo",
+      "quote": "pub const DEFAULT_MEMORIES_MAX_UNUSED_DAYS: i64 = 30;"
+    },
+    {
+      "title": "openai/codex: slash_command.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/tui/src/slash_command.rs",
+      "type": "repo",
+      "quote": "summarize conversation to prevent hitting the context limit"
+    },
+    {
+      "title": "gemini-cli docs: core/subagents.md",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md",
+      "type": "official-docs",
+      "quote": "The browser agent is disabled by default."
+    },
+    {
+      "title": "gemini-cli: codebase-investigator.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/agents/codebase-investigator.ts",
+      "type": "repo",
+      "quote": "const model = supportsModernFeatures(config.getModel()) ? PREVIEW_GEMINI_FLASH_MODEL : DEFAULT_GEMINI_MODEL"
+    },
+    {
+      "title": "gemini-cli: chatCompressionService.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/context/chatCompressionService.ts",
+      "type": "repo",
+      "quote": "A value of 0.3 means that only the last 30% of the chat history will be kept after compression."
+    },
+    {
+      "title": "gemini-cli docs: configuration reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/configuration.md",
+      "type": "official-docs",
+      "quote": "The fraction of context usage at which to trigger context compression (e.g. 0.2, 0.3)."
+    },
+    {
+      "title": "gemini-cli docs: commands",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/commands.md",
+      "type": "official-docs",
+      "quote": "Replace the entire chat context with a summary."
+    },
+    {
+      "title": "gemini-cli docs: model routing",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/model-routing.md",
+      "type": "official-docs",
+      "quote": "This feature is enabled by default."
+    },
+    {
+      "title": "gemini-cli docs: memory tool",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/tools/memory.md",
+      "type": "official-docs",
+      "quote": "automatically included in the hierarchical context system"
+    },
+    {
+      "title": "gemini-cli README",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "repo",
+      "quote": "Free individual access and Google AI Pro/Ultra plans moved to Antigravity CLI on June 18, 2026 (paraphrase); Apache License 2.0"
+    },
+    {
+      "title": "opencode v1.2.0: agent.ts",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.2.0/packages/opencode/src/agent/agent.ts",
+      "type": "repo",
+      "quote": "if (value.model) item.model = Provider.parseModel(value.model)"
+    },
+    {
+      "title": "opencode v1.2.0: session/compaction.ts",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.2.0/packages/opencode/src/session/compaction.ts",
+      "type": "repo",
+      "quote": "export const PRUNE_PROTECT = 40_000"
+    },
+    {
+      "title": "opencode v1.2.0: tool/task.ts",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1.2.0/packages/opencode/src/tool/task.ts",
+      "type": "repo",
+      "quote": "const model = agent.model ?? { modelID: msg.info.modelID, providerID: msg.info.providerID, }"
+    },
+    {
+      "title": "opencode v2 branch: plugin/agent.ts",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/packages/core/src/plugin/agent.ts",
+      "type": "repo",
+      "quote": "Explore: A subagent for locating files and searching code (fetch-tool summary)"
+    },
+    {
+      "title": "opencode v2 branch: session/compaction.ts",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/packages/core/src/session/compaction.ts",
+      "type": "repo",
+      "quote": "initial: () => ({ auto: true, keep: 15_000 })"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "as_of"
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "summary": "No source I could open shows any form (optional tool, map at start, or restricted tool set) that both stops the strong model reading again and keeps quality, so the spec should treat this as its riskiest untested assumption. My design judgment, not an evidenced result, is to have plain code push checked pointers and the needed line spans into the conversation, keep the tool list fixed with Read and Edit available, and gate only the main thread's whole-file reads and broad searches with a hook that allows a bounded ranged read. Paper leads suggest optional helpers are often ignored and that maps or symbol tools do not reliably cut reading or tokens [uncertain], but I could not open any of those papers.",
+  "key_findings": [
+    "Access limits (2026-12-25): the proxy refused arxiv.org, sourcegraph.com, alphaxiv, huggingface, openreview, opencode.ai and developers.openai.com, and GitHub and npm returned HTTP 403. No paper was read, not even an abstract page, so the spec should mark every paper below 'not opened'. I did not have EVIDENCE.md, so no lettered item is cited.",
+    "[uncertain] Not opened, search summary only. arXiv 2608.11386, 'The Devil Is in the Interface' (Aug 2026), compares six tool setups on repository issue fixing. It reports that structured low-level tools improve run-to-run consistency up to 4.7x over bash-only, and that a Python code-action interface matches task performance with fewer steps and tokens. The summary shows nothing about whether a helper replaces reading, so do not cite it for that until it is read.",
+    "[uncertain] Not opened. CodeCompass (arXiv 2602.20048, claude-sonnet-4-5, 258 trials, single author): 58% of trials made zero graph-tool calls despite instructions. Adoption by task group was 22.2%, 0% and 100%, the last after a prompt checklist change. The completeness score was 99.5% when the tool was used and 80.2% (same as baseline) when ignored. A second search summary gave 61% skipped and 38% adoption after instruction, so the figures need a direct read.",
+    "[uncertain] Not opened. LSP against grep (arXiv 2608.13568, preliminary): on symbol-named localization, adding LSP raised tokens 6% on Opus and 118% on Sonnet. Agents mostly used grep for localization and LSP about half the time on reference tasks. LSP improved precision rather than token use, and location-only LSP missed call sites in about three quarters of multi-file renames.",
+    "[uncertain] Not opened. CodeScaleBench (Sourcegraph, vendor-run, Haiku 4.5, about 370 tasks): the code-search MCP arm cut cost per task about 30% (0.73 to 0.51 USD) with mean reward 0.565 against 0.536. One third-party rerun of 15 JS/TS tasks found 0.572 against 0.583. I could not verify whether local source was removed in that arm.",
+    "[uncertain] Not opened. Repository overviews: 'Evaluating AGENTS.md' (arXiv 2602.11988) reports that overviews in context files were not helpful and that context files raised cost by over 20%.",
+    "[uncertain] Stacklit: search summaries give a navigation map of about 122 to 1,122 tokens (headline claim about 250, replacing 50,000+). I saw no measurement of whether agents then read fewer files. The repository and npm pages returned 403.",
+    "[uncertain] Restriction: arXiv 2607.10569 (not opened) reports that limiting an agent to one execute_code tool was cheaper than or tied with the cheapest tool-rich setup in 3 of 4 cells with tied pass rates, and 14.4% costlier (not significant) for Claude on SWE-bench. It restricts the interface, not reading, so it does not test this build's closed set.",
+    "Forced tool calls are unavailable on the strong models here: tool_choice 'any' or 'tool' returns a 400 error on Claude Opus 5.6, Opus 5.5, Sonnet 5.6, Sonnet 5.5 and the Fable and Mythos 5.1/5.2 models. Asking in a user message may still be ignored.",
+    "Changing tool definitions invalidates the tools, system and messages caches, and changing tool_choice invalidates the message cache. A mid-conversation tool_addition block exists behind beta header inline-tools-2026-09-15.",
+    "Claude Code `--tools` restricts built-in tools only, not MCP tools. `--agent <name>` applies an agent's tools and disallowedTools to the main thread and replaces the system prompt unless the agent's prompt is empty. The default tool set on macOS, Linux and WSL leaves out Glob and Grep, so searching goes through Bash.",
+    "Read deny rules are the wrong way to close reading: they also block Edit and Write on the same path. They do not stop `grep -r pattern .` run from the containing directory, or a Python or Node script that opens files itself.",
+    "Editing without the Read tool: newer models can edit an unread file only when reading it would need no permission prompt and the Read tool is available. Viewing one file with cat, head, tail, sed -n, grep or rg (no pipes or redirects) also satisfies read-before-edit. A PARTIAL view does not count. Haiku 4.5, Opus 4.6 and older always require the read.",
+    "PreToolUse hooks can deny a call with a reason shown to Claude, or replace its input (updatedInput). PostToolUse can replace a result (updatedToolOutput). Hooks also fire inside subagents and carry agent_id and agent_type, so a gate can target the main thread only. Files @-mentioned in a prompt are inserted without a tool call, so no hook fires.",
+    "Hook additionalContext is capped at 10,000 characters per field. Beyond that, Claude gets a file path and a 2,000-character preview and is not asked to read the file. A pushed evidence pack must therefore fit under the cap.",
+    "The built-in Explore subagent is not cheap by default: it runs on the parent conversation's model or the Opus alias. A user or project subagent named Explore with `model: haiku` overrides it. It has Bash and MCP tools. A forked subagent shares the parent cache but also the parent model.",
+    "Delegation is model-chosen from the subagent's description, and wording such as 'use proactively' only encourages it. Nothing in the pages I read says the main model then refrains from reading the same files.",
+    "Vendor evidence cuts against splitting reading from doing. Anthropic (claude.com, 2026-01-23) says multi-agent setups typically use 3-10x more tokens and advises keeping a feature and its tests with the same agent. Its multi-agent research post says coding has fewer parallelizable tasks, while recommending that subagents store outputs externally and pass back lightweight references.",
+    "Claude Code's cost page recommends code intelligence plugins to reduce file reads, without a measured figure there. Those plugin language servers do not start in cloud sessions."
+  ],
+  "recommendations": [
+    "Verdict for the spec on 'the strong model uses the scout instead of reading': weak if the scout or lookup is only offered as a tool or described in the prompt. Keep the idea, in a changed form, as untested. Cite the earlier pilot from EVIDENCE.md as the local disagreeing evidence.",
+    "Primary mechanism (design hypothesis): plain code runs lookup and scout before the strong model needs the information, and injects key, path, line range, hash and the exact code lines. Deliver code, not only the scout's prose, so there is nothing left to re-open. SessionStart additionalContext is documented; verify which per-prompt hook event to use [uncertain].",
+    "Stay under 10,000 characters per injected field. Count the pack as cache write once plus cached reads on every later request, and compare that with what the avoided reads would have carried.",
+    "Gate, do not remove. Add a PreToolUse hook that acts only when agent_id is absent: deny or narrow unbounded Read calls and Bash whole-file or recursive dumps, and say in the reason which key or range to use. Always allow a bounded ranged read as the escape for missing or wrong entries. After two refusals on the same target, allow the call and record it.",
+    "Do not use Read deny rules to build the closed set, since they also block editing. Keep Read in the tool list so Opus 5.6 can edit from delivered lines. State that the Bash gate is best effort and can be bypassed by scripts.",
+    "Fix the tool list at session start. Do not add or remove tools mid-session, and do not rely on forced tool_choice on Opus 5.6 or Sonnet 5.6.",
+    "Test a fully closed set (no Read or search for the strong model) only as a separate experimental arm. Its quality effect is unmeasured, it breaks the edit path in Claude Code unless viewing is arranged, and any wrong or missing scout result has no self-repair route.",
+    "Override Explore with model: haiku, or deny Agent(Explore), in every test arm as appropriate. Otherwise the 'built-in helper on a cheap model' rival is not actually cheap. Disable @-file mentions in replays or count them separately.",
+    "Do not count a map given at start as a saving by itself. Treat it as a cost (carried every request) until a replay shows fewer reads. Do the same for LSP or symbol tools.",
+    "Measure reading again per job, for main-thread calls only: (1) tokens from Read or Bash-view results whose file and line range overlap a span already delivered by the layer or scout, divided by delivered tokens; (2) the number of whole-file reads; (3) reads of files never delivered (scout misses); (4) gate refusals and bypasses. Parse Bash commands as well as Read calls, or the measure will undercount.",
+    "Smallest paid comparison, riskiest first: the same jobs under (A) helper offered as a tool, (B) pointers plus code spans pushed, and (C) pushed plus gate, against the plain strong agent. Suggested pass mark for the spec to fix (my proposal, not from a source): re-read tokens below 20% of delivered tokens, correct-job count within the chosen no-worse margin, and lower total cost per correct job including scout calls.",
+    "In the build phase, verify on the installed Claude Code version that hooks fire for subagent calls and that agent_id separates them. Mark extension points for other agents as not verified, since I could not open their documentation.",
+    "Have someone with arXiv access read 2608.11386, 2602.20048, 2608.13568 and 2602.11988 before the spec relies on them. Until then, label them 'not opened' and keep their numbers out of the savings script."
+  ],
+  "as_of": "2026-12-25 (live official docs from Anthropic and Claude Code; the claude.com article is dated 2026-01-23; paper figures are unverified search summaries)",
+  "sources": [
+    {
+      "title": "Claude Code docs: Create custom subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "To run exploration on a cheaper model, define a user or project subagent named `Explore` with `model: haiku`. It overrides the built-in."
+    },
+    {
+      "title": "Claude Code docs: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "`updatedInput` replaces the tool's input before it runs."
+    },
+    {
+      "title": "Claude Code docs: Configure permissions",
+      "url": "https://code.claude.com/docs/en/permissions",
+      "type": "official-docs",
+      "quote": "A `Read` deny rule also blocks the Edit and Write tools on the same path... In Bash, some commands can still read or change a denied file."
+    },
+    {
+      "title": "Claude Code docs: Tools reference",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "Newer models can edit an unread file when reading it wouldn't need a permission prompt and the Read tool is available."
+    },
+    {
+      "title": "Claude Code docs: CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Restrict which built-in tools Claude can use... The flag doesn't affect MCP tools"
+    },
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Code intelligence plugins give Claude precise symbol navigation instead of text-based search, reducing unnecessary file reads"
+    },
+    {
+      "title": "Claude Code docs: Code intelligence plugins",
+      "url": "https://code.claude.com/docs/en/plugins/code-intelligence",
+      "type": "official-docs",
+      "quote": "in cloud sessions, Claude Code doesn't start plugin language servers"
+    },
+    {
+      "title": "Claude Platform docs: Define tools",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools",
+      "type": "official-docs",
+      "quote": "Use an alternative to forced tool use on the following models, which return a 400 error for both types regardless of thinking settings"
+    },
+    {
+      "title": "Claude Platform docs: Prompt caching",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Keep the tools and top-level system prompt exactly as you first sent them. Otherwise, the cached prefix stops matching."
+    },
+    {
+      "title": "Anthropic Engineering: How we built our multi-agent research system",
+      "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
+      "type": "article",
+      "quote": "most coding tasks involve fewer truly parallelizable tasks than research"
+    },
+    {
+      "title": "Claude: Building multi-agent systems, when and how to use them (2026-01-23)",
+      "url": "https://claude.com/resources/articles/building-multi-agent-systems-when-and-how-to-use-them",
+      "type": "article",
+      "quote": "Multi-agent implementations typically use 3-10x more tokens than single-agent approaches for equivalent tasks."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

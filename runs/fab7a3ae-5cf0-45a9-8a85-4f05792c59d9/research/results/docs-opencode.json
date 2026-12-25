@@ -1,0 +1,210 @@
+{
+  "summary": "OpenCode (anomalyco/opencode, MIT) is now on the 2.x line: npm `@opencode/cli` latest is 2.6.7, while the old `opencode-ai` package is still at 1.19.6, and V1 plugins do not run on V2. For this build the V2 surface is a `@opencode/plugin` plugin (tools, `context` and `compaction` session hooks, tool hooks), per-agent model and permission config, MCP as the portable route, and `settings.cache.ttl`. opencode.ai could not be opened from this environment, so the official docs were read from their source files on the repository's `dev` branch and may be ahead of 2.6.7.",
+  "key_findings": [
+    "Versions (npm registry, read 2026-12-25): `@opencode/cli` latest = 2.6.7 (MIT, repo anomalyco/opencode, binaries `opencode` and `opencode2`); `opencode-ai` latest = 1.19.6 (MIT, the V1 package); `@opencode/plugin` latest = 2.6.7. The repository LICENSE is MIT, © 2025 opencode.",
+    "2.0 timing: a public launch on 2026-10-12, after an earlier beta, is reported by secondary press seen only in search results [uncertain]. `@opencode/cli` 2.0.0 appears to date from about 2026-09-11, inferred from a build path timestamp in the registry record [uncertain].",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "A plugin default-exports `Plugin.define({ id, setup(ctx) })` from `@opencode/plugin`. Plugins in `.opencode/plugins/` load automatically; others go in the `plugins` array of `opencode.json(c)`.",
+    "Documented session hooks include `prompt`, `context`, `compaction`, `generate`, `title`, `experimental.model.resolve`, `model.request`, `http.request`, `http.response` and `retry`. Tool hooks are `execute.before` and `execute.after`, and there is a permission `evaluate` hook.",
+    "The `context` hook gets read-only `sessionID`, `model`, `agent`, plus `messages`, `system`, `options` and `tools`; a plugin can delete tools (`delete event.tools.write`). Edits affect only the outgoing call, and the hook does not run for compaction or titles.",
+    "The `compaction` hook can set `event.result = { summary }`, which skips the model call. This is a documented way to supply a restart note made by plain code or a cheap model.",
+    "Compaction defaults: `auto` on, `background` on, `keep.tokens` 15000 of recent conversation kept verbatim, `buffer` 15% (minimum 16k). `agents.compaction.model` can pick a cheaper summary model. Earlier messages stay stored after compaction.",
+    "A subagent uses its configured model, otherwise it inherits the parent's model. So the built-in `explore` helper is not cheap by default; override it by ID (`agents.explore.model`, inferred from the documented override pattern).",
+    "The `subagent` tool always runs in the background: it returns a `sessionID` at once, and the result arrives later as a `<subagent>` message. `explore` cannot start further subagents.",
+    "`ctx.experimental.generate.text` calls a chosen model (`providerID`, `id`, `prompt`) without a session, tools or history. `ctx.session.generate` returns `text`, `tokens` and `cost`.",
+    "MCP servers go under `mcp.servers` (`type: \"local\"|\"remote\"`, `disabled`). Tools are named `<server>_<tool>`. Code Mode is on by default for them; `codemode: false` puts them on the provider's native tool list.",
+    "Built-in limits: `read` 2,000 lines / 50 KiB per page; `grep` 100 matching lines and `glob` 100 files by default.",
+    "Caching: breakpoints are placed automatically on known routes such as Anthropic. `settings.cache.ttl` (e.g. \"5m\", \"1h\", \"24h\") is set per provider or model, with support varying by API. Claude behind an OpenAI-compatible proxy needs `compatibility.cacheFormat: \"anthropic\"`.",
+    "Providers are configurable, including custom OpenAI-compatible ones (`providers.<id>.settings.baseURL`, `models`). The docs list Bedrock, Vertex, Azure, OpenRouter, LiteLLM, Ollama, vLLM and others, with the model catalogue from models.dev."
+  ],
+  "recommendations": [
+    "Target OpenCode 2.x, pin the tested version (2.6.7 as read today) and `@opencode/plugin` to match. Treat V1 as a separate, optional port.",
+    "Keep the layer store and deterministic code outside OpenCode, reachable through a small MCP server or CLI, and make the OpenCode plugin a thin adapter. `ctx.storage` is plugin-scoped, so it does not suit a store shared across agents.",
+    "Expose lookup-by-key and ask-scout as direct synchronous tools: `ctx.tool.transform` with `options.codemode: false`, or `codemode: false` on the MCP server. Run the cheap scout inside the tool rather than through the background `subagent` tool, which delivers results later and lets the strong model keep reading meanwhile.",
+    "To make the strong model use the scout instead of reading, deny or remove `read`, `grep`, `glob` and file-reading `shell` for the strong agent, keeping a narrow path for reading the exact lines it will edit (check the edit tool's needs by test). Count native read/grep/glob/shell calls through `execute.before` to measure reading again.",
+    "Keep the tool list and any `context` hook edits identical from call to call within a session, so the cached prefix is not broken (inference from how prefix caching works; verify with cache-read token counts).",
+    "For restarts, use the `compaction` hook to return the short note and lower `compaction.keep.tokens`; otherwise about 15k tokens of recent conversation are carried along. Mark a plugin-triggered restart at a chosen moment as unverified: only the compact endpoint via `opencode api` is documented [uncertain].",
+    "For routing easy jobs, start with separate agents or sessions that have their own `model`. Treat `experimental.model.resolve` as unverified, since only its name was read.",
+    "For the built-in-helper rival, explicitly set the `explore` agent to the cheap model; otherwise the comparison runs it on the strong model.",
+    "Set `settings.cache.ttl: \"1h\"` only where the paid test assumes one-hour storage, and confirm from recorded usage that the provider honoured it.",
+    "Install the plugin and keep the store outside the repository (user level). Treat repository `opencode.json`, `.opencode/plugins/` and repository instruction files as hostile input, and add `ask` or `deny` rules for `external_directory`.",
+    "Do not depend on OpenCode's LSP for symbols; V2 does not run language servers. Use the Harnessify index.",
+    "List as not verified: session export and usage export for free replays, `opencode run` flags, the full hook payload types, and symlink handling."
+  ],
+  "as_of": "2026-12-25. npm: @opencode/cli and @opencode/plugin 2.6.7, opencode-ai 1.19.6. Docs: source files on the anomalyco/opencode `dev` branch, not pinned to a release, read through a summarizing fetch tool.",
+  "sources": [
+    {
+      "title": "OpenCode docs source: Install (index.mdx)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/index.mdx",
+      "type": "official-docs",
+      "quote": "npm install -g @opencode/cli"
+    },
+    {
+      "title": "OpenCode docs source: Plugins overview",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/build/plugins/index.mdx",
+      "type": "official-docs",
+      "quote": "Plugins in `.opencode/plugins/` load automatically."
+    },
+    {
+      "title": "OpenCode docs source: Server plugin reference",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/build/plugins/server.mdx",
+      "type": "official-docs",
+      "quote": "affect only the outgoing model call, not persisted history or configuration"
+    },
+    {
+      "title": "OpenCode docs source: Migrate plugins from V1",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/build/plugins/migrate-v1.mdx",
+      "type": "official-docs",
+      "quote": "V2 default-exports `Plugin.define({ id, setup(ctx) })`"
+    },
+    {
+      "title": "OpenCode docs source: Migrate from V1",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/migrate-v1.mdx",
+      "type": "official-docs",
+      "quote": "use a new plugin API"
+    },
+    {
+      "title": "OpenCode docs source: Agents",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/agents.mdx",
+      "type": "official-docs",
+      "quote": "A subagent uses its configured model, or inherits the parent session's model when none is configured."
+    },
+    {
+      "title": "OpenCode docs source: Tools",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/tools.mdx",
+      "type": "official-docs",
+      "quote": "the parent receives a `<subagent>` message when the child goes idle"
+    },
+    {
+      "title": "OpenCode docs source: Compaction",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/compaction.mdx",
+      "type": "official-docs",
+      "quote": "Compaction is lossy."
+    },
+    {
+      "title": "OpenCode docs source: MCP servers",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/mcp-servers.mdx",
+      "type": "official-docs",
+      "quote": "Tools are named `<server>_<tool>`."
+    },
+    {
+      "title": "OpenCode docs source: Models",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/models.mdx",
+      "type": "official-docs",
+      "quote": "set `settings.cache.ttl` (for example \"5m\", \"1h\", or \"24h\") on a provider or model"
+    },
+    {
+      "title": "OpenCode docs source: Providers",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/providers.mdx",
+      "type": "official-docs",
+      "quote": "Claude models get Anthropic prompt-cache breakpoints."
+    },
+    {
+      "title": "OpenCode docs source: Config",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/config.mdx",
+      "type": "official-docs",
+      "quote": "every discovered `.opencode` config overrides every direct config"
+    },
+    {
+      "title": "OpenCode docs source: Permissions",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/permissions.mdx",
+      "type": "official-docs",
+      "quote": "Explicit external paths are canonicalized before matching, so authorize only trusted directory boundaries."
+    },
+    {
+      "title": "OpenCode docs source: CLI",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/services/site/src/docs/content/cli/index.mdx",
+      "type": "official-docs",
+      "quote": "designed for scripts, CI jobs, and other workflows that need model output directly in the terminal"
+    },
+    {
+      "title": "OpenCode V1 docs source: Plugins",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1/packages/web/src/content/docs/plugins.mdx",
+      "type": "official-docs",
+      "quote": "experimental.session.compacting"
+    },
+    {
+      "title": "anomalyco/opencode README (v2 branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/README.md",
+      "type": "repo",
+      "quote": "npm i -g @opencode/cli@latest"
+    },
+    {
+      "title": "@opencode/plugin README (v2 branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/packages/plugin/README.md",
+      "type": "repo",
+      "quote": "routes `effect` imports and `@opencode/plugin` imports to the host's copy"
+    },
+    {
+      "title": "anomalyco/opencode LICENSE",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/LICENSE",
+      "type": "repo",
+      "quote": "MIT License"
+    },
+    {
+      "title": "npm registry: @opencode/cli latest",
+      "url": "https://registry.npmjs.org/@opencode%2Fcli/latest",
+      "type": "other",
+      "quote": "version 2.6.7, license MIT"
+    },
+    {
+      "title": "npm registry: @opencode/cli 2.0.0",
+      "url": "https://registry.npmjs.org/@opencode%2Fcli/2.0.0",
+      "type": "other",
+      "quote": "version 2.0.0"
+    },
+    {
+      "title": "npm registry: @opencode/plugin latest",
+      "url": "https://registry.npmjs.org/@opencode%2Fplugin/latest",
+      "type": "other",
+      "quote": "version 2.6.7, directory packages/plugin"
+    },
+    {
+      "title": "npm registry: opencode-ai latest",
+      "url": "https://registry.npmjs.org/opencode-ai/latest",
+      "type": "other",
+      "quote": "version 1.19.6, license MIT"
+    }
+  ],
+  "current_version": "2.6.7 (`@opencode/cli`, npm `latest` as read 2026-12-25); legacy V1 line `opencode-ai` 1.19.6",
+  "api_surface": [
+    "Install: `npm install -g @opencode/cli`",
+    "`import { Plugin } from \"@opencode/plugin\"`; `export default Plugin.define({ id, setup(ctx) })`",
+    "Plugin loading: `.opencode/plugins/<name>/index.ts`, or `plugins: [..., { package, options }]` in `opencode.json(c)`",
+    "`ctx.tool.transform(editor => editor.add({ name, description, input, options: { namespace, codemode }, execute(input, context) }))`; `execute` returns `{ content }`",
+    "`ctx.tool.hook(\"execute.before\" | \"execute.after\", ...)`: `event.tool`, `event.input`, `event.status`, writable `event.result`",
+    "`ctx.session.hook(\"context\", ...)`: `event.system`, `event.messages`, `event.tools`, `event.options`",
+    "`ctx.session.hook(\"compaction\", ...)`: `event.result = { summary }`",
+    "`ctx.experimental.generate.text` (experimental, no session or tools); `ctx.session.generate` returns `text`, `tokens`, `cost`",
+    "`ctx.storage.set/get/remove` (plugin-scoped JSON); `ctx.location`; `ctx.event.subscribe({ signal })` (async iterable)",
+    "`ctx.permission.hook(\"evaluate\", ...)`; an explicit configured `deny` never reaches the hook",
+    "Config: `agents.<id>.model` (`provider/model#variant`), `mode: \"subagent\"`, `permissions: [{ action, resource, effect }]` (last match wins), `steps`, `experimental.subagent_depth` (default 2)",
+    "Config: `compaction.{auto, background, keep.tokens, buffer}`, `agents.compaction.model`",
+    "Config: `mcp.servers.<name>.{type, command | url, disabled, codemode}`, `mcp.timeout`",
+    "Config: `providers.<id>.{env, settings.baseURL, settings.cache.ttl, models}`, `compatibility.cacheFormat`",
+    "Headless: `opencode run \"<prompt>\"`; manual compaction through `opencode api` against the session compact endpoint"
+  ],
+  "pitfalls": [
+    "V1 plugins do not run on V2; the server API and SDK contracts changed too. Many community examples still show the V1 hook-map shape.",
+    "V1 hook names such as `experimental.session.compacting` and `chat.params` are replaced (by `compaction` and `context`). Some V1 hooks have no exact V2 equivalent.",
+    "Renames: permission `bash`→`shell`, `task`→`subagent`, `write`/`patch`→`edit`; `plugin`→`plugins`; MCP servers move under `mcp.servers` with `disabled` in place of `enabled`; provider IDs `google-vertex-anthropic`→`google-vertex` and `azure-cognitive-services`→`azure`.",
+    "Compaction `tail_turns` and `prune` are ignored in V2; recent context is kept by token budget.",
+    "`temperature`, `top_p` and `options` in an agent's `request.body` no longer reach the model; set them on a model variant.",
+    "V2 accepts `lsp` config but runs no language servers and offers no LSP tools or diagnostics.",
+    "The base permission policy allows all actions except asking for `.env` reads, and `external_directory` is allowed by default (V1 asked).",
+    "Project config is merged from every directory up to the filesystem root and project plugins load automatically. The config page mentions no trust prompt, so a hostile repository is a code-execution risk to plan for (inference).",
+    "An MCP server not ready within 2 seconds is left out of that request and may appear later; this would change the tool list and could break the cached prefix (the cache effect is inference).",
+    "Code Mode is on by default for MCP tools, so they are called through `execute` rather than listed directly unless `codemode: false`.",
+    "`context` hook changes are not persisted and do not apply to compaction or title requests; each request kind needs its own hook.",
+    "One-hour cache writes on Anthropic cost 2× input and five-minute writes 1.25×, per the models page; TTL support varies by API.",
+    "Native compaction on OpenAI Responses models returns an encrypted checkpoint usable only with the same provider and model, which conflicts with switching models.",
+    "`ctx.experimental.generate.text` and `experimental.*` settings may change without notice; `ctx.generate.text` is deprecated.",
+    "Open GitHub issues report that compaction requests read little or nothing from the Anthropic prompt cache (https://github.com/anomalyco/opencode/issues/52761, https://github.com/anomalyco/opencode/issues/48542) and that there is no idle-time compaction before the cache expires (https://github.com/anomalyco/opencode/issues/50777). Seen only as search summaries; the pages could not be opened and their status may have changed [uncertain].",
+    "A reported V2 issue says the plugin docs and the released API disagreed on tool and event registration (https://github.com/anomalyco/opencode/issues/56630); not opened, so test the plugin against the pinned release [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "pitfalls"
+  ]
+}

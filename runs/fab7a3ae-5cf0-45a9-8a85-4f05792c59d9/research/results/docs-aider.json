@@ -1,0 +1,189 @@
+{
+  "summary": "The current stable Aider release is aider-chat 0.86.2 (PyPI, 12 February 2026), Apache-2.0, needing Python >=3.10,<3.13. The documentation pages and source I read show no plugin, hook or MCP extension point, so this build can connect only from outside or through files and commands: --read, --message/--message-file, /run, /load, --weak-model and --architect. Out of the box, 0.86.2 has no settings for Claude 5.x, so --cache-prompts does nothing for claude-opus-5-6 without a user settings file, and Aider's fallback cost multipliers do not match this brief's prices. aider.chat was refused by the proxy, so the docs were read from their source files in the official repository (main branch, which may be ahead of the release).",
+  "key_findings": [
+    "Version: 0.86.2, released 12 February 2026, Requires-Python <3.13,>=3.10. Earlier releases: 0.86.1 (13 August 2025), 0.86.0 (9 August 2025).",
+    "Licence: Apache License 2.0 (LICENSE.txt in the repository).",
+    "Install: `python -m pip install aider-install` then `aider-install`; `uv tool install --force --python python3.12 --with pip aider-chat@latest`; `pipx install aider-chat`; `python -m pip install -U --upgrade-strategy only-if-needed aider-chat`; one-line scripts from aider.chat/install.sh and install.ps1.",
+    "Prompt caching is off by default (--cache-prompts). The docs name Anthropic and DeepSeek. Cached content is the system prompt, read-only files, repo map and editable chat files.",
+    "Message order in v0.86.2 is system, examples, read-only files, repo map, past history (done), editable chat files, current messages, reminder. Cache markers are {\"type\": \"ephemeral\"} with no TTL, on the system/examples block, the repo-map/read-only block and the chat-files block, so the provider's default lifetime applies (the docs give 5 minutes for Anthropic).",
+    "Inference from that order, not measured: when history grows, the editable chat files that follow it shift position and are likely written to the cache again instead of read.",
+    "In code, add_cache_headers is true only if --cache-prompts is set AND the model's cache_control setting is true. ModelSettings.cache_control defaults to False.",
+    "v0.86.2 model-settings.yml has Claude entries only up to opus-4-6, sonnet-4-5 and haiku-4-5. The main branch adds up to Opus 4.7 and Sonnet 4.6. Neither has a Claude 5.x entry.",
+    "For an unknown name such as claude-opus-5-6, v0.86.2 generic settings match no branch: edit_format stays 'whole', use_repo_map False, cache_control False. With no weak_model_name, the main model is used as its own weak model.",
+    "The weak model is used for commit messages and chat history summarization. --editor-model is used in architect mode.",
+    "Architect mode makes two LLM requests per change (the architect proposes, the editor writes the edits). The docs warn it can take longer and cost more. --auto-accept-architect defaults to True.",
+    "Repo map: tree-sitter symbols ranked by a graph algorithm, with a default budget of 1k tokens (--map-tokens, 0 disables). It can grow well past that when no files are in the chat (--map-multiplier-no-files, default 2).",
+    "Repo map tags are cached by file path in .aider.tags.cache.v3 (or v4 with the tree-sitter language pack) at the repo root. An entry is reused only if the file mtime matches; in the get_tags check this is mtime, not a content hash. --map-refresh takes auto, always, files or manual.",
+    "History summarization (main branch history.py) keeps a recent tail of about half of max_tokens and replaces the older head with one user-role summary message. It recurses to a limited depth. Head messages beyond the summarizer's input limit are silently left out of the summary input.",
+    "--cache-keepalive-pings N (default 0) sends a max_tokens=1 request about every 4 min 55 s. The interval can be overridden with AIDER_CACHE_KEEPALIVE_DELAY.",
+    "Cost: Aider tries litellm.completion_cost first. Its fallback hardcodes cache write at 1.25x input and cache hit at 0.10x input for Anthropic-style models. The brief's Opus 5.6 prices are a 0.05x cached read and a 2x one-hour write.",
+    "The usage report prints 'Tokens: N sent, N cache write, N cache hit, N received' plus message and session cost. The cache parts appear only when nonzero. The caching docs say cache statistics and costs are not available while streaming.",
+    "The scripting page says the Python API (Coder.create, coder.run) is not officially supported or documented and may change without backwards compatibility.",
+    "The slash-command page documents no MCP or plugin mechanism. /run can add shell command output to the chat, /load runs commands from a file, and /read-only adds reference files."
+  ],
+  "recommendations": [
+    "Treat Aider as a later, outside-in connection after Claude Code. A wrapper runs the scout and the plain-code checks, writes a small notes file, then calls `aider --message-file task.txt --read notes.md ... --cache-prompts --no-stream`.",
+    "Mark 'the strong model picks by key during the conversation' as not supported by any documented Aider extension point. Key selection has to happen in the wrapper before the call, or by the user with /run of a lookup command.",
+    "Keep the CLI as the integration surface. Do not build on the Python API, which the docs call unsupported.",
+    "Keep the injected notes small and stable for a session, since --read content sits early in the cached prefix and a change there invalidates everything after it (the latter follows from prefix caching).",
+    "Ship a .aider.model.settings.yml entry for each exact model ID used, setting cache_control: true, weak_model_name (for example anthropic/claude-haiku-5-5), edit_format: diff and use_repo_map. Add a .aider.model.metadata.json entry for context limits and prices. Check that cache write and cache hit counts are nonzero before trusting any caching result.",
+    "For replays and paid tests, recompute dollars from raw token counts with the brief's price table. Do not use Aider's printed cost.",
+    "Pin aider-chat==0.86.2, use Python 3.10 to 3.12, and use full model IDs instead of the sonnet, opus or flash aliases.",
+    "For controlled tests, set --no-auto-commits or work in a throwaway copy, pass --yes-always and --no-analytics, and record --llm-history-file. Keep --cache-keepalive-pings at 0 unless pings are priced in. Whether the LLM history file holds usage figures was not verified.",
+    "In the list of existing open projects, record Aider as Apache-2.0 with repo map, architect/editor split, cheap weak model for summaries and prompt caching, and do not rebuild these inside Aider. Its mtime-keyed tag cache is prior art for the index layer, while the build's content hashes remain the freshness proof."
+  ],
+  "as_of": "2026-12-25; aider-chat 0.86.2 (released 2026-02-12); documentation and history.py/repomap.py read from the main branch, model and caching code checked against tag v0.86.2 where stated in the findings",
+  "sources": [
+    {
+      "title": "aider-chat 0.86.2 on PyPI",
+      "url": "https://pypi.org/project/aider-chat/0.86.2/",
+      "type": "official-docs",
+      "quote": "Requires: Python <3.13, >=3.10; 0.86.2 released Feb 12, 2026"
+    },
+    {
+      "title": "Aider docs: Installation",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/install.md",
+      "type": "official-docs",
+      "quote": "pipx install aider-chat"
+    },
+    {
+      "title": "Aider release history (HISTORY.md)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/HISTORY.md",
+      "type": "official-docs",
+      "quote": "v0.83.0: dropped Python 3.9 support; v0.80.0: warns when --stream and --cache-prompts are used together"
+    },
+    {
+      "title": "Aider docs: Prompt caching",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/caching.md",
+      "type": "official-docs",
+      "quote": "cost savings and faster coding"
+    },
+    {
+      "title": "Aider docs: Options reference",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/config/options.md",
+      "type": "official-docs",
+      "quote": "--cache-prompts default False; --weak-model for commit messages and chat history summarization"
+    },
+    {
+      "title": "Aider docs: Scripting aider",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/scripting.md",
+      "type": "official-docs",
+      "quote": "The python scripting API is not officially supported or documented"
+    },
+    {
+      "title": "Aider docs: Repository map",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/repomap.md",
+      "type": "official-docs",
+      "quote": "Default token budget is 1k tokens, set by --map-tokens"
+    },
+    {
+      "title": "Aider docs: In-chat commands",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/commands.md",
+      "type": "official-docs",
+      "quote": "/run: run a shell command and optionally add the output to the chat"
+    },
+    {
+      "title": "Aider docs: Chat modes",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/modes.md",
+      "type": "official-docs",
+      "quote": "can take longer and increase costs"
+    },
+    {
+      "title": "Aider docs: Advanced model settings",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/config/adv-model-settings.md",
+      "type": "official-docs",
+      "quote": "Files loaded last will take priority."
+    },
+    {
+      "title": "Aider docs: Coding conventions",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/website/docs/usage/conventions.md",
+      "type": "official-docs",
+      "quote": "aider --read CONVENTIONS.md"
+    },
+    {
+      "title": "aider/coders/chat_chunks.py (v0.86.2)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/coders/chat_chunks.py",
+      "type": "repo",
+      "quote": "{\"type\": \"ephemeral\"}"
+    },
+    {
+      "title": "aider/coders/base_coder.py (v0.86.2)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/coders/base_coder.py",
+      "type": "repo",
+      "quote": "if cache_prompts and self.main_model.cache_control:"
+    },
+    {
+      "title": "aider/coders/base_coder.py (main)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/coders/base_coder.py",
+      "type": "repo",
+      "quote": "delay = 5 * 60 - 5"
+    },
+    {
+      "title": "aider/models.py (v0.86.2)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/models.py",
+      "type": "repo",
+      "quote": "ModelSettings: cache_control defaults to False"
+    },
+    {
+      "title": "model-settings.yml (v0.86.2)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/resources/model-settings.yml",
+      "type": "repo",
+      "quote": "Newest Claude entries: claude-opus-4-6, claude-sonnet-4-5, claude-haiku-4-5"
+    },
+    {
+      "title": "model-settings.yml (main)",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/resources/model-settings.yml",
+      "type": "repo",
+      "quote": "Highest Claude versions: Opus 4.7, Sonnet 4.6, Haiku 4.5"
+    },
+    {
+      "title": "aider/repomap.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/repomap.py",
+      "type": "repo",
+      "quote": "if val is not None and val.get(\"mtime\") == file_mtime:"
+    },
+    {
+      "title": "aider/history.py",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/aider/history.py",
+      "type": "repo",
+      "quote": "ChatSummary keeps the recent tail and summarizes the older head"
+    },
+    {
+      "title": "Aider LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/Aider-AI/aider/main/LICENSE.txt",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    }
+  ],
+  "current_version": "aider-chat 0.86.2 (PyPI, 2026-02-12)",
+  "api_surface": [
+    "`aider --message/-m \"<task>\"` or `--message-file/-f <file>`: one request, apply edits, exit",
+    "`--read <file>` (repeatable), `read:` in .aider.conf.yml, or `/read-only <file>`: read-only context that is cached when caching is on",
+    "`--model`, `--weak-model`, `--editor-model`, `--architect` / `--chat-mode architect`, `--[no-]auto-accept-architect`",
+    "`--cache-prompts`, `--cache-keepalive-pings N`, `--no-stream`",
+    "`--map-tokens N` (0 disables), `--map-refresh auto|always|files|manual`, `--map-multiplier-no-files`",
+    "`--max-chat-history-tokens`, `--restore-chat-history` (default False), `/clear`, `/reset`, `/tokens`",
+    "`/run <cmd>` (alias `!`), `/load <file>` or `--load <file>`, `--test-cmd`, `--auto-test`, `--lint-cmd`",
+    "`--yes-always`, `--dry-run`, `--no-auto-commits`, `--no-analytics`, `--llm-history-file`, `--chat-history-file` (default .aider.chat.history.md)",
+    "`.aider.model.settings.yml` / `--model-settings-file`: name, edit_format, weak_model_name, editor_model_name, use_repo_map, cache_control, caches_by_default, use_temperature, extra_params",
+    "`.aider.model.metadata.json` / `--model-metadata-file`: context limits and per-token costs, keyed by fully qualified model name",
+    "Environment forms of options, for example AIDER_MODEL, AIDER_WEAK_MODEL, AIDER_CACHE_PROMPTS; AIDER_CACHE_KEEPALIVE_DELAY for the ping interval"
+  ],
+  "pitfalls": [
+    "Claude 5.x models have no built-in settings, so --cache-prompts has no effect, the edit format falls back to 'whole', and the main model also does the weak-model work unless a settings file is supplied.",
+    "The fallback cost code uses 1.25x write and 0.10x read, which does not match the brief's prices. Whether the bundled litellm prices Claude 5.x correctly was not verified [uncertain].",
+    "The DeepSeek-style fallback cost branch in v0.86.2 subtracts a per-token price from the prompt token count, which looks like a bug.",
+    "The install page says pip and pipx support Python 3.9 (pip 3.9-3.12, pipx 3.9-3.12), but 0.86.2 requires Python 3.10 or later and 3.9 was dropped in 0.83.0. On Python 3.13+ pip may resolve a very old release [uncertain].",
+    "Aliases such as sonnet, opus, flash and gemini were repointed several times in 2025 (0.84.0, 0.85.0), so recorded or replayed runs should name full model IDs.",
+    "0.83.0 dropped Python 3.9. 0.76.0 deprecated the remove_reasoning setting (use reasoning_tag) and model shortcut flags such as --opus (use --model).",
+    "The main branch holds unreleased changes (newer model entries, /ok and others), so docs read from main may describe things that 0.86.2 lacks.",
+    "The scripting page mentions --yes while the options reference lists --yes-always; use --yes-always.",
+    "Development appears slow: no release after February 2026, and the last main commit is reported as about 22 May 2026 by a search result only [uncertain].",
+    "No native MCP support; this rests on its absence from the commands page, and third-party reports of open issues and pull requests were not opened [uncertain].",
+    "--auto-commits is on by default, so a test run changes git history unless disabled.",
+    "Keep-alive pings are extra billed requests; whether Aider includes them in its session cost was not verified [uncertain]."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}
