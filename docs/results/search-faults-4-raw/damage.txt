@@ -1,0 +1,19 @@
+ 0 noticed     review: a string without an end is tried again  <- faults4: guard for finding 7: a string without an end is not tried again and again, so nested ones 
+ 1 noticed     review: any name after val or const counts as defined  <- faults4: rule 1: one place that uses what is defined elsewhere is not taken for its definition
+ 2 noticed     review: elements in comments count as doubtful places  <- faults4: guard for finding 7: an element in a comment is not listed among the places that look like
+ 3 noticed     review: fetch serves a file that git gives no answer about  <- faults4: guard for finding 7: fetch refuses a file when git works but gives no answer about it
+ 4 noticed     review: an index of the version before is not rebuilt  <- faults4: finding 7: an index of the format before is built again
+ 5 noticed     an index that was not brought up to date is trusted  <- faults4: rule 1: what was not looked at is named, and 'none found' is not said
+ 6 noticed     files outside the index are not looked at  <- faults4: rule 1: wherever else the name stands, in code, text or another kind of file, 'none found'
+ 7 noticed     ignored files are not named  <- faults4: rule 1: what was not looked at is named, and 'none found' is not said
+ 8 noticed     a letter after a backslash belongs to the word  <- faults4: rule 1: wherever else the name stands, in code, text or another kind of file, 'none found'
+ 9 noticed     a file outside the index that changes but keeps its size is not read again  <- faults4: rule 1: a file outside the index that changes is read again
+10 noticed     a packed file counts as looked at  <- faults4: rule 1: what was not looked at is named, and 'none found' is not said
+11 noticed     very long runs of accents are sorted  <- faults4: the plain text of a hostile file is read in time that grows with its size
+12 noticed     getName and name are different names  <- faults4: rule 1: marks that a call can drop, and names that a call spells in another way
+13 noticed     a name that is used beside its definition gets 'none found'  <- faults4: rule 1: wherever else the name stands, in code, text or another kind of file, 'none found'
+14 noticed     'def x.go' defines x  <- faults4: rule 1: one place that uses what is defined elsewhere is not taken for its definition
+15 noticed     Scala: 'name:' is no call  <- faults4: Scala: a name with a colon and a block is a call; $name in a string is listed first; a nam
+16 noticed     a folder that the repository around it ignores is trusted  <- faults4: finding 2 and 3: a folder that a repository around it ignores, a damaged repository inside
+17 noticed     a damaged repository inside another one is not noticed  <- faults4: finding 2 and 3: a folder that a repository around it ignores, a damaged repository inside
+18 noticed     fetch prints secrets where nothing says what is private  <- faults4: finding 2 and 3: a folder that a repository around it ignores, a damaged repository inside

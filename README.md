@@ -50,4 +50,4 @@ L = lines, F = files, C = chunks, S = symbols.
 | query | at most 24 words x 3,000 postings, then about 100 to 300 chunks read and scored, whatever the size of the repo; for "what calls X", every code file that holds X. If X stands only at its definition, the words of all files are asked for too; they are read once, when the first such question comes If every word is in 3,000+ chunks, the two rarest lists are read in full |
 | fetch | O(lines of the file) |
 
-Results: `docs/results/PHASE1A_RESULTS.md` (first version), `docs/results/PHASE1A_QUALITY.md` (second version), `docs/results/SEARCH_FAULTS_REPORT.md` (faults fixed after the final review). To score any question file: `bench/score.ts`.
+Results: `docs/results/PHASE1A_RESULTS.md` (first version), `docs/results/PHASE1A_QUALITY.md` (second version), `docs/results/SEARCH_FAULTS_REPORT.md` (faults fixed after the final review) and `SEARCH_FAULTS_FIXES_2.md` to `_4.md`. To score any question file: `bench/score.ts`.

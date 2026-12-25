@@ -1,0 +1,69 @@
+caddy new build 708 ms peak MB 129 index MB 3.5
+caddy new build 718 ms peak MB 132 index MB 3.5
+caddy new build 728 ms peak MB 130 index MB 3.5
+caddy new build 740 ms peak MB 132 index MB 3.5
+caddy new build 746 ms peak MB 131 index MB 3.5
+caddy old build 716 ms peak MB 132 index MB 3.5
+caddy old build 731 ms peak MB 129 index MB 3.5
+caddy old build 743 ms peak MB 132 index MB 3.5
+caddy old build 775 ms peak MB 132 index MB 3.5
+caddy old build 901 ms peak MB 131 index MB 3.5
+django new build 3081 ms peak MB 182 index MB 18.3
+django new build 3113 ms peak MB 182 index MB 18.3
+django new build 3158 ms peak MB 179 index MB 18.3
+django new build 3402 ms peak MB 181 index MB 18.3
+django new build 3556 ms peak MB 180 index MB 18.3
+django old build 3024 ms peak MB 182 index MB 18.3
+django old build 3181 ms peak MB 182 index MB 18.3
+django old build 3246 ms peak MB 180 index MB 18.3
+django old build 3257 ms peak MB 181 index MB 18.3
+django old build 3689 ms peak MB 183 index MB 18.3
+express new build 134 ms peak MB 92 index MB 0.4
+express new build 136 ms peak MB 91 index MB 0.4
+express new build 142 ms peak MB 92 index MB 0.4
+express new build 143 ms peak MB 91 index MB 0.4
+express new build 147 ms peak MB 92 index MB 0.4
+express old build 138 ms peak MB 89 index MB 0.4
+express old build 140 ms peak MB 89 index MB 0.4
+express old build 141 ms peak MB 92 index MB 0.4
+express old build 142 ms peak MB 89 index MB 0.4
+express old build 147 ms peak MB 92 index MB 0.4
+lila new build 5447 ms peak MB 289 index MB 24.7
+lila new build 5817 ms peak MB 291 index MB 24.7
+lila new build 6015 ms peak MB 290 index MB 24.7
+lila new build 6172 ms peak MB 288 index MB 24.7
+lila new build 6213 ms peak MB 292 index MB 24.7
+lila old build 5623 ms peak MB 290 index MB 24.7
+lila old build 5749 ms peak MB 288 index MB 24.7
+lila old build 6014 ms peak MB 290 index MB 24.7
+lila old build 6174 ms peak MB 290 index MB 24.7
+lila old build 6412 ms peak MB 290 index MB 24.7
+old express old: pack p50 9.4 p95 25.4 max 50 | caller questions p50 11.8 | fetch p50 4.1 ms | peak MB 173
+new express: pack p50 9.5 p95 27.4 max 60 | caller questions p50 11.2 | fetch p50 4.1 ms | peak MB 164
+new express: pack p50 9.3 p95 26.7 max 58 | caller questions p50 10.4 | fetch p50 4.1 ms | peak MB 163
+old express old: pack p50 9.1 p95 25.0 max 52 | caller questions p50 9.4 | fetch p50 3.8 ms | peak MB 164
+old caddy old: pack p50 19.2 p95 105.6 max 159 | caller questions p50 47.7 | fetch p50 5.2 ms | peak MB 241
+new caddy: pack p50 19.2 p95 122.9 max 163 | caller questions p50 47.9 | fetch p50 5.2 ms | peak MB 252
+new caddy: pack p50 17.9 p95 109.8 max 190 | caller questions p50 51.4 | fetch p50 5.3 ms | peak MB 239
+old caddy old: pack p50 17.3 p95 109.0 max 142 | caller questions p50 39.6 | fetch p50 4.6 ms | peak MB 237
+old django old: pack p50 22.4 p95 235.9 max 766 | caller questions p50 67.6 | fetch p50 7.1 ms | peak MB 492
+new django: pack p50 24.7 p95 245.6 max 992 | caller questions p50 83.4 | fetch p50 8.3 ms | peak MB 618
+new django: pack p50 23.5 p95 233.7 max 851 | caller questions p50 77.1 | fetch p50 7.6 ms | peak MB 509
+old django old: pack p50 23.9 p95 257.5 max 875 | caller questions p50 80.3 | fetch p50 7.4 ms | peak MB 498
+old lila old: pack p50 22.5 p95 120.3 max 242 | caller questions p50 33.2 | fetch p50 7.8 ms | peak MB 536
+new lila: pack p50 23.8 p95 126.3 max 1554 | caller questions p50 52.0 | fetch p50 8.4 ms | peak MB 378
+new lila: pack p50 21.9 p95 147.1 max 207 | caller questions p50 42.8 | fetch p50 7.0 ms | peak MB 301
+old lila old: pack p50 23.9 p95 138.7 max 208 | caller questions p50 37.0 | fetch p50 7.6 ms | peak MB 289
+== 240 questions about callers, versions in turn, the first 'new' run reads the words
+caddy old p50 41.2 mean 70.2 p95 222.4 max 314.6 | other n80 p50 16.0 mean 19.4; weak n74 p50 73.9 mean 97.3; calls n65 p50 101.6 mean 94.4; none n21 p50 63.8 mean 93.6
+caddy new p50 41.5 mean 71.1 p95 228.3 max 306.8 | other n80 p50 14.7 mean 17.6; weak n90 p50 80.5 mean 102.5; calls n65 p50 95.0 mean 93.3; none n5 p50 49.4 mean 73.7
+caddy new p50 44.2 mean 72.4 p95 239.4 max 327.0 | other n80 p50 15.4 mean 18.9; weak n90 p50 73.8 mean 104.4; calls n65 p50 102.4 mean 95.5; none n5 p50 55.7 mean 51.2
+caddy old p50 38.7 mean 64.5 p95 221.7 max 309.6 | other n80 p50 13.3 mean 16.7; weak n74 p50 65.5 mean 89.6; calls n65 p50 91.5 mean 88.2; none n21 p50 59.2 mean 85.2
+django old p50 73.5 mean 137.1 p95 625.8 max 901.7 | weak n98 p50 132.0 mean 230.8; calls n94 p50 81.9 mean 89.0; none n20 p50 36.4 mean 74.3; other n28 p50 14.2 mean 15.0
+django new p50 73.4 mean 141.5 p95 626.8 max 1301.2 | weak n118 p50 122.1 mean 218.6; calls n94 p50 73.4 mean 82.7; other n28 p50 15.1 mean 13.7
+django new p50 66.0 mean 130.2 p95 627.3 max 1000.1 | weak n118 p50 110.8 mean 202.5; calls n94 p50 63.4 mean 74.4; other n28 p50 15.2 mean 13.3
+django old p50 61.7 mean 121.3 p95 530.2 max 819.9 | weak n98 p50 110.0 mean 203.2; calls n94 p50 65.7 mean 79.3; none n20 p50 37.6 mean 68.5; other n28 p50 13.9 mean 13.4
+lila old p50 34.8 mean 54.3 p95 178.2 max 278.0 | calls n168 p50 52.8 mean 66.6; weak n36 p50 24.8 mean 40.9; other n33 p50 9.9 mean 8.8; none n3 p50 24.1 mean 24.3
+lila new p50 35.2 mean 57.3 p95 160.0 max 1346.6 | calls n168 p50 49.4 mean 62.7; weak n38 p50 23.4 mean 41.4; other n33 p50 9.7 mean 8.9; none n1 p50 1346.6 mean 1346.6
+lila new p50 40.5 mean 54.8 p95 168.3 max 296.5 | calls n168 p50 48.8 mean 65.6; weak n38 p50 24.4 mean 43.5; other n33 p50 11.0 mean 10.0; none n1 p50 152.1 mean 152.1
+lila old p50 34.8 mean 55.0 p95 170.0 max 290.5 | calls n168 p50 50.2 mean 67.9; weak n36 p50 22.7 mean 39.4; other n33 p50 9.6 mean 8.7; none n3 p50 24.2 mean 24.0

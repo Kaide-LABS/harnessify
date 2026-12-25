@@ -1,0 +1,32 @@
+the name on one line: 100 KB 13.6 ms, 400 KB 19.0 ms
+the name with a letter before it: 100 KB 8.7 ms, 400 KB 17.3 ms
+a long word: 100 KB 0.5 ms, 400 KB 2.4 ms
+a long word with the name's end: 100 KB 3.7 ms, 400 KB 14.7 ms
+runs of _: 100 KB 4.2 ms, 400 KB 16.8 ms
+runs of _ and one letter: 100 KB 1.5 ms, 400 KB 6.3 ms
+runs of -: 100 KB 1.3 ms, 400 KB 6.3 ms
+runs of $: 100 KB 1.5 ms, 400 KB 5.9 ms
+backslashes: 100 KB 2.7 ms, 400 KB 11.2 ms
+backslash and a word: 100 KB 6.3 ms, 400 KB 23.5 ms
+escaped letters: 100 KB 9.1 ms, 400 KB 41.9 ms
+broken escapes: 100 KB 1.3 ms, 400 KB 5.1 ms
+marks to be sorted: 100 KB 2.9 ms, 400 KB 10.6 ms
+marks to be sorted, three kinds: 100 KB 2.6 ms, 400 KB 10.6 ms
+letters that grow: 100 KB 18.8 ms, 400 KB 63.8 ms
+no-width characters: 100 KB 5.2 ms, 400 KB 34.8 ms
+zero bytes: 100 KB 1.2 ms, 400 KB 4.9 ms
+lines: 100 KB 16.7 ms, 400 KB 70.4 ms
+all different: 100 KB 0.8 ms, 400 KB 3.5 ms
+slowest 70 ms
+  scala "@target_fn\n": index 18 -> 48, callers 77 -> 228, definition 51 -> 153, fetch after a move 225 -> 1051
+  scala "target_fn,\n": index 19 -> 76, callers 144 -> 383, definition 61 -> 228, fetch after a move 292 -> 992
+  scala "target_fn:\n": index 19 -> 50, callers 64 -> 253, definition 55 -> 139, fetch after a move 220 -> 989
+  rb "target_fn:\n": index 15 -> 62, callers 92 -> 411, definition 49 -> 245, fetch after a move 287 -> 948
+  kt "target_fn,\n": index 22 -> 44, callers 154 -> 402, definition 44 -> 141, fetch after a move 233 -> 1047
+  kt "\n\ntarget_fn": index 17 -> 65, callers 66 -> 334, definition 33 -> 254, fetch after a move 253 -> 1019
+  ts "target_fn:\n": index 26 -> 69, callers 113 -> 434, definition 46 -> 143, fetch after a move 233 -> 986
+  ts "target_fn,\n": index 24 -> 48, callers 85 -> 283, definition 53 -> 180, fetch after a move 181 -> 944
+  rb chunk 64 -> 385 ms half/half "<<<A\n" "*/#{{{{"
+  rb chunk 64 -> 372 ms run "\"#{"
+  rb index 77 -> 336, question 0 -> 0, fetch 11 -> 17 ms repeat "@\"#{)x" "->/[/while ("
+  rb chunk 54 -> 319 ms half/half "const {\n]]]" "\"\"\"{{{#{"

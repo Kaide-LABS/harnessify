@@ -1,5 +1,7 @@
 # Search faults, third round of fixes
 
+**Corrected after the third review:** the claims below that "none found" is no longer said about names that are called did not hold for Scala (36 names in three projects). See `SEARCH_FAULTS_FIXES_4.md`.
+
 Branch `fix/search-faults`, from `a3510d6` ("before") to `02f556c` (last code commit). Answers `docs/results/SEARCH_FAULTS_REVIEW_2.md` on branch `review/search-faults-2`. Raw results: `docs/results/search-faults-3-raw/`.
 
 ## Summary
