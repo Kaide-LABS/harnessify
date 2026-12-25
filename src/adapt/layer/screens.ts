@@ -175,7 +175,7 @@ export async function read(d: Desk): Promise<void> {
   const again = repeated(repeatable);
   const times = new Map<Candidate, number>([...result.offers.map((c): [Candidate, number] => [c, sessionsOf(c, byNumber)]), ...again.map((r): [Candidate, number] => [r.candidate, new Set(r.turns.map((t) => t.session)).size])]);
   const offers = [...times.keys()].sort((a, b) => (times.get(b) as number) - (times.get(a) as number) || b.quotes.length - a.quotes.length);
-  say(offers.length === 0 ? "\nNo offer: nothing was found that you said more than once or for good." : `\n${offers.length} offers. Nothing is changed by any of them; this build places no rule.`);
+  say(offers.length === 0 ? "\nNo offer: nothing was found that you said more than once or for good." : `\n${offers.length} offer${offers.length === 1 ? "" : "s"}. Nothing is changed by any of them; this build places no rule.`);
   offers.forEach((c, i) => offer(d, c, i + 1, byNumber, again.find((r) => r.candidate === c)?.turns.slice(-5)));
   const real: boolean[] = [];
   if (offers.length > 0) say("");
