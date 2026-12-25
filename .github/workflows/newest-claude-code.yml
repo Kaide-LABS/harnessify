@@ -1,0 +1,29 @@
+name: newest Claude Code
+# Claude Code gets new ways to load code often. Once a week the newest version is started in an empty home, with one sample for each documented way, and compared with what our screen shows.
+# A red run means: something fired that the screen does not name, or a way works differently now. The output says which one.
+# GitHub starts scheduled runs only from the main branch.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/newest-claude-code.yml
+      - src/adapt/ways.ts
+      - src/adapt/hostkit.ts
+      - src/adapt/host.test.ts
+      - src/adapt/host-test.sh
+jobs:
+  newest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global @anthropic-ai/claude-code@latest
+      # no key and no sign-in: the test takes the network away and plays the model itself
+      - run: sh src/adapt/host-test.sh

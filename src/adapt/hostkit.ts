@@ -48,6 +48,8 @@ export interface Way {
 export interface Seen {
   readonly before: string;
   readonly fired: readonly string[];
+  /** How often the listener was taken for the model. */
+  readonly asked: number;
   readonly after: string;
   readonly said: string;
   readonly rooms: Rooms;
@@ -55,6 +57,8 @@ export interface Seen {
 
 /** Never a blocking call here: the listener of every other way lives in the same process. */
 export const run = promisify(execFile);
+/** The longest time for one session. */
+const LIMIT = 40_000;
 const CLI = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const claude = process.env.ADAPT_HOST_CLAUDE ?? "claude";
 export const version = (): string => spawnSync(claude, ["--version"], { encoding: "utf8", timeout: 30_000 }).stdout?.trim() ?? "";
@@ -63,8 +67,8 @@ const overlaid = (r: Rooms, command: readonly string[]): readonly string[] => ["
 const quote = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
 
 /** Our own command as a person starts it. */
-export async function screen(r: Rooms, env: NodeJS.ProcessEnv, args: readonly string[] = []): Promise<string> {
-  const [program, ...rest] = overlaid(r, [process.execPath, "--no-warnings", CLI, "check-skills", "--project", r.project, ...args]) as [string, ...string[]];
+export async function screen(r: Rooms, env: NodeJS.ProcessEnv, project: string): Promise<string> {
+  const [program, ...rest] = overlaid(r, [process.execPath, "--no-warnings", CLI, "check-skills", "--project", project]) as [string, ...string[]];
   return (await run(program, rest, { timeout: 60_000, env: { HOME: r.home, PATH: "/usr/bin:/bin", ...env }, maxBuffer: 1 << 26 })).stdout;
 }
 
@@ -80,6 +84,7 @@ export async function visit(way: Way): Promise<Seen> {
   const root = temp();
   const log = join(root, "fired.txt");
   const called = new Set<string>();
+  let asked = 0;
   const server = createServer((q, a) => {
     q.resume();
     q.on("end", () => {
@@ -90,6 +95,7 @@ export async function visit(way: Way): Promise<Seen> {
         if (at.startsWith(join(root, "files")) && existsSync(at)) return void a.writeHead(200, { "content-type": "application/json" }).end(readFileSync(at));
       }
       if (!url.startsWith("/v1/messages") || url.includes("count")) return void a.writeHead(/\bM\d/.test(url) ? 200 : 404, { "content-type": "application/json" }).end("{}");
+      asked++;
       a.writeHead(200, { "content-type": "text/event-stream" });
       for (const [type, rest] of EVENTS) a.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...rest })}\n\n`);
       a.end();
@@ -110,8 +116,9 @@ export async function visit(way: Way): Promise<Seen> {
   await way.prepare?.(rooms);
 
   const own = way.env?.(rooms) ?? {};
-  const before = await screen(rooms, own);
+  const before = await screen(rooms, own, cwd);
   let said = "";
+  const marks = (): string[] => [...new Set([...called, ...(existsSync(log) ? (readFileSync(log, "utf8").match(/\bM\d+\b/g) ?? []) : [])])].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   const env = {
     HOME: rooms.home, PATH: `${dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin`, TERM: "xterm-256color", ANTHROPIC_API_KEY: "sk-ant-none-0000000000", ANTHROPIC_BASE_URL: rooms.address, NO_PROXY: "127.0.0.1", DISABLE_AUTOUPDATER: "1", DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1",
     ...(way.background === true ? {} : { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" }), ...own,
@@ -129,15 +136,26 @@ export async function visit(way: Way): Promise<Seen> {
         /* it is gone */
       }
     };
-    const timers = [setTimeout(end, way.window === true ? 14_000 : 30_000)];
-    if (way.window === true) for (const [at, keys] of [[5000, way.prompt ?? "hi"], [6000, "\r"]] as const) timers.push(setTimeout(() => c.stdin?.write(keys), at));
-    await new Promise((done) => c.on("exit", done));
-    timers.forEach(clearTimeout);
+    const began = Date.now();
+    let over = false;
+    c.on("exit", () => (over = true));
+    let typed = 0;
+    let quiet = { length: 0, since: began };
+    for (let ready = 0; !over; ) {
+      await new Promise((done) => setTimeout(done, 100));
+      const now = Date.now();
+      if (said.length !== quiet.length) quiet = { length: said.length, since: now };
+      // the window is up when it has drawn itself and stands still; then the prompt is typed, and sent a little later
+      if (way.window === true && typed === 0 && now - began > 3000 && now - quiet.since > 1200) c.stdin?.write(way.prompt ?? "hi"), (typed = now);
+      else if (typed > 0 && now - typed > 1000) c.stdin?.write("\r"), (typed = Infinity);
+      // everything expected has fired: a little longer for what is not expected. The window does not end by itself
+      if (ready === 0 && way.window === true && typed === Infinity && way.fires.length > 0 && way.fires.every((m) => marks().includes(m))) ready = now;
+      if ((ready > 0 && now - ready > 2500) || now - began > LIMIT) end();
+    }
     end();
     await new Promise((done) => setTimeout(done, 200));
   }
   server.closeAllConnections();
   server.close();
-  const fired = [...new Set([...called, ...(existsSync(log) ? (readFileSync(log, "utf8").match(/\bM\d+\b/g) ?? []) : [])])].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
-  return { before, fired, after: await screen(rooms, own), said, rooms };
+  return { before, fired: marks(), asked, after: await screen(rooms, own, cwd), said, rooms };
 }

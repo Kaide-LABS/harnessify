@@ -12,6 +12,8 @@ const DEVICE_NAME = /(?:^|\/)(?:con|prn|aux|nul|com[\d¹²³]|lpt[\d¹²³])(?:[
 /** Which other computer (or device) a path leads to, by its text alone. null: a place on this computer. A drive letter is the person's own doing, whatever lies behind it. */
 export function computerOf(path: string): string | null {
   const p = path.replaceAll("\\", "/").toLowerCase();
+  // only slashes, as in a pattern of a shell (`${B##*//}`): the root of this computer
+  if (/^\/+$/.test(p)) return null;
   const device = /^(?:\/\/+[?.]|\/\?\?)(?:\/+(.*))?$/s.exec(p);
   if (device !== null) return /^unc\/+([^/]+)/.exec(device[1] ?? "")?.[1] ?? "(device)";
   const share = /^\/\/+([^/]*)/.exec(p);

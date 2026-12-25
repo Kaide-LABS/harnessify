@@ -51,3 +51,18 @@ jobs:
         env:
           ADAPT_LIVE_SCANNER: "1"
           ADAPT_LIVE_LOOKUP: "1"
+  # starts Claude Code itself in an empty home, without a sign-in and without a network, and compares what fires with what our screen shows
+  check-skills-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      ADAPT_HOST_VERSION: "2.1.358"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global "@anthropic-ai/claude-code@$ADAPT_HOST_VERSION"
+      - run: sh src/adapt/host-test.sh
