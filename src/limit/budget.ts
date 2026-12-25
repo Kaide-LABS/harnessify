@@ -14,13 +14,8 @@ export function rule(cap: number, s: Settings) {
   return { budget, refuse_above, send_back_above: Math.max(refuse_above, Math.min(cap, budget + s.end_units + Math.round(s.end_ratio * budget))) };
 }
 
-/** One task in `rate` is a reference run, and at least one in five until there are eight. */
-export function isReference(number: number, soFar: number, rate: number): boolean {
-  return rate !== 0 && number % (soFar < 8 ? Math.min(5, rate) : rate) === 0;
-}
-
 /** Is this task held to a limit at all? */
-export const isLimited = (t: Task): boolean => t.settings.mode === "limit" && !t.reference && !["shared-tree", "unmeasured"].some((n) => t.notes.includes(n));
+export const isLimited = (t: Task): boolean => t.settings.mode === "limit" && !["shared-tree", "unmeasured"].some((n) => t.notes.includes(n));
 
 export const linesOf = ({ first_cap, cap, budget, refuse_above, send_back_above }: Task) => ({ first_cap, cap, budget, refuse_above, send_back_above });
 /** Draws the lines anew after a plan, a replan or a raise. They never fall, and none passes the first cap, or the plain refuse line where that lies above it. */
@@ -54,7 +49,7 @@ function assume(t: Task): void {
 }
 export const planned = (t: Task) => ({
   v: 1, task: t.task, estimate: t.plan?.units, kind: t.plan?.kind, cap: t.cap, budget: t.budget, refuse_above: t.refuse_above, send_back_above: t.send_back_above,
-  exception_limit: exceptionLimit(t), reference: t.reference, message: w2(t, isLimited(t)),
+  exception_limit: exceptionLimit(t), message: w2(t, isLimited(t)),
 });
 export const exceptionLimit = (t: Task): number => Math.max(t.first_cap as number, t.refuse_above as number);
 
@@ -120,7 +115,7 @@ export function admit(t: Task, projected: number): { decision: "allow" | "refuse
   const { settings: s } = t;
   const counted = t.counted ?? 0;
   // A write that removes code or adds none is never refused.
-  if (projected <= 0 || (!isLimited(t) && !t.reference)) return allow;
+  if (projected <= 0 || !isLimited(t)) return allow;
   if (t.plan === null && counted + projected > s.min_units) {
     if (!t.plan_refused) {
       t.plan_refused = true;
@@ -128,7 +123,7 @@ export function admit(t: Task, projected: number): { decision: "allow" | "refuse
     }
     assume(t);
   }
-  if (t.reference || t.refuse_above === null || counted + projected <= t.refuse_above) return allow;
+  if (t.refuse_above === null || counted + projected <= t.refuse_above) return allow;
   if (t.refusals < s.max_refusals) {
     t.refusals++;
     t.refused_units += projected;
@@ -146,6 +141,8 @@ export interface Count {
   readonly evidence: (() => Evidence) | null;
   readonly notes: readonly string[];
   readonly at: string;
+  /** How much of it came with commits from a server and may be the work of others. */
+  readonly fetched: number;
 }
 /** The record and the count as one object, keys in the order of 9.4, but for the texts. */
 export type Seen = ReturnType<typeof gather>;
@@ -153,10 +150,10 @@ export type Verdict = Seen & { readonly summary: string; readonly message?: stri
 function gather(t: Task, c: Count, verdict: "pass" | "accept" | "send_back", reasons: readonly string[], notes: readonly string[]) {
   const { counted, code_nc, comments, size, charges, files, findings, new_dependencies } = c.measure;
   return {
-    v: 1, task: t.task, enabled: true, mode: t.settings.mode, reference: t.reference, verdict, reasons,
+    v: 1, task: t.task, enabled: true, mode: t.settings.mode, verdict, reasons,
     kind: t.plan?.kind ?? null, estimate: t.plan?.units ?? null, estimate_source: t.plan?.source ?? null, factor: t.settings.factor, ceiling: t.plan === null ? null : t.settings.ceilings[t.plan.kind],
     ...linesOf(t),
-    counted, code_nc, comments, over_by: counted === null ? null : Math.max(0, counted - (t.budget ?? counted)),
+    counted, code_nc, comments, fetched: c.fetched, over_by: counted === null ? null : Math.max(0, counted - c.fetched - (t.budget ?? Infinity)),
     size, charges, files, findings, new_dependencies,
     refusals: t.refusals, refused_units: t.refused_units, units_after_cap: t.units_after_cap, send_backs_used: t.send_backs_used, replan: t.replan, exception: t.exception,
     notes: [...new Set([...t.notes, ...c.notes, ...notes])],
@@ -172,8 +169,9 @@ export function judge(t: Task, c: Count, final: boolean): Verdict {
   const { counted, findings } = c.measure;
   // The count itself can find that there is none.
   if (!isLimited(t) || counted === null) return report(t, c, "pass", [], []);
-  if (t.plan === null && counted > t.settings.min_units) assume(t);
-  const above = (line: number | null): boolean => line !== null && counted > line;
+  const own = counted - c.fetched;
+  if (t.plan === null && own > t.settings.min_units) assume(t);
+  const above = (line: number | null): boolean => line !== null && own > line;
   const blocking = findings.filter((f) => f.blocking).map((f) => f.id);
   const over = above(t.refuse_above);
   if (!over && blocking.length === 0) return report(t, c, "pass", [], above(t.budget) ? ["within-slack"] : []);

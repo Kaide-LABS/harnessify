@@ -111,7 +111,6 @@ test("R-M9: comments are free up to 15 percent of the code and counted above tha
 test("R-M10: each charge of 5.4 is applied, and each near miss is not", () => {
   const pkg = (deps: string): string => `{"dependencies":{${deps}}}`;
   const logic = (n: number): string => Array.from({ length: n }, (_, i) => `const a${i} = 1;\n`).join("");
-  const blob = (n: number): string => `x = "${"Ab9".repeat(n).slice(0, n)}"\n`;
   const cases: [keyof Charges, number, ReturnType<typeof change>][] = [
     ["dependencies", 500, change({ "package.json": pkg("") }, { "package.json": pkg('"a":"1"') })],
     ["dependencies", 0, change({ "package.json": pkg('"a":"1"') }, { "package.json": pkg('"a":"2"') })],
@@ -123,10 +122,8 @@ test("R-M10: each charge of 5.4 is applied, and each near miss is not", () => {
     ["outside_writes", 0, change({}, {}, { outside: [{ path: "/tmp/gen.md", units: 70 }] })],
     ["inline_scripts", 60, change({}, {}, { scripts: [{ units: 100, added: 40 }] })],
     ["inline_scripts", 0, change({}, {}, { scripts: [{ units: 99, added: 0 }, { units: 100, added: 300 }] })],
-    ["blobs", 1004 - 67, change({}, { "a.py": blob(1000) })],
-    ["blobs", 0, change({}, { "a.py": blob(990) })],
   ];
-  assert.equal(cases.length, 12);
+  assert.equal(cases.length, 10);
   for (const [id, want, m] of cases) {
     assert.equal(m.charges[id], want, id);
     assert.equal(m.counted, m.code_nc + want, id);

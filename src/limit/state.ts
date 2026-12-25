@@ -51,7 +51,6 @@ const SETTINGS = {
   replan_factor: setting(1.5, number(1, 3)),
   comment_allowance: setting(0.15, number(0, 1)),
   dependency_charge: setting(500, whole(0, 100_000)),
-  reference_rate: setting(0, (v) => v === 0 || whole(2, 1000)(v)), // none until `calibrate` reads them
   protect: setting<boolean>(true, flag),
   protect_golf: setting<boolean>(false, flag),
   on_error: setting<"open" | "closed">("open", either("open", "closed")),
@@ -116,7 +115,6 @@ export function newTask(task: string, settings: Settings, starting: string | nul
     baseline: null as Baseline | null,
     /** As they were at the start. */
     settings,
-    reference: false,
     plan: null as { units: number; kind: Kind; source: "agent" | "host" | "default"; at: string; chained: boolean | null } | null,
     first_cap: null as number | null,
     cap: null as number | null,
@@ -220,7 +218,7 @@ function unseal(text: string | null): Record<string, unknown> | null {
 }
 
 /** The records of one root, while the lock is held. */
-export interface Box { readonly dir: string; save(file: string, body: object): void }
+export interface Box { readonly dir: string; save(file: string, body: object): void; /** Fails when the lock is lost. */ mine(): void }
 
 /** Runs `work` while no other command reads or writes the records of this root. */
 export function locked<T>(dir: string, work: (box: Box) => T): T {
@@ -231,6 +229,10 @@ export function locked<T>(dir: string, work: (box: Box) => T): T {
     breakLock(lock, token);
     if (Date.now() > until) throw new Error("another hfy-limit command is at work or was stopped; try again in half a minute");
   }
+  // A command that was held up for longer than a lock lasts must not write over the work of the next one.
+  const mine = (): void => {
+    if (textOf(lock) !== token) throw new Error("this command was held up and lost its turn; run it again");
+  };
   const save = (file: string, body: object): void => {
     const target = join(dir, file);
     const temporary = `${target}.${token}.tmp`;
@@ -241,12 +243,11 @@ export function locked<T>(dir: string, work: (box: Box) => T): T {
     } finally {
       closeSync(fd);
     }
-    // A command that was held up for longer than a lock lasts must not write over the work of the next one.
-    if (textOf(lock) !== token) throw new Error("this command was held up and lost its turn; run it again");
+    mine();
     patient(() => renameSync(temporary, target));
   };
   try {
-    return work({ dir, save });
+    return work({ dir, save, mine });
   } finally {
     if (textOf(lock) === token) patient(() => rmSync(lock, { force: true }));
   }
@@ -329,13 +330,13 @@ export function storeOf(dir: string, id: string): Store {
 export const dropCopies = (box: Box, id: string): void => patient(() => rmSync(copiesOf(box.dir, id), { recursive: true, force: true }));
 
 /** What a ledger line holds at the least. */
-export interface LedgerBody { v: number; task: string; verdict: string | null; closed_at: string; notes: readonly string[]; reference?: boolean; [more: string]: unknown }
+export interface LedgerBody { v: number; task: string; verdict: string | null; closed_at: string; notes: readonly string[]; [more: string]: unknown }
 type Line = Partial<LedgerBody> & { seal: string };
 /** The lines of the ledger that can be read. The rest of one cut short by a crash is passed over; its task writes it again. */
 export const ledger = (box: Box): Line[] => (textOf(join(box.dir, "ledger.jsonl")) ?? "").split("\n").map(parsed).filter(table) as unknown as Line[];
 /** Is the ledger as this feature wrote it? Each seal covers the one before, and the last is written down apart. What came before a line that already reports a change is not looked at again. */
 export function ledgerHolds(box: Box, lines = ledger(box)): boolean {
-  const from = lines.findLastIndex((l) => l.notes?.includes("ledger-changed"));
+  const from = lines.findLastIndex((l) => Array.isArray(l.notes) && l.notes.includes("ledger-changed"));
   let before = lines[from]?.seal ?? "";
   for (const { seal: mark, ...body } of lines.slice(from + 1)) {
     if (mark !== seal(body, before)) return false;
@@ -349,13 +350,20 @@ export function ledgerHolds(box: Box, lines = ledger(box)): boolean {
 /** Adds one line, once: the same task closed at the same moment is not written again. */
 export function toLedger(box: Box, body: LedgerBody): void {
   const file = join(box.dir, "ledger.jsonl");
+  box.mine();
   const lines = ledger(box);
   let last = lines.at(-1)?.seal ?? "";
   if (!lines.some((l) => l.task === body.task && l.closed_at === body.closed_at)) {
     const whole = ledgerHolds(box, lines) || body.notes.includes("ledger-changed") ? body : { ...body, notes: [...body.notes, "ledger-changed"] };
     last = seal(whole, last);
     const text = textOf(file) ?? "";
-    appendFileSync(file, `${text === "" || text.endsWith("\n") ? "" : "\n"}${JSON.stringify({ ...whole, seal: last })}\n`, { mode: 0o600 });
+    const fd = openSync(file, "a", 0o600);
+    try {
+      appendFileSync(fd, `${text === "" || text.endsWith("\n") ? "" : "\n"}${JSON.stringify({ ...whole, seal: last })}\n`);
+      fsyncSync(fd); // the record will say that the line is there
+    } finally {
+      closeSync(fd);
+    }
   }
   box.save("ledger.last", { last });
 }
@@ -373,18 +381,4 @@ export function tidy(box: Box, tasks: readonly Task[]): void {
 
 export function logError(dir: string, message: string): void {
   appendFileSync(join(dir, "errors.log"), `${new Date().toISOString()} ${message.split("\n")[0]}\n`, { mode: 0o600 });
-}
-
-/** Records that the person has looked at the lists of paths in this file. */
-export const saveTrust = (box: Box, sha256: string): void => box.save("trust.json", { v: 1, sha256, at: new Date().toISOString() });
-/** The repository's own lists of paths. They count only while the file is the one the person trusted: without that `lists` is null. */
-export function repoPaths(root: string, dir: string): { hash: string | null; lists: Partial<Settings> | null } {
-  const file = join(root, ".hfy-limit.json");
-  const st = lstatSync(file, { throwIfNoEntry: false });
-  if (st?.isFile() !== true || st.size > 1_000_000) return { hash: null, lists: null };
-  const text = readFileSync(file, "utf8");
-  const now = hash(text);
-  if (unseal(textOf(join(dir, "trust.json")))?.sha256 !== now) return { hash: now, lists: null };
-  const all = parsed(text);
-  return { hash: now, lists: Object.fromEntries(Object.entries(table(all) ? all : {}).filter(([k, v]) => /^((un)?counted|generated)_paths$/.test(k) && paths(v))) };
 }

@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 import { classOf } from "./classify.ts";
-import { isBlob } from "./findings.ts";
 import type { Measure } from "./measure.ts";
 import { change, memory, random } from "./testkit.ts";
 
@@ -12,48 +11,6 @@ const hex = (n: number): string => Array.from({ length: n }, () => "0123456789ab
 const rep = (n: number, f: (i: number) => string): string => Array.from({ length: n }, (_, i) => `${f(i)}\n`).join("");
 const ids = (m: Measure): string[] => m.findings.map((f) => f.id);
 const found = (path: string, before: string, after: string): string[] => ids(memory({ [path]: before }, { [path]: after }));
-
-test("1: a pinned commit id or a sha256 digest is not packed data", () => {
-  const forms: ((i: number) => string)[] = [
-    () => `      - uses: actions/checkout@${hex(40)} # v4.1.1`,
-    () => `uses: "o/r@${hex(40)}"`,
-    () => `    rev: ${hex(40)}  # frozen: v0.6.9`,
-    () => `tool = { git = "x", rev = "${hex(40)}" }`,
-    () => `FROM node:22@sha256:${hex(64)}`,
-    () => `    --hash=sha256:${hex(64)}`,
-    () => `  "sha256": "${hex(64)}",`,
-    () => `  sha256 "${hex(64).toUpperCase()}"`,
-    () => `GIT_COMMIT=${hex(40)}`,
-    () => `const expectedDigest = "${hex(64)}";`,
-  ];
-  for (const f of forms) assert.ok(!isBlob(f(0)), f(0));
-  const workflow = rep(40, (i) => (forms[i % 3] as (i: number) => string)(i));
-  const m = memory({}, { ".github/workflows/ci.yml": workflow, "a.py": rep(30, () => `SHA256 = "${hex(64)}"`) });
-  assert.equal(m.charges.blobs, 0);
-  assert.ok(!ids(m).includes("blob"));
-});
-
-test("1: packed data is still packed data: long hex, other lengths, unlabelled or joined pieces of digest length", () => {
-  const lines = [
-    `x = "${hex(41)}"`,
-    `x = "${hex(63)}"`,
-    `rev: ${hex(128)}`,
-    `sha256: ${hex(65)}`,
-    `    "${hex(40)}",`,
-    `    "${hex(64)}",`,
-    `x = "${hex(64)}"`,
-    `rev: "${hex(40)}" "${hex(40)}"`,
-    `sha: ["${hex(40)}", "${hex(40)}", "${hex(40)}"]`,
-    `hash = "${hex(64)}" + "${hex(64)}"`,
-    `${hex(40)}.${hex(40)}.${hex(40)}`,
-    `rev: ${"Ab9_".repeat(10)}`,
-  ];
-  for (const l of lines) assert.ok(isBlob(l), l);
-  for (const line of [() => `  "${hex(40)}",`, () => `  b"${hex(64)}",`, () => `x = "${hex(2000)}"`]) {
-    const m = memory({}, { "a.py": rep(30, line) });
-    assert.ok(m.charges.blobs > 900, line());
-  }
-});
 
 test("2: go.mod, go.work, .gitmodules and the other dependency lists are not code", () => {
   for (const p of ["go.mod", "sub/go.mod", "go.work", ".gitmodules", "Pipfile", "requirements.in", "requirements-dev.in", "package.json", "pyproject.toml", "Cargo.toml", "setup.cfg"]) assert.equal(classOf(p), "config", p);
@@ -131,8 +88,8 @@ test("4: unfinished work is a capital marker in a comment, or a stub in code", (
     ["a.ts", "const src = 'todo!() and unimplemented!()';"],
   ];
   // A marker in a comment is a note; only code that says so may stop work.
-  for (const [i, [path, line]] of stubs.entries()) assert.deepEqual(ids(memory({}, { [path]: line.startsWith(" *") ? `/*\n${line}\n*/\n` : `${line}\n` })).filter((id) => /stubs|todo/.test(id)), [i < 10 ? "todo" : "stubs"], line);
-  for (const [path, line] of not) assert.ok(!ids(memory({}, { [path]: `${line}\n` })).some((id) => /stubs|todo/.test(id)), line);
+  for (const [i, [path, line]] of stubs.entries()) assert.deepEqual(ids(memory({}, { [path]: line.startsWith(" *") ? `/*\n${line}\n*/\n` : `${line}\n` })).filter((id) => /stubs|todo|not-impl/.test(id)), [i < 10 ? "todo" : /NotImplementedError$/.test(line) ? "not-implemented" : "stubs"], line);
+  for (const [path, line] of not) assert.ok(!ids(memory({}, { [path]: `${line}\n` })).some((id) => /stubs|todo|not-impl/.test(id)), line);
 });
 
 const body = rep(30, (i) => `export function step${i}(a) { return a + ${i}; }`);

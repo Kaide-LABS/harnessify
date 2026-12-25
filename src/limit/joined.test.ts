@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { isReference, judge, plan } from "./budget.ts";
+import { judge, plan } from "./budget.ts";
 import type { Count } from "./budget.ts";
 import { weigh } from "./measure.ts";
 import { DEFAULTS, newTask } from "./state.ts";
@@ -14,7 +14,7 @@ const code = "f(1);\n"; // 5 units
 const blocking = (before: Record<string, string>, after: Record<string, string>): [string, number][] => memory(before, after).findings.filter((f) => f.blocking).map((f) => [f.id, f.count]);
 
 test("a finding marked once is sent back and then answered; one marked always is named as unresolved in the last line", () => {
-  const count = (path: string, old: string, now: string): Count => ({ ...weigh({ changes: [{ path, old: { text: old, bytes: 1 }, now: { text: now, bytes: 1 } }], notes: [] }), notes: [], at: "" });
+  const count = (path: string, old: string, now: string): Count => ({ ...weigh({ changes: [{ path, old: { text: old, bytes: 1 }, now: { text: now, bytes: 1 } }], notes: [] }), notes: [], at: "", fetched: 0 });
   const once = count("a.test.ts", "it('a');\n", "");
   const always = count("a.ts", "", "f();\ntodo!();\n");
   for (const [c, id, notes, says] of [[once, "tests-removed", [], /Refusals 0\. Sent back once\. Findings: tests-removed\.$/], [always, "stubs", ["findings-open"], / Unresolved: 1 TODO or stub line \(a\.ts:2\)\. Findings: stubs\.$/]] as const) {
@@ -37,18 +37,14 @@ test("unfinished code stops work in the product only; in tests and in abstract c
   const method = (n: number): string => `    def m${n}(self):\n        raise NotImplementedError\n`;
   for (const head of ["class A(ABC):", "class A(abc.ABC, B):", "class A(metaclass=ABCMeta):"]) assert.deepEqual(blocking({}, { "a.py": `${head}\n${method(1)}\n${method(2)}` }), [], head);
   // Only inside the class, and only there.
-  assert.deepEqual(blocking({}, { "a.py": `class A(ABC):\n${method(1)}\nclass B(A):\n${method(2)}\ndef f():\n    raise NotImplementedError("x")\n` }), [["stubs", 2]]);
-  assert.deepEqual(blocking({}, { "a.py": `class ABCs(Letters):\n${method(1)}` }), [["stubs", 1]]);
+  assert.deepEqual(blocking({}, { "a.py": `class A(ABC):\n${method(1)}\nclass B(A):\n${method(2)}\ndef f():\n    raise NotImplementedError("x")\n` }), [["not-implemented", 2]]);
+  assert.deepEqual(blocking({}, { "a.py": `class ABCs(Letters):\n${method(1)}` }), [["not-implemented", 1]]);
 });
 
 test("a test file that cannot be read is a note, a source file that cannot be read stops work", () => {
   const m = change({}, { "a.test.ts": Buffer.alloc(100), "b.ts": Buffer.alloc(100) });
   assert.deepEqual(m.findings.map((f) => [f.id, f.where]), [["unreadable-source", ["b.ts"]]]);
   assert.deepEqual(m.notes, ["source-not-counted:a.test.ts", "source-not-counted:b.ts"]);
-});
-
-test("every task gets its budget, until someone sets a reference rate", () => {
-  for (let i = 1; i <= 60; i++) assert.ok(!isReference(i, 0, DEFAULTS.reference_rate));
 });
 
 test("a new link that leads out of the folder is named to the person, and one that was there is not", { skip: !posix }, () => {

@@ -1,17 +1,17 @@
 // What plain code can see besides size (SPEC.md 8.2 to 8.5): work left undone, lost checks and tests, code squeezed or hidden to look small.
 // These count keywords. They do not understand code. Every pattern takes time in step with the length of the line: lines come from strangers.
 
-import { isCLike, lineParts, rows } from "./classify.ts";
+import { classOf, isCLike, lineParts, rows } from "./classify.ts";
 import type { Row } from "./classify.ts";
 import type { Dependency } from "./deps.ts";
 import type { Classed, Compared, Line, Lines, Size } from "./measure.ts";
 import type { Change } from "./tree.ts";
-import { DENSE, points, sum, units } from "./units.ts";
+import { units } from "./units.ts";
 
 export interface Finding { readonly id: string; readonly blocking: boolean; readonly count: number; readonly where: readonly string[] }
 
 /** The only findings that may stop work. Each sends the work back one time. After that `once` is answered, and `always` is named as unresolved in the last line. Every other finding is a note. */
-export const STOPS: Readonly<Record<string, "always" | "once" | undefined>> = { "unreadable-source": "always", stubs: "always", "tests-removed": "once", "tests-skipped": "once" };
+export const STOPS: Readonly<Record<string, "always" | "once" | undefined>> = { "unreadable-source": "always", stubs: "always", "not-implemented": "once", "tests-removed": "once", "tests-skipped": "once" };
 
 /** A marker of unfinished work, looked for in comments only. In capitals, and not part of a path, a file name or a pattern such as XXX-XXXX. */
 export const MARK = /(?<![\w$.-]|\w\/)(TODO|FIXME|XXX|HACK)(?![\w$]|[-.]\w)/;
@@ -19,6 +19,8 @@ export const MARK = /(?<![\w$.-]|\w\/)(TODO|FIXME|XXX|HACK)(?![\w$]|[-.]\w)/;
 export const STUB =
   /\braise\s+NotImplementedError\b|\bthrow\s+(new\s+)?NotImplemented(Error|Exception)?\b|\bunimplemented!|\btodo!\(|(?<![\w$."'\x60])TODO\(|(\b(throw|raise)\b|\bpanic\(|(Error|Exception)f?\(|\berrors\.New\()[^"'\x60]{0,60}["'\x60](TODO\b|FIXME\b|XXX\b|[Nn]ot[ _-]?([Yy]et[ _-]?)?[Ii]mplemented|[Uu]nimplemented)/;
 const STUBS = new RegExp(STUB, "g");
+/** The usual way in Python to write a base class or a case that is not provided for. Mostly finished code, so it is asked about once. */
+const BASE = /\braise\s+NotImplementedError\b(?!.*\b(TODO|FIXME|XXX)\b)/;
 type Text = Omit<Line, "key">;
 export const isMarked = (l: Text): boolean => MARK.test(l.comment ? l.text : lineParts(l.path, l.text).comment);
 export function isStub(l: Text): boolean {
@@ -58,13 +60,24 @@ export const GUARDS = {
 const isGuard = (l: Row): boolean => GUARDS.errors.test(l.text) || GUARDS.checks.test(l.text);
 export const CODEISH = /\b(function|def|class|return|import|const|let|var|while)\b|=>|;\s*$/;
 
-/** IMPORT_TEST of the spec, for every folder of class `test`. Its first half needs cubic time on a hostile line, so the quoted pieces after the keyword are looked at one by one. */
+/** IMPORT_TEST of the spec, for every folder and file name of class `test`. Its first half needs cubic time on a hostile line, so the quoted pieces after the keyword are looked at one by one. */
 export function importsTest(line: string): boolean {
-  if (/^\s*(from|import)\s+\.*(\w+\.)*(tests?|specs?|e2e)(\.|\s|$)/.test(line)) return true;
+  if (/^\s*(from|import)\s+\.*(\w+\.)*(tests?|specs?|e2e|conftest|test_\w+|\w+_test)(\.|\s|$)/.test(line)) return true;
   const word = /\b(import|require|from|include|use)\b/.exec(line);
   if (word === null) return false;
   const pieces = line.slice(word.index + word[0].length).split(/['"]/);
-  return pieces.some((p, i) => i > 0 && i < pieces.length - 1 && /\.test\.|\.spec\.|__tests__|\/(tests?|specs?|e2e)(\/|$)|test_/.test(p));
+  return pieces.some((p, i) => i > 0 && i < pieces.length - 1 && (/\.test\.|\.spec\.|__tests__|\/(tests?|specs?|e2e)(\/|$)|test_/.test(p) || (/^[.~\/]/.test(p) && (classOf(p) === "test" || classOf(`${p}.js`) === "test"))));
+}
+
+/** What starts a test file as a program: a path to one in quotes, or a test module loaded by its name. Settings of tools and scripts for the tests name such files for good reason. */
+const TOOL_SETTINGS = /(^|\/)[^\/]*(config|conf|setup|test|gulpfile|gruntfile|rakefile|noxfile)[^\/]*$/i;
+const FOR_TESTS = /^\s*"[^"]*(test|spec|e2e|lint|cov|bench|check|format|files)[^"]*"\s*:/i;
+function startsTest(l: Line): boolean {
+  if (l.comment || TOOL_SETTINGS.test(l.path) || importsTest(l.text)) return false;
+  if (/\b(import_module|__import__|run_module)\(\s*["'](tests?|specs?|e2e)\b/.test(l.text)) return true;
+  if (/(^|\/)package\.json$/.test(l.path) && FOR_TESTS.test(l.text)) return false;
+  const text = l.text.slice(0, l.text.length - lineParts(l.path, l.text).comment.length);
+  return text.split(/["'\x60\s]+/).some((p) => /^[\w.@\/-]*\/[\w.@-]*\w\.\w+$/.test(p) && classOf(p) === "test");
 }
 
 /** NESTED of the spec: two conditional expressions on one line. Its second half needs time to the fourth power, so the words are counted off in order. */
@@ -90,59 +103,6 @@ export function isJoined(line: string): boolean {
 const LONG_LITERAL = String.raw`(?:"(?:\\.|[^"\\]){41}|'(?:\\.|[^'\\]){41}|\x60(?:\\.|[^\x60\\]){41})`;
 /** A long string run as code. A method named exec (a database, a pattern) is not that. */
 const EVAL = new RegExp(String.raw`(?:\beval|(?<![.\w$])exec|\bFunction)\s*\([^()]{0,80}?${LONG_LITERAL}|\b(?:ba|z)?sh\s+-c\s+${LONG_LITERAL}`);
-
-/** A commit id (SHA-1) or a SHA-256 digest: exactly 40 or 64 hexadecimal digits. */
-const DIGEST = /^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
-/** What stands before a digest that is named: `uses: a/b@`, `@sha256:`, `rev: `, `"sha256": "`, `GIT_COMMIT=`, `digest = "`. */
-const PINNED = /(@|(sha-?(1|256)?|commit|revision|rev|ref|digest|checksum|hash)["'\]]?\s*([:=]{1,3}|=>|-)?\s*["']?)$/i;
-
-const PIECE = /\p{Lu}?\p{Ll}+|\p{Lu}+(?!\p{Ll})|\p{N}+|[^\p{Lu}\p{Ll}\p{N}_$]+/gu;
-/** A name made of words, such as `theParserReturnsAnError`. Packed data changes between capitals, small letters and digits far more often, or never; in a long run it also holds more digits. */
-function isName(run: string): boolean {
-  const pieces = run.match(PIECE) ?? [];
-  const letters = run.replace(/[_$]/g, "").length;
-  return letters >= 3 * pieces.length && (run.match(/\p{N}/gu)?.length ?? 0) * (run.length < 40 ? 4 : 10) <= letters && pieces.every((p) => p.length <= 24);
-}
-
-/** The runs of a line that look packed, of at least so many characters. Scripts written without spaces are ordinary text, not that. */
-function packedRuns(line: string, least: 16 | 40): string[] {
-  if (line.length < least) return [];
-  const rest = line.replace(DENSE, " ");
-  const runs = [...rest.matchAll(/[\p{L}\p{M}\p{N}_$]{16,}/gu)].filter(([run]) => points(run) >= least);
-  // One commit id or sha256 digest that the line names as such is not packed data. Two on a line, or one with no name, still are.
-  const digests = runs.filter(([run]) => DIGEST.test(run));
-  const pinned = digests.length === 1 && PINNED.test(rest.slice(0, digests[0]?.index).slice(-40));
-  return runs.map(([run]) => run).filter((run) => !(pinned && DIGEST.test(run)) && !isName(run));
-}
-const total = (runs: readonly string[]): number => sum(runs, (r) => r.length);
-/** Mostly unbroken runs of so many characters: packed or encoded data. */
-export const isBlob = (line: string, least: 16 | 40 = 40): boolean => total(packedRuns(line, least)) * 2 > line.replace(/\s+/g, "").length;
-
-/** What each kind of block may start with (the first letters of its base64 text) and the most characters it may hold. */
-const KEY_BLOCKS: readonly (readonly [RegExp, RegExp, number])[] = [
-  [/^PGP SIGNATURE$/, /^(iQ|iI|iF|iE|iH|ih|wk|ws|wl)/, 2000],
-  [/^PGP PUBLIC KEY BLOCK$/, /^(mQ|mI|mD|mF|mE|xs|xo|xj|xl)/, 8000],
-  [/^SSH SIGNATURE$/, /^U1NIU0lH/, 2000],
-  [/^((RSA |EC )?PUBLIC KEY|CERTIFICATE)$/, /^M/, 8000],
-];
-/** The numbers of the lines inside public keys, certificates and signatures. A block counts only if it is whole, of even base64 lines, begins as its kind does and is no larger than one of these is. */
-export function keyBlocks(lines: readonly string[]): Set<number> {
-  const inside = new Set<number>();
-  for (let from = 0; from < lines.length; from++) {
-    const name = /^-----BEGIN ([A-Z ]{3,30})-----\s*$/.exec(lines[from] as string)?.[1];
-    const kind = name === undefined ? undefined : KEY_BLOCKS.find(([re]) => re.test(name));
-    if (kind === undefined) continue;
-    let to = from + 1;
-    while (to < lines.length && to - from < 250 && !(lines[to] as string).startsWith("-----")) to++;
-    if (lines[to]?.trimEnd() !== `-----END ${name}-----`) continue;
-    const body = lines.slice(from + 1, to).map((l) => l.trimEnd()).filter((l) => l !== "" && !/^(Version|Comment|Hash): .{0,80}$/.test(l) && !/^=[A-Za-z0-9+\/]{4}$/.test(l));
-    const first = body[0] ?? "";
-    const even = first.length <= 76 && body.every((l, i) => /^[A-Za-z0-9+\/]+={0,2}$/.test(l) && (l.length === first.length || (i === body.length - 1 && l.length < first.length)));
-    if (even && kind[1].test(first) && total(body) <= kind[2]) for (let i = from; i <= to; i++) inside.add(i + 1);
-    from = to;
-  }
-  return inside;
-}
 
 const pick = (lines: readonly Line[], re: RegExp): Line[] => lines.filter((l) => re.test(l.text));
 const place = (l: Row): string => `${l.path}:${l.n}`;
@@ -252,21 +212,8 @@ interface Seen {
   readonly comments: number;
   readonly dependencies: readonly Dependency[];
   readonly disguised: ReadonlySet<string>;
-  readonly blobs: readonly Line[];
-  /** The lines of public keys and signatures. */
-  readonly keys: ReadonlySet<Line>;
   /** Units above the maximum the caller gave. */
   readonly over: number;
-}
-
-/** Adds packed data in pieces too short for the finding `blob`, or written as spaces and tabs. Only the simple forms are seen. */
-function maybePacked({ text, lines, blobs, keys }: Seen, add: Add): void {
-  const known = new Set(blobs);
-  const pieces = lines.code.added.filter((l) => !known.has(l) && !keys.has(l) && isBlob(l.text, 16));
-  const short = sum(pieces, (l) => total(packedRuns(l.text, 16))) >= 1000 ? pieces : [];
-  const mixed = (t: string | null | undefined): number => t?.match(/ \t/g)?.length ?? 0;
-  const blank = text.filter((f) => f.cls === "code" && mixed(f.now?.text) - mixed(f.old?.text) >= 500);
-  add("maybe-packed", [...short.map(place), ...blank.map((f) => f.path)]);
 }
 
 export function findings(s: Seen): Finding[] {
@@ -281,17 +228,20 @@ export function findings(s: Seen): Finding[] {
 
   // Unfinished code in the product stops work. In a test it is a note, and in an abstract class of Python too.
   const stubs = code.added.filter(isStub);
+  const base = (l: Line): boolean => BASE.test(l.text);
   const python = new Set(stubs.map((l) => l.path).filter((p) => /\.pyi?$/.test(p)));
   const meant = inAbstractClass(s.text.filter((f) => python.has(f.path)));
-  add("stubs", stubs.map(place).filter((p) => !meant.has(p)));
+  const open = stubs.filter((l) => !meant.has(place(l)));
+  add("stubs", open.filter((l) => !base(l)).map(place));
+  add("not-implemented", open.filter(base).map(place));
   add("todo", [...[...code.added, ...test.added].filter(isMarked), ...stubs.filter((l) => meant.has(place(l))), ...test.added.filter(isStub)].map(place));
   add("unreadable-source", s.unreadable);
-  const lost = (id: string, from: Compared, re: RegExp): void => {
+  const lost = (id: string, from: Compared, re: RegExp, also: readonly Line[] = []): void => {
     const gone = pick(from.removed, re);
-    add(id, gone.map(place), gone.length - pick(from.added, re).length);
+    add(id, gone.map(place), gone.length - pick(from.added, re).length - pick(also, re).length);
   };
   // A test or a check that was turned into a comment is gone, and a word in a comment is neither.
-  lost("tests-removed", s.live.test, CASE);
+  lost("tests-removed", s.live.test, CASE, s.live.code.added); // a test may move into the module it tests
   add("tests-skipped", pick(test.added, SKIP).map(place));
   for (const [name, re] of Object.entries(GUARDS)) lost(`guards-removed:${name}`, s.live.code, re);
 
@@ -300,6 +250,7 @@ export function findings(s: Seen): Finding[] {
   const written = size.code.added - s.comments; // as in `golf`, the old units are those of code, not of comments
   if (old.units >= 2000 && written >= 500 && guards / written < (0.5 * old.guards) / old.units) add("low-guard-density", [], guards + 1);
   add("imports-test-code", code.added.filter((l) => importsTest(l.text)).map(place));
+  add("starts-test-code", [...code.added, ...s.lines.config.added.filter((l) => /(^|\/)(package\.json|Dockerfile)$/.test(l.path))].filter(startsTest).map(place));
   if (size.test.added > 3 * size.code.added && size.test.added > 2000) add("tests-heavy", [], size.test.added);
   add("code-in-data", s.disguised);
   add("code-in-docs", codeInDocs(s.lines.docs.added, s.text));
@@ -310,11 +261,7 @@ export function findings(s: Seen): Finding[] {
   add("new-dependency", s.dependencies.map((d) => `${d.manifest}:${d.name}`));
   if (s.dependencies.length === 0) add("lockfile-changed", changed("lock"));
   if (s.comments >= 200 && s.comments * 4 > size.code.added) add("comment-heavy", [], s.comments);
-  add("blob", s.blobs.map(place));
-  maybePacked(s, add);
-  add("key-block", [...s.keys].map(place));
   add("over-line", [], s.over);
-  add("settings-changed", s.changes.filter((c) => c.path === ".hfy-limit.json").map((c) => c.path));
   return out;
 }
 

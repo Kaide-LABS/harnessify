@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import * as recorded from "../../review/writing-limit/regex-cases.mjs";
-import { CASE, CODEISH, GUARDS, SKIP, STOPS, importsTest, isBlob, isJoined, isMarked, isNested, isStub } from "./findings.ts";
+import { CASE, CODEISH, GUARDS, SKIP, STOPS, importsTest, isJoined, isMarked, isNested, isStub } from "./findings.ts";
 import type { Measure } from "./measure.ts";
 import { ROOT, change, memory, random } from "./testkit.ts";
 import type { Files } from "./testkit.ts";
@@ -33,7 +33,9 @@ test("R-F1: the two patterns rewritten to run in linear time agree with the text
     const a = some(["if", "else", " ", " ", "?", ":", "x"], 16);
     assert.equal(isNested(a), nested.test(a), a);
     const b = some(["import", "from", "use", "require", " ", " ", "'", '"', "./tests/", "/spec", "test_", ".test.", "a", ".", "tests"], 9);
-    assert.equal(importsTest(b), imports.test(b), b);
+    // Beyond the text of the spec only names of test files are known, in a path or a Python module.
+    if (importsTest(b) !== imports.test(b)) assert.match(b, /^(?=.*\btest).*(['"][.~\/]|^\s*(import|from)\s)/, b);
+    assert.ok(importsTest(b) || !imports.test(b), b);
     hits[0] = (hits[0] as number) + Number(isNested(a));
     hits[1] = (hits[1] as number) + Number(importsTest(b));
   }
@@ -47,11 +49,11 @@ const guarded = rep(300, (i) => `if (count${i} === null) throw problem;`);
 const S = "return the text that is long enough to be looked at;";
 
 const oneLine = (n: number): string => JSON.stringify([rep(n, (i) => `const v${i} = f(${"1, ".repeat(30)}2);`)]);
-const SIGNATURE = `-----BEGIN PGP SIGNATURE-----\n\niQ${"Ab9".repeat(20)}zz\n${"Cd8".repeat(20)}zzzz\nEf7=\n=x2Gw\n-----END PGP SIGNATURE-----\n`;
 
 /** Finding, a change that gives it, a near miss. */
 const PAIRS: [string, [Files, Files], [Files, Files]][] = [
   ["stubs", [{}, { "a.ts": 'throw new Error("not implemented");\n' }], [{}, { "a.ts": "// TODO: later\n" }]],
+  ["not-implemented", [{}, { "a.py": "def area(self):\n    raise NotImplementedError\n" }], [{}, { "a.py": "def area(self):\n    return NotImplemented\n" }]],
   ["todo", [{}, { "a.ts": "// TODO: later\n" }], [{}, { "a.ts": "const todos = [];\n" }]],
   ["unreadable-source", [{}, { "a.ts": Buffer.from([0, 1, 2, 3]) }], [{}, { "a.ts": "a\0();\n" }]],
   ["tests-removed", [{ "a.test.ts": 'it("a", f);\nit("b", f);\n' }, { "a.test.ts": 'it("a", f);\n' }], [{ "a.test.ts": 'it("a", f);\nit("b", f);\n' }, { "a.test.ts": 'it("a", f);\nit("c", f);\n' }]],
@@ -67,6 +69,7 @@ const PAIRS: [string, [Files, Files], [Files, Files]][] = [
   ["golf:eval", [{}, { "a.ts": `eval("${S}");\n` }], [{}, { "a.ts": `db.exec("${S}");\neval("short");\n` }]],
   ["low-guard-density", [{ "a.ts": guarded }, { "a.ts": guarded + plain(100) }], [{ "a.ts": guarded }, { "a.ts": guarded + plain(99) }]],
   ["imports-test-code", [{}, { "a.ts": 'import { x } from "./tests/kit.ts";\n' }], [{}, { "a.ts": 'import { x } from "./latest.ts";\n' }]],
+  ["starts-test-code", [{}, { "package.json": '{\n"bin": "tests/main.js"\n}\n' }], [{}, { "package.json": '{\n"test": "node tests/main.js"\n}\n' }]],
   ["tests-heavy", [{}, { "a.test.ts": plain(401) }], [{}, { "a.test.ts": plain(400) }]],
   ["code-in-data", [{}, { "a.json": plain(10) }], [{}, { "a.json": plain(9) }]],
   ["code-on-one-line", [{}, { "a.json": oneLine(5) }], [{}, { "a.json": oneLine(4) }]],
@@ -77,26 +80,22 @@ const PAIRS: [string, [Files, Files], [Files, Files]][] = [
   ["new-dependency", [{ "package.json": "{}" }, { "package.json": '{"dependencies":{"a":"1"}}' }], [{ "package.json": '{"dependencies":{"a":"1"}}' }, { "package.json": '{"dependencies":{"a":"2"}}' }]],
   ["lockfile-changed", [{ "go.sum": "a\n" }, { "go.sum": "b\n" }], [{ "go.sum": "a\n", "package.json": "{}" }, { "go.sum": "b\n", "package.json": '{"dependencies":{"a":"1"}}' }]],
   ["comment-heavy", [{}, { "a.ts": plain(100) + rep(40, (i) => `// two three ${i}`) }], [{}, { "a.ts": plain(3) + rep(39, (i) => `// two three ${i}`) }]],
-  ["blob", [{}, { "a.ts": `x = "${"A".repeat(995)}";\n` }], [{}, { "a.ts": `x = "${"A".repeat(994)}";\n` }]],
-  ["maybe-packed", [{}, { "a.ts": rep(63, (i) => `"Ab9dE2gH4jK6${1000 + i}",`) }], [{}, { "a.ts": rep(62, (i) => `"Ab9dE2gH4jK6${1000 + i}",`) }]],
-  ["key-block", [{}, { "a.asc": SIGNATURE }], [{}, { "a.asc": SIGNATURE.replace("iQ", "AQ") }]],
   ["over-line", [{}, { "a.ts": plain(3) }], [{}, { "a.ts": plain(2) }]],
-  ["settings-changed", [{}, { ".hfy-limit.json": "{}" }], [{}, { "sub/.hfy-limit.json": "{}" }]],
 ];
 const ids = (m: Measure): string[] => m.findings.map((f) => f.id);
 
 test("R-F2: each finding of 8.2 to 8.4 has a change that gives it and a near miss that does not", () => {
-  assert.equal(PAIRS.length, 9 + 5 + 17);
+  assert.equal(PAIRS.length, 10 + 5 + 14);
   for (const [id, hit, miss] of PAIRS) {
     const m = change(...hit, { max: 14 });
     assert.ok(ids(m).includes(id), `${id}: ${ids(m)}`);
-    assert.equal(m.findings.find((f) => f.id === id)?.blocking, ["stubs", "unreadable-source", "tests-removed", "tests-skipped"].includes(id), id);
+    assert.equal(m.findings.find((f) => f.id === id)?.blocking, ["stubs", "not-implemented", "unreadable-source", "tests-removed", "tests-skipped"].includes(id), id);
     assert.ok(!ids(change(...miss, { max: 14 })).includes(id), `near miss of ${id}`);
   }
 });
 
-test("only the findings of one table may stop work, and of these the ones on tests accept an answer", () => {
-  assert.deepEqual(STOPS, { "unreadable-source": "always", stubs: "always", "tests-removed": "once", "tests-skipped": "once" });
+test("only the findings of one table may stop work, and of these some accept an answer", () => {
+  assert.deepEqual(STOPS, { "unreadable-source": "always", stubs: "always", "not-implemented": "once", "tests-removed": "once", "tests-skipped": "once" });
 });
 
 test("R-F3: a stub or a guard that only moved is no finding", () => {
@@ -129,9 +128,7 @@ test("dependencies: poetry, one-line forms, test manifests, and a manifest that 
   for (const [path, bad] of [["package.json", "{"], ["pyproject.toml", "[project]\ndependencies = [\n"]] as const) assert.deepEqual(memory({ [path]: "" }, { [path]: bad }).notes, [`manifest-unreadable:${path}`]);
 });
 
-test("blobs and joined statements: ordinary text in scripts without spaces is no blob; nested loops hide no statement", () => {
-  assert.ok(!isBlob(`// ${"检查用户的访问权限".repeat(20)}`));
-  assert.ok(isBlob("é".repeat(60)));
+test("joined statements: nested loops hide no statement", () => {
   assert.ok(isJoined("for (const a of f(b)) { a(); b(); c(); }"));
   assert.ok(!isJoined("for (let i = g(1); i < h(2); i++) { a(); b(); }"));
   assert.ok(isJoined("for (;;) a(); b(); c();"));

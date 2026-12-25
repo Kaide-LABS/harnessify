@@ -6,9 +6,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, ut
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { classOf } from "./classify.ts";
-import { isBlob } from "./findings.ts";
 import type { Measure } from "./measure.ts";
-import { ROOT, change, cli, commit, git, memory, put, random, repo, size, tmp } from "./testkit.ts";
+import { ROOT, change, cli, commit, git, memory, put, repo, size, tmp } from "./testkit.ts";
 
 const windows = process.platform === "win32";
 const code = "let a = 1;\n"; // 5 units
@@ -178,56 +177,6 @@ test("GIT_ settings of the caller do not point the command somewhere else", () =
   assert.equal((JSON.parse(r.stdout) as Measure).counted, 4);
 });
 
-const rnd = random(77);
-const noise = (n: number, letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"): string => Array.from({ length: n }, () => letters[rnd(letters.length)]).join("");
-const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-test("long names made of words and sha1- pins are not packed data; random letters are, in any usual alphabet", () => {
-  const names = rep(30, (i) => `fn the_parser_returns_an_error_when_the_input_is_empty_number_${i}() {`);
-  const m = memory({}, { "src/a.rs": names });
-  assert.deepEqual([m.counted, m.charges.blobs, ids(m)], [m.size.code.added, 0, []]);
-  for (const l of ["TestTheParserReturnsAnErrorWhenTheInputIsEmptyNumber12(t)", "x = DEFAULT_JSON_ADAPTER_ANNOTATION_TYPE_ADAPTER_FACTORY;", "собратьИмяФайлаИзПолногоПутиИЕгоОкончанияДляОтчёта()", `ref: sha1-${noise(40, "0123456789abcdef")}`]) assert.ok(!isBlob(l), l);
-  for (const letters of [undefined, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", "0123456789abcdef", "abcdefghijklmnopqrstuvwxyz"]) {
-    const seen = Array.from({ length: 500 }, () => isBlob(`"${noise(60, letters)}"`)).filter(Boolean).length;
-    assert.ok(seen >= 465, `${letters}: ${seen} of 500`); // now and then random letters look like words
-  }
-});
-
-/** A block of base64 lines between the marks of a key or signature. */
-const block = (kind: string, first: string, n: number, extra = ""): string => `-----BEGIN ${kind}-----\n\n${(first + noise(n - first.length, BASE64)).replace(/.{64}/g, "$&\n").trimEnd()}\n${extra}-----END ${kind}-----\n`;
-
-test("public keys and signatures are not charged as packed data and are reported; their marks hide nothing else", () => {
-  const good = { "a.asc": block("PGP SIGNATURE", "iQ", 760, "=x2Gw\n"), "b.key": block("PGP PUBLIC KEY BLOCK", "mQ", 3300, "=x2Gw\n"), "c.pem": block("CERTIFICATE", "MII", 1700), "d.ts": `const KEY = \`\n${block("PUBLIC KEY", "MII", 600)}\`;\n` };
-  const m = memory({}, good);
-  assert.deepEqual([m.charges.blobs, ids(m)], [0, ["key-block"]]);
-  assert.ok((m.findings[0]?.count ?? 0) > 90);
-  const packed = noise(9000, BASE64).replace(/.{64}/g, "$&\n");
-  for (const [why, text] of [
-    ["too large", block("PGP SIGNATURE", "iQ", 3000)],
-    ["another beginning", block("PGP PUBLIC KEY BLOCK", "H4sI", 3000)],
-    ["a private key", block("PRIVATE KEY", "MII", 1700)],
-    ["an invented kind", block("PROGRAM", "iQ", 1700)],
-    ["no end", `-----BEGIN PGP SIGNATURE-----\niQ${packed}`],
-    ["uneven lines", block("CERTIFICATE", "MII", 1700).replace(/\n(.{30})/g, "\n$1\n")],
-    ["one long line", `-----BEGIN CERTIFICATE-----\nMII${noise(1500, BASE64)}\n-----END CERTIFICATE-----\n`],
-    ["data beside a good block", good["a.asc"] + packed],
-  ] as const) assert.ok(ids(memory({}, { "x.ts": text })).some((id) => id === "blob" || id === "maybe-packed"), why);
-});
-
-test("packed code in short pieces, rare letters or spaces and tabs gives a note; digests that are named do not", () => {
-  const bits = Array.from({ length: 6000 }, () => " \t"[rnd(2)]).join("");
-  for (const [why, text] of [
-    ["pieces of 39", rep(40, () => `"${noise(39)}",`)],
-    ["pieces of 16 on one line", `load("${Array.from({ length: 80 }, () => noise(16)).join(" ")}");\n`],
-    ["rare letters", rep(40, () => `"${Array.from({ length: 39 }, () => String.fromCodePoint(0x12000 + rnd(256))).join("")}"`)],
-    ["spaces and tabs", `load(\`${bits}\`);\n`],
-    ["spaces and tabs, a few on each line", `load(\`${bits.replace(/.{8}/g, "$&\n")}\`);\n`],
-  ] as const) {
-    const m = memory({}, { "a.ts": text });
-    assert.deepEqual([m.findings.find((f) => f.id === "maybe-packed")?.blocking, m.charges.blobs], [false, 0], why);
-  }
-  assert.deepEqual(ids(memory({}, { "a.py": rep(60, () => `SHA256 = "${noise(64, "0123456789abcdef")}"`) })), []);
-});
 
 test("what git ignores: a change to it is noted", () => {
   for (const p of [".gitignore", "sub/.gitignore"]) assert.deepEqual(memory({ [p]: "a\n" }, { [p]: "a\nb\n" }).notes, ["ignore-rules-changed"]);

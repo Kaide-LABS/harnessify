@@ -3,13 +3,12 @@
 import { CLASSES, MAX_TEXT_BYTES, MEDIA, classOf, isSource, rows } from "./classify.ts";
 import type { Class, PathFacts, Row } from "./classify.ts";
 import { newDependencies } from "./deps.ts";
-import { codeInData, evidence, findings, isBlob, keyBlocks, testImports } from "./findings.ts";
+import { codeInData, evidence, findings, testImports } from "./findings.ts";
 import type { Change, Changes, Side } from "./tree.ts";
-import { points, sum, units } from "./units.ts";
+import { sum, units } from "./units.ts";
 
 const DEPENDENCY_CHARGE = 500;
 const COMMENT_ALLOWANCE = 0.15;
-const BLOB_CHARS = 1000;
 const INLINE_MIN = 100;
 
 export type Line = Row & { readonly units: number };
@@ -115,24 +114,12 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
   const dependencies = newDependencies(text, notes);
   const disguised = codeInData([...lines.data.added, ...lines.config.added]);
   const imports = testImports(code.added);
-  const looked = [...code.added, ...lines.data.added, ...lines.config.added];
-  const long = looked.filter((l) => isBlob(l.text));
-  // Public keys and signatures are not packed code. Only a block of the right form and size is passed over, and it is reported.
-  const holders = new Set(long.map((l) => l.path));
-  const blocks = new Map(text.filter((f) => holders.has(f.path)).map((f) => [f.path, keyBlocks(f.now?.text?.split("\n") ?? [])]));
-  const keys = new Set(looked.filter((l) => blocks.get(l.path)?.has(l.n)));
-  const blobs = long.filter((l) => !keys.has(l));
-  const packed = sum(blobs, (l) => points(l.key));
-  const isPacked = packed >= BLOB_CHARS;
-  const isCode = new Set(code.added);
   const charges = {
     dependencies: (options.charge ?? DEPENDENCY_CHARGE) * dependencies.filter((d) => d.charged).length,
     code_in_data: sum(files, (f) => (disguised.has(f.path) ? f.added : 0)),
     code_in_tests: sum(files, (f) => (f.class === "test" && imports.has(f.path) ? f.added : 0)),
     outside_writes: sum(options.outside ?? [], (w) => (classOf(w.path, { ...options.facts, written: true }) === "code" ? w.units : 0)),
     inline_scripts: sum(options.scripts ?? [], (s) => (s.units >= INLINE_MIN ? Math.max(0, s.units - s.added) : 0)),
-    // A blob line costs its characters in place of its units, where its units were counted at all.
-    blobs: isPacked ? packed - unitsOf(blobs.filter((l) => isCode.has(l) || disguised.has(l.path))) : 0,
   };
   const counted = code_nc + Math.max(0, comments - Math.round((options.allowance ?? COMMENT_ALLOWANCE) * code_nc)) + sum(Object.values(charges), (n) => n);
   const live = { code: compare(of("code"), true), test: compare(of("test"), true) };
@@ -144,7 +131,7 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
     comments,
     charges,
     files: files.slice(0, 20),
-    findings: findings({ changes, text, lines, live, unreadable, size, comments, dependencies, disguised, blobs: isPacked ? blobs : [], keys, over: Math.max(0, counted - (options.max ?? Infinity)) }),
+    findings: findings({ changes, text, lines, live, unreadable, size, comments, dependencies, disguised, over: Math.max(0, counted - (options.max ?? Infinity)) }),
     new_dependencies: dependencies,
     notes: [...new Set(notes)].sort(),
   };

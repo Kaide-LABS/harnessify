@@ -29,7 +29,6 @@ const COMMANDS: Record<string, readonly [string, (a: Tasks.At, t: typeof Tasks) 
   close: ["", (a, t) => t.close(a)],
   raise: ['--units N --reason "WHY"', (a, t) => t.raise(a, units(), need("reason"))],
   forgive: ["--paths P...", (a, t) => t.forgive(a, [need("paths"), ...more])],
-  trust: ["", (a, t) => t.trust(a)],
 };
 
 const [name = "", ...args] = process.argv.slice(2);
@@ -57,8 +56,8 @@ try {
     if (name === "start") need("task");
     // Loaded only here: `measure` starts a third faster without.
     const tasks = createRequire(import.meta.url)("./task.ts") as typeof Tasks;
-    const a = tasks.at(repo, one.task);
-    out = a.settings.enabled ? run(a, tasks) : { v: 1, enabled: false };
+    const a = tasks.at(repo, one.task, name === "close");
+    out = a === null ? { v: 1, enabled: false } : run(a, tasks);
     if ((out as { verdict?: string }).verdict === "send_back" && name === "check") process.exitCode = 3;
   }
   process.stdout.write(`${typeof out === "string" ? out : JSON.stringify(out)}\n`);

@@ -3,9 +3,9 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
-import { MAX_TEXT_BYTES, isBinary, textBehindZeros } from "./classify.ts";
+import { MAX_TEXT_BYTES, isBinary, textBehindZeros, vendoredIn } from "./classify.ts";
 
 /** One side of a changed file. `text` is null for a binary file, and `behindZeros` then holds what it says if it is text but for its zero bytes. */
 export interface Side { readonly text: string | null; readonly bytes: number; readonly behindZeros?: string | null }
@@ -27,7 +27,7 @@ const TOO_LARGE = "the change is too large to measure";
 const within = (dir: string, path: string): boolean => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
 /** The nearest folder from here upwards that holds a repository. */
-function enclosing(dir: string): string | null {
+export function enclosing(dir: string): string | null {
   for (let at = dir; ; at = dirname(at)) {
     if (existsSync(join(at, ".git"))) return at;
     if (dirname(at) === at) return null;
@@ -107,14 +107,14 @@ const emptyTree = (dir: string): string => one(git(dir, ["hash-object", "-t", "t
 const namesIn = (dir: string, tree: string): string[] => records(git(dir, ["ls-tree", "-r", "-z", "--name-only", tree]));
 
 /** A work tree, or a plain folder. Before the first commit `head` is null and `tree` the empty one. */
-export interface Place { readonly root: string; readonly git: { readonly common: string; readonly head: string | null; readonly tree: string } | null }
+export interface Place { readonly root: string; readonly git: { readonly common: string; readonly head: string | null; readonly tree: string; readonly merging: string | null } | null }
 
 /** The top folder of the work tree around `dir`, and where it stands. A setting that points the work tree somewhere else is refused. */
 export function placeOf(dir: string): Place {
   const at = realpathSync.native(dir);
   let out: string[];
   try {
-    out = one(git(at, ["rev-parse", "--show-toplevel", "--git-common-dir", "--revs-only", "HEAD", "HEAD^{tree}"])).split(/\r?\n/);
+    out = one(git(at, ["rev-parse", "--show-toplevel", "--git-common-dir", "--revs-only", "HEAD", "HEAD^{tree}", "MERGE_HEAD"])).split(/\r?\n/);
   } catch (e) {
     // Only git's own word that there is none, or no sign of one. A git that was stopped or failed for another reason says nothing about the folder.
     if (enclosing(at) !== null && !/not a git repository \(or any/.test((e as Error).message)) throw e;
@@ -122,7 +122,7 @@ export function placeOf(dir: string): Place {
   }
   const root = realpathSync.native(out[0] as string);
   if (lstatSync(`${root}/.git`, { throwIfNoEntry: false }) === undefined || !within(root, at)) throw new Error("the work tree lies outside the repository folder");
-  return { root, git: { common: resolve(at, out[1] as string), head: out[2] ?? null, tree: out[3] ?? emptyTree(at) } };
+  return { root, git: { common: resolve(at, out[1] as string), head: out[2] ?? null, tree: out[3] ?? emptyTree(at), merging: out[4] ?? null } };
 }
 
 /** Where a side's content is: in a git object, in the working file when there is no `oid`, or here already. A symbolic link holds no code and counts as nothing; it is only looked at to see where it leads. */
@@ -229,6 +229,21 @@ function readObjects(dir: string, oids: readonly string[], spend: (amount: numbe
   return got;
 }
 
+const LARGE = { files: 500, bytes: 20_000_000 };
+/** Takes large folders of other people's code out of the list and names them: they are never limited, and reading them would take the room the count needs. `known` were left out at the start. */
+function leaveOut(root: string, entries: Map<string, Entry>, notes: string[], known: readonly string[] = []): void {
+  const folders = new Map<string, { files: number; bytes: number }>();
+  const folderOf = (raw: string): string => vendoredIn(shown(raw)) ?? "";
+  for (const raw of entries.keys()) {
+    const s = folders.get(folderOf(raw)) ?? { files: 0, bytes: 0 };
+    if (folderOf(raw) !== "" && ++s.files <= LARGE.files) s.bytes += lstatSync(bytesPath(root, raw), { throwIfNoEntry: false })?.size ?? 0;
+    folders.set(folderOf(raw), s);
+  }
+  const large = [...folders].filter(([f, s]) => known.includes(`folder-not-read:${f}`) || s.files > LARGE.files || s.bytes > LARGE.bytes).map(([f]) => f);
+  for (const raw of entries.keys()) if (large.includes(folderOf(raw))) entries.delete(raw);
+  notes.push(...large.map((f) => `folder-not-read:${f}`));
+}
+
 function noteOutside(raw: string, to: string, notes: string[]): void {
   const target = posix.normalize(posix.join(posix.dirname(raw), sep === "/" ? to : to.replaceAll("\\", "/")));
   if (win32.isAbsolute(to) || /^\.\.(\/|$)/.test(target)) notes.push(`link-outside:${shown(raw)}`);
@@ -260,6 +275,8 @@ function opener(dir: string, notes: string[]): (raw: string) => Buffer | number 
   };
 }
 
+/** A binary file with the same size on both sides is kept: it was listed because it differs. */
+const differs = ({ old, now }: Change): boolean => (old ?? now) !== null && (old === null || old.text === null || old.text !== now?.text);
 /** Reads both sides of every entry. Sorted by path. */
 function load(dir: string, entries: ReadonlyMap<string, Entry>, notes: string[]): Changes {
   let left = MAX_TOTAL;
@@ -286,20 +303,24 @@ function load(dir: string, entries: ReadonlyMap<string, Entry>, notes: string[])
     return typeof b === "number" ? { text: null, bytes: b } : charged(side(b));
   };
   const changes = [...entries].map(([raw, e]) => ({ path: shown(raw), old: get(raw, e.old), now: get(raw, e.now) }));
-  // A binary file with the same size on both sides is kept: it was listed because it differs.
-  const differs = ({ old, now }: Change): boolean => (old ?? now) !== null && (old === null || old.text === null || old.text !== now?.text);
   return { changes: changes.filter(differs).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)), notes: notes.sort() };
 }
+
+/** What differs between two trees. */
+const between = (dir: string, from: string, to: string, notes: string[]): Map<string, Entry> =>
+  rawEntries(git(dir, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", from, to]), notes);
 
 export function readChanges(repo: string, base: string, head?: string): Changes {
   const notes: string[] = [];
   if (head !== undefined) {
     const dir = realpathSync.native(repo);
-    return load(dir, rawEntries(git(dir, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", treeOf(dir, base), treeOf(dir, head)]), notes), notes);
+    return load(dir, between(dir, treeOf(dir, base), treeOf(dir, head), notes), notes);
   }
   const { root, git: repository } = placeOf(repo);
   if (repository === null) throw new Error("this is not a git repository");
-  return load(root, workEntries(root, treeOf(root, base), notes).entries, notes);
+  const { entries } = workEntries(root, treeOf(root, base), notes);
+  leaveOut(root, entries, notes);
+  return load(root, entries, notes);
 }
 
 /** A file that was not as in the commit, or not in git, when the task began. `path` is in bytes, as git gives it. `sha256` names its copy; without one it was not copied. `bytes` is null when no such file was there. */
@@ -319,9 +340,9 @@ export interface Baseline {
 export interface Store { put(bytes: Buffer): string; get(sha256: string): Buffer }
 
 const MAX_COPIES = { files: 2000, bytes: 50_000_000 };
-const SECRET = /(^|\/)(\.env[^\/]*|[^\/]*\.(pem|key|p12|pfx)|id_(rsa|ed25519)[^\/]*)$/;
+const SECRET = /(^|\/)(\.env[^\/]*|[^\/]*\.(pem|key|p12|pfx|jks|keystore|kdbx|tfstate(\.backup)?)|id_(rsa|dsa|ecdsa|ed25519)[^\/]*|[._]netrc|\.(npmrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg)|\.docker\/config\.json|(credentials|secrets?|service[-_]?account[^\/]*)(\.(json|ya?ml|toml|ini|cfg|xml))?)$/i;
 /** Outside git these folders are not looked at. */
-const PASSED_OVER = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "target", ".next", ".cache"]);
+const PASSED_OVER = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "target", ".next", ".cache", "coverage", ".tox"]);
 
 /** Every regular file and link under a plain folder. */
 function walk(root: string, most: number, notes: string[]): string[] {
@@ -354,7 +375,10 @@ function current({ root, git: repository }: Place, tree: string | null, own: str
     const seen = workEntries(root, tree, notes);
     let list = "";
     try {
-      list = readFileSync(resolve(repository.common, "info/exclude"), "utf8");
+      const file = resolve(repository.common, "info/exclude");
+      const st = statSync(file);
+      // A device in its place has no end.
+      list = st.isFile() && st.size <= 1_000_000 ? readFileSync(file, "utf8") : `${st.size} bytes`;
     } catch {
       // there is none
     }
@@ -372,6 +396,7 @@ export function takeBaseline(place: Place, store: Store, own: string, isCode: (p
   const notes: string[] = [];
   const tree = repository?.tree ?? null;
   const { entries, ignore } = current(place, tree, own, MAX_COPIES.files, notes);
+  leaveOut(root, entries, notes);
   const there = new Set(tree === null ? [] : namesIn(root, tree));
   const open = opener(root, notes);
   let bytes = 0;
@@ -409,37 +434,120 @@ function movedTo(root: string, head: string | null, base: Baseline, refs: string
   return from === undefined || (base.head !== null && newCommits(root, from, base.head).length === 0) ? null : from;
 }
 
-export function changesSince(place: Place, base: Baseline, store: Store, own: string): Changes {
+/** The commits that these name or build on and that `known` holds. */
+function foundations(root: string, heads: readonly string[], known: string): Set<string> {
+  const fresh = one(git(root, ["rev-list", "--ignore-missing", "--parents", "--stdin"], `${heads.join("\n")}\n--not\n${known}\n`)).split(/\r?\n/).filter((l) => l !== "").map((l) => l.split(" "));
+  const news = new Set(fresh.map(([id]) => id));
+  return new Set([...heads, ...fresh.flat()].filter((id) => !news.has(id)));
+}
+
+/** What the reflog says of a commit that was made here, and did not come from elsewhere. */
+const MADE = /^\S+ ((commit|revert|am)\b|(cherry-pick|rebase|pull|merge)\b(?!.*(: fast-forward$|\((start|finish)\))))/i;
+/** New commits that a server's branch or the last fetch holds and that were not made in this work tree. Refs and reflog can be edited, so this decides what is said and asked for, never what is counted. */
+function fetched(root: string, heads: readonly string[], known: string): string[] {
+  const fresh = (of: string): string[] => one(git(root, ["rev-list", "--ignore-missing", "--stdin"], `${of}\n--not\n${known}\n`)).split(/\r?\n/);
+  const servers = one(git(root, ["for-each-ref", "--format=%(objectname)", "refs/remotes"])) + "\n" + one(git(root, ["rev-parse", "--revs-only", "FETCH_HEAD"]));
+  if (servers === "\n") return [];
+  const held = new Set(fresh(servers.trim()));
+  const mine = new Set(one(git(root, ["log", "--walk-reflogs", "--no-show-signature", "--no-patch", "--format=%H %gs", "HEAD"])).split(/\r?\n/).filter((l) => MADE.test(l)).map((l) => l.split(" ")[0]));
+  return fresh(heads.join("\n")).filter((id) => id !== "" && held.has(id) && !mine.has(id));
+}
+
+/** The old side of a file that merged commits changed too, `was` before them and `theirs` with them: what they added was there already, and what they took away the task did not. Only as far as the file shows it now. */
+function credited(old: Side | null, was: Side | null, theirs: Side | null, now: Side | null): Side | null {
+  if (theirs?.text === now?.text) return theirs;
+  if ([old, was, theirs, now].some((s) => s?.text === null)) return old;
+  const lines = (s: Side | null): string[] => s?.text?.split("\n") ?? [];
+  const key = (l: string): string => l.replace(/\s+/g, "");
+  const tally = (more: Side | null, less: Side | null): Map<string, number> => {
+    const n = new Map<string, number>();
+    for (const [s, by] of [[more, 1], [less, -1]] as const) for (const l of lines(s)) n.set(key(l), (n.get(key(l)) ?? 0) + by);
+    return n;
+  };
+  const brought = tally(theirs, was);
+  const wanted = tally(now, old);
+  const take = (l: string, by: 1 | -1): boolean => {
+    const [b, w] = [brought.get(key(l)) ?? 0, wanted.get(key(l)) ?? 0];
+    if (b * by <= 0 || w * by <= 0) return false;
+    brought.set(key(l), b - by);
+    wanted.set(key(l), w - by);
+    return true;
+  };
+  const text = [...lines(old).filter((l) => !take(l, -1)), ...lines(theirs).filter((l) => take(l, 1))].join("\n");
+  return text.trim() === "" && (old === null || now === null) ? null : { text, bytes: text.length };
+}
+
+/** What changed since the task began. `own` is the same without what commits fetched from a server brought in; null when there are none. */
+export function changesSince(place: Place, base: Baseline, store: Store, own: string): Changes & { readonly own: Changes | null } {
   const { root, git: repository } = place;
-  const notes: string[] = [];
-  let { tree } = base;
-  let to: string | null = null;
-  if (tree !== null) {
-    if (repository === null || base.refs === null) throw new Error("git no longer works in this folder");
-    const refs = store.get(base.refs).toString("utf8").trim();
-    to = movedTo(root, repository.head, base, refs);
-    if (to !== null) {
-      notes.push("head-moved");
-      tree = treeOf(root, to);
+  if (base.tree !== null && repository === null) throw new Error("git no longer works in this folder");
+  const refs = base.refs === null ? "" : store.get(base.refs).toString("utf8").trim();
+  const heads = base.tree === null ? [] : [repository?.head ?? null, repository?.merging ?? null].filter((h) => h !== null);
+  const moved = heads.some((h) => h !== base.head);
+  const others = moved ? fetched(root, heads, refs) : [];
+  return { ...since(refs), own: others.length === 0 ? null : since([refs, ...others].join("\n")) };
+
+  /** Everything `known` holds was there already. */
+  function since(known: string): Changes {
+    const notes: string[] = [];
+    const head = repository?.head ?? null;
+    const to = moved ? movedTo(root, head, base, known) : null;
+    if (to !== null) notes.push("head-moved");
+    if (base.tree !== null) notes.push(...leftElsewhere(root, head, new Set(refs.split(/\r?\n/))));
+    const tree = to === null ? base.tree : treeOf(root, to);
+    let now;
+    try {
+      now = current(place, tree, own, 200_000, notes);
+    } catch (e) {
+      if (tree !== null && one(git(root, ["cat-file", "--batch-check"], `${tree}\n`)).endsWith("missing")) throw failed("baseline-lost", "the commit this task started from is gone");
+      throw e;
     }
-    // Work that was put aside or committed elsewhere is not in the files.
-    const known = new Set(refs.split(/\r?\n/));
-    const elsewhere = one(git(root, ["for-each-ref", ...(repository.head === null ? [] : ["--no-merged", "HEAD"]), "--format=%(objectname) %(refname)", "refs/heads", "refs/tags", "refs/stash"])).split(/\r?\n/);
-    for (const l of elsewhere) if (l !== "" && !known.has(l.split(" ")[0] as string)) notes.push(`elsewhere:${l.slice(l.indexOf(" ") + 1).replace(/^refs\/(heads\/)?/, "")}`);
+    const { entries, ignore } = now;
+    if (ignore !== base.ignore) notes.push("ignore-rules-changed");
+    for (const { path, sha256, bytes } of base.dirty) {
+      if (bytes !== null && sha256 === null) entries.delete(path);
+      else if (to === null || entries.has(path)) entries.set(path, { old: sha256 === null ? null : side(store.get(sha256)), now: FILE });
+    }
+    leaveOut(root, entries, notes, base.notes);
+    let { changes } = load(root, entries, notes);
+    // Merged or rebased onto: what was there already is no work of the task.
+    const ours = to ?? base.head;
+    const done = [ours].filter((c) => c !== null);
+    for (const tip of !moved ? [] : foundations(root, [...heads, ...(to === null || base.head === null ? [] : [base.head])], known)) {
+      const shared = done.length === 0 ? "" : meeting(root, tip, done);
+      done.push(tip);
+      if (shared === tip) continue;
+      const paths = new Set(changes.map((c) => c.path));
+      const theirs = new Map([...between(root, shared === "" ? emptyTree(root) : shared, tip, [])].filter(([raw]) => paths.has(shown(raw))));
+      const changed = new Map(load(root, theirs, []).changes.map((c) => [c.path, c]));
+      if (changed.size > 0 && to === null) notes.push("merged");
+      changes = changes.map((c) => {
+        const t = changed.get(c.path);
+        return t === undefined ? c : { ...c, old: credited(c.old, t.old, t.now, c.now) };
+      }).filter(differs);
+    }
+    return { changes, notes: notes.filter((n) => !base.notes.includes(n)).sort() };
   }
-  let now;
+}
+
+/** The last commit that `tip` shares with a merge of the others; empty when there is none. */
+function meeting(root: string, tip: string, others: readonly string[]): string {
   try {
-    now = current(place, tree, own, 200_000, notes);
+    return one(git(root, ["merge-base", tip, ...others])).split(/\r?\n/)[0] as string;
   } catch (e) {
-    if (tree !== null && one(git(root, ["cat-file", "--batch-check"], `${tree}\n`)).endsWith("missing")) throw failed("baseline-lost", "the commit this task started from is gone");
-    throw e;
+    if (causeOf(e) !== 1) throw e;
+    return "";
   }
-  const { entries, ignore } = now;
-  if (ignore !== base.ignore) notes.push("ignore-rules-changed");
-  for (const { path, sha256, bytes } of base.dirty) {
-    if (bytes !== null && sha256 === null) entries.delete(path);
-    else if (to === null || entries.has(path)) entries.set(path, { old: sha256 === null ? null : side(store.get(sha256)), now: FILE });
+}
+
+/** Work that was put aside or committed elsewhere since the start is not in the files. Tags of releases that a server's branch holds are not that. */
+function leftElsewhere(root: string, head: string | null, known: ReadonlySet<string>): string[] {
+  const refs = one(git(root, ["for-each-ref", ...(head === null ? [] : ["--no-merged", "HEAD"]), "--format=%(objectname) %(*objectname) %(refname)", "refs/heads", "refs/tags", "refs/stash"]));
+  let left = refs.split(/\r?\n/).filter((l) => l !== "").map((l) => l.split(" ") as [string, string, string]).filter(([id]) => !known.has(id));
+  const commit = ([id, tagged]: readonly string[]): string => tagged || (id as string);
+  if (left.some(([, , name]) => name.startsWith("refs/tags/"))) {
+    const free = new Set(one(git(root, ["rev-list", "--ignore-missing", "--stdin"], `${left.map(commit).join("\n")}\n--not\n${one(git(root, ["for-each-ref", "--format=%(objectname)", "refs/remotes"]))}\n`)).split(/\r?\n/));
+    left = left.filter((l) => !l[2].startsWith("refs/tags/") || free.has(commit(l)));
   }
-  const seen = load(root, entries, notes);
-  return { changes: seen.changes, notes: seen.notes.filter((n) => !base.notes.includes(n)) };
+  return left.map(([, , name]) => `elsewhere:${name.replace(/^refs\/(heads\/)?/, "")}`);
 }

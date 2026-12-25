@@ -1,7 +1,7 @@
-// The budget as arithmetic: R-B1 to R-B10, R-E1 to R-E3, R-H1 and R-H3 of docs/writing-limit/SPEC.md section 10. The same through the command: limit.test.ts.
+// The budget as arithmetic: R-B1 to R-B9, R-E1 to R-E3, R-H1 and R-H3 of docs/writing-limit/SPEC.md section 10. The same through the command: limit.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { admit, capOf, except, isReference, judge, plan, planned, raise, replan, rule } from "./budget.ts";
+import { admit, capOf, except, judge, plan, planned, raise, replan, rule } from "./budget.ts";
 import type { Count, Work } from "./budget.ts";
 import { weigh } from "./measure.ts";
 import { DEFAULTS, KINDS, newTask } from "./state.ts";
@@ -13,7 +13,7 @@ const files = (all: Record<string, string>, old: Record<string, string> = {}): R
   weigh({ changes: Object.entries(all).map(([path, t]) => ({ path, old: path in old ? { text: old[path] as string, bytes: 1 } : null, now: { text: t, bytes: 1 } })), notes: [] });
 /** Lines of 5 units each, all different. */
 const units = (n: number, tag = "v"): string => Array.from({ length: n / 5 }, (_, i) => `let ${tag}${i} = ${i};\n`).join("");
-const count = (w: ReturnType<typeof weigh>, counted = w.measure.counted): Count => ({ measure: { ...w.measure, counted }, evidence: w.evidence, notes: [], at: new Date().toISOString() });
+const count = (w: ReturnType<typeof weigh>, counted = w.measure.counted): Count => ({ measure: { ...w.measure, counted }, evidence: w.evidence, notes: [], at: new Date().toISOString(), fetched: 0 });
 const work = (counted: number, w = files({})): Work => ({ counted, measure: w.measure, evidence: w.evidence });
 const task = (estimate?: number, kind: Kind = "feature", settings: Partial<Settings> = {}): Task => {
   const t = newTask("t", { ...DEFAULTS, ...settings });
@@ -155,13 +155,6 @@ test("R-B9: raise", () => {
   assert.deepEqual([e.refuse_above, e.send_back_above], [5000, 5000]);
 });
 
-test("R-B10: which of the first 60 tasks are reference runs", () => {
-  const runs: number[] = [];
-  for (let i = 1; i <= 60; i++) if (isReference(i, runs.length, 10)) runs.push(i);
-  assert.deepEqual(runs, [5, 10, 15, 20, 25, 30, 35, 40, 50, 60]);
-  assert.ok(!isReference(5, 0, 0) && isReference(2, 0, 2) && !isReference(5, 9, 10));
-});
-
 test("R-E1: the verdict table", () => {
   const plain = (n: number): Count => count(files({ "a.ts": units(n) }), n);
   const row = (t: Task, c: Count): unknown[] => {
@@ -177,15 +170,14 @@ test("R-E1: the verdict table", () => {
   assert.deepEqual(row(task(4000), count(files({ "a.ts": `${units(1895)}todo!();\n` }), 1900)), ["send_back", ["stubs"], []]);
 });
 
-test("R-E2: at most one send-back, and none when final, in mode show, in a reference run or with another task open", () => {
+test("R-E2: at most one send-back, and none when final, in mode show or with another task open", () => {
   const rnd = random(2);
   const c = [count(files({ "a.ts": units(9000) })), count(files({ "a.ts": "todo!();\n" })), count(files({ "a.ts": units(50) }))];
   let backs = 0;
   for (let i = 0; i < 1000; i++) {
-    const exempt = rnd(4);
+    const exempt = rnd(3);
     const t = task(rnd(3) === 0 ? undefined : 1 + rnd(6000), "feature", exempt === 0 ? { mode: "show" } : {});
-    if (exempt === 1) t.reference = true;
-    if (exempt === 2) t.notes.push("shared-tree");
+    if (exempt === 1) t.notes.push("shared-tree");
     let mine = 0;
     for (let step = 0; step < 8; step++) {
       const final = rnd(3) === 0;
@@ -193,7 +185,7 @@ test("R-E2: at most one send-back, and none when final, in mode show, in a refer
       assert.ok(!back || !final);
       mine += back ? 1 : 0;
     }
-    assert.ok(mine <= (exempt === 3 ? 1 : 0));
+    assert.ok(mine <= (exempt === 2 ? 1 : 0));
     backs += mine;
   }
   assert.ok(backs > 150);
@@ -240,9 +232,6 @@ test("R-H1: every message is word for word that of the spec", () => {
   assert.equal(w2(t), `Size plan recorded: 4,000 units, kind feature.${rest("2,000", "2,600", "4,000")}`);
   assert.equal(w2(task(40_000)), `Size plan recorded: 40,000 units, taken as 6,000, the most for kind feature.${rest("3,000", "3,900", "6,000")}`);
   assert.equal(w2(task(4000, "new")), `Size plan recorded: 4,000 units, kind taken as feature (this repository already has code).${rest("2,000", "2,600", "4,000")}`);
-  const reference = task(4000);
-  reference.reference = true;
-  assert.equal(w2(reference), "Size plan recorded: 4,000 units, kind feature. This task is a reference run: nothing is limited, and the size is recorded.");
   assert.ok(!w2(task(100)).includes("except")); // nothing to lift: the line lies above the estimate already
 
   const w3 = (...ends: string[]): string =>
@@ -259,7 +248,6 @@ test("R-H1: every message is word for word that of the spec", () => {
   assert.equal(text.w5b(t, 3400), "Size after that command: 3,400 units of non-test code. Budget 2,000; refused above 2,600. Further writes that add code are refused. One revision is asked for at the end if the count is above 3,900.");
   assert.equal(text.w7("no space", "/s"), "hfy-limit: the size count did not run (no space). This task is not limited. Details in /s/errors.log.");
   assert.equal(text.w7("no space", "/s", true), "hfy-limit: the size count did not run (no space). Writes are refused until it runs. Details in /s/errors.log.");
-  assert.equal(text.w8("feature", 1.05), "Warning: with these settings the budget for kind feature is 1.05 times the stated estimate. The limit no longer cuts anything for this kind.");
 });
 
 test("R-H1: the send-back, and the line for the person in each of its forms", () => {
@@ -289,9 +277,6 @@ test("R-H1: the send-back, and the line for the person in each of its forms", ()
     line(t, 3300, files({ "a.ts": units(3300), "a.test.ts": units(640), "a.md": "one two three\n".repeat(40), "a.csv": "1,2,3,4,5\n".repeat(5) + "1,2,3\n", "a.yaml": "a: b\n".repeat(10) })),
     `${head("3,300")}over the line by 700, 1,200 units after the last refusal. Refusals 3. Sent back once. Exception granted. Replanned from 4,000 to 5,500. Not limited: 640 units in tests, 120 in docs, 80 in data and config. Findings: none.`,
   );
-  const reference = task(4000);
-  reference.reference = true;
-  assert.match(line(reference, 100), / Refusals 0\. Reference run: nothing was limited\. Findings/);
   assert.match(line(task(), 500), /estimate 700\): within the budget\. Refusals 0\. No plan was given; 700 was assumed\. /);
   assert.equal(line(task(), 100, files({ "a.ts": "call(one);\n".repeat(20) })), "hfy-limit: 100 units of code (no plan needed up to 300): within the budget. Refusals 0. Findings: none.");
 });
@@ -300,7 +285,7 @@ test("R-H3: without the sentence no text asks for the least code", () => {
   const s = { ...DEFAULTS, sentence: false };
   const t = task(4000, "feature", { sentence: false });
   const v = judge(t, count(files({ "a.ts": units(9000) })), false);
-  const all = [text.w1(s), text.w1b(s), text.w1c(t, 1), text.w2(t, true), text.w3(t, 1, 1), text.w3a(t, 1), text.w4(s), text.w5(t, 1), text.w5b(t, 1), v.message as string, v.summary, text.w7("x", "y"), text.w8("fix", 1)];
+  const all = [text.w1(s), text.w1b(s), text.w1c(t, 1), text.w2(t, true), text.w3(t, 1, 1), text.w3a(t, 1), text.w4(s), text.w5(t, 1), text.w5b(t, 1), v.message as string, v.summary, text.w7("x", "y")];
   for (const m of all) assert.doesNotMatch(m, /least code/i);
   assert.match(text.w1(DEFAULTS), /least code/);
 });

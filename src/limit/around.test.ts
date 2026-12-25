@@ -215,8 +215,7 @@ test("unusual places: no commit yet, a linked work tree, a folder inside, record
   const broken = desk({ "a.ts": code }, { mode: "show" });
   broken.json("start", "--task", "t");
   rmSync(join(broken.dir, ".git/HEAD"));
-  const r = broken.run("close");
-  assert.deepEqual([r.status, r.stderr], [2, "hfy-limit: git no longer works in this folder\n"]);
+  assert.equal(broken.run("status").stderr, "hfy-limit: git no longer works in this folder\n");
 });
 
 test("a folder swapped for a link to somewhere else is not followed", { skip: !posix }, () => {

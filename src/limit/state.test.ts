@@ -23,14 +23,14 @@ test("R-M11: a file not changed since the start adds 0, whether it was clean, di
 
 test("R-M12 and R-S2: no command changes a file in the tree or in .git, or adds a ref", () => {
   const key = "0123456789abcdef";
-  const d = desk({ "a.ts": "a();\n", "b.ts": "b();\n" }, { host_key: key, reference_rate: 0 });
+  const d = desk({ "a.ts": "a();\n", "b.ts": "b();\n" }, { host_key: key });
   d.env.HFY_LIMIT_HOST_KEY = key;
-  put(d.dir, { "a.ts": "c();\n", "n.ts": "d();\n", ".hfy-limit.json": "{}" });
+  put(d.dir, { "a.ts": "c();\n", "n.ts": "d();\n" });
   utimesSync(join(d.dir, "b.ts"), 1, 1); // git would like to write down the new time
   const all = (): unknown => [print(d.dir), git(d.dir, "for-each-ref")];
   const before = all();
   const why = ["--reason", "a reason of twenty characters"];
-  for (const args of [["start", "--task", "t"], ["plan", "--units", "400"], ["replan", "--units", "400", ...why], ["except", ...why], ["raise", "--units", "9", ...why], ["forgive", "--paths", "x"], ["trust"], ["status"], ["status", "--json"], ["check"], ["close"]]) {
+  for (const args of [["start", "--task", "t"], ["plan", "--units", "400"], ["replan", "--units", "400", ...why], ["except", ...why], ["raise", "--units", "9", ...why], ["forgive", "--paths", "x"], ["status"], ["status", "--json"], ["check"], ["close"]]) {
     assert.equal(d.run(...args).status, 0);
     assert.deepEqual(all(), before, args.join(" "));
   }
@@ -137,7 +137,7 @@ test("R-S10: close writes one line and deletes the copies; closing twice writes 
   assert.deepEqual(d.json("status", "--task", "t", "--json").counted, 4);
   assert.deepEqual([lines(dir).length, existsSync(join(dir, "base/t"))], [1, false]);
   const [line] = lines(dir);
-  for (const key of ["v", "task", "enabled", "mode", "reference", "verdict", "counted", "code_nc", "comments", "size", "charges", "findings", "new_dependencies", "notes", "closed_at", "agent", "agent_version", "counter", "duration_s"]) assert.ok(key in (line as object), key);
+  for (const key of ["v", "task", "enabled", "mode", "verdict", "counted", "code_nc", "comments", "fetched", "size", "charges", "findings", "new_dependencies", "notes", "closed_at", "agent", "agent_version", "counter", "duration_s"]) assert.ok(key in (line as object), key);
   for (const key of ["files", "message", "summary"]) assert.ok(!(key in (line as object)), key);
   assert.match(d.run("start", "--task", "t").stderr, /is closed/);
 });
@@ -159,10 +159,10 @@ test("limits of the baseline: too many files, large files and files with secrets
   const many = desk({ "a.ts": "a();\n" }, show);
   put(many.dir, Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`f${i}.ts`, "x\n"])));
   const s = many.json("start", "--task", "t");
-  assert.deepEqual([s.notes, /did not run \(more than 2000 files/.test(s.message)], [["unmeasured"], true]);
+  assert.deepEqual([s.notes, /did not run \(more than 2000 files/.test(s.message)], [["count-failed:more than 2000 files or 50 MB are not committed", "unmeasured"], true]);
   assert.match(readFileSync(join(many.records(), "errors.log"), "utf8"), /task t: more than 2000 files/);
   const v = many.json("close");
-  assert.deepEqual([v.verdict, v.counted, v.notes, v.summary], ["pass", null, ["unmeasured"], "hfy-limit: the size of this task is not known: not measured."]);
+  assert.deepEqual([v.verdict, v.counted, v.notes, v.summary], ["pass", null, s.notes, "hfy-limit: the size of this task is not known: not measured. The count failed: more than 2000 files or 50 MB are not committed."]);
 
   const d = desk({ "a.ts": "a();\n" }, show);
   put(d.dir, { ".env.local": "KEY=hunter2\n", "sub/id_rsa": "hunter2\n", "big.ts": Buffer.alloc(5_000_001, "x ") });

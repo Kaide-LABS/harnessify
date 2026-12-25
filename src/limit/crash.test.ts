@@ -70,7 +70,7 @@ test("close, killed at every step: the count is kept, and the ledger gets one li
 test("plan and raise, killed at every step: the record is the old one or the new one, never half", async () => {
   const key = "0123456789abcdef";
   const steps = await atEveryStep(async (kill) => {
-    const d = desk({ "a.ts": "a();\n" }, { host_key: key, reference_rate: 0 });
+    const d = desk({ "a.ts": "a();\n" }, { host_key: key });
     d.env.HFY_LIMIT_HOST_KEY = key;
     d.json("start", "--task", "t");
     const planned = await later(d, ["plan", "--units", "4000"], kill);

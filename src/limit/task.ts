@@ -1,28 +1,50 @@
 // The life of a task (SPEC.md 9.1): start, count, close. Each command reads the record under the lock, counts without it, and writes under it again.
 
 import { randomUUID } from "node:crypto";
-import { isAbsolute } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import * as budget from "./budget.ts";
 import type { Count, Verdict } from "./budget.ts";
 import { classOf } from "./classify.ts";
 import { measure, weigh } from "./measure.ts";
+import { STOPS } from "./findings.ts";
+import type { Finding } from "./findings.ts";
 import type { Measure } from "./measure.ts";
-import { allTasks, dropCopies, folderOf, hash, ledger, ledgerHolds, loadTask, locked, logError, newTask, readSettings, repoPaths, saveTask, saveTrust, stateHome, storeOf, tidy, toLedger } from "./state.ts";
+import { DEFAULTS, allTasks, dropCopies, folderOf, hash, ledgerHolds, loadTask, locked, logError, newTask, readSettings, saveTask, stateHome, storeOf, tidy, toLedger } from "./state.ts";
 import type { Box, Kind, Settings, Task } from "./state.ts";
 import { excepted, replanned, status as statusText, w1, w1c, w7 } from "./text.ts";
-import { causeOf, changesSince, placeOf, takeBaseline } from "./tree.ts";
-import type { Baseline, Place } from "./tree.ts";
+import { causeOf, changesSince, enclosing, placeOf, takeBaseline } from "./tree.ts";
+import type { Baseline, Change, Place } from "./tree.ts";
 
-export const COUNTER = "1.0.0";
+export const COUNTER = "1.1.0";
 const START_MS = 30_000;
 const SHARED_MS = 2 * 3_600_000;
 const FORGOTTEN_MS = 14 * 86_400_000;
 
 /** Where a command works, and on which task if one is named. */
 export interface At { readonly place: Place; readonly settings: Settings; readonly dir: string; readonly id: string | undefined }
-export function at(repo: string, id?: string): At {
-  const place = placeOf(repo);
-  return { place, settings: readSettings(place.root), dir: folderOf(place.root), id };
+/** With `closing` a task must be found and closed even where git or the settings are out of order. Null when the feature is off: that needs no git. */
+export function at(repo: string, id?: string, closing = false): At | null {
+  const here = realpathSync.native(repo);
+  let around = enclosing(here) ?? here;
+  // Where git is gone nothing says how far up the folder of the task begins, but its records do.
+  if (closing && around === here) for (let up = here; dirname(up) !== up; up = dirname(up)) if (existsSync(join(folderOf(up), "tasks"))) { around = up; break; }
+  const known = existsSync(join(folderOf(around), "tasks"));
+  let settings = { ...DEFAULTS, enabled: process.env.HFY_LIMIT !== "0" };
+  try {
+    settings = readSettings(around);
+  } catch (e) {
+    if (!closing || !known) throw e;
+  }
+  if (!settings.enabled) return null;
+  let place: Place = { root: around, git: null };
+  try {
+    place = placeOf(repo);
+  } catch (e) {
+    if (!closing || !known) throw e;
+  }
+  if (closing && place.git === null) place = { root: around, git: null };
+  return { place, settings, dir: folderOf(place.root), id };
 }
 const facts = (s: Settings) => ({ counted: s.counted_paths, uncounted: s.uncounted_paths, generated: s.generated_paths });
 const add = (t: Task, ...notes: readonly string[]): void => void (t.notes = [...new Set([...t.notes, ...notes])]);
@@ -37,7 +59,7 @@ function permit(key: string | null, person: boolean): void {
 /** The key of an open task counts before the one in the settings. */
 const keyFor = (tasks: readonly Task[], s: Settings): string | null => tasks.find((t) => !t.closed && t.settings.host_key !== null)?.settings.host_key ?? s.host_key;
 
-function find(box: Box, id: string | undefined): Task {
+function find(box: Box, id: string | undefined, closing = false): Task {
   let t: Task | null | undefined;
   if (id !== undefined) t = loadTask(box, id);
   else {
@@ -48,7 +70,7 @@ function find(box: Box, id: string | undefined): Task {
     t = open[0];
   }
   if (!t) throw new Error("no open task");
-  if (t.starting !== null) throw new Error(`the start of task ${t.task} was not finished; run it again`);
+  if (t.starting !== null && !closing) throw new Error(`the start of task ${t.task} was not finished; run it again`);
   return t;
 }
 function mustBeOpen(t: Task): void {
@@ -59,7 +81,7 @@ export function start(a: At, estimate?: { units: number; kind: Kind }) {
   const { dir, place } = a;
   const id = a.id as string;
   const token = randomUUID();
-  const answer = (t: Task, message: string, notes = t.notes) => ({ v: 1, task: id, enabled: true, mode: t.settings.mode, reference: t.reference, notes, message });
+  const answer = (t: Task, message: string, notes = t.notes) => ({ v: 1, task: id, enabled: true, mode: t.settings.mode, notes, message });
   const t = locked(dir, (box) => {
     const { tasks } = allTasks(box);
     permit(keyFor(tasks, a.settings), false);
@@ -82,15 +104,10 @@ export function start(a: At, estimate?: { units: number; kind: Kind }) {
       add(o, "shared-tree");
       saveTask(box, o);
     }
-    const repo = repoPaths(place.root, dir);
-    const settings = { ...a.settings, ...repo.lists };
-    const past = ledger(box);
-    const fresh = newTask(id, settings, token);
-    fresh.reference = settings.mode === "limit" && budget.isReference(past.length + 1, past.filter((l) => l.reference === true).length, settings.reference_rate);
+    const fresh = newTask(id, a.settings, token);
     if (mine !== null) add(fresh, "start-interrupted");
     if (others.length > 0) add(fresh, "shared-tree");
-    if (repo.hash !== null) add(fresh, repo.lists === null ? "repo-settings-untrusted" : "repo-settings-used");
-    if (!ledgerHolds(box, past)) add(fresh, "ledger-changed");
+    if (!ledgerHolds(box)) add(fresh, "ledger-changed");
     saveTask(box, fresh);
     return fresh;
   });
@@ -111,7 +128,7 @@ export function start(a: At, estimate?: { units: number; kind: Kind }) {
     mine.baseline = baseline;
     if (baseline === null) {
       dropCopies(box, id);
-      add(mine, "unmeasured");
+      add(mine, `count-failed:${reason}`, "unmeasured");
       logError(dir, `task ${id}: ${reason}`);
     } else add(mine, ...baseline.notes.filter((n) => !n.startsWith("link-outside:"))); // only a new link is worth a word
     if (estimate !== undefined) budget.plan(mine, estimate.units, estimate.kind, "host");
@@ -120,33 +137,40 @@ export function start(a: At, estimate?: { units: number; kind: Kind }) {
   });
 }
 
-const unknown = (...notes: readonly string[]): Count => ({ measure: { ...measure({ changes: [], notes: [] }), counted: null, code_nc: null, comments: null }, evidence: null, notes, at: new Date().toISOString() });
+const unknown = (...notes: readonly string[]): Count => ({ measure: { ...measure({ changes: [], notes: [] }), counted: null, code_nc: null, comments: null }, evidence: null, notes, at: new Date().toISOString(), fetched: 0 });
 
-function count({ place, dir }: At, t: Task): Count {
-  if (t.baseline === null) return unknown();
+function count({ place, dir }: At, t: Task, closing: boolean): Count {
+  if (t.baseline === null) return unknown(...(t.starting === null ? [] : ["count-failed:the start was not finished", "unmeasured"]));
   const when = new Date().toISOString();
   try {
-    const { changes, notes } = changesSince(place, t.baseline, storeOf(dir, t.task), stateHome());
+    const { changes, notes, own } = changesSince(place, t.baseline, storeOf(dir, t.task), stateHome());
     const s = t.settings;
-    const left = changes.filter((c) => !t.forgiven.some((p) => c.path === p || c.path.startsWith(`${p}/`)));
     const line = t.refuse_above ?? budget.rule(budget.capOf(s.default_estimate, "feature", s), s).refuse_above;
-    const { measure: m, evidence } = weigh({ changes: left, notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, max: budget.isLimited(t) ? line : Infinity });
-    const findings = m.findings.map((f) => ({ ...f, blocking: f.id.startsWith("golf:") ? s.protect_golf : s.protect && f.blocking }));
-    return { measure: { ...m, findings }, evidence, notes: m.notes, at: when };
+    const weighed = (all: readonly Change[]) =>
+      weigh({ changes: all.filter((c) => !t.forgiven.some((p) => c.path === p || c.path.startsWith(`${p}/`))), notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, max: budget.isLimited(t) ? line : Infinity });
+    const { measure: m } = weighed(changes);
+    // What others wrote cannot be told apart for certain. It is in the size, but the agent is asked only about the rest.
+    const { measure: mine, evidence } = weighed(own === null ? changes : own.changes);
+    const ofTask = (f: Finding): boolean => f.id in STOPS || f.id === "over-line";
+    const findings = [...m.findings.filter((f) => !ofTask(f)), ...mine.findings.filter(ofTask)].map((f) => ({ ...f, blocking: f.id.startsWith("golf:") ? s.protect_golf : s.protect && f.blocking }));
+    return { measure: { ...m, files: mine.files, findings }, evidence, notes: m.notes, at: when, fetched: Math.max(0, m.counted - mine.counted) };
   } catch (e) {
     const why = String(causeOf(e));
-    if (!why.startsWith("baseline-")) throw e;
-    return unknown(why, "unmeasured");
+    if (why.startsWith("baseline-")) return unknown(why, "unmeasured");
+    if (!closing) throw e;
+    const reason = (e as Error).message.split("\n")[0] as string;
+    logError(dir, `task ${t.task}: ${reason}`);
+    return unknown(`count-failed:${reason}`, "unmeasured");
   }
 }
 
 /** Counts the files, then lets `act` decide and change the record. A closed task is not counted again: `act` gets null. */
-function counted<T>(a: At, act: (box: Box, t: Task, c: Count | null) => T): T {
+function counted<T>(a: At, act: (box: Box, t: Task, c: Count | null) => T, closing = false): T {
   for (let i = 0; i < 6; i++) {
-    const t = locked(a.dir, (box) => find(box, a.id));
-    const c = t.closed ? null : count(a, t);
+    const t = locked(a.dir, (box) => find(box, a.id, closing));
+    const c = t.closed ? null : count(a, t, closing);
     const done = locked(a.dir, (box) => {
-      const now = find(box, t.task);
+      const now = find(box, t.task, closing);
       // Something the count rests on was changed meanwhile: count again.
       return now.closed !== t.closed || now.forgiven.length !== t.forgiven.length ? null : { value: act(box, now, c) };
     });
@@ -189,7 +213,7 @@ const claim = (a: At, act: (t: Task, w: budget.Work) => string): string =>
     if (!budget.isLimited(t)) throw new Error("nothing is limited in this task");
     if (c?.evidence == null) throw new Error("the size of this task is not known, so nothing is limited");
     const measured = c.measure as Measure; // where there is evidence there are numbers
-    const out = act(t, { counted: measured.counted, measure: measured, evidence: c.evidence });
+    const out = act(t, { counted: measured.counted - c.fetched, measure: measured, evidence: c.evidence });
     saveTask(box, t);
     return out;
   });
@@ -214,15 +238,6 @@ export const forgive = (a: At, paths: readonly string[]) =>
     return { v: 1, task: t.task, forgiven: t.forgiven };
   });
 
-export const trust = (a: At): string =>
-  locked(a.dir, (box) => {
-    permit(keyFor(allTasks(box).tasks, a.settings), true);
-    const { hash: now } = repoPaths(a.place.root, a.dir);
-    if (now === null) throw new Error("there is no readable .hfy-limit.json in this folder");
-    saveTrust(box, now);
-    return `Trusted: ${now}`;
-  });
-
 export const status = (a: At): { text: string; json: object } =>
   counted(a, (_box, t, c) => {
     const { verdict: _v, reasons: _r, ...json } = c === null ? (t.last as Verdict) : budget.report(t, c, "pass", [], []);
@@ -240,7 +255,7 @@ export const check = (a: At, final: boolean): Verdict =>
   });
 function verdict(t: Task, c: Count, final: boolean): Verdict {
   // A count that began before the last one must not replace it.
-  if (t.counted_at === null || c.at >= t.counted_at) Object.assign(t, { counted: c.measure.counted, counted_at: c.at });
+  if (t.counted_at === null || c.at >= t.counted_at) Object.assign(t, { counted: c.measure.counted === null ? null : c.measure.counted - c.fetched, counted_at: c.at });
   return budget.judge(t, c, final);
 }
 
@@ -250,7 +265,7 @@ export const close = (a: At): Verdict =>
     if (c === null) finish(box, t);
     else shut(box, t, c);
     return t.last as Verdict;
-  });
+  }, true);
 
 /** Closes a task. The record says so first and holds the ledger line until that is written, so a kill at any step loses nothing and writes nothing twice. */
 function shut(box: Box, t: Task, c: Count): void {
@@ -258,6 +273,7 @@ function shut(box: Box, t: Task, c: Count): void {
   add(t, ...c.notes);
   const v = verdict(t, c, true);
   t.closed = true;
+  t.starting = null;
   t.closed_at = new Date().toISOString();
   t.last = v;
   const { files: _f, summary: _s, message: _m, ...line } = v;

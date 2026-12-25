@@ -3,10 +3,10 @@
 const WORD = /[\p{L}\p{M}\p{N}_$]+|[^\s\p{L}\p{M}\p{N}_$]/gu;
 const WORD_START = /^[\p{L}\p{M}\p{N}_$]/u;
 /** Scripts written without spaces between words: counted per two characters, not per run. */
-export const DENSE = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]+/gu;
+const DENSE = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]+/gu;
 
 /** Length in code points. */
-export const points = (s: string): number => {
+const points = (s: string): number => {
   let n = 0;
   for (const _ of s) n++;
   return n;

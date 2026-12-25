@@ -38,7 +38,6 @@ export function w2(t: Task, limited: boolean): string {
     ...(units * s.factor > s.ceilings[kind] ? [`taken as ${n(s.ceilings[kind])}, the most for kind ${kind}`] : []),
   ];
   const start = `Size plan recorded: ${n(units)} units, ${taken.join(", ") || `kind ${kind}`}.`;
-  if (t.reference) return `${start} This task is a reference run: nothing is limited, and the size is recorded.`;
   if (!limited) return `${start} Nothing is limited in this task.`;
   const most = exceptionLimit(t);
   return (
@@ -74,6 +73,7 @@ export const w5b = (t: Task, counted: number): string =>
 
 const FOUND: Record<string, readonly [string, string]> = {
   stubs: ["TODO or stub line", "TODO or stub lines"],
+  "not-implemented": ["line that says not implemented", "lines that say not implemented"],
   "tests-removed": ["test case removed", "test cases removed"],
   "tests-skipped": ["test switched off", "tests switched off"],
   "unreadable-source": ["source file that cannot be read as text", "source files that cannot be read as text"],
@@ -90,7 +90,7 @@ const named = (findings: readonly Finding[]): string =>
 /** W6s: the work is sent back once. */
 export function w6s(v: Seen): string {
   const size = v.reasons.includes("size");
-  const counted = v.counted as number;
+  const counted = v.counted as number - v.fetched;
   const largest = v.files.filter((f) => f.class === "code" && f.added > 0).slice(0, 3).map((f) => `${clean(f.path)} ${n(f.added)}`);
   const found = named(v.findings.filter((f) => f.blocking));
   const added = `Size check: this task added ${n(counted)} units of non-test code`;
@@ -98,6 +98,7 @@ export function w6s(v: Seen): string {
     size
       ? `${added}. Budget ${n(v.budget)}. Your estimate was ${n(v.estimate)}. Largest additions: ${largest.join("; ")}.`
       : v.budget === null ? `${added}.` : counted <= v.budget ? `${added}, within the budget of ${n(v.budget)}.` : `${added}. Budget ${n(v.budget)}.`,
+    ...(v.fetched > 0 ? [`${n(v.fetched)} more units came with commits from a server. Others may have written them; that part is not to be cut.`] : []),
     ...(found !== "" ? [`Also found: ${found}.`] : []),
     "One revision is asked for. After it the work is accepted as it stands. " +
       (size
@@ -111,7 +112,11 @@ const SAY: Record<string, (about: string) => string> = {
   "shared-tree": () => "Another task was open in the same folder, so nothing was limited.",
   raised: (units) => `The limit was raised by ${n(Number(units))}.`,
   forgiven: (p) => `Left out of the count on request: ${p}.`,
-  "repo-settings-used": () => "The lists of paths in .hfy-limit.json were used.",
+  merged: () => "What a merge brought in from commits that were there at the start is not in this size.",
+  "folder-not-read": (p) => `The folder ${p} is too large to read and is not in this size.`,
+  "count-failed": (why) => `The count failed: ${why.replace(/\.$/, "")}.`,
+  "baseline-lost": () => "The commit this task started from is gone.",
+  "baseline-damaged": () => "The copies of the files at the start were changed by something else.",
   "head-moved": () => "The branch was changed during the task; the size is that of the work on the current one.",
   elsewhere: (b) => (b === "stash" ? "Work put aside with git stash is not in this size." : `Commits on ${b.startsWith("tags/") ? `tag ${b.slice(5)}` : `branch ${b}`} are not in this size.`),
   "nested-repository": (p) => `The folder ${p} is a repository of its own and is not in this size.`,
@@ -120,30 +125,40 @@ const SAY: Record<string, (about: string) => string> = {
   "start-interrupted": () => "The start was interrupted once; code written before the second start is not in this size.",
   "ledger-changed": () => "The record of earlier tasks was changed by something else.",
 };
-export const says = (notes: readonly string[]): string =>
-  notes.map((note) => {
+const MOST_SAID = 3;
+export function says(notes: readonly string[]): string {
+  const said = new Map<string, number>();
+  const all = notes.map((note) => {
     const [, id, about] = /^([^:]*):?(.*)$/s.exec(note) as unknown as [string, string, string];
     const say = SAY[id]?.(clean(about));
-    return say === undefined ? "" : ` ${say}`;
-  }).join("");
+    if (say === undefined) return "";
+    said.set(id, (said.get(id) ?? 0) + 1);
+    return (said.get(id) as number) > MOST_SAID ? "" : ` ${say}`;
+  });
+  const more = [...said.values()].reduce((sum, k) => sum + Math.max(0, k - MOST_SAID), 0);
+  return all.join("") + (more > 0 ? ` ${n(more)} more of this kind are in the record.` : "");
+}
+
+const foreign = (fetched: number): string => (fetched > 0 ? ` ${n(fetched)} of these units came with commits from a server, which others may have written; the task is judged by the rest.` : "");
 
 /** W6: the one line for the person. */
 export function w6(v: Seen, s: Settings): string {
   const limits = v.budget === null ? "" : ` (budget ${n(v.budget)}, refused above ${n(v.refuse_above)}, estimate ${n(v.estimate)})`;
   if (v.counted === null) return `hfy-limit: the size of this task is not known${limits}: not measured.${says(v.notes)}`;
-  const over = v.counted - (v.refuse_above ?? Infinity);
+  const own = v.counted - v.fetched;
+  const over = own - (v.refuse_above ?? Infinity);
   const state =
-    v.counted <= (v.budget ?? Infinity) ? "within the budget" : over <= 0 ? "within the line" : v.counted > (v.estimate as number) && v.counted > (v.first_cap as number) ? `over its own estimate by ${n(v.counted - (v.estimate as number))}` : `over the line by ${n(over)}`;
+    own <= (v.budget ?? Infinity) ? "within the budget" : over <= 0 ? "within the line" : own > (v.estimate as number) && own > (v.first_cap as number) ? `over its own estimate by ${n(own - (v.estimate as number))}` : `over the line by ${n(over)}`;
   const { test, docs, data, config } = v.size;
   const apart = [[test.added, "in tests"], [docs.added, "in docs"], [data.added + config.added, "in data and config"]] as const;
   const free = apart.filter(([units]) => units > 0).map(([units, where], i) => `${n(units)} ${i === 0 ? "units " : ""}${where}`);
   return (
     `hfy-limit: ${n(v.counted)} units of code` +
     (v.mode === "show" ? ". Nothing was limited." : `${limits === "" ? ` (no plan needed up to ${n(s.min_units)})` : limits}: ${state}${v.units_after_cap > 0 ? `, ${n(v.units_after_cap)} units after the last refusal` : ""}. Refusals ${v.refusals}.`) +
+    foreign(v.fetched) +
     (v.send_backs_used > 0 ? " Sent back once." : "") +
     (v.exception !== null ? " Exception granted." : "") +
     (v.replan !== null ? ` Replanned from ${n(v.replan.from)} to ${n(v.replan.to)}.` : "") +
-    (v.reference ? " Reference run: nothing was limited." : "") +
     (v.notes.includes("no-plan") ? ` No plan was given; ${n(v.estimate)} was assumed.` : "") +
     (free.length > 0 ? ` Not limited: ${free.join(", ")}.` : "") +
     says(v.notes) +
@@ -155,12 +170,11 @@ export function w6(v: Seen, s: Settings): string {
 /** W7: there is no count. */
 export const w7 = (reason: string, folder: string, closed = false): string =>
   `hfy-limit: the size count did not run (${clean(reason)}). ${closed ? "Writes are refused until it runs." : "This task is not limited."} Details in ${folder}/errors.log.`;
-export const w8 = (kind: string, multiple: number): string => `Warning: with these settings the budget for kind ${kind} is ${multiple.toFixed(2)} times the stated estimate. The limit no longer cuts anything for this kind.`;
 
 export function status(v: Omit<Seen, "verdict" | "reasons">, limited: boolean): string {
   if (v.counted === null) return `Size so far: not measured.${says(v.notes)}`;
   const line = !limited ? "Nothing is limited." : v.budget === null ? "No size plan yet." : `${limits(v)}.`;
-  return `Size so far: ${n(v.counted)} units of code. ${line}${says(v.notes)}`;
+  return `Size so far: ${n(v.counted)} units of code. ${line}${foreign(v.fetched)}${says(v.notes)}`;
 }
 export const replanned = (t: Task, failed: readonly string[]): string =>
   failed.length > 0 ? `Replan refused: ${failed.join(", ")}.` : `Replan granted. Budget ${n(t.budget)}; a ${refused(t)}.`;

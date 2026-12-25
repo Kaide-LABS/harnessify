@@ -1,8 +1,8 @@
-// The limit through the command, as an agent or a host would use it: R-S5, R-S6, R-T3 of docs/writing-limit/SPEC.md section 10, and ways to get more room than was given.
+// The limit through the command, as an agent or a host would use it: R-S6, R-T3 of docs/writing-limit/SPEC.md section 10, and ways to get more room than was given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLI, commit, desk, git, later, put, repo, tmp, together } from "./testkit.ts";
 import type { Desk } from "./testkit.ts";
@@ -18,7 +18,7 @@ const host = (d: Desk, ...args: string[]): Promise<Record<string, any>> =>
     return r.stdout.startsWith("{") ? JSON.parse(r.stdout) : { text: r.stdout };
   });
 const open = async (settings: object = {}): Promise<Desk> => {
-  const d = desk({ "a.ts": "let a = 1;\n" }, { reference_rate: 0, ...settings });
+  const d = desk({ "a.ts": "let a = 1;\n" }, settings);
   await host(d, "start", "--task", "t");
   return d;
 };
@@ -56,50 +56,22 @@ test("an exception with tests is granted, and nothing lifts the limit above the 
   assert.equal(d.json("status", "--json").refuse_above, 4000);
 });
 
-test("in a reference run and in mode show nothing is limited, and both say so", async () => {
-  for (const [settings, says] of [[{ reference_rate: 2 }, /reference run: nothing is limited/], [{ mode: "show" }, /Nothing is limited in this task/]] as const) {
-    const d = await open(settings);
-    if ("reference_rate" in settings) {
-      d.json("close");
-      assert.equal(d.json("start", "--task", "u").reference, true);
-    }
-    assert.match(d.run("plan", "--units", "400").stdout, says);
-    put(d.dir, { "b.ts": `${units(5000)}todo!();\n` });
-    assert.equal(d.json("check").verdict, "pass");
-    assert.match(d.run("except", ...why).stderr, /nothing is limited/);
-    assert.match(d.json("close").summary, /othing was limited/);
-  }
+test("in mode show nothing is limited, and it says so", async () => {
+  const d = await open({ mode: "show" });
+  assert.match(d.run("plan", "--units", "400").stdout, /Nothing is limited in this task/);
+  put(d.dir, { "b.ts": `${units(5000)}todo!();\n` });
+  assert.equal(d.json("check").verdict, "pass");
+  assert.match(d.run("except", ...why).stderr, /nothing is limited/);
+  assert.match(d.json("close").summary, /Nothing was limited/);
 });
 
-test("R-S5: a settings file in the repository changes no limit, and its paths count only while the person trusts it", async () => {
-  const d = await open({ host_key: KEY });
-  await host(d, "close");
-  const next = async (id: string): Promise<unknown[]> => {
-    const s = await host(d, "start", "--task", id);
-    put(d.dir, { "legacy/x.ts": units(500, id) });
-    d.run("plan", "--units", "4000");
-    const v = await host(d, "close");
-    return [v.budget, v.counted, s.notes.includes("repo-settings-untrusted")];
-  };
-  put(d.dir, { ".hfy-limit.json": '{"share_large":1,"uncounted_paths":["legacy"],"host_key":"0123456789abcdef"}' });
-  assert.deepEqual(await next("a"), [2000, 500, true]);
-  assert.match((await host(d, "trust")).text, /^Trusted: [0-9a-f]{64}\n$/);
-  assert.deepEqual(await next("b"), [2000, 0, false]);
-  assert.match((await host(d, "status", "--task", "b")).text, /The lists of paths in \.hfy-limit\.json were used\./);
-  put(d.dir, { ".hfy-limit.json": '{"uncounted_paths":["legacy","src"]}' });
-  assert.deepEqual(await next("c"), [2000, 500, true]);
-  // Writing the record of trust by hand does not do it.
-  put(d.records(), { "trust.json": JSON.stringify({ v: 1, sha256: "x" }) });
-  assert.deepEqual(await next("d"), [2000, 500, true]);
-});
+const PERSON = [["raise", "--units", "1000", "--reason", "x"], ["forgive", "--paths", "b.ts"]];
 
-const PERSON = [["raise", "--units", "1000", "--reason", "x"], ["forgive", "--paths", "b.ts"], ["trust"]];
-
-test("R-S6: raise, forgive and trust are refused to a caller with no terminal and no key", async () => {
+test("R-S6: raise and forgive are refused to a caller with no terminal and no key", async () => {
   for (const settings of [{}, { host_key: KEY }]) {
     const d = await open(settings);
     d.run("plan", "--units", "4000");
-    put(d.dir, { ".hfy-limit.json": "{}", "b.ts": units(100) });
+    put(d.dir, { "b.ts": units(100) });
     for (const args of PERSON) {
       for (const key of [undefined, "", "wrong-key-wrong-key", ...("host_key" in settings ? [] : [KEY])]) {
         const r = await later({ ...d, env: { ...d.env, HFY_LIMIT_HOST_KEY: key } }, args);
@@ -107,14 +79,13 @@ test("R-S6: raise, forgive and trust are refused to a caller with no terminal an
       }
     }
     const s = d.json("status", "--json");
-    assert.deepEqual([s.first_cap, s.counted, existsSync(join(d.records(), "trust.json"))], [4000, 100, false]);
+    assert.deepEqual([s.first_cap, s.counted], [4000, 100]);
   }
 });
 
 test("settings of the agent's own, with a key of its own, open nothing", async () => {
   const d = await open({ host_key: KEY });
   d.run("plan", "--units", "4000");
-  put(d.dir, { ".hfy-limit.json": "{}" });
   const mine = tmp();
   put(mine, { "hfy-limit/config.json": JSON.stringify({ host_key: "a-key-of-my-very-own", share_large: 0.75 }) });
   const agent = { ...d, env: { ...d.env, XDG_CONFIG_HOME: mine, HFY_LIMIT_HOST_KEY: "a-key-of-my-very-own" } };

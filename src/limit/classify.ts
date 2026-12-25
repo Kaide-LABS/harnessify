@@ -5,12 +5,25 @@ import type { Change } from "./tree.ts";
 export const CLASSES = ["code", "test", "docs", "config", "data", "generated", "vendored", "lock", "uncounted"] as const;
 export type Class = (typeof CLASSES)[number];
 
-const VENDORED = /(^|\/)(node_modules|vendor|third_party)\//;
+const VENDORED = /(^|\/)(node_modules|vendor|third_party|\.?venv|site-packages)\//;
+/** The folder of other people's code a path lies in, if any. */
+export const vendoredIn = (path: string): string | null => {
+  const m = VENDORED.exec(path);
+  return m === null ? null : path.slice(0, m.index + m[0].length);
+};
+/** Folders and names by which test runners find tests, in the languages of 5.5 and a few more. */
+const TEST = [
+  String.raw`(^|\/)(tests?|__tests__|specs?|e2e|([^\/]+\.)?Tests|src\/[a-z][A-Za-z0-9]*Test)\/`,
+  String.raw`(^|[-_.\/])(unit)?tests?\.[A-Za-z0-9]+$`, // test.ts, tests.py, a.test.ts, a_test.go, a-test.js, a_unittest.cc
+  String.raw`(^|\/)test[-_][^\/]+\.[A-Za-z0-9]+$|(^|\/)conftest\.py$`,
+  String.raw`\.(spec|test-d)\.[A-Za-z0-9]+$|(^|\/)spec\.rb$|[-_]spec\.(rb|lua|cr|sh|[cm]?[jt]sx?)$`,
+  String.raw`Test(s|Case)?\.(java|kt|cs|swift|scala|groovy|php|pm|ps1)$|(Spec|Suite)\.(scala|groovy)$|\.(bats|t|cy\.[jt]sx?)$`,
+].join("|");
 const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Gemfile\.lock|composer\.lock|go\.work\.sum)$/;
 const GENERATED = /\.min\.(js|css)$|\.map$|\.snap$|\.pb\.go$|_pb2(_grpc)?\.py$|\.generated\.[A-Za-z0-9]+$|(^|\/)(generated|__generated__|__snapshots__)\//;
 const BY_NAME: readonly (readonly [Class, RegExp])[] = [
   ["docs", /(?<!(^|\/)CMakeLists(?=\.txt$))\.(md|mdx|rst|txt|adoc)$|(^|\/)(LICENSE|NOTICE|COPYING|CHANGELOG|AUTHORS)[^\/.]*$/i],
-  ["test", /(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[A-Za-z0-9]+$|(^|\/)test_[^\/]+\.py$|_test\.(py|go|rb)$|(^|\/)conftest\.py$|Tests?\.(java|kt|cs)$/],
+  ["test", new RegExp(TEST)],
   ["data", /\.(csv|tsv|jsonl|ndjson|svg|ipynb|xml)$|(^|\/)(fixtures?|testdata)\//],
   ["config", /\.(json|ya?ml|toml|ini|cfg|conf|properties|plist|env)$|(^|\/)(Dockerfile|Makefile|\.[^\/]+rc|\.gitignore|\.gitattributes|\.editorconfig)$|(^|\/)(go\.mod|go\.work|\.gitmodules|Pipfile|requirements[^\/]*\.in)$/],
 ];
