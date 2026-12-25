@@ -2,7 +2,7 @@
 // its verdict "SAFE" is never used and never shown.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { sha256 } from "../hash.ts";
@@ -108,7 +108,8 @@ export function judge(code: number | null, stdout: string, files: readonly strin
 /** The real place, also when the last parts of it do not exist. On another computer nothing is asked for, and the text has to do. */
 const real = (path: string, gate: Door): string => {
   try {
-    return gate.real(path);
+    // Windows gives a folder a second, short name (`LONGNA~1`); the system itself says which one is meant. The place is known by now, so nothing else is asked for
+    return realpathSync.native(gate.real(path));
   } catch (e) {
     return e instanceof FarAway || dirname(path) === path ? path : join(real(dirname(path), gate), basename(path));
   }
@@ -253,7 +254,7 @@ export async function scanRaw(piece: Piece, tree: Tree, program: Program, projec
     mkdirSync(copy);
     mkdirSync(home);
     for (const f of tree.read) {
-      if (f.bytes === null) continue;
+      if (f.bytes === null || f.large === true) continue;
       const to = join(copy, ...placeOf(piece, f.path).split("/"));
       if (!inside(to, copy) || existsSync(to)) return { code: null, out: "", problem: "a file name does not allow a copy for the scanner" };
       mkdirSync(dirname(to), { recursive: true });

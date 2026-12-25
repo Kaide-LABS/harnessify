@@ -8,8 +8,8 @@ import { NOT_COVERED, parents, realProject, takeInventory, type Inventory, type 
 import { Checker, PIECE_LIMIT_MS } from "./pool.ts";
 import { EMPTY, readRecord, recordable, writeRecord, type Acceptance, type Entry } from "./record.ts";
 import { prepare, scan, type Scanner } from "./scanner.ts";
-import { OWN_CHECKS, RULES_VERSION, SCANNER_VERSION, STATE_LABEL, aboveLow, allFindings, stateText, unopenedText, unseen, verdict, type Verdict } from "./states.ts";
-import { showDeep } from "./text.ts";
+import { OWN_CHECKS, RULES_VERSION, SCANNER_VERSION, STATE_LABEL, aboveLow, allFindings, lyingText, stateText, unopenedText, unseen, verdict, type Verdict } from "./states.ts";
+import { show, showDeep } from "./text.ts";
 import type { AutoRun, FileHash, Finding, OwnResult, Piece, ScannerOutcome, State } from "./types.ts";
 
 export interface Options {
@@ -44,7 +44,7 @@ export interface SeenPiece {
   readonly notFullyChecked: readonly string[];
   /** Files it names that are not in its folder. */
   readonly unseen: readonly string[];
-  /** The checks were ended early: it may run a command that is not listed. */
+  /** Something in it was not read, or it is a link that was not followed: it may run a command that is not listed. */
   readonly cut: boolean;
   readonly mayEnable: Verdict["mayEnable"];
   readonly runsByItself: readonly (AutoRun & { readonly isNew: boolean })[];
@@ -90,7 +90,7 @@ const NOT_REACHED: OwnResult = { hash: null, files: [], started: [], mentions: [
 /** A script that a command starts counts like a file of the piece. */
 const whole = (hash: string | null, started: readonly { path: string; sha: string }[]): string | null => (hash === null || started.length === 0 ? hash : sha256(`${hash}|${contentHash(started.map((f) => ({ ...f, kind: "file" as const })))}`));
 const STARTED = " (started by a command)";
-const runKey = (r: AutoRun): string => sha256(`${r.when}|${r.command}`).slice(0, 16);
+const runKey = (r: AutoRun): string => r.key ?? sha256(`${r.when}|${r.command}`).slice(0, 16);
 
 /** Every place that is being looked at. No program from any of these may be started. */
 function lookedAt(o: Options, pieces: readonly Piece[], roots: readonly string[]): string[] {
@@ -106,7 +106,7 @@ function lookedAt(o: Options, pieces: readonly Piece[], roots: readonly string[]
 
 export async function takeLook(options: Options): Promise<Look> {
   // the same project under two names (a link to it) is one project
-  const o: Options = { ...options, places: { ...options.places, project: realProject(options.places.project), typed: options.places.typed ?? options.places.project } };
+  const o: Options = { ...options, places: { ...options.places, project: realProject(options.places.project, options.places.home), typed: options.places.typed ?? options.places.project } };
   const date = (o.now ?? new Date()).toISOString();
   const say = o.progress ?? ((): void => {});
   const everything = o.given === undefined || o.scanner === undefined ? takeInventory(o.places, o.publicNames) : null;
@@ -145,8 +145,9 @@ export async function takeLook(options: Options): Promise<Look> {
   // ---- compare with the last look
   const old = o.record === null ? { record: EMPTY } : readRecord(o.record);
   if (old.problem !== undefined) notices.push(old.problem);
-  const rootOf = (p: Piece): string => showDeep(p.scope === "given" ? "given" : p.scope === "project" || p.scope === "nested" || p.scope === "extra" || p.scope === "main" ? o.places.project : "user");
-  const looked = o.given !== undefined ? ["given"] : [showDeep("user"), showDeep(o.places.project)];
+  const here = show(o.places.project, undefined, "again");
+  const rootOf = (p: Piece): string => p.scope === "given" ? "given" : p.scope === "project" || p.scope === "nested" || p.scope === "extra" || p.scope === "main" ? here : "user";
+  const looked = o.given !== undefined ? ["given"] : ["user", here];
   const entries: Record<string, Entry> = { ...old.record.pieces };
   let acceptance: { done: boolean; text: string } | undefined;
 
@@ -177,13 +178,13 @@ export async function takeLook(options: Options): Promise<Look> {
     const v = verdict(own, outcome, new Set(accepted.map((a) => a.fingerprint)));
     const names = p.blocked !== undefined ? [] : unseen(own, outcome);
     const known = new Set(before?.runs ?? []);
-    const text = p.blocked !== undefined ? unopenedText(p.blocked) : stateText({ state: v.state, date, reasons: v.reasons, findings, autoRuns: own.autoRuns, unseen: names, guessed: outcome.status === "complete" ? (outcome.guessed ?? []) : [] });
+    const text = p.blocked !== undefined ? unopenedText(p.blocked) : stateText({ state: v.state, date, reasons: v.reasons, findings, autoRuns: own.autoRuns, unseen: names, lying: lyingText(own.mentions), guessed: outcome.status === "complete" ? (outcome.guessed ?? []) : [] });
     // a look that could not read the piece must not wipe out what an earlier one knew: the change would never be noticed
     const kept = own.hash === null && before !== undefined && before.hash !== null ? before : null;
     entries[id] = recordable({ kind: p.kind, name: p.name, root: rootOf(p), hash: kept === null ? own.hash : kept.hash, files: kept?.files ?? own.files, started: kept === null ? own.started : (kept.started ?? []), ...(own.hash === null ? { unread: true } : {}), runs: kept?.runs ?? own.autoRuns.map(runKey), state: p.blocked !== undefined ? "not_scanned" : v.state, rules: RULES_VERSION, scanner: outcome.status === "not_run" ? null : SCANNER_VERSION, date: kept?.date ?? date, accepted: kept?.accepted ?? accepted });
     return {
       id, kind: p.kind, name: p.name, scope: p.scope, path: p.path, on: p.on, ...(p.linkTarget === undefined ? {} : { linkTarget: p.linkTarget }), hash: own.hash,
-      state: p.blocked !== undefined ? "not_scanned" : v.state, stateLabel: STATE_LABEL[p.blocked !== undefined ? "not_scanned" : v.state], stateText: text, notFullyChecked: v.reasons, unseen: names, cut: own.cut === true, mayEnable: v.mayEnable,
+      state: p.blocked !== undefined ? "not_scanned" : v.state, stateLabel: STATE_LABEL[p.blocked !== undefined ? "not_scanned" : v.state], stateText: text, notFullyChecked: v.reasons, unseen: names, cut: own.cut === true || p.linkTarget !== undefined, mayEnable: v.mayEnable,
       runsByItself: own.autoRuns.map((r) => ({ ...r, isNew: (change === "changed" || (change === "not-comparable" && before?.hash != null)) && !known.has(runKey(r)) })),
       findings: findings.map((f) => {
         const a = accepted.find((x) => x.fingerprint === f.fingerprint);

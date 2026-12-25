@@ -1,6 +1,8 @@
 // What stands between hostile text and the person's screen (or our record): control characters become visible codes, secrets become a label, length is capped.
 // Everything the command prints, stores or writes as JSON goes through `show` (see `showDeep`), so there is one place to check.
 
+import { mustShow, words, type Range, type Word } from "./shell.ts";
+
 /** A small rule set of our own until the filter of Part B exists. It finds shapes, not meaning.
  * Two rules for every pattern here. (1) No two parts that stand beside each other may match the same sign, or the time doubles with every sign (a name in a project
  * once made the command run for ever). (2) A label may cover a VALUE and never the working part of a command: `|`, `;`, `&`, `$(`, a line end and the like end every value. */
@@ -33,6 +35,10 @@ const TELLING: readonly { readonly kind: string; readonly re: RegExp }[] = [
   { kind: "secret next to a telling word", re: new RegExp(`((?:${WORDS})[A-Za-z0-9_-]{0,40}\\\\?["']?(?:[ \\t]{0,4}:[ \\t]{0,4}|[ \\t]{1,4}=[ \\t]{0,4}|=)\\\\?["']?)([^,\\\\${END}]{6,})`, "gi") },
 ];
 
+/** An address without `https://`, as a program such as curl takes it: behind an option without a value it would look like a secret (`curl --anyauth host.example/x`). */
+const HOST = /^(?:[\w-]+\.)+[a-z]{2,24}(?:[:/?].*)?$/i;
+/** `--no-auth`: what comes next is not its value. */
+const NO_OPTION = /(?:^|[\s"'`(])--?no-[\w-]*["']?[=\s]*["']?$/i;
 const REFERENCE = /^(?:\$|%[A-Z_]+%|<|\{\{|\*+$|x+$|\.\.\.|process\.|os\.)/i;
 /** A place on the disk or a program is not a secret, and hiding it would hide what runs. */
 const PLACE = /^(?:~|\.{1,2})?[\\/]|^[A-Za-z]:[\\/]|^https?:/;
@@ -47,36 +53,89 @@ function entropy(s: string): number {
   return h;
 }
 const RANDOM = /(?<![A-Za-z0-9_+=-])[A-Za-z0-9_+=-]{24,}(?![A-Za-z0-9_+=-])/g;
+/** `Ab3...z1.js` is the name of a script. */
+const SCRIPT_END = /^\.(?:[cm]?[jt]s|sh|py|ps1|rb|pl|exe|bat|cmd|jar)\b/i;
 const looksRandom = (s: string): boolean => /[a-z]/.test(s) && /[A-Z]/.test(s) && /\d/.test(s) && entropy(s) > 4;
 
-/** The lines of a private key become labels; everything between them that is not a line of a key stays readable, so a marker cannot hide a command. */
-function maskKeyBlocks(text: string): string {
-  if (!text.includes("PRIVATE KEY")) return text;
-  let out = "";
+interface Hidden {
+  from: number;
+  to: number;
+  readonly kind: string;
+}
+
+/** The lines of a private key; everything between them that is not a line of a key stays readable, so a marker cannot hide a command. */
+function keyLines(text: string): Hidden[] {
+  if (!text.includes("PRIVATE KEY")) return [];
+  const out: Hidden[] = [];
   let from = 0;
   for (const m of text.matchAll(KEY_BLOCK)) {
     if (m.index < from) continue;
     const start = m.index + m[0].length;
     const endAt = text.indexOf("-----END", start);
     const nextAt = text.indexOf("-----BEGIN", start);
-    const stop = Math.min(endAt === -1 ? text.length : endAt, nextAt === -1 ? text.length : nextAt);
-    out += text.slice(from, start) + text.slice(start, stop).replace(/[A-Za-z0-9+/=]{4,}/g, (t: string, at: number, all: string) => {
+    from = Math.min(endAt === -1 ? text.length : endAt, nextAt === -1 ? text.length : nextAt);
+    for (const k of text.slice(start, from).matchAll(/[A-Za-z0-9+/=]{4,}/g)) {
+      const at = start + k.index;
       // `\n` written as two signs: the n belongs to the line end
-      const lead = t.startsWith("n") && all[at - 1] === "\\" ? "n" : "";
-      const key = t.slice(lead.length);
-      return /[a-z]/.test(key) && /[A-Z]/.test(key) && /[0-9+/=]/.test(key) && !/^\/|\/\//.test(key) ? lead + label("private key", key) : t;
-    });
-    from = stop;
+      const lead = k[0].startsWith("n") && text[at - 1] === "\\" ? 1 : 0;
+      const key = k[0].slice(lead);
+      if (/[a-z]/.test(key) && /[A-Z]/.test(key) && /[0-9+/=]/.test(key) && !/^\/|\/\//.test(key)) out.push({ from: at + lead, to: at + k[0].length, kind: "private key" });
+    }
   }
-  return out + text.slice(from);
+  return out;
+}
+
+/** The computer in an address: hiding it would hide where something goes. */
+const COMPUTER = /:\/\/(?:[^\s/?#@"']{0,300}@)?([^\s/?#"'`|;&<>(){}]{1,300})/g;
+/** `text`: any text; it may hold a command. `command`: a text that is started; its programs, packages, images and scripts stay readable, but for the well-known forms of keys. `again`: it went through here as a
+ * command already, and only those forms are looked for. */
+export type Reading = "text" | "command" | "again";
+
+/** Which parts of a text look like a secret. Everything is found in the text as it is written, and only then replaced: a label can neither make nor hide another find. */
+function hiddenParts(text: string, reading: Reading): Hidden[] {
+  const computers: Range[] = [...text.matchAll(COMPUTER)].map((m) => [m.index + m[0].length - (m[1] as string).length, m.index + m[0].length]);
+  const open: readonly Range[] = reading === "again" ? computers : [...computers, ...mustShow(text, reading === "command")];
+  const meets = (all: readonly Range[], from: number, to: number): boolean => all.some(([a, b]) => a < to && from < b);
+  let all: readonly Word[] | undefined;
+  const found: Hidden[] = [];
+  const add = (from: number, to: number, kind: string, not = open): void => void (meets(not, from, to) ? 0 : found.push({ from, to, kind }));
+  for (const { kind, re } of VENDOR) for (const m of text.matchAll(re)) add(m.index, m.index + m[0].length, kind, computers);
+  if (reading !== "again") {
+    for (const k of keyLines(text)) add(k.from, k.to, k.kind);
+    for (const { kind, re } of TELLING)
+      for (const m of text.matchAll(re)) {
+        const [, keep, value] = m as unknown as [string, string, string];
+        const from = m.index + keep.length;
+        if (REFERENCE.test(value) || PLACE.test(value) || value.startsWith("[hidden:") || NO_OPTION.test(text.slice(Math.max(0, m.index - 40), from))) continue;
+        if (/[ \t]["']?$/.test(keep) && HOST.test(value)) continue;
+        // `Bearer x` is one word of a command, in quotes. `-p basic x` are two: the value of an option, and a name
+        if (reading === "command" && kind === "bearer token" && !/authorization["']?[:=][ \t]*$/i.test(text.slice(Math.max(0, m.index - 60), m.index)) && !(all ??= words(text)).some((w) => w.from <= m.index && from < w.to)) continue;
+        add(from, from + value.length, kind);
+      }
+  }
+  const whole: Hidden[] = [];
+  for (const h of found.sort((a, b) => a.from - b.from || b.to - a.to)) {
+    const last = whole.at(-1);
+    if (last !== undefined && h.from < last.to) last.to = Math.max(last.to, h.to);
+    else whole.push(h);
+  }
+  if (reading === "again") return whole;
+  // last, in what is left between them
+  const random: Hidden[] = [];
+  for (const [i, from] of [0, ...whole.map((h) => h.to)].entries())
+    for (const m of text.slice(from, whole[i]?.from).matchAll(RANDOM)) if (looksRandom(m[0]) && !SCRIPT_END.test(text.slice(from + m.index + m[0].length, from + m.index + m[0].length + 6)) && !meets(open, from + m.index, from + m.index + m[0].length)) random.push({ from: from + m.index, to: from + m.index + m[0].length, kind: "random-looking text" });
+  return [...whole, ...random].sort((a, b) => a.from - b.from);
 }
 
 /** Replaces what looks like a secret. Used on everything shown, so it hides too much rather than too little, but never the working part of a command. */
-export function maskSecrets(text: string): string {
-  let t = maskKeyBlocks(text);
-  for (const { kind, re } of VENDOR) t = t.replace(re, (m) => label(kind, m));
-  for (const { kind, re } of TELLING) t = t.replace(re, (m: string, keep: string, value: string) => (REFERENCE.test(value) || PLACE.test(value) || value.startsWith("[hidden:") ? m : keep + label(kind, value)));
-  return t.replace(RANDOM, (m) => (looksRandom(m) ? label("random-looking text", m) : m));
+export function maskSecrets(text: string, reading: Reading = "text"): string {
+  let out = "";
+  let at = 0;
+  for (const h of hiddenParts(text, reading)) {
+    out += text.slice(at, h.from) + label(h.kind, text.slice(h.from, h.to));
+    at = h.to;
+  }
+  return out + text.slice(at);
 }
 
 export interface SecretHit {
@@ -118,23 +177,33 @@ export const visible = (s: string): string =>
   s.replace(UNPRINTABLE, (c) => (c === "\n" ? "\\n" : c === "\t" ? "\\t" : c === "\r" ? "\\r" : `\\u{${(c.codePointAt(0) as number).toString(16).toUpperCase()}}`));
 
 const MASK_LIMIT = 40_000;
+/** The time for a command grows only with its length, see `mustShow`. */
+const COMMAND_LIMIT = 400_000;
 /** A name (of a file, a connector, a field) is masked and shown up to here. */
 export const NAME_LIMIT = 500;
 
 /** Secrets first, control characters second, length last. A text too long to be masked whole is cut before the masking, and its last stretch is dropped so that half a secret cannot stand at the cut. */
-export function show(s: string, max = 20_000): string {
-  const whole = s.length <= MASK_LIMIT;
-  const t = visible(maskSecrets(whole ? s : s.slice(0, MASK_LIMIT)));
-  const limit = whole ? max : Math.min(max, MASK_LIMIT / 2);
+export function show(s: string, max = 20_000, reading: Reading = "text"): string {
+  const most = reading === "command" ? COMMAND_LIMIT : MASK_LIMIT;
+  const whole = s.length <= most;
+  const t = visible(maskSecrets(whole ? s : s.slice(0, most), reading));
+  const limit = whole ? max : Math.min(max, most / 2);
   if (whole && t.length <= limit) return t;
-  return `${t.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "")}… (cut: ${s.length} characters in all)`;
+  const note = `… (cut: ${s.length} characters in all)`;
+  const half = (x: string): string => x.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "");
+  // of a command the end is shown too: what runs could stand behind a long harmless beginning
+  return whole && reading === "command" ? `${half(t.slice(0, limit * 0.75))}${note} …${half(t.slice(-limit / 4))}` : half(t.slice(0, limit)) + note;
 }
 
+/** Fields that check.ts has passed through `show` as a command or as the place of a script. A second look as an ordinary text would hide in them what the first one left readable.
+ * And places on this computer: two projects behind one label would count as one. */
+const DONE: ReadonlySet<string> = new Set(["command", "also", "quote", "starts", "unchecked", "path", "root", "project", "program"]);
+
 /** `show` on every string inside a value, keys included. Deeper than 12 levels is cut: our own shapes are flat. */
-export function showDeep<T>(v: T, depth = 0): T {
-  if (typeof v === "string") return show(v) as T;
+export function showDeep<T>(v: T, depth = 0, reading: Reading = "text"): T {
+  if (typeof v === "string") return show(v, undefined, reading) as T;
   if (v === null || typeof v !== "object") return v;
   if (depth > 12) return "(cut)" as T;
-  if (Array.isArray(v)) return v.map((x) => showDeep(x, depth + 1)) as T;
-  return Object.fromEntries(Object.entries(v).map(([k, x]) => [show(k, 500), showDeep(x, depth + 1)])) as T;
+  if (Array.isArray(v)) return v.map((x) => showDeep(x, depth + 1, reading)) as T;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [show(k, 500), showDeep(x, depth + 1, DONE.has(k) ? "again" : "text")])) as T;
 }

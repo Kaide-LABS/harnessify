@@ -1,10 +1,13 @@
 // On a real Windows computer: `\\localhost\C$\...` is a network place that is always there. Whatever asked for it would find the file, take its fingerprint and list the skill,
 // so an answer "NOT CHECKED" shows that nobody asked. `network.test.ts` shows the same for every form of such a place, on every system.
 import assert from "node:assert/strict";
-import { existsSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { givenPiece } from "./inventory.ts";
 import { renderShort } from "./output.ts";
+import { lookForProgram, trustedPath } from "./scanner.ts";
 import { SKILL, look, piece, put, temp, world } from "./testkit.ts";
 
 const share = (path: string, computer = "localhost"): string => `\\\\${computer}\\${path[0] as string}$${path.slice(2)}`;
@@ -46,4 +49,25 @@ test("windows: a home and a project on a network drive keep working", { skip }, 
   assert.equal(run?.unchecked?.length, 1, "the same folder under the name of a computer that the person did not choose");
   assert.equal(piece(l, "a").scope, "personal");
   assert.deepEqual(l.notices, []);
+});
+
+test("windows: a linked folder that the person names is not opened on another computer", { skip }, async () => {
+  const w = world();
+  const far = share(put(temp(), { "SKILL.md": SKILL }));
+  mkdirSync(join(w.places.project, ".claude", "skills"), { recursive: true });
+  const at = join(w.places.project, ".claude", "skills", "linked");
+  symlinkSync(far, at, "dir");
+  // had it asked, it would have found a skill
+  for (const typed of [at, join(at, "SKILL.md")]) assert.match(String(givenPiece(typed, false)), /^NOT CHECKED: a link on the way there leads to /);
+  await assert.rejects(look({ ...w, places: { ...w.places, project: at } }), /another computer/);
+  assert.equal(typeof givenPiece(far, false), "object", "a computer in the typed text is the person's own choice");
+  assert.ok(renderShort(await look(w)).includes(JSON.stringify(far).slice(1, -1)), "the short screen shows where the link leads");
+});
+
+test("windows: the short name of the project's folder on PATH does not start a planted program", { skip: windows ? false : "needs Windows" }, (t) => {
+  const project = put(join(temp(), "LongNameOfAProject"), { "bin/skillspector.exe": "x" });
+  const short = spawnSync("cmd", ["/d", "/c", `for %I in ("${project}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
+  if (!short.includes("~")) return t.skip("this disk gives no short names");
+  assert.deepEqual(trustedPath(`${short}\\bin`, [project]), []);
+  assert.equal(lookForProgram([project], { PATH: `${short}\\bin` }, temp()).program, null);
 });

@@ -1,6 +1,6 @@
 // The look as text for a person. Short by default. No colours and no ticks: a colour is read as a verdict. Every name, path and command was made harmless before it gets here.
 
-import { SCANNER_VERSION, aboveLow, day } from "./states.ts";
+import { SCANNER_VERSION, aboveLow, day, rank } from "./states.ts";
 import type { Look, SeenPiece } from "./look.ts";
 import type { Scope } from "./types.ts";
 
@@ -8,9 +8,17 @@ const WHERE: Record<Scope, string> = { personal: "yours, in every project", proj
 const KIND: Record<SeenPiece["kind"], string> = { skill: "skill", command: "command", agent: "sub-agent", plugin: "plug-in", settings: "settings file", connector: "connector", folder: "folder" };
 const SEVERITY = { LOW: "note", MEDIUM: "medium", HIGH: "high", CRITICAL: "critical" } as const;
 
-const title = (p: SeenPiece): string => `${KIND[p.kind]} "${p.name}" (${WHERE[p.scope]}${p.on ? "" : ", switched off"})`;
+/** A name comes from the file system or from a file: it must not close its own quotes and go on in our words. */
+const named = (p: SeenPiece): string => `${KIND[p.kind]} "${p.name.replaceAll('"', '\\"')}"`;
+const title = (p: SeenPiece): string => `${named(p)} (${WHERE[p.scope]}${p.on ? "" : ", switched off"})`;
 const s = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-const cut = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n)}… (${t.length} characters; all of it with --details)` : t);
+/** Long rows of blanks are counted, and the end is shown too: what runs could stand behind a long harmless beginning. */
+const cut = (t: string, n: number): string => {
+  const s = t.replace(/\p{Zs}{9,}/gu, (m) => ` [${m.length} blanks] `);
+  if (s.length <= n) return s;
+  const [head, tail] = [Math.floor(n * 0.6), Math.floor(n * 0.4)];
+  return `${s.slice(0, head)} … [${s.length - head - tail} characters left out; all of it with --details] … ${s.slice(-tail)}`;
+};
 
 /** How many notes there are: they themselves stand only in the details. */
 const notes = (p: SeenPiece): string => {
@@ -18,9 +26,21 @@ const notes = (p: SeenPiece): string => {
   return n === 0 ? "" : ` (${s(n, "note", "notes")})`;
 };
 
-/** What stands beside a command about the files it starts. */
-function behind(r: SeenPiece["runsByItself"][number]): string[] {
-  const out: string[] = [];
+type Shown = SeenPiece["runsByItself"][number];
+/** Where a command stands, so that the person can read what a label hides. */
+const placeOf = (p: SeenPiece, r: Shown): string => `${p.kind === "settings" || p.kind === "connector" || p.path.endsWith(r.file) ? p.path : `${p.path}/${r.file}`}${r.line > 0 ? `, line ${r.line}` : ""}`;
+
+/** The address of a connector that is only a service: it runs nothing here, and still it is where the assistant's questions go. */
+const address = (p: SeenPiece): string => {
+  const url = p.kind === "connector" && p.runsByItself.length === 0 ? p.findings.find((f) => f.check === 4 && /talks to a service/.test(f.message))?.quote : undefined;
+  return url === undefined ? "" : `, which talks to ${cut(url, 200)}`;
+};
+
+/** What stands beside a command: the rest of its entry, what is hidden, and the files it starts. */
+function behind(p: SeenPiece, r: Shown, most: number): string[] {
+  const out: string[] = (r.also ?? []).slice(0, most).map((x) => `beside it: ${x}`);
+  if ((r.also ?? []).length > most) out.push(`beside it: ${(r.also ?? []).length - most} more fields (--details)`);
+  if (r.hidden === true) out.push(`a part of it looks like a secret and is hidden here; to read it: ${placeOf(p, r)}`);
   if (r.starts !== undefined) out.push(`it starts or reads ${r.starts.map((x) => `"${x}"`).join(", ")}: a change there will be noticed, but the content was not checked`);
   if (r.unchecked !== undefined) out.push(`NOT CHECKED, and a change there will not be noticed: ${r.unchecked.slice(0, 5).join("; ")}${r.unchecked.length > 5 ? ` and ${r.unchecked.length - 5} more` : ""}`);
   return out;
@@ -35,7 +55,7 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
   else {
     out.push(`${l.tool} loads ${s(u.pieces, "piece", "pieces")} on this computer and in this project (${l.project}).${u.switchedOff > 0 ? ` ${s(u.switchedOff, "is", "are")} switched off.` : ""}`, "");
     out.push(`  ${s(u.runByItself, "runs", "run")} a command by ${u.runByItself === 1 ? "itself" : "themselves"}.`);
-    if (u.cut > 0) out.push(`  ${s(u.cut, "piece", "pieces")} could NOT be checked to the end and may run one too.`);
+    if (u.cut > 0) out.push(`  ${s(u.cut, "piece", "pieces")} could NOT be checked to the end and may run one too.${l.pieces.some((p) => p.linkTarget !== undefined) ? " That includes links, which are not followed here." : ""}`);
     out.push(l.previousLook === null ? "  This is the first look, so there is nothing to compare with." : `  ${s(u.changed, "has", "have")} changed and ${s(u.isNew, "is", "are")} new since the last look on ${day(l.previousLook)}.${l.gone.length > 0 ? ` ${s(l.gone.length, "is", "are")} gone.` : ""}`);
     if (u.notComparable > 0) out.push(`  ${s(u.notComparable, "piece", "pieces")} could NOT be compared with the last look (see below).`);
     out.push(`  ${s(u.withFindings, "has", "have")} findings to read.`, "");
@@ -45,8 +65,10 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
     out.push("RUNS A COMMAND BY ITSELF", "");
     for (const p of running) {
       if (!given) out.push(`- ${title(p)}`);
-      const runs = [...p.runsByItself].sort((a, b) => Number(b.isNew) - Number(a.isNew));
-      for (const r of runs.slice(0, 5)) out.push(`    ${r.isNew ? "NEW: " : ""}${r.when}:`, `      ${cut(r.command, 300)}`, ...behind(r).map((t) => `      (${cut(t, 400)})`));
+      // the first five are shown, so the ones with the gravest findings come first
+      const grave = (r: Shown): number => (r.worst === undefined ? 0 : rank(r.worst));
+      const runs = [...p.runsByItself].sort((a, b) => grave(b) - grave(a) || Number(b.isNew) - Number(a.isNew));
+      for (const r of runs.slice(0, 5)) out.push(`    ${r.isNew ? "NEW: " : ""}${r.when}:`, `      ${cut(r.command, 300)}`, ...behind(p, r, 5).map((t) => `      (${cut(t, 400)})`));
       if (runs.length > 5) out.push(`    and ${s(runs.length - 5, "more command", "more commands")} (--details)`);
     }
     out.push(given ? "" : "  Programs called by their name only (npx, node, git), and what a script starts in turn, are not checked.", ...(given ? [] : [""]));
@@ -83,13 +105,13 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
   out.push(given ? "STATE" : "STATE OF EACH PIECE", "");
   const groups = new Map<string, SeenPiece[]>();
   for (const p of l.pieces) {
-    const key = p.state === "findings" && !given ? `Findings.${p.notFullyChecked.length > 0 ? ` Also not fully checked: ${p.notFullyChecked.join("; ")}.` : ""} Read them above before deciding.` : p.stateText;
+    const key = p.state === "findings" && !given ? `${p.findings.some((f) => aboveLow(f.severity)) ? "Findings" : "Runs a command by itself"}.${p.notFullyChecked.length > 0 ? ` Also not fully checked: ${p.notFullyChecked.join("; ")}.` : ""} Read above before deciding.` : p.stateText;
     groups.set(key, [...(groups.get(key) ?? []), p]);
   }
   for (const [text, ps] of groups) {
     out.push(`- ${text}`);
     if (given) continue;
-    const names = ps.map((p) => `${KIND[p.kind]} "${p.name}"${notes(p)}`);
+    const names = ps.map((p) => `${named(p)}${address(p)}${notes(p)}`);
     out.push(`    ${s(ps.length, "piece", "pieces")}: ${names.slice(0, 12).join(", ")}${names.length > 12 ? ` and ${names.length - 12} more (--details)` : ""}`);
   }
   if (l.pieces.length === 0) out.push("- Nothing was found that Claude Code would load.");
@@ -116,7 +138,7 @@ export function renderDetails(l: Look, cmd = "adapt check-skills"): string {
     out.push(`  checked with: ${p.checks.own === 0 ? "nothing" : `${p.checks.own} own checks (rules ${p.checks.rules})`}${p.checks.skillSpector === null ? "" : `, SkillSpector ${p.checks.skillSpector} without AI, package lookup ${p.checks.packageLookup ? "on" : "off"}`}`);
     if (p.change === "changed") out.push(`  since the last look: ${fileList(p, 50)}`);
     if (p.change === "not-comparable") out.push(`  since the last look: it cannot be said whether it changed, because no fingerprint could be made${p.comparedWith === undefined ? "" : `; the one of ${day(p.comparedWith)} is kept`}`);
-    for (const r of p.runsByItself) out.push(`  ${r.isNew ? "NEW: " : ""}runs ${r.when}${at(r)}:`, `    ${r.command}`, ...behind(r).map((t) => `    (${t})`));
+    for (const r of p.runsByItself) out.push(`  ${r.isNew ? "NEW: " : ""}runs ${r.when}${at(r)}:`, `    ${r.command}`, ...behind(p, r, Infinity).map((t) => `    (${t})`));
     if (p.unseen.length > 0) out.push(`  names files that are not in its folder: ${p.unseen.join(", ")}`);
     for (const f of p.findings) {
       out.push(`  ${SEVERITY[f.severity]}: ${f.message}${at(f)}  mark: ${f.fingerprint}`);

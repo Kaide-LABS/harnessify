@@ -22,6 +22,8 @@ export interface ReadFile {
   readonly path: string;
   /** null when it was too large to be checked. */
   readonly bytes: Buffer | null;
+  /** Larger than the checks of words take. It is read all the same because the host takes commands from such a file: a command must not get off the screen by padding. */
+  readonly large?: true;
 }
 
 export interface Tree {
@@ -58,6 +60,7 @@ export function readTree(piece: Pick<Piece, "path" | "shape" | "text" | "extra">
   };
 
   const one = (rel: string, abs: string): void => {
+    const most = piece.shape === "file" || /\.(?:md|json)$/i.test(rel) ? KEEP_BYTES : MAX_FILE;
     const h = createHash("sha256");
     const parts: Buffer[] = [];
     let size = 0;
@@ -67,7 +70,7 @@ export function readTree(piece: Pick<Piece, "path" | "shape" | "text" | "extra">
         size += b.length;
         total += b.length;
         if (total > HARD_BYTES) throw new Error("too much");
-        if (size <= MAX_FILE) parts.push(b);
+        if (size <= most) parts.push(b);
       });
     } catch {
       lost(total > HARD_BYTES ? "it is too large to be fingerprinted" : `the file ${JSON.stringify(rel)} could not be read`);
@@ -76,9 +79,9 @@ export function readTree(piece: Pick<Piece, "path" | "shape" | "text" | "extra">
     files.push({ path: rel, sha: h.digest("hex"), kind: "file" });
     if (size > MAX_FILE) unfinished.add(`the file ${JSON.stringify(rel)} is larger than 1 MB`);
     else if (kept + size > KEEP_BYTES) unfinished.add("it holds more text than the checks read");
-    const keep = size <= MAX_FILE && kept + size <= KEEP_BYTES;
+    const keep = size <= most && kept + size <= KEEP_BYTES;
     if (keep) kept += size;
-    read.push({ path: rel, bytes: keep ? Buffer.concat(parts) : null });
+    read.push({ path: rel, bytes: keep ? Buffer.concat(parts) : null, ...(size > MAX_FILE ? { large: true as const } : {}) });
   };
 
   if (piece.shape === "inline") {

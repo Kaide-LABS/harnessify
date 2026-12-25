@@ -4,10 +4,11 @@
 import type { AutoRun, Finding, Mention, OwnResult, ScannerOutcome, Severity, State } from "./types.ts";
 
 export const SCANNER_VERSION = "2.14.0";
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 export const OWN_CHECKS = 11;
 
 const RANK: Record<Severity, number> = { LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3 };
+export const rank = (s: Severity): number => RANK[s];
 export const aboveLow = (s: Severity): boolean => RANK[s] > 0;
 export const worst = (fs: readonly { severity: Severity }[]): Severity | null => fs.reduce<Severity | null>((m, f) => (m === null || RANK[f.severity] > RANK[m] ? f.severity : m), null);
 export const bySeverity = (a: Finding, b: Finding): number => RANK[b.severity] - RANK[a.severity];
@@ -25,8 +26,9 @@ export function verdict(own: OwnResult, scanner: ScannerOutcome, accepted: Reado
   const reasons: string[] = [...own.unfinished];
   if (own.hash === null && reasons.length === 0) reasons.push("no fingerprint of its files could be made");
   // a text that is absent may be passed with its name on the screen; a program that is absent may not
-  const programs = own.mentions.filter((m) => m.runs).map((m) => m.name);
-  if (programs.length > 0) reasons.push(`it says to run ${programs.length === 1 ? "a program that is" : "programs that are"} not in its folder: ${namesOf(programs)}. Nobody has looked at ${programs.length === 1 ? "that program" : "those programs"}`);
+  const programs = own.mentions.filter((m) => m.runs && m.lies?.own !== true);
+  for (const [ms, where] of [[programs.filter((m) => m.lies === undefined), "not in its folder"], [programs.filter((m) => m.lies !== undefined), "not in its folder; a file of the same name lies elsewhere in the same repository"]] as const)
+    if (ms.length > 0) reasons.push(`it says to run ${ms.length === 1 ? "a program that is" : "programs that are"} ${where}: ${listOf(ms.map(lyingAt))}. Nobody has looked at ${ms.length === 1 ? "that program" : "those programs"}`);
   const ownWhole = reasons.length === 0;
   if (scanner.status !== "complete") reasons.push(scanner.reason);
 
@@ -40,13 +42,20 @@ export function verdict(own: OwnResult, scanner: ScannerOutcome, accepted: Reado
   return { state: "passed", reasons: [], mayEnable: "with-approval" };
 }
 
-const namesOf = (names: readonly string[]): string => {
-  const shown = names.slice(0, 3).map((n) => `\`${n}\``).join(", ");
-  return names.length > 3 ? `${shown} and ${names.length - 3} more (--details)` : shown;
-};
+/** `scripts/x.py` (`tools/x.py`): what the text says, and where a file of that name lies. */
+const lyingAt = (m: Mention): string => (m.lies === undefined ? `\`${m.name}\`` : `\`${m.name}\` (\`${m.lies.path}\`)`);
+/** Files in another place than the text says. One in its own folder was checked like the rest. */
+export function lyingText(mentions: readonly Mention[]): string {
+  const own = mentions.filter((m) => m.lies?.own === true);
+  const near = mentions.filter((m) => m.lies?.own === false && !m.runs);
+  return `${own.length === 0 ? "" : ` It names files that are not in the place it says; a file of the same name lies elsewhere in its own folder and was checked: ${listOf(own.map(lyingAt))}.`}${near.length === 0 ? "" : ` A file of the same name lies elsewhere in the same repository and was not checked: ${listOf(near.map(lyingAt))}.`}`;
+}
+
+const listOf = (all: readonly string[]): string => `${all.slice(0, 3).join(", ")}${all.length > 3 ? ` and ${all.length - 3} more (--details)` : ""}`;
+const namesOf = (names: readonly string[]): string => listOf(names.map((n) => `\`${n}\``));
 /** Texts the piece names and that nobody has looked at. Programs are a reason of their own, see `verdict`. */
 export const unseen = (own: Pick<OwnResult, "mentions">, scanner: ScannerOutcome): string[] => {
-  const programs = new Set(own.mentions.filter((m: Mention) => m.runs).map((m) => m.name));
+  const programs = new Set(own.mentions.filter((m) => m.runs || m.lies?.own === true).map((m) => m.name));
   return [...new Set([...own.mentions.map((m) => m.name), ...(scanner.status === "complete" ? (scanner.absent ?? []) : [])])].filter((n) => !programs.has(n));
 };
 export const unseenText = (names: readonly string[]): string =>
@@ -95,6 +104,8 @@ export interface TextInput {
   readonly unseen?: readonly string[];
   /** Words that only SkillSpector takes for a file. */
   readonly guessed?: readonly string[];
+  /** Files it names that lie in another place. */
+  readonly lying?: string;
 }
 
 /** The full text of a state. The reasons are our own fixed sentences; the only foreign words are the quoted finding, sanitised by the caller. */
@@ -102,7 +113,7 @@ export function stateText(i: TextInput): string {
   const why = i.reasons.length === 0 ? "" : ` ${i.reasons.map((r) => `${r[0]?.toUpperCase() ?? ""}${r.slice(1)}.`).join(" ")}`;
   const no = "Adapt will not switch this on.";
   const notes = notesText(i.findings);
-  const names = unseenText(i.unseen ?? []) + ((i.guessed ?? []).length === 0 ? "" : ` SkillSpector takes ${namesOf(i.guessed ?? [])} for the name of a file that is not in its folder. If it is one, nobody has looked at it.`);
+  const names = unseenText(i.unseen ?? []) + (i.lying ?? "") + ((i.guessed ?? []).length === 0 ? "" : ` SkillSpector takes ${namesOf(i.guessed ?? [])} for the name of a file that is not in its folder. If it is one, nobody has looked at it.`);
   switch (i.state) {
     case "passed":
       return `Passed the checks that ran (${OWN_CHECKS} of ours, SkillSpector ${SCANNER_VERSION} without AI) on ${day(i.date)}.${names}${notes} ${NOT_PROOF}`;

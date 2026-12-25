@@ -61,9 +61,9 @@ async function main(argv: readonly string[]): Promise<number> {
   const places = defaultPlaces(values.get("--project")?.[0] ?? process.cwd());
   const publicNames = new Set(values.get("--public") ?? []);
   const project = givenPiece(places.project, false);
-  if (typeof project === "string" || project.shape !== "folder") usage("The project folder does not exist.");
+  if (typeof project === "string" || project.shape !== "folder") usage(typeof project === "string" && project.startsWith("NOT CHECKED") ? show(project) : "The project folder does not exist.");
   const given = names[0] === undefined ? undefined : givenPiece(names[0], publicNames.size > 0);
-  if (typeof given === "string") usage(given);
+  if (typeof given === "string") usage(show(given));
 
   const tty = process.stderr.isTTY && !switches.has("--json");
   const look = await takeLook({

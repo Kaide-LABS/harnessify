@@ -170,6 +170,37 @@ for (const kind of ["win32", "posix"] as const) {
     }
   });
 
+  test(`${kind}: a folder that the person names is not followed to a computer that only a link names, step by step, also as the project`, async () => {
+    const at = kind === "win32" ? "\\\\evil\\share" : "/net/evil/share";
+    const linked = p(".claude", "skills", "linked");
+    const links = { [linked]: at, [p("near")]: p("tools"), [p("tools")]: at, [p("ok")]: p("real") };
+    const files = { ...bare, [[at, "SKILL.md"].join(sep)]: "x", [p("real", "SKILL.md")]: "x" };
+    for (const typed of [linked, [linked, "deep"].join(sep), p("near"), p("near", "a", ".."), `${p("ok")}${sep}..${sep}tools`]) {
+      const { answer, evil } = await on(kind, files, links, (c) => [c.givenPiece(typed, false), (() => { try { return c.realProject(typed, home); } catch (e) { return (e as Error).message; } })()]);
+      assert.deepEqual(evil, [], typed);
+      if (kind === "win32" && typed.includes("..")) continue; // Windows works out `..` before it follows anything
+      assert.match(String(answer[0]), /^NOT CHECKED: a link on the way there leads to .*evil.*was not contacted/, typed);
+      assert.equal(answer[1], "a place on another computer", typed);
+    }
+    // a link that stays here is followed, and a computer that stands in the typed text is the person's own choice
+    const near = await on(kind, files, links, (c) => c.givenPiece(p("ok"), false));
+    assert.equal(typeof near.answer === "string" ? near.answer : near.answer.path, p("real"));
+    const own = await on(kind, files, links, (c) => c.givenPiece(at, false));
+    assert.equal(typeof own.answer === "string" ? own.answer : own.answer.path.replace(/\\$/, ""), at);
+    // the short screen says where the link leads and does not send the person through it
+    const listed = await on(kind, files, links, (c) => c.takeInventory(places).pieces.find((x) => x.name === "linked"));
+    assert.deepEqual(listed.evil, []);
+    assert.match(listed.answer?.blocked ?? "", /a link to .*evil.*another computer; it was not contacted/);
+    assert.doesNotMatch(listed.answer?.blocked ?? "", /name that/);
+  });
+
+  test(`${kind}: a settings or plug-in folder of the person that lies in the project is not followed to another computer either`, async () => {
+    const at = kind === "win32" ? "\\\\evil\\share" : "/net/evil/share";
+    const env = { CLAUDE_CONFIG_DIR: p("conf"), CLAUDE_CODE_PLUGIN_DIRS: p("plug") };
+    const { evil } = await on(kind, bare, { [p("conf")]: at, [p("plug")]: at }, (c) => c.takeInventory({ ...places, env }));
+    assert.deepEqual(evil, []);
+  });
+
   test(`${kind}: a .git file that names another computer is not followed`, async () => {
     for (const place of PLACES[kind].filter((x) => !/^(?:\$|file:)/.test(x))) {
       const direct = await on(kind, { [p(".git")]: `gitdir: ${place}\n` }, {}, all);

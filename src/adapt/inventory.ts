@@ -6,7 +6,8 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import { FarAway, door, realOwn, type Door } from "./place.ts";
+import { lineOfName } from "./facts.ts";
+import { FarAway, door, inside, realOwn, type Door } from "./place.ts";
 import type { Piece, PieceKind, Scope } from "./types.ts";
 
 export interface Places {
@@ -100,11 +101,17 @@ export function canonical(v: unknown, depth = 0): string {
   return JSON.stringify(v) ?? "null";
 }
 
+/** The real place of something the person typed. Every step is judged by the text first: a computer that stands in what was typed is the person's choice, and so are the one of their home and the
+ * one they are working on. One that only a link on the way names is not, because the link may have come with a project. Throws `FarAway`. */
+export const typedPlace = (path: string, home = homedir()): string => door([path, resolve(path), home, realOwn(home), process.cwd()]).real(resolve(path));
+
 /** The real place of the project: the host keeps its lists under that one, also when the person names a link. */
-export function realProject(path: string): string {
+export function realProject(path: string, home = homedir()): string {
   try {
-    return process.platform === "darwin" ? realpathSync.native(path) : realOwn(path);
-  } catch {
+    const real = typedPlace(path, home);
+    return process.platform === "darwin" ? realpathSync.native(real) : real;
+  } catch (e) {
+    if (e instanceof FarAway) throw e;
     return resolve(path);
   }
 }
@@ -119,7 +126,7 @@ const samePath = (a: string, b: string): boolean => {
 
 export function takeInventory(places: Places, publicNames: ReadonlySet<string> = new Set()): Inventory {
   const { home, env } = places;
-  const project = realProject(places.project);
+  const project = realProject(places.project, home);
   const config = env.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(env.CLAUDE_CONFIG_DIR) ? env.CLAUDE_CONFIG_DIR : join(home, ".claude");
   const pluginRoot = env.CLAUDE_CODE_PLUGIN_CACHE_DIR !== undefined && isAbsolute(env.CLAUDE_CODE_PLUGIN_CACHE_DIR) ? env.CLAUDE_CODE_PLUGIN_CACHE_DIR : join(config, "plugins");
   const pieces = new Map<string, Piece>();
@@ -128,14 +135,26 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
 
   const add = (p: Omit<Piece, "id" | "publicSource" | "on"> & { readonly on?: boolean; readonly publicSource?: boolean }): void => {
     // one place on disk is one piece, also when two rules lead there (the project may be the home folder)
-    const id = `${p.kind}|${plainId(p.path)}|${plainId(p.name)}`;
-    if (pieces.has(id)) return;
+    let id = `${p.kind}|${plainId(p.path)}|${plainId(p.name)}`;
+    // but one file can hold two connectors of one name, one for this project and one for all
+    for (let same = pieces.get(id); same !== undefined; same = pieces.get(id)) if (same.text === p.text) return;
+    else id += "|2";
     if (pieces.size >= MAX_PIECES) return void notices.add(`More than ${MAX_PIECES} pieces were found; the rest is not listed.`);
     pieces.set(id, { ...p, id, around, on: p.on ?? true, publicSource: p.publicSource === true || publicNames.has(p.name) });
   };
   /** What the person chose. A home, a project or a settings folder on a network drive keeps working, and so does everything on that same computer. */
   const chosen = [places.project, project, home, config, pluginRoot, places.managed, ...desktopFiles(home, env), ...(env.CLAUDE_CODE_PLUGIN_DIRS ?? "").split(delimiter).filter((d) => isAbsolute(d))];
-  const mine = [...new Set([...chosen, ...chosen.map(realOwn)])];
+  const direct = door([...chosen, realOwn(home)]);
+  /** A link in the project may have come with it, so it is not the person's choice, also when a variable or a setting of theirs names the place. */
+  const follow = (p: string): string => {
+    if (inside(home, project) || ![project, places.project].some((d) => inside(p, d))) return realOwn(p);
+    try {
+      return direct.real(p);
+    } catch {
+      return p;
+    }
+  };
+  const mine = [...new Set([...chosen, ...chosen.map(follow)])];
   const gate: Door = door(mine);
   const notAsked = (place: string): void => void notices.add(`${JSON.stringify(place)} is a place on another computer. It was NOT CHECKED and not contacted. Something in the project, a setting or a link names it.`);
   /** A path as it is written somewhere. Joining it to another could take the signs away that show where it leads, so it is judged first. */
@@ -151,20 +170,28 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   };
   const what = (path: string): Stat => guarded(path, statOf, "none");
   /** The JSON in a file; `problem` never quotes the file. */
-  const readJson = (path: string): { readonly value?: unknown; readonly problem?: string } => {
+  const readJson = (path: string): { readonly value?: unknown; readonly problem?: string; readonly text?: string } => {
     const w = what(path);
     if (w === "none") return {};
     if (w === "link") return { problem: "is a link, and links are not followed" };
     const text = w === "file" ? guarded(path, readText, null) : null;
     if (text === null) return { problem: "could not be read" };
     try {
-      return { value: JSON.parse(text.replace(/^\uFEFF/, "")) };
+      return { value: JSON.parse(text.replace(/^\uFEFF/, "")), text };
     } catch {
       return { problem: "is not valid JSON" };
     }
   };
-  const around = { project, repository: parents(project).at(-1) as string, home, mine };
-  const link = (kind: PieceKind, scope: Scope, path: string, name = basename(path)): void => add({ kind, name, scope, path, shape: "folder", linkTarget: target(path), blocked: "this is a link, and links are not followed; to check the place it points to, name that folder in the command" });
+  /** Filled while the settings are read, which is before any piece is examined. */
+  const sets: Record<string, unknown> = {};
+  const around = { project, repository: parents(project).at(-1) as string, home, mine, sets };
+/** Where it leads stands on the short screen, and the person is sent to that place itself and not through the link. */
+  const link = (kind: PieceKind, scope: Scope, path: string, name = basename(path)): void => {
+    const to = target(path);
+    const at = resolve(dirname(path), to);
+    const blocked = gate.far(to) || gate.far(at) ? `this is a link to ${JSON.stringify(to)}, a place on another computer; it was not contacted, and nothing there was checked` : `this is a link to ${JSON.stringify(to)}, and links are not followed; the AI tool follows it, so what lies there may run a command; to check it, name that place itself in the command: ${at}`;
+    add({ kind, name, scope, path, shape: "folder", linkTarget: to, blocked });
+  };
   /** null when it could not be read. */
   const read = (dir: string): Dirent[] | null => {
     try {
@@ -198,6 +225,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     if (basename(path) === "remote-settings.json" && isObj(j.value) && Object.keys(j.value).length === 0) return;
     add({ kind: "settings", name: basename(path), scope, path, shape: "file" });
     const v = obj(j.value);
+    if (isObj(v.env)) sets[path] = v.env;
     if (basename(path) === "settings.local.json") {
       const dirs = obj(v.permissions).additionalDirectories;
       for (const d of Array.isArray(dirs) ? dirs : []) if (typeof d === "string" && d !== "" && !closed(d)) extra.add(resolve(dirname(dirname(path)), d.replace(/^~(?=[\\/]|$)/, () => home)));
@@ -308,12 +336,12 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   if (what(join(config, "dev-mods")) === "folder") notices.add(`Small programs (mods) that the assistant wrote in earlier sessions lie in ${JSON.stringify(join(config, "dev-mods"))}. They are not looked at, and run only when such a session is continued.`);
 
   // ---- connectors
-  const connectors = (servers: unknown, scope: Scope, path: string, off: ReadonlySet<string>): void => {
+  const connectors = (servers: unknown, scope: Scope, path: string, off: ReadonlySet<string>, text = ""): void => {
     if (servers === undefined || servers === null) return;
     if (!isObj(servers)) return add({ kind: "connector", name: basename(path), scope, path, shape: "file", blocked: "its connectors have an unknown form" });
     for (const [name, cfg] of Object.entries(servers)) {
       try {
-        add({ kind: "connector", name, scope, path, shape: "inline", text: `{"mcpServers":{${JSON.stringify(name)}:${canonical(cfg)}}}`, on: !off.has(name) });
+        add({ kind: "connector", name, scope, path, shape: "inline", text: `{"mcpServers":{${JSON.stringify(name)}:${canonical(cfg)}}}`, line: lineOfName(text, name), on: !off.has(name) });
       } catch {
         add({ kind: "connector", name, scope, path, shape: "file", blocked: "its entry is nested too deeply" });
       }
@@ -322,7 +350,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   const connectorFile = (path: string, scope: Scope): void => {
     const j = readJson(path);
     if (j.problem !== undefined) add({ kind: "connector", name: basename(path), scope, path, shape: "file", blocked: `the file ${j.problem}` });
-    else if (j.value !== undefined) connectors(isObj(j.value) && j.value.mcpServers !== undefined ? j.value.mcpServers : j.value, scope, path, connectorsOff);
+    else if (j.value !== undefined) connectors(isObj(j.value) && j.value.mcpServers !== undefined ? j.value.mcpServers : j.value, scope, path, connectorsOff, j.text);
   };
   for (const d of up) connectorFile(join(d, ".mcp.json"), "project");
   connectorFile(join(places.managed, "managed-mcp.json"), "managed");
@@ -331,13 +359,13 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   if (state.problem !== undefined) add({ kind: "connector", name: ".claude.json", scope: "personal", path: stateFile, shape: "file", blocked: `the file with your personal connectors ${state.problem}` });
   const projects = Object.entries(obj(obj(state.value).projects)).filter(([p]) => here(p));
   const off = new Set(projects.flatMap(([, v]) => (Array.isArray(obj(v).disabledMcpServers) ? (obj(v).disabledMcpServers as unknown[]).map(String) : [])));
-  for (const [, v] of projects) connectors(obj(v).mcpServers, "project", stateFile, off);
-  connectors(obj(state.value).mcpServers, "personal", stateFile, off);
+  for (const [, v] of projects) connectors(obj(v).mcpServers, "project", stateFile, off, state.text);
+  connectors(obj(state.value).mcpServers, "personal", stateFile, off, state.text);
   // the desktop app starts these in its own sessions of the assistant; only this one field of the file is looked at
   for (const file of desktopFiles(home, env)) {
     const j = readJson(file);
     if (j.problem !== undefined) add({ kind: "connector", name: basename(file), scope: "personal", path: file, shape: "file", blocked: `the file with the connectors of the desktop app ${j.problem}` });
-    else connectors(obj(j.value).mcpServers, "personal", file, new Set());
+    else connectors(obj(j.value).mcpServers, "personal", file, new Set(), j.text);
   }
 
   // ---- plug-ins
@@ -435,10 +463,12 @@ const desktopFiles = (home: string, env: NodeJS.ProcessEnv): string[] => {
   return [join(home, ".config", "Claude", name)];
 };
 
+/** Fields of an entry that start nothing. Every other one is looked at, also one that is not known. */
+const ONLY_DESCRIBES = /^(?:name|source|displayName|version|description|author|homepage|repository|license|keywords|category|tags|strict|headers|dependencies|engines|defaultEnabled|metadata|relevance|outputStyles|themes)$/;
 /** What the host takes over from a plug-in's entry, or starts because of it. */
 function partsOf(entry: Obj, marketHelper: unknown): Obj {
   const out: Obj = {};
-  for (const k of ["hooks", "mcpServers", "lspServers", "monitors", "experimental", "commands", "agents", "skills", "workflows", "headersHelper"]) if (entry[k] !== undefined) out[k] = entry[k];
+  for (const [k, v] of Object.entries(entry)) if (!ONLY_DESCRIBES.test(k)) out[k] = v;
   // a source that is a command runs at installing, at updating and once per session
   if (isObj(entry.source) && (entry.source.source === "command" || entry.source.command !== undefined)) out.source = entry.source;
   if (marketHelper !== undefined) out.marketplaceHeadersHelper = marketHelper;
@@ -492,12 +522,13 @@ function nested(project: string, found: (dir: string) => void, isLink: (dir: str
   }
 }
 
-/** A folder or file the person names. Here a link is followed: the person asked for that very place. */
+/** A folder or file the person names. Links are followed, but never to a computer that only a link names. */
 export function givenPiece(path: string, isPublic: boolean): Piece | string {
   let real: string;
   try {
-    real = realpathSync(resolve(path));
-  } catch {
+    real = typedPlace(path);
+  } catch (e) {
+    if (e instanceof FarAway) return `NOT CHECKED: a link on the way there leads to ${JSON.stringify(e.place)}, a place on another computer. It was not contacted. Only if you know that computer: name that place itself.`;
     return "There is no such folder or file.";
   }
   const base = { id: `given|${plainId(real)}`, name: basename(real), scope: "given" as const, path: real, publicSource: isPublic, on: true, around: { project: process.cwd(), repository: parents(process.cwd()).at(-1) as string, home: homedir(), mine: [homedir(), real].map(realOwn) } };

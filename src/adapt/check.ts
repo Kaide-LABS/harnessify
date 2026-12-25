@@ -1,13 +1,17 @@
 // Our own 11 checks (A5) on one piece. Pure reading. Runs inside a separate process that may neither write nor start programs (see pool.ts).
 
 import { isUtf8 } from "node:buffer";
-import { relative } from "node:path";
+import { readdirSync } from "node:fs";
+import { basename, join, relative } from "node:path";
 import { sha256 } from "../hash.ts";
-import { jsonFacts, jsonRole, launchFacts, loadCommands, manifestFacts, parseLoose, settingsFacts, textFileFacts, type JsonRole, type Named, type Report } from "./facts.ts";
+import { jsonFacts, jsonRole, launchFacts, loadCommands, manifestFacts, parseLoose, settingsFacts, textFileFacts, withVariables, type JsonRole, type Beside, type Named, type Report } from "./facts.ts";
 import { commandHits, textHits } from "./screens.ts";
 import { mentions } from "./mentions.ts";
+import { parents } from "./inventory.ts";
+import { inside } from "./place.ts";
+import { rank } from "./states.ts";
 import { startedFiles } from "./started.ts";
-import { findSecrets, show } from "./text.ts";
+import { findSecrets, maskSecrets, show, type Reading } from "./text.ts";
 import { readTree } from "./tree.ts";
 import type { AutoRun, FileHash, Finding, Mention, OwnResult, Piece } from "./types.ts";
 
@@ -44,6 +48,8 @@ function strings(v: unknown, out: string[], depth = 0): string[] {
   return out;
 }
 
+/** The findings of these checks quote a command. */
+const COMMANDS: ReadonlySet<number> = new Set([3, 7, 10]);
 /** Stands beside a command until its files were looked at, and stays there when the time ends before that. */
 const NO_TIME = "the files it starts (there was no time to look for them)";
 
@@ -57,16 +63,28 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   const runs: AutoRun[] = [];
   const findings: Finding[] = [];
   const seen = new Map<string, number>();
+  let cut = false;
   /** The same as `runs`, as written and not masked. */
-  const rawCommands: { command: string; file: string; line: number; folder: string }[] = [];
+  const rawCommands: { all: readonly string[]; key: string; file: string; line: number; folder: string }[] = [];
+  /** An entry cut out of a bigger file is known by the place in that file. */
+  const place = (file: string, line: number): { file: string; line: number } => (piece.shape === "inline" ? { file: basename(piece.path), line: piece.line ?? 0 } : { file, line });
 
   const report: Report = {
-    unfinished: (why) => void unfinished.add(show(why, 300)),
+    unfinished: (why, mayRun) => {
+      unfinished.add(show(why, 300));
+      cut ||= mayRun === true;
+    },
     run: (r, folder = "") => {
-      if (runs.length >= MAX_RUNS) return void unfinished.add("it holds more commands than are listed");
-      if (runs.some((o) => o.command === show(r.command) && o.when === show(r.when, 300) && o.file === r.file && o.line === r.line)) return;
-      rawCommands.push({ command: r.command, file: r.file, line: r.line, folder });
-      runs.push({ check: r.check, when: show(r.when, 300), command: show(r.command), file: r.file, line: r.line, unchecked: [NO_TIME] });
+      const also = r.also ?? [];
+      // compared as it is written: behind a label two different commands look the same
+      const key = sha256(JSON.stringify([r.when, r.command, also.map((b) => b.text), folder]));
+      const at = place(r.file, r.line);
+      if (rawCommands.some((o) => o.key === key && o.file === at.file && o.line === at.line)) return;
+      if (runs.length >= MAX_RUNS) return report.unfinished("it holds more commands than are listed", true);
+      rawCommands.push({ all: [r.command, ...also.flatMap((b) => (b.raw === undefined ? [] : [b.raw]))], key, ...at, folder });
+      const how = (b: Beside): Reading => (b.starts === true ? "again" : "command");
+      const hidden = maskSecrets(r.command, "command") !== r.command || also.some((b) => maskSecrets(b.text, how(b)) !== b.text);
+      runs.push({ check: r.check, when: show(r.when, 300), command: show(r.command, undefined, "command"), ...at, ...(also.length === 0 ? {} : { also: also.map((b) => show(b.text, 1000, how(b))) }), ...(hidden ? { hidden } : {}), key: key.slice(0, 16), unchecked: [NO_TIME] });
     },
     find: (check, severity, message, file, line, quote, quoted) => {
       if (findings.length >= MAX_FINDINGS) {
@@ -79,9 +97,10 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       const base = `${check}|${message}|${file}|${check === 9 ? line : sha256((quote ?? "").trim())}`;
       const n = (seen.get(base) ?? 0) + 1;
       seen.set(base, n);
-      findings.push({ check, severity, message: show(message, 300), file, line, ...(quote === undefined ? {} : { quote: show(quote, 300) }), ...(quoted === true ? { quoted } : {}), fingerprint: sha256(`${base}|${n}`).slice(0, 12) });
+      findings.push({ check, severity, message: show(message, 300), ...place(file, line), ...(quote === undefined ? {} : { quote: show(quote, 300, COMMANDS.has(check) ? "command" : "text") }), ...(quoted === true ? { quoted } : {}), fingerprint: sha256(`${base}|${n}`).slice(0, 12) });
     },
   };
+  const spent = { bytes: 0 };
   /** The files a command starts. One inside the piece is part of its fingerprint already. */
   function behind(command: string, folder: string): Pick<AutoRun, "starts" | "unchecked"> {
     const starts: string[] = [];
@@ -90,25 +109,27 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       const at = piece.around;
       const own = piece.shape === "folder" ? piece.path : null;
       if (at === undefined && own === null) return {};
-      const s = startedFiles(command, { ...(at ?? { project: piece.path, repository: piece.path, home: "" }), own }, folder);
+      const s = startedFiles(command, { ...(at ?? { project: piece.path, repository: piece.path, home: "" }), own, spent }, folder);
       for (const f of s.files) {
         if (own !== null && (f.path.startsWith(`${own}/`) || f.path.startsWith(`${own}\\`))) continue;
         started.set(f.path, { path: f.path, sha: f.sha, kind: "file" });
-        starts.push(show(f.path, 500));
+        starts.push(show(f.path, 500, "again"));
       }
-      unchecked.push(...s.unchecked.map((u) => show(u, 200)));
+      unchecked.push(...s.unchecked.map((u) => show(u, 200, "command")));
     } catch {
       unchecked.push("the files it starts");
     }
     return { ...(starts.length > 0 ? { starts } : {}), ...(unchecked.length > 0 ? { unchecked } : {}) };
   }
-  const result = (): OwnResult => ({ hash: tree.hash, files: tree.files, started: [...started.values()], mentions: [...named_], autoRuns: [...runs], findings: [...findings], unfinished: [...unfinished] });
+  /** With the variables that any settings file sets: the host gives them to every command. */
+  const facts = Object.entries(piece.around?.sets ?? {}).filter(([at]) => at !== piece.path).reduce((r, [at, env]) => withVariables(env, r, JSON.stringify(at)), report);
+  const result = (): OwnResult => ({ hash: tree.hash, files: tree.files, started: [...started.values()], mentions: [...named_], autoRuns: [...runs], findings: [...findings], unfinished: [...unfinished], ...(cut ? { cut: true as const } : {}) });
 
   let last = 0;
   /** Not more than twice a second, so that a piece of many files is not held up by reporting. */
   const soFar = (always = true): void => {
     if (!always && Date.now() - last < 500) return;
-    early({ ...result(), unfinished: [...unfinished, "the checks took too long or broke off"] });
+    early({ ...result(), unfinished: [...unfinished, "the checks took too long or broke off"], cut: true });
     last = Date.now();
   };
   // the fingerprint first: a piece that is made to be slow must not lose it
@@ -120,20 +141,28 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   const json = new Map<string, { value: unknown; src: string }>();
   const texts = new Map<string, string>();
   let scripts = 0;
+  /** Too long for the search of words; read for commands only. */
+  const large = new Set<string>();
+  // something could not be read at all, and nobody knows what it is
+  cut = tree.hash === null && tree.files.length > 0;
   for (const f of tree.read) {
-    if (f.bytes === null) continue;
-    const t = asText(f.bytes);
     const special = jsonRole(f.path) !== null || piece.kind === "settings" || /\.(?:md|json)$/i.test(f.path);
+    if (f.bytes === null) {
+      cut ||= special;
+      continue;
+    }
+    if (f.large === true) large.add(f.path);
+    const t = asText(f.bytes);
     if (t === null) {
       const kind = binaryKind(f.bytes);
-      if (special || SCRIPT.test(f.path)) report.unfinished(`the file ${JSON.stringify(f.path)} is not readable text`);
+      if (special || SCRIPT.test(f.path)) report.unfinished(`the file ${JSON.stringify(f.path)} is not readable text`, special ? true : undefined);
       else if (kind !== null || !PICTURE.test(f.path)) report.find(7, "MEDIUM", `it holds ${kind ?? "a file"} that these checks cannot read`, f.path, 0);
       else report.find(7, "LOW", "it holds a picture, font, sound or document, which was not read", f.path, 0);
       continue;
     }
     texts.set(f.path, t);
     if (SCRIPT.test(f.path) || t.startsWith("#!")) scripts++;
-    if (/\.json$/i.test(f.path) || piece.kind === "settings") {
+    if ((/\.json$/i.test(f.path) && (f.large !== true || jsonRole(f.path) !== null)) || piece.kind === "settings") {
       try {
         json.set(f.path, { value: jsonRole(f.path) === "launch" || isLaunch ? parseLoose(t) : JSON.parse(t.replace(/^\uFEFF/, "")), src: t });
       } catch {
@@ -158,23 +187,26 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   if (piece.extra !== undefined)
     guarded("the marketplace entry", () => {
       const src = piece.extra as string;
-      for (const entry of [JSON.parse(src) as unknown].flat()) named.push(...manifestFacts(entry, "(marketplace entry)", src, report));
+      for (const entry of [JSON.parse(src) as unknown].flat()) named.push(...manifestFacts(entry, "(marketplace entry)", src, facts));
     });
-  for (const [path, j] of json) if (jsonRole(path) === "manifest") guarded(path, () => void named.push(...manifestFacts(j.value, path, j.src, report)));
+  for (const [path, j] of json) if (jsonRole(path) === "manifest") guarded(path, () => void named.push(...manifestFacts(j.value, path, j.src, facts)));
   const under = (role: string, path: string): boolean => named.some((n) => n.role === role && (n.path === path || n.path === "" || path.startsWith(`${n.path}/`)));
   for (const n of named) {
     if (n.role === "command" || n.role === "agent" || n.role === "skills" || jsonRole(n.path) === n.role) continue;
+    const src = texts.get(n.path);
+    // named under any ending, and of any length
+    if (!json.has(n.path) && src !== undefined) guarded(n.path, () => void json.set(n.path, { value: JSON.parse(src.replace(/^\uFEFF/, "")), src }));
     const j = json.get(n.path);
-    if (j === undefined) report.unfinished(`its description names ${JSON.stringify(n.path)}, which could not be read`);
-    else guarded(n.path, () => jsonFacts(n.role as JsonRole, j.value, n.path, j.src, report));
+    if (j === undefined) report.unfinished(`its description names ${JSON.stringify(n.path)}, which could not be read`, true);
+    else guarded(n.path, () => jsonFacts(n.role as JsonRole, j.value, n.path, j.src, facts));
   }
   for (const [path, j] of json)
     guarded(path, () => {
       const role = jsonRole(path);
-      if (isLaunch) launchFacts(j.value, path, j.src, report);
-      else if (piece.kind === "settings" && piece.shape === "file") settingsFacts(j.value, path, j.src, report);
-      else if (path === "settings.json" && isPlugin) settingsFacts(j.value, path, j.src, report);
-      else if (role !== null && role !== "manifest") jsonFacts(role, j.value, path, j.src, report);
+      if (isLaunch) launchFacts(j.value, path, j.src, facts);
+      else if (piece.kind === "settings" && piece.shape === "file") settingsFacts(j.value, path, j.src, facts);
+      else if (path === "settings.json" && isPlugin) settingsFacts(j.value, path, j.src, facts);
+      else if (role !== null && role !== "manifest") jsonFacts(role, j.value, path, j.src, facts);
       if (/(?:^|\/)package\.json$/i.test(path)) installScripts(j.value, path, report);
     });
   soFar();
@@ -187,8 +219,8 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     const command = piece.kind === "command" || /(?:^|\/)commands\//i.test(path) || under("command", path);
     const rendered = /(?:^|\/)skill\.md$/i.test(path) || command;
     const agent = single ? piece.kind === "agent" : /(?:^|\/)agents\//i.test(path) || under("agent", path);
-    guarded(path, () => textFileFacts(t, path, { rendered: rendered && !(single && agent), agent: agent && !rendered }, report));
-    bodies.push(() => guarded(path, () => loadCommands(t, path, rendered && !(single && agent), report)));
+    guarded(path, () => textFileFacts(t, path, { rendered: rendered && !(single && agent), agent: agent && !rendered }, facts));
+    bodies.push(() => guarded(path, () => loadCommands(t, path, rendered && !(single && agent), facts)));
   }
   soFar();
   for (const search of bodies) search(), soFar(false);
@@ -202,15 +234,23 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     const inside = !/^(?:[\\/]|[A-Za-z]:)/.test(l.target) && stays(l.path, l.target);
     const harmless = inside && tree.files.some((f) => f.kind === "file" && f.path === resolveIn(l.path, l.target)) && !/\.(?:md|json)$/i.test(l.path);
     if (harmless) report.find(11, "LOW", "it holds a link to another file of its own", l.path, 0);
-    else report.unfinished(inside ? `${JSON.stringify(l.path)} is a link, and links are not followed` : `${JSON.stringify(l.path)} is a link that points outside its own folder`);
+    else report.unfinished(inside ? `${JSON.stringify(l.path)} is a link, and links are not followed` : `${JSON.stringify(l.path)} is a link that points outside its own folder`, /\.(?:md|json)$|(?:^|\/)[^./]+$/i.test(l.path) ? true : undefined);
   }
   // ---- check 10 on every command that runs by itself, and then the files behind it
   soFar();
-  for (const c of rawCommands) for (const h of commandHits(c.command)) report.find(10, h.severity, h.message, c.file, c.line, h.quote);
+  for (const [i, c] of rawCommands.entries())
+    for (const one of c.all)
+      for (const h of commandHits(one)) {
+        report.find(10, h.severity, h.message, c.file, c.line, h.quote);
+        const run = runs[i] as AutoRun;
+        if (run.worst === undefined || rank(h.severity) > rank(run.worst)) runs[i] = { ...run, worst: h.severity };
+      }
   soFar();
   for (const [i, c] of rawCommands.entries()) {
     const { unchecked: _, ...r } = runs[i] as AutoRun;
-    runs[i] = { ...r, ...behind(c.command, c.folder) };
+    const all = c.all.map((one) => behind(one, c.folder));
+    const [starts, unchecked] = [all.flatMap((b) => b.starts ?? []), all.flatMap((b) => b.unchecked ?? [])].map((x) => [...new Set(x)]) as [string[], string[]];
+    runs[i] = { ...r, ...(starts.length > 0 ? { starts } : {}), ...(unchecked.length > 0 ? { unchecked } : {}) };
     soFar(false);
   }
   soFar();
@@ -225,13 +265,19 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   }
   if (piece.shape !== "inline")
     for (const [path, t] of texts) {
+      if (large.has(path)) continue;
       if (!/\.(?:md|mdx|markdown)$/i.test(path)) continue;
       const m = mentions(t, path, paths, self);
       for (const x of m.list) if (!named_.some((o) => o.name === x.name)) named_.push({ ...x, name: show(x.name, 200) });
       if (m.more || named_.length > 1000) report.unfinished("it names more files than are listed");
     }
+  for (const [i, m] of named_.entries()) {
+    const lies = elsewhere(m, piece, paths);
+    if (lies !== undefined) named_[i] = { ...m, lies: { ...lies, path: show(lies.path, 300) } };
+  }
   // ---- checks 8, 9 and 10 on every text
   for (const [path, t] of texts) {
+    if (large.has(path)) continue;
     const j = json.get(path);
     const decoded = j !== undefined && /\\u/i.test(t) ? strings(j.value, []).join("\n") : "";
     soFar(false);
@@ -242,6 +288,49 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   }
   for (const f of tree.files) for (const h of textHits(f.path, "prose")) report.find(8, h.severity === "LOW" ? "LOW" : "MEDIUM", "a file name holds hidden or misleading characters or words", f.path, 0);
   return result();
+}
+
+const repositories = new Map<string, ReadonlyMap<string, readonly string[]>>();
+/** The files of a repository by their name. Only listed, links are not followed; a very large one is listed in part, and then a file may count as missing that is there. */
+function filesOf(root: string): ReadonlyMap<string, readonly string[]> {
+  const known = repositories.get(root);
+  if (known !== undefined) return known;
+  const out = new Map<string, string[]>();
+  const end = Date.now() + 1500;
+  const todo = [""];
+  for (let i = 0, n = 0; i < todo.length && n < 50_000 && Date.now() < end; i++) {
+    const dir = todo[i] as string;
+    try {
+      for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+        n++;
+        const path = dir === "" ? e.name : `${dir}/${e.name}`;
+        if (e.isDirectory() && e.name !== ".git" && e.name !== "node_modules") todo.push(path);
+        else if (e.isFile()) out.set(e.name, [...(out.get(e.name) ?? []), path]);
+      }
+    } catch {
+      /* it cannot be read, so nothing is said about it */
+    }
+  }
+  repositories.set(root, out);
+  return out;
+}
+
+/** Where a file lies that a text names by another place. In its own folder it counts only for a name that does not lead out of it: `../run.sh` is not the `run.sh` beside the text. */
+function elsewhere(m: Mention, piece: Piece, own: ReadonlySet<string>): Mention["lies"] {
+  const parts = m.name.replaceAll("\\", "/").split("/");
+  const name = parts.at(-1) as string;
+  /** The one whose folders agree best with what the text says, counted from the end (-1, all of them agree, becomes the largest number). */
+  const best = (all: readonly string[]): string | undefined => {
+    const same = (p: string): number => p.split("/").reverse().findIndex((x, i) => x !== parts.at(-1 - i)) >>> 0;
+    return [...all].sort((a, b) => same(b) - same(a))[0];
+  };
+  const mine = best([...own].filter((p) => p === name || p.endsWith(`/${name}`)));
+  const self = basename(piece.path);
+  if (mine !== undefined && (!m.outside || `/${parts.join("/")}`.endsWith(`/${self}/${mine}`))) return { path: mine, own: true };
+  if (piece.shape !== "folder") return undefined;
+  const root = parents(piece.path).at(-1) as string;
+  const other = root === piece.path ? undefined : best((filesOf(root).get(name) ?? []).filter((p) => !inside(join(root, p), piece.path)));
+  return other === undefined ? undefined : { path: other, own: false };
 }
 
 const resolveIn = (link: string, target: string): string => {

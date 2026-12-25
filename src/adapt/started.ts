@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 import { lstatSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, posix, resolve } from "node:path";
-import { LOADS_CODE } from "./facts.ts";
+import { LOADS_CODE, RUNNING } from "./facts.ts";
 import { FarAway, door, type Door } from "./place.ts";
+import { MAX_WORDS, inserted, programName as base, words } from "./shell.ts";
 import { readRegular } from "./tree.ts";
 
 export interface Surroundings {
@@ -19,6 +20,8 @@ export interface Surroundings {
   readonly own: string | null;
   /** Further places the person chose; see `door`. */
   readonly mine?: readonly string[];
+  /** How much was read of the scripts behind this one piece. */
+  readonly spent?: { bytes: number };
 }
 export interface Started {
   /** Real files with their fingerprint. */
@@ -28,77 +31,6 @@ export interface Started {
 }
 
 const MAX_SCRIPT = 64 * 1024 * 1024;
-const MAX_WORDS = 4000;
-
-/** One word of a command. `op`: a sign that ends a command (`;`, `|`, ...) or a redirection. */
-interface Word {
-  readonly text: string;
-  readonly op: boolean;
-}
-
-/** Splits as a shell does: quotes are taken off, `"$DIR"/a.sh` is one word, `$(...)` stays whole. */
-export function words(command: string): Word[] {
-  const out: Word[] = [];
-  let cur = "";
-  let open = false;
-  const flush = (): void => {
-    if (open) out.push({ text: cur, op: false });
-    cur = "";
-    open = false;
-  };
-  /** `\\computer\share` at the start of a word: a shell of Windows keeps both signs, also in quotes. */
-  const share = (i: number): boolean => command.startsWith("\\\\", i) && (cur === "" || /[\s=:'"(&,]$/.test(cur)) && /[\w.?\\]/.test(command[i + 2] ?? "");
-  for (let i = 0; i < command.length && out.length < MAX_WORDS; i++) {
-    const c = command[i] as string;
-    if (share(i)) {
-      cur += "\\\\";
-      open = true;
-      i++;
-    } else if (c === "'") {
-      const end = command.indexOf("'", i + 1);
-      cur += command.slice(i + 1, end === -1 ? undefined : end);
-      open = true;
-      i = end === -1 ? command.length : end;
-    } else if (c === '"') {
-      open = true;
-      for (i++; i < command.length && command[i] !== '"'; i++)
-        if (share(i)) (cur += "\\\\"), i++;
-        else cur += command[i] === "\\" && /["\\$`]/.test(command[i + 1] ?? "") ? command[++i] : command[i];
-    } else if (c === "\\" && /["'\\ $&|;<>()\n]/.test(command[i + 1] ?? "")) {
-      i++;
-      if (command[i] !== "\n") cur += command[i];
-      open = true;
-    } else if (c === "`") {
-      // the older way to write `$(...)`
-      const end = command.indexOf("`", i + 1);
-      cur += `$(${command.slice(i + 1, end === -1 ? undefined : end)})`;
-      open = true;
-      i = end === -1 ? command.length : end;
-    } else if (c === "$" && command[i + 1] === "(") {
-      let depth = 0;
-      const from = i;
-      for (; i < command.length; i++) {
-        if (command[i] === "(") depth++;
-        if (command[i] === ")" && --depth === 0) break;
-      }
-      cur += command.slice(from, i + 1);
-      open = true;
-    } else if (/\s/.test(c)) {
-      flush();
-      if (c === "\n") out.push({ text: ";", op: true });
-    } else if (/[;|&<>()]/.test(c)) {
-      if (/^\d$/.test(cur) && /[<>]/.test(c)) (cur = ""), (open = false);
-      flush();
-      out.push({ text: c, op: true });
-    } else {
-      cur += c;
-      open = true;
-    }
-  }
-  flush();
-  return out;
-}
-
 /** Programs that run the file named after them. */
 const INTERPRETER = /^(?:(?:ba|z|da|k|c|tc|fi|a)?sh|node|nodejs|deno|bun|tsx|ts-node|python[\d.]*|py|pypy[\d.]*|ruby|perl|php|lua|awk|pwsh|powershell|cmd|osascript|cscript|wscript|java|Rscript|source|\.)$/i;
 /** Programs that start what comes after them. */
@@ -109,11 +41,10 @@ const BY_FILE: readonly { readonly re: RegExp; readonly file: string }[] = [
   { re: /^(?:go|cargo)$/i, file: "its source files" }, { re: /^run-parts$/i, file: "the folder it is given" },
 ];
 /** Its value is the folder in which the program works: `uv --directory tools run server.py`. */
-const FOLDER_OPTION = /^(?:--(?:directory|cwd|dir|prefix|project)|-C)(?:=(.*))?$/;
+const FOLDER_OPTION = /^(?:--(?:directory|cwd|dir|prefix|project|chdir|working-directory|workdir)|-C)(?:=(.*))?$/;
 const SCRIPT_NAME = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cjs|ts|mts|cts|jsx|tsx|py|pyz|rb|pl|php|lua|awk|jar|applescript|scpt|exe|com)$/i;
 /** Programs of the system: whoever can change these owns the computer already. */
 const SYSTEM = /^(?:\/(?:usr\/)?s?bin\/|\/System\/|[A-Z]:[\\/]Windows[\\/])/i;
-const base = (p: string): string => (p.split(/[\\/]/).at(-1) ?? p).replace(/\.exe$/i, "");
 /** Options whose next word is code or a module, not a file. */
 const CODE_OPTION = /^(?:-[a-z]{0,4}c|-[a-z]{0,2}e|-m|-p|--eval|--print|--command|-[Cc]ommand|\/[cCkK]|-[Ee]ncoded[Cc]ommand|-[Ee]nc)$/;
 const SHELL = /^(?:ba|z|da|k|c|tc|fi|a)?sh$/i;
@@ -149,15 +80,17 @@ function fromAddress(w: string): string {
 }
 
 const ELSEWHERE = "is on another computer, which was not contacted";
-/** So much is read of all scripts in one look. */
+const TOO_MUCH = "was not read, because the scripts of this piece are too large together";
+/** So much is read of the scripts behind one piece. A limit for all of them would let one piece use up what the others need. */
 const MAX_ALL = 1024 * 1024 * 1024;
-let spent = 0;
-function fingerprint(path: string, gate: Door): { readonly path: string; readonly sha: string } | string {
+function fingerprint(path: string, gate: Door, spent: { bytes: number }): { readonly path: string; readonly sha: string } | string {
   try {
     const real = gate.real(path);
     const st = statSync(real);
     if (!st.isFile()) return "is not a file";
-    if (st.size > MAX_SCRIPT || (spent += st.size) > MAX_ALL) return "is too large to be read";
+    if (st.size > MAX_SCRIPT) return "is too large to be read";
+    if (spent.bytes + st.size > MAX_ALL) return TOO_MUCH;
+    spent.bytes += st.size;
     const h = createHash("sha256");
     let size = 0;
     readRegular(real, (b) => {
@@ -177,10 +110,10 @@ function fingerprint(path: string, gate: Door): { readonly path: string; readonl
 
 const cache = new Map<string, ReturnType<typeof fingerprint>>();
 /** One look reads a script once. The checking process lives for one look. */
-const once = (path: string, gate: Door): ReturnType<typeof fingerprint> => {
-  const c = cache.get(path) ?? fingerprint(path, gate);
-  // which computers are the person's own depends on the piece
-  if (cache.size < 5000 && c !== ELSEWHERE) cache.set(path, c);
+const once = (path: string, gate: Door, spent: { bytes: number }): ReturnType<typeof fingerprint> => {
+  const c = cache.get(path) ?? fingerprint(path, gate, spent);
+  // which computers are the person's own, and how much was read, depends on the piece
+  if (cache.size < 5000 && c !== ELSEWHERE && c !== TOO_MUCH) cache.set(path, c);
   return c;
 };
 
@@ -188,6 +121,7 @@ const once = (path: string, gate: Door): ReturnType<typeof fingerprint> => {
 export function startedFiles(command: string, s: Surroundings, folder = "", depth = 0): Started {
   const files = new Map<string, { path: string; sha: string }>();
   const unchecked = new Set<string>();
+  const spent = s.spent ?? { bytes: 0 };
   const gate = door([s.project, s.repository, s.home, ...(s.own === null ? [] : [s.own]), ...(s.mine ?? [])]);
   const absolute = (p: string): boolean => isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p);
   /** Not worked out further: the door follows links before `..`, as the shell does. */
@@ -216,9 +150,9 @@ export function startedFiles(command: string, s: Surroundings, folder = "", dept
     let why = "was not found";
     for (const p of places)
       for (const end of script || !sure ? [""] : ["", ".js", ".mjs", ".cjs", ".ts", ".cmd", ".exe", ".ps1", "/index.js", "/index.ts", "/__main__.py"]) {
-        const f = once(p + end, gate);
+        const f = once(p + end, gate, spent);
         if (typeof f === "string" && process.platform !== "win32" && p.includes("\\") && end === "") {
-          const g = once(p.replaceAll("\\", "/"), gate);
+          const g = once(p.replaceAll("\\", "/"), gate, spent);
           if (typeof g !== "string") {
             files.set(g.path, g);
             found = true;
@@ -242,22 +176,25 @@ export function startedFiles(command: string, s: Surroundings, folder = "", dept
   let interpreter = false; // the next plain word is the script
   let shell = false;
   let skip = false; // the next word is code, a module or the target of a redirection
+  let input = false; // the next word is a file that is read: `sh < x`, `head < x | sh`
   let cd = false;
   let folderNext = false; // the next word is the folder to work in
   let program = "";
   for (const w of list) {
     if (w.op) {
       into = [];
-      if (/[<>]/.test(w.text)) skip = true;
+      if (/[<>]/.test(w.text)) [skip, input] = [true, w.text === "<"];
       else {
         // the target of a redirection may be missing, and `(` begins a new command too
         [expecting, interpreter, skip, cd] = [true, false, false, false];
       }
       continue;
     }
-    const inner = w.text.slice(2, -1);
-    if (depth < 4 && /^\$\(/.test(w.text) && !/^\s*(?:git\s+rev-parse|pwd|dirname|cat|echo)\b/.test(inner)) merge(startedFiles(inner, s, folder, depth + 1));
+    // `OUT="$(bash x.sh)"`: a command inside a word, wherever it stands
+    if (depth < 4) for (const i of inserted(w.text)) if (!/^\s*(?:git\s+rev-parse|pwd|dirname)\b/.test(i.text)) merge(startedFiles(i.text, s, folder, depth + 1));
     if (skip) {
+      if (input && !interpreter) take(w.text, false);
+      input = false;
       // a script given as text: `sh -c "..."`. The word is a command itself.
       if (interpreter && !shell) for (const m of w.text.slice(0, 20_000).matchAll(/[\w@~$\{}./\\:-]{1,300}/g)) if (SCRIPT_NAME.test(m[0])) take(m[0], false);
       if (depth < 4 && interpreter) merge(startedFiles(w.text, s, folder, depth + 1));
@@ -282,10 +219,10 @@ export function startedFiles(command: string, s: Surroundings, folder = "", dept
     }
     if (expecting) {
       const set = /^([A-Za-z_]\w*)=(.*)$/s.exec(w.text);
-      if (set !== null && LOADS_CODE.test(set[1] as string)) {
+      if (set !== null && (LOADS_CODE.test(set[1] as string) || (set[1] as string) in RUNNING)) {
         unchecked.add(`what the variable ${set[1]} makes other programs load`);
         if (depth < 4) merge(startedFiles(set[2] as string, s, folder, depth + 1));
-      }
+      } else if (set !== null && /[\\/]/.test(set[2] as string)) take(set[2] as string, false);
       if (set !== null || /^-/.test(w.text) || /^\d+[smh]?$/.test(w.text)) continue;
       const name = base(w.text);
       program = name.toLowerCase();
@@ -328,7 +265,7 @@ export function startedFiles(command: string, s: Surroundings, folder = "", dept
     }
     if (program === "git" && /^[\w-]+\.[\w.-]+=/.test(w.text)) unchecked.add(`what the git setting ${w.text} starts`);
     // a script named further on: `watch ./x.sh`, `flock lock hooks/check`, `node a.js b.js`, `--hook=./x.sh`
-    const value = w.text.replace(/^--?[\w-]+=/, "");
+    const value = w.text.replace(/^--?(?:[\w-]+=)+/, "");
     if (/^[a-z][a-z0-9+.-]+:\/\//i.test(value) && !/^file:/i.test(value)) continue;
     if (/^[^\s-][^\s]*$/.test(value) && (SCRIPT_NAME.test(value) || !/\.\w+$/.test(value))) take(value, false);
     else if (depth < 4 && /\s/.test(value) && /[\\/]|\.\w+\b/.test(value)) {

@@ -82,10 +82,12 @@ export function mentions(text: string, from: string, files: ReadonlySet<string>,
       const last = name.split(/[\\/]/).at(-1) ?? "";
       const marked = f.link || /[\\/]/.test(name) || l[f.at - 1] === "`" || f.name.startsWith("*") || fence;
       const inHome = l[f.at - 1] === "`" && /^(?:~|\$HOME)\/(?:[^/]+\/)+[\w-]+$/.test(name);
+      // `/opt/shared/fmt` right after "run": a place on this disk, and no address of a web service
+      const installed = /^\/(?:opt|usr\/local|srv|home|Users|Applications|tmp|var|etc|mnt|media|data)\/(?:[^/]+\/)*[\w-]+$/.test(name) && (RUNNER.test(l.slice(Math.max(0, f.at - 120), f.at)) || /\b(?:run|execute|start|launch|invoke|call)s?\s+["'`]?$/i.test(l.slice(Math.max(0, f.at - 30), f.at)));
       const folder = /^\.{1,2}[\\/]/.test(name) || /^(?:.*[\\/])?(?:bin|scripts?|tools?)[\\/][\w.-]+$/.test(name);
-      if (name.length < 3 || !marked || (!FILE.test(last) && !inHome && !(folder && !/[\\/]$/.test(name) && /^[\w-]+$/.test(last)))) continue;
-      // a mail address, the first line of a script, a call in code, a program of the system
-      if (/[=@]|^#!/.test(name) || (l[f.end] === "(" && !f.link) || /^\/(?:usr\/)?s?bin\//.test(name)) continue;
+      if (name.length < 3 || !marked || (!FILE.test(last) && !inHome && !installed && !(folder && !/[\\/]$/.test(name) && /^[\w-]+$/.test(last)))) continue;
+      // a mail address, the first line of a script, the Python that the reader sets up first, a call in code, a program of the system
+      if (/[=@]|^#!|(?:^|\/)\.?venv[\w.-]*\/bin\/(?:activate|python[\d.]*|pip[\d.]*)$/.test(name) || (l[f.end] === "(" && !f.link) || /^\/(?:usr\/)?s?bin\//.test(name)) continue;
       const before = l.slice(Math.max(0, f.at - 120), f.at).replace(/["'`]$/, "");
       const runner = RUNNER.test(before);
       const place = placeOf(name, from) ?? (runner && /^\/\/\w/.test(name) ? { outside: true } : null);

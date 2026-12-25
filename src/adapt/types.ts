@@ -30,10 +30,12 @@ export interface Piece {
   readonly linkTarget?: string;
   /** Something that belongs to the piece and could not be read. It then counts as not fully checked. */
   readonly gap?: string;
+  /** For an entry cut out of a bigger file: the line it begins in. */
+  readonly line?: number;
   /** The desktop app may start it at set times. */
   readonly scheduled?: true;
   /** Where the host would start its commands; the files behind the commands are looked up from here. */
-  readonly around?: { readonly project: string; readonly repository: string; readonly home: string; /** Places the person chose; see `door`. */ readonly mine?: readonly string[] };
+  readonly around?: { readonly project: string; readonly repository: string; readonly home: string; /** Places the person chose; see `door`. */ readonly mine?: readonly string[]; /** Variables that the settings files set, by file: a command anywhere can use them. */ readonly sets?: Readonly<Record<string, unknown>> };
 }
 
 /** Something that runs, or can run, without the person asking for it at that moment. */
@@ -46,6 +48,14 @@ export interface AutoRun {
   readonly command: string;
   readonly file: string;
   readonly line: number;
+  /** Other fields of the same entry, and variables it uses: what stands beside the command. */
+  readonly also?: readonly string[];
+  /** A part of it looks like a secret and is shown as a label. */
+  readonly hidden?: true;
+  /** The gravest finding on it, when there is one. */
+  readonly worst?: Severity;
+  /** A short hash of all of it as it is written, to tell a new command from an old one. */
+  readonly key?: string;
   /** Files it starts that lie outside the piece and have a fingerprint of their own. */
   readonly starts?: readonly string[];
   /** What it starts and nobody looked at: said beside the command. */
@@ -61,6 +71,8 @@ export interface Mention {
   readonly outside: boolean;
   /** The text says to run it, or it can only be a program. */
   readonly runs: boolean;
+  /** A file of that name lies in another place than the text says: `own`: in the folder of the piece, where it was checked; otherwise elsewhere in the same repository. */
+  readonly lies?: { readonly path: string; readonly own: boolean };
 }
 
 export interface Finding {
@@ -97,7 +109,7 @@ export interface OwnResult {
   readonly findings: readonly Finding[];
   /** Why the checks did not finish. Empty = finished. */
   readonly unfinished: readonly string[];
-  /** The checks were ended early, so even a command that runs by itself may be missing. */
+  /** The checks were ended early, or a file that can hold commands could not be read: even a command that runs by itself may be missing. */
   readonly cut?: true;
 }
 
