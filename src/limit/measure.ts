@@ -123,6 +123,7 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
   const keys = new Set(looked.filter((l) => blocks.get(l.path)?.has(l.n)));
   const blobs = long.filter((l) => !keys.has(l));
   const packed = sum(blobs, (l) => points(l.key));
+  const isPacked = packed >= BLOB_CHARS;
   const isCode = new Set(code.added);
   const charges = {
     dependencies: (options.charge ?? DEPENDENCY_CHARGE) * dependencies.filter((d) => d.charged).length,
@@ -131,7 +132,7 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
     outside_writes: sum(options.outside ?? [], (w) => (classOf(w.path, { ...options.facts, written: true }) === "code" ? w.units : 0)),
     inline_scripts: sum(options.scripts ?? [], (s) => (s.units >= INLINE_MIN ? Math.max(0, s.units - s.added) : 0)),
     // A blob line costs its characters in place of its units, where its units were counted at all.
-    blobs: packed >= BLOB_CHARS ? packed - unitsOf(blobs.filter((l) => isCode.has(l) || disguised.has(l.path))) : 0,
+    blobs: isPacked ? packed - unitsOf(blobs.filter((l) => isCode.has(l) || disguised.has(l.path))) : 0,
   };
   const counted = code_nc + Math.max(0, comments - Math.round((options.allowance ?? COMMENT_ALLOWANCE) * code_nc)) + sum(Object.values(charges), (n) => n);
   const live = { code: compare(of("code"), true), test: compare(of("test"), true) };
@@ -143,7 +144,7 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
     comments,
     charges,
     files: files.slice(0, 20),
-    findings: findings({ changes, text, lines, live, unreadable, size, comments, dependencies, disguised, blobs: packed >= BLOB_CHARS ? blobs : [], keys, over: Math.max(0, counted - (options.max ?? Infinity)) }),
+    findings: findings({ changes, text, lines, live, unreadable, size, comments, dependencies, disguised, blobs: isPacked ? blobs : [], keys, over: Math.max(0, counted - (options.max ?? Infinity)) }),
     new_dependencies: dependencies,
     notes: [...new Set(notes)].sort(),
   };
