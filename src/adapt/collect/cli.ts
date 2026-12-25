@@ -1,22 +1,22 @@
 #!/usr/bin/env -S node --no-warnings
 // adapt on | off | status | show | count | ask | forget: records how one person works with Claude Code, on their own computer, and counts corrections. Changes nothing about Claude Code's behaviour.
 
-import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { program } from "../../git.ts";
 import { onlyMine } from "./access.ts";
-import { allSources, room, take } from "./core.ts";
+import { allSources, Off, room, stillOn, take } from "./core.ts";
 import { countTurns, FEWEST, random, rateOf, shuffle, splitAA } from "./count.ts";
-import type { Case, Turn } from "./count.ts";
+import type { Case, Said, Sign, Turn } from "./count.ts";
 import { limit } from "./gitrun.ts";
 import { mayPlug, outdated, plug, plugged, pluginFolder, unplug } from "./plugin.ts";
 import { idOf } from "./seal.ts";
-import { homeOf, LARGEST, newId, real, replaceFile, Store } from "./store.ts";
+import { full, homeOf, LARGEST, newId, replaceFile, same, Store, WHERE } from "./store.ts";
 import type { Config, Project } from "./store.ts";
 import type { Envelope, Source } from "./types.ts";
-import { answers, fileOf, QUESTIONS, write } from "./sources/about.ts";
+
 
 const USAGE = `adapt records how you work with Claude Code, on this computer only, and counts how often you correct it.
 It sends nothing anywhere, asks no AI model, and changes nothing about how Claude Code behaves.
@@ -29,11 +29,13 @@ It sends nothing anywhere, asks no AI model, and changes nothing about how Claud
   adapt count              corrections per 100 answers of Claude
         count --list       each counted correction, with its event
         count --aa         the check that the count finds no difference where there is none
+        count --settle     asks you about each unclear one; your answers count from then on
         count --label      label 100 of your prompts by hand;  count --compare  compares
   adapt ask                three questions about you (source: about)
   adapt forget EVENT       one event; or: forget project, forget everything
 
-  --project DIR            another folder than the one you are in
+  --project DIR            another folder than the one you are in; for off and forget also the old
+                           path of a project that was moved or deleted
 `;
 class Problem extends Error {}
 
@@ -43,22 +45,33 @@ const flags = new Map<string, string>();
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i] as string;
   if (["--project", "--seed", "--last"].includes(a)) flags.set(a, argv[++i] ?? "");
-  else if (["--list", "--aa", "--label", "--compare", "--yes", "--help", "-h"].includes(a)) flags.set(a, "");
+  else if (["--list", "--aa", "--settle", "--label", "--compare", "--yes", "--help", "-h"].includes(a)) flags.set(a, "");
   else if (a.startsWith("-")) flags.set("unknown", a);
   else words.push(a);
 }
 const say = (text = ""): void => void process.stdout.write(`${text}\n`);
 const store = new Store(homeOf());
-const sources = await allSources();
+const { sources, broken } = await allSources();
 const one = (n: number, word: string): string => `${n.toLocaleString("en")} ${word}${n === 1 ? "" : "s"}`;
 const day = (iso: string): string => iso.slice(0, 16).replace("T", " ");
 
+/** The folder that is meant; it need not be there any more. */
+function meant(): string {
+  let here = "";
+  try {
+    here = process.cwd();
+  } catch {
+    here = process.env.PWD ?? "/"; // it was deleted under our feet
+  }
+  return full(resolve(here, flags.get("--project") || "."));
+}
+/** The folder to switch on: the whole repository. But a home folder that is in git as a whole is not one project. */
 function folder(): string {
-  const given = resolve(flags.get("--project") || process.cwd());
-  if (statSync(given, { throwIfNoEntry: false })?.isDirectory() !== true) throw new Problem("That project folder does not exist.");
-  const here = real(given);
+  const here = meant();
+  if (statSync(here, { throwIfNoEntry: false })?.isDirectory() !== true) throw new Problem("That project folder does not exist.");
+  const home = full(homedir());
   for (let top = here; ; top = dirname(top)) {
-    if (existsSync(join(top, ".git"))) return top;
+    if (existsSync(join(top, ".git"))) return same(home + sep).startsWith(same(top.endsWith(sep) ? top : top + sep)) ? here : top;
     if (dirname(top) === top) return here;
   }
 }
@@ -67,18 +80,29 @@ function settings(): Config {
   if (c === null) throw new Problem("Nothing is recorded: no source was ever switched on. `adapt on` shows what there is.");
   return c;
 }
+/** The settings, or null and why there are none. For what has to work whatever became of them. */
+function anySettings(): { c: Config | null; why: string } {
+  try {
+    return { c: store.config(), why: "" };
+  } catch (e) {
+    return { c: null, why: reason(e) };
+  }
+}
+const isThere = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 function mine(c = settings()): [string, Project] {
-  const id = store.find(c, folder());
-  if (id === null) throw new Problem(`Nothing is recorded for ${folder()}.`);
-  return [id, c.projects[id] as Project];
+  const id = store.at(c, meant());
+  if (id !== null) return [id, c.projects[id] as Project];
+  const gone = Object.values(c.projects).filter((p) => !isThere(p.path)).map((p) => `\n  ${p.path}`);
+  throw new Problem(`Nothing is recorded for ${meant()}.${gone.length === 0 ? "" : `\nThese folders are not there any more, but have records. If one of them was renamed to this, give its old path with --project:${gone.join("")}`}`);
 }
 const named = (name: string): Source => {
   const s = sources.find((s) => s.manifest.name === name);
+  if (broken.includes(name)) throw new Problem(`The source ${name} can not be loaded.`);
   if (s === undefined) throw new Problem(`There is no source "${name.slice(0, 40)}". There are: ${sources.map((s) => s.manifest.name).join(", ")}.`);
   return s;
 };
 function change<T>(work: () => T): T {
-  const done = store.alone("config", 5000, () => ({ value: work() }));
+  const done = store.alone("config", 5000, () => (store.sweep(), { value: work() }));
   if (done === null) throw new Problem("Another `adapt` command is at work, or was stopped. Try again in ten seconds.");
   return done.value;
 }
@@ -105,21 +129,38 @@ function pull(id: string): void {
     const c = settings();
     store.expire(id);
     for (const s of sources) {
-      if (s.read === undefined || c.projects[id]?.on[s.manifest.name] === undefined) continue;
-      const r = room(store, c, id, s.manifest.name);
+      const name = s.manifest.name;
+      const grant = c.projects[id]?.on[name]?.grant;
+      if (s.read === undefined || grant === undefined) continue;
+      let asked = 0;
+      // weeks of sessions take a while. In that time others have to see that we are still at work, and we have to see whether the person still wants it
+      const go = (): boolean => {
+        if (Date.now() - asked < 200) return true;
+        asked = Date.now();
+        store.still(id);
+        if (!stillOn(store, id, name, grant)) throw new Off("switched off in the meantime");
+        return true;
+      };
+      const r = room(store, c, id, name, go);
       try {
         const { stored, refused } = take(store, c, id, s, s.read(r.desk), true);
         r.keep();
-        if (stored > 0) say(`${s.manifest.name}: ${one(stored, "new event")}.`);
-        if (refused > 0) say(`${s.manifest.name}: ${one(refused, "event")} not stored, because the filter or a rule refused them.`);
+        if (stored > 0) say(`${name}: ${one(stored, "new event")}.`);
+        if (refused > 0) say(`${name}: ${one(refused, "event")} not stored, because the filter or a rule refused them.`);
       } catch (e) {
-        say(`${s.manifest.name}: could not be read (${reason(e)}). What was recorded before is unchanged.`);
+        say(`${name}: could not be read (${reason(e)}). What was recorded before is unchanged.`);
       }
-      for (const n of r.notes) say(`${s.manifest.name}: ${n}.`);
+      for (const n of r.notes) say(`${name}: ${n}.`);
     }
     return true;
   });
   if (done === null) say("New events were not read just now, because a session is writing. What follows is what was there before.");
+}
+/** A file beside the records, written by a command that waited for the person. Meanwhile the project can have been forgotten: then nothing is written. */
+function write(id: string, work: () => void): void {
+  const done = existsSync(store.dir(id)) ? store.alone(id, 5000, () => (existsSync(store.dir(id)) && anySettings().c?.projects[id] !== undefined ? (work(), "written") : "gone")) : "gone";
+  if (done === "gone") throw new Problem("This project was forgotten in the meantime. Nothing was written.");
+  if (done === null) throw new Problem("A session is writing just now. Run the command again in ten seconds.");
 }
 const reason = (e: unknown): string => (e as NodeJS.ErrnoException).code ?? (e as Error).message;
 
@@ -127,9 +168,9 @@ function switchOn(name: string): void {
   const s = named(name);
   const path = folder();
   let id = "";
+  if (s.hooks !== undefined) mayPlug(store.config()?.claude ?? claudeHome());
+  onlyMine(store.home);
   change(() => {
-    if (s.hooks !== undefined) mayPlug(store.config()?.claude ?? claudeHome());
-    onlyMine(store.home);
     const old = store.config();
     const free = old === null || !Object.values(old.projects).some((p) => Object.keys(p.on).length > 0);
     if (!free && old.claude !== claudeHome()) throw new Problem(`Sources are on for the Claude Code folder ${old.claude}, but this command would use ${claudeHome()}. Switch those off first.`);
@@ -139,6 +180,7 @@ function switchOn(name: string): void {
     const on = { ...known?.[1].on, [name]: known?.[1].on[name] ?? { grant: newId("g"), since: new Date().toISOString() } };
     const next = { ...c, projects: { ...c.projects, [id]: { path, on } } };
     store.saveConfig(next);
+    replaceFile(join(store.dir(id), WHERE), path);
     try {
       if (wanted(next).length > 0) plug(next.claude, store.home, wanted(next));
     } catch (e) {
@@ -150,53 +192,104 @@ function switchOn(name: string): void {
   say(`${name} is on for ${path}.`);
   say(`It collects: ${s.manifest.collects}`);
   say(`For: ${s.manifest.used_for}`);
-  if (s.hooks !== undefined) say(`Sessions of Claude Code that start from now on are seen; those already open are not. What it needs lies in ${pluginFolder(claudeHome())}.`);
+  if (s.hooks !== undefined) say(`Sessions of Claude Code that start from now on are seen. One that is already open is seen too if \`hooks\` or \`git\` was on for any project when it began. What it needs lies in ${pluginFolder(claudeHome())}.`);
   say(`Off again: adapt off ${name}`);
   pull(id);
 }
 
-function switchOff(name: string | undefined): void {
-  if (name !== undefined) named(name);
-  let c: Config;
+/** Where our connection can lie, also when the settings that say so are damaged. */
+function connections(): string[] {
+  let said: string | undefined;
   try {
-    c = settings();
-  } catch (e) {
-    if (e instanceof Problem) throw e;
+    said = JSON.parse(/"claude":\s*("(?:[^"\\]|\\.)*")/.exec(readFileSync(store.configFile, "utf8"))?.[1] ?? "") as string;
+  } catch {
+    // then the usual place has to do
+  }
+  return [...new Set([claudeHome(), ...(said === undefined ? [] : [said])])];
+}
+const disconnect = (): string[] => connections().flatMap(unplug);
+/** What a source remembers from one time to the next names files and sessions. Only the person's own answers stay. */
+function dropMemory(id: string, names: readonly string[] | null): void {
+  if (!existsSync(store.dir(id))) return;
+  const done = store.alone(id, 5000, () => {
+    for (const f of existsSync(store.dir(id)) ? readdirSync(store.dir(id)) : []) if (/^[a-z][a-z0-9-]*-.*\.(?:json|tmp)$/.test(f) && (names === null || names.some((n) => f.startsWith(`${n}-`)))) rmSync(join(store.dir(id), f), { force: true });
+    return true;
+  });
+  if (done === null) say("Names of files that Claude edited may still be there, because a session is writing. Run the command again in ten seconds.");
+}
+
+function switchOff(name: string | undefined): void {
+  const { c, why } = anySettings();
+  if (c === null) {
     // off has to work, whatever became of our settings
-    const left = unplug(claudeHome());
-    return say(`Our settings could not be read (${reason(e)}), so the connection to Claude Code was taken out for all projects.${leftAlone(left)}`);
+    const left = disconnect();
+    for (const id of store.projects()) dropMemory(id, null);
+    return say(why === "" ? `Nothing is switched on.${leftAlone(left)}` : `Our settings could not be read (${why}), so the connection to Claude Code was taken out for all projects.${leftAlone(left)}`);
   }
   const [id, p] = mine(c);
+  if (name !== undefined && p.on[name] === undefined && !broken.includes(name)) named(name);
   const gone = Object.keys(p.on).filter((n) => name === undefined || n === name);
-  if (gone.length === 0) return say(name === undefined ? "Nothing was on here." : `${name} was not on here.`);
   let left: string[] = [];
-  let saved = true;
-  change(() => {
-    const now = settings();
-    const on = Object.fromEntries(Object.entries(now.projects[id]?.on ?? {}).filter(([n]) => !gone.includes(n)));
-    const next = { ...now, projects: { ...now.projects, [id]: { path: p.path, on } } };
-    try {
-      store.saveConfig(next);
-    } catch {
-      saved = false;
-    }
-    if (!saved || wanted(next).length === 0) left = unplug(now.claude);
-    else plug(now.claude, store.home, wanted(next));
-  });
-  if (!saved) return say(`Our settings could not be written, so the connection to Claude Code was taken out for all projects.${leftAlone(left)}`);
+  let trouble = "";
+  const save = (): void =>
+    change(() => {
+      const now = settings();
+      const on = Object.fromEntries(Object.entries(now.projects[id]?.on ?? {}).filter(([n]) => !gone.includes(n)));
+      const next = { ...now, projects: { ...now.projects, [id]: { path: p.path, on } } };
+      try {
+        store.saveConfig(next);
+      } catch {
+        trouble = "Our settings could not be written, so the connection to Claude Code was taken out for all projects.";
+      }
+      if (trouble !== "" || wanted(next).length === 0) left = unplug(now.claude);
+      else
+        try {
+          plug(now.claude, store.home, wanted(next));
+        } catch (e) {
+          trouble = `Off for ${p.path}: ${gone.join(", ")}. But the connection to Claude Code could not be renewed for your other projects (${reason(e)}). Switch a source on again there to repair it.`;
+        }
+    });
+  try {
+    if (gone.length > 0) save();
+  } catch (e) {
+    if (e instanceof Problem) throw e;
+    left = disconnect(); // not even a lock can be written
+    trouble = `Our settings could not be written (${reason(e)}), so the connection to Claude Code was taken out for all projects.`;
+  }
+  // `git` looks at nothing any more without `hooks`, so what it waits for would stay
+  dropMemory(id, name === undefined ? null : name === "hooks" ? ["hooks", "git"] : [name]);
+  if (trouble !== "") return say(`${trouble}${leftAlone(left)}`);
+  if (gone.length === 0) return say(name === undefined ? "Nothing was on here." : `${name} was not on here.`);
   say(`Off for ${p.path}: ${gone.join(", ")}. What was recorded is still there; \`adapt forget project\` removes it.${leftAlone(left)}`);
   if (gone.some((n) => sources.find((s) => s.manifest.name === n)?.hooks !== undefined)) say("Sessions that are still open record nothing more either, but may report a failed hook until you start them anew.");
 }
 const leftAlone = (left: readonly string[]): string => (left.length === 0 ? "" : ` Left alone, because it did not come from this tool: ${left.join(", ")}.`);
 
+const orNull = <T>(work: () => T): T | null => {
+  try {
+    return work();
+  } catch {
+    return null;
+  }
+};
 function status(): void {
-  const c = settings();
+  const { c, why } = anySettings();
+  const connected = connections().some(plugged);
+  if (c === null) {
+    say(why === "" ? "Nothing is switched on." : `Our settings can not be read (${why}). While that is so, nothing is recorded.`);
+    if (connected) say("But the connection to Claude Code is still there. `adapt off` takes it out.");
+    if (store.projects().length > 0) say(`There are records of ${one(store.projects().length, "project")}. \`adapt forget project\` works for one, \`adapt forget everything\` for all.`);
+    return say(`Everything lies in ${store.home}.`);
+  }
   for (const [id, p] of Object.entries(c.projects)) {
     const on = Object.keys(p.on);
-    const { records, unknown, damaged } = store.read(id);
+    const read = orNull(() => store.read(id));
+    const { records, unknown, damaged } = read ?? { records: [], unknown: 0, damaged: 0 };
     const size = statSync(store.events(id), { throwIfNoEntry: false })?.size ?? 0;
     say(`${p.path}`);
     say(`  on: ${on.length === 0 ? "nothing" : Object.entries(p.on).map(([n, g]) => `${n} (since ${day(g.since)})`).join(", ")}`);
+    if (!isThere(p.path)) say(`  this folder is not there any more. If it was renamed: \`adapt off --project "${p.path}"\`, or \`forget project\` with the same; then switch on at the new place`);
+    if (read === null) say("  the record can not be read");
     say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest recorded ${day(records.reduce((a, r) => (r.recorded_at > a ? r.recorded_at : a), ""))} (UTC)`}`);
     if (unknown > 0) say(`  ${one(unknown, "line")} of another version, kept but not read`);
     if (damaged > 0) say(`  ${one(damaged, "damaged line")}, not read`);
@@ -205,7 +298,7 @@ function status(): void {
   }
   const events = wanted(c);
   if (events.length > 0 && !plugged(c.claude)) say(`The connection to Claude Code is missing from ${pluginFolder(c.claude)}. Switch a source on again to repair it.`);
-  else if (events.length > 0 && outdated(c.claude, store.home, events)) say("Claude Code runs an older copy of this program. `adapt on hooks` renews it.");
+  else if (events.length > 0 && orNull(() => outdated(c.claude, store.home, events)) !== false) say("Claude Code runs an older copy of this program. `adapt on hooks` renews it.");
   if (c.git === null) say("git was not found outside the project.");
   if (existsSync(store.failureFile()))
     try {
@@ -232,6 +325,10 @@ const plainWords = (r: Envelope): string => {
     case "outcome.edit_reverted":
     case "outcome.edit_rewritten":
       return `an edit by Claude was ${r.kind === "outcome.edit_reverted" ? "undone" : "mostly rewritten"} after ${one(Number(b.minutes), "minute")}: ${b.surviving} of ${one(Number(b.lines), "line")} left${b.unsure === true ? " (not sure that it was you)" : ""}`;
+    case "action.turn":
+      return `the turn took ${b.seconds} seconds, ${b.output} tokens written, with ${b.model}${b.asked === true ? "; it ended with a question" : ""}`;
+    case "session.setup":
+      return `the setting: time zone ${b.time_zone}, and fingerprints of branch, commit and instructions`;
     default:
       return `${r.kind}, written by ${r.author}: ${r.text === null ? JSON.stringify(b) : JSON.stringify(r.text)}`;
   }
@@ -260,7 +357,7 @@ function count(): void {
   const [id] = mine();
   pull(id);
   const read = store.read(id);
-  const { turns, cases, unanswered, others } = countTurns(read.records);
+  const { turns, cases, unanswered, others } = countTurns(read.records, labels(id).labels);
   if (read.damaged + read.unknown > 0) say(`Not counted: ${one(read.damaged, "damaged line")}, ${one(read.unknown, "line")} of another version.`);
   if (flags.has("--aa")) return aa(turns);
   if (flags.has("--compare")) return compare(id, cases);
@@ -270,12 +367,16 @@ function count(): void {
     for (const t of turns.filter((t) => t.verdict !== "no")) say(`${day(t.at)}  ${t.verdict === "yes" ? "CORRECTION" : "unclear   "}  ${t.signs.map((s) => `${s.why} (${s.event})`).join("; ")}`);
     return say("`adapt show EVENT` shows what is behind each one.");
   }
-  say(`Corrections per 100 answers: ${number(r.rate)}`);
-  say(`  ${one(turns.length, "answer")} to prompts that you typed, in ${one(new Set(turns.map((t) => t.session)).size, "session")}`);
-  say(`  ${r.yes} corrected, ${r.no} not, ${r.unclear} unclear and counted as neither`);
-  say(`  If no unclear one was a correction: ${number(r.low)}. If all were: ${number(r.high)}.`);
+  const part = r.unclear / turns.length;
+  say(`Corrections per 100 answers: ${r.unclear === 0 ? `${number(r.low)}, none unclear` : `somewhere from ${number(r.low)} to ${number(r.high)}`}`);
+  if (r.unclear > 0) {
+    say(`  ${r.unclear} of ${one(turns.length, "answer")} ${r.unclear === 1 ? "is" : "are"} unclear to the rules${part > 0.2 ? ". THAT IS TOO MANY FOR ONE FIGURE" : ""}. \`adapt count --settle\` lets you decide them.`);
+    say(`  Without the unclear ones: ${number(r.rate)}`);
+  }
+  say(`  ${one(turns.length, "answer")} to prompts that you typed, in ${one(new Set(turns.map((t) => t.session)).size, "session")}: ${r.yes} corrected, ${r.no} not, ${r.unclear} unclear`);
+  say("  The rules mostly miss polite corrections, and all that are not in English. The true figure is likely higher, and being more polite looks like fewer corrections.");
   const why = new Map<string, number>();
-  for (const t of turns.filter((t) => t.verdict === "yes")) for (const s of new Set(t.signs.filter((s) => s.verdict === "yes").map((s) => (s.kind === "prompt.submitted" ? "your next prompt said so (plain rules for English; check them with --label)" : s.why)))) why.set(s, (why.get(s) ?? 0) + 1);
+  for (const t of turns.filter((t) => t.verdict === "yes")) for (const s of new Set(t.signs.filter((s) => s.verdict === "yes").map((s) => (s.kind === "prompt.submitted" && s.why !== "you said so" ? "your next prompt said so (plain rules for English; check them with --label)" : s.why)))) why.set(s, (why.get(s) ?? 0) + 1);
   for (const [w, n] of why) say(`    ${String(n).padStart(4)}  ${w}`);
   if (unanswered > 0) say(`  Left out: ${one(unanswered, "prompt")} without an answer, for example taken back at once.`);
   if (others > 0) say(`  Left out: ${one(others, "answer")} to something that you did not type.`);
@@ -284,6 +385,8 @@ function count(): void {
 function aa(turns: readonly Turn[]): void {
   const seed = Number(flags.get("--seed") ?? 1);
   if (!Number.isInteger(seed)) throw new Problem("--seed needs a whole number.");
+  const vague = turns.filter((t) => t.verdict === "unclear").length;
+  if (vague > 0) say(`Left out: ${vague} of ${one(turns.length, "answer")}, because they are unclear. \`adapt count --settle\` lets you decide them.`);
   const s = splitAA(turns, seed);
   if (s === null) return say(`Too little to check: it takes at least ${FEWEST} sessions with clear answers.`);
   say(`${s.sessions} sessions, put into two groups by lot, although nothing differed between them.`);
@@ -294,7 +397,12 @@ function aa(turns: readonly Turn[]): void {
 
 interface Labels { drawn: string[]; labels: Record<string, "yes" | "no" | "unclear"> }
 const labelFile = (id: string): string => join(store.dir(id), "labels.json");
-const labels = (id: string): Labels => (existsSync(labelFile(id)) ? (JSON.parse(readFileSync(labelFile(id), "utf8")) as Labels) : { drawn: [], labels: {} });
+function labels(id: string): Labels {
+  const all = orNull(() => JSON.parse(readFileSync(labelFile(id), "utf8")) as Labels);
+  return Array.isArray(all?.drawn) && typeof all.labels === "object" && all.labels !== null ? all : { drawn: [], labels: {} };
+}
+const keepLabel = (id: string, event: string, answer: string, drawn: string[]): void =>
+  write(id, () => replaceFile(labelFile(id), JSON.stringify({ drawn, labels: { ...labels(id).labels, [event]: /y/i.test(answer) ? "yes" : /n/i.test(answer) ? "no" : "unclear" } })));
 
 const input = createInterface({ input: process.stdin });
 const typedLines = input[Symbol.asyncIterator]();
@@ -303,6 +411,43 @@ async function question(text: string): Promise<string | null> {
   const next = await typedLines.next();
   if (next.done === true) say();
   return next.done === true ? null : String(next.value).trim();
+}
+
+/** y, n or u; null: stop here. */
+async function yesOrNo(): Promise<string | null> {
+  let a: string | null;
+  do a = await question("  y/n/u/q: ");
+  while (a !== null && !/^[ynuq]$/i.test(a));
+  return a === null || /q/i.test(a) ? null : a;
+}
+const KEYS = "y = yes, n = no, u = I can not tell, q = stop here (what you did is kept).";
+
+/** Every sign that the rules can not decide, the newest first. The answers are used by the count. */
+async function settle(): Promise<void> {
+  const [id] = mine();
+  pull(id);
+  const { records } = store.read(id);
+  const said: Said = labels(id).labels;
+  const { turns, cases } = countTurns(records, said);
+  const open = turns.filter((t) => t.verdict === "unclear" && t.signs.some((s) => said[s.event] === undefined)).reverse();
+  if (open.length > 0) say(`${one(open.length, "answer")} of Claude ${open.length === 1 ? "is" : "are"} unclear. Was it corrected: did you ask for the same again, reject it or redirect it?\n${KEYS}`);
+  const events = new Map(records.map((r) => [r.id, r]));
+  const texts = new Map(cases.map((c) => [c.event, c]));
+  const show = (s: Sign): string => {
+    const c = texts.get(s.event);
+    const r = events.get(s.event) as Envelope;
+    return c === undefined ? `${day(r.at)} (UTC): ${plainWords(r)}` : `before: ${c.before === null ? "(not kept)" : JSON.stringify(c.before)}\n  now:    ${JSON.stringify(c.text)}`;
+  };
+  work: for (const [i, t] of open.entries())
+    for (const s of t.signs.filter((s) => said[s.event] === undefined)) {
+      say(`\n${i + 1} of ${open.length}\n  ${show(s)}`);
+      const a = await yesOrNo();
+      if (a === null) break work;
+      keepLabel(id, s.event, a, labels(id).drawn);
+      if (/y/i.test(a)) break; // once is enough
+    }
+  say();
+  count();
 }
 
 async function label(): Promise<void> {
@@ -315,17 +460,14 @@ async function label(): Promise<void> {
   if (all.drawn.length < 100) all.drawn.push(...shuffle(cases.map((c) => c.event).filter((e) => !all.drawn.includes(e)), random(Number(flags.get("--seed") ?? 1))).slice(0, 100 - all.drawn.length));
   if (all.drawn.length === 0) return say("There is no prompt yet that follows an answer.");
   if (all.drawn.length < 100) say(`Only ${one(all.drawn.length, "prompt")} can be drawn so far; the test in the design wants 100.`);
-  say("Did this prompt correct what Claude had just done: ask for the same again, reject it or redirect it?\ny = yes, n = no, u = I can not tell, q = stop here (what you did is kept). What the program thinks is not shown.");
+  say("Did this prompt correct what Claude had just done: ask for the same again, reject it or redirect it?\n" + `${KEYS} What the program thinks is not shown.`);
   for (const [i, e] of all.drawn.entries()) {
     if (all.labels[e] !== undefined) continue;
     const c = there.get(e) as Case;
     say(`\n${i + 1} of ${all.drawn.length}\n  before: ${c.before === null ? "(not kept)" : JSON.stringify(c.before)}\n  now:    ${JSON.stringify(c.text)}`);
-    let a: string | null;
-    do a = await question("  y/n/u/q: ");
-    while (a !== null && !/^[ynuq]$/i.test(a));
-    if (a === null || /q/i.test(a)) break;
-    all.labels[e] = /y/i.test(a) ? "yes" : /n/i.test(a) ? "no" : "unclear";
-    replaceFile(labelFile(id), JSON.stringify(all));
+    const a = await yesOrNo();
+    if (a === null) break;
+    keepLabel(id, e, a, all.drawn);
   }
   compare(id, cases);
 }
@@ -335,7 +477,7 @@ function compare(id: string, cases: readonly Case[]): void {
   const n = { same: 0, missed: 0, extra: 0, unclear: 0, you: 0 };
   for (const c of cases) {
     const l = all.labels[c.event];
-    if (l === undefined) continue;
+    if (l === undefined || !all.drawn.includes(c.event)) continue; // what was only settled was not drawn by lot
     if (l === "unclear") n.you++;
     else if (c.verdict === "unclear") n.unclear++;
     else if (c.verdict === l) n.same++;
@@ -352,6 +494,8 @@ function compare(id: string, cases: readonly Case[]): void {
 }
 
 async function ask(): Promise<void> {
+  named("about");
+  const { answers, fileOf, QUESTIONS, write: put } = await import("./sources/about.ts");
   const c = settings();
   const [id, p] = mine(c);
   if (p.on.about === undefined) throw new Problem("First switch the source on: adapt on about");
@@ -364,10 +508,12 @@ async function ask(): Promise<void> {
       for (const old of all[q.kind] ?? []) say(`  now: ${old}`);
       const given: string[] = [];
       for (let a = await question("> "); a !== null && a !== ""; a = q.kind === "statement.wish" ? await question("> ") : null) given.push(a);
-      if (given.length > 0) all[q.kind] = q.kind === "statement.wish" ? [...new Set([...(all[q.kind] ?? []), ...given])] : given;
+      const clean = given.map((g) => desk.clean(g)).filter((g) => g !== null);
+      if (clean.length < given.length) say("The filter can not vouch for that, so it was not kept.");
+      if (clean.length > 0) all[q.kind] = q.kind === "statement.wish" ? [...new Set([...(all[q.kind] ?? []), ...clean])] : clean;
     }
-    write(desk, all);
-  } else if (!existsSync(fileOf(desk))) write(desk, all);
+    write(id, () => put(desk, all));
+  } else if (!existsSync(fileOf(desk))) write(id, () => put(desk, all));
   say(`\nYour answers lie in ${fileOf(desk)}. You can edit them there.`);
   pull(id);
 }
@@ -376,55 +522,90 @@ async function sure(what: string): Promise<void> {
   if (flags.has("--yes")) return;
   if (!/^y(es)?$/i.test((await question(`${what} This can not be undone. Type yes: `)) ?? "")) throw new Problem("Nothing was removed.");
 }
+const BUSY = "A session is writing just now. Run the command again in ten seconds.";
 async function forget(what: string | undefined): Promise<void> {
   if (what === undefined) throw new Problem("Say what: the number of an event (sig_...), project, or everything.");
-  if (what === "everything") {
-    await sure("All records, for all projects, your list of words, and all switches will be removed.");
-    let claude = claudeHome();
-    try {
-      claude = store.config()?.claude ?? claude;
-    } catch {
-      // damaged settings are removed like the rest
-    }
-    const left = unplug(claude);
-    for (const f of store.ours()) rmSync(f, { recursive: true, force: true });
-    const others = existsSync(store.home) ? readdirSync(store.home).map((f) => join(store.home, f)) : [];
-    if (existsSync(store.home) && others.length === 0) rmSync(store.home, { recursive: true });
-    return say(`Everything is gone from our files, and nothing is switched on.${leftAlone([...left, ...others])} Backups and the disk itself may still hold older copies; this program can not reach those.`);
+  if (what === "everything") return forgetEverything();
+  const { c, why } = anySettings();
+  if (what === "project") return forgetProject(c, why);
+  if (!/^sig_[0-9a-f]{20}$/.test(what)) throw new Problem("That is not the number of an event. `adapt show` lists them.");
+  // the number is enough: it does not matter where the project lies now, or whether the settings can be read
+  let removed = 0;
+  for (const id of store.projects()) {
+    if (!existsSync(store.dir(id))) continue;
+    const n = store.alone(id, 5000, () => forgetEvent(c, id, what));
+    if (n === null) throw new Problem(BUSY);
+    removed += n;
   }
-  const c = settings();
-  const [id, p] = mine(c);
-  if (what === "project") {
-    await sure(`All records of ${p.path} will be removed, and its sources switched off.`);
-    if (Object.keys(p.on).length > 0) switchOff(undefined);
+  say(removed === 0 ? "There is no such event here. Nothing was removed." : `The event is gone from our files. If it came from a session file of Claude Code, it is still there: we do not change those.`);
+}
+function forgetEvent(c: Config | null, id: string, what: string): number {
+  const event = orNull(() => store.read(id).records.find((r) => r.id === what)) ?? undefined;
+  const n = store.remove(id, (line) => line.includes(`"${what}"`));
+  if (n === 0) return 0;
+  store.addForgotten(id, [what]); // so that it does not come back when the session files are read again
+  const all = labels(id);
+  if (all.drawn.includes(what) || all.labels[what] !== undefined) {
+    delete all.labels[what];
+    replaceFile(labelFile(id), JSON.stringify({ drawn: all.drawn.filter((e) => e !== what), labels: all.labels }));
+  }
+  if (c?.projects[id] !== undefined) for (const s of sources) s.forget?.(room(store, c, id, s.manifest.name).desk, (key) => idOf(c.key, key) === what);
+  // the source itself can not do it if it is broken, or without our settings: then its files go as a whole if the words are in them
+  const text = event?.text ?? "";
+  for (const f of text === "" ? [] : readdirSync(store.dir(id)).filter((f) => f.startsWith(`${event?.source.adapter}-`)))
+    if ((c === null || broken.includes(event?.source.adapter ?? "")) && readFileSync(join(store.dir(id), f), "utf8").includes(text)) rmSync(join(store.dir(id), f), { force: true });
+  return n;
+}
+async function forgetProject(c: Config | null, why: string): Promise<void> {
+  let ids: string[];
+  let path = meant();
+  if (c !== null) {
+    const [id, p] = mine(c);
+    [ids, path] = [[id], p.path];
+  } else {
+    ids = store.projects().filter((id) => same(orNull(() => readFileSync(join(store.dir(id), WHERE), "utf8")) ?? "") === same(path));
+    if (ids.length === 0) throw new Problem(`Nothing was found that is recorded for ${path}. \`adapt forget everything\` removes all there is.`);
+  }
+  await sure(`All records of ${path} will be removed, and its sources switched off.`);
+  if (c === null || Object.keys(c.projects[ids[0] as string]?.on ?? {}).length > 0) switchOff(undefined);
+  // the records first: if somebody holds them, the next try has to find the project again
+  for (const id of ids) if (existsSync(store.dir(id)) && store.alone(id, 5000, () => (rmSync(store.dir(id), { recursive: true, force: true }), true)) === null) throw new Problem(BUSY);
+  if (c !== null)
     change(() => {
       const now = settings();
-      store.saveConfig({ ...now, projects: Object.fromEntries(Object.entries(now.projects).filter(([k]) => k !== id)) });
+      store.saveConfig({ ...now, projects: Object.fromEntries(Object.entries(now.projects).filter(([k]) => !ids.includes(k))) });
     });
-    if (store.alone(id, 10_000, () => (rmSync(store.dir(id), { recursive: true, force: true }), true)) === null) throw new Problem("A session is writing just now. Run the command again in ten seconds.");
-    return say(`All records of ${p.path} are gone from our files. Claude Code's own session files were not touched.`);
+  say(`All records of ${path} are gone from our files. Claude Code's own session files were not touched.`);
+  if (why !== "") say("Our settings can not be read and may still name the folder. `adapt forget everything` removes them.");
+}
+async function forgetEverything(): Promise<void> {
+  await sure("All records, for all projects, your list of words, and all switches will be removed.");
+  const left = connections().flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
+  const ids = store.projects();
+  const there = isThere(store.home);
+  // first the settings, so that whoever waits for a lock or is still reading finds nothing switched on
+  if (there) store.alone("config", 5000, () => rmSync(store.configFile, { recursive: true, force: true }));
+  rmSync(store.configFile, { recursive: true, force: true });
+  // then each project when nobody writes there; also one that has no folder yet
+  let busy = false;
+  if (there) for (const id of ids) busy = store.alone(id, 5000, () => (rmSync(store.dir(id), { recursive: true, force: true }), true)) === null || busy;
+  // and in the end a look at what is there. A hook that was waiting can take its lock away a moment after us
+  for (let i = 0; i < 50 && isThere(store.home); i++) {
+    for (const f of store.ours()) orNull(() => rmSync(f, { recursive: true, force: true }));
+    if (readdirSync(store.home).length === 0) orNull(() => rmdirSync(store.home));
+    if (store.ours().length === 0 && (!isThere(store.home) || i > 0)) break;
+    await new Promise((ok) => setTimeout(ok, 40));
   }
-  if (!/^sig_[0-9a-f]{20}$/.test(what)) throw new Problem("That is not the number of an event. `adapt show` lists them.");
-  const removed = store.alone(id, 10_000, () => {
-    const n = store.remove(id, (_, line) => line.includes(`"${what}"`));
-    if (n === 0) return 0;
-    store.addForgotten(id, [what]); // so that it does not come back when the session files are read again
-    const all = labels(id);
-    if (all.drawn.includes(what)) {
-      delete all.labels[what];
-      replaceFile(labelFile(id), JSON.stringify({ drawn: all.drawn.filter((e) => e !== what), labels: all.labels }));
-    }
-    for (const s of sources) s.forget?.(room(store, c, id, s.manifest.name).desk, (key) => idOf(c.key, key) === what);
-    return n;
-  });
-  if (removed === null) throw new Problem("A session is writing just now. Run the command again in ten seconds.");
-  say(removed === 0 ? "There is no such event here. Nothing was removed." : `The event is gone from our files. If it came from a session file of Claude Code, it is still there: we do not change those.`);
+  if (process.env.ADAPT_HOME === undefined) orNull(() => rmdirSync(dirname(store.home))); // only if it is empty
+  const others = isThere(store.home) ? readdirSync(store.home).map((f) => join(store.home, f)) : [];
+  if (busy || store.ours().length > 0) throw new Problem(`Not everything is gone: ${others.length === 0 ? "a session was writing" : others.join(", ")}. Run the command again in ten seconds.`);
+  say(`Everything is gone from our files, and nothing is switched on.${leftAlone([...left, ...others])} Backups and the disk itself may still hold older copies; this program can not reach those.`);
 }
 
 function list(): void {
   let on: Project["on"] = {};
   const c = store.config();
-  const id = c === null ? null : store.find(c, folder());
+  const id = c === null ? null : store.at(c, folder());
   if (id !== null) on = c?.projects[id]?.on ?? {};
   say(`Sources for ${folder()}:\n`);
   for (const { manifest: m } of sources) say(`${m.name}: ${on[m.name] === undefined ? "off" : "ON"}\n  Collects: ${m.collects}\n  For: ${m.used_for}\n`);
@@ -440,13 +621,14 @@ async function main(): Promise<void> {
   if (command === "off") return switchOff(word);
   if (command === "status") return status();
   if (command === "show") return show(word);
-  if (command === "count") return flags.has("--label") ? label() : count();
+  if (command === "count") return flags.has("--label") ? label() : flags.has("--settle") ? settle() : count();
   if (command === "ask") return ask();
   if (command === "forget") return forget(word);
   throw new Problem(`Unknown command "${command.slice(0, 40)}". adapt --help shows what there is.`);
 }
 
 process.stdout.on("error", () => process.exit(0)); // the reader of a pipe went away
+if (broken.length > 0) process.stderr.write(`Can not be loaded, and does nothing: the source ${broken.join(", ")}. Everything else works.\n`);
 try {
   await main();
 } catch (e) {

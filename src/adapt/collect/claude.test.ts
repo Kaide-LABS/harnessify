@@ -10,6 +10,7 @@ import { connect } from "node:net";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { countTurns } from "./count.ts";
+import type { Envelope } from "./types.ts";
 import { Desk, print, put } from "./testkit.ts";
 
 const CLAUDE = process.env.ADAPT_CLAUDE ?? "";
@@ -58,7 +59,7 @@ async function model(answers: (Block[] | number)[]): Promise<Model> {
 /** A person who has used Claude Code before, in this folder. */
 function start(d: Desk, m: Model, args: string[], window: boolean): ChildProcess {
   const key = "sk-ant-none-0000000000";
-  put(d.claude, { ".claude.json": JSON.stringify({ hasCompletedOnboarding: true, theme: "dark", customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: { [d.project]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }) });
+  put(d.claude, { ".claude.json": JSON.stringify({ hasCompletedOnboarding: true, theme: "dark", customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: Object.fromEntries([d.project, ...d.trusted].map((p) => [p, { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true }])) }) });
   const keep = Object.entries(process.env).filter(([k]) => /^(path|pathext|systemroot|windir|comspec|temp|tmp|programfiles.*|programdata|os|number_of_processors)$/i.test(k));
   const shut = "http://127.0.0.1:9";
   const env = { ...Object.fromEntries(keep), HOME: d.home, USERPROFILE: d.home, APPDATA: join(d.home, "roaming"), LOCALAPPDATA: join(d.home, "local"), TERM: "xterm-256color", CLAUDE_CONFIG_DIR: d.claude, ANTHROPIC_API_KEY: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${m.port}`, HTTPS_PROXY: shut, HTTP_PROXY: shut, NO_PROXY: "127.0.0.1", DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
@@ -110,6 +111,7 @@ async function inWindow(d: Desk, answers: (Block[] | number)[], work: (w: { type
   return m;
 }
 const recorded = (d: Desk, text: string): boolean => d.events().some((r) => r.text === text);
+const once = (all: readonly Envelope[]): Envelope[] => [...new Map(all.map((r) => [r.id, r])).values()];
 /** Claude Code saw nothing of us: no text, no tool, no skill. */
 const unseen = (m: Model): void => m.asked.forEach((a) => assert.doesNotMatch(a, /harnessify|adapt (?:on|off)|Made by/));
 
@@ -149,17 +151,47 @@ test("a session in the window: typed, pasted, stopped, undone, and the count of 
   unseen(m);
   assert.ok(!d.kept().includes("planted"));
   // one event can stand there twice, brought by two hooks; it has one number and counts once
-  const events = [...new Map(d.events().reverse().map((r) => [r.id, r])).values()].reverse();
+  const events = once(d.events().reverse()).reverse();
   const prompts = events.filter((r) => r.kind === "prompt.submitted");
   assert.deepEqual(prompts.map((r) => [r.author, r.text]), [["person", "add three lines"], ["person", "no, that is wrong"], ["person", "now something long"], ["person", "thanks, go on"]]);
   assert.equal(prompts[1]?.body.pasted_spans, 1);
   assert.deepEqual(events.filter((r) => r.kind === "action.interrupted").map((r) => [r.author, r.body.reason]), [["person", "stop"]]);
   assert.deepEqual(events.filter((r) => r.kind.startsWith("outcome")).map((r) => [r.kind, r.body.lines, r.body.surviving, r.body.unsure]), [["outcome.edit_reverted", 3, 0, false]]);
-  const before = events.length;
+  // the small facts, as this version of Claude Code writes them
+  const turns = once(d.all()).filter((r) => r.kind === "action.turn");
+  assert.equal(turns.length, 4);
+  for (const { body: b } of turns) {
+    assert.ok([b.model, b.effort, b.version].every((x) => typeof x === "string" && x !== ""), JSON.stringify(b));
+    assert.deepEqual([b.permission_mode, b.asked], ["acceptEdits", false]);
+    assert.ok(Number(b.input) >= 9 && Number(b.output) >= 9 && Number(b.seconds) >= 0, JSON.stringify(b));
+  }
+  const setup = d.all().filter((r) => r.kind === "session.setup");
+  assert.ok(setup.length >= 1 && ["branch", "commit", "instructions"].every((f) => /^x[0-9a-f]{12}$/.test(String(setup[0]?.body[f]))), JSON.stringify(setup));
+  assert.equal(setup[0]?.body.branch, turns[0]?.body.branch);
+  const before = once(d.events()).length;
   assert.match(d.ok("on", "history"), /session files read: 1/);
   assert.equal(new Set(d.events().map((r) => r.id)).size, before, "history adds nothing to what was seen live");
   assert.deepEqual(countTurns(d.events()).turns.map((t) => t.verdict), ["yes", "no", "yes", "no"]);
   assert.doesNotMatch(d.ok("status"), /Last failure|does not work|older copy/);
+});
+
+test("a session in the window that moves with /cd to a project that is off: nothing of that is kept", { skip: linux ? false : "the window needs the program script" }, async () => {
+  const d = new Desk();
+  const other = new Desk().project;
+  d.ok("on", "hooks");
+  d.trusted.push(other);
+  await inWindow(d, [[say("one")], [say("two")], [say("three")]], async (w) => {
+    await w.send("in the first");
+    await until(() => recorded(d, "in the first"), "the first prompt");
+    await w.type(`/cd ${other}`);
+    w.key("\r");
+    await pause(2000);
+    await w.send(`${PLANTED} here`);
+    await pause(1500);
+  }, "--permission-mode", "acceptEdits");
+  assert.ok(!d.kept().includes("planted"));
+  assert.deepEqual(once(d.events()).filter((r) => r.kind === "prompt.submitted").map((r) => r.text), ["in the first"]);
+  assert.ok(Object.keys(print(join(d.claude, "projects"))).some((f) => readFileSync(f, "utf8").includes(`${PLANTED} here`)), "Claude Code itself did get it");
 });
 
 test("a prompt that the assistant planned for later comes in like a typed one, and is still not the person's", { skip: linux ? false : "the window needs the program script", timeout: 130_000 }, async (t) => {
@@ -204,7 +236,9 @@ test("a run without a person: recorded as automation, without words, and not cou
   assert.equal(said.trim(), "ready");
   assert.equal(readFileSync(join(d.project, "b.ts"), "utf8"), "one line\n");
   unseen(m);
-  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.text]), [["prompt.submitted", "automation", null], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
+  // Claude Code ends our hooks in the background when it ends itself: what one of them had written, the next can bring again. The same event has one number and counts once
+  const events = once(d.events());
+  assert.deepEqual(events.map((r) => [r.kind, r.author, r.text]), [["prompt.submitted", "automation", null], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
   assert.ok(!d.kept().includes("planted"));
   assert.match(d.ok("count"), /No answer of Claude to a prompt of yours is recorded yet/);
   assert.doesNotMatch(d.ok("status"), /Last failure/);

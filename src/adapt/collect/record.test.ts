@@ -21,7 +21,7 @@ test("history: weeks are read at once, and the session files stay byte for byte 
   const s = d.session(new Date(Date.now() - 20 * 86_400_000)).prompt("add a function").answer().prompt("no, shorter").answer();
   const before = print(d.claude);
   const out = d.ok("on", "history");
-  assert.match(out, /4 new events/);
+  assert.match(out, /5 new events/);
   assert.deepEqual(print(d.claude), before);
   assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.text, r.subject.session === s.id]), [["prompt.submitted", "person", "add a function", true], ["action.replied", "agent", null, true], ["prompt.submitted", "person", "no, shorter", true], ["action.replied", "agent", null, true]]);
   // read again: nothing comes twice
@@ -103,7 +103,7 @@ test("live: each event once, also when history reads the same session afterwards
   assert.deepEqual(shape, [["prompt.submitted", "person", "add a function"], ["action.replied", "agent", null], ["action.tool", "agent", "deploy"], ["action.interrupted", "person", "stop"], ["prompt.submitted", "person", "run the tests"], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
   d.ok("on", "history");
   assert.equal(new Set(d.events().map((r) => r.id)).size, 7);
-  assert.match(d.ok("show"), /7 events/);
+  assert.match(d.ok("show"), /10 events/);
   assert.match(d.ok("count"), /Corrections per 100 answers: 50\.0/);
 });
 
@@ -171,10 +171,10 @@ test("a line that lies across two reads of the file, and the place where reading
     appendFileSync(s.file, `${"x".repeat(size - statSync(s.file).size - 1)}\n`);
     s.prompt(`\u00e9 at ${size}`).answer();
     const [c, skipped] = [start(), { damaged: 0, long: 0 }];
-    assert.equal([...facts(s.file, c, skipped)].length, 2);
+    assert.equal([...facts(s.file, c, skipped, { go: () => true, print: (x) => x })].length, 2);
     assert.equal(c.offset, statSync(s.file).size);
     s.prompt("more");
-    assert.equal([...facts(s.file, c, skipped)].length, 1);
+    assert.deepEqual([...facts(s.file, c, skipped, { go: () => true, print: (x) => x })].map((f) => f.type), ["turn", "prompt"]);
     assert.equal(skipped.damaged, 1);
   }
 });
@@ -200,7 +200,7 @@ test("the gate believes a source nothing", () => {
   assert.throws(() => seal({ ...d, body: { tool: 5 } }, m, s), /of this type/);
   assert.throws(() => seal({ ...d, text: "words" }, m, s), /holds text/);
   assert.throws(() => seal({ ...d, at: "soon" }, m, s), /without a time/);
-  assert.throws(() => seal({ ...d, key: "2", body: { tool: "a ".repeat(3000) } }, m, s), /too long/);
+  assert.throws(() => seal({ ...d, key: "2", body: { tool: "a ".repeat(3000) } }, m, s), /is not a name/);
   assert.equal(seal({ ...d, kind: "prompt.submitted", author: "person", body: {}, text: `${KEY} hi` }, m, s).text, null, "mostly secret");
 });
 
@@ -256,7 +256,7 @@ test("every stored field is in the guide", () => {
 test("every kind of event and every field of its body is in the guide", async () => {
   const guide = readFileSync(fileURLToPath(new URL("../../../docs/adapt/USE.md", import.meta.url)), "utf8");
   const { allSources } = await import("./core.ts");
-  for (const s of await allSources()) for (const e of s.manifest.emits) for (const w of [e.kind, ...Object.keys(e.fields)]) assert.ok(guide.includes(`\`${w}\``), `${e.kind}: ${w}`);
+  for (const s of (await allSources()).sources) for (const e of s.manifest.emits) for (const w of [e.kind, ...Object.keys(e.fields)]) assert.ok(guide.includes(`\`${w}\``), `${e.kind}: ${w}`);
 });
 
 });

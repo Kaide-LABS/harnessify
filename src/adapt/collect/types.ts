@@ -92,6 +92,12 @@ export interface Desk {
   /** When this source was switched on here. */
   readonly since: string;
   isOn(source: string): boolean;
+  /** Does this folder belong to this project, and not to another one that lies inside it? Only what was typed in such a folder may be kept. */
+  owns(folder: string): boolean;
+  /** May the work go on? No, when the time of a hook is up: what is left comes the next time. Whoever reads for long has to ask now and then. */
+  go(): boolean;
+  /** The text as the filter leaves it, for a file of the source's own; null if the filter can not vouch for it. */
+  clean(text: string): string | null;
   /** A secret of this computer, for fingerprints that mean nothing elsewhere. */
   readonly key: string;
   /** A file of this source's own, gone with `forget`. */

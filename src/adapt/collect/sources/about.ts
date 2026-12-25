@@ -11,7 +11,8 @@ export const QUESTIONS = [
 ] as const;
 type Answers = Record<string, string[]>;
 
-const HEAD = `# What you say about yourself, for this project. Edit it as you like, one answer in a line; \`adapt ask\` or \`adapt count\` reads it.
+const HEAD = `# What you say about yourself, for this project. Edit it as you like, one answer in a line; \`adapt ask\` or \`adapt count\` reads it
+# and replaces what looks like a secret. A year after the last change the answers are deleted.
 # Please leave out health, faith, politics and the like, and other people's names. An answer you take out here
 # stays in the record until you also forget it: \`adapt show about\`, then \`adapt forget EVENT\`.
 `;
@@ -30,7 +31,8 @@ export function answers(desk: Desk): Answers {
 }
 const keyOf = (desk: Desk, kind: string, text: string): string => `about:${desk.project}:${kind}:${text}`;
 
-const emit: Omit<Emits, "kind"> = { version: 1, basis: "stated", authors: ["person"], text: true, sensitivity: "medium", days: 365, may_leave: "never", fields: {} };
+const YEAR = 365;
+const emit: Omit<Emits, "kind"> = { version: 1, basis: "stated", authors: ["person"], text: true, sensitivity: "medium", days: YEAR, may_leave: "never", fields: {} };
 export const source: Source = {
   manifest: {
     name: "about", version: "0.1.0", host: "adapt",
@@ -41,7 +43,13 @@ export const source: Source = {
   *read(desk): Generator<Draft> {
     if (!existsSync(fileOf(desk))) write(desk, {});
     const at = statSync(fileOf(desk)).mtime.toISOString();
-    for (const [kind, all] of Object.entries(answers(desk))) for (const text of all) yield { kind, at, author: "person", origin: "answers.txt", key: keyOf(desk, kind, text), body: {}, text };
+    const all = answers(desk);
+    const old = Date.now() - Date.parse(at) > YEAR * 86_400_000;
+    if (old && Object.keys(all).length > 0) desk.note("your answers were more than a year old and are gone; `adapt ask` asks again");
+    // what was written into the file by hand goes through the filter as well, before it is kept there any longer
+    const kept = old ? {} : Object.fromEntries(Object.entries(all).map(([kind, l]) => [kind, l.map((t) => desk.clean(t)).filter((t) => t !== null)]));
+    if (JSON.stringify(kept) !== JSON.stringify(all)) write(desk, kept);
+    for (const [kind, all] of Object.entries(kept)) for (const text of all) yield { kind, at, author: "person", origin: "answers.txt", key: keyOf(desk, kind, text), body: {}, text };
   },
   forget(desk, gone) {
     const all = answers(desk);

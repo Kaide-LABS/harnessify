@@ -19,14 +19,24 @@ const FOLDERS = [join("lib", "sources"), "lib", "hooks", ".claude-plugin", ""];
 export const pluginFolder = (claude: string): string => join(claude, "skills", NAME);
 
 function files(claude: string, home: string, events: readonly string[]): [string, string][] {
-  const sources = readdirSync(join(HERE, "sources")).filter((f) => /^[a-z][a-z0-9-]*\.ts$/.test(f)).map((f) => `sources/${f}`);
+  const sources = readdirSync(join(HERE, "sources")).filter((f) => /^[a-z][a-z0-9-]*\.(?:ts|mjs)$/.test(f)).map((f) => `sources/${f}`);
   process.removeAllListeners("warning"); // Node calls this way of taking types out "experimental"; that is not for the person
-  const plain = (f: string): string => stripTypeScriptTypes(readFileSync(join(HERE, f), "utf8")).replace(/(["'])(\.\.?\/[\w/-]+)\.ts\1/g, "$1$2.mjs$1");
+  const plain = (f: string): string => ((text) => (f.endsWith(".ts") ? stripTypeScriptTypes(text) : text))(readFileSync(join(HERE, f), "utf8")).replace(/(["'])(\.\.?\/[\w/-]+)\.ts\1/g, "$1$2.mjs$1");
+  const copy = (f: string): [string, string] => [join("lib", f.replace(/ts$/, "mjs")), `// ${MARK}\n${plain(f)}`];
+  // a source that is broken must not take the others with it: it is left out
+  const whole = sources.flatMap((f) => {
+    try {
+      return [copy(f)];
+    } catch {
+      return [];
+    }
+  });
   const run = { type: "command", command: process.execPath, args: ["--no-warnings", join(pluginFolder(claude), "lib", "hook.mjs"), home], timeout: 5, onFailure: "continue" };
   // In the background nobody waits for us. At the end of a session, and when the person stops a turn, Claude Code knows no background.
   const hooks = Object.fromEntries(events.map((e) => [e, [{ hooks: [["SessionEnd", "Interrupt"].includes(e) ? run : { ...run, async: true }] }]]));
   return [
-    ...[...PARTS.map((p) => `${p}.ts`), ...sources].map((f): [string, string] => [join("lib", f.replace(/ts$/, "mjs")), `// ${MARK}\n${plain(f)}`]),
+    ...PARTS.map((p) => copy(`${p}.ts`)),
+    ...whole,
     [join("hooks", "hooks.json"), `${JSON.stringify({ description: MARK, hooks }, null, 1)}\n`],
     [MANIFEST, `${JSON.stringify({ name: NAME, description: `Harnessify adapt: records how you work, on this computer. ${MARK}` })}\n`],
   ];

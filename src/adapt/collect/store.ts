@@ -1,15 +1,18 @@
 // Where everything is kept: one folder in the person's home, readable only by them. Records are lines that are added and never changed; only `forget` and the end of their time take
 // them out, and then the file is written anew without them.
 
-import { randomBytes, randomUUID } from "node:crypto";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync, writeSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, isAbsolute, join, sep } from "node:path";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { homedir, hostname } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { Envelope } from "./types.ts";
 
 export const LARGEST = 50_000_000;
+const PROJECT = /^proj_[0-9a-f]{12}$/;
 
 export interface Grant { readonly grant: string; readonly since: string }
+/** Below its folder, for the day when the settings can not be read. */
+export const WHERE = "project.txt";
 export interface Project { readonly path: string; readonly on: Readonly<Record<string, Grant>> }
 export interface Config { readonly v: 1; readonly person: string; readonly key: string; readonly git: string | null; readonly claude: string; readonly projects: Readonly<Record<string, Project>> }
 
@@ -39,6 +42,38 @@ export function replaceFile(file: string, text: string): void {
   }
 }
 
+/** Two computers can share a home folder: the number of a process means something on its own one only. */
+const HOST = createHash("sha256").update(hostname()).digest("hex").slice(0, 8);
+/** Whoever holds a lock for long says every now and then that they are still there. */
+const STALE = 60_000;
+/**
+ * Takes a lock away whose holder is gone. Claude Code kills our hooks in the background when it ends, also in the middle of their work. A lock always has its holder's mark in it, or is just
+ * being given back. Only the one who removes the mark may remove the lock, and nobody can remove a folder that has a new mark: so nobody takes a new lock by mistake.
+ */
+function free(lock: string): boolean {
+  try {
+    const [mark] = readdirSync(lock);
+    if (mark !== undefined) {
+      const [pid, host] = mark.split("-");
+      const old = Date.now() - statSync(lock).mtimeMs > STALE;
+      if (!old && (host !== HOST || alive(Number(pid)))) return false;
+      unlinkSync(join(lock, mark));
+    }
+    rmdirSync(lock);
+    return true;
+  } catch {
+    return false; // somebody else was quicker
+  }
+}
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
 export class Store {
   readonly home: string;
   constructor(home: string) {
@@ -52,17 +87,36 @@ export class Store {
     return join(this.home, "never-store.txt");
   }
   dir(project: string): string {
-    if (!/^proj_[0-9a-f]{12}$/.test(project)) throw new Error("not one of our project ids");
+    if (!PROJECT.test(project)) throw new Error("not one of our project ids");
     return join(this.home, project);
   }
   events(project: string): string {
     return join(this.dir(project), "events.jsonl");
   }
 
+  /** Every project that has a folder or a lock here, or stands in the settings. */
+  projects(): string[] {
+    let known: string[] = [];
+    try {
+      known = Object.keys(this.config()?.projects ?? {});
+    } catch {
+      // then the folders have to do
+    }
+    return [...new Set([...known, ...this.ours().map((f) => /^proj_[0-9a-f]{12}/.exec(basename(f))?.[0] ?? "")])].filter((id) => id !== "");
+  }
+
   config(): Config | null {
     if (!existsSync(this.configFile)) return null;
-    const c = JSON.parse(readFileSync(this.configFile, "utf8")) as Config;
-    if (c.v !== 1 || typeof c.key !== "string" || typeof c.projects !== "object") throw new Error("our settings file is damaged or was written by a newer version");
+    let c: Config | null = null;
+    try {
+      c = JSON.parse(readFileSync(this.configFile, "utf8")) as Config | null;
+    } catch {
+      // the same words for everything that is wrong with it
+    }
+    const text = (...all: unknown[]): boolean => all.every((x) => typeof x === "string");
+    const thing = (x: unknown): boolean => typeof x === "object" && x !== null;
+    const good = c !== null && c.v === 1 && text(c.key, c.person, c.claude) && thing(c.projects) && Object.entries(c.projects).every(([id, p]) => PROJECT.test(id) && text(p?.path) && thing(p.on) && Object.values(p.on).every((g) => text(g?.grant, g?.since)));
+    if (!good) throw new Error("our settings file is damaged or was written by a newer version");
     return c;
   }
   saveConfig(c: Config): void {
@@ -73,36 +127,69 @@ export class Store {
     return existsSync(this.listFile) ? readFileSync(this.listFile, "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#")) : [];
   }
 
-  /** One at a time. A lock that a killed program left behind counts for ten seconds. Gives null when it is not our turn in time. */
+  /** One at a time. Gives null when it is not our turn in time. */
   alone<T>(name: string, wait: number, work: () => T): T | null {
-    mkdirSync(this.home, { recursive: true, mode: 0o700 });
     const lock = join(this.home, `${name}.lock`);
-    for (const until = Date.now() + wait; ; pause(15)) {
-      try {
-        mkdirSync(lock);
-        break;
-      } catch (e) {
-        // Windows says "not allowed" for a moment while another one takes its lock away
-        const code = (e as NodeJS.ErrnoException).code ?? "";
-        if (code !== "EEXIST" && !(process.platform === "win32" && ["EPERM", "EACCES"].includes(code) && Date.now() <= until)) throw e;
-        if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 10_000) rmSync(lock, { recursive: true, force: true });
-        if (Date.now() > until) return null;
+    // made ready beside it and then given its name, so that a lock without the mark of its holder never exists
+    const next = `${lock}.${randomUUID()}.tmp`;
+    const mark = `${process.pid}-${HOST}-${randomBytes(4).toString("hex")}`;
+    try {
+      mkdirSync(next, { mode: 0o700 });
+      writeFileSync(join(next, mark), "", { mode: 0o600 });
+      for (const until = Date.now() + wait; ; pause(15)) {
+        try {
+          renameSync(next, lock);
+          break;
+        } catch (e) {
+          if (!["EEXIST", "ENOTEMPTY", "EPERM", "EACCES", "EBUSY"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
+          if (existsSync(lock) && free(lock)) continue;
+          if (Date.now() <= until) continue;
+          if (!existsSync(lock)) throw e; // nobody holds it: we may not write here
+          return null;
+        }
       }
+    } finally {
+      rmSync(next, { recursive: true, force: true });
     }
     try {
+      this.still(name);
       return work();
     } finally {
-      // after more than ten seconds somebody else may have taken it for abandoned: then it is not there any more. What both wrote is still right, as the same event counts once
-      patient(() => existsSync(lock) && rmdirSync(lock));
+      if (existsSync(join(lock, mark))) {
+        patient(() => rmSync(join(lock, mark), { force: true }));
+        try {
+          patient(() => rmdirSync(lock));
+        } catch {
+          // the next one has it already
+        }
+      }
     }
   }
+  /** The holder of a lock is still at work. */
+  still(name: string): void {
+    try {
+      utimesSync(join(this.home, `${name}.lock`), new Date(), new Date());
+    } catch {
+      // it is not ours any more; whoever writes looks at the settings first
+    }
+  }
+  /** Files that a killed program left half made. Those of a project go with `remove`. */
+  sweep(): void {
+    for (const f of this.ours()) if (f.endsWith(".tmp") && Date.now() - (statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > STALE) rmSync(f, { recursive: true, force: true });
+  }
 
-  /** The project whose folder this is, or lies in. */
-  find(c: Config, folder: string): string | null {
-    const same = (p: string): string => (process.platform === "win32" ? p.toLowerCase() : p);
-    const here = same(real(folder));
-    const inside = Object.entries(c.projects).filter(([, p]) => here === same(p.path) || here.startsWith(same(p.path.endsWith(sep) ? p.path : p.path + sep)));
-    return inside.sort((a, b) => b[1].path.length - a[1].path.length)[0]?.[0] ?? null;
+  /** The project that this folder belongs to: the nearest one above it. Another repository in between is another project, and so is a submodule; a worktree of the project itself is not. */
+  at(c: Config, folder: string): string | null {
+    if (!isAbsolute(folder)) return null;
+    const trees: string[] = [];
+    for (let here = full(folder); ; here = dirname(here)) {
+      const id = Object.entries(c.projects).find(([, p]) => same(p.path) === same(here))?.[0];
+      if (id !== undefined) return trees.every((t) => same(t).startsWith(same(join(here, ".git", "worktrees") + sep))) ? id : null;
+      const git = lstatSync(join(here, ".git"), { throwIfNoEntry: false });
+      if (git?.isFile() === true && git.size < 5000) trees.push(full(resolve(here, /^gitdir: (.+)$/m.exec(readFileSync(join(here, ".git"), "utf8"))?.[1]?.trim() ?? "")));
+      else if (git !== undefined) return null;
+      if (dirname(here) === here) return null;
+    }
   }
 
   append(project: string, records: readonly Envelope[]): void {
@@ -111,12 +198,14 @@ export class Store {
     const fd = openSync(this.events(project), "a+", 0o600);
     try {
       const { size } = fstatSync(fd);
-      if (size > LARGEST) throw new Error("the record is full (50 MB)");
       const last = Buffer.alloc(1, 10);
       if (size > 0) readSync(fd, last, 0, 1, size - 1);
       // a program that was killed while writing can leave half a line: ours begins on a new one
-      const data = Buffer.from(`${last[0] === 10 ? "" : "\n"}${records.map((r) => JSON.stringify(r)).join("\n")}\n`);
+      let room = LARGEST - size;
+      const lines = records.map((r) => `${JSON.stringify(r)}\n`).filter((l) => (room -= Buffer.byteLength(l)) >= 0);
+      const data = Buffer.from(lines.length === 0 ? "" : `${last[0] === 10 ? "" : "\n"}${lines.join("")}`);
       for (let done = 0; done < data.length; ) done += writeSync(fd, data, done);
+      if (lines.length < records.length) throw new Error("the record is full (50 MB)");
     } finally {
       closeSync(fd);
     }
@@ -137,21 +226,21 @@ export class Store {
     return out;
   }
 
-  /** Writes the file anew without the lines for which `gone` says yes. Damaged lines: `damaged` decides. */
-  remove(project: string, gone: (r: Envelope | "other", line: string) => boolean, damaged = false): number {
+  /** Writes the file anew without the lines for which `gone` says yes; damaged ones are asked about as well, as they can hold words. */
+  remove(project: string, gone: (line: string, damaged: boolean) => boolean): number {
     const file = this.events(project);
+    if (!existsSync(this.dir(project))) return 0;
+    // copies that a killed program left half made
+    for (const f of readdirSync(this.dir(project))) if (f.endsWith(".tmp")) rmSync(join(this.dir(project), f), { recursive: true, force: true });
     if (!existsSync(file)) return 0;
     const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
-    const kept = lines.filter((l) => {
-      const r = parse(l);
-      return r === null ? !damaged : !gone(r, l);
-    });
+    const kept = lines.filter((l) => !gone(l, parse(l) === null));
     if (kept.length < lines.length) replaceFile(file, kept.map((l) => `${l}\n`).join(""));
     return lines.length - kept.length;
   }
-  /** Takes out what is past its time, of every version: the date is a promise. */
+  /** Takes out what is past its time, of every version: the date is a promise. A damaged line has lost its date; it goes 90 days after its event, or at once if it does not say when that was. */
   expire(project: string, now = Date.now()): number {
-    return this.remove(project, (_, line) => Date.parse(String((JSON.parse(line) as Partial<Envelope>).expires_at)) < now);
+    return this.remove(project, (line, damaged) => (damaged ? !(Date.parse(/"at":"([^"]+)"/.exec(line)?.[1] ?? "") + 90 * 86_400_000 >= now) : Date.parse(String((JSON.parse(line) as Partial<Envelope>).expires_at)) < now));
   }
 
   /** Events that must not come back when the session files are read again. Ids only. */
@@ -172,17 +261,20 @@ export class Store {
   }
   /** Files of ours in our folder: everything else there is left alone. */
   ours(): string[] {
-    return existsSync(this.home) ? readdirSync(this.home).filter((f) => /^(?:config\.json|never-store\.txt|last-failure\.json|rest-[\w-]+|proj_[0-9a-f]{12}|(?:[\w-]+)\.lock)(?:\.[0-9a-f-]{36}\.tmp)?$/.test(f)).map((f) => join(this.home, f)) : [];
+    return statSync(this.home, { throwIfNoEntry: false })?.isDirectory() === true ? readdirSync(this.home).filter((f) => /^(?:config\.json|never-store\.txt|last-failure\.json|rest-[\w-]+|proj_[0-9a-f]{12}|[\w-]+\.lock)(?:\.[0-9a-f-]{36}\.tmp)?$/.test(f)).map((f) => join(this.home, f)) : [];
   }
 }
 
-export function real(path: string): string {
+/** The real path, also of a folder that is not there any more: then as far as it is. */
+export function full(path: string): string {
   try {
     return realpathSync.native(path);
   } catch {
-    return path;
+    return dirname(path) === path ? path : join(full(dirname(path)), basename(path));
   }
 }
+/** Windows does not tell large letters from small ones in a path. */
+export const same = (path: string): string => (process.platform === "win32" ? path.toLowerCase() : path);
 
 /** Version 1 is the only one there is. A later version says so in `v`; its lines stay, unread. */
 function parse(line: string): Envelope | "other" | null {

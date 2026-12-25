@@ -1,22 +1,8 @@
 // The weeks before: the session files that Claude Code has already written on this computer. They are only read.
 
-import { realpathSync } from "node:fs";
-import { EMITS, draft, sessionFiles, tell } from "../claude.ts";
-import { facts, folderOf, start } from "../transcript.ts";
-import type { Desk, Source } from "../types.ts";
-
-export const ofProject = (desk: Desk, file: string): boolean => {
-  const folder = folderOf(file);
-  if (folder === null) return false;
-  let here = folder;
-  try {
-    here = realpathSync.native(folder);
-  } catch {
-    // the folder is gone; its name still tells
-  }
-  const same = (p: string): string => (process.platform === "win32" ? p.toLowerCase() : p);
-  return same(here) === same(desk.project) || same(here).startsWith(same(desk.project) + (process.platform === "win32" ? "\\" : "/"));
-};
+import { EMITS, draft, here, reader, sessionFiles, tell } from "../claude.ts";
+import { close, facts, start } from "../transcript.ts";
+import type { Source } from "../types.ts";
 
 export const source: Source = {
   manifest: {
@@ -32,12 +18,21 @@ export const source: Source = {
     let read = 0;
     for (const { file, size, changed } of sessionFiles(desk)) {
       now[file] = `${size} ${changed}`;
-      if (known[file] === now[file] || !ofProject(desk, file)) continue;
-      read++;
-      for (const f of facts(file, start(), skipped)) {
+      if (known[file] === now[file]) continue;
+      let mine = false; // two projects can have folders of the same name there
+      const c = start();
+      const all = function* () {
+        yield* facts(file, c, skipped, reader(desk));
+        // a session that is still at work, or was a moment ago, tells the rest later
+        if (c.idle && Date.now() - changed > 60_000) yield* close(c);
+        else if (Date.now() - changed <= 60_000) now[file] = "";
+      };
+      for (const f of here(desk, all())) {
+        mine ||= f.cwd !== "";
         const d = draft(f, "session file");
         if (d !== null) yield d;
       }
+      if (mine) read++;
     }
     desk.note(`session files read: ${read}`);
     tell(desk, skipped);

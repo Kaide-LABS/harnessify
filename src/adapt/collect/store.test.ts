@@ -53,8 +53,6 @@ test("a hook killed at any moment: the record stays readable, and the next one c
     s.prompt(`prompt ${i}`).answer();
     spawnSync(process.execPath, ["--no-warnings", d.hookFile(), d.store], { input: d.payload("Stop", s), env: d.env, timeout: 25 + 8 * i, killSignal: "SIGKILL" });
   }));
-  // a lock that a killed hook left behind counts for ten seconds
-  for (const f of readdirSync(d.store).filter((f) => f.endsWith(".lock"))) utimesSync(join(d.store, f), new Date(Date.now() - 11_000), new Date(Date.now() - 11_000));
   assert.match(d.ok("count"), /12 answers/);
   assert.equal(new Set(d.events().map((r) => r.id)).size, 24);
 });
@@ -68,8 +66,8 @@ test("half a line, left by a kill or a full disk, spoils only itself", () => {
   s.prompt("two").answer();
   const out = d.ok("count");
   assert.match(out, /Not counted: 1 damaged line/);
-  assert.match(out, /3 new events/); // the damaged one comes again
-  assert.match(d.ok("status"), /4 events[^]*1 damaged line, not read/);
+  assert.match(out, /4 new events/); // the damaged one comes again
+  assert.match(d.ok("status"), / 5 events[^]*1 damaged line, not read/);
 });
 
 test("a folder that can not be written, or a record in the way: the hook says nothing, ends with 0, and the session goes on", { skip: windows || root ? "needs an ordinary user on Linux" : false }, () => {
@@ -207,7 +205,7 @@ test("settings that are damaged or newer: off and forget still work", () => {
     const d = new Desk();
     d.ok("on", "hooks");
     writeFileSync(join(d.store, "config.json"), text);
-    assert.equal(d.adapt(["status"]).status, 1);
+    assert.match(d.ok("status"), /settings can not be read[^]*nothing is recorded[^]*`adapt off` takes it out/);
     assert.equal(d.adapt(["on", "history"]).status, 1);
     assert.match(d.ok("off"), /taken out for all projects/);
     assert.equal(existsSync(join(d.claude, "skills/harnessify-adapt")), false);
@@ -216,18 +214,35 @@ test("settings that are damaged or newer: off and forget still work", () => {
   }
 });
 
-test("a lock is waited for, broken when it is old, and never held after", () => {
-  const s = new Store(join(tmp(), "x"));
-  assert.equal(s.alone("a", 0, () => s.alone("a", 50, () => 1)), null);
+test("a lock is waited for, taken from the dead at once, from the silent after a minute, and never held after", async () => {
+  const s = new Store(tmp());
+  const lock = join(s.home, "a.lock");
+  assert.equal(s.alone("a", 0, () => s.alone("a", 50, () => 1)), null, "the living are respected");
   assert.equal(s.alone("a", 0, () => 2), 2);
-  mkdirSync(join(s.home, "a.lock"));
-  assert.equal(s.alone("a", 100, () => 3), null, "a young one is respected");
-  const old = new Date(Date.now() - 11_000);
-  utimesSync(join(s.home, "a.lock"), old, old);
-  assert.equal(s.alone("a", 200, () => 3), 3);
-  assert.equal(s.alone("a", 0, () => (rmSync(join(s.home, "a.lock"), { recursive: true }), 4)), 4, "taken away in the middle");
   assert.throws(() => s.alone("a", 0, () => { throw new Error("x"); }));
-  assert.equal(existsSync(join(s.home, "a.lock")), false);
+  assert.deepEqual(readdirSync(s.home), []);
+  assert.equal(s.alone("a", 0, () => {
+    const old = new Date(Date.now() - 61_000);
+    utimesSync(lock, old, old);
+    s.still("a");
+    assert.equal(s.alone("a", 50, () => 3), null, "it said that it is still there");
+    utimesSync(lock, old, old);
+    return s.alone("a", 200, () => 4);
+  }), 4);
+  const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const mark = s.alone("a", 0, () => readdirSync(lock)[0]) as string;
+  const from = Date.now();
+  for (const [name, wait, got] of [[`${dead}${mark.slice(mark.indexOf("-"))}`, 0, 5], [`${dead}-00000000-00000000`, 50, null]] as const) {
+    mkdirSync(lock);
+    writeFileSync(join(lock, name), "");
+    assert.equal(s.alone("a", wait, () => 5), got, "of another computer nobody knows who lives there");
+  }
+  assert.ok(Date.now() - from < 1000);
+  rmSync(lock, { recursive: true });
+  mkdirSync(lock); // just being given back
+  assert.equal(s.alone("a", 0, () => 6), 6);
+  assert.equal(s.alone("a", 0, () => (rmSync(lock, { recursive: true }), 7)), 7, "taken away in the middle");
+  assert.deepEqual(readdirSync(s.home), []);
 });
 
 });

@@ -18,21 +18,28 @@ export interface Subject { readonly person: string; readonly project: string; re
 
 export const idOf = (key: string, draft: string): string => `sig_${createHmac("sha256", key).update(draft).digest("hex").slice(0, 20)}`;
 
+/** For comparing only: the same name gives the same fingerprint on this computer, and nothing elsewhere. */
+export const printOf = (key: string, text: string): string => `x${createHmac("sha256", key).update(text).digest("hex").slice(0, 12)}`;
+/** What a source hands over beside the text is a name or a number: one word, no sentence. Names are chosen by others too, so this is asked of every one. */
+const NAME = /^[\w.:@/+[\]-]{0,100}$/;
+
 export function seal(d: Draft, m: Manifest, s: Subject, now = Date.now()): Envelope {
   const rule = m.emits.find((e) => e.kind === d.kind);
   if (rule === undefined) throw new Error(`the source ${m.name} did not say that it records ${d.kind}`);
   if (!rule.authors.includes(d.author)) throw new Error(`the source ${m.name} may not name "${d.author}" as the writer of ${d.kind}`);
   const at = Date.parse(d.at);
   if (Number.isNaN(at)) throw new Error("a record without a time");
+  if ([d.session, d.ref].some((s) => s !== undefined && !/^[\w:.-]{0,100}$/.test(s))) throw new Error("a number that is not one");
   let redactions = 0;
   const clean = (text: string): string => {
-    const f = filter(text, s.names);
+    const f = filter(text, s.names, true);
     redactions += f.count;
     return f.text;
   };
   const body: Record<string, Value> = {};
   for (const [name, value] of Object.entries(d.body)) {
     if (value !== null && typeof value !== rule.fields[name]) throw new Error(`the source ${m.name} did not say that ${d.kind} has the field "${name}" of this type`);
+    if (typeof value === "string" && !NAME.test(value)) throw new Error(`the field "${name}" of ${d.kind} is not a name`);
     body[name] = typeof value === "string" ? clean(value) : value;
   }
   let text = d.text ?? null;

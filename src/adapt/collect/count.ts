@@ -14,7 +14,9 @@ export interface Counted { readonly turns: readonly Turn[]; readonly cases: read
 const turnOf = (r: Envelope): string => /^turn:(.+)$/.exec(r.source.ref ?? "")?.[1] ?? "";
 interface Draft { id: string; session: string; at: string; opener: Envelope | null; replied: boolean; signs: Sign[] }
 
-export function countTurns(records: readonly Envelope[]): Counted {
+/** What the person said about a sign, by its event: is it a correction? */
+export type Said = Readonly<Record<string, Verdict>>;
+export function countTurns(records: readonly Envelope[], said: Said = {}): Counted {
   const turns = new Map<string, Draft>();
   const cases: Case[] = [];
   const last = new Map<string, Envelope>();
@@ -27,9 +29,15 @@ export function countTurns(records: readonly Envelope[]): Counted {
   };
   const ours = sorted.filter((r) => turnOf(r) !== "");
   for (const r of ours) if (r.kind === "action.replied") get(r).replied = true;
+  const questions = new Set(ours.filter((r) => r.kind === "action.turn" && r.body.asked === true).map(turnOf));
   for (const r of ours) {
     const t = get(r);
-    const sign = (verdict: Verdict, why: string, on = t): void => void on.signs.push({ event: r.id, kind: r.kind, verdict, why });
+    // the person knows better than any rule; where they could not tell either, it stays as it was
+    const yours = said[r.id] === "unclear" ? undefined : said[r.id];
+    const sign = (verdict: Verdict, why: string, on = t): void => {
+      const v = yours ?? verdict;
+      if (v !== "no") on.signs.push({ event: r.id, kind: r.kind, verdict: v, why: yours === undefined ? why : "you said so" });
+    };
     if (r.kind === "prompt.submitted") {
       const session = r.subject.session ?? "";
       const before = last.get(session);
@@ -38,10 +46,11 @@ export function countTurns(records: readonly Envelope[]): Counted {
       if (!during && t.opener === null) t.opener = r;
       const about = during ? t : before === undefined ? undefined : turns.get(`${session} ${turnOf(before)}`);
       if (r.author !== "person" || about === undefined || !about.replied || about.opener?.author !== "person") continue;
-      const said = before?.author === "person" ? before.text : null;
-      const j = judge(r.text, typeof r.body.command === "string" ? r.body.command : null, said);
-      if (j.verdict !== "no") sign(j.verdict, j.why, about);
-      if (r.text !== null) cases.push({ event: r.id, text: r.text, before: said, verdict: j.verdict, why: j.why });
+      const asked = before?.author === "person" ? before.text : null;
+      let j = judge(r.text, typeof r.body.command === "string" ? r.body.command : null, asked);
+      if (j.why === "begins with no" && questions.has(about.id)) j = { verdict: "unclear", why: "begins with no, but Claude had ended with a question" };
+      sign(j.verdict, j.why, about);
+      if (r.text !== null) cases.push({ event: r.id, text: r.text, before: asked, verdict: j.verdict, why: j.why });
     } else if (r.kind === "action.interrupted" && r.author === "person") sign("yes", "you stopped it");
     else if (r.kind === "action.tool" && r.body.refused_by_person === true) sign("unclear", "you refused a step");
     else if (r.kind.startsWith("outcome.edit_")) sign(r.body.unsure === true ? "unclear" : "yes", r.kind === "outcome.edit_reverted" ? "its edit was undone" : "its edit was mostly rewritten");

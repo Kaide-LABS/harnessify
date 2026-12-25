@@ -11,8 +11,8 @@ export function limit(ms: number): void {
   LIMIT.ms = ms;
 }
 
-export function git(program: string, project: string, args: readonly string[], input?: string): Buffer | null {
-  const left = Math.min(LIMIT.ms, LIMIT.until - Date.now());
+export function git(program: string, project: string, args: readonly string[], input?: string, most = LIMIT.ms): Buffer | null {
+  const left = Math.floor(Math.min(most, LIMIT.until - Date.now()));
   if (left < 50) throw new Error("git took too long");
   // whatever the project or the session has set for git is not handed on
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:GIT_|NODE_|LD_|DYLD_)/i.test(k)));

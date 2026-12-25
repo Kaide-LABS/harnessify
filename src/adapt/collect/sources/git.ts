@@ -4,12 +4,11 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { fresh, inside, sessionFiles, tell } from "../claude.ts";
+import { fresh, here, inside, reader, sessionFiles, tell } from "../claude.ts";
 import { git } from "../gitrun.ts";
 import { facts, start } from "../transcript.ts";
 import type { Fact } from "../transcript.ts";
 import type { Desk, Draft, Emits, HookEvent, Source } from "../types.ts";
-import { ofProject } from "./history.ts";
 
 const HALF_HOUR = 30 * 60_000;
 const LARGEST = 2_000_000;
@@ -122,13 +121,12 @@ function past(desk: Desk): Draft[] {
   const paths = new Set<string>();
   const until = desk.isOn("hooks") ? desk.since : "9";
   for (const { file } of sessionFiles(desk))
-    if (ofProject(desk, file))
-      for (const f of facts(file, start(), skipped))
-        if ((f.type === "edit" || f.type === "changed") && f.at < until) {
-          if (f.type === "edit") paths.add(f.path);
-          // long files are not held in memory for weeks of edits
-          steps.push({ at: Date.parse(f.at), fact: f.type === "edit" && (f.before?.length ?? 0) > 200_000 ? { ...f, before: null } : f });
-        }
+    for (const f of here(desk, facts(file, start(), skipped, reader(desk))))
+      if ((f.type === "edit" || f.type === "changed") && f.at < until) {
+        if (f.type === "edit") paths.add(f.path);
+        // long files are not held in memory for weeks of edits
+        steps.push({ at: Date.parse(f.at), fact: f.type === "edit" && (f.before?.length ?? 0) > 200_000 ? { ...f, before: null } : f });
+      }
   tell(desk, skipped);
   if (steps.length === 0) return [];
   // the journal of HEAD knows what was committed HERE, and when; the history alone also holds the work of others
@@ -142,7 +140,7 @@ function past(desk: Desk): Draft[] {
     if (!(at > 0)) continue;
     if (/^(?:commit|revert)\b/.test(what)) {
       if (files.length > 0) steps.push({ at: at + 999, commit: { id, files } });
-    } else steps.push({ at, fact: { type: "changed", paths: null, at: "", session: "", turn: "", key: "" } });
+    } else steps.push({ at, fact: { type: "changed", paths: null, cwd: "", at: "", session: "", turn: "", key: "" } });
   }
   const asked = [...new Set(steps.flatMap((s) => s.commit?.files.map((f) => `${s.commit?.id}:./${f}`) ?? []))];
   for (let i = 0; i < asked.length; i += 200) {

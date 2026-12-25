@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Envelope } from "./types.ts";
 
 const made: string[] = [];
@@ -39,6 +39,8 @@ export interface Ran { readonly status: number | null; readonly out: string; rea
 export class Desk {
   readonly home = tmp();
   readonly project: string;
+  /** Other folders that Claude Code may work in without asking. */
+  readonly trusted: string[] = [];
   readonly env: NodeJS.ProcessEnv;
   constructor(files: Record<string, string> = { "a.ts": "one\ntwo\nthree\n" }, inGit = true) {
     this.project = join(tmp(), "project");
@@ -69,10 +71,25 @@ export class Desk {
   config(): any {
     return JSON.parse(readFileSync(join(this.store, "config.json"), "utf8"));
   }
-  get folder(): string {
-    return join(this.store, Object.keys(this.config().projects)[0] as string);
+  /** Our number of the project; also when the settings are gone. */
+  get id(): string {
+    try {
+      this.known = Object.keys(this.config().projects)[0] ?? this.known;
+    } catch {
+      // the last one known
+    }
+    if (this.known === undefined) throw new Error("no project yet");
+    return this.known;
   }
+  private known: string | undefined;
+  get folder(): string {
+    return join(this.store, this.id);
+  }
+  /** What is recorded, without the small facts that come with every turn. */
   events(): Envelope[] {
+    return this.all().filter((r) => r.kind !== "action.turn" && r.kind !== "session.setup");
+  }
+  all(): Envelope[] {
     const f = join(this.folder, "events.jsonl");
     return existsSync(f) ? readFileSync(f, "utf8").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l)) : [];
   }
@@ -85,6 +102,21 @@ export class Desk {
   }
   hookFile(): string {
     return join(this.claude, "skills/harnessify-adapt/lib/hook.mjs");
+  }
+  /** Somebody else holds the lock of this project, until told to let it go, or dead. */
+  async hold(): Promise<{ let: () => Promise<void>; kill: () => Promise<void> }> {
+    const lib = pathToFileURL(join(dirname(this.hookFile()), "store.mjs")).href;
+    const code = `const { Store } = await import(${JSON.stringify(lib)}); const { readSync } = await import("node:fs"); new Store(${JSON.stringify(this.store)}).alone(${JSON.stringify(this.id)}, 1000, () => { process.stdout.write("x"); try { readSync(0, Buffer.alloc(1)); } catch {} });`;
+    const p = spawn(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], { stdio: ["pipe", "pipe", "inherit"] });
+    // a test that fails must not leave it standing there for ever
+    setTimeout(() => p.kill("SIGKILL"), 40_000).unref();
+    const over = new Promise<void>((ok) => p.on("exit", () => ok()));
+    await new Promise((ok) => p.stdout.once("data", ok));
+    return { let: async () => (p.stdin.end("x"), await over), kill: async () => (p.kill("SIGKILL"), await over) };
+  }
+  /** Somebody stands before the lock and waits. */
+  waits(): boolean {
+    return readdirSync(this.store).some((f) => /^proj_\w+\.lock\..*\.tmp$/.test(f));
   }
   /** Our hook as Claude Code starts it. */
   hook(name: string, s: Session, more: object = {}, env: NodeJS.ProcessEnv = {}): Ran {
@@ -107,9 +139,12 @@ export class Session {
   readonly file: string;
   readonly desk: Desk;
   turn = "";
+  /** The folder the session is in; `/cd` moves it. */
+  place: string;
   now: number;
   constructor(desk: Desk, at: Date) {
     this.desk = desk;
+    this.place = desk.project;
     this.now = at.getTime();
     this.file = join(desk.claude, "projects", desk.project.replace(/[^A-Za-z0-9]/g, "-"), `${this.id}.jsonl`);
     mkdirSync(dirname(this.file), { recursive: true });
@@ -121,7 +156,7 @@ export class Session {
   }
   line(e: object, seconds = 1): this {
     this.now += seconds * 1000;
-    return this.raw(JSON.stringify({ isSidechain: false, uuid: randomUUID(), timestamp: new Date(this.now).toISOString(), cwd: this.desk.project, sessionId: this.id, version: "2.1.358", entrypoint: "cli", ...e }));
+    return this.raw(JSON.stringify({ isSidechain: false, uuid: randomUUID(), timestamp: new Date(this.now).toISOString(), cwd: this.place, sessionId: this.id, version: "2.1.358", entrypoint: "cli", ...e }));
   }
   /** `more` changes how the entry looks, for prompts that nobody typed. */
   prompt(text: string, more: object = {}): this {
