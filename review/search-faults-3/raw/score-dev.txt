@@ -1,0 +1,27 @@
+== dev main
+### dev.json, code only: 23 questions, 57 required ranges, 100 hits per engine
+| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hfy | 50.9 | 52.6 | 52.6 | 52.6 | 25.5 | 82.6 | 87.0 | 87.0 | 2110 (1579) | 6/23 |
+### dev.json, all questions with an answer: 27 questions, 64 required ranges, 100 hits per engine
+| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hfy | 51.6 | 53.1 | 53.1 | 53.1 | 23.5 | 85.2 | 88.9 | 88.9 | 2152 (1716) | 6/27 |
+== dev old
+### dev.json, code only: 23 questions, 57 required ranges, 100 hits per engine
+| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hfy | 50.9 | 52.6 | 52.6 | 52.6 | 25.7 | 82.6 | 87.0 | 87.0 | 2110 (1565) | removed |
+### dev.json, all questions with an answer: 27 questions, 64 required ranges, 100 hits per engine
+| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hfy | 51.6 | 53.1 | 53.1 | 53.1 | 23.6 | 85.2 | 88.9 | 88.9 | 2152 (1704) | removed |
+== dev new
+### dev.json, code only: 23 questions, 57 required ranges, 100 hits per engine
+| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hfy | 50.9 | 52.6 | 52.6 | 52.6 | 25.7 | 82.6 | 87.0 | 87.0 | 2110 (1565) | removed |
+### dev.json, all questions with an answer: 27 questions, 64 required ranges, 100 hits per engine
+| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hfy | 51.6 | 53.1 | 53.1 | 53.1 | 23.6 | 85.2 | 88.9 | 88.9 | 2152 (1704) | removed |

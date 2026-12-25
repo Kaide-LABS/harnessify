@@ -1,0 +1,24 @@
+== ends-effect-new.txt
+effect js all 10054, marked 330, compared 10003, right 8642, marked though right 150, files not parsed 208, early 101, early, marked 4, late 1260, late, marked 125, no partner 51
+== ends-effect-old.txt
+effect js all 10054, marked 330, compared 10003, right 8596, marked though right 150, files not parsed 208, early 147, early, marked 4, late 1260, late, marked 125, no partner 51
+== ends-laravel-new.txt
+laravel php all 22441, compared 22434, right 22434, no partner 7
+laravel js all 4, compared 4, right 4
+== ends-laravel-old.txt
+laravel php all 22441, compared 22434, right 22434, no partner 7
+laravel js all 4, compared 4, right 4
+== ends-redis-new.txt
+redis c files not parsed 176, all 1642, marked 13, compared 1642, right 1620, marked though right 1, late 21, late, marked 12, early 1
+redis py all 371, compared 371, right 371
+redis rb all 18, compared 18, right 18
+redis js all 1, compared 1, right 1
+== ends-redis-old.txt
+redis c files not parsed 176, all 1642, marked 13, compared 1642, right 1620, marked though right 1, late 21, late, marked 12, early 1
+redis py all 371, compared 371, right 371
+redis rb all 18, compared 18, right 18
+redis js all 1, compared 1, right 1
+== ends-rxjs-new.txt
+rxjs js all 831, compared 831, right 718, late 113
+== ends-rxjs-old.txt
+rxjs js all 831, compared 831, right 715, late 113, early 3

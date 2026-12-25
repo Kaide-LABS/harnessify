@@ -1,0 +1,37 @@
+NONE             Ruby: hash short form on a line of its own (Ruby 3.1)
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: after a here-document holding __END__
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.rb:1
+NONE (accepted gap: only in a string) Ruby: symbol array %i
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.rb:1
+NONE             Scala: $name in s""
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2)
+NONE             Scala: in a multi-line s-string
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2)
+NONE             Scala: a line after a local import with braces
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Scala 3: name, colon, block
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.scala:2
+NONE             Scala 3: name, colon, x =>
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.scala:2
+NONE             Scala: name with type ascription on its own line
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Kotlin: $name in a string (a property that runs code)
+                 calls of targetProp: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Kotlin: private val init by name(1)
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.kt:1, use.kt:2
+NONE             Kotlin: private val function by name(1)
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.kt:1, use.kt:2
+NONE             JS: ternary, colon and object on the line
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.js:1, use.js:2
+NONE             JS: ternary branch then block
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.js:1, use.js:2
+NONE (accepted gap: only in a string) JS: ['name'](1)
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.js:1
+NONE (accepted gap: only in a string) JS: \u escape in the name
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.js:1
+place not named  PHP: $a->prop in a string
+                 calls of targetProp: no certain call; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             C: static MACRO NAME(x) without ;
+                 calls of TARGET_FN: none found; every indexed code file that holds the name was read (2) // definition of TARGET_FN, not a call: def_.c:1, use.c:1
+120 samples, real calls that are denied or not named: 15

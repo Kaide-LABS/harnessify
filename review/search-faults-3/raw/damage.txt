@@ -1,0 +1,26 @@
+ 0 noticed     Swift: the run of # may start anywhere again  <- runs: blocker 1: runs of one and of two characters, in every language, take time that grows with
+done
+ 1 noticed     C#: the run of $ may start anywhere again  <- runs: blocker 1: runs of one and of two characters, in every language, take time that grows with
+ 2 noticed     no limit on work  <- faults2: blocker 1: every hostile file is scanned in time that grows with its size
+ 3 NOT NOTICED here-document lines are not counted as work
+ 4 NOT NOTICED a string without an end is tried again
+ 5 noticed     loose places only in Ruby, Kotlin, Swift, Scala  <- faults3: blocker 2: 'none found' is not said, and the place is listed: PHP, a property
+ 6 NOT NOTICED any name after val/const counts as defined
+ 7 noticed     Rust pub use is no import  <- faults3: blocker 2: 'none found' is still said where the name is only defined and imported
+ 8 NOT NOTICED a name before ':' after a line that ends in '?' counts as a key
+ 9 NOT NOTICED elements in comments count as doubts
+10 noticed     says that every file was read even if not  <- faults: finding 3: when not everything was searched, the answer says so and does not say 'no call'
+11 noticed     text between a word and the name is ignored  <- faults3: blocker 2: this is a call: Python, in an f-string after {type}
+12 noticed     git's exit code is ignored  <- ranking: callers: the lines around each call and nothing else; not comments, imports, tests or a me
+13 noticed     a list that is cut off is accepted  <- faults3: blocker 3: a list from git that can not be right counts as no answer
+14 noticed     git's warnings are ignored  <- faults3: blocker 3: a list from git that can not be right counts as no answer
+15 noticed     paths outside are accepted  <- faults3: blocker 3: a list from git that can not be right counts as no answer
+16 noticed     fetch prints secrets when git is silent  <- faults3: blocker 3: with a damaged index git knows the repository but lists nothing: secrets are re
+17 NOT NOTICED fetch: git gave no answer, so serve
+18 noticed     fetch serves secrets of a silent repository  <- faults3: blocker 3: with a damaged index git knows the repository but lists nothing: secrets are re
+19 noticed     no warning in packs  <- faults3: blocker 3: with a damaged index git knows the repository but lists nothing: secrets are re
+20 noticed     links may lead outside  <- bugs: finding 3: fetch refuses paths outside the repo, absolute paths, .git and symlinks that le
+21 noticed     types that end in '>' lose the last line  <- faults3: finding 7: a TypeScript type that ends in '>' on a line of its own keeps that line
+22 noticed     C parameters are marked END UNCERTAIN again  <- faults3: finding 5: in C, 'struct item *x' among parameters is not marked END UNCERTAIN; a definiti
+23 NOT NOTICED an index of the version before is not rebuilt
+24 noticed     two updates at once are not noticed  <- bugs: finding 4: two processes updating the same change at once leave one set of rows

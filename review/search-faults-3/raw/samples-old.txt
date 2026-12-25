@@ -1,0 +1,159 @@
+NONE             Ruby: hash short form on a line of its own (Ruby 3.1)
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: bare name on a line
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: safe navigation
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: name on the next line of a chain
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: = method
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Ruby: ||=
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: interpolation without brackets
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: interpolation in a here-document
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: after a here-document holding __END__
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: %W
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: after ?" 
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: after a regex with a quote
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: after a division
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE (accepted gap: only in a string) Ruby: symbol array %i
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: alias
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: end-less def
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: ternary over lines
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: ternary, colon attached
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Ruby: rescue modifier
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.rb:1
+NONE             Scala: $name in s""
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2)
+NONE             Scala: ${name} in s""
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Scala: in a multi-line s-string
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2)
+NONE             Scala: a line after a local import with braces
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Scala: a line after an import with a list, blank between
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Scala: bare name
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Scala 3: name, colon, block
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.scala:2
+NONE             Scala 3: name, colon, x =>
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.scala:2
+NONE             Scala: infix
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Scala: name with type ascription on its own line
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Scala: char quote before
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Scala: single-quote symbol
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Kotlin: $name in a string (a property that runs code)
+                 calls of targetProp: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Kotlin: ${name}
+                 calls of targetProp: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 2 found, all shown
+NONE             Kotlin: use { name }
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.kt:1
+NONE             Kotlin: private val init by name(1)
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.kt:1, use.kt:2
+NONE             Kotlin: private val function by name(1)
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.kt:1, use.kt:2
+NONE             Kotlin: back quotes
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.kt:1
+NONE             Kotlin: infix
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.kt:1
+NONE             Kotlin: context after :: 
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.kt:1
+NONE             Kotlin: after nested comment look-alike
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.kt:1
+NONE             Swift: trailing block after a label
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.swift:1
+NONE             Swift: interpolation of a property
+                 calls of targetProp: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 2 found, all shown
+NONE             Swift: in a regex literal's neighbour
+                 calls of targetProp: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 2 found, all shown
+NONE             Swift: after /* inside a string-like path
+                 calls of targetProp: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 2 found, all shown
+NONE             Swift: .init
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             JS: ternary, colon and object on the line
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.js:1, use.js:2
+NONE             JS: ternary branch then block
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.js:1, use.js:2
+NONE             JS: tagged template
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.js:1
+NONE             JS: optional call over lines
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.js:1
+NONE             JS: bracket on the next line
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.js:1
+NONE             JS: comment between name and bracket
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.js:1
+NONE             JS: getter
+                 calls of targetProp: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of targetProp, not a call: def_.js:2
+NONE (accepted gap: only in a string) JS: ['name'](1)
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.js:1
+NONE (accepted gap: only in a string) JS: \u escape in the name
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: def_.js:1
+NONE             JSX: element Foo.Name
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of TargetBox, not a call: def_.jsx:1
+NONE             JSX: name alone on a line after <
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of TargetBox, not a call: def_.jsx:1
+NONE             JS: object with the name as a short form
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.js:1
+NONE             Python: f-string property
+                 calls of target_prop: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_prop, not a call: def_.py:3
+NONE             Python: backslash line join
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.py:1
+NONE             Python: property on a line of its own, then colon
+                 calls of target_prop: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_prop, not a call: def_.py:3
+NONE             Python: slice
+                 calls of target_prop: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 2 found, all shown
+NONE             PHP: $a->prop in a string
+                 calls of targetProp: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             PHP: attribute without brackets
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             PHP: new X;
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             C#: target-typed new
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             C#: attribute
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             C#: event +=
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.cs:2
+NONE             Java: method reference
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.java:2
+place not named  C: static MACRO NAME(x) without ;
+                 calls of TARGET_FN: 1 found, shown
+NONE             C: function pointer in a table
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.c:1
+NONE             C: table, name alone on a line
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.c:1
+NONE             C: macro without brackets
+                 calls of TARGET_INIT: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 2 found, all shown
+NONE             C++: constructor of a local
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             C++: Type name(args)
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             C++: Type name{args}
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Go: value of a method
+                 calls of target_fn: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_fn, not a call: def_.go:3
+NONE             Rust: macro with []
+                 calls of target_mac: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 2 found, all shown
+NONE             Rust: struct literal
+                 calls of TargetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+NONE             Rust: #[attr]
+                 calls of target_attr: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown // definition of target_attr, not a call: def_.rs:1
+120 samples, real calls that are denied or not named: 76

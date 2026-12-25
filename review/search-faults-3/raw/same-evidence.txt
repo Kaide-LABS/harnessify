@@ -1,0 +1,9 @@
+fluentd callers: 22/26 the same e.g. what calls include()? [] -> [lib/fluent/compat/output.rb:269-286,lib/fluent/compat/parser.rb:191-200] ; what calls formatter()? [lib/fluent/timezone.rb:102-108] -> [] ; what calls file()? [] -> [lib/fluent/config/yaml_parser/loader.rb:69-81,lib/fluent/plugin/buf_file.rb:141-153]
+     behaviour: 215/215 the same
+     name: 9/9 the same
+newtonsoft behaviour: 221/221 the same
+     name: 9/9 the same
+     callers: 18/20 the same e.g. what calls JsonWriter()? [Src/Newtonsoft.Json.Tests/JsonTextReaderTests/MiscAsyncTests.cs:580-621,Src/Newtonsoft.Json.Tests/JsonTextReaderTests/MiscAsyncTests.cs:626-636] -> [Src/Newtonsoft.Json.Tests/JsonTextReaderTests/MiscAsyncTests.cs:576-636,Src/Newtonsoft.Json.Tests/JsonTextReaderTests/MiscTests.cs:610-670] ; what calls _floatFormatHandling()? [Src/Newtonsoft.Json.Tests/Serialization/ModernNumericTests.cs:815-833] -> [Src/Newtonsoft.Json.Tests/Serialization/ModernNumericTests.cs:815-838]
+tokio callers: 38/38 the same
+     behaviour: 197/197 the same
+     name: 15/15 the same

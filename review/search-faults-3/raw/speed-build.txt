@@ -1,0 +1,12 @@
+caddy main: build ms  710 716 737 | peak MB  123 127 127 | index MB 3.4
+caddy new: build ms  1000 953 968 | peak MB  130 131 128 | index MB 3.5
+caddy old: build ms  958 963 987 | peak MB  131 131 131 | index MB 3.5
+django main: build ms  3132 3207 3209 | peak MB  174 175 178 | index MB 18.2
+django new: build ms  4022 4067 4080 | peak MB  182 181 182 | index MB 18.3
+django old: build ms  4009 4016 4073 | peak MB  182 182 181 | index MB 18.3
+express main: build ms  136 137 138 | peak MB  88 86 89 | index MB 0.6
+express new: build ms  179 179 180 | peak MB  89 91 91 | index MB 0.4
+express old: build ms  178 179 180 | peak MB  88 92 89 | index MB 0.4
+lila main: build ms  6461 6485 6732 | peak MB  284 288 287 | index MB 24.6
+lila new: build ms  7075 7159 7177 | peak MB  290 288 292 | index MB 24.7
+lila old: build ms  7090 7101 7114 | peak MB  291 290 291 | index MB 24.7

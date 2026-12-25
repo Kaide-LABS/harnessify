@@ -1,0 +1,36 @@
+77 samples, 88 not reached
+  kt "\n\ntarget_fn": index 31 -> 61, callers 130 -> 555, definition 49 -> 190, fetch after a move 268 -> 1040
+  cpp "target_fn,\n": index 17 -> 55, callers 154 -> 515, definition 49 -> 173, fetch after a move 239 -> 1004
+  kt "target_fn:\n": index 16 -> 49, callers 84 -> 308, definition 46 -> 177, fetch after a move 245 -> 1003
+  kt "target_fn,\n": index 18 -> 57, callers 177 -> 523, definition 51 -> 182, fetch after a move 258 -> 995
+  kt "@target_fn\n": index 42 -> 52, callers 74 -> 248, definition 51 -> 182, fetch after a move 266 -> 988
+  cpp "target_fn(\n": index 18 -> 56, callers 68 -> 264, definition 45 -> 175, fetch after a move 240 -> 988
+  kt "<target_fn\n": index 19 -> 49, callers 76 -> 278, definition 69 -> 174, fetch after a move 241 -> 987
+  cpp "<target_fn\n": index 27 -> 52, callers 76 -> 330, definition 47 -> 173, fetch after a move 237 -> 982
+92 samples, 73 not reached
+  py "\n\ntarget_fn": index 41 -> 77, callers 145 -> 511, definition 51 -> 191, fetch after a move 270 -> 1106
+  py "target_fn[*a,\n": index 17 -> 47, callers 224 -> 1092, definition 179 -> 666, fetch after a move 187 -> 764
+  py "target_fn:\n": index 16 -> 66, callers 147 -> 482, definition 52 -> 175, fetch after a move 260 -> 1029
+  py "target_fn,\n": index 22 -> 83, callers 189 -> 506, definition 50 -> 183, fetch after a move 259 -> 997
+  py "<target_fn\n": index 32 -> 52, callers 111 -> 274, definition 47 -> 178, fetch after a move 246 -> 994
+  py "@target_fn\n": index 28 -> 52, callers 86 -> 273, definition 47 -> 179, fetch after a move 253 -> 990
+  py "target_fn(\n": index 29 -> 74, callers 112 -> 303, definition 47 -> 179, fetch after a move 245 -> 981
+  php "target_fn[*a,\n": index 15 -> 58, callers 189 -> 812, definition 155 -> 641, fetch after a move 11 -> 18
+83 samples, 27 not reached
+  rb "\n\ntarget_fn": index 38 -> 64, callers 126 -> 513, definition 52 -> 187, fetch after a move 251 -> 1093
+  rb "@target_fn\n": index 23 -> 49, callers 78 -> 289, definition 49 -> 192, fetch after a move 244 -> 1056
+  java "target_fn:\n": index 25 -> 70, callers 75 -> 318, definition 49 -> 178, fetch after a move 251 -> 1055
+  java "target_fn(\n": index 33 -> 58, callers 74 -> 288, definition 47 -> 214, fetch after a move 244 -> 1014
+  java "target_fn,\n": index 35 -> 53, callers 162 -> 527, definition 46 -> 181, fetch after a move 238 -> 1004
+  rb "<target_fn\n": index 16 -> 49, callers 73 -> 298, definition 45 -> 178, fetch after a move 237 -> 1000
+  java "<target_fn\n": index 16 -> 51, callers 73 -> 306, definition 44 -> 175, fetch after a move 235 -> 994
+  rb "target_fn:\n": index 15 -> 53, callers 85 -> 258, definition 58 -> 174, fetch after a move 240 -> 992
+75 samples, 90 not reached
+  scala "<target_fn\n": index 20 -> 50, callers 73 -> 292, definition 62 -> 175, fetch after a move 242 -> 1077
+  ts "target_fn,\n": index 41 -> 75, callers 200 -> 535, definition 50 -> 184, fetch after a move 259 -> 1052
+  ts "\n\ntarget_fn": index 28 -> 96, callers 133 -> 546, definition 48 -> 250, fetch after a move 259 -> 1037
+  scala "target_fn(\n": index 20 -> 50, callers 77 -> 306, definition 46 -> 179, fetch after a move 251 -> 1028
+  ts "<target_fn\n": index 21 -> 59, callers 82 -> 324, definition 45 -> 175, fetch after a move 239 -> 1027
+  ts "@target_fn\n": index 36 -> 61, callers 77 -> 271, definition 46 -> 175, fetch after a move 244 -> 1021
+  ts "target_fn:\n": index 23 -> 74, callers 76 -> 339, definition 51 -> 173, fetch after a move 250 -> 1010
+  ts "target_fn(\n": index 21 -> 72, callers 103 -> 322, definition 47 -> 177, fetch after a move 234 -> 1004

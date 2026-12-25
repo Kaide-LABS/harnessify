@@ -1,0 +1,18 @@
+5 | pointer parameters on lines of their own: conn UNCERTAIN, mode UNCERTAIN, opts UNCERTAIN
+5 | K&R parameters: conn, opts
+5 | struct member of struct type: a, b, c UNCERTAIN
+5 | a definition cut off: a UNCERTAIN
+5 | forward declaration: a, b
+6 | misread text, then "const B = () => <TargetBox />;": NONE FOUND
+6 | misread text, then "const B = () => <TargetBox\n  a={1} />;": NONE FOUND
+6 | misread text, then "TargetBox (1);": NONE FOUND
+6 | misread text, then "TargetBox?.(1);": NONE FOUND
+6 | misread text, then "TargetBox<a, b>(1);": NONE FOUND
+6 | misread text, then "TargetBox\n(1);": NONE FOUND
+6 | misread text, then "TargetBox`x`;": NONE FOUND
+6 | misread text, then "new TargetBox;": NONE FOUND
+6 | misread text, then "go(<Foo.TargetBox />);": NONE FOUND
+6 | misread text, then "createElement(TargetBox);": NONE FOUND
+format | index marked "9": rebuilt false
+format | index marked "11": rebuilt true
+format | index marked "x": rebuilt true

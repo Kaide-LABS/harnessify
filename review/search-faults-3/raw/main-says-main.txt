@@ -1,0 +1,47 @@
+== Scala $name in s""
+match: ok
+searched but not found: (none)
+## Ec22be5ca use.scala:2-3 file=41329aa565f0 range=23907ef3965cc969
+2|   def go = s"a $target_fn b"
+3| }
+== Scala 3, name: block
+match: ok
+searched but not found: (none)
+## E85e55da2 use.scala:2-4 file=015c3aac2312 range=6e6ac242cfa42898
+2|   def go =
+3|     target_fn:
+4|       1
+== Scala after import {}
+match: ok
+searched but not found: (none)
+## Ea1f71376 use.scala:2-5 file=5b901c76148d range=f7f2f8f7491545c2
+2|   def go: Int = {
+3|     import A.{other, more}
+4|     target_fn
+5|   }
+== Ruby short hash
+match: ok
+searched but not found: (none)
+## E91e96fcc use.rb:1-6 file=ec9a3cb505dc range=e56dfd9dc785840e
+1| def go
+2|   bar(
+3|     target_fn:,
+4|     other: 1,
+5|   )
+6| end
+== C static macro
+match: ok
+searched but not found: (none)
+## E1fd477aa def_.c:1-1 file=e85454c7a341 range=7baeba86842f2d9b
+1| #define TARGET_FN(x) int x;
+== JS ternary
+match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+searched but not found: (none)
+## E68fcc3f8 def_.js:1-3 file=8399eb4ab345 range=da2c025e1c970090
+1| export function target_fn(x) {
+2|   return x;
+3| }
+## E931f4843 use.js:2-4 file=d204a083b65c range=bb18f7f0f50eee78
+2|   target_fn(1) : {
+3|     b: 1
+4|   };

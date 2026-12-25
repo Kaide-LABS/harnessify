@@ -1,0 +1,68 @@
+_capacitor_ios: 539 called names, 1740 places, 26 files not parsed | calls found 494, "no certain call" 37, "not known" 3, "none found" 5, of these FALSE 0 {} | sentence p50/max 60/786
+activerecord: 3199 called names, 24588 places, 0 files not parsed | calls found 1574, "no certain call" 1610, "not known" 10, "none found" 5, of these FALSE 0 {} | sentence p50/max 217/1457
+expo-modules-core: 2387 called names, 11367 places, 96 files not parsed | calls found 2219, "no certain call" 134, "not known" 6, "none found" 28, of these FALSE 0 {} | sentence p50/max 67/1591
+exposed-core: 633 called names, 3084 places, 19 files not parsed | calls found 596, "no certain call" 35, "not known" 2, "none found" 0, of these FALSE 0 {} | sentence p50/max 62/993
+fluentd: 1681 called names, 15903 places, 0 files not parsed | calls found 889, "no certain call" 785, "not known" 4, "none found" 3, of these FALSE 0 {} | sentence p50/max 212/1058
+gatling: 2567 called names, 11776 places, 0 files not parsed | calls found 2371, "no certain call" 186, "not known" 2, "none found" 8, of these FALSE 7 {"in-string":7} | sentence p50/max 92/2030
+    toFileName gatling-charts/src/main/scala/io/gatling/charts/package.scala:41 in-string (no place named)
+    getFirstDetailPageUrl gatling-charts/src/main/scala/io/gatling/charts/template/DetailsPageTemplate.scala:35 in-string (no place named)
+    onDocumentReady gatling-charts/src/main/scala/io/gatling/charts/template/PageTemplate.scala:145 in-string (no place named)
+    getSubMenu gatling-charts/src/main/scala/io/gatling/charts/template/PageTemplate.scala:127 in-string (no place named)
+    getMenu gatling-charts/src/main/scala/io/gatling/charts/template/PageTemplate.scala:117 in-string (no place named)
+    stateName gatling-http/src/main/scala/io/gatling/http/action/sse/fsm/SseState.scala:72 in-string (no place named)
+    renderCredentials gatling-recorder/src/main/scala/io/gatling/recorder/render/template/ProtocolTemplate.scala:49 in-string (no place named)
+laravel: 7224 called names, 47556 places, 0 files not parsed | calls found 6962, "no certain call" 181, "not known" 7, "none found" 74, of these FALSE 0 {} | sentence p50/max 90/1876
+lila: 10630 called names, 86348 places, 0 files not parsed | calls found 9470, "no certain call" 1116, "not known" 7, "none found" 37, of these FALSE 27 {"call":25,"in-string":2} | sentence p50/max 173/967
+    NotManaged app/controllers/Account.scala:325 call
+    InEmbedContext app/controllers/Analyse.scala:106 call
+    XhrOrRedirectHome app/controllers/Challenge.scala:19 call
+    SafeTeacher app/controllers/Clas.scala:372 call
+    CSRF app/controllers/LilaController.scala:175 call
+    withPrompt app/controllers/OAuth.scala:43 call
+    NoCrawlersRes app/controllers/Opening.scala:48 call
+    AuthOrTrustedIp app/controllers/Racer.scala:63 call
+    NoLameOrBot app/controllers/RelayRound.scala:29 call
+    NoPlaybanOrCurrent app/controllers/Setup.scala:144 call
+    AsStreamer app/controllers/Streamer.scala:101 call
+    LimitPerWeek app/controllers/Team.scala:265 call
+    WithMyPerfs app/controllers/User.scala:628 call
+    displayMessage modules/irc/src/main/IrcApi.scala:285 call
+    sortTournamentsByRelevance modules/mod/src/main/PublicChat.scala:37 call
+    showSpeedsEnglish modules/opening/src/main/OpeningConfig.scala:13 in-string (no place named)
+    updateSession modules/puzzle/src/main/PuzzleSession.scala:59 call
+    rematchQueue modules/racer/src/main/RacerApi.scala:73 call
+    fixDgtKingsInTheCenter modules/relay/src/main/RelayInputSanity.scala:10 call
+    removeTorneloCountries modules/relay/src/main/RelayInputSanity.scala:9 call
+    FishnetError modules/round/src/main/MovePlayer.scala:116 call
+    handleAi modules/round/src/main/RoundAsyncActor.scala:209 call
+    fenGame modules/setup/src/main/AiConfig.scala:30 call
+    catchOverflow modules/tree/src/main/ParseImport.scala:46 call
+    aggregateMine modules/tutor/src/main/TutorCustomInsight.scala:23 call
+    recoverDeleted modules/user/src/main/UserRepo.scala:65 call
+    tutorialLink modules/web/src/main/ui/layout.scala:119 in-string (no place named)
+mastodon: 5372 called names, 54011 places, 0 files not parsed | calls found 1789, "no certain call" 3569, "not known" 9, "none found" 5, of these FALSE 0 {} | sentence p50/max 221/1746
+newtonsoft: 2575 called names, 47858 places, 0 files not parsed | calls found 2346, "no certain call" 203, "not known" 1, "none found" 25, of these FALSE 0 {} | sentence p50/max 70/1117
+pekko-actor_2.13: 1905 called names, 10023 places, 0 files not parsed | calls found 1682, "no certain call" 162, "not known" 3, "none found" 58, of these FALSE 2 {"in-string":2} | sentence p50/max 65/1016
+    fullPathMsg org/apache/pekko/actor/ActorPath.scala:130 in-string (no place named)
+    causedByString org/apache/pekko/io/Tcp.scala:503 in-string (no place named)
+prometheus: 5007 called names, 48094 places, 3 files not parsed | calls found 4973, "no certain call" 23, "not known" 5, "none found" 6, of these FALSE 0 {} | sentence p50/max 89/1535
+puma: 731 called names, 3834 places, 3 files not parsed | calls found 259, "no certain call" 470, "not known" 1, "none found" 1, of these FALSE 0 {} | sentence p50/max 218/771
+react-native: 8040 called names, 55591 places, 719 files not parsed | calls found 7761, "no certain call" 207, "not known" 6, "none found" 66, of these FALSE 0 {} | sentence p50/max 132/1525
+redis: 4409 called names, 23656 places, 408 files not parsed | calls found 4381, "no certain call" 27, "not known" 1, "none found" 0, of these FALSE 0 {} | sentence p50/max 132/1153
+rxjs: 384 called names, 1875 places, 0 files not parsed | calls found 367, "no certain call" 12, "not known" 5, "none found" 0, of these FALSE 0 {} | sentence p50/max 132/933
+sidekiq: 858 called names, 4637 places, 0 files not parsed | calls found 455, "no certain call" 398, "not known" 4, "none found" 1, of these FALSE 0 {} | sentence p50/max 213/954
+sqlalchemy: 4416 called names, 33865 places, 2 files not parsed | calls found 4310, "no certain call" 64, "not known" 4, "none found" 38, of these FALSE 0 {} | sentence p50/max 97/1678
+thor: 453 called names, 2499 places, 0 files not parsed | calls found 196, "no certain call" 253, "not known" 3, "none found" 1, of these FALSE 0 {} | sentence p50/max 217/705
+tokio: 1873 called names, 20102 places, 0 files not parsed | calls found 1599, "no certain call" 221, "not known" 4, "none found" 49, of these FALSE 17 {"call":17} | sentence p50/max 125/1499
+    as_handle src/fs/file.rs:1047 call
+    kernel_capped_io_does_not_clear_readiness src/io/poll_evented.rs:333 call
+    rewind src/io/util/async_seek_ext.rs:75 call
+    stream_position src/io/util/async_seek_ext.rs:86 call
+    into_owned_handle src/process/mod.rs:1731 call
+    creation_flags src/process/mod.rs:675 call
+    enable_metrics_poll_count_histogram src/runtime/builder.rs:1681 call
+    is_enabled src/runtime/driver.rs:266 call
+    is_tracing src/runtime/handle.rs:669 call
+    log_histogram_settings_maintain_invariants src/runtime/metrics/histogram/h2_histogram.rs:332 call
+    proptest_log_histogram_invariants src/runtime/metrics/histogram/h2_histogram.rs:358 call
+    poll_count_histogram_bucket_count src/runtime/metrics/runtime.rs:986 call

@@ -1,0 +1,2 @@
+sidekiq: rounds 8, index differs from a clean rebuild 0; packs 72, different 0; pointers 443, wrong text served 0, stale 44, stale though its file was not touched 0
+thor: rounds 8, index differs from a clean rebuild 0; packs 72, different 0; pointers 264, wrong text served 0, stale 51, stale though its file was not touched 0

@@ -1,0 +1,5 @@
+clean build ok 1 8f32877646, 2693 ms
+first build killed 6 of 10 times; right afterwards 10 of 10
+update of 439 files killed 6 of 10 times; right afterwards 10 of 10
+four packs at once on an index of a3510d6: the same answer true, index as clean true
+four packs at once on an index of main: the same answer true, index as clean true

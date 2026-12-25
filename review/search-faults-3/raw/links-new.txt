@@ -1,0 +1,4 @@
+pack holds outside text: 0; 21 paths fetched, printed from outside: none
+a cited file replaced by a link outside: STALE
+a folder replaced by a link outside: 0 lines, STALE
+index path through a link, written outside: none; the outside folder is unchanged: yes

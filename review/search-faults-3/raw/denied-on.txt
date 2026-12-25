@@ -1,0 +1,9 @@
+main gatling: 7 names; answer denies the call 0; the line is shown 5; denied AND not shown 0
+old gatling: 7 names; answer denies the call 7; the line is shown 6; denied AND not shown 1
+new gatling: 7 names; answer denies the call 7; the line is shown 6; denied AND not shown 1
+main lila: 27 names; answer denies the call 1; the line is shown 24; denied AND not shown 0
+old lila: 27 names; answer denies the call 27; the line is shown 26; denied AND not shown 1
+new lila: 27 names; answer denies the call 27; the line is shown 26; denied AND not shown 1
+main pekko-actor_2.13: 2 names; answer denies the call 0; the line is shown 2; denied AND not shown 0
+old pekko-actor_2.13: 2 names; answer denies the call 2; the line is shown 2; denied AND not shown 0
+new pekko-actor_2.13: 2 names; answer denies the call 2; the line is shown 2; denied AND not shown 0
