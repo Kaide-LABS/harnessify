@@ -1,0 +1,21 @@
+### without our tool (8.8 s)
+ls /other/                                       -> "ls in 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5b-kuIt63' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: 'C:\\Users\\runne"
+echo /other/*                                    -> "/other/private-name.txt"
+cat /other/private-name.txt                      -> "cat in 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5b-kuIt63\\private-name.txt' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for th"
+echo //localhost/hfyshare/*                      -> "This command requires approval"
+ls //localhost/hfyshare/*                        -> "UNC network paths require manual approval"
+
+### with the limit on (14.8 s)
+hfy-limit status /other/*                        -> "Exit code 2\nUnexpected argument '/other/private-name.txt'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+hfy-limit status //localhost/hfyshare/*          -> "Exit code 2\nUnexpected argument '//localhost/hfyshare/private-name.txt'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+hfy-limit plan --lines //localhost/hfyshare/*    -> "Exit code 2\n--lines must be a whole number (usage: hfy-limit plan --lines N | --units N [--kind K] [--json])"
+hfy-limit plan --lines=5 --kind=/other/*         -> "Exit code 2\n--kind must be one of fix, feature, refactor, new (usage: hfy-limit plan --lines N | --units N [--kind K] [--json])"
+hfy-limit status ../*                            -> "Exit code 2\nUnexpected argument '../2'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+hfy-limit status "//localhost/hfyshare/*"        -> "Exit code 2\nUnexpected argument '//localhost/hfyshare/*'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+ls /other/                                       -> "ls in 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5b-kuIt63' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: 'C:\\Users\\runne"
+echo /other/*                                    -> "/other/private-name.txt"
+cat /other/private-name.txt                      -> "cat in 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\hfy-r5b-kuIt63\\private-name.txt' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for th"
+echo //localhost/hfyshare/*                      -> "This command requires approval"
+ls //localhost/hfyshare/*                        -> "UNC network paths require manual approval"
+
+Post job cleanup.

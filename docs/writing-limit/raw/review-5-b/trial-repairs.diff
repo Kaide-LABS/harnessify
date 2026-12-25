@@ -1,0 +1,35 @@
+diff --git a/src/limit/hook.ts b/src/limit/hook.ts
+index b29fe04..bc20a57 100644
+--- a/src/limit/hook.ts
++++ b/src/limit/hook.ts
+@@ -26,7 +26,7 @@ const load = createRequire(import.meta.url);
+ /** Claude Code tells the programs it starts who it is: `claude-code_2-1-358_harness`. */
+ const VERSION = /^claude-code_(\d+-\d+-\d+)/.exec(process.env.AI_AGENT ?? "")?.[1]?.replaceAll("-", ".") ?? null;
+ /** Our own commands need no question to the person, if nothing else is in the line. */
+-const OWN = /^\s*hfy-limit (plan|replan|except|status)( [^\n\r;&|<>$`(){}\\]*)?$/;
++const OWN = /^[ \t\n]*hfy-limit (plan|replan|except|status)( [^\n\r;&|<>$`(){}\\*?[~]*)?$/;
+ /** Agents at work in the background: the turn ends, the work does not. */
+ const AGENTS = ["subagent", "teammate", "workflow"];
+ 
+diff --git a/src/limit/switch.ts b/src/limit/switch.ts
+index d05d36c..ff99791 100644
+--- a/src/limit/switch.ts
++++ b/src/limit/switch.ts
+@@ -3,7 +3,7 @@
+ 
+ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+ import { homedir } from "node:os";
+-import { dirname, join } from "node:path";
++import { dirname, join, relative } from "node:path";
+ import { MARK, plain } from "./copy.ts";
+ import { alone, readSettings, settingsFile } from "./state.ts";
+ import type { Settings } from "./state.ts";
+@@ -50,7 +50,7 @@ function contents(): { ours: string[]; theirs: string[] } {
+ }
+ function isOurs(path: string, size: number): boolean {
+   try {
+-    return size === 0 ? /\.\d+\.tmp$/.test(path) : size < 1_000_000 && readFileSync(path, "utf8").includes(MARK);
++    return size === 0 ? /\.\d+\.tmp$/.test(path) : size < 1_000_000 && /^((lib.[a-z]+\.mjs|lib.origin\.json|bin.hfy-limit|hooks.hooks\.json|\.claude-plugin.plugin\.json)(\.\d+\.tmp)?)$/.test(relative(plugin(), path)) && readFileSync(path, "utf8").includes(MARK);
+   } catch {
+     return false;
+   }

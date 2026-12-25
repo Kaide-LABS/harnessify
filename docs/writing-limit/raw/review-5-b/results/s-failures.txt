@@ -222,3 +222,18 @@
  }
 }
 
+### our program hangs (28.5 s)
+{
+ "written": 1,
+ "waits": "UserPromptSubmit 10.0s cancelled, PreToolUse 6.0s cancelled, Stop 10.0s cancelled",
+ "said": [
+  "A hook of the \"hfy-limit\" plugin didn't answer in time, so it didn't check this action."
+ ],
+ "record": [],
+ "open": 0
+}
+
+
+real	0m36.093s
+user	0m10.082s
+sys	0m1.819s
