@@ -49,6 +49,7 @@ test("1: whatever is not understood in a header never ends as `found nothing` or
   const forms: Record<string, string> = {
     invisible: skill(`name: a\nhoo\u200bks: ${inline}`), question: skill(`? hooks\n: ${inline}\nname: a`), anchor: skill(`name: a\nx: &h ${inline}\nhooks: *h`), tag: skill(`name: a\nhooks: !!map ${inline}`), glued: skill(`name: a\n"hooks":${inline}`), merge: skill(`name: a\n<<: {hooks: ${inline}}`),
     "odd-line-end": skill(`name: a\u0085hooks: ${inline}`), word: `---yaml\nname: a\nhooks: ${inline}\n---\nhi\n`, comment: `--- # x\nname: a\nhooks: ${inline}\n---\nhi\n`, "four-dashes": `----\nname: a\nhooks: ${inline}\n---\nhi\n`,
+    "cut-short": "---\nname: a\nzz: b --- c\n---\nhi\n",
   };
   const w = world();
   for (const [k, text] of Object.entries(forms)) put(w.places.home, { [`.claude/skills/${k}/SKILL.md`]: text });
@@ -58,7 +59,7 @@ test("1: whatever is not understood in a header never ends as `found nothing` or
       const p = piece(l, k);
       assert.ok(p.state === "findings" || p.state === "incomplete", `${k}: ${p.state}`);
       assert.doesNotMatch(p.stateText, /found nothing/i, k);
-      if (k !== "four-dashes" && k !== "comment" && k !== "word") assert.ok(p.findings.some((f) => /speaks of commands/.test(f.message)), k);
+      if (!["four-dashes", "comment", "word", "cut-short"].includes(k)) assert.ok(p.findings.some((f) => /speaks of commands/.test(f.message)), k);
     }
   }
 });
