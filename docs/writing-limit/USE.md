@@ -25,7 +25,7 @@ It works in every Claude Code session you start there **from then on**. Sessions
 ## What you will see
 
 - **Only the line at the end, most of the time.** Small jobs, up to about 150 lines of code, are never refused, whatever Claude estimated. Reading, questions and tests are never limited.
-- **For a larger job,** Claude first runs `hfy-limit plan` with its own estimate and is told a budget. This needs no question to you. If you have a rule of your own that denies `hfy-limit` or asks about it, your rule counts.
+- **For a larger job,** Claude first runs `hfy-limit plan` with its own estimate and is told a budget. This needs no question to you, unless there is something unusual in the line, such as a `?` or `*` in a reason. If you have a rule of your own that denies `hfy-limit` or asks about it, your rule counts.
 - **Now and then "Write refused".** Claude wanted to write more than its own estimate; no other limit refuses. (A large estimate gets a smaller budget by the kind of job, but the budget refuses nothing.) It is asked to write less. This happens at most three times for one job (and once more if it gave no estimate); then Claude may go on and you are told.
 - **Now and then Claude goes on when it seemed done.** Its work was too large, or it left something unfinished. It is asked once to look again.
 - **One line at the end:**
@@ -44,7 +44,9 @@ Your work goes on in every case, without a limit. What you see depends on what f
 |---|---|
 | The count: git fails or takes longer than 3 to 5 seconds in all, or a record is damaged | "the size count did not run", once. The limit then rests for the whole session. |
 | The tool itself cannot start, for example after Node was removed | In a terminal, "hook failed" each time. In `-p` runs nothing, or once "gave no usable answer". |
-| The tool hangs | Claude waits up to 10 seconds at a prompt and at the end, and 6 at a write, **each time**. In `-p` runs you see "didn't answer in time". Switch it off. |
+| The tool hangs | Claude waits up to 10 seconds at the start, at a prompt and at the end, and 6 at a write, **each time**. In `-p` runs you see "didn't answer in time". Switch it off. |
+
+**If git is slow but works,** nothing rests, and you wait each time. Measured with 0.4 seconds for each call of git: 2.5 seconds at a prompt, **2.7 seconds at each larger write** (one that comes near the line or above it), 3.8 seconds at the end. Other writes took half a second. With 1 second a call or more, you wait once, for 5 seconds at a prompt or 3 at a write; then the limit rests.
 
 ## If a job really needs more
 
@@ -62,7 +64,7 @@ It is raised by units: 1,000 are about 100 lines.
 node /path/to/harnessify/src/limit/cli.ts off
 ```
 
-Type it yourself, in a terminal; Claude cannot do it for you. After the last folder is switched off, nothing of the tool is left in Claude Code. If you keep something of your own in its folder, `skills/hfy-limit`, that stays, and `off` names it. Sessions that are still open are no longer limited, but may report a failed hook until you start them anew. Your settings of Claude Code are never opened or changed, neither by `on` nor by `off`.
+Type it yourself, in a terminal; Claude cannot do it for you. After the last folder is switched off, nothing of the tool is left in Claude Code. If you keep something of your own in its folder, `skills/hfy-limit`, that stays, and `off` names it; but `on` refuses while it is there. Do not change the tool's own files there: under their own names they are replaced and removed. Sessions that are still open are no longer limited, but may report a failed hook until you start them anew. Your settings of Claude Code are never opened or changed, neither by `on` nor by `off`.
 
 ## Compare two ways of refusing
 

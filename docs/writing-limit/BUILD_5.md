@@ -20,10 +20,11 @@ A small plugin folder in the person's own Claude Code folder, `skills/hfy-limit`
 
 | When | What happens |
 |---|---|
+| The start of a session | The folder with our command is put first on the path of the session's shell, so that a longer line with `hfy-limit` in it starts ours too. |
 | A prompt | A task starts. In the first one of a session, Claude gets one text. |
 | After the conversation is compacted | The text, and the budget if there is one, are given again. |
 | Before `Write` and `Edit` | Refuse or let through. After the last line, open a new task first. |
-| Before our own command `hfy-limit plan`, `status`, `replan`, `except` | It runs without a question to the person, if nothing else is in the line, and by the full path of our own program. A rule of the person against it wins. |
+| Before our own command `hfy-limit plan`, `status`, `replan`, `except` | It runs without a question to the person, if nothing else is in the line and nothing makes the shell look into a folder (`*`, `?`, `[`, `~`, braces, a backslash), and by the full path of our own program. A rule of the person against it wins. |
 | End of a turn | Count; send back once, or close the task and show the person one line. |
 | End of the session | Close what is open. |
 
