@@ -204,72 +204,91 @@ export interface Scope { readonly files: number; readonly git: boolean; readonly
 const named = (paths: readonly string[]): string => paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "");
 const several = (n: number, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
-/**
- * The files that are not indexed. `places`: where they hold the name. `unseen`: what was not looked at, and why, so that it may hold the name. Asked only when the name stands
- * nowhere in the index but at its definition. What the files hold is kept, so each is read once; the reasons that end the search at once are tried first.
- * Packed files and what git ignores do not end it: they are told in `scope`, which is set if there is neither a place nor anything unseen.
- */
-export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { places: { path: string; line: number }[]; unseen: string[]; scope: Scope | null } {
-  const places: { path: string; line: number }[] = [];
+/** The files that are not indexed, as the last update found them: those that can hold a name, what was not looked at, and, once it is asked for, the scope. */
+interface Rest { readonly texts: readonly Known[]; readonly unseen: readonly string[]; readonly scope: () => Scope | null }
+/** By the list of the update, so that many questions in one process look at the files once. */
+const rests = new WeakMap<readonly string[], Rest>();
+
+/** What the files hold is kept in the index, so each is read once. The reasons that end the search at once are tried first; then the other files are not read. */
+function restOf(ix: HfyIndex, all: readonly string[]): Rest {
   const unseen: string[] = [];
-  const done = (scope: Scope | null = null) => ({ places, unseen, scope });
-  if (ix.listed === null) unseen.push("what changed since the last update");
-  else if (ix.warning !== "") unseen.push("files left out because their names look like secrets, or that git does not list");
-  if (ix.listed === null || unseen.length > 0) return done();
-  const listed = new Set(ix.listed);
+  const texts: Known[] = [];
+  const listed = new Set(all);
   const db = relative(realpathSync(ix.repoDir), ix.dbPath).replaceAll("\\", "/");
   const ofIndex = (path: string): boolean => path.startsWith(db) || /(?:^|\/)\.hfy\/(?:$|\.gitignore$|index\.db)/.test(path);
   const indexed = new Set((ix.db.prepare("SELECT path FROM files").all() as { path: string }[]).map((r) => r.path));
-  let others = new Map<string, Known>();
-  const load = (more: string) => void (others = new Map((ix.db.prepare("SELECT path, size, mtime, ctime, words, why FROM words" + more).all() as unknown as Known[]).map((r) => [r.path, r])));
-  load(" WHERE why IS NOT NULL");
+  const load = (where: string) => new Map((ix.db.prepare(`SELECT path, size, mtime, ctime, words, why FROM words WHERE ${where}`).all() as unknown as Known[]).map((r) => [r.path, r]));
   const read: Known[] = [];
-  const packed = new Set<string>();
-  const missing = new Set<string>();
-  const media = new Set<string>();
-  const look = (path: string): void => {
+  const packed: string[] = [];
+  const media: string[] = [];
+  const missing: string[] = [];
+  const look = (path: string, known: Known | undefined): void => {
     let st: Stats;
     try {
       st = lstatSync(`${ix.repoDir}/${path}`);
-      if (st.isDirectory()) return void (readdirSync(`${ix.repoDir}/${path}`).length > 0 ? unseen.push(`${path} (a folder that is not searched)`) : path.endsWith("/") || missing.add(path));
+      if (st.isDirectory()) return void (readdirSync(`${ix.repoDir}/${path}`).length > 0 ? unseen.push(`${path} (a folder that is not searched)`) : path.endsWith("/") || missing.push(path));
     } catch {
       return void unseen.push(`${path} (missing or not readable)`);
     }
     if (st.isSymbolicLink()) {
       const to = ix.reader.realPath(path)?.replaceAll("\\", "/");
-      if (to === undefined || (!listed.has(to) && !ix.listed?.some((p) => p.startsWith(`${to}/`)))) unseen.push(`${path} (a link to something that is not searched)`);
+      if (to === undefined || (!listed.has(to) && !all.some((p) => p.startsWith(`${to}/`)))) unseen.push(`${path} (a link to something that is not searched)`);
       return;
     }
-    let o = others.get(path);
+    let o = known;
     if (o === undefined || o.size !== st.size || o.mtime !== st.mtimeMs || o.ctime !== st.ctimeMs) read.push((o = { path, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, ...examine(ix, path, st.size) }));
-    if (o.why === PACKED_AWAY) return void packed.add(path);
-    if (o.why === NO_CODE) return void media.add(path);
-    if (o.why !== null) return void unseen.push(`${path} (${o.why})`);
-    if (o.words === null || !holds(asWords(o.words), spellings)) return;
+    if (o.why === PACKED_AWAY) packed.push(path);
+    else if (o.why === NO_CODE) media.push(path);
+    else if (o.why !== null) unseen.push(`${path} (${o.why})`);
+    else if (o.words !== null) texts.push(o);
+  };
+  const rest = all.filter((p) => !indexed.has(p) && !ofIndex(p));
+  const bad = load("why IS NOT NULL");
+  const [first, then] = [rest.filter((p) => p.endsWith("/") || bad.has(p)), rest.filter((p) => !p.endsWith("/") && !bad.has(p))];
+  for (const p of first) look(p, bad.get(p));
+  if (unseen.length === 0) {
+    const others = load("path NOT IN (SELECT path FROM files)");
+    for (const p of then) look(p, others.get(p));
+  }
+  keep(ix, read);
+  let scope: Scope | null = null;
+  return { texts, unseen, scope: () => (scope ??= scopeOf()) };
+
+  /** Null if git does not say what it ignores. */
+  function scopeOf(): Scope | null {
+    const git = inRepository(ix.repoDir);
+    const ignored = git ? gitIgnores(ix.repoDir)?.filter((p) => !ofIndex(p)) : [];
+    if (ignored === undefined) return null;
+    const not: string[] = [];
+    if (packed.length > 0) not.push(`${several(packed.length, "packed file was", "packed files were")} not opened: ${named([...new Set(packed.map((p) => p.slice(p.lastIndexOf("/") + 1)))])}`);
+    if (media.length > 0) not.push(`${several(media.length, "picture, sound or font was", "pictures, sounds or fonts were")} not searched`);
+    if (missing.length > 0) not.push(`submodules that are not checked out: ${named(missing)}`);
+    if (rest.length + indexed.size < all.length) not.push("the index of hfy itself was not searched");
+    if (ignored.length > 0) not.push(`git ignores, so not looked at: ${named([...ignored.filter((p) => p.endsWith("/")), ...ignored.filter((p) => !p.endsWith("/"))])}`);
+    return { files: all.length, git, not };
+  }
+}
+
+/**
+ * The files that are not indexed. `places`: where they hold the name. `unseen`: what was not looked at, and why, so that it may hold the name. Asked only when the name stands
+ * nowhere in the index but at its definition. Packed files and what git ignores are told in `scope`, which is set if there is neither a place nor anything unseen.
+ */
+export function elsewhere(ix: HfyIndex, spellings: readonly Spelling[]): { places: { path: string; line: number }[]; unseen: string[]; scope: Scope | null } {
+  const places: { path: string; line: number }[] = [];
+  if (ix.listed === null) return { places, unseen: ["what changed since the last update"], scope: null };
+  if (ix.warning !== "") return { places, unseen: ["files left out because their names look like secrets, or that git does not list"], scope: null };
+  let rest = rests.get(ix.listed);
+  if (rest === undefined) rests.set(ix.listed, (rest = restOf(ix, ix.listed)));
+  const unseen = [...rest.unseen];
+  for (const { path, words } of rest.texts) {
+    if (!holds(asWords(words as Uint8Array), spellings)) continue;
     const buf = ix.reader.read(path);
     const text = buf === null ? "" : decode(buf);
     const line = [text, text.replaceAll("\0", "")].flatMap((t) => [...linesWith(t, spellings).keys()])[0];
     if (line !== undefined) places.push({ path, line });
-    else if (holds(asWords(o.words), spellings.filter((s) => s.sure))) unseen.push(`${path} (${UNCLEAR})`);
-  };
-  const rest = ix.listed.filter((p) => !indexed.has(p) && !ofIndex(p));
-  for (const p of rest) if (p.endsWith("/") || others.has(p)) look(p);
-  if (unseen.length > 0) return done();
-  load(" WHERE path NOT IN (SELECT path FROM files)");
-  for (const p of rest) look(p);
-  keep(ix, read);
-  if (places.length + unseen.length > 0) return done();
-  const git = inRepository(ix.repoDir);
-  const ignored = git ? gitIgnores(ix.repoDir)?.filter((p) => !ofIndex(p)) : [];
-  if (ignored === undefined) {
-    unseen.push("files that git ignores (it did not list them)");
-    return done();
+    else if (holds(asWords(words as Uint8Array), spellings.filter((s) => s.sure))) unseen.push(`${path} (${UNCLEAR})`);
   }
-  const not: string[] = [];
-  if (packed.size > 0) not.push(`${several(packed.size, "packed file was", "packed files were")} not opened: ${named([...new Set([...packed].map((p) => p.slice(p.lastIndexOf("/") + 1)))])}`);
-  if (media.size > 0) not.push(`${several(media.size, "picture, sound or font was", "pictures, sounds or fonts were")} not searched`);
-  if (missing.size > 0) not.push(`submodules that are not checked out: ${named([...missing])}`);
-  if (rest.length + indexed.size < ix.listed.length) not.push("the index of hfy itself was not searched");
-  if (ignored.length > 0) not.push(`git ignores, so not looked at: ${named([...ignored.filter((p) => p.endsWith("/")), ...ignored.filter((p) => !p.endsWith("/"))])}`);
-  return done({ files: ix.listed.length, git, not });
+  if (places.length + unseen.length > 0) return { places, unseen, scope: null };
+  const scope = rest.scope();
+  return { places, unseen: scope === null ? ["files that git ignores (it did not list them)"] : [], scope };
 }
