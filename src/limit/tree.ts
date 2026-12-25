@@ -459,7 +459,7 @@ function fetched(root: string, heads: readonly string[], known: string): string[
   const servers = one(git(root, ["for-each-ref", "--format=%(objectname)", "refs/remotes"])) + "\n" + one(git(root, ["rev-parse", "--revs-only", "FETCH_HEAD"]));
   if (servers === "\n") return [];
   const held = new Set(fresh(servers.trim()));
-  const mine = new Set(one(git(root, ["log", "--walk-reflogs", "--no-show-signature", "--no-patch", "--format=%H %gs", "HEAD"])).split(/\r?\n/).filter((l) => MADE.test(l)).map((l) => l.split(" ")[0]));
+  const mine = new Set(one(git(root, ["log", "--walk-reflogs", "--no-show-signature", "--no-patch", "--encoding=UTF-8", "--format=%H %gs", "HEAD"])).split(/\r?\n/).filter((l) => MADE.test(l)).map((l) => l.split(" ")[0]));
   return fresh(heads.join("\n")).filter((id) => id !== "" && held.has(id) && !mine.has(id));
 }
 
@@ -468,7 +468,7 @@ function credited(root: string, old: Side | null, was: Side | null, theirs: Side
   if (theirs !== null && theirs.text === now?.text) return theirs;
   if ([old, was, theirs, now].some((s) => s?.text === null)) return old;
   const lines = (s: Side | null): string[] => s?.text?.split("\n") ?? [];
-  const key = (l: string): string => l.replace(/\s+/g, "");
+  const key = (l: string): string => l.replace(/[\s\0]+/g, "");
   const tally = (more: Side | null, less: Side | null): Map<string, number> => {
     const n = new Map<string, number>();
     for (const [s, by] of [[more, 1], [less, -1]] as const) for (const l of lines(s)) n.set(key(l), (n.get(key(l)) ?? 0) + by);
@@ -502,7 +502,7 @@ function united(root: string, versions: readonly (readonly string[])[]): Side {
   try {
     const files = versions.map((_, i) => join(dir, String(i)));
     versions.forEach((v, i) => writeFileSync(files[i] as string, `${v.join("\n")}\n`));
-    const text = git(root, ["merge-file", "--union", "-p", ...files], "", [], MAX_TOTAL).toString("utf8");
+    const text = git(root, ["merge-file", "--union", "-p", ...files], "", [["merge.conflictStyle", "merge"]], MAX_TOTAL).toString("utf8");
     return { text, bytes: text.length };
   } finally {
     rmSync(dir, { recursive: true, force: true });
