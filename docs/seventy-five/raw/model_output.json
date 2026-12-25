@@ -1,0 +1,552 @@
+{
+ "plain_agent_shares_percent": {
+  "fixed_start": 11.5,
+  "new_stored": 20.8,
+  "stored_again_switch": 12.7,
+  "stored_again_long": 6.9,
+  "stored_again_mid": 2.5,
+  "read_0_50k": 5.0,
+  "read_50_100k": 8.8,
+  "read_100k_up": 15.0,
+  "thinking": 5.9,
+  "code_written": 4.1,
+  "other_writing": 6.9,
+  "cheap_model": 0.0
+ },
+ "plain_agent_reading_and_search_percent": 21.2,
+ "plain_agent_dollars": 983.1,
+ "largest_session_share_percent": 35.5,
+ "requests": 14441,
+ "cases": {
+  "bad": [
+   {
+    "step": "1 no change of model inside a conversation",
+    "saving_all": 6.2,
+    "saving_without_largest": 6.6,
+    "cheap_model_share_of_new_bill": 0.0,
+    "strong_requests": 14441,
+    "strong_tokens_saved": 0.0,
+    "cheap_tokens_millions": 2.7
+   },
+   {
+    "step": "2 restart from a note (and after a long pause)",
+    "saving_all": 12.8,
+    "saving_without_largest": 5.5,
+    "cheap_model_share_of_new_bill": 0.0,
+    "strong_requests": 17789,
+    "strong_tokens_saved": 36.1,
+    "cheap_tokens_millions": 3.0
+   },
+   {
+    "step": "3 test and command output cut by code",
+    "saving_all": 17.0,
+    "saving_without_largest": 10.4,
+    "cheap_model_share_of_new_bill": 0.0,
+    "strong_requests": 17453,
+    "strong_tokens_saved": 37.8,
+    "cheap_tokens_millions": 3.0
+   },
+   {
+    "step": "4 cheap model reads, short report plus exact lines",
+    "saving_all": 12.0,
+    "saving_without_largest": 4.9,
+    "cheap_model_share_of_new_bill": 1.1,
+    "strong_requests": 18206,
+    "strong_tokens_saved": 34.2,
+    "cheap_tokens_millions": 373.3
+   },
+   {
+    "step": "5 cheap model runs the checks, reports only failures",
+    "saving_all": 13.9,
+    "saving_without_largest": 7.1,
+    "cheap_model_share_of_new_bill": 1.6,
+    "strong_requests": 18093,
+    "strong_tokens_saved": 34.8,
+    "cheap_tokens_millions": 466.0
+   },
+   {
+    "step": "6 edits by evidence id, no old text repeated",
+    "saving_all": 14.5,
+    "saving_without_largest": 7.8,
+    "cheap_model_share_of_new_bill": 1.6,
+    "strong_requests": 18086,
+    "strong_tokens_saved": 34.9,
+    "cheap_tokens_millions": 466.0
+   },
+   {
+    "step": "7 cheap model types large blocks from short decisions",
+    "saving_all": 14.1,
+    "saving_without_largest": 7.2,
+    "cheap_model_share_of_new_bill": 1.6,
+    "strong_requests": 18130,
+    "strong_tokens_saved": 34.7,
+    "cheap_tokens_millions": 473.3
+   },
+   {
+    "step": "8 several steps in one turn",
+    "saving_all": 14.8,
+    "saving_without_largest": 8.0,
+    "cheap_model_share_of_new_bill": 1.6,
+    "strong_requests": 17637,
+    "strong_tokens_saved": 36.4,
+    "cheap_tokens_millions": 473.3
+   },
+   {
+    "step": "9 smaller fixed start for the strong model",
+    "saving_all": 20.2,
+    "saving_without_largest": 13.9,
+    "cheap_model_share_of_new_bill": 1.7,
+    "strong_requests": 17239,
+    "strong_tokens_saved": 41.7,
+    "cheap_tokens_millions": 473.3
+   },
+   {
+    "step": "10 five minute store price where there are no pauses",
+    "saving_all": 20.2,
+    "saving_without_largest": 13.9,
+    "cheap_model_share_of_new_bill": 1.7,
+    "strong_requests": 17239,
+    "strong_tokens_saved": 41.7,
+    "cheap_tokens_millions": 473.3
+   }
+  ],
+  "likely": [
+   {
+    "step": "1 no change of model inside a conversation",
+    "saving_all": 10.5,
+    "saving_without_largest": 10.4,
+    "cheap_model_share_of_new_bill": 0.0,
+    "strong_requests": 14441,
+    "strong_tokens_saved": 0.0,
+    "cheap_tokens_millions": 4.5
+   },
+   {
+    "step": "2 restart from a note (and after a long pause)",
+    "saving_all": 34.7,
+    "saving_without_largest": 25.8,
+    "cheap_model_share_of_new_bill": 1.1,
+    "strong_requests": 16148,
+    "strong_tokens_saved": 52.9,
+    "cheap_tokens_millions": 70.6
+   },
+   {
+    "step": "3 test and command output cut by code",
+    "saving_all": 40.0,
+    "saving_without_largest": 32.3,
+    "cheap_model_share_of_new_bill": 1.0,
+    "strong_requests": 15797,
+    "strong_tokens_saved": 54.3,
+    "cheap_tokens_millions": 56.6
+   },
+   {
+    "step": "4 cheap model reads, short report plus exact lines",
+    "saving_all": 44.0,
+    "saving_without_largest": 36.8,
+    "cheap_model_share_of_new_bill": 2.6,
+    "strong_requests": 14677,
+    "strong_tokens_saved": 57.8,
+    "cheap_tokens_millions": 383.9
+   },
+   {
+    "step": "5 cheap model runs the checks, reports only failures",
+    "saving_all": 46.3,
+    "saving_without_largest": 39.7,
+    "cheap_model_share_of_new_bill": 3.8,
+    "strong_requests": 14255,
+    "strong_tokens_saved": 59.2,
+    "cheap_tokens_millions": 535.4
+   },
+   {
+    "step": "6 edits by evidence id, no old text repeated",
+    "saving_all": 47.7,
+    "saving_without_largest": 41.2,
+    "cheap_model_share_of_new_bill": 3.8,
+    "strong_requests": 14216,
+    "strong_tokens_saved": 59.3,
+    "cheap_tokens_millions": 533.9
+   },
+   {
+    "step": "7 cheap model types large blocks from short decisions",
+    "saving_all": 47.5,
+    "saving_without_largest": 41.0,
+    "cheap_model_share_of_new_bill": 4.0,
+    "strong_requests": 14263,
+    "strong_tokens_saved": 59.2,
+    "cheap_tokens_millions": 549.3
+   },
+   {
+    "step": "8 several steps in one turn",
+    "saving_all": 48.2,
+    "saving_without_largest": 41.7,
+    "cheap_model_share_of_new_bill": 4.0,
+    "strong_requests": 13692,
+    "strong_tokens_saved": 60.8,
+    "cheap_tokens_millions": 549.3
+   },
+   {
+    "step": "9 smaller fixed start for the strong model",
+    "saving_all": 53.7,
+    "saving_without_largest": 48.5,
+    "cheap_model_share_of_new_bill": 4.3,
+    "strong_requests": 13437,
+    "strong_tokens_saved": 68.5,
+    "cheap_tokens_millions": 538.6
+   },
+   {
+    "step": "10 five minute store price where there are no pauses",
+    "saving_all": 53.7,
+    "saving_without_largest": 48.5,
+    "cheap_model_share_of_new_bill": 4.3,
+    "strong_requests": 13437,
+    "strong_tokens_saved": 68.5,
+    "cheap_tokens_millions": 538.6
+   }
+  ],
+  "good": [
+   {
+    "step": "1 no change of model inside a conversation",
+    "saving_all": 12.0,
+    "saving_without_largest": 11.4,
+    "cheap_model_share_of_new_bill": 0.0,
+    "strong_requests": 14441,
+    "strong_tokens_saved": 0.0,
+    "cheap_tokens_millions": 5.0
+   },
+   {
+    "step": "2 restart from a note (and after a long pause)",
+    "saving_all": 40.5,
+    "saving_without_largest": 31.3,
+    "cheap_model_share_of_new_bill": 1.6,
+    "strong_requests": 15365,
+    "strong_tokens_saved": 62.3,
+    "cheap_tokens_millions": 95.7
+   },
+   {
+    "step": "3 test and command output cut by code",
+    "saving_all": 46.4,
+    "saving_without_largest": 38.6,
+    "cheap_model_share_of_new_bill": 1.4,
+    "strong_requests": 15149,
+    "strong_tokens_saved": 63.3,
+    "cheap_tokens_millions": 74.5
+   },
+   {
+    "step": "4 cheap model reads, short report plus exact lines",
+    "saving_all": 54.6,
+    "saving_without_largest": 48.1,
+    "cheap_model_share_of_new_bill": 3.3,
+    "strong_requests": 13094,
+    "strong_tokens_saved": 68.5,
+    "cheap_tokens_millions": 374.0
+   },
+   {
+    "step": "5 cheap model runs the checks, reports only failures",
+    "saving_all": 57.3,
+    "saving_without_largest": 51.3,
+    "cheap_model_share_of_new_bill": 4.9,
+    "strong_requests": 12435,
+    "strong_tokens_saved": 70.2,
+    "cheap_tokens_millions": 551.8
+   },
+   {
+    "step": "6 edits by evidence id, no old text repeated",
+    "saving_all": 58.9,
+    "saving_without_largest": 53.2,
+    "cheap_model_share_of_new_bill": 5.1,
+    "strong_requests": 12421,
+    "strong_tokens_saved": 70.4,
+    "cheap_tokens_millions": 550.4
+   },
+   {
+    "step": "7 cheap model types large blocks from short decisions",
+    "saving_all": 59.2,
+    "saving_without_largest": 53.4,
+    "cheap_model_share_of_new_bill": 5.3,
+    "strong_requests": 12449,
+    "strong_tokens_saved": 70.3,
+    "cheap_tokens_millions": 567.7
+   },
+   {
+    "step": "8 several steps in one turn",
+    "saving_all": 59.6,
+    "saving_without_largest": 53.8,
+    "cheap_model_share_of_new_bill": 5.4,
+    "strong_requests": 12028,
+    "strong_tokens_saved": 71.3,
+    "cheap_tokens_millions": 567.7
+   },
+   {
+    "step": "9 smaller fixed start for the strong model",
+    "saving_all": 66.3,
+    "saving_without_largest": 62.4,
+    "cheap_model_share_of_new_bill": 5.9,
+    "strong_requests": 11858,
+    "strong_tokens_saved": 80.9,
+    "cheap_tokens_millions": 549.8
+   },
+   {
+    "step": "10 five minute store price where there are no pauses",
+    "saving_all": 68.7,
+    "saving_without_largest": 66.2,
+    "cheap_model_share_of_new_bill": 6.4,
+    "strong_requests": 11858,
+    "strong_tokens_saved": 80.9,
+    "cheap_tokens_millions": 549.8
+   }
+  ]
+ },
+ "what_is_left_percent_of_new_bill": {
+  "bad": {
+   "fixed_start": 15.7,
+   "new_stored": 34.0,
+   "stored_again_switch": 3.4,
+   "stored_again_long": 2.6,
+   "stored_again_mid": 1.3,
+   "read_0_50k": 9.3,
+   "read_50_100k": 7.2,
+   "read_100k_up": 0.0,
+   "thinking": 8.6,
+   "code_written": 4.5,
+   "other_writing": 11.6,
+   "cheap_model": 1.7
+  },
+  "likely": {
+   "fixed_start": 12.6,
+   "new_stored": 32.7,
+   "stored_again_switch": 1.0,
+   "stored_again_long": 0.8,
+   "stored_again_mid": 1.5,
+   "read_0_50k": 12.8,
+   "read_50_100k": 3.0,
+   "read_100k_up": 0.0,
+   "thinking": 10.9,
+   "code_written": 6.5,
+   "other_writing": 13.9,
+   "cheap_model": 4.3
+  },
+  "good": {
+   "fixed_start": 8.7,
+   "new_stored": 25.1,
+   "stored_again_switch": 0.1,
+   "stored_again_long": 0.2,
+   "stored_again_mid": 3.5,
+   "read_0_50k": 14.8,
+   "read_50_100k": 0.5,
+   "read_100k_up": 0.0,
+   "thinking": 14.2,
+   "code_written": 8.4,
+   "other_writing": 18.1,
+   "cheap_model": 6.4
+  }
+ },
+ "each_part_alone_likely": [
+  {
+   "part": "no change of model",
+   "saving_all": 10.5,
+   "saving_without_largest": 10.4
+  },
+  {
+   "part": "restart from a note",
+   "saving_all": 30.2,
+   "saving_without_largest": 20.4
+  },
+  {
+   "part": "output of checks cut by code",
+   "saving_all": 6.7,
+   "saving_without_largest": 9.0
+  },
+  {
+   "part": "cheap model reads",
+   "saving_all": 7.0,
+   "saving_without_largest": 7.3
+  },
+  {
+   "part": "cheap model runs the checks",
+   "saving_all": 8.9,
+   "saving_without_largest": 11.1
+  },
+  {
+   "part": "edits by evidence id",
+   "saving_all": 1.4,
+   "saving_without_largest": 1.7
+  },
+  {
+   "part": "several steps in one turn",
+   "saving_all": 6.5,
+   "saving_without_largest": 5.6
+  },
+  {
+   "part": "smaller fixed start",
+   "saving_all": 7.9,
+   "saving_without_largest": 8.9
+  },
+  {
+   "part": "cheap model types (blocks of 1,200 tokens and more)",
+   "saving_all": 0.8,
+   "saving_without_largest": 0.7
+  },
+  {
+   "part": "cheap model types every edit",
+   "saving_all": -0.0,
+   "saving_without_largest": -0.1
+  }
+ ],
+ "saving_by_length_of_conversation": [
+  {
+   "turns": "2 to 14",
+   "conversations": 186,
+   "share_of_plain_bill": 6.6,
+   "bad": 10.4,
+   "likely": 37.6,
+   "good": 60.0
+  },
+  {
+   "turns": "15 to 39",
+   "conversations": 106,
+   "share_of_plain_bill": 12.0,
+   "bad": 7.7,
+   "likely": 36.9,
+   "good": 58.8
+  },
+  {
+   "turns": "40 to 119",
+   "conversations": 65,
+   "share_of_plain_bill": 23.2,
+   "bad": 4.0,
+   "likely": 44.4,
+   "good": 62.5
+  },
+  {
+   "turns": "120 to 999",
+   "conversations": 14,
+   "share_of_plain_bill": 22.7,
+   "bad": 28.3,
+   "likely": 62.0,
+   "good": 75.6
+  },
+  {
+   "turns": "1000 and more",
+   "conversations": 1,
+   "share_of_plain_bill": 35.5,
+   "bad": 31.5,
+   "likely": 63.1,
+   "good": 73.3
+  }
+ ],
+ "pause_dollars_ctx_hours_lapse_keepalive_restart": [
+  [
+   60000,
+   0.5,
+   0.012,
+   0.012,
+   0.136
+  ],
+  [
+   60000,
+   2,
+   0.48,
+   0.036,
+   0.136
+  ],
+  [
+   60000,
+   8,
+   0.48,
+   0.108,
+   0.136
+  ],
+  [
+   60000,
+   16,
+   0.48,
+   0.216,
+   0.136
+  ],
+  [
+   60000,
+   64,
+   0.48,
+   0.864,
+   0.136
+  ],
+  [
+   100000,
+   0.5,
+   0.02,
+   0.02,
+   0.14
+  ],
+  [
+   100000,
+   2,
+   0.8,
+   0.06,
+   0.14
+  ],
+  [
+   100000,
+   8,
+   0.8,
+   0.18,
+   0.14
+  ],
+  [
+   100000,
+   16,
+   0.8,
+   0.36,
+   0.14
+  ],
+  [
+   100000,
+   64,
+   0.8,
+   1.44,
+   0.14
+  ],
+  [
+   200000,
+   0.5,
+   0.04,
+   0.04,
+   0.15
+  ],
+  [
+   200000,
+   2,
+   1.6,
+   0.12,
+   0.15
+  ],
+  [
+   200000,
+   8,
+   1.6,
+   0.36,
+   0.15
+  ],
+  [
+   200000,
+   16,
+   1.6,
+   0.72,
+   0.15
+  ],
+  [
+   200000,
+   64,
+   1.6,
+   2.88,
+   0.15
+  ]
+ ],
+ "delegent_method_claude_leader_saving_percent": {
+  "tokens coming back per turn, alone / with helpers (fitted)": "2600 / 2431",
+  "short task, 18 -> 13 turns; storing not priced": "leader only 31.0, with the helpers' bill 27.4",
+  "short task, 18 -> 13 turns; storing priced": "leader only 29.8, with the helpers' bill 27.2",
+  "long task, 220 -> 159 turns (same cut of turns); storing not priced": "leader only 44.5, with the helpers' bill 43.8",
+  "long task, 220 -> 159 turns (same cut of turns); storing priced": "leader only 43.0, with the helpers' bill 42.3",
+  "long task, 220 -> 90 turns (cut as with the GPT leader); storing not priced": "leader only 77.1, with the helpers' bill 75.7",
+  "long task, 220 -> 90 turns (cut as with the GPT leader); storing priced": "leader only 75.2, with the helpers' bill 73.9"
+ }
+}
