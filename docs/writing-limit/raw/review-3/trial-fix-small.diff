@@ -1,0 +1,39 @@
+diff --git a/src/limit/findings.ts b/src/limit/findings.ts
+index 5848dd1..27ced8c 100644
+--- a/src/limit/findings.ts
++++ b/src/limit/findings.ts
+@@ -25,10 +25,10 @@ type Text = Omit<Line, "key">;
+ export const isMarked = (l: Text): boolean => MARK.test(l.comment ? l.text : lineParts(l.path, l.text).comment);
+ export function isStub(l: Text): boolean {
+   if (l.comment) return false;
+-  const { strings } = lineParts(l.path, l.text);
++  const { strings, comment } = lineParts(l.path, l.text);
+   // What a string holds is a value, not code: a stub must begin outside every string.
+   let s = 0;
+-  for (const m of l.text.matchAll(STUBS)) {
++  for (const m of l.text.slice(0, l.text.length - comment.length).matchAll(STUBS)) {
+     while (s < strings.length && (strings[s] as readonly [number, number])[1] <= m.index) s++;
+     if (s === strings.length || m.index <= (strings[s] as readonly [number, number])[0]) return true;
+   }
+@@ -49,7 +49,7 @@ function inAbstractClass(files: readonly Classed[]): Set<string> {
+   }
+   return inside;
+ }
+-export const CASE = /\b(it|test|describe)(\.(each|only|skip|todo))?\s*\(|^\s*(async\s+)?def test_\w+|^func Test\w+|#\[(tokio::)?test\]|@Test\b|^\s*(it|specify|scenario)\s+['"]/;
++export const CASE = /(?<![.\w$])(it|test|describe)(\.(each|only|skip|todo))?\s*\(|^\s*(async\s+)?def test_\w+|^func Test\w+|#\[(tokio::)?test\]|@Test\b|^\s*(it|specify|scenario)\s+['"]/;
+ export const SKIP = /\b(it|test|describe)\.(skip|todo)\s*\(|\bx(it|describe|test)\s*\(|@(pytest\.mark\.)?skip\b|@unittest\.skip|\bt\.Skip\(|@Disabled\b|#\[ignore\]/;
+ export const GUARDS = {
+   errors: /\b(try|catch|except|finally|throw|throws|raise|rescue|panic|recover|reject)\b|\bErr\(|\.catch\(|\berr != nil\b/,
+@@ -63,10 +63,11 @@ export const CODEISH = /\b(function|def|class|return|import|const|let|var|while)
+ /** IMPORT_TEST of the spec, for every folder and file name of class `test`. Its first half needs cubic time on a hostile line, so the quoted pieces after the keyword are looked at one by one. */
+ export function importsTest(line: string): boolean {
+   if (/^\s*(from|import)\s+\.*(\w+\.)*(tests?|specs?|e2e|conftest|test_\w+|\w+_test)(\.|\s|$)/.test(line)) return true;
++  if (/^\s*from\s+[\w.]+\s+import\s+[^#]*\b(tests?|\w+_tests?|test_\w+)\b/.test(line)) return true;
+   const word = /\b(import|require|from|include|use)\b/.exec(line);
+   if (word === null) return false;
+   const pieces = line.slice(word.index + word[0].length).split(/['"]/);
+-  return pieces.some((p, i) => i > 0 && i < pieces.length - 1 && (/\.test\.|\.spec\.|__tests__|\/(tests?|specs?|e2e)(\/|$)|test_/.test(p) || (/^[.~\/]/.test(p) && (classOf(p) === "test" || classOf(`${p}.js`) === "test"))));
++  return pieces.some((p, i) => i > 0 && i < pieces.length - 1 && (/\.test\.|\.spec\.|__tests__|\/(tests?|specs?|e2e)(\/|$)|test_/.test(p) || (/^([.~\/#]|@\/|src\/)/.test(p) && (classOf(p) === "test" || classOf(`${p}.js`) === "test"))));
+ }
+ 
+ /** What starts a test file as a program: a path to one in quotes, or a test module loaded by its name. Settings of tools and scripts for the tests name such files for good reason. */

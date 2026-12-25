@@ -1,0 +1,30 @@
+NOT NOTICED | state | tidy keeps halves of files for ever | 
+NOT NOTICED | task | a replan is judged with the part of a server | 
+NOT NOTICED | task | the part of a server is in the number that refuses writes | 
+NOT NOTICED | text | a reason with a full stop gets two | 
+NOT NOTICED | tree | FETCH_HEAD is not looked at | 
+NOT NOTICED | tree | a first parent is not enough for the move | 
+NOT NOTICED | tree | a merge is named also after a move | 
+NOT NOTICED | tree | an unchanged merged file is credited line by line only | 
+NOT NOTICED | tree | coverage/ is walked without git | 
+NOT NOTICED | tree | without a common commit nothing is credited | 
+noticed | budget | an earlier line is not forgiven its server part in over_by | fixes2: B2: what was fetched from a server is named, and the agent is judged and asked o
+noticed | classify | Tests/ folders are code | fixes2: B1: files are tests by the names that test runners look for, in many languages; 
+noticed | classify | conftest.py is code | fixes2: B1: files are tests by the names that test runners look for, in many languages; 
+noticed | classify | node_modules is taken only at the top | fixes2: B3: a large folder of packages that nothing ignores is left out and named; a sma
+noticed | classify | src/jvmTest is code | fixes2: B1: files are tests by the names that test runners look for, in many languages; 
+noticed | classify | test_a.rb is code | fixes2: B1: files are tests by the names that test runners look for, in many languages; 
+noticed | findings | a Dockerfile that starts a test file is not seen | fixes2: a program in a test folder that is started from outside gives a note; settings o
+noticed | findings | a TODO in NotImplementedError is only asked about once | fixes2: S1: `raise NotImplementedError` is asked about once and is not called unfinished
+noticed | findings | a comment counts as a moved test | fixes2: S5: a test that moves into the module it tests is not removed; one that turns in
+noticed | findings | import_module of tests is not seen | fixes2: a program in a test folder that is started from outside gives a note; settings o
+noticed | findings | settings of tools count as a start | fixes2: a program in a test folder that is started from outside gives a note; settings o
+noticed | task | a mistake in the settings opens a new task too | fixes2: B3: a task closes from a folder inside, with a mistake in the settings, and when
+noticed | task | the reason is not written to errors.log | fixes2: B3: close always closes and writes its line, with the reason when there is no co
+noticed | tree | a fast-forward pick passes for its own | fixes2: B2: what was fetched from a server is named, and the agent is judged and asked o
+noticed | tree | a large folder of the start is copied | fixes2: B3: a large folder of packages that nothing ignores is left out and named; a sma
+noticed | tree | a merge is not named | fixes2: B2: what a merge or a rebase brings in from commits that were there at the start
+noticed | tree | files in a large folder known at the start are asked for | fixes2: B3: a large folder of packages that nothing ignores is left out and named; a sma
+noticed | tree | folders over 20 MB with few files are read | fixes2: B3: a large folder of packages that nothing ignores is left out and named; a sma
+noticed | tree | git's words for no repository are not asked for | fixes2: B3: close always closes and writes its line, with the reason when there is no co
+noticed | tree | the start of a rebase passes for its own | fixes2: B2: what was fetched from a server is named, and the agent is judged and asked o
