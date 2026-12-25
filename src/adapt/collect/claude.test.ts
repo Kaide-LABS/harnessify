@@ -162,9 +162,11 @@ test("a session in the window: typed, pasted, stopped, undone, and the count of 
   assert.doesNotMatch(d.ok("status"), /Last failure|does not work|older copy/);
 });
 
-test("a prompt that the assistant planned for later comes in like a typed one, and is still not the person's", { skip: linux ? false : "the window needs the program script", timeout: 130_000 }, async () => {
+test("a prompt that the assistant planned for later comes in like a typed one, and is still not the person's", { skip: linux ? false : "the window needs the program script", timeout: 130_000 }, async (t) => {
   const d = new Desk();
   d.ok("on", "hooks");
+  let when = "";
+  const there = (): boolean => d.events().some((r) => r.kind === "action.replied" && r.source.ref === `turn:${planned()}`);
   // what Claude Code itself says about it in the session file
   const planned = (): string | undefined => {
     const all = Object.keys(print(join(d.claude, "projects"))).filter((f) => f.endsWith(".jsonl")).flatMap((f) => readFileSync(f, "utf8").split("\n"));
@@ -175,13 +177,17 @@ test("a prompt that the assistant planned for later comes in like a typed one, a
   ], async (w) => {
     await w.send("plan it");
     await until(() => planned() !== undefined, "the planned prompt", 90_000);
-    await until(() => d.events().some((r) => r.kind === "action.replied" && r.source.ref === `turn:${planned()}`), "the record of its turn");
+    // Claude Code can write its file a little after our hook at the end of the turn has read it: then the next hook brings the rest, here the one at the end of the session
+    await until(there, "the record of its turn", 4000).then(() => (when = "at once"), () => (when = `with the next hook; before it there were ${JSON.stringify(d.events().map((r) => [r.kind, r.author, r.at, r.recorded_at]))}`));
     await pause(500);
   }, "--permission-mode", "acceptEdits", "--allowedTools", "Bash,CronCreate,ToolSearch");
   unseen(m);
   assert.ok(!d.kept().includes("planted"));
   const prompts = d.events().filter((r) => r.kind === "prompt.submitted");
   assert.deepEqual(prompts.filter((r) => r.author === "person").map((r) => r.text), ["plan it"]);
+  t.diagnostic(`its record came ${when}`);
+  assert.ok(there(), "the turn is recorded when the session is over");
+  assert.doesNotMatch(d.ok("status"), /Last failure/);
   assert.deepEqual([...new Set(prompts.filter((r) => r.source.ref === `turn:${planned()}`).map((r) => `${r.author} ${r.text}`))], ["automation null"]);
 });
 
