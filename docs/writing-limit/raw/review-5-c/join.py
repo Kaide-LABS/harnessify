@@ -38,3 +38,6 @@ else:
     c = once(c, '''switch on with src/limit/cli.ts of the repository");\n''', '''switch on with src/limit/cli.ts of the repository");\n  const all = sources(HERE);\n  process.removeAllListeners("warning"); // Node calls this way of taking types out "experimental"; that is not for the person\n''')
     c = once(c, r'''/(["'])(\.\/[a-z]+)\.ts\1/g, "$1$2.mjs$1"''', r'''/(["'])\.\.?(\/[a-z]+)\.ts\1/g, "$1.$2.mjs$1"''')
     c = once(c, '"findings", "hook"', '"findings", "git", "hook"'); write("src/limit/copy.ts", c)
+    # Two tests make a repository of their own and need that file there.
+    for f in ("claude", "switch"):
+        f = f"src/limit/{f}.test.ts"; write(f, once(open(f).read(), 'cpSync(join(ROOT, "src/limit"), join(source, "src/limit"), { recursive: true });', 'for (const f of ["src/limit", "src/git.ts"]) cpSync(join(ROOT, f), join(source, f), { recursive: true });'))

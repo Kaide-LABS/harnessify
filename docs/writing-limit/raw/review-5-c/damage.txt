@@ -1,0 +1,8 @@
+noticed     | hook | the line is added again at each start | at the start of a session our command comes first on the path of its shell; elsewhere nothing is wri
+noticed     | hook | what another hook had written to the file is lost | at the start of a session our command comes first on the path of its shell; elsewhere nothing is wri
+noticed     | hook | the rest of the person's path is dropped | at the start of a session our command comes first on the path of its shell; elsewhere nothing is wri
+noticed     | hook | after compaction the budget is not told again | at the start of a session our command comes first on the path of its shell; elsewhere nothing is wri
+noticed     | hook | put on the path also where the limit is off | at the start of a session our command comes first on the path of its shell; elsewhere nothing is wri
+noticed     | hook | a quote in the home is not guarded | spaces, quotes and signs of the shell in a path change nothing: the plugin's command starts our prog
+noticed     | copy | one name is missing in the fixed list | on and off touch no file of the person, and off leaves nothing
+noticed     | switch | a link that leads nowhere is replaced by a file | settings of the limit that are kept elsewhere, with a link here: the file there is written, and the 
