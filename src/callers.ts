@@ -138,7 +138,7 @@ const VARIABLE = /(?<![.\w$])(?:const|let|var|val|static|final|mut|readonly)\s+(
  * "struct x y;" and "static X(y) {" in C can use what a header defines.
  */
 function definesHere(lang: string, name: string, kind: Kind, before: string, after: string): boolean {
-  if (/^\s*(?:\.|::)/.test(after)) return false;
+  if (/^\s*(?:\.|::)/.test(after) || /[^_$]\$+[^_$]/.test(name)) return false; // "$" inside a name also ends a word ("$a$b" in a string), so it is not followed
   const typed = TYPED.has(lang);
   if (lang === "c" && !/#\s*define\s+$/.test(before) && (/^[^a-z]*$/.test(name) || (/\b(?:class|struct|enum|union)\s+$/.test(before) && !/^\s*(?:final\b\s*)?(?:[:{;]|$)/.test(after)))) return false;
   if (kind === "definition" || kind === "defined") return typed || lang === "js" || (DEFINES[lang] as RegExp).test(before);
@@ -438,7 +438,7 @@ export function describeCallers(c: Callers, shown: number): string {
     const all = c.filesUnread === 0 && !c.onlyCallForm;
     const where = c.testCalls.length + c.own.length > 0 || c.testFilesUnread > 0 ? " outside tests and its own definition" : "";
     if (c.only !== null) {
-      return `calls of ${c.name}: none found; every indexed code file that holds the name was read (${c.filesRead})\n${at(c.only)} defines ${c.name}, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name, as a framework or an operator makes it, can not be seen`;
+      return `calls of ${c.name}: none found; every indexed code file that holds the name was read (${c.filesRead})\n${at(c.only)} defines ${c.name}, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen`;
     }
     if (c.doubts.length > 0) {
       out.push(`calls of ${c.name}: no certain call${where}${all ? "" : " in what was searched"}, but ${places}, check before you rely on this: ${describeDoubts(c.doubts, 10)}`);

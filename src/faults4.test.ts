@@ -122,7 +122,7 @@ test("guard for rule 1: 'none found' is said where the name is defined and stand
 });
 
 test("rule 1: a file outside the index that changes is read again", () => {
-  const d = committed({ "a.py": PY, "Makefile": "all:\n" });
+  const d = committed({ "a.py": PY, "Makefile": "all:\n\tother_f__\n" }); // the same size
   assert.match(says(d), NONE);
   put(d, { "Makefile": "all:\n\ttarget_fn\n" });
   assert.match(says(d), /no certain call.*1 in a file that is not read as code \(Makefile:2\)/);
@@ -130,7 +130,7 @@ test("rule 1: a file outside the index that changes is read again", () => {
 
 test("rule 1: one place that uses what is defined elsewhere is not taken for its definition", () => {
   const CASES: [string, string, string][] = [
-    ["a.rb", "def target_fn.go\n  1\nend\n", "target_fn"], ["a.c", "static inline_it TARGET_FN(x)\n{\n}\n", "TARGET_FN"], ["a.cpp", "void go() {\n  struct target_fn x;\n}\n", "target_fn"], ["A.java", "class A {\n  final TargetBox x = go();\n}\n", "TargetBox"], ["a.kt", "class A {\n    private val init by target_fn { 1 }\n}\n", "target_fn"],
+    ["a.rb", "def target_fn.go\n  1\nend\n", "target_fn"], ["a.c", "static inline_it TARGET_FN(x)\n{\n}\n", "TARGET_FN"], ["a.cpp", "void go() {\n  struct target_fn x;\n}\n", "target_fn"], ["A.java", "class A {\n  final TargetBox x = go();\n}\n", "TargetBox"], ["a.js", "function target$fn(x) {\n  return x;\n}\n", "target$fn"], ["a.kt", "class A {\n    private val init by target_fn { 1 }\n}\n", "target_fn"],
   ];
   for (const [path, text, name] of CASES) assert.doesNotMatch(says(folder({ [path]: text }), name), /none found/, path);
 });
