@@ -368,8 +368,7 @@ test("switched off, or forgotten, while a hook waits for its turn: it stores not
     const before = print(folder);
     const h = await d.hold();
     const hook = d.later("Stop", s);
-    for (let i = 0; i < 1500 && !d.waits(); i++) await pause(10);
-    assert.ok(d.waits(), "it waits");
+    assert.ok(d.seenWaiting(), "it waits");
     const c = d.config();
     change(c, id);
     writeFileSync(join(d.store, "config.json"), JSON.stringify(c));

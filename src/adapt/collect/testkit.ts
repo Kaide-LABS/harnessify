@@ -1,7 +1,7 @@
 // Shared by the tests: throw-away homes and projects, session files in the shape that Claude Code 2.1.358 gives them, and our commands as a person starts them. Every name, key and session is made up.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -114,9 +114,11 @@ export class Desk {
     await new Promise((ok) => p.stdout.once("data", ok));
     return { let: async () => (p.stdin.end("x"), await over), kill: async () => (p.kill("SIGKILL"), await over) };
   }
-  /** Somebody stands before the lock and waits. */
-  waits(): boolean {
-    return readdirSync(this.store).some((f) => /^proj_\w+\.lock\..*\.tmp$/.test(f));
+  /** Waits until somebody stands before the lock. A hook stands there for one second only, so this looks without giving way: tests beside us, that block while they wait for a command, would let us miss it. */
+  seenWaiting(): boolean {
+    const nap = new Int32Array(new SharedArrayBuffer(4));
+    for (const until = Date.now() + 15_000; Date.now() < until; Atomics.wait(nap, 0, 0, 10)) if (readdirSync(this.store).some((f) => /^proj_\w+\.lock\..*\.tmp$/.test(f))) return true;
+    return false;
   }
   /** Our hook as Claude Code starts it. */
   hook(name: string, s: Session, more: object = {}, env: NodeJS.ProcessEnv = {}): Ran {
@@ -126,9 +128,13 @@ export class Desk {
   payload = (name: string, s: Session, more: object = {}): string => JSON.stringify({ session_id: s.id, transcript_path: s.file, cwd: this.project, hook_event_name: name, ...more });
   later(name: string, s: Session, more: object = {}): Promise<number | null> {
     return new Promise((done) => {
-      const p = spawn(process.execPath, ["--no-warnings", this.hookFile(), this.store], { cwd: this.project, env: this.env, stdio: ["pipe", "ignore", "ignore"] });
+      // the input lies in a file, so that the hook has all of it at once, also while we look without giving way
+      const file = join(tmp(), "input.json");
+      writeFileSync(file, this.payload(name, s, more));
+      const input = openSync(file, "r");
+      const p = spawn(process.execPath, ["--no-warnings", this.hookFile(), this.store], { cwd: this.project, env: this.env, stdio: [input, "ignore", "ignore"] });
       p.on("close", done);
-      p.stdin.end(this.payload(name, s, more));
+      closeSync(input);
     });
   }
 }
