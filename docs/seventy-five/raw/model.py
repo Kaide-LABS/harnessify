@@ -264,8 +264,13 @@ def run_arm(sessions, b, a, skip_giant=False):
 
 
 def maybe_restart(bill, st, b, a, limit, restart_at):
-    if restart_at and st["ctx"] >= restart_at:
-        do_restart(bill, st, b, a)
+    if restart_at and st["ctx"] >= max(restart_at, st.get("skip_until", 0)):
+        st["rc"] = st.get("rc", 0) + 1
+        if st["rc"] % 5 < round(5 * a.get("restart_adopt", 1.0)):      # a person must agree: not every restart happens
+            do_restart(bill, st, b, a)
+            st["skip_until"] = 0
+        else:
+            st["skip_until"] = st["ctx"] + 40_000
     elif st["ctx"] >= limit:                               # the agent's own compaction
         strong_call(bill, st, st["pending_out"], b["compact_out"], "talk", b)
         keep = b["compact_keep"] + b["compact_out"]
