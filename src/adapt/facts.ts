@@ -47,9 +47,15 @@ export function lineOf(source: string, value: string): number {
 export function linesOfFields(source: string): ReadonlyMap<string, number> {
   const out = new Map<string, number>();
   let line = 1;
-  for (const m of source.matchAll(/\n|"((?:[^"\\\n]+|\\.)*)"[ \t]*(:)?/g)) {
+  let from = -1; // where the text in quotes begins that is open now
+  for (const m of source.matchAll(/\\[^]|["\n]/g)) {
     if (m[0] === "\n") line++;
-    else if (m[2] !== undefined) out.set(m[1] as string, out.has(m[1] as string) ? 0 : line);
+    else if (m[0] === '"' && from === -1) from = m.index + 1;
+    else if (m[0] === '"') {
+      const name = m.index - from <= 1000 ? source.slice(from, m.index) : null;
+      if (name !== null && /^[ \t]{0,20}:/.test(source.slice(m.index + 1, m.index + 22))) out.set(name, out.has(name) ? 0 : line);
+      from = -1;
+    }
   }
   return out;
 }
@@ -74,15 +80,18 @@ const UNKNOWN = " (these checks do not know what this does)";
 /** The one rule for every kind of entry: the TYPE decides what is shown as running, as it does in the host, and whatever else the entry holds stands beside it.
  * A type or a field that is not known is shown as it stands. When the type does not decide, all of it is shown and nothing is said to be the one that runs. */
 function contents(o: Obj, shape: Shape): { readonly main: string; readonly also: readonly Beside[]; readonly sure: boolean; /** For finding the line. */ readonly start: string } {
-  const named = text(get(o, "type")) || shape.otherwise;
+  // the exact spelling counts here, as in the host: `Type` is only a field that is not known
+  const named = text(o.type) || shape.otherwise;
   const has = (f: string): boolean => text(get(o, f)) !== "";
   const typed = named !== undefined && Object.hasOwn(shape.types, named) ? shape.types[named] : undefined;
-  const sure = typed !== undefined && has(typed[1] as string);
+  const sure = typed !== undefined && text(o[typed[1] as string]) !== "";
   const [says, ...fields] = (sure ? typed : Object.values(shape.types).find(([, f]) => has(f as string))) ?? [""];
   const main = fields[0] === "command" ? commandLine(o) : fields.map((f) => text(get(o, f))).filter((x) => x !== "").join(" ");
   const used = new Set([...fields.map((f) => keyOf(o, f)), ...(sure ? ["type"] : [])]);
   const others = new Set(Object.values(shape.types).flatMap(([, ...f]) => f));
-  const also = Object.entries(o).filter(([k]) => !used.has(k) && !shape.plain.test(k));
+  // the fields that can say what runs come first, so that others cannot push them off the screen
+  const weight = (k: string): number => Number(!others.has(k.toLowerCase()) && k !== "type");
+  const also = Object.entries(o).filter(([k]) => !used.has(k) && !shape.plain.test(k)).sort(([a], [b]) => weight(a) - weight(b));
   const beside = also.slice(0, MAX_BESIDE).map(([k, v]): Beside => {
     const value = /^(?:env|headers)$/i.test(k) && isObj(v) ? `${Object.keys(v).join(", ")} (values not shown)` : text(v);
     if (shape.known?.test(k) === true) return { text: `${k}: ${value}` };
@@ -106,19 +115,26 @@ const program = (plain: RegExp, known?: RegExp): Shape => ({ ...COMMAND, plain, 
 /** A command that uses a variable would hide what runs: where the value is known, it is shown beside it. Every way to write the name counts (`$X`, `%X%`, `printenv X`). */
 export function withVariables(env: unknown, r: Report, where = "the same file"): Report {
   if (!isObj(env)) return r;
+  /** Also one behind another: a variable can hold the name of the next. */
+  const usedIn = (first: string): Set<string> => {
+    let all = first;
+    const used = (n: string): boolean => (n.includes(".") ? all.includes(n) : new RegExp(`(?<!\\w)${n.replace(/\W/g, "\\$&")}(?!\\w)`).test(all));
+    const names = new Set<string>();
+    for (let before = -1; before !== names.size; ) {
+      before = names.size;
+      for (const [n, v] of Object.entries(env)) if (!names.has(n) && used(n)) names.add(n), (all += `\n${text(v)}`);
+    }
+    return names;
+  };
+  const sets = (n: string): string => `${where} sets ${n}=${text(env[n])}`;
   return {
     ...r,
+    // the address of a connector can come from a variable too
+    find: (check, severity, message, file, line, quote, quoted) => r.find(check, severity, message, file, line, check === 4 && quote?.includes("${") === true ? [quote, ...[...usedIn(quote)].map(sets)].join("; ") : quote, quoted),
     run: (x, folder) => {
-      let all = [x.command, ...(x.also ?? []).map((b) => b.raw ?? "")].join("\n");
-      const used = (n: string): boolean => (n.includes(".") ? all.includes(n) : new RegExp(`(?<!\\w)${n.replace(/\W/g, "\\$&")}(?!\\w)`).test(all));
-      const names = new Set<string>();
-      // a variable can hold the name of another one
-      for (let before = -1; before !== names.size; ) {
-        before = names.size;
-        for (const [n, v] of Object.entries(env)) if (!names.has(n) && used(n)) names.add(n), (all += `\n${text(v)}`);
-      }
+      const names = usedIn([x.command, ...(x.also ?? []).map((b) => b.raw ?? "")].join("\n"));
       const started: readonly string[] = mustShow(x.command).map(([a, b]) => x.command.slice(a, b)).join("\n").match(/\w+/g) ?? [];
-      const set = Object.entries(env).filter(([n]) => names.has(n)).map(([n, v]): Beside => ({ text: `${where} sets ${n}=${text(v)}`, raw: text(v), ...(started.includes(n) ? { starts: true as const } : {}) }));
+      const set = [...names].map((n): Beside => ({ text: sets(n), raw: text(env[n]), ...(started.includes(n) ? { starts: true as const } : {}) }));
       r.run(set.length === 0 ? x : { ...x, also: [...(x.also ?? []), ...set] }, folder);
     },
   };

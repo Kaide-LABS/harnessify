@@ -37,9 +37,18 @@ const TELLING: readonly { readonly kind: string; readonly re: RegExp }[] = [
 ];
 
 /** An address without `https://`, as a program such as curl takes it: behind an option without a value it would look like a secret (`curl --anyauth host.example/x`). */
-const HOST = /^(?:[\w-]+\.)+[a-z]{2,24}(?:[:/?].*)?$/i;
-/** `--no-auth`: what comes next is not its value. */
-const NO_OPTION = /(?:^|[\s"'`(])--?no-[\w-]*["']?[=\s]*["']?$/i;
+const HOST = /^(?:(?:[\w-]+\.)+[a-z]{2,24}|(?:\d{1,3}\.){3}\d{1,3}|localhost|[\w.-]+(?=:\d{2,5}(?:\/|$)))(?:[:/?].*)?$/i;
+/** `--no-auth`, `curl --anyauth`: what comes next is not its value. */
+const NO_OPTION = /(?:^|[\s"'`(])--?(?:no-[\w-]*|(?:proxy-)?anyauth)["']?[=\s]*["']?$/i;
+/** Less sure, so only hidden and no finding: `--key x`, `--pat x`, `X-Key: x`, a key alone before the computer, and what follows `Bearer` in the value of a variable or a header. */
+const MASK_ONLY: typeof TELLING = [
+  { kind: "secret option", re: new RegExp(`((?<![\\w-])--?(?:[a-z0-9]{1,20}-){0,4}(?:key|pat|\\w{0,20}bearer)[= \\t]{1,8}["']?)([^${END}-][^${END}]{5,})`, "gi") },
+  { kind: "access header", re: new RegExp(`(\\bx-[\\w-]{0,40}(?:key|token|auth)["']?:[ \\t]{0,4}["']?)([^${END}]{6,})`, "gi") },
+  { kind: "key in an address", re: /(:\/\/)([\w.~%+-]{16,})(?=@)/g },
+  { kind: "bearer token", re: new RegExp(`([:=][ \\t]{0,4}["']?(?:bearer|basic|token)[ \\t]{1,8})([^${END}]{4,})`, "gi") },
+];
+/** `make auth:build`, `uvicorn auth:app`: a task or a part of a program, and no value. */
+const TASK = /^[a-z_][a-z_:./-]*$/;
 const REFERENCE = /^(?:\$|%[A-Z_]+%|<|\{\{|\*+$|x+$|\.\.\.|process\.|os\.)/i;
 /** A place on the disk or a program is not a secret, and hiding it would hide what runs. */
 const PLACE = /^(?:~|\.{1,2})?[\\/]|^[A-Za-z]:[\\/]|^https?:/;
@@ -87,7 +96,7 @@ function keyLines(text: string): Hidden[] {
 }
 
 /** The computer in an address: hiding it would hide where something goes. */
-const COMPUTER = /:\/\/(?:[^\s/?#@"']{0,300}@)?([^\s/?#"'`|;&<>(){}]{1,300})/g;
+const COMPUTER = /(?:\b(?:https?|wss?|ftp):[\\/]*|:\/\/)(?:[^\s/\\?#"']*@)?([^\s/\\?#"'`|;&<>(){}@]+)/gi;
 /** `text`: any text; it may hold a command. `command`: a text that is started; its programs, packages, images and scripts stay readable, but for the well-known forms of keys. `again`: it went through here as a
  * command already, and only those forms are looked for. */
 export type Reading = "text" | "command" | "again";
@@ -100,17 +109,19 @@ function hiddenParts(text: string, reading: Reading): Hidden[] {
   let all: readonly Word[] | undefined;
   const found: Hidden[] = [];
   const add = (from: number, to: number, kind: string, not = open): void => void (meets(not, from, to) ? 0 : found.push({ from, to, kind }));
-  for (const { kind, re } of VENDOR) for (const m of text.matchAll(re)) add(m.index, m.index + m[0].length, kind, computers);
+  // a package has a name in small letters, a key has not: `npx sk-learn-tools` is one, and stays readable
+  for (const { kind, re } of VENDOR) for (const m of text.matchAll(re)) add(m.index, m.index + m[0].length, kind, /^[a-z][a-z-]*$/.test(m[0]) ? open : computers);
   if (reading !== "again") {
     for (const k of keyLines(text)) add(k.from, k.to, k.kind);
-    for (const { kind, re } of TELLING)
+    for (const { kind, re } of [...TELLING, ...MASK_ONLY])
       for (const m of text.matchAll(re)) {
         const [, keep, value] = m as unknown as [string, string, string];
         const from = m.index + keep.length;
         if (REFERENCE.test(value) || PLACE.test(value) || value.startsWith("[hidden:") || NO_OPTION.test(text.slice(Math.max(0, m.index - 40), from))) continue;
         if (/[ \t]["']?$/.test(keep) && HOST.test(value)) continue;
+        if (reading === "command" && keep.endsWith(":") && !/["' ]/.test(keep) && /[\s/]$/.test(text.slice(0, m.index)) && (TASK.test(value) || /^auth:$/i.test(keep))) continue;
         // `Bearer x` is one word of a command, in quotes. `-p basic x` are two: the value of an option, and a name
-        if (reading === "command" && kind === "bearer token" && !/authorization["']?[:=][ \t]*$/i.test(text.slice(Math.max(0, m.index - 60), m.index)) && !(all ??= words(text)).some((w) => w.from <= m.index && from < w.to)) continue;
+        if (reading === "command" && kind === "bearer token" && !/^[:=]/.test(keep) && !/authorization["']?[:=][ \t]*$/i.test(text.slice(Math.max(0, m.index - 60), m.index)) && !(all ??= words(text)).some((w) => w.from <= m.index && from < w.to)) continue;
         add(from, from + value.length, kind);
       }
   }

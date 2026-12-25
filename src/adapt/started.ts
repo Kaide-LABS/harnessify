@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, posix, resolve } from "node:path";
 import { LOADS_CODE, RUNNING } from "./facts.ts";
 import { FarAway, door, type Door } from "./place.ts";
-import { MAX_WORDS, inserted, programName as base, words } from "./shell.ts";
+import { MAX_WORDS, SCRIPT_NAME, inserted, programName as base, words } from "./shell.ts";
 import { readRegular } from "./tree.ts";
 
 export interface Surroundings {
@@ -42,7 +42,6 @@ const BY_FILE: readonly { readonly re: RegExp; readonly file: string }[] = [
 ];
 /** Its value is the folder in which the program works: `uv --directory tools run server.py`. */
 const FOLDER_OPTION = /^(?:--(?:directory|cwd|dir|prefix|project|chdir|working-directory|workdir)|-C)(?:=(.*))?$/;
-const SCRIPT_NAME = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cjs|ts|mts|cts|jsx|tsx|py|pyz|rb|pl|php|lua|awk|jar|applescript|scpt|exe|com)$/i;
 /** Programs of the system: whoever can change these owns the computer already. */
 const SYSTEM = /^(?:\/(?:usr\/)?s?bin\/|\/System\/|[A-Z]:[\\/]Windows[\\/])/i;
 /** Options whose next word is code or a module, not a file. */

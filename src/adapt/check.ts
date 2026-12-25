@@ -137,6 +137,9 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
 
   // ---- what each file is to the host
   const named: Named[] = [];
+  /** The person named a folder on its own: `.claude`, or one that a link in it leads to. What its files are to the host can then only be told by their names, and every text may be a command. */
+  const alone = piece.scope === "given" && piece.kind === "folder";
+  const roleOf = (path: string): JsonRole | null => jsonRole(path) ?? (alone ? jsonRole(`.claude/${path}`) : null);
   const isLaunch = piece.kind === "settings" && /(?:^|[\\/])launch\.json$/i.test(piece.path);
   const json = new Map<string, { value: unknown; src: string }>();
   const texts = new Map<string, string>();
@@ -146,7 +149,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   // something could not be read at all, and nobody knows what it is
   cut = tree.hash === null && tree.files.length > 0;
   for (const f of tree.read) {
-    const special = jsonRole(f.path) !== null || piece.kind === "settings" || /\.(?:md|json)$/i.test(f.path);
+    const special = roleOf(f.path) !== null || piece.kind === "settings" || /\.(?:md|json)$/i.test(f.path);
     if (f.bytes === null) {
       cut ||= special;
       continue;
@@ -165,11 +168,11 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     }
     texts.set(f.path, t);
     if (SCRIPT.test(f.path) || t.startsWith("#!")) scripts++;
-    if ((/\.json$/i.test(f.path) && (f.large !== true || jsonRole(f.path) !== null)) || piece.kind === "settings") {
+    if ((/\.json$/i.test(f.path) && (f.large !== true || roleOf(f.path) !== null)) || piece.kind === "settings") {
       try {
-        json.set(f.path, { value: jsonRole(f.path) === "launch" || isLaunch ? parseLoose(t) : JSON.parse(t.replace(/^\uFEFF/, "")), src: t });
+        json.set(f.path, { value: roleOf(f.path) === "launch" || isLaunch ? parseLoose(t) : JSON.parse(t.replace(/^\uFEFF/, "")), src: t });
       } catch {
-        if (jsonRole(f.path) !== null || piece.kind === "settings" || piece.kind === "connector") report.unfinished(`the file ${JSON.stringify(f.path)} is not valid JSON`);
+        if (roleOf(f.path) !== null || piece.kind === "settings" || piece.kind === "connector") report.unfinished(`the file ${JSON.stringify(f.path)} is not valid JSON`);
       }
     }
   }
@@ -192,10 +195,10 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       const src = piece.extra as string;
       for (const entry of [JSON.parse(src) as unknown].flat()) named.push(...manifestFacts(entry, "(marketplace entry)", src, facts));
     });
-  for (const [path, j] of json) if (jsonRole(path) === "manifest") guarded(path, () => void named.push(...manifestFacts(j.value, path, j.src, facts)));
+  for (const [path, j] of json) if (roleOf(path) === "manifest") guarded(path, () => void named.push(...manifestFacts(j.value, path, j.src, facts)));
   const under = (role: string, path: string): boolean => named.some((n) => n.role === role && (n.path === path || n.path === "" || path.startsWith(`${n.path}/`)));
   for (const n of named) {
-    if (n.role === "command" || n.role === "agent" || n.role === "skills" || jsonRole(n.path) === n.role) continue;
+    if (n.role === "command" || n.role === "agent" || n.role === "skills" || roleOf(n.path) === n.role) continue;
     const src = texts.get(n.path);
     // named under any ending, and of any length
     if (!json.has(n.path) && src !== undefined) guarded(n.path, () => void json.set(n.path, { value: JSON.parse(src.replace(/^\uFEFF/, "")), src }));
@@ -205,7 +208,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   }
   for (const [path, j] of json)
     guarded(path, () => {
-      const role = jsonRole(path);
+      const role = roleOf(path);
       if (isLaunch) launchFacts(j.value, path, j.src, facts);
       else if (piece.kind === "settings" && piece.shape === "file") settingsFacts(j.value, path, j.src, facts);
       else if (path === "settings.json" && isPlugin) settingsFacts(j.value, path, j.src, facts);
@@ -220,7 +223,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     soFar(false);
     const single = piece.shape === "file";
     const command = piece.kind === "command" || /(?:^|\/)commands\//i.test(path) || under("command", path);
-    const rendered = /(?:^|\/)skill\.md$/i.test(path) || command;
+    const rendered = /(?:^|\/)skill\.md$/i.test(path) || command || alone;
     const agent = single ? piece.kind === "agent" : /(?:^|\/)agents\//i.test(path) || under("agent", path);
     guarded(path, () => textFileFacts(t, path, { rendered: rendered && !(single && agent), agent: agent && !rendered }, facts));
     bodies.push(() => guarded(path, () => loadCommands(t, path, rendered && !(single && agent), facts)));

@@ -147,7 +147,7 @@ Checked again on 2026-12-25 at code.claude.com/docs. All 238 pages were download
 | Commands (older form of skills) | `commands/` beside those `skills/` folders | yes; for the managed folder only indirectly |
 | Sub-agents | `~/.claude/agents`, `.claude/agents` up to the root, managed | yes |
 | Settings with hooks | `~/.claude/settings.json`, project `settings.json` and `settings.local.json`, `managed-settings.json` and its `.d` folder, cached `remote-settings.json` | yes |
-| Connectors | `~/.claude.json` (personal and per project), `.mcp.json`, `managed-mcp.json` | yes. `.mcp.json` above the project folder: not stated, included to be careful |
+| Connectors | `~/.claude.json` (personal and per project), `.mcp.json`, `managed-mcp.json` | yes. `.mcp.json` in every folder above the project, also outside the repository: tried out |
 | Plug-ins | `~/.claude/plugins/installed_plugins.json` with install paths, `synced/`, skill folders with a plug-in description, `CLAUDE_CODE_PLUGIN_DIRS` | yes. The exact layout of `installed_plugins.json` is not documented; read from what is known of it, not tested against a real one |
 | Further folders | `permissions.additionalDirectories` in `settings.local.json`: skills, commands, sub-agents | yes (since 2.1.349) |
 | Workflows, scheduled tasks, preview servers | `workflows/*.js`, `~/.claude/scheduled-tasks/`, `.claude/launch.json` | yes. Whether a task is still switched on is known only to the desktop app |

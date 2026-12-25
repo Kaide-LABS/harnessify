@@ -251,6 +251,13 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       return false; // it is gone, or on a computer that is not asked
     }
   };
+  const realOr = (p: string): string => {
+    try {
+      return gate.real(p);
+    } catch {
+      return p;
+    }
+  };
   settings(join(config, "settings.json"), "personal");
   settings(join(config, "remote-settings.json"), "managed");
   const own = samePath(join(project, ".claude"), config);
@@ -360,13 +367,20 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     if (j.problem !== undefined) add({ kind: "connector", name: basename(path), scope, path, shape: "file", blocked: `the file ${j.problem}` });
     else if (j.value !== undefined) connectors(isObj(j.value) && j.value.mcpServers !== undefined ? j.value.mcpServers : j.value, scope, path, connectorsOff, j.text);
   };
-  for (const d of up) connectorFile(join(d, ".mcp.json"), "project");
+  // for this file the host goes on to the top of the disk, also past the repository
+  for (let d = project; ; d = dirname(d)) {
+    const file = join(d, ".mcp.json");
+    if (gate.far(file)) break; // above a folder on a network drive
+    connectorFile(file, "project");
+    if (dirname(d) === d) break;
+  }
   connectorFile(join(places.managed, "managed-mcp.json"), "managed");
   const stateFile = env.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(env.CLAUDE_CONFIG_DIR) ? join(config, ".claude.json") : join(home, ".claude.json");
   const state = readJson(stateFile);
   if (state.problem !== undefined) add({ kind: "connector", name: ".claude.json", scope: "personal", path: stateFile, shape: "file", blocked: `the file with your personal connectors ${state.problem}` });
   const projects = Object.entries(obj(obj(state.value).projects)).filter(([p]) => here(p));
-  const off = new Set(projects.flatMap(([, v]) => (Array.isArray(obj(v).disabledMcpServers) ? (obj(v).disabledMcpServers as unknown[]).map(String) : [])));
+  // the host keeps the switches under the root of the repository; the same switch under another folder changes nothing
+  const off = new Set(projects.filter(([p]) => samePath(p, root) || samePath(realOr(p), root)).flatMap(([, v]) => (Array.isArray(obj(v).disabledMcpServers) ? (obj(v).disabledMcpServers as unknown[]).map(String) : [])));
   for (const [, v] of projects) connectors(obj(v).mcpServers, "project", stateFile, off, state.text);
   connectors(obj(state.value).mcpServers, "personal", stateFile, off, state.text);
   // the desktop app starts these in its own sessions of the assistant; only this one field of the file is looked at
@@ -497,10 +511,14 @@ function marketEntries(from: Obj, name: string, readJson: (path: string) => { re
 /** The project folder and the folders above it, up to the one that holds `.git`. Outside a repository: only the project folder. */
 export function parents(project: string): string[] {
   const out: string[] = [];
+  let linked: string[] | undefined;
   for (let d = project; ; d = dirname(d)) {
     out.push(d);
-    if (statOf(join(d, ".git")) !== "none") return out;
-    if (dirname(d) === d) return [project];
+    const git = statOf(join(d, ".git"));
+    // a link that leads nowhere is none to the host, and following it to find out could reach another computer: so the folders above are looked at too
+    if (git === "link") linked ??= [...out];
+    else if (git !== "none") return out;
+    if (dirname(d) === d) return linked ?? [project];
   }
 }
 

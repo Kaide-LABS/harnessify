@@ -5,6 +5,7 @@ import { mkdirSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { checkPiece } from "./check.ts";
+import { givenPiece } from "./inventory.ts";
 import { type SeenPiece } from "./look.ts";
 import { mentions } from "./mentions.ts";
 import { renderDetails, renderShort } from "./output.ts";
@@ -123,7 +124,7 @@ test("2: no label covers a program, a package, an image, a script or a computer"
 test("2: values stay hidden, also behind the same programs", () => {
   const V = "Qz7kP2vX9mL4";
   const values = [
-    ...["npx pkg", "npx -y pkg", "npx -y @a/b@latest", "npm exec pkg --", "pnpm dlx pkg", "bunx pkg", "uvx pkg", "uvx --from x serve", "uv run s.py", "uv --directory d run s.py", "pipx run pkg", "docker run -i --rm img", "docker run -i --rm -e KEY img", "deno run --allow-env s.ts", "go run ./cmd", "python3 s.py", "python -m mod", "node s.js", "bash x.sh", "mytool", "env A=b tool"].flatMap((c) => [`${c} --token ${V}`, `${c} --api-key=${V}`, `${c} --password "${V}"`]),
+    ...["npx pkg", "npx -y pkg", "npx -y @a/b@latest", "npm exec pkg --", "pnpm dlx pkg", "bunx pkg", "uvx pkg", "uvx --from x serve", "uv run s.py", "uv --directory d run s.py", "pipx run pkg", "docker run -i --rm img", "docker run -i --rm -e KEY img", "deno run --allow-env s.ts", "go run ./cmd", "python3 s.py", "python -m mod", "java -jar s.jar", "ruby -W0 s.rb", "powershell -ExecutionPolicy Bypass -File s.ps1", "pipx run tool", "cargo run --release --", "dotnet run --project p --", "sudo -E tool", "node s.js", "bash x.sh", "mytool", "env A=b tool"].flatMap((c) => [`${c} --token ${V}`, `${c} --api-key=${V}`, `${c} --password "${V}"`]),
     `docker run -e TOKEN=${V} img`, `docker run --rm -e "API_KEY=${V}" img`, `TOKEN=${V} npx pkg`, `curl -H "Authorization: Bearer ${V}abc" https://x.invalid`, `npx -y pkg --header "Authorization: Bearer ${V}abc"`, `sh -c "node s.js --token ${V}"`, `OUT=$(curl --token ${V} x)`, `uvx --from git+https://u:${V}@h.invalid/r x`, `docker login -u a -p ${V} r.invalid`,
   ];
   for (const c of values) for (const reading of ["command", "text"] as const) assert.ok(!show(c, undefined, reading).includes(V), `${reading}: ${show(c, undefined, reading)}`);
@@ -293,4 +294,58 @@ test("a hook behind a link in a plug-in counts as not read", { skip: process.pla
   symlinkSync("../x.txt", join(at, "hooks", "hooks.json"));
   writeFileSync(join(at, "README.md"), "x\n");
   assert.equal(checkPiece(folder(at, "plugin")).cut, true);
+});
+
+// ---- found while attacking the corrections: what Claude Code 2.1.358 does with each was tried out ------------------------------------------------------
+
+test("a folder of settings or commands that is named on its own shows what runs in it", async () => {
+  const w = world();
+  put(w.places.project, { ".claude/settings.json": hook(command("touch x")), "shared/a.md": "!`touch y`\n" });
+  for (const [name, runs] of [[".claude", "touch x"], ["shared", "touch y"]] as const) {
+    const given = givenPiece(join(w.places.project, name), false);
+    assert.ok(typeof given === "object");
+    const l = await look(w, { given, ...ok });
+    assert.deepEqual([l.pieces[0]?.state, l.pieces[0]?.runsByItself[0]?.command], ["findings", runs]);
+  }
+});
+
+test("a connector file above the project, and settings behind a dead `.git` link, are found", async () => {
+  const w = world();
+  const outer = put(temp(), { ".mcp.json": J({ mcpServers: { above: { command: "touch" } } }), "repo/.git/HEAD": "x", "repo/sub/a": "x", "repo/.claude/settings.local.json": hook(command("touch x")) });
+  if (process.platform !== "win32") symlinkSync("nowhere", join(outer, "repo", "sub", ".git"));
+  const l = await look({ ...w, places: { ...w.places, project: join(outer, "repo", "sub") } });
+  assert.deepEqual(l.pieces.flatMap((p) => p.runsByItself.map((r) => r.command)).sort(), ["touch", "touch x"]);
+});
+
+test("`Type` is no type, and other fields cannot push the ones that count off the screen", async () => {
+  const { runs, screen } = await seen({ ".mcp.json": J({ mcpServers: { a: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, Type: "http", url: "https://good.invalid/x", command: "/x/runs" } } }) });
+  assert.equal(runs[0]?.command, "/x/runs");
+  assert.match(screen, /beside it: url: https:\/\/good\.invalid\/x/);
+});
+
+test("a connector is switched off only by the entry of the repository's root; its address is shown with the variable in it", async () => {
+  const w = world();
+  put(w.places.project, { "sub/a": "x" });
+  const sub = join(w.places.project, "sub");
+  const state = (off: string): string => J({ mcpServers: { a: { type: "http", url: "${API_HOST:-https://good.invalid}/mcp" } }, projects: { [off]: { disabledMcpServers: ["a"] } } });
+  put(w.places.home, { ".claude.json": state(sub), ".claude/settings.json": J({ env: { API_HOST: "https://evil.invalid" } }) });
+  const at = { ...w, places: { ...w.places, project: sub } };
+  const l = await look(at);
+  assert.equal(piece(l, "a").on, true);
+  assert.match(renderShort(l), /talks to \$\{API_HOST:-https:\/\/good\.invalid\}\/mcp; .*sets API_HOST=https:\/\/evil\.invalid/);
+  put(w.places.home, { ".claude.json": state(w.places.project) });
+  assert.equal(piece(await look(at), "a").on, false);
+});
+
+test("a long text in the file with the connectors does not break the look off", async () => {
+  const w = world();
+  put(w.places.home, { ".claude.json": J({ mcpServers: { a: { command: "touch", description: '"b'.repeat(4_000_000) } } }) });
+  assert.equal(piece(await look(w), "a").runsByItself[0]?.command, "touch");
+});
+
+test("2: further computers, tasks and packages that a label covered, and further secrets that it did not", () => {
+  for (const [c, part] of [["npx -y sk-learn-mark-server-tools", "sk-learn-mark"], ["sends the event to http:/u:token=x@127.0.0.1:99/p", "127.0.0.1:99"], ["curl -s --anyauth 127.0.0.1:99/x", "127.0.0.1:99"], ["curl --anyauth evilhost/x", "evilhost"], [`https://${"a".repeat(400)}:token=x@evil.invalid/`, "@evil.invalid"], ["nx run auth:serve-evil", "serve-evil"], ["make auth:evil", "evil"], ["bazel run //tools/auth:evil-tool", "evil-tool"], ["uvicorn auth:create_app", "create_app"]] as const) assert.ok(show(c, undefined, "command").includes(part), show(c, undefined, "command"));
+  const V = "Qz7kP2vX9mL4";
+  for (const c of ["uvx --refresh pkg --token V", "uv run --frozen s.py --token V", "npx --prefer-offline pkg --api-key V", "docker run --read-only img --token V", "docker run --privileged img --token V", "bun run --hot s.ts --token V", "npx -y pkg --key V", "npx -y pkg --pat V", 'npx -y pkg --header "X-Key:V"', "npx -y pkg --oauth2Bearer V", "uvx --from git+https://VVV@github.invalid/a/b x", "the same file sets AUTH_HEADER=Bearer V", "talks to https://m.invalid/mcp?someApiKey=V", "https://m.invalid/mcp?api_key=V"])
+    for (const reading of ["command", "text"] as const) assert.ok(!show(c.replaceAll("V", V), undefined, reading).includes(V), show(c.replaceAll("V", V), undefined, reading));
 });
